@@ -1,11 +1,9 @@
 import * as Y from 'yjs'
 
 import {
-  createSceneCache,
-  forgetChanged,
-  readScene,
   recordOf,
   ROOT,
+  sceneReader,
   writeChanges,
   type PlainScene,
   type SceneRecord,
@@ -40,19 +38,19 @@ export function openLiveScene(doc: Y.Doc, host: LiveSceneHost): LiveScene {
     trackedOrigins: new Set([LOCAL_ORIGIN]),
     captureTimeout: 0,
   })
-  const cache = createSceneCache()
-  let shown: SceneRecord = recordOf(readScene(doc, cache), cache)
+  const reader = sceneReader(doc)
+  let shown: SceneRecord = reader.recordOf(reader.read())
   let isStale = false
 
   function show() {
-    const scene = readScene(doc, cache)
-    shown = recordOf(scene, cache)
+    const scene = reader.read()
+    shown = reader.recordOf(scene)
     isStale = false
     host.show(scene)
   }
 
   function onTransaction(transaction: Y.Transaction) {
-    forgetChanged(cache, transaction)
+    reader.forget(transaction)
     if (transaction.origin === LOCAL_ORIGIN || transaction.changed.size === 0) return
     if (host.isBusy() && transaction.origin !== steps) isStale = true
     else show()

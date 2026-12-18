@@ -11,12 +11,18 @@ import {
   freeDrawPath,
   isClosedFreeDraw,
   linePath,
-  type ImageShape,
   type RectangleShape,
-  type TextShape,
 } from '../canvas/scene'
-import { isFreeDraw, isLine, type Shape } from '../canvas/selection'
-import { layoutText, TEXT_FONT_FAMILIES } from '../canvas/text-layout'
+import {
+  isDiamond,
+  isEllipse,
+  isFreeDraw,
+  isImage,
+  isLine,
+  isText,
+  type Shape,
+} from '../canvas/selection'
+import { layoutText, TEXT_FONT_FAMILIES, textX } from '../canvas/text-layout'
 import ArrowShape from './ArrowShape.vue'
 
 const props = defineProps<{
@@ -54,22 +60,6 @@ const labelLayouts = computed(
     ),
 )
 
-function isImage(shape: Shape): shape is ImageShape {
-  return 'kind' in shape && shape.kind === 'image'
-}
-
-function isText(shape: Shape): shape is TextShape {
-  return 'kind' in shape && shape.kind === 'text'
-}
-
-function isDiamond(shape: Shape): boolean {
-  return 'kind' in shape && shape.kind === 'diamond'
-}
-
-function isEllipse(shape: Shape): boolean {
-  return 'kind' in shape && shape.kind === 'ellipse'
-}
-
 function rotation(shape: RectangleShape): string {
   return `rotate(${shape.rotation} ${shape.x + shape.width / 2} ${shape.y + shape.height / 2})`
 }
@@ -87,12 +77,6 @@ function fill(shape: RectangleShape): string {
 function labelWidth(shape: RectangleShape): number {
   const width = isDiamond(shape) || isEllipse(shape) ? shape.width / Math.SQRT2 : shape.width
   return Math.max(1, width - 24)
-}
-
-function textX(shape: TextShape): number {
-  if (shape.textAlign === 'center') return shape.x + shape.width / 2
-  if (shape.textAlign === 'right') return shape.x + shape.width
-  return shape.x
 }
 
 function shapeMemo(shape: Shape): unknown[] {

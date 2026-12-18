@@ -11,6 +11,12 @@ export const TEXT_FONT_FAMILIES = {
   mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
 } as const
 
+export function textX(shape: TextShape): number {
+  if (shape.textAlign === 'center') return shape.x + shape.width / 2
+  if (shape.textAlign === 'right') return shape.x + shape.width
+  return shape.x
+}
+
 export type TextLayout = {
   lines: string[]
   width: number
@@ -24,12 +30,12 @@ let context: CanvasRenderingContext2D | undefined
 
 const MAX_REMEMBERED_LAYOUTS = 5000
 const remembered = new Map<string, TextLayout>()
-const fontsLoaded = shallowRef(0)
+const fontLoads = shallowRef(0)
 let watchingFonts = false
 
 function forgetLayouts() {
   remembered.clear()
-  fontsLoaded.value += 1
+  fontLoads.value += 1
 }
 
 function watchFonts() {
@@ -85,7 +91,7 @@ export function layoutText(
   wrap: boolean,
   style?: Pick<TextShape, 'fontFamily' | 'fontWeight' | 'fontStyle'>,
 ): TextLayout {
-  void fontsLoaded.value
+  void fontLoads.value
   watchFonts()
   const key = JSON.stringify([
     text,

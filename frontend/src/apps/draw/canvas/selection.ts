@@ -44,6 +44,12 @@ export function isDiamond(shape: Shape): boolean {
 export function isLine(shape: Shape): shape is LineShape {
   return 'kind' in shape && (shape.kind === 'line' || shape.kind === 'arrow')
 }
+export function isText(shape: Shape): shape is TextShape {
+  return 'kind' in shape && shape.kind === 'text'
+}
+export function isImage(shape: Shape): shape is ImageShape {
+  return 'kind' in shape && shape.kind === 'image'
+}
 export function bounds(shapes: Shape[]): RectangleShape | undefined {
   const box = pointBounds(
     (function* () {

@@ -2,8 +2,6 @@ import type { Point } from './geometry'
 import type { FreeDrawShape, LineShape, RectangleShape, TextShape } from './scene'
 import type { Scene } from './selection'
 
-export const BIG_DRAWING_SHAPES = 2000
-
 const COLUMNS = 50
 const CELL = { width: 220, height: 180 }
 const WORDS = ['Plan', 'Review the launch checklist', 'API', 'Ship it', 'Customer call notes']
@@ -15,7 +13,7 @@ function strokeAround(origin: Point, seed: number): Point[] {
   }))
 }
 
-export function bigDrawing(count = BIG_DRAWING_SHAPES): Scene {
+export function bigDrawing(count = 2000): Scene {
   const scene: Scene = { rectangles: [], lines: [] }
   for (let index = 0; index < count; index++) {
     const column = index % COLUMNS

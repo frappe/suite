@@ -90,18 +90,27 @@ function rootOf(doc: Y.Doc, root: Root): Y.Map<unknown> {
   return doc.getMap(root)
 }
 
-export interface SceneCache {
+interface SceneCache {
   shapes: WeakMap<Y.Map<unknown>, StoredShape>
   fields: WeakMap<object, Map<string, string>>
 }
 
-export function createSceneCache(): SceneCache {
-  return { shapes: new WeakMap(), fields: new WeakMap() }
+export interface SceneReader {
+  read: () => StoredScene
+  recordOf: (scene: PlainScene) => SceneRecord
+  forget: (transaction: Y.Transaction) => void
 }
 
-export function forgetChanged(cache: SceneCache, transaction: Y.Transaction) {
-  for (const type of transaction.changed.keys()) {
-    if (type instanceof Y.Map) cache.shapes.delete(type)
+export function sceneReader(doc: Y.Doc): SceneReader {
+  const cache: SceneCache = { shapes: new WeakMap(), fields: new WeakMap() }
+  return {
+    read: () => readScene(doc, cache),
+    recordOf: (scene) => recordOf(scene, cache),
+    forget(transaction) {
+      for (const type of transaction.changed.keys()) {
+        if (type instanceof Y.Map) cache.shapes.delete(type)
+      }
+    },
   }
 }
 

@@ -1039,4 +1039,17 @@ describe('a big drawing', () => {
       freeDrawPath(shifted),
     )
   })
+
+  it('draws only the new shape when someone else adds one under the others', async () => {
+    const initial = strokes(5)
+    const { doc, canvas } = await mountBig(initial)
+    const [first] = initial.rectangles.filter((shape): shape is FreeDrawShape => 'points' in shape)
+    const added = { ...moveFreeDraw(first!, { x: 20, y: 200 }), id: 'added', order: -1 }
+
+    writeScene(doc, { rectangles: [added, ...initial.rectangles], lines: [] })
+    await nextTick()
+
+    expect(freeDrawPath).toHaveBeenCalledTimes(1)
+    expect(drawn(canvas)[0]?.getAttribute('data-shape-id')).toBe('added')
+  })
 })
