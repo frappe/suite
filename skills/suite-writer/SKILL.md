@@ -53,7 +53,7 @@ frappectl -s <p> method call suite.writer.http.routes.document_create -f parent=
 
 [agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives.
 
-This skill does not read or write comments. When asked, tell the user to comment in the browser.
+Comments go through the suite-drive skill's Comments section. Use the anchor `document`. A thread on chosen words cannot be made there, so quote the words in the comment.
 
 ## 3. Ask first
 

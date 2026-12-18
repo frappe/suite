@@ -86,7 +86,7 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 
 [agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives.
 
-This skill does not read or write comments. When asked, tell the user to comment in the browser.
+Comments go through the suite-drive skill's Comments section. For one cell, use the anchor `sheets:cell:<cell>!<sheet>`, such as `sheets:cell:B2!Costs`. For the whole spreadsheet, use `document`.
 
 ## 3. Ask first
 

@@ -1,6 +1,6 @@
 ---
 name: suite-drive
-description: Find, list, search, move, share and upload files on a Frappe Suite site's Drive through frappectl. Use when asked to upload a file to Suite, find a folder or file in Suite, list what a Suite folder holds, or share an item. A Markdown file meant as a document goes through suite-writer. An Excel or CSV file meant as a spreadsheet goes through suite-sheets. Needs a site that runs Frappe Suite.
+description: Find, list, search, move, share and upload files on a Frappe Suite site's Drive through frappectl, and read or add comments. Use when asked to upload a file to Suite, find a folder or file in Suite, list what a Suite folder holds, share an item, or read, add, reply to or resolve comments on a document, spreadsheet or presentation. A Markdown file meant as a document goes through suite-writer. An Excel or CSV file meant as a spreadsheet goes through suite-sheets. Needs a site that runs Frappe Suite.
 ---
 
 # Drive in Suite
@@ -65,8 +65,6 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 - A move, a rename and a trash keep the item's id.
 - When you name an item to the user, link its title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-This skill does not read or write comments. When asked, tell the user to comment in the browser.
-
 ## 3. Share
 
 A share takes the person's user id as `principal`. The id is not always their email.
@@ -90,17 +88,52 @@ A share takes the person's user id as `principal`. The id is not always their em
 - Stopping a share removes that share alone, and answers how many it removed as `count`. Access that a parent folder gives stays.
 - `role` `0` is different. It shuts the person out, even from what a parent folder gives. Use it only when the user asks for that.
 
-## 4. Ask first
+## 4. Comments
+
+Documents, spreadsheets and presentations take comments. Files and folders do not.
+
+Every method in this table starts with `suite.drive.http.routes.`.
+
+| Task | Method | Verb | Fields |
+| --- | --- | --- | --- |
+| List threads | `node_threads` | GET | `node` |
+| Start a thread | `node_thread_create` | POST | `node`, `anchor`, `text` |
+| Reply | `thread_comment_create` | POST | `thread`, `text` |
+| Resolve or reopen | `thread_patch` | PATCH | `thread`, `resolved` |
+| Edit a comment | `comment_patch` | PATCH | `comment`, `text` |
+| Delete a comment | `comment_delete` | DELETE | `comment` |
+
+For example, to start a thread on the whole item:
+
+```sh
+frappectl -s <p> method call suite.drive.http.routes.node_thread_create -f node=<node> -f anchor=document -f text="Can we add a due date?"
+```
+
+- A list answers `{"threads": [...]}`. A thread holds `name`, `anchor`, `resolved` and its `comments` in order. A comment holds `name`, `content` and the `person` who wrote it.
+- A list gives open and resolved threads. Add `-F resolved:=false` for open threads only.
+- Resolve with `-F resolved:=true`, and reopen with `-F resolved:=false`.
+- `anchor` is where the thread sits:
+  - `document` is the whole item. It works for every kind.
+  - `sheets:cell:<cell>!<sheet>` is one cell of a spreadsheet, such as `sheets:cell:B2!Costs`.
+- A thread on chosen words of a Writer document cannot be made here. Use `document`, and quote the words in the text.
+- Reading threads needs read access. Starting, replying and resolving need comment access (`20`) or more.
+- Edit or delete only your own comments, unless the user asks.
+- Deleting the last comment of a thread removes the thread.
+- To tag a person, put `@[<user id>]` in the text. Find the id as in [Share](#3-share). The person is told. When the user manages the item and the person has no access, the tag also shares the item with them at `20`. Tag only people the user named.
+
+## 5. Ask first
 
 Ask the user before you share an item, lower or remove access, or trash an item. Skip the question only when the user asked for exactly that. For a share, name who gets access and at which role.
 
-## 5. Upload a local file
+Ask before you delete a comment or tag a person, unless the user asked for that.
+
+## 6. Upload a local file
 
 frappectl cannot send a file's bytes to Drive, so an upload takes HTTP. Follow [reference/upload.md](reference/upload.md). It also turns an uploaded Excel or CSV file into a spreadsheet.
 
 An uploaded `.md` file stays a plain file. To make a Writer document from it, send its text to the suite-writer skill's create call.
 
-## 6. Traps
+## 7. Traps
 
 - `frappectl file upload` attaches a file to a Frappe document. It does not reach Drive.
 - A rename, a move and a trash need edit access. A move also needs the right to add to the new folder. A share needs manage access.
@@ -111,7 +144,7 @@ An uploaded `.md` file stays a plain file. To make a Writer document from it, se
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When a call is refused because the item is in the trash, offer to take it out.
 
-## 7. Without frappectl
+## 8. Without frappectl
 
 - **MCP.** Frappe's `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. An upload sends its bytes with a PUT, so it does not work there.
 - **HTTP.** [reference/http.md](reference/http.md) gives the sign-in and the path of every row.

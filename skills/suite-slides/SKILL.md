@@ -62,7 +62,7 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 
 [agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives.
 
-This skill does not read or write comments. When asked, tell the user to comment in the browser.
+Comments go through the suite-drive skill's Comments section. Use the anchor `document`.
 
 ## 3. Ask first
 
