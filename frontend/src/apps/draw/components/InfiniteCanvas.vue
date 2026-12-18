@@ -475,10 +475,10 @@ const ROTATION_CURSOR_ANGLES: Record<Corner, number> = {
 const LINE_HIT_RADIUS = 10
 const TEXT_DRAG_THRESHOLD = 6
 const AUTO_PAN_EDGE = 48
+const AUTO_PAN_SPEED = 12
 const TAP_SLOP = 10
 const DOUBLE_TAP_SLOP = 30
 const DOUBLE_TAP_MS = 350
-const AUTO_PAN_SPEED = 12
 const LABEL_PADDING = 12
 const MIN_LABEL_FONT_SIZE = 12
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -1453,18 +1453,40 @@ function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
-function noteViewerTap(point: Point | undefined, time: number) {
+function noteViewerTap(event: PointerEvent, start: Point | undefined, wasPinching: boolean) {
+  const point = localPoint(event)
+  const isTap =
+    !wasPinching &&
+    event.type === 'pointerup' &&
+    event.pointerType === 'touch' &&
+    !!start &&
+    distance(point, start) <= TAP_SLOP
   const previous = lastTap
-  lastTap = point && { point, time }
-  if (!point || !previous) return
-  if (time - previous.time > DOUBLE_TAP_MS || distance(point, previous.point) > DOUBLE_TAP_SLOP)
+  lastTap = isTap ? { point, time: event.timeStamp } : undefined
+  if (!isTap || !previous) return
+  if (
+    event.timeStamp - previous.time > DOUBLE_TAP_MS ||
+    distance(point, previous.point) > DOUBLE_TAP_SLOP
+  )
     return
   lastTap = undefined
-  const box = bounds(allShapes.value)
-  if (!box) return
   drawing.unfollow()
-  queueViewport(fitViewport(box, size), true)
+  fitDrawing(true)
 }
+
+function fitDrawing(announce = false): boolean {
+  const box = bounds(allShapes.value)
+  if (!box || size.x <= 0 || size.y <= 0) return false
+  queueViewport(fitViewport(box, size), announce)
+  return true
+}
+
+const stopFitOnOpen = watch(
+  () => props.phone && !drawingLoading.value && allShapes.value.length > 0 && size.x > 0,
+  (ready) => {
+    if (ready && fitDrawing()) stopFitOnOpen()
+  },
+)
 
 function centroid(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
@@ -3645,16 +3667,7 @@ function finishPointer(event: PointerEvent) {
   releasePointer(event.pointerId)
   singlePointerStart = undefined
   pinchStart = undefined
-  if (!editable.value) {
-    const point = localPoint(event)
-    const isTap =
-      !wasPinching &&
-      event.type === 'pointerup' &&
-      event.pointerType === 'touch' &&
-      !!tapStart &&
-      distance(point, tapStart) <= TAP_SLOP
-    noteViewerTap(isTap ? point : undefined, event.timeStamp)
-  }
+  if (props.phone && !editable.value) noteViewerTap(event, tapStart, wasPinching)
 
   if (wasPinching && pointers.size > 0) awaitingTouchRelease.value = true
   if (pointers.size === 0) {

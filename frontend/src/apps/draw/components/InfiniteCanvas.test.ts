@@ -100,12 +100,12 @@ interface CanvasOptions {
   liveScene?: boolean
   initial?: Scene
   capturesPointer?: boolean
+  phone?: boolean
 }
 
 async function mountCanvas(options: CanvasOptions = {}) {
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
     run(0)
-    return 0
   })
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
   const unfollow = vi.fn()
@@ -156,7 +156,8 @@ async function mountCanvas(options: CanvasOptions = {}) {
   app = createApp({
     setup() {
       provide(DRAWING_DOCUMENT, drawing)
-      return () => h(InfiniteCanvas, { activeTool: options.activeTool ?? null })
+      return () =>
+        h(InfiniteCanvas, { activeTool: options.activeTool ?? null, phone: options.phone })
     },
   })
   app.mount(host)
@@ -209,11 +210,11 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     lines: [],
   }
 
-  async function mountPhoneCanvas() {
+  async function mountPhoneCanvas(phone = true) {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
     )
-    const mounted = await mountCanvas({ liveScene: true, initial: wide })
+    const mounted = await mountCanvas({ liveScene: true, initial: wide, phone })
     const zoom = () => mounted.canvas.querySelector('.zoom-label')?.textContent
     const tap = (x: number, y: number) => {
       mounted.canvas.dispatchEvent(pointerEvent('pointerdown', 1, x, y))
@@ -224,31 +225,55 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  it('opens fitted to the whole drawing on a phone, and only on a phone', async () => {
+    const { zoom, canvas } = await mountPhoneCanvas(true)
+    expect(zoom()).toBe('16%')
+    expect(canvas.querySelector('.history-controls')).toBeNull()
+    app?.unmount()
+    host?.remove()
+
+    const larger = await mountPhoneCanvas(false)
+    larger.tap(200, 300)
+    larger.tap(204, 302)
+    await nextTick()
+    expect(larger.zoom()).toBe('100%')
+    expect(larger.canvas.querySelector('.history-controls')).not.toBeNull()
+  })
+
   it('fits the whole drawing on screen after a double tap', async () => {
-    const { zoom, tap } = await mountPhoneCanvas()
-    expect(zoom()).toBe('100%')
+    const { canvas, zoom, tap } = await mountPhoneCanvas()
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 100, 300))
+    canvas.dispatchEvent(pointerEvent('pointerdown', 2, 200, 300))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 0, 300))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 0, 300))
+    canvas.dispatchEvent(pointerEvent('pointerup', 2, 200, 300))
+    await nextTick()
+    expect(zoom()).toBe('33%')
 
     tap(200, 300)
     await nextTick()
-    expect(zoom()).toBe('100%')
+    expect(zoom()).toBe('33%')
     tap(204, 302)
     await nextTick()
 
     expect(zoom()).toBe('16%')
   })
 
-  it('leaves the zoom alone for taps far apart or after a drag', async () => {
-    const { canvas, zoom, tap } = await mountPhoneCanvas()
+  it('leaves the view alone for taps far apart or after a drag', async () => {
+    const { canvas, tap } = await mountPhoneCanvas()
+    const view = () => canvas.querySelector('svg g[transform]')?.getAttribute('transform')
 
     tap(50, 50)
     tap(300, 600)
     canvas.dispatchEvent(pointerEvent('pointerdown', 1, 300, 600))
     canvas.dispatchEvent(pointerEvent('pointermove', 1, 360, 600))
     canvas.dispatchEvent(pointerEvent('pointerup', 1, 360, 600))
+    await nextTick()
+    const dragged = view()
     tap(300, 600)
     await nextTick()
 
-    expect(zoom()).toBe('100%')
+    expect(view()).toBe(dragged)
   })
 
   it('never selects or changes a shape when it is tapped or dragged', async () => {
