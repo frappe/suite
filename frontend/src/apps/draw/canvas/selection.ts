@@ -204,6 +204,15 @@ export function parseScene(value: unknown): Scene {
       typeof shape.arrowHeadFill !== 'string'
     )
       throw new Error(__('Invalid arrow head fill'))
+    if (
+      isLine(shape) &&
+      [shape.startBinding, shape.endBinding].some(
+        (binding) =>
+          binding !== undefined &&
+          (!binding || typeof binding !== 'object' || typeof binding.id !== 'string'),
+      )
+    )
+      throw new Error(__('Invalid line attachment'))
     if ('fill' in shape && shape.fill !== undefined && typeof shape.fill !== 'string')
       throw new Error(__('Invalid fill'))
     if (

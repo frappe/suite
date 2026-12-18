@@ -599,3 +599,219 @@ describe('snapping while drawing and moving', () => {
     expect(resized.height).toBeCloseTo(80)
   })
 })
+
+describe('arrows attached to shapes', () => {
+  const VIEW = { width: 800, height: 600 }
+  const box = (id: string, x: number, y: number) => ({
+    id,
+    x,
+    y,
+    width: 100,
+    height: 50,
+    rotation: 0,
+    cornerRadius: 0,
+  })
+  const tied = {
+    id: 'arrow-1',
+    kind: 'arrow' as const,
+    start: { x: 100, y: 25 },
+    end: { x: 300, y: 25 },
+    startBinding: { id: 'a' },
+    endBinding: { id: 'b' },
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function mountView(activeTool: DrawingTool, initial: Scene) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, ...VIEW }),
+    )
+    const mounted = await mountCanvas({ editable: true, activeTool, liveScene: true, initial })
+    await nextTick()
+    const at = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      world: { x: number; y: number },
+      init: MouseEventInit = {},
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: world.x + VIEW.width / 2,
+        clientY: world.y + VIEW.height / 2,
+        button: 0,
+        ...init,
+      })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      Object.defineProperty(event, 'pressure', { value: 0.5 })
+      mounted.canvas.dispatchEvent(event)
+    }
+    const drag = async (
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+      init: MouseEventInit = {},
+    ) => {
+      at('pointerdown', from, init)
+      at('pointermove', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, init)
+      at('pointermove', to, init)
+      await nextTick()
+      const highlighted = [...mounted.canvas.querySelectorAll('[data-testid="attach-highlight"]')]
+        .length
+      at('pointerup', to, init)
+      await nextTick()
+      await nextTick()
+      return highlighted
+    }
+    const click = async (world: { x: number; y: number }) => {
+      at('pointerdown', world)
+      at('pointerup', world)
+      await nextTick()
+    }
+    const key = async (key: string, init: KeyboardEventInit = {}) => {
+      mounted.canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }))
+      await nextTick()
+    }
+    const lines = () => readScene(mounted.doc).lines
+    const shape = (id: string) => readScene(mounted.doc).rectangles.find((s) => s.id === id)
+    return { ...mounted, drag, click, key, lines, shape }
+  }
+
+  it('attaches both ends of a new arrow to the shapes it joins, lighting them up', async () => {
+    const { drag, lines } = await mountView('arrow', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [],
+    })
+
+    const highlighted = await drag({ x: 50, y: 25 }, { x: 350, y: 25 })
+
+    expect(highlighted).toBe(2)
+    expect(lines()).toMatchObject([
+      {
+        start: { x: 100, y: 25 },
+        end: { x: 300, y: 25 },
+        startBinding: { id: 'a' },
+        endBinding: { id: 'b' },
+      },
+    ])
+  })
+
+  it('attaches an end dropped within 8 pixels of a shape, and never while Ctrl is held', async () => {
+    const { drag, lines } = await mountView('arrow', {
+      rectangles: [box('b', 300, 0)],
+      lines: [],
+    })
+
+    await drag({ x: 0, y: 25 }, { x: 293, y: 25 })
+    await drag({ x: 0, y: 125 }, { x: 350, y: 25 }, { ctrlKey: true })
+
+    const [near, bypassed] = lines()
+    expect(near).toMatchObject({ end: { x: 300, y: 25 }, endBinding: { id: 'b' } })
+    expect(bypassed).toMatchObject({ end: { x: 350, y: 25 } })
+    expect(bypassed).not.toHaveProperty('endBinding')
+    expect(bypassed).not.toHaveProperty('startBinding')
+  })
+
+  it('carries the arrow along with a moved shape, in one step that undo reverts together', async () => {
+    const { drag, doc, lines, shape } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    const steps = new Y.UndoManager([doc.getMap('rectangles'), doc.getMap('lines')], {
+      trackedOrigins: new Set(['draw-live-scene']),
+      captureTimeout: 0,
+    })
+
+    await drag({ x: 350, y: 25 }, { x: 350, y: 225 })
+
+    expect(shape('b')).toMatchObject({ x: 300, y: 200 })
+    const [moved] = lines()
+    expect(moved!.end.y).toBeCloseTo(200)
+    expect(moved!.start.y).toBeCloseTo(50)
+    expect(moved).toMatchObject({ startBinding: { id: 'a' }, endBinding: { id: 'b' } })
+
+    steps.undo()
+    expect(shape('b')).toMatchObject({ x: 300, y: 0 })
+    expect(lines()).toEqual([tied])
+  })
+
+  it('detaches an attached end dragged away from its shape', async () => {
+    const { drag, click, lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    await click({ x: 200, y: 25 })
+
+    await drag({ x: 300, y: 25 }, { x: 300, y: 200 })
+
+    expect(lines()[0]).toMatchObject({ end: { x: 300, y: 200 }, startBinding: { id: 'a' } })
+    expect(lines()[0]).not.toHaveProperty('endBinding')
+  })
+
+  it('leaves the arrows of a deleted shape where they were, unattached', async () => {
+    const { click, key, lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    await click({ x: 350, y: 25 })
+
+    await key('Delete')
+
+    const { endBinding: _gone, ...left } = tied
+    expect(lines()).toEqual([{ ...left, order: expect.any(Number) }])
+  })
+
+  it('keeps copies of shapes and their arrow attached to each other', async () => {
+    const { key, lines, doc } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+
+    await key('a', { ctrlKey: true })
+    await key('d', { ctrlKey: true })
+
+    const copyOf = (x: number) => readScene(doc).rectangles.find((s) => s.x === x + 10)!.id
+    expect(lines().find((line) => line.id !== 'arrow-1')).toMatchObject({
+      start: { x: 110, y: 35 },
+      end: { x: 310, y: 35 },
+      startBinding: { id: copyOf(0) },
+      endBinding: { id: copyOf(300) },
+    })
+    expect(lines().find((line) => line.id === 'arrow-1')).toEqual({
+      ...tied,
+      order: expect.any(Number),
+    })
+  })
+
+  it('gives a free arrow when only the arrow is copied', async () => {
+    const { click, key, lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    await click({ x: 200, y: 25 })
+
+    await key('d', { ctrlKey: true })
+
+    const copy = lines().find((line) => line.id !== 'arrow-1')
+    expect(copy).toMatchObject({ start: { x: 110, y: 35 }, end: { x: 310, y: 35 } })
+    expect(copy).not.toHaveProperty('startBinding')
+    expect(copy).not.toHaveProperty('endBinding')
+  })
+
+  it('opens an older drawing exactly as it was saved', async () => {
+    const free = {
+      id: 'free',
+      kind: 'arrow' as const,
+      start: { x: 0, y: 0 },
+      end: { x: 300, y: 25 },
+    }
+    const stale = { ...tied, start: { x: 1, y: 2 }, end: { x: 3, y: 4 } }
+    const { lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [free, stale],
+    })
+
+    expect(lines()).toEqual([stale, free])
+  })
+})

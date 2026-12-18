@@ -8,6 +8,17 @@ import { translate as __ } from '@/platform/translation'
 
 import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
 import { textInk } from '../canvas/appearance'
+import {
+  bindTargetAt,
+  detachUnless,
+  followShapes,
+  isBindable,
+  remapBindings,
+  routeLine,
+  shapeGeometry,
+  withBinding,
+  type BindableShape,
+} from '../canvas/binding'
 import { useDrawingDocument } from '../canvas/drawingDocument'
 import {
   clampScale,
@@ -216,6 +227,8 @@ const isCurving = ref(false)
 const isMoveReady = ref(false)
 const isHoveringSelectedShape = ref(false)
 const alignmentGuides = ref<AlignmentGuide[]>([])
+const bindHighlights = ref<BindableShape[]>([])
+let knownGeometry = shapeGeometry([])
 const spacingMarkers = ref<SpacingMarker[]>([])
 const latestGesturePoint = ref<Point>()
 
@@ -413,7 +426,7 @@ const selectionCount = computed(() => selectedShapes.value.length)
 const combinedBounds = computed(() => bounds(selectedShapes.value))
 let creationLast: Point | undefined
 let rectangleGesture: { pointerId: number; start: Point } | undefined
-let lineGesture: { pointerId: number; start: Point } | undefined
+let lineGesture: { pointerId: number; start: Point; last: Point; startTarget?: string } | undefined
 let drawPointerId: number | undefined
 let eraserPointerId: number | undefined
 let eraserLastPoint: Point | undefined
@@ -818,16 +831,40 @@ function copyScene(
 }
 
 function commitScene() {
+  followBindings()
   let order = Math.max(0, ...allShapes.value.map((s) => s.order ?? 0))
   for (const shape of allShapes.value) if (shape.order === undefined) shape.order = ++order
   drawing.commit()
   drawing.settle()
 }
 
+function rememberShapes() {
+  knownGeometry = shapeGeometry(rectangles.value)
+}
+
+function followBindings() {
+  const followed = followShapes(lines.value, rectangles.value, knownGeometry)
+  knownGeometry = followed.geometry
+  if (followed.lines) lines.value = followed.lines
+}
+
+watch(rectangles, followBindings, { deep: 1, flush: 'pre' })
+
+function bindableById(id: string): BindableShape | undefined {
+  const shape = rectangles.value.find((candidate) => candidate.id === id)
+  return shape && isBindable(shape) ? shape : undefined
+}
+
+function bindTarget(point: Point, excluded?: string): BindableShape | undefined {
+  if (modifiers.bypass) return undefined
+  return bindTargetAt(allShapes.value, point, latestViewport().scale, excluded)
+}
+
 function showScene(scene: SceneSnapshot) {
   const shown = copyScene(scene)
   rectangles.value = shown.rectangles
   lines.value = shown.lines
+  rememberShapes()
   const available = new Set([...shown.rectangles, ...shown.lines].map((s) => s.id))
   if (selectedShapeIds.value.some((id) => !available.has(id)))
     setSelection(selectedShapeIds.value.filter((id) => available.has(id)))
@@ -934,14 +971,21 @@ function copySelectedShape(): boolean {
 function insertScene(scene: SceneSnapshot, offset = 10, commit = true) {
   const groups = new Map<string, string>()
   let order = Math.max(0, ...allShapes.value.map((shape) => shape.order ?? 0))
+  const ids = new Map(
+    [...scene.lines, ...scene.rectangles].map((shape) => [
+      shape.id,
+      createId(isLine(shape) ? 'line' : 'rectangle'),
+    ]),
+  )
   const clone = (shape: Shape): Shape => {
     const groupId = shape.groupId ? (groups.get(shape.groupId) ?? createId('group')) : undefined
     if (shape.groupId && groupId) groups.set(shape.groupId, groupId)
     const delta = { x: offset, y: offset }
+    const id = ids.get(shape.id)!
     if (isLine(shape))
-      return { ...moveLine(shape, delta), id: createId('line'), order: ++order, groupId }
+      return { ...remapBindings(moveLine(shape, delta), ids), id, order: ++order, groupId }
     const moved = isFreeDraw(shape) ? moveFreeDraw(shape, delta) : moveRectangle(shape, delta)
-    return { ...moved, id: createId('rectangle'), order: ++order, groupId }
+    return { ...moved, id, order: ++order, groupId }
   }
   const shapes = [...scene.lines, ...scene.rectangles]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -1257,7 +1301,9 @@ function moveSelectedShapes(scene: SceneSnapshot, delta: Point) {
   })
   lines.value = lines.value.map((shape) => {
     const original = scene.lines.find((candidate) => candidate.id === shape.id)
-    return original && selectedShapeIds.value.includes(shape.id) ? moveLine(original, delta) : shape
+    return original && selectedShapeIds.value.includes(shape.id)
+      ? detachUnless(moveLine(original, delta), (id) => selectedShapeIds.value.includes(id))
+      : shape
   })
 }
 
@@ -1930,9 +1976,12 @@ function lineToolKind(): LineShape['kind'] {
 
 function beginLine(event: PointerEvent, point: Point) {
   const start = screenToWorld(point, latestViewport())
-  lineGesture = { pointerId: event.pointerId, start }
-  creationLast = start
   modifiers.alt = event.altKey
+  modifiers.bypass = event.ctrlKey || event.metaKey
+  const startTarget = modifiers.alt ? undefined : bindTarget(start)
+  lineGesture = { pointerId: event.pointerId, start, last: start, startTarget: startTarget?.id }
+  creationLast = start
+  bindHighlights.value = startTarget ? [startTarget] : []
   latestGesturePoint.value = point
   pendingLine.value = lineFromPoints(start, start, 'pending', false, lineToolKind())
   root.value?.setPointerCapture(event.pointerId)
@@ -1959,12 +2008,31 @@ function updateLine(point: Point) {
       x: 2 * lineGesture.start.x - pendingLine.value.end.x,
       y: 2 * lineGesture.start.y - pendingLine.value.end.y,
     }
+  lineGesture.last = end
+  attachPendingLine(end)
+}
+
+function attachPendingLine(end: Point) {
+  const line = pendingLine.value
+  if (!lineGesture || !line) return
+  const startId = modifiers.alt || modifiers.bypass ? undefined : lineGesture.startTarget
+  const startShape = startId ? bindableById(startId) : undefined
+  const endShape = bindTarget(end, startShape?.id)
+  pendingLine.value = routeLine(
+    withBinding(withBinding(line, 'startBinding', startShape?.id), 'endBinding', endShape?.id),
+    bindableById,
+  )
+  bindHighlights.value = [startShape, endShape].filter((shape) => shape !== undefined)
 }
 
 function finishLine(event: PointerEvent) {
   if (!lineGesture || lineGesture.pointerId !== event.pointerId) return false
   const line = pendingLine.value
-  if (line && distance(line.start, line.end) > 0) {
+  if (
+    line &&
+    distance(line.start, line.end) > 0 &&
+    distance(lineGesture.start, lineGesture.last) > 0
+  ) {
     const committed = { ...line, id: createId(line.kind) }
     lines.value.push(committed)
     selectShape(committed)
@@ -2255,7 +2323,8 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
     for (const shape of [...source.rectangles, ...source.lines]) {
       if (!selectedShapeIds.value.includes(shape.id)) continue
       const transformed = transformShape(shape, original, next)
-      if (isLine(transformed)) replaceLine(transformed)
+      if (isLine(transformed))
+        replaceLine(detachUnless(transformed, (id) => selectedShapeIds.value.includes(id)))
       else replaceRectangle(transformed)
     }
     return
@@ -2307,7 +2376,12 @@ function updateLineSelection(point: Point) {
     return
   }
 
-  replaceLine(rotateLineEndpoint(original, kind, pointer, isShiftPressed.value))
+  const end = kind === 'start' ? 'startBinding' : 'endBinding'
+  const other = kind === 'start' ? original.endBinding : original.startBinding
+  const target = bindTarget(pointer, other?.id)
+  const turned = rotateLineEndpoint(original, kind, pointer, isShiftPressed.value)
+  replaceLine(routeLine(withBinding(turned, end, target?.id), bindableById))
+  bindHighlights.value = target ? [target] : []
 }
 
 function finishSelection(event: PointerEvent, restore = false): boolean {
@@ -2595,6 +2669,7 @@ function snapTargets(excluded: string[] = selectedShapeIds.value): Bounds[] {
 
 function clearSnapFeedback() {
   clearShapeSnapFeedback()
+  bindHighlights.value = []
 }
 
 function updateSelectionHover(point: Point) {
@@ -3620,6 +3695,7 @@ function restoreGestureScene(scene: SceneSnapshot, frame?: RectangleShape) {
   const restored = copyScene(scene)
   rectangles.value = restored.rectangles
   lines.value = restored.lines
+  rememberShapes()
   multiSelectionFrame.value = hasMultipleSelection.value
     ? (frame ??
       bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id))))
@@ -4370,6 +4446,31 @@ onBeforeUnmount(() => {
           :spacing-markers="spacingMarkers"
           :scale="viewport.scale"
         />
+        <g
+          v-for="target in bindHighlights"
+          :key="`attach-${target.id}`"
+          class="attach-highlight"
+          data-testid="attach-highlight"
+          :transform="`rotate(${target.rotation} ${target.x + target.width / 2} ${target.y + target.height / 2})`"
+        >
+          <ellipse
+            v-if="isEllipse(target)"
+            :cx="target.x + target.width / 2"
+            :cy="target.y + target.height / 2"
+            :rx="target.width / 2"
+            :ry="target.height / 2"
+          />
+          <path v-else-if="isDiamond(target)" :d="diamondPath(target)" />
+          <rect
+            v-else
+            :x="target.x"
+            :y="target.y"
+            :width="target.width"
+            :height="target.height"
+            :rx="target.cornerRadius"
+            :ry="target.cornerRadius"
+          />
+        </g>
         <g
           v-if="croppingImage && cropFrame"
           class="crop-overlay"
@@ -5433,6 +5534,15 @@ onBeforeUnmount(() => {
 .curve-handle,
 .text-box-preview {
   vector-effect: non-scaling-stroke;
+}
+
+.attach-highlight > * {
+  fill: none;
+  stroke: var(--selection-blue);
+  stroke-width: 4px;
+  stroke-opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 
 .selection-line {
