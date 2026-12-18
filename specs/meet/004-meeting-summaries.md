@@ -18,7 +18,7 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 - The Original Transcript remains read-only and unmodified.
 - Include an explicit partial-transcript notice when the source transcript is marked partial.
 - Structure the summary concisely without empty placeholder sections or inline timestamps:
-  - **Overview** (1–2 short sentences describing what was discussed and the main outcome).
+  - **Overview** (2–3 short sentences describing what was discussed and the main outcome).
   - **Key Decisions** (included only when explicit decisions were made).
   - **Action Items** (Writer task-list checkboxes; only explicit commitments attributed to an observed speaker, with owner set only when that speaker appears in the transcript).
   - **Discussion Notes** (short, topic-grouped bullets for key context not already covered above).
