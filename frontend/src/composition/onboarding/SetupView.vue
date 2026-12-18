@@ -247,11 +247,7 @@ onUnmounted(() => {
         variant="outline"
         :label="__('Time zone')"
         :placeholder="__('Select a time zone')"
-        @update:model-value="
-          (value) => {
-            if (typeof value === 'string') timezone = value
-          }
-        "
+        @update:model-value="timezone = typeof $event === 'string' ? $event : ''"
       />
     </div>
 
