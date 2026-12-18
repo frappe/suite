@@ -41,23 +41,34 @@ vi.mock('@/apps/drive', async () => {
 })
 type MenuItem = {
   label: string
+  description?: string
   selected?: boolean
   onClick: () => void
-  submenu?: MenuItem[]
 }
+type MenuEntry = MenuItem | { group: string; options: MenuItem[] }
 const dropdownPortal = vi.hoisted(() => ({ targets: new Array<unknown>() }))
 const dropdownOptions = vi.hoisted(() => ({
-  latest: new Array<MenuItem>(),
+  menus: new Map<number, MenuEntry[]>(),
 }))
+const menuItems = (entries: MenuEntry[]) =>
+  entries.flatMap((entry) => ('group' in entry ? entry.options : [entry]))
+const menuWith = (label: string) =>
+  menuItems(
+    [...dropdownOptions.menus.values()].find((entries) =>
+      menuItems(entries).some((item) => item.label === label),
+    ) ?? [],
+  )
 vi.mock('@/platform/feedback', async () => {
-  const { defineComponent, h } = await import('vue')
+  const { defineComponent, h, onUnmounted } = await import('vue')
   return {
     Dropdown: defineComponent({
       props: ['options', 'portalTo'],
       setup(props, { slots }) {
+        const id = dropdownOptions.menus.size
+        onUnmounted(() => dropdownOptions.menus.delete(id))
         return () => {
           if (Array.isArray(props.options)) {
-            dropdownOptions.latest = props.options
+            dropdownOptions.menus.set(id, props.options)
           }
           dropdownPortal.targets.push(props.portalTo)
           return h('div', { 'data-dropdown': '' }, slots.default?.())
@@ -237,7 +248,7 @@ describe('a shared document on the stage', () => {
     tile.requestFullscreen = requestFullscreen
     document.exitFullscreen = exitFullscreen
 
-    const action = (label: string) => dropdownOptions.latest.find((o) => o.label === label)!
+    const action = (label: string) => menuWith(label).find((o) => o.label === label)!
     action('Fullscreen').onClick()
     await settle()
     expect(requestFullscreen).toHaveBeenCalledTimes(1)
@@ -254,7 +265,7 @@ describe('a shared document on the stage', () => {
     expect(root.querySelector('[inert]')).not.toBeNull()
   })
 
-  it('defaults to following the sharer and lets any signed-in participant be followed from the menu', async () => {
+  it('defaults to following the sharer and lets any signed-in participant be followed from the header', async () => {
     const { root, participants } = mounted(shared(), {
       participants: {
         'ana@example.com': { user_id: 'ana@example.com', user_name: 'Ana' },
@@ -264,26 +275,32 @@ describe('a shared document on the stage', () => {
     })
     await settle()
     const follow = () => root.querySelector('[data-surface]')?.getAttribute('data-follow')
-    const people = () => dropdownOptions.latest.find((o) => o.submenu)!.submenu!.map((o) => o.label)
+    const people = () => menuWith('Ana').map((o) => o.label)
     const pick = (label: string) =>
-      dropdownOptions.latest
-        .find((o) => o.submenu)!
-        .submenu!.find((o) => o.label === label)!
+      menuWith('Ana')
+        .find((o) => o.label === label)!
         .onClick()
-    expect(root.textContent).not.toContain('Following')
+    const trigger = () =>
+      root
+        .querySelector('[aria-label^="Following"], [aria-label="Follow someone\'s view"]')!
+        .getAttribute('aria-label')
     expect(follow()).toBe('ana@example.com')
+    expect(trigger()).toBe('Following Ana')
     expect(people()).toEqual(['Ana', 'Bob', 'Stop following'])
+    expect(menuWith('Ana').find((o) => o.label === 'Ana')!.description).toBe('Sharing')
+    expect(menuWith('Unpin document').map((o) => o.label)).not.toContain('Ana')
+    expect(root.querySelector('.border-2')).toBeNull()
 
     pick('Bob')
     await settle()
     expect(follow()).toBe('bob@example.com')
-    expect(
-      dropdownOptions.latest.find((o) => o.submenu)!.submenu!.find((o) => o.selected)!.label,
-    ).toBe('Bob')
+    expect(trigger()).toBe('Following Bob')
+    expect(menuWith('Ana').find((o) => o.selected)!.label).toBe('Bob')
 
-    root.querySelector<HTMLButtonElement>('button[aria-label="Stop following Bob"]')!.click()
+    pick('Stop following')
     await settle()
     expect(follow()).toBe('')
+    expect(trigger()).toBe("Follow someone's view")
     expect(people()).toEqual(['Ana', 'Bob'])
     pick('Ana')
     await settle()

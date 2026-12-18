@@ -30,16 +30,6 @@
         @click="togglePin"
       />
       <template v-if="isPinned && interactive">
-        <button
-          v-if="followedPeer"
-          type="button"
-          class="grid size-7 shrink-0 place-items-center rounded-full ring-2 ring-outline-blue-3"
-          :aria-label="__('Stop following {0}', [followedPeer.name])"
-          :title="__('Following {0}. Click to stop.', [followedPeer.name])"
-          @click="followedUser = null"
-        >
-          <MeetAvatar :image="followedPeer.avatar" :label="followedPeer.name" size="sm" />
-        </button>
         <Button
           v-if="controller?.canStop.value"
           size="sm"
@@ -47,6 +37,30 @@
           :label="__('Stop sharing')"
           @click="controller.stop()"
         />
+        <Dropdown
+          v-if="followOptions.length"
+          :options="followOptions"
+          :portal-to="isFullscreen ? (tile ?? undefined) : undefined"
+          align="end"
+        >
+          <Button
+            v-if="followedPeer"
+            size="sm"
+            variant="ghost"
+            :tooltip="__('Following {0}', [followedPeer.name])"
+            :aria-label="__('Following {0}', [followedPeer.name])"
+          >
+            <MeetAvatar :image="followedPeer.avatar" :label="followedPeer.name" size="xs" />
+          </Button>
+          <Button
+            v-else
+            size="sm"
+            variant="ghost"
+            icon="lucide-eye"
+            :tooltip="__('Follow someone\'s view')"
+            :aria-label="__('Follow someone\'s view')"
+          />
+        </Dropdown>
         <Dropdown
           :options="moreOptions"
           :portal-to="isFullscreen ? (tile ?? undefined) : undefined"
@@ -89,18 +103,13 @@
       >
         <span class="lucide-loader-circle size-5 animate-spin" aria-hidden="true" />
       </div>
-      <div
-        v-if="isPinned && interactive && followedPeer"
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 z-10 border-2 border-outline-blue-3"
-      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { Badge, Button, type DropdownOption } from 'frappe-ui'
+import { Badge, Button, type DropdownOption, type DropdownOptions } from 'frappe-ui'
 import {
   computed,
   inject,
@@ -201,6 +210,33 @@ const isPinned = computed(() =>
     ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
     : props.pinned,
 )
+const followOptions = computed((): DropdownOptions => {
+  if (!followablePeers.value.length) return []
+  const people = {
+    group: __('Follow view'),
+    options: followablePeers.value.map((peer) => ({
+      label: peer.name,
+      description: peer.id === props.share.sharer ? __('Sharing') : undefined,
+      selected: peer.id === followedUser.value,
+      onClick: () => (followedUser.value = peer.id),
+    })),
+  }
+  if (!followedPeer.value) return [people]
+  return [
+    people,
+    {
+      group: __('Stop following'),
+      hideLabel: true,
+      options: [
+        {
+          icon: 'lucide-eye-off',
+          label: __('Stop following'),
+          onClick: () => (followedUser.value = null),
+        },
+      ],
+    },
+  ]
+})
 const moreOptions = computed(() => {
   const options: DropdownOption[] = [
     {
@@ -233,29 +269,6 @@ const moreOptions = computed(() => {
             onClick: () => void controller.setRole('edit'),
           },
     )
-  }
-  if (followablePeers.value.length) {
-    options.unshift({
-      icon: 'lucide-eye',
-      label: __('Follow'),
-      submenu: [
-        ...followablePeers.value.map((peer) => ({
-          label: peer.name,
-          description: peer.id === props.share.sharer ? __('Sharing') : undefined,
-          selected: peer.id === followedUser.value,
-          onClick: () => (followedUser.value = peer.id),
-        })),
-        ...(followedPeer.value
-          ? [
-              {
-                icon: 'lucide-eye-off',
-                label: __('Stop following'),
-                onClick: () => (followedUser.value = null),
-              },
-            ]
-          : []),
-      ],
-    })
   }
   return options
 })
