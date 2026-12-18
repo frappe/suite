@@ -58,10 +58,7 @@ const showRemoveParticipant = (participant: any) =>
   <div v-for="p in participants" :key="p.email">
     <div
       class="group flex items-center justify-between text-left"
-      :class="
-        compact &&
-        'h-9 rounded-4 px-2 transition-colors [--row-ground:var(--surface-elevation-1)] hover:bg-surface-gray-2 hover:[--row-ground:var(--surface-gray-2)]'
-      "
+      :class="compact && 'h-9 px-2 [--row-ground:var(--surface-elevation-1)]'"
     >
       <div class="flex min-w-0 items-center space-x-2">
         <span class="relative flex shrink-0">

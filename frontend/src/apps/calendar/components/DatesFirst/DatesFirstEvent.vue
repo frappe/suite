@@ -14,8 +14,8 @@
         v-else
         v-model="form.title"
         :label="__('Title')"
-        :placeholder="__('Untitled event')"
-        :autofocus="!touch && !editing"
+        :placeholder="suggestedTitle || __('Untitled event')"
+        :autofocus="active && !touch && !editing"
       />
     </Teleport>
     <p
@@ -142,7 +142,7 @@
             <MeetRoomPicker
               :label="meetAddress(meetUrl) || __('New for this event')"
               :url="meetUrl"
-              :rooms="defaultInvite.data?.rooms ?? []"
+              :rooms="meetRooms"
               @pick="pickRoom"
             />
           </div>
@@ -165,18 +165,9 @@
     </SectionCard>
 
     <SectionCard
-      v-model:open="showOptions"
       icon="lucide-sliders-horizontal"
       :title="guest ? __('Your settings') : __('Options')"
-      :collapsible="!touch && !guest"
     >
-      <template #summary>
-        <span class="min-w-0 truncate">{{ pickedCalendar?.label }}</span>
-        <span class="shrink-0 whitespace-pre"> · {{ optionsSummary }}</span>
-      </template>
-      <template #closed-icon>
-        <CalendarColorDot :color="pickedCalendar?.color" />
-      </template>
       <dl class="flex flex-col px-3.5 py-1.5">
         <CalendarRow v-if="calendarOptions.length" v-model="calendar" :options="calendarOptions" />
         <div v-for="row in OPTION_ROWS" :key="row.label" class="flex h-9 items-center gap-3">
@@ -255,10 +246,8 @@
 import { Avatar, Button, Switch, Textarea, toast } from 'frappe-ui'
 import { computed, inject, reactive, ref } from 'vue'
 
-import { api, useMutation, useQuery } from '@/api'
-import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
+import { api, useMutation } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
-import { alertPresets, presetLabel } from '@/apps/calendar/components/DatesFirst/alertPresets'
 import CalendarRow from '@/apps/calendar/components/DatesFirst/CalendarRow.vue'
 import EventAlerts from '@/apps/calendar/components/DatesFirst/EventAlerts.vue'
 import EventLocations from '@/apps/calendar/components/DatesFirst/EventLocations.vue'
@@ -279,9 +268,9 @@ import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScop
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
+import { useEventMeet } from '@/apps/calendar/composables/useEventMeet'
 import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
-import { getMeetUrl } from '@/apps/calendar/utils'
 import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
 import { endsBeforeStart, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
@@ -293,10 +282,12 @@ import {
   type FormAlert,
   type FormParticipant,
 } from '@/apps/calendar/utils/eventWrite'
-import { formatAlertPhrase } from '@/apps/calendar/utils/format'
 import { guestEditorNote } from '@/apps/calendar/utils/guestCopy'
 import {
   draftGuests,
+  newEventForm,
+  organizerSeat,
+  pairTitle,
   seatOrganizer,
   withoutReader,
   type CreatedEvent,
@@ -393,44 +384,27 @@ const inviteeStatus = useInviteeStatus({
   ownEmails: () => (store.participantIdentities.data ?? []).map((own) => own.email),
 })
 
-const defaultInvite = useQuery(api.meet.rooms.defaultInvite, () => (editing ? false : {}))
-const rememberRoom = useMutation(api.meet.rooms.setDefaultInvite)
-const createMeetLink = useMutation(api.meet.rooms.createLink, { silent: true })
-const minted = ref<string | null>(null)
-const mintMeetLink = async () => {
-  if (!addMeetLink.value || minted.value) return
-  minted.value = (
-    await createMeetLink.run({ account: account.value, title: form.title.trim() })
-  ).meeting_url
-}
-const meetLink = ref<string | null | undefined>(undefined)
-const addMeetLink = ref(false)
-const meetHref = computed(
-  () => (meetLink.value === undefined ? defaultInvite.data?.meeting_url : meetLink.value) || '',
-)
-const meetUrl = computed(() => getMeetUrl(meetHref.value) || meetHref.value)
+const {
+  rooms: meetRooms,
+  meetLink,
+  addMeetLink,
+  minted,
+  mintMeetLink,
+  meetUrl,
+  meetOn,
+  setMeet,
+  pickRoom,
+  newEventLink,
+} = useEventMeet({
+  account: () => account.value,
+  title: () => form.title,
+  remembered: () => !editing,
+  initial: draft?.meet,
+  invited: editing ? undefined : () => guests.value.length > 0,
+})
 const locations = ref<string[]>([])
 
-const meetOn = computed(() => !!meetUrl.value || addMeetLink.value)
-
-const setMeet = (on: boolean) => {
-  addMeetLink.value = false
-  meetLink.value = on ? defaultInvite.data?.meeting_url || null : null
-  if (on && !meetLink.value) addMeetLink.value = true
-}
 const meetAddress = (url: string) => url.match(/\/meet\/[^/?#]+/)?.[0].slice(1)
-const pickRoom = (url: string | null) => {
-  if (url === null) {
-    meetLink.value = null
-    addMeetLink.value = true
-    void rememberRoom.run({ room: null }).catch(() => {})
-    return
-  }
-  const room = defaultInvite.data?.rooms.find((option) => option.meeting_url === url)
-  meetLink.value = url
-  addMeetLink.value = false
-  if (room) void rememberRoom.run({ room: room.room }).catch(() => {})
-}
 
 const chosenAlerts = ref<FormAlert[] | null>(null)
 const followsDefaults = ref(false)
@@ -470,55 +444,31 @@ const {
   calendar,
   options: calendarOptions,
   calendarId,
-  picked: pickedCalendar,
-} = useFormCalendar(() => account.value)
-const showOptions = ref(false)
-const labelOf = (options: { label: string; value: unknown }[], value: unknown) =>
-  options.find((option) => option.value === value)?.label
-const alertLabel = (item: FormAlert) =>
-  presetLabel(alertPresets(when.isAllDay, range.first), item, true) ?? formatAlertPhrase(item)
-const optionsSummary = computed(() =>
-  [
-    labelOf(AVAILABILITY_OPTIONS, freeBusy.value),
-    labelOf(VISIBILITY_OPTIONS, form.privacy),
-    alerts.value.length
-      ? alerts.value.length > 1
-        ? __('{0} alerts', [alerts.value.length])
-        : alertLabel(alerts.value[0])
-      : __('No alert'),
-  ]
-    .filter(Boolean)
-    .join(' · '),
+} = useFormCalendar(() => account.value, draft?.calendar)
+const suggestedTitle = computed(() =>
+  editing || !identity.value
+    ? ''
+    : pairTitle(organizerSeat(identity.value, store.userResource.data), guests.value),
 )
 
-const eventForm = (): EventForm => {
-  if (editing) return editedForm(editing)
-  const meeting = addMeetLink.value ? (minted.value ?? '') : meetHref.value
-  const organizer = identity.value
-  const user = store.userResource.data
-  const participants = organizer
-    ? seatOrganizer(guests.value, {
-        email: organizer.email,
-        user_image: user?.user_image,
-        _name: organizer._name || user?.full_name,
-        participation_status: 'ACCEPTED',
+const eventForm = (): EventForm =>
+  editing
+    ? editedForm(editing)
+    : newEventForm({
+        times: times.value,
+        title: form.title,
+        organizer: identity.value,
+        user: store.userResource.data,
+        calendarId: calendarId.value,
+        guests: guests.value,
+        locations: locations.value,
+        meeting: newEventLink(),
+        alerts: alerts.value,
+        freeBusy: freeBusy.value,
+        privacy: form.privacy,
+        description: form.description,
+        recurrence_rule: when.recurrence_rule,
       })
-    : guests.value
-  return {
-    ...times.value,
-    title: form.title.trim(),
-    organizer: organizer?.email,
-    calendar_ids: calendarId.value ? [calendarId.value] : [],
-    recurrence_rule: when.recurrence_rule,
-    privacy: form.privacy,
-    free_busy_status: freeBusy.value,
-    description: form.description,
-    locations: locations.value.map((place) => place.trim()).filter(Boolean),
-    links: meeting ? [{ href: meeting, content_type: 'text/html' }] : [],
-    participants,
-    alerts: alerts.value,
-  }
-}
 
 const create = useMutation(api.calendar.events.create, { silent: true })
 const saving = ref<'draft' | 'send' | null>(null)
@@ -612,14 +562,7 @@ const organizerRow = computed<FormParticipant | null>(() => {
     return { ...(seat ?? { email }), isOrganizer: true }
   }
   const mine = identity.value
-  if (!mine) return null
-  const user = store.userResource.data
-  return {
-    email: mine.email,
-    _name: mine._name || user?.full_name,
-    user_image: user?.user_image,
-    isOrganizer: true,
-  }
+  return mine ? { ...organizerSeat(mine, store.userResource.data), isOrganizer: true } : null
 })
 const listed = computed(() => {
   const organizer = organizerRow.value

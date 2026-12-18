@@ -214,7 +214,11 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { pickDay, rangeLabel, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { eventBounds } from '@/apps/calendar/utils/eventTime'
 import { DEFAULT_DURATION_MINUTES, occurrenceStart } from '@/apps/calendar/utils/eventWrite'
-import { newEventTimes, type CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
+import {
+  defaultStartTime,
+  newEventTimes,
+  type CreatedEvent,
+} from '@/apps/calendar/utils/newEventDraft'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { isTimeOff, timeOffFormOf, timeOffSeriesOf } from '@/apps/calendar/utils/timeOff'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
@@ -319,7 +323,7 @@ provide(LEAVE_APPLICATION, leave)
 const tabs = computed(() =>
   timeOff
     ? [{ value: 'time-off' as const, label: __('Time off') }]
-    : event || start.draft
+    : event || (start.draft && !start.switchable)
       ? [{ value: 'event' as const, label: __('Event') }]
       : kindTabs.value,
 )
@@ -330,7 +334,7 @@ const kindTabs = computed(() => [
     ? [
         {
           value: 'leave' as const,
-          label: __('Leave application'),
+          label: __('Leave'),
           iconLeft: 'lucide-tree-palm',
         },
       ]
@@ -346,11 +350,7 @@ const kind = computed({
   },
 })
 
-const eventStart = () =>
-  start.time ??
-  (dayjs(range.value.first).isToday() && dayjs().hour() < 22
-    ? dayjs().add(1, 'hour').startOf('hour').format('HH:mm')
-    : '10:00')
+const eventStart = () => start.time ?? defaultStartTime(range.value.first)
 const hourAfter = (time: string) =>
   dayjs(time, 'HH:mm').add(DEFAULT_DURATION_MINUTES, 'minute').format('HH:mm')
 
@@ -377,7 +377,9 @@ const timeOffWhen = reactive<When>(
         endTime: timeOffOpened.endTime,
         recurrence_rule: timeOffOpened.recurrence_rule,
       }
-    : { isAllDay: true, startTime: '09:00', endTime: '13:00', recurrence_rule: {} },
+    : start.kind === 'time-off' && draftedWhen
+      ? { ...draftedWhen }
+      : { isAllDay: true, startTime: '09:00', endTime: '13:00', recurrence_rule: {} },
 )
 const activeWhen = computed(() =>
   kind.value === 'event' ? eventWhen : kind.value === 'time-off' ? timeOffWhen : null,
