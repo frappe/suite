@@ -103,6 +103,7 @@ function isRealtimeServerMessage(
 export class SttClient implements ISttClient {
 	private serverUrl: string;
 	private apiKey?: string;
+	private model?: string;
 	private available = false;
 	private supportsSessionPing = false;
 	private healthCheckInFlight = false;
@@ -112,9 +113,10 @@ export class SttClient implements ISttClient {
 	private readonly healthCheckIntervalMs = 10_000;
 	private destroyed = false;
 
-	constructor(serverUrl: string, apiKey?: string) {
+	constructor(serverUrl: string, apiKey?: string, model?: string) {
 		this.serverUrl = serverUrl.replace(/\/$/, '');
 		this.apiKey = apiKey?.trim() || undefined;
+		this.model = model?.trim() || undefined;
 		this.checkHealth();
 		this.startHealthCheckLoop();
 	}
@@ -134,13 +136,43 @@ export class SttClient implements ISttClient {
 			() => controller.abort(),
 			HEALTH_CHECK_TIMEOUT_MS,
 		);
-		fetch(`${this.serverUrl}/health`, {
+		const base = this.model
+			? this.serverUrl.replace(/\/v1$/, '')
+			: this.serverUrl;
+		const healthUrl = this.model ? `${base}/v1/models` : `${base}/health`;
+		fetch(healthUrl, {
 			headers: this.authHeaders(),
 			signal: controller.signal,
 		})
-			.then((res) => {
+			.then(async (res) => {
 				if (this.destroyed) return;
-				if (res.ok) {
+				let healthy = !this.model && res.ok;
+				let parseFailed = false;
+				if (res.ok && this.model) {
+					try {
+						const body: unknown = await res.json();
+						if (this.destroyed) return;
+						if (
+							typeof body === 'object' &&
+							body !== null &&
+							'data' in body &&
+							Array.isArray(body.data)
+						) {
+							healthy = body.data.some(
+								(entry) =>
+									typeof entry === 'object' &&
+									entry !== null &&
+									'id' in entry &&
+									entry.id === this.model,
+							);
+						}
+					} catch {
+						if (this.destroyed) return;
+						parseFailed = true;
+						healthy = false;
+					}
+				}
+				if (healthy) {
 					this.supportsSessionPing =
 						res.headers?.get('X-STT-Session-Ping') === '1';
 					const recovered = !this.available;
@@ -151,10 +183,23 @@ export class SttClient implements ISttClient {
 					}
 				} else {
 					this.available = false;
-					loggers.stt.warn(
-						'STT server health check failed (status %d)',
-						res.status,
-					);
+					if (parseFailed) {
+						loggers.stt.warn(
+							'STT health check returned invalid JSON from %s',
+							healthUrl,
+						);
+					} else if (res.ok && this.model) {
+						loggers.stt.warn(
+							'STT model %s not listed by %s',
+							this.model,
+							healthUrl,
+						);
+					} else {
+						loggers.stt.warn(
+							'STT server health check failed (status %d)',
+							res.status,
+						);
+					}
 				}
 			})
 			.catch((err) => {
@@ -205,6 +250,7 @@ export class SttClient implements ISttClient {
 			metadata,
 			onTranscript,
 			this.supportsSessionPing,
+			this.model,
 		);
 		try {
 			await stream.connect();
@@ -221,9 +267,13 @@ export class SttClient implements ISttClient {
 	}
 
 	private getStreamUrl(): string {
-		const wsBase = this.serverUrl
-			.replace(/^http:/, 'ws:')
-			.replace(/^https:/, 'wss:');
+		const base = this.model
+			? this.serverUrl.replace(/\/v1$/, '')
+			: this.serverUrl;
+		const wsBase = base.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
+		if (this.model) {
+			return `${wsBase}/v1/realtime?model=${encodeURIComponent(this.model)}`;
+		}
 		return `${wsBase}/v1/realtime`;
 	}
 }
@@ -251,6 +301,7 @@ class SttStream implements ISttStream {
 		private metadata: SttStreamMetadata,
 		private onTranscript: (event: SttTranscriptEvent) => void,
 		private supportsSessionPing: boolean,
+		private model?: string,
 	) {
 		this.socket.on('message', (data) => this.handleMessage(data.toString()));
 		this.socket.on('error', (error) => this.readyReject?.(error));
@@ -455,7 +506,9 @@ class SttStream implements ISttStream {
 
 	private sendSessionUpdate(names: string[]): void {
 		const model =
-			process.env.NEMOTRON_MODEL || 'nemotron-3.5-asr-streaming-0.6b';
+			this.model ||
+			process.env.NEMOTRON_MODEL ||
+			'nemotron-3.5-asr-streaming-0.6b';
 		const language = this.metadata.language || 'en-US';
 		if (
 			this.sendEvent({

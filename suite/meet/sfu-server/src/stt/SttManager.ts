@@ -14,6 +14,7 @@ import {
 interface SttManagerOptions {
 	sttServerUrl?: string;
 	sttApiKey?: string;
+	sttModel?: string;
 	allowMockFallback?: boolean;
 	sttClient?: ISttClient;
 	onAudioSent?: (seconds: number) => void;
@@ -65,7 +66,7 @@ export class SttManager {
 		} else if (options.sttServerUrl) {
 			const url = options.sttServerUrl.trim();
 			loggers.stt.info('Using STT server: %s', url);
-			this.sttClient = new SttClient(url, options.sttApiKey);
+			this.sttClient = new SttClient(url, options.sttApiKey, options.sttModel);
 		} else if (options.allowMockFallback) {
 			loggers.stt.warn('No STT server URL configured. Using mock client.');
 			this.sttClient = new MockSttClient();
