@@ -4533,6 +4533,7 @@ export const operationNotificationsList: Validators<
       {
         type: 'object',
         properties: {
+          templates: { title: 'Templates', type: 'boolean' },
           limit: { title: 'Limit', type: 'integer' },
           cursor: { title: 'Cursor', type: 'string' },
           unread: { title: 'Unread', type: 'boolean' },

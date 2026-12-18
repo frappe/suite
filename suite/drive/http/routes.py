@@ -1324,7 +1324,7 @@ def node_delete_favourite(node: Given = None) -> shapes.Count:
 @frappe.whitelist(methods=["GET"])
 @_route
 def notifications_list(
-    limit: Given = None, cursor: Given = None, unread: Given = None
+    limit: Given = None, cursor: Given = None, unread: Given = None, templates: Given = None
 ) -> shapes.Page[
     shapes.NotificationShape | shapes.DownloadNotificationShape | shapes.MessageNotificationShape
 ]:
@@ -1335,7 +1335,10 @@ def notifications_list(
         cursor=shapes.text(cursor, "cursor") or None,
         limit=shapes.whole(limit, "limit", node_core.DEFAULT_PAGE_SIZE),
     )
-    return shapes.page(result, shapes.notification_shapes(result["rows"]))
+    return shapes.page(
+        result,
+        shapes.notification_shapes(result["rows"], templates=shapes.flag(templates, "templates", False)),
+    )
 
 
 @frappe.whitelist(methods=["GET"])

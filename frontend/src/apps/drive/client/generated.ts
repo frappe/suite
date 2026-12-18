@@ -2792,7 +2792,12 @@ export type NotificationsListOutputPerson = {
   email: string | null
 }
 
-export type NotificationsListInput = { limit?: number; cursor?: string; unread?: boolean }
+export type NotificationsListInput = {
+  templates?: boolean
+  limit?: number
+  cursor?: string
+  unread?: boolean
+}
 
 export type NotificationsListOutput = {
   rows: Array<

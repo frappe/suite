@@ -121,7 +121,7 @@ const emit = defineEmits<{ navigate: [] }>()
 
 const router = useRouter()
 const feed = useInfiniteQuery(api.drive.notifications.list, () =>
-  props.enabled ? { limit: 60 } : false,
+  props.enabled ? { limit: 60, templates: true } : false,
 )
 const session = useSession()
 const markRead = useMutation(api.drive.notifications.markRead)

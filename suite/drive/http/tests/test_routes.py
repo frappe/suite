@@ -1186,6 +1186,27 @@ class TestRecordRoutes(BoundaryCase):
         self.assertEqual(workflow.call_args.kwargs["cursor"], "b2Zmc2V0OjAw")
         self.assertTrue(workflow.call_args.kwargs["only_unread"])
 
+    def test_only_tabs_that_request_templates_receive_subject_placeholders(self):
+        row = {
+            "name": "invite",
+            "message": {
+                "subject": "{0} invited you to {1}",
+                "names": ["Priya", "Design {0}"],
+                "detail": None,
+                "url": None,
+                "actor": None,
+                "app": "calendar",
+            },
+        }
+        result = {"rows": [row], "next_cursor": None}
+        with patch.object(routes.activity_core, "notifications", return_value=result):
+            plain = routes.notifications_list()["rows"][0]["message"]
+            self.assertEqual(plain["subject"], "Priya invited you to Design {0}")
+            self.assertEqual(plain["names"], [])
+            rich = routes.notifications_list(templates="1")["rows"][0]["message"]
+            self.assertEqual(rich["subject"], "{0} invited you to {1}")
+            self.assertEqual(rich["names"], ["Priya", "Design {0}"])
+
     def test_unread_count_is_the_scalar_workflow_result(self):
         with patch.object(routes.activity_core, "unread_count", return_value=17) as workflow:
             answer = routes.notifications_unread_count()
