@@ -201,6 +201,71 @@ describe('pinching the drawing canvas', () => {
   })
 })
 
+describe('looking at a drawing that cannot be edited here, by touch', () => {
+  const wide: Scene = {
+    rectangles: [
+      { id: 'wide', x: 0, y: 0, width: 2000, height: 1000, rotation: 0, cornerRadius: 0 },
+    ],
+    lines: [],
+  }
+
+  async function mountPhoneCanvas() {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, initial: wide })
+    const zoom = () => mounted.canvas.querySelector('.zoom-label')?.textContent
+    const tap = (x: number, y: number) => {
+      mounted.canvas.dispatchEvent(pointerEvent('pointerdown', 1, x, y))
+      mounted.canvas.dispatchEvent(pointerEvent('pointerup', 1, x, y))
+    }
+    return { ...mounted, zoom, tap }
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('fits the whole drawing on screen after a double tap', async () => {
+    const { zoom, tap } = await mountPhoneCanvas()
+    expect(zoom()).toBe('100%')
+
+    tap(200, 300)
+    await nextTick()
+    expect(zoom()).toBe('100%')
+    tap(204, 302)
+    await nextTick()
+
+    expect(zoom()).toBe('16%')
+  })
+
+  it('leaves the zoom alone for taps far apart or after a drag', async () => {
+    const { canvas, zoom, tap } = await mountPhoneCanvas()
+
+    tap(50, 50)
+    tap(300, 600)
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 300, 600))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 360, 600))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 360, 600))
+    tap(300, 600)
+    await nextTick()
+
+    expect(zoom()).toBe('100%')
+  })
+
+  it('never selects or changes a shape when it is tapped or dragged', async () => {
+    const { canvas, doc, tap } = await mountPhoneCanvas()
+    const before = JSON.stringify(readScene(doc))
+
+    tap(100, 100)
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 100, 100))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 200, 150))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 200, 150))
+    await nextTick()
+
+    expect(canvas.querySelector('.selection-handle')).toBeNull()
+    expect(JSON.stringify(readScene(doc))).toBe(before)
+  })
+})
+
 describe('text typed when edit access goes', () => {
   it('can still be copied, since it could not be added to the drawing', async () => {
     const { canvas, editable } = await mountCanvas({ editable: true, activeTool: 'text' })

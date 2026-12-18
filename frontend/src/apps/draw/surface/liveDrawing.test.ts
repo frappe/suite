@@ -210,6 +210,32 @@ describe('a whiteboard joining a call', () => {
   })
 })
 
+describe('a drawing opened where editing is not offered, such as a phone', () => {
+  it('shows the drawing and live edits from others but saves nothing from this screen', async () => {
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    const drawing = createLiveDrawing(session(), { mayEdit: () => false })
+    const shown: { rectangles: { id: string }[] }[] = []
+    drawing.attach({
+      scene: () => ({ rectangles: [{ id: 'local', ...geometry }], lines: [] }),
+      show: (scene) => shown.push(scene),
+      isBusy: () => false,
+    })
+    await drawing.open()
+
+    drawing.commit()
+    const remote = new Y.Doc()
+    remote.getMap('rectangles').set(...box('theirs', geometry))
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(remote), 'remote')
+
+    expect([drawing.writable.value, drawing.editable.value]).toEqual([true, false])
+    expect([...doc.getMap('rectangles').keys()]).toEqual(['theirs'])
+    expect(shown.at(-1)?.rectangles.map((shape) => shape.id)).toEqual(['theirs'])
+    drawing.close()
+  })
+})
+
 describe('restoring a version', () => {
   const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
 

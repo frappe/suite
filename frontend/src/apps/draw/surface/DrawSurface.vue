@@ -27,6 +27,7 @@ import { DRAWING_DOCUMENT } from '../canvas/drawingDocument'
 import DrawVersionPreview from './DrawVersionPreview.vue'
 import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
+import { usePhone } from './usePhone'
 
 const props = defineProps<{ session: DocumentSession; focused?: boolean; follow?: string | null }>()
 const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
@@ -37,11 +38,13 @@ const interactedWithin = useInteractionWithin(
 const panel = ref<DocumentPanel | null>(null)
 const previewed = ref<DocumentVersion | null>(null)
 const sidePanel = shallowRef<InstanceType<typeof DriveDocumentSidePanel> | null>(null)
+const phone = usePhone()
 const drawing = createLiveDrawing(props.session, {
   follow: () => props.follow ?? null,
   onUnfollow: () => emit('update:follow', null),
   ownsKeyboard: () => !previewed.value && (!props.focused || interactedWithin.value),
   onVersionRestored: (restored) => void sidePanel.value?.tellRestoredByOther(restored),
+  mayEdit: () => !phone.value,
 })
 provide(DRAWING_DOCUMENT, drawing)
 const editor = ref<InstanceType<typeof DrawEditor> | null>(null)
@@ -49,6 +52,7 @@ const {
   mode,
   readable,
   editable,
+  writable,
   saveState,
   isPaused,
   isUnreadable,
@@ -72,6 +76,12 @@ const notice = computed(() => {
   if (isPaused.value && hasUnsent.value)
     return __('Editing paused. Your latest changes are kept on this device.')
   if (isPaused.value) return __('Editing paused. Reload to keep drawing.')
+  return ''
+})
+
+const stateBadge = computed(() => {
+  if (isPaused.value) return __('Editing paused')
+  if (phone.value && writable.value) return __('View only on phone')
   return ''
 })
 
@@ -253,7 +263,7 @@ onBeforeUnmount(() => {
         title-label="Drawing title"
         :save-state="saveState"
         :view-only="!editable && mode === 'live' && !isPaused"
-        :state-badge="isPaused ? __('Editing paused') : ''"
+        :state-badge="stateBadge"
       >
         <template #actions>
           <UsersBar v-if="collaborators.length" :users="collaborators" />
@@ -279,7 +289,12 @@ onBeforeUnmount(() => {
       </div>
       <div class="relative flex min-h-0 flex-1">
         <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <DrawEditor ref="editor" class="min-h-0 flex-1" :inert="!!previewed || undefined" />
+          <DrawEditor
+            ref="editor"
+            class="min-h-0 flex-1"
+            :phone="phone"
+            :inert="!!previewed || undefined"
+          />
           <div
             v-if="previewed"
             class="absolute inset-0 z-10 flex flex-col bg-surface-base"

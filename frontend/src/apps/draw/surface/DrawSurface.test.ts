@@ -13,6 +13,7 @@ interface Opened {
   mode: Ref<string>
   readable: Ref<boolean>
   editable: Ref<boolean>
+  writable: Ref<boolean>
   isPaused: Ref<boolean>
   hasUnsent: Ref<boolean>
   room: Ref<unknown>
@@ -26,6 +27,7 @@ interface Options {
   onUnfollow: () => void
   ownsKeyboard: () => boolean
   onVersionRestored: (restored: unknown) => void
+  mayEdit: () => boolean
 }
 const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
@@ -130,7 +132,13 @@ vi.mock('vue-router', () => ({
 const committed = vi.hoisted(() => ({
   order: new Array<string>(),
   inert: fromPartial<unknown>(null),
+  phone: fromPartial<unknown>(null),
 }))
+const screen = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return { isPhone: ref(false) }
+})
+vi.mock('./usePhone', () => ({ usePhone: () => screen.isPhone }))
 vi.mock('../App.vue', () => ({
   default: {
     inheritAttrs: false,
@@ -141,6 +149,7 @@ vi.mock('../App.vue', () => ({
       expose({ commitNow: () => committed.order.push('commit'), flush: async () => {} })
       return () => {
         committed.inert = attrs.inert
+        committed.phone = attrs.phone
         return null
       }
     },
@@ -156,6 +165,7 @@ vi.mock('./liveDrawing', async () => {
         mode: ref('live'),
         readable: ref(true),
         editable: ref(true),
+        writable: ref(true),
         isPaused: ref(false),
         isUnreadable: ref(false),
         hasUnsent: ref(false),
@@ -204,6 +214,7 @@ function openDrawing(props: Record<string, unknown> = {}) {
 }
 
 afterEach(() => {
+  screen.isPhone.value = false
   scene.value = { rectangles: [], lines: [] }
   scene.selection = []
   app?.unmount()
@@ -541,4 +552,40 @@ it('names the pictures when none could be loaded and there is no file', async ()
     'The pictures could not be loaded, so nothing was exported',
     { description: 'beach.png' },
   )
+})
+
+it('opens view only on a phone: no editing, a note that says why, and Versions, Export and Share still offered', async () => {
+  screen.isPhone.value = true
+  const opened = openDrawing()
+  opened.editable.value = false
+  await nextTick()
+
+  expect(drawing.options?.mayEdit()).toBe(false)
+  expect(committed.phone).toBe(true)
+  expect(drawing.header).toMatchObject({ 'state-badge': 'View only on phone' })
+  expect(drawing.menu).toMatchObject({ panels: ['versions'] })
+  expect(drawing.menu?.transfer).toHaveLength(2)
+  expect(drawing.side).toMatchObject({
+    'can-restore-version': false,
+    'can-save-version': false,
+  })
+})
+
+it('keeps editing and says nothing about phones on a larger screen', async () => {
+  openDrawing()
+  await nextTick()
+
+  expect(drawing.options?.mayEdit()).toBe(true)
+  expect(committed.phone).toBe(false)
+  expect(drawing.header).toMatchObject({ 'state-badge': '' })
+})
+
+it('says only View only on a phone to someone who could not edit anyway', async () => {
+  screen.isPhone.value = true
+  const opened = openDrawing()
+  opened.editable.value = false
+  opened.writable.value = false
+  await nextTick()
+
+  expect(drawing.header).toMatchObject({ 'state-badge': '', 'view-only': true })
 })

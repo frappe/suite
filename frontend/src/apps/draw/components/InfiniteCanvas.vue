@@ -22,6 +22,7 @@ import { useDrawingDocument } from '../canvas/drawingDocument'
 import {
   clampScale,
   dotInterval,
+  fitViewport,
   MAX_SCALE,
   MIN_SCALE,
   nextZoomStep,
@@ -159,7 +160,7 @@ const textAlignOptions = [
   { value: 'justify', label: __('Justify'), icon: 'lucide-align-justify' },
 ] satisfies { value: TextAlign; label: string; icon: string }[]
 
-const props = defineProps<{ activeTool: DrawingTool | null }>()
+const props = defineProps<{ activeTool: DrawingTool | null; phone?: boolean }>()
 const { resolvedMode } = useTheme()
 function displayColor(color?: string, usage: 'ink' | 'fill' = 'ink') {
   return paletteColor(color, resolvedMode.value === 'dark', usage)
@@ -235,6 +236,7 @@ const latestGesturePoint = ref<Point>()
 
 let resizeObserver: ResizeObserver | undefined
 let singlePointerStart: { point: Point; viewport: Viewport } | undefined
+let lastTap: { point: Point; time: number } | undefined
 let pinchStart: { distance: number; centroid: Point; viewport: Viewport } | undefined
 let announceTimer: number | undefined
 let viewportFrame: number | undefined
@@ -473,6 +475,9 @@ const ROTATION_CURSOR_ANGLES: Record<Corner, number> = {
 const LINE_HIT_RADIUS = 10
 const TEXT_DRAG_THRESHOLD = 6
 const AUTO_PAN_EDGE = 48
+const TAP_SLOP = 10
+const DOUBLE_TAP_SLOP = 30
+const DOUBLE_TAP_MS = 350
 const AUTO_PAN_SPEED = 12
 const LABEL_PADDING = 12
 const MIN_LABEL_FONT_SIZE = 12
@@ -1446,6 +1451,19 @@ function edgePanDelta(value: number, maximum: number): number {
 
 function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+function noteViewerTap(point: Point | undefined, time: number) {
+  const previous = lastTap
+  lastTap = point && { point, time }
+  if (!point || !previous) return
+  if (time - previous.time > DOUBLE_TAP_MS || distance(point, previous.point) > DOUBLE_TAP_SLOP)
+    return
+  lastTap = undefined
+  const box = bounds(allShapes.value)
+  if (!box) return
+  drawing.unfollow()
+  queueViewport(fitViewport(box, size), true)
 }
 
 function centroid(a: Point, b: Point): Point {
@@ -3622,10 +3640,21 @@ function finishPointer(event: PointerEvent) {
   if (finishSelection(event)) return
   if (!pointers.has(event.pointerId)) return
   const wasPinching = pointers.size >= 2 || Boolean(pinchStart)
+  const tapStart = singlePointerStart?.point
   pointers.delete(event.pointerId)
   releasePointer(event.pointerId)
   singlePointerStart = undefined
   pinchStart = undefined
+  if (!editable.value) {
+    const point = localPoint(event)
+    const isTap =
+      !wasPinching &&
+      event.type === 'pointerup' &&
+      event.pointerType === 'touch' &&
+      !!tapStart &&
+      distance(point, tapStart) <= TAP_SLOP
+    noteViewerTap(isTap ? point : undefined, event.timeStamp)
+  }
 
   if (wasPinching && pointers.size > 0) awaitingTouchRelease.value = true
   if (pointers.size === 0) {
@@ -4894,6 +4923,7 @@ onBeforeUnmount(() => {
       ></Tooltip>
     </div>
     <div
+      v-if="!phone"
       class="history-controls"
       role="group"
       :aria-label="__('History controls')"
