@@ -34,13 +34,15 @@ function withKeyIds<Shape extends { id: string }>(shapes: Shape[], taken: Set<st
   })
 }
 
-function withLayers<Shape extends { id: string; order?: number }>(
-  rectangles: Shape[],
-  lines: Shape[],
+type Layered = { id: string; order?: number }
+
+function withLayers<Rectangle extends Layered, Line extends Layered>(
+  rectangles: Rectangle[],
+  lines: Line[],
 ) {
   const stacked = [...lines, ...rectangles].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-  const layer = new Map(stacked.map((shape, at) => [shape, at + 1]))
-  const numbered = (shape: Shape) => ({ ...shape, order: layer.get(shape) })
+  const layer = new Map<Layered, number>(stacked.map((shape, at) => [shape, at + 1]))
+  const numbered = <Shape extends Layered>(shape: Shape) => ({ ...shape, order: layer.get(shape) })
   return { rectangles: rectangles.map(numbered), lines: lines.map(numbered) }
 }
 

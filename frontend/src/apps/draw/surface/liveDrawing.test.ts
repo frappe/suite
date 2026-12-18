@@ -14,7 +14,15 @@ const shared: {
   closes: number
   closeGate: Promise<void> | null
   onClose: (() => void) | null
+  opened: Record<string, unknown> | null
+  restores: { seq: number; docBefore: string[] }[]
+  status: Record<string, unknown>
+  statusChanged: () => void
 } = vi.hoisted(() => ({
+  opened: null,
+  status: {},
+  statusChanged: () => {},
+  restores: [],
   cursors: new Array<unknown>(),
   doc: null,
   opens: 0,
@@ -32,13 +40,20 @@ vi.mock('@/platform/collab/peers', () => ({
 vi.mock('@/platform/collab', () => ({
   isRecoverable: () => true,
   watchConversion: () => ({ stop() {} }),
-  openCollabRoom: async () => {
+  openCollabRoom: async (options: Record<string, unknown>) => {
     shared.opens += 1
+    shared.opened = options
     return {
       state: 'live',
       room: {
         doc: shared.doc,
-        status: { canWrite: true, saveState: 'clean', blockReason: null, isReopenNeeded: false },
+        status: (shared.status = {
+          canWrite: true,
+          saveState: 'clean',
+          blockReason: null,
+          isReopenNeeded: false,
+          unsentCount: 0,
+        }),
         presence: {
           peers: [],
           ownPid: 1,
@@ -51,13 +66,23 @@ vi.mock('@/platform/collab', () => ({
             off() {},
           },
         },
-        onChange: () => () => {},
+        onChange: (listener: () => void) => {
+          shared.statusChanged = listener
+          return () => {
+            shared.statusChanged = () => {}
+          }
+        },
         close: async () => {
           shared.onClose?.()
           if (shared.closeGate) await shared.closeGate
           shared.closes += 1
         },
         flush: async () => {},
+        restoreVersion: async (seq: number, edit: () => void) => {
+          shared.restores.push({ seq, docBefore: [...shared.doc!.getMap('rectangles').keys()] })
+          shared.doc!.transact(edit, 'restore')
+          return { outcome: 'landed' }
+        },
       },
     }
   },
@@ -176,6 +201,100 @@ describe('a whiteboard joining a call', () => {
       true,
       2,
     ])
+    drawing.close()
+  })
+})
+
+describe('restoring a version', () => {
+  const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+
+  async function storedVersion(...ids: string[]) {
+    const then = new Y.Doc()
+    for (const id of ids) then.getMap('rectangles').set(...box(id, geometry))
+    const stream = new Response(new Uint8Array(Y.encodeStateAsUpdate(then))).body!.pipeThrough(
+      new CompressionStream('gzip'),
+    )
+    const compressed = new Uint8Array(await new Response(stream).arrayBuffer())
+    const record = {
+      schema: 'draw-document/2',
+      codec: 'yjs1',
+      state: btoa(String.fromCharCode(...compressed)),
+    }
+    return new TextEncoder().encode(JSON.stringify(record))
+  }
+
+  it('sends what the canvas holds first, then makes the drawing the version and forgets undo', async () => {
+    shared.doc = new Y.Doc()
+    shared.restores = []
+    const drawing = createLiveDrawing(session())
+    let scene = { rectangles: [{ id: 'drawn', ...geometry }], lines: [] }
+    drawing.attach({ scene: () => scene, show: () => {}, isBusy: () => false })
+    await drawing.open()
+    drawing.commit()
+    scene = {
+      rectangles: [
+        { id: 'drawn', ...geometry },
+        { id: 'unsent', ...geometry },
+      ],
+      lines: [],
+    }
+    expect(drawing.canUndo.value).toBe(true)
+
+    const notice = await drawing.restoreVersion(3, await storedVersion('kept'))
+
+    expect(notice).toEqual({ isRestored: true, message: 'Version restored' })
+    expect(shared.restores).toEqual([{ seq: 3, docBefore: ['drawn', 'unsent'] }])
+    expect([...shared.doc.getMap('rectangles').keys()]).toEqual(['kept'])
+    expect(drawing.canUndo.value).toBe(false)
+    drawing.close()
+  })
+
+  it('restores nothing for someone who cannot edit', async () => {
+    shared.doc = new Y.Doc()
+    shared.restores = []
+    const drawing = createLiveDrawing(
+      fromPartial<DocumentSession>({
+        nodeId: 'node-1',
+        state: ref('Active'),
+        access: ref({ role: 10 }),
+      }),
+    )
+    await drawing.open()
+
+    const notice = await drawing.restoreVersion(3, await storedVersion('kept'))
+
+    expect(notice.isRestored).toBe(false)
+    expect(shared.restores).toEqual([])
+    drawing.close()
+  })
+
+  it('opens a fresh room when a restore leaves this one needing it and nothing unsent would be lost', async () => {
+    shared.doc = new Y.Doc()
+    shared.opens = 0
+    shared.closes = 0
+    const drawing = createLiveDrawing(session())
+    await drawing.open()
+
+    Object.assign(shared.status, { isReopenNeeded: true, unsentCount: 2, isKeptOnDevice: false })
+    shared.statusChanged()
+    expect([shared.opens, drawing.isPaused.value]).toEqual([1, true])
+
+    Object.assign(shared.status, { isKeptOnDevice: true, hasCopyFailed: false })
+    shared.statusChanged()
+    await vi.waitFor(() => expect(shared.opens).toBe(2))
+
+    expect(shared.closes).toBe(1)
+    expect(drawing.mode.value).toBe('live')
+    drawing.close()
+  })
+
+  it('hands the room who restored a version, so the panel can tell', async () => {
+    shared.doc = new Y.Doc()
+    const told = vi.fn()
+    const drawing = createLiveDrawing(session(), { onVersionRestored: told })
+    await drawing.open()
+
+    expect(shared.opened?.onVersionRestored).toBe(told)
     drawing.close()
   })
 })

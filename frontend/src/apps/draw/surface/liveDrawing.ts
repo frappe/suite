@@ -9,9 +9,12 @@ import {
   type CollabRoom,
   type RoomPresence,
   type RoomStatus,
+  type VersionRestored,
 } from '@/platform/collab'
 import { peerName, peopleOf, presenceColours } from '@/platform/collab/peers'
+import type { RestoreNotice } from '@/platform/collab/restoreNotices'
 import { randomId } from '@/platform/random-id'
+import { translate as __ } from '@/platform/translation'
 
 import type {
   CanvasHost,
@@ -25,6 +28,7 @@ import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
 import { compactDraft, drawPosition, MAX_SHARED_SHAPES, type PeerDraft } from '../collab/presence'
 import { readScene, type StoredScene } from '../collab/scene'
+import { restoreVersion, withinFlushWait } from './restoreVersion'
 
 const EDIT_ROLE = 40
 const READ_ROLE = 10
@@ -45,6 +49,9 @@ export interface LiveDrawing extends DrawingDocument {
   open: () => Promise<void>
   reopen: () => Promise<void>
   close: () => void
+  currentView: () => CanvasView | null
+  saveFirst: () => Promise<void>
+  restoreVersion: (seq: number, bytes: Uint8Array) => Promise<RestoreNotice>
 }
 
 function oldScene(content: string): Scene {
@@ -53,6 +60,13 @@ function oldScene(content: string): Scene {
   } catch {
     return { rectangles: [], lines: [] }
   }
+}
+
+function canReopenSafely(status: RoomStatus) {
+  return (
+    status.isReopenNeeded &&
+    (!status.unsentCount || (status.isKeptOnDevice && !status.hasCopyFailed))
+  )
 }
 
 function isStopped(status: RoomStatus) {
@@ -67,6 +81,7 @@ export interface LiveDrawingOptions {
   follow?: () => string | null
   onUnfollow?: () => void
   ownsKeyboard?: () => boolean
+  onVersionRestored?: (restored: VersionRestored) => void
 }
 
 export function createLiveDrawing(
@@ -210,6 +225,7 @@ export function createLiveDrawing(
     if (presence) readPeople(presence)
     const stopStatus = opened.onChange(() => {
       status.value = { ...opened.status }
+      if (canReopenSafely(opened.status)) void reopen()
     })
     status.value = { ...opened.status }
     if (pointer || selection.length || view) publish()
@@ -251,7 +267,11 @@ export function createLiveDrawing(
     const request = ++opening
     stopWaiting()
     try {
-      const opened = await openCollabRoom({ session, adapter: drawAdapter })
+      const opened = await openCollabRoom({
+        session,
+        adapter: drawAdapter,
+        onVersionRestored: options.onVersionRestored,
+      })
       if (request !== opening || isClosed) {
         if (opened.state === 'live') void opened.room.close()
         return
@@ -384,5 +404,24 @@ export function createLiveDrawing(
     open,
     reopen,
     close,
+    currentView: () => view,
+    async saveFirst() {
+      live?.push()
+      const opened = room.value
+      if (opened) await withinFlushWait(opened.flush())
+      if (opened?.status.unsentCount)
+        throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
+    },
+    async restoreVersion(seq, bytes) {
+      const opened = room.value
+      const liveScene = live
+      if (!opened || !liveScene || !editable.value)
+        return {
+          isRestored: false,
+          message: __("This drawing can't be edited right now, so nothing was restored"),
+        }
+      liveScene.push()
+      return restoreVersion(opened, seq, bytes, () => liveScene.forgetSteps())
+    },
   }
 }
