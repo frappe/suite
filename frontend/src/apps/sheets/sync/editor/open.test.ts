@@ -86,3 +86,9 @@ describe('opening a sheet that is being prepared', () => {
     }
   })
 })
+
+it("tells the page a sheet is still on today's sync, so the page opens it there", async () => {
+  const { open } = waitingSheet([{ kind: 'notOpened', state: 'old' }])
+
+  expect(await open()).toEqual({ state: 'old' })
+})

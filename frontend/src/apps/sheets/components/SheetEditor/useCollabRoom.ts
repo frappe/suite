@@ -18,6 +18,7 @@ import type { OpenedSync, SheetSync, SyncStatus } from '../../collab/sheet-sync'
 import type { TypedInputs } from '../../collab/typed-inputs'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import { dateOrderIn } from '../../core/date-order'
+import type { SheetCell } from '../../engine/types'
 import type { GlueStores } from '../../sync/editor/glueStores'
 import { showFailure } from './feedback'
 
@@ -64,6 +65,7 @@ export function useCollabRoom({
   const canRedo = shallowRef(false)
   const presenceTick = shallowRef(0)
   const isDayFirst = shallowRef(false)
+  const refused = shallowRef<{ cells: SheetCell[] } | null>(null)
   const suiteSession = useSession()
   const me = suiteSession.user.value?.id ?? GUEST_USER
   let stopListening: (() => void) | null = null
@@ -162,6 +164,7 @@ export function useCollabRoom({
       people: () => presenceTick.value++,
       undo: readUndo,
       dateOrder: readDateOrder,
+      refused: (cells) => (refused.value = { cells }),
     })
   }
 
@@ -324,6 +327,7 @@ export function useCollabRoom({
     dispatch,
     server,
     commit,
+    refused,
     showPivot,
     undo: () => step('undo'),
     redo: () => step('redo'),

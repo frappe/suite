@@ -31,9 +31,10 @@ class Net {
   readonly copies = new Map([[0, emptyCopy]])
   readonly node = `sheet-${++lastNode}`
   isOnline = true
+  readonly away = new Set<string>()
   answer: Answering = () => undefined
   private device?: MemoryDevice
-  private readonly sessions = new Set<SheetSession>()
+  private readonly sessions = new Map<SheetSession, string>()
 
   host(user = ADA): SessionHost {
     return {
@@ -41,7 +42,7 @@ class Net {
       user,
       joinRooms: () => {},
       request: async (request) => {
-        if (!this.isOnline) throw new TypeError('Failed to fetch')
+        if (!this.isOnline || this.away.has(user)) throw new TypeError('Failed to fetch')
         const before = this.server.head
         const answer = this.answer(request) ?? answerRequest(request, this.server, this.copies)
         if (this.server.head > before) this.announce(before)
@@ -54,8 +55,9 @@ class Net {
     const { lineage, epoch, head } = this.server
     const message = { lineage, epoch, head, changes: this.server.changes(after) }
     queueMicrotask(() => {
-      for (const session of this.sessions)
-        if (this.isOnline) session.heard({ kind: 'changes', message: structuredClone(message) })
+      for (const [session, user] of this.sessions)
+        if (this.isOnline && !this.away.has(user))
+          session.heard({ kind: 'changes', message: structuredClone(message) })
     })
   }
 
@@ -64,7 +66,7 @@ class Net {
     this.device = device
     const opened = await (device ? openSession(host, device) : openSheet(host))
     if (opened.state !== 'open') throw new Error('The sheet is on the old system')
-    this.sessions.add(opened.session)
+    this.sessions.set(opened.session, host.user)
     if (this.isOnline) opened.session.heard({ kind: 'joined' })
     const tab = new Tab(opened.session)
     opened.session.listen(events)
@@ -91,16 +93,31 @@ class Net {
   async go(isOnline: boolean): Promise<void> {
     if (!isOnline) await this.stored()
     this.isOnline = isOnline
-    for (const session of this.sessions) session.heard({ kind: isOnline ? 'online' : 'offline' })
+    for (const session of this.sessions.keys())
+      session.heard({ kind: isOnline ? 'online' : 'offline' })
+    await settle()
+  }
+
+  async goAway(user: string, isAway: boolean): Promise<void> {
+    if (isAway) this.away.add(user)
+    else this.away.delete(user)
+    for (const [session, of] of this.sessions)
+      if (of === user) session.heard({ kind: isAway ? 'offline' : 'online' })
     await settle()
   }
 }
 
 class Tab {
   readonly notices: Notice['kind'][] = []
+  readonly told: Notice[] = []
 
   constructor(readonly session: SheetSession) {
-    session.listen({ noticed: ({ kind }) => this.notices.push(kind) })
+    session.listen({
+      noticed: (notice) => {
+        this.notices.push(notice.kind)
+        this.told.push(notice)
+      },
+    })
   }
 
   type(cell: string, text: string) {
@@ -259,6 +276,48 @@ describe('a sheet on the new sync', () => {
     await settle(100)
     expect(net.server.head).toBe(1)
     expect(tab.session.status).toMatchObject({ unsent: 0, trouble: null, canChangeLayout: true })
+  })
+
+  it('back online, tells one count for all the changes someone else wrote over meanwhile', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+    await net.goAway(ADA, true)
+    const cells = Array.from({ length: 12 }, (_, i) => `A${i + 1}`)
+    for (const cell of cells) ada.type(cell, 'mine')
+    for (const cell of cells) ben.type(cell, 'theirs')
+    await settle(2000)
+
+    await net.goAway(ADA, false)
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(2000)
+    expect(ada.text('A12')).toBe('theirs')
+    expect(ada.told).toEqual([
+      expect.objectContaining({
+        kind: 'changed',
+        actions: expect.any(Array),
+        cells: expect.any(Array),
+      }),
+    ])
+    expect(ada.told[0]?.cells).toHaveLength(12)
+    expect(ada.told[0]?.actions).toHaveLength(12)
+  })
+
+  it('tells a single change someone else wrote over as before, without a count', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+    await net.goAway(ADA, true)
+    ada.type('A1', 'mine')
+    ben.type('A1', 'theirs')
+    await settle(2000)
+
+    await net.goAway(ADA, false)
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(2000)
+    expect(ada.told).toEqual([
+      { kind: 'changed', actions: [expect.any(String)], cells: [expect.anything()] },
+    ])
   })
 
   it('catches up in batches without recalculating for each one', async () => {

@@ -48,7 +48,9 @@ const isLost = (error: unknown) =>
 const isTransient = (error: unknown) =>
   error instanceof OpenRefused && (error.status === null || error.status >= 500)
 
-export async function openEditorSync(options: OpenEditorOptions): Promise<OpenedSync> {
+export type NewSyncOpened = OpenedSync | { state: 'old' }
+
+export async function openEditorSync(options: OpenEditorOptions): Promise<NewSyncOpened> {
   const { host, link, stores, getSelection, newSheetOrder, startEngine, keepWaiting } = options
   const { prepareRestore, version, retryMs = RETRY_MS } = options
   const early: FromWorker[] = []
@@ -119,6 +121,7 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
   }
   if (opened.kind === 'notOpened') {
     leave()
+    if (opened.state === 'old') return { state: 'old' }
     return { state: opened.state === 'failed' ? 'failed' : 'disabled' }
   }
 

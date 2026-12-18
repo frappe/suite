@@ -46,6 +46,7 @@ export interface SyncEvents {
   people(): void
   undo(): void
   dateOrder(): void
+  refused(cells: SheetCell[]): void
 }
 
 export interface SheetSync {

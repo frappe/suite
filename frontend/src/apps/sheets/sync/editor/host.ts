@@ -142,7 +142,13 @@ export class SyncHost {
         this.used.forget()
         this.show(this.everything(session))
       },
-      dropped: (cells) => this.unsee(session, cells),
+      dropped: (cells) => {
+        this.unsee(session, cells)
+        this.post({
+          kind: 'dropped',
+          cells: cells.map(({ sheet, row, col }) => ({ sheet, row, col })),
+        })
+      },
       noticed: (notice) => {
         this.used.forget()
         this.post({ kind: 'notice', notice })
@@ -281,7 +287,7 @@ export class SyncHost {
     const real = edits.flatMap((edit) => this.realEdits(session, edit))
     if (!real.length) return { state: 'nothing' }
     if (real.some((edit) => edit.op === 'delete' && !this.leavesALine(workbook, edit)))
-      return { state: 'refused', notice: { kind: 'last-line', action: '', cells: [] } }
+      return { state: 'refused', notice: { kind: 'last-line', actions: [], cells: [] } }
     if (!this.isActing) session.begin()
     this.isActing = true
     const result = this.ownWork(() => session.edit([...real, ...this.firstOrder(session, real)]))
