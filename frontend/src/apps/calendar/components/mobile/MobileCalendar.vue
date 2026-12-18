@@ -100,6 +100,7 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
 import { modeForView, viewForMode, type MobileView } from '@/apps/calendar/utils/mobileView'
+import { startOfWeek, weekStart } from '@/apps/calendar/utils/weekStart'
 import { whenIdle } from '@/platform/idle'
 import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
@@ -154,6 +155,7 @@ const config = computed(() => {
     labelsOutsideBox: true,
     hideEmptyAllDay: true,
     eventIcons: timeOffIcons,
+    weekStart,
   }
 })
 
@@ -255,13 +257,19 @@ const viewedMonth = computed(() => {
 
 const title = computed(() => {
   const day = dayjs(dateFor(heading.value))
-  if (isWeek.value) return weekSpanLabel(day.startOf('week').toDate(), day.endOf('week').toDate())
+  if (isWeek.value) {
+    const start = startOfWeek(day)
+    return weekSpanLabel(start.toDate(), start.add(6, 'day').toDate())
+  }
   if (isDay.value) return { label: day.format('dddd'), year: day.format('D MMM') }
   return { label: day.format('MMMM'), year: day.format('YYYY') }
 })
-const showsToday = computed(
-  () => props.view !== 'agenda' && dayjs(dateFor(heading.value)).isSame(props.now, unit.value),
-)
+const showsToday = computed(() => {
+  if (props.view === 'agenda') return false
+  const day = dayjs(dateFor(heading.value))
+  if (isWeek.value) return startOfWeek(day).isSame(startOfWeek(dayjs(props.now)), 'day')
+  return day.isSame(props.now, unit.value)
+})
 const titleText = computed(() => `${title.value.label} ${title.value.year ?? ''}`.trim())
 
 hidePhoneBarsOnScroll(box, { within: true, showOn: () => props.view })

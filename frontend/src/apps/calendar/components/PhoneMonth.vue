@@ -64,8 +64,8 @@ import { computed, useTemplateRef } from 'vue'
 
 import MonthDay from '@/apps/calendar/components/MonthDay.vue'
 import { MONTH_GUTTER, useMonthSwipe } from '@/apps/calendar/composables/useMonthSwipe'
-import dayjs from '@/apps/calendar/utils/dayjs'
 import { monthCells } from '@/apps/calendar/utils/monthCells'
+import { weekdayInitials } from '@/apps/calendar/utils/weekStart'
 
 export interface MonthJump {
   label: string
@@ -87,7 +87,7 @@ const {
 const month = defineModel<Dayjs>('month', { required: true })
 const emit = defineEmits<{ pick: [day: string] }>()
 
-const weekdays = Array.from({ length: 7 }, (_, day) => dayjs().day(day).format('dd').charAt(0))
+const weekdays = weekdayInitials()
 
 const box = useTemplateRef<HTMLElement>('box')
 const { heading, slideStyle, onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } = useMonthSwipe(

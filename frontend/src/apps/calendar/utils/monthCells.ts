@@ -1,5 +1,7 @@
 import type { Dayjs } from 'dayjs/esm'
 
+import { startOfWeek } from '@/apps/calendar/utils/weekStart'
+
 export interface MonthCell {
   key: string
   date: Dayjs
@@ -7,7 +9,7 @@ export interface MonthCell {
 }
 
 /**
- * The six weeks that show a month, from the Sunday on or before its first day:
+ * The six weeks that show a month, from the start of the week holding its first day:
  * always six, so the grid keeps one height from month to month.
  *
  * @param month Any day of the month to show.
@@ -15,9 +17,9 @@ export interface MonthCell {
  */
 export const monthCells = (month: Dayjs): MonthCell[] => {
   const first = month.startOf('month')
-  const sunday = first.subtract(first.day(), 'day')
+  const start = startOfWeek(first)
   return Array.from({ length: 42 }, (_, i) => {
-    const date = sunday.add(i, 'day')
+    const date = start.add(i, 'day')
     return { key: date.format('YYYY-MM-DD'), date, inMonth: date.isSame(first, 'month') }
   })
 }
