@@ -262,7 +262,7 @@
             @mouseleave="remoteCursorNames.clearPointer"
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
-            <FollowFrame v-if="followedPerson" :colour="followedPerson.colour" />
+            <FollowFrame v-if="followedPerson && !focused" :colour="followedPerson.colour" />
 
             <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -820,7 +820,6 @@ import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { useFollowPerson } from './useFollowPerson'
-import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useHiddenRows } from './useHiddenRows.js'
 import { useImportPreview } from './useImportPreview'
@@ -2191,14 +2190,6 @@ const peopleHere = computed(() =>
   })),
 )
 const remoteCursors = collab.cursors
-useFollowSheet({
-  followUser: () => props.followUser,
-  users: presentUsers,
-  sheetNames,
-  currentSheet,
-  switchSheet,
-  unfollow: () => emit('unfollow'),
-})
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
@@ -2283,6 +2274,7 @@ function onTabClick(name, e) {
   }
 }
 
+const sheetRoot = ref(null)
 const following = useFollowPerson({
   users: presentUsers,
   sheetNames,
@@ -2292,8 +2284,25 @@ const following = useFollowPerson({
   area: () => gridWrapRef.value,
   keeps: '[data-follow-picker], .sn-tab-peer-dot, [data-following]',
   shareFollowing: collab.shareFollowing,
+  within: () => (props.focused ? sheetRoot.value : null),
 })
 const followedPerson = following.person
+const askedToFollow = computed(() =>
+  props.followUser && presentUsers.value.some((u) => u.user === props.followUser)
+    ? props.followUser
+    : null,
+)
+watch(
+  askedToFollow,
+  (user) => {
+    if (!user) following.stop()
+    else if (following.followed.value !== user) following.follow(user)
+  },
+  { immediate: true },
+)
+watch(following.followed, (user) => {
+  if (props.followUser && user !== props.followUser) emit('unfollow')
+})
 useShareView({
   followers: collab.followers,
   currentSheet,
@@ -3233,7 +3242,6 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
-const sheetRoot = ref(null)
 const interactedWithin = useInteractionWithin(
   (target) => !!sheetRoot.value && sheetRoot.value.contains(target),
 )
