@@ -4,8 +4,13 @@
       <TabButtons
         v-if="typeOptions.length > 1"
         :key="tabsKey"
-        v-model="typeKey"
+        :model-value="typeKey"
         :options="typeOptions"
+        @update:model-value="
+          (value) => {
+            if (typeof value === 'string') typeKey = value
+          }
+        "
       />
       <div class="h-72 overflow-y-auto rounded-5 border border-outline-gray-1 p-3">
         <div

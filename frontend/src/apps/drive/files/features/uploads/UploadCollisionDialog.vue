@@ -4,7 +4,15 @@
       <p class="text-p-base text-ink-gray-7">
         {{ __('This folder already has a file named “{0}”.', [title]) }}
       </p>
-      <RadioGroup v-model="action" orientation="vertical">
+      <RadioGroup
+        :model-value="action"
+        orientation="vertical"
+        @update:model-value="
+          (value) => {
+            if (isCollisionAction(value)) action = value
+          }
+        "
+      >
         <Radio
           value="keep-both"
           :label="__('Keep both')"
@@ -23,9 +31,10 @@
       </div>
       <Checkbox
         v-if="batch"
-        v-model="applyToAll"
+        :model-value="applyToAll"
         :label="__('Apply to all')"
         :disabled="action === 'rename'"
+        @update:model-value="applyToAll = Boolean($event)"
       />
       <div class="flex justify-end gap-2">
         <Button :label="__('Skip')" @click="choose({ action: 'skip' })" />
@@ -62,6 +71,11 @@ const action = ref<CollisionChoice['action']>('keep-both')
 const renamed = ref(props.freeTitle)
 const applyToAll = ref(false)
 const nameField = ref<HTMLElement>()
+
+function isCollisionAction(value: unknown): value is CollisionChoice['action'] {
+  return value === 'keep-both' || value === 'replace' || value === 'rename' || value === 'skip'
+}
+
 const valid = computed(
   () =>
     action.value !== 'rename' || (!!renamed.value.trim() && renamed.value.trim() !== props.title),

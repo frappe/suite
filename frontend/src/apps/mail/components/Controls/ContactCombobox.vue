@@ -1,11 +1,12 @@
 <template>
   <Combobox
-    v-model="model"
     v-model:open="showSuggestions"
+    :model-value="model"
     :label="label"
     :options="options"
     placeholder=""
     :open-on-click="false"
+    @update:model-value="model = typeof $event === 'string' ? $event : ''"
     @update:query="search"
   >
     <template #item-prefix="{ item, query }">
@@ -34,7 +35,7 @@ import ContactOption from '@/apps/mail/components/Controls/ContactOption.vue'
 import { userStore } from '@/apps/mail/stores/user'
 
 const props = defineProps<{ label: string; account?: string }>()
-const model = defineModel<string>()
+const model = defineModel<string>({ required: true })
 
 let mailUser: ReturnType<typeof userStore> | undefined
 const searchAccount = () => props.account ?? (mailUser ??= userStore()).accountId

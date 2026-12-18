@@ -122,12 +122,17 @@ defineExpose({ canSubmit, working: computed(() => invite.isPending), submit })
           </TextInput>
           <Select
             v-if="domains.length > 1"
-            v-model="row.domain"
+            :model-value="row.domain"
             size="sm"
             variant="outline"
             class="w-40 shrink-0"
             :options="domains.map((value) => ({ label: `@${value}`, value }))"
             :aria-label="__('Domain for invitation {0}', [index + 1])"
+            @update:model-value="
+              (value) => {
+                if (typeof value === 'string') row.domain = value
+              }
+            "
           />
         </template>
       </div>

@@ -72,10 +72,11 @@
     <div v-if="staged.length" class="flex flex-wrap items-center justify-end gap-2">
       <Checkbox
         v-if="staged.some((person) => person.kind === 'user')"
-        v-model="notify"
+        :model-value="notify"
         class="mr-auto"
         :label="__('Notify by email')"
         size="sm"
+        @update:model-value="notify = Boolean($event)"
       />
       <Dropdown :options="roleChoices" align="end">
         <Button
