@@ -1,3 +1,5 @@
+import { shallowRef } from 'vue'
+
 import type { TextShape } from './scene'
 
 export const TEXT_FONT_FAMILY = "'Shantell', cursive"
@@ -19,6 +21,22 @@ export type TextLayout = {
 }
 
 let context: CanvasRenderingContext2D | undefined
+
+const MAX_REMEMBERED_LAYOUTS = 5000
+const remembered = new Map<string, TextLayout>()
+const fontsLoaded = shallowRef(0)
+let watchingFonts = false
+
+function forgetLayouts() {
+  remembered.clear()
+  fontsLoaded.value += 1
+}
+
+function watchFonts() {
+  if (watchingFonts) return
+  watchingFonts = true
+  document.fonts?.addEventListener?.('loadingdone', forgetLayouts)
+}
 
 function fontDeclaration(
   fontSize: number,
@@ -61,6 +79,31 @@ function wrappedLines(
 }
 
 export function layoutText(
+  text: string,
+  width: number,
+  fontSize: number,
+  wrap: boolean,
+  style?: Pick<TextShape, 'fontFamily' | 'fontWeight' | 'fontStyle'>,
+): TextLayout {
+  void fontsLoaded.value
+  watchFonts()
+  const key = JSON.stringify([
+    text,
+    wrap ? width : null,
+    fontSize,
+    style?.fontFamily,
+    style?.fontWeight,
+    style?.fontStyle,
+  ])
+  const known = remembered.get(key)
+  if (known) return known
+  if (remembered.size >= MAX_REMEMBERED_LAYOUTS) remembered.clear()
+  const layout = measureLayout(text, width, fontSize, wrap, style)
+  remembered.set(key, layout)
+  return layout
+}
+
+function measureLayout(
   text: string,
   width: number,
   fontSize: number,
