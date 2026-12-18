@@ -5,7 +5,9 @@ again for the sheets still left, so a killed or failed job leaves none behind; i
 `pilot frappe --site <site> execute suite.sheets.sync.converts.convert_all`. A sheet starts on the new sync with what it
 holds now as its first copy; one that fails is listed, with its reason in the Error Log, and stays on today's sync.
 Its `MAX_TRIES`th failure adds one more Error Log entry naming it, and from then on the hourly retry leaves it.
-Failures are counted from the Error Log, so a sheet gets `MAX_TRIES` more tries once its entries are cleared.
+Failures are counted from the Error Log, so a sheet gets `MAX_TRIES` more tries once its entries are cleared. A
+converter bundle of another version is not the sheet's failure: the run stops there, uses up no try, and says once an
+hour that the bundle needs a rebuild.
 """
 
 import base64
@@ -52,6 +54,11 @@ def convert_all(nodes: list[str] | None = None) -> dict:
 
         try:
             converted[node] = convert(node)
+        except node_child.ConverterOutOfDate as stale:
+            frappe.db.rollback()
+            node_child.report_out_of_date(stale)
+            print(f"Stopped: {node_child.OUT_OF_DATE} (it answers apply version {stale.answered}).")
+            break
         except Exception as error:
             frappe.db.rollback()
             failed[node] = str(error) or type(error).__name__
@@ -159,6 +166,8 @@ def convert(node: str) -> list[str]:
     frappe.db.rollback()
     try:
         files, answer = converted(parts)
+    except node_child.ConverterOutOfDate:
+        raise
     except node_child.NodeFailed as failed:
         raise ConvertFailed(f"the converter failed: {failed}") from None
 

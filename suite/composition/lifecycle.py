@@ -96,12 +96,15 @@ def after_sync() -> None:
 
 
 def before_migrate() -> None:
-    """Rebuild the module map from disk; the map cached from redis before a pull outlives clear_cache, and sync skips modules missing from it."""
+    """Rebuild the module map from disk; the map cached from redis before a pull outlives clear_cache, and sync skips modules missing from it.
+    Then rebuild content bundles a pull left out of date, before patches queue jobs that use them."""
+    from suite.composition import content_bundles
     from suite.content import convert
 
     frappe.cache.delete_value("app_modules")
     frappe.setup_module_map()
     convert.check_before_migrate()
+    content_bundles.heal()
 
 
 def after_migrate():

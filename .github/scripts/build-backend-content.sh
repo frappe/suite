@@ -18,11 +18,4 @@ if [[ ${BUNDLES_CACHED:-} == true ]] && bundles_present; then
 fi
 
 pnpm install --frozen-lockfile
-pnpm exec vite build --config vite.checker.config.ts
-pnpm exec vite build --config vite.checker.config.ts --mode converter
-pnpm exec vite build --config vite.sheets-checker.config.ts
-pnpm exec vite build --config vite.sheets-checker.config.ts --mode converter
-pnpm exec vite build --config vite.slides-checker.config.ts
-pnpm exec vite build --config vite.slides-checker.config.ts --mode converter
-pnpm exec vite build --config vite.draw-checker.config.ts
-pnpm exec vite build --config vite.draw-checker.config.ts --mode converter
+pnpm run build:content

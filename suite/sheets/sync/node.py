@@ -8,6 +8,8 @@ import json
 import re
 import subprocess
 
+import frappe
+
 from suite.content import checker, convert
 from suite.sheets.content import CONVERTER_BUILD
 from suite.sheets.sync import upgrades
@@ -15,6 +17,9 @@ from suite.sheets.sync import upgrades
 HEAP_MB = 1024
 TIMEOUT_S = 240
 OUT_OF_MEMORY = re.compile(r"heap out of memory|allocation failed|out of memory", re.IGNORECASE)
+OUT_OF_DATE = "Sheets: the converter bundle is out of date, rebuild it"
+OUT_OF_DATE_KEY = "suite_sheets_converter_out_of_date"
+OUT_OF_DATE_EVERY_S = 60 * 60
 
 
 class NodeFailed(Exception):
@@ -27,6 +32,14 @@ class NodeTimedOut(NodeFailed):
 
 class NodeOutOfMemory(NodeFailed):
     """The child stopped because it ran out of memory."""
+
+
+class ConverterOutOfDate(NodeFailed):
+    """The built converter answers another apply version than this code: the bundle needs a rebuild, not the sheet."""
+
+    def __init__(self, answered: object) -> None:
+        super().__init__("the built converter is of another version")
+        self.answered = answered
 
 
 def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
@@ -54,9 +67,35 @@ def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
         raise NodeFailed(type(error).__name__) from error
 
     if answer.get("apply") != upgrades.APPLY_VERSION:
-        raise NodeFailed("the built converter is of another version")
+        raise ConverterOutOfDate(answer.get("apply"))
 
     return answer
+
+
+def is_current() -> bool:
+    """Whether Node and a built converter of this code's apply version are here."""
+    try:
+        ask({"yjs": True}, [])
+    except NodeFailed:
+        return False
+
+    return True
+
+
+def report_out_of_date(failed: ConverterOutOfDate) -> None:
+    """Put one entry in the Error Log saying the converter bundle needs a rebuild, at most once an hour."""
+    if frappe.cache.get_value(OUT_OF_DATE_KEY):
+        return
+
+    frappe.cache.set_value(OUT_OF_DATE_KEY, 1, expires_in_sec=OUT_OF_DATE_EVERY_S)
+    answered = checker.plain_reason(str(failed.answered))
+    frappe.log_error(
+        title=OUT_OF_DATE,
+        message=f"The built Sheets converter answers apply version {answered}; this code needs "
+        f"{upgrades.APPLY_VERSION}. Saved copies and the convert to the new sync wait, and no sheet uses up a try. "
+        "Rebuild it with `bench build --app suite`, or run `bench --site <site> migrate`, which rebuilds "
+        "out-of-date bundles.",
+    )
 
 
 def reason_in(stderr: bytes) -> str:
