@@ -10,7 +10,12 @@ const effects = {
     invalidates: ['spreadsheet_read', 'spreadsheet_values', 'drive.view_list'],
   },
   spreadsheet_sheet_add: {
-    invalidates: ['spreadsheet_read', 'spreadsheet_values', 'drive.view_list'],
+    invalidates: [
+      'spreadsheet_read',
+      'spreadsheet_values',
+      'spreadsheet_describe',
+      'drive.view_list',
+    ],
   },
   spreadsheet_row_heights_set: { invalidates: ['drive.view_list'] },
   spreadsheet_steps_apply: {

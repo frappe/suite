@@ -372,6 +372,36 @@ describe('agent steps from a known rev', () => {
       1,
     )
     expect(refused(sorted)).toEqual({ reason: 'protected', sheet: 'Main', cell: 'A1:A2', step: 1 })
+
+    const rowsDeleted: Step = { op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 3, 998]] }
+    const lines = await stepsOn(
+      new TestWorkbook(),
+      [{ op: 'delete_rows', range: 'Main!1:2' }],
+      [rowsDeleted],
+      1,
+    )
+    expect(refused(lines)).toEqual({ reason: 'last_line', sheet: 'Main', step: 1 })
+  })
+
+  it('refuses a sort whose rows a person moved apart around a protected row, as it sorts every row between', async () => {
+    const workbook = sheetWith({ A1: 'b', A2: 'a', A4: 'locked' })
+    const protectRow4: Step = {
+      op: 'put',
+      sheet: MAIN,
+      type: 'protectedRange',
+      id: '3.p',
+      value: { range: ['0.4', '0.1', '0.4', '0.1'] },
+      before: null,
+    }
+    const moveRow2: Step = { op: 'move', sheet: MAIN, axis: 'row', ids: [[0, 2, 1]], before: '0.6' }
+    const answer = await stepsOn(
+      workbook,
+      [{ op: 'sort', range: 'Main!A1:A2', by: [{ col: 'A' }] }],
+      [protectRow4, moveRow2],
+      1,
+    )
+
+    expect(refused(answer)).toEqual({ reason: 'protected', sheet: 'Main', cell: 'A1:A5', step: 1 })
   })
 
   it('is refused when someone typed in a cell it writes since', async () => {

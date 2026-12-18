@@ -624,8 +624,9 @@ function addTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
 function renameTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
   known(step, ['op', 'sheet', 'name'])
   const tab = build.tab(step, group)
+  if (step.name === tab.name) return []
   const name = tabName(build, step, group, tab)
-  return name === tab.name ? [] : [{ op: 'tab', do: 'rename', sheet: tab.id, name }]
+  return [{ op: 'tab', do: 'rename', sheet: tab.id, name }]
 }
 
 function deleteTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
