@@ -163,6 +163,53 @@ describe('a long pen stroke seen by others while it is drawn', () => {
   })
 })
 
+describe('the ink of a stroke preview', () => {
+  function inkOf(draft: PeerDraft) {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({
+      render: () =>
+        h('svg', [
+          h(PeerPointers, {
+            peers: [
+              {
+                pid: 7,
+                user: 'alex@example.com',
+                name: 'Alex',
+                colour: undefined,
+                pointer: null,
+                selection: [],
+                draft,
+                laser: null,
+                view: null,
+              } satisfies PeerOnCanvas,
+            ],
+            shapes: [],
+            scale: 1,
+            paintColor: () => undefined,
+          }),
+        ]),
+    })
+    app.mount(host)
+    const stroke = host.querySelector<SVGPathElement>('path[data-peer-draft="7"]')?.style.stroke
+    app.unmount()
+    host.remove()
+    return stroke
+  }
+
+  it('uses the drawing ink for a default pen, not the person colour', () => {
+    expect(inkOf({ kind: 'freedraw', id: 'draw-1', points: spiral(3) })).toBe('var(--draw-ink)')
+  })
+
+  it('draws no outline for a pen with no border, after the trip over the wire', () => {
+    const cursor = presenceCursor({ draft: { ...freedraw(spiral(3)), stroke: null } })
+    const heard = new PeerPaths().read(7, drawPosition(overTheWire(cursor)))
+    if (heard?.draft?.kind !== 'freedraw') throw new Error('no stroke')
+    expect(heard.draft.stroke).toBeNull()
+    expect(inkOf(heard.draft)).toBe('none')
+  })
+})
+
 describe('a closed loop with a fill', () => {
   it('is filled for others while it is drawn, as it is for the drawer', () => {
     const host = document.createElement('div')

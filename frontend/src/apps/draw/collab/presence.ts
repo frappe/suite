@@ -34,7 +34,7 @@ export interface PeerFreedrawDraft {
   points: Point[]
   id?: string
   strokeWidth?: number
-  stroke?: string
+  stroke?: string | null
   strokeStyle?: (typeof STROKE_STYLES)[number]
   opacity?: number
   fill?: string
@@ -61,7 +61,7 @@ interface FreedrawWire {
   tail: number[]
   id?: string
   strokeWidth?: number
-  stroke?: string
+  stroke?: string | null
   strokeStyle?: (typeof STROKE_STYLES)[number]
   opacity?: number
   fill?: string
@@ -186,7 +186,8 @@ function freedrawWire(draft: PeerFreedrawDraft, tailPoints: number): FreedrawWir
   if (draft.strokeWidth !== undefined && Number.isFinite(draft.strokeWidth)) {
     wire.strokeWidth = roundTenth(draft.strokeWidth)
   }
-  if (draft.stroke && draft.stroke.length <= MAX_COLOUR_LENGTH) wire.stroke = draft.stroke
+  if (draft.stroke === null) wire.stroke = null
+  else if (draft.stroke && draft.stroke.length <= MAX_COLOUR_LENGTH) wire.stroke = draft.stroke
   if (draft.strokeStyle && draft.strokeStyle !== 'solid') wire.strokeStyle = draft.strokeStyle
   if (draft.opacity !== undefined && Number.isFinite(draft.opacity) && draft.opacity !== 1) {
     wire.opacity = Math.round(draft.opacity * 100) / 100
@@ -281,7 +282,12 @@ function freedrawOf(raw: unknown): HeardFreedraw | null {
   if (id) draft.id = id
   const strokeWidth = 'strokeWidth' in raw ? finiteNumber(raw.strokeWidth) : null
   if (strokeWidth !== null && strokeWidth > 0) draft.strokeWidth = strokeWidth
-  if ('stroke' in raw && typeof raw.stroke === 'string' && raw.stroke.length <= MAX_COLOUR_LENGTH)
+  if ('stroke' in raw && raw.stroke === null) draft.stroke = null
+  else if (
+    'stroke' in raw &&
+    typeof raw.stroke === 'string' &&
+    raw.stroke.length <= MAX_COLOUR_LENGTH
+  )
     draft.stroke = raw.stroke
   const strokeStyle = 'strokeStyle' in raw ? raw.strokeStyle : null
   const style = STROKE_STYLES.find((known) => known === strokeStyle)

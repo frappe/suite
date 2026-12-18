@@ -1859,7 +1859,7 @@ function activePeerDraft(): PeerDraft | null {
       id: stroke.id,
       points: stroke.points,
       strokeWidth: stroke.strokeWidth,
-      stroke: stroke.stroke ?? undefined,
+      stroke: stroke.stroke,
       strokeStyle: stroke.strokeStyle,
       opacity: stroke.opacity,
       fill: stroke.fill,
