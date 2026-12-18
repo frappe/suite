@@ -9,6 +9,7 @@ import {
   type Corner,
 } from './rectangle-interactions'
 import { diamondCorners, squareEndPoint, type RectangleShape } from './scene'
+import { isDiamond } from './selection'
 
 const ALIGNMENT_SNAP_SCREEN_DISTANCE = 6
 const MATCH_EPSILON = 1e-6
@@ -83,7 +84,7 @@ export function visualBounds(shape: RectangleShape): Bounds {
 }
 
 function outlineExtremes(shape: RectangleShape): Point[] {
-  const corners = isDiamondShape(shape) ? diamondCorners(shape) : []
+  const corners = isDiamond(shape) ? diamondCorners(shape) : []
   if (!corners.length) return Object.values(rectangleCorners(shape))
   const center = rectangleCenter(shape)
   return corners.flatMap((corner) => {
@@ -113,12 +114,8 @@ function curveTurns(from: Point, control: Point, to: Point, axis: Axis): Point[]
   ]
 }
 
-function isDiamondShape(shape: RectangleShape): boolean {
-  return 'kind' in shape && shape.kind === 'diamond'
-}
-
 function outlineOffset(shape: RectangleShape, toward: Point): Point {
-  if (!isDiamondShape(shape) || shape.rotation !== 0) return { x: 0, y: 0 }
+  if (!isDiamond(shape) || shape.rotation !== 0) return { x: 0, y: 0 }
   const outline = visualBounds(shape)
   const center = rectangleCenter(shape)
   return {
