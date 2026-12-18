@@ -1,5 +1,6 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 
 import type { CollabSession } from '@/platform/collab'
 
@@ -129,6 +130,70 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     expect(sent(server)).toContain('once')
     await collab.undo()
     expect(sent(server)).toEqual(['start'])
+  })
+
+  const splitting = (server: ReturnType<typeof fakeServer>) => (o: OpenSyncOptions) =>
+    openYjsSync({ ...o, open: server.open }).then((opened) =>
+      opened.state === 'live'
+        ? { ...opened, sync: Object.assign(opened.sync, { splitsLargeChanges: true }) }
+        : opened,
+    )
+
+  it('keeps an import that takes long one action, saving all along, and one undo takes it back', async () => {
+    const server = await seeded()
+    const { collab } = editor(server, { commitSoonMs: 10, open: splitting(server) })
+    await collab.open(await newClient())
+    const changes: string[][] = []
+    let finish = () => {}
+    const writing = new Promise<void>((resolve) => (finish = resolve))
+    const imported = collab.holdCommits(async () => {
+      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'one' }))
+      await new Promise((r) => setTimeout(r, 50))
+      void collab.commit()
+      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 1, input: 'two' }))
+      await writing
+      return 2
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(sent(server)).toEqual(['start'])
+    expect(collab.saveState.value).toBe('saving')
+    const stop = watch(collab.saveState, () => changes.push(sent(server)), { flush: 'sync' })
+    finish()
+    expect(await imported).toBe(2)
+    stop()
+    for (const saved of changes) expect(saved).toEqual(['one', 'start', 'two'])
+    expect(sent(server)).toEqual(['one', 'start', 'two'])
+    await collab.undo()
+    expect(sent(server)).toEqual(['start'])
+  })
+
+  it('keeps an edit typed just before an import out of the import', async () => {
+    const server = await seeded()
+    const { collab } = editor(server, { commitSoonMs: 10_000, open: splitting(server) })
+    await collab.open(await newClient())
+    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'typed' }))
+    await collab.holdCommits(async () => {
+      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 1, input: 'imported' }))
+    })
+    await collab.undo()
+    expect(sent(server)).toEqual(['start', 'typed'])
+  })
+
+  it('saves an import in parts, shown as saving, on a sync that cannot split a change', async () => {
+    const server = await seeded()
+    const { collab } = editor(server, { commitSoonMs: 10 })
+    await collab.open(await newClient())
+    let finish = () => {}
+    const writing = new Promise<void>((resolve) => (finish = resolve))
+    const imported = collab.holdCommits(async () => {
+      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'one' }))
+      await writing
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(sent(server)).toEqual(['one', 'start'])
+    expect(collab.saveState.value).toBe('saving')
+    finish()
+    await imported
   })
 
   it('never commits pivot output on its own', async () => {

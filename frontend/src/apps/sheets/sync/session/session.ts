@@ -335,7 +335,7 @@ export class Session implements SheetSession {
     if (this.replica.isStale) this.recalculate()
     this.afterChange()
     if (made.state === 'nothing') return made
-    const { memo } = made.unsent
+    const { memo } = made
     const result: EditResult =
       memo === undefined ? { state: made.state } : { state: made.state, memo }
     return again ? { ...result, tabs: tabsBack(again, made) } : result
@@ -371,9 +371,9 @@ export class Session implements SheetSession {
     this.each((events) => events.statusChanged?.(status))
   }
 
-  private tell({ kind, action, cells, unsent }: Told): void {
+  private tell({ kind, action, cells, unsent, rest = [] }: Told): void {
     const reason = KEPT[kind]
-    if (unsent && reason) this.setAside([unsent], reason)
+    if (unsent && reason) this.setAside([unsent, ...rest], reason)
     const notice: Notice = { kind, actions: action ? [action] : [], cells }
     if (kind !== 'changed') {
       this.announce(notice)
@@ -973,9 +973,10 @@ export class Session implements SheetSession {
   }
 }
 
-function tabsBack(kind: 'undo' | 'redo', { unsent }: Extract<Made, { unsent: Unsent }>): string[] {
-  const isWaiting = unsent.kind !== kind
-  return unsent.form.flatMap((step) => {
+function tabsBack(kind: 'undo' | 'redo', made: Exclude<Made, { state: 'nothing' }>): string[] {
+  const isWaiting = made.kind !== kind
+  const { form } = made
+  return form.flatMap((step) => {
     if (step.op === 'restore') return isWaiting || 'axis' in step ? [] : [step.sheet]
     if (step.op !== 'tab') return []
     const isBack = isWaiting ? step.do === 'delete' : step.do === 'add' || step.do === 'duplicate'

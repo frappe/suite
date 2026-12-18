@@ -151,6 +151,46 @@ describe('xlsx dates in a timezone ahead of UTC', () => {
   })
 })
 
+describe('importing a file', () => {
+  it('writes every cell while saves are held, and saves it all after', async () => {
+    const { utils, write } = await import('xlsx')
+    const wb = utils.book_new()
+    utils.book_append_sheet(wb, { '!ref': 'A1', A1: { t: 'n', v: 1 } }, 'One')
+    utils.book_append_sheet(wb, { '!ref': 'A1', A1: { t: 'n', v: 2 } }, 'Two')
+    const buf = write(wb, { type: 'array', bookType: 'xlsx' })
+    const steps: string[] = []
+    let isHeld = false
+    const { importXLSX } = useExportImport({
+      cells: {
+        write: (sn: string) => steps.push(`${isHeld ? 'held' : 'loose'} write ${sn}`),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => ['Sheet1'],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getFormats: () => null,
+      getMerge: () => null,
+      repopulateGrid: vi.fn(),
+      syncNames: vi.fn(),
+      switchSheet: vi.fn(),
+      syncFlags: vi.fn(),
+      isDirty: { value: false },
+      holdSaves: async (run: () => Promise<unknown>) => {
+        isHeld = true
+        try {
+          return await run()
+        } finally {
+          isHeld = false
+        }
+      },
+      flush: async () => void steps.push(`${isHeld ? 'held' : 'loose'} flush`),
+    })
+    await importXLSX(file(buf))
+    expect(steps).toEqual(['held write One', 'held write Two', 'loose flush'])
+  })
+})
+
 describe('importXLSX into a workbook with the same sheet names', () => {
   it('points imported formulas at the imported sheets', async () => {
     const { utils, write } = await import('xlsx')

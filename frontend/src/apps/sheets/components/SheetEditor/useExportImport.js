@@ -152,6 +152,7 @@ function _cellIn(cell) {
  * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
  * @param {(at: Record<string, string>, active: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to, with the cell it had active
  * @param {() => Promise<void>} [opts.flush] – resolves once the server has every change made so far
+ * @param {<T>(run: () => Promise<T>) => Promise<T>} [opts.holdSaves] – runs an import as one change, saved after it ends
  */
 export function useExportImport({
   cells,
@@ -177,6 +178,7 @@ export function useExportImport({
   isDayFirst,
   openAt,
   flush,
+  holdSaves = (run) => run(),
 }) {
   function _fileName(ext) {
     return `${getCurrentTitle() || 'sheet'}.${ext}`
@@ -347,7 +349,7 @@ export function useExportImport({
         __('Importing {0}…', [name]),
         () =>
           holdingPage(async () => {
-            const count = await run(file, name)
+            const count = await holdSaves(() => run(file, name))
             await flush?.()
             return count
           }),

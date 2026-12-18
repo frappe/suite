@@ -66,6 +66,7 @@ export function useCollabRoom({
   const presenceTick = shallowRef(0)
   const isDayFirst = shallowRef(false)
   const refused = shallowRef<{ cells: SheetCell[] } | null>(null)
+  const holds = shallowRef(0)
   const suiteSession = useSession()
   const me = suiteSession.user.value?.id ?? GUEST_USER
   let stopListening: (() => void) | null = null
@@ -174,7 +175,7 @@ export function useCollabRoom({
     const s = sync.value
     if (!s) return
     s.dispatch(cmd)
-    if (localDepth) return
+    if (localDepth || isHeld()) return
     commitSoon ??= setTimeout(() => void commit(), commitSoonMs)
   }
 
@@ -185,7 +186,15 @@ export function useCollabRoom({
     commitSoon = null
   }
 
+  const isHeld = () => holds.value > 0 && !!sync.value?.splitsLargeChanges && !closed
+
   function commit(): Promise<void> {
+    if (!isHeld()) return commitNow()
+    cancelCommitSoon()
+    return Promise.resolve()
+  }
+
+  function commitNow(): Promise<void> {
     if (!sync.value) return Promise.resolve()
     cancelCommitSoon()
     commitThisTask ??= Promise.resolve().then(() => {
@@ -194,6 +203,20 @@ export function useCollabRoom({
       return s?.commit().catch((e) => showFailure(__("Couldn't save your last change"), e))
     })
     return commitThisTask
+  }
+
+  async function holdCommits<T>(run: () => Promise<T>): Promise<T> {
+    if (!holds.value) await commit()
+    holds.value++
+    try {
+      return await run()
+    } finally {
+      try {
+        if (holds.value === 1) await commitNow()
+      } finally {
+        holds.value--
+      }
+    }
   }
 
   function showPivot(id: string, table: readonly unknown[][], write: () => void) {
@@ -216,7 +239,10 @@ export function useCollabRoom({
     return result
   }
 
-  const saveState = computed(() => status.value?.saveState ?? null)
+  const saveState = computed(() => {
+    const now = status.value?.saveState ?? null
+    return holds.value && now !== 'failed' ? 'saving' : now
+  })
   const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
@@ -328,6 +354,7 @@ export function useCollabRoom({
     server,
     commit,
     refused,
+    holdCommits,
     showPivot,
     undo: () => step('undo'),
     redo: () => step('redo'),
