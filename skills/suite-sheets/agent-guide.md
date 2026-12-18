@@ -4,7 +4,7 @@ Sheets API version 3
 
 This guide shows how an agent, or any script, finds, creates, reads, writes and shares a Sheets spreadsheet with no tab open. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into a sheet's cells, as a user would. A read gives back what was typed, in the form that a write takes.
 
-The steps use `frappectl`. [Over HTTP](#over-http) gives the same calls for an agent that has only HTTP.
+The steps use `frappectl`.
 
 ## The loop
 
@@ -179,52 +179,21 @@ To make a spreadsheet from a file, upload the file to Drive, then make the sprea
 - A CSV becomes one sheet.
 - Only `.xlsx` and `.csv` import. Save an `.xls` or `.ods` file as `.xlsx` first.
 
-Steps 1 to 3 send the file's bytes, so they take HTTP. They use `SITE`, `AUTH` and `AGENT` from [Over HTTP](#over-http). Each of their answers wraps its result in `data`.
-
-**1. Open an upload** in a folder. The user needs upload access to it. `filename` is the file's title in Drive, and `size` is its length in bytes.
+**1. Upload the file** to the site as a private file. Take `name` from the answer.
 
 ```sh
-curl -X POST $SITE/api/suite/drive/uploads -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "parent_node": "<folder node>",
-  "filename": "budget.xlsx",
-  "size": 5579
-}'
+frappectl -s <p> file upload budget.xlsx --private
 ```
 
-```json
-{ "data": { "mode": "chunked", "upload_id": "ab9e8e41b8440f2e54a7" } }
-```
-
-A `filename` that is taken in the folder answers `DriveConflict` with `free_title`. Open the upload again with that title.
-
-**2. Send the file.** Put the file's bytes in the body, in parts of up to 16 MiB. `offset` is where the part starts in the file, from 0. The answer's `received` is the `offset` of the next part. A file of 16 MiB or less goes in one part.
+**2. Move it into a folder** in Drive. The user needs the right to add items to the folder. The answer is the file's row, as in step 2 of [The loop](#the-loop). Its `name` is the file's node. A taken title gets a number after it, such as `budget (2).xlsx`.
 
 ```sh
-curl -X PUT "$SITE/api/suite/drive/uploads/<upload_id>/chunk?offset=0" -H "$AUTH" -H "$AGENT" \
-  -H 'Content-Type: application/octet-stream' --data-binary @budget.xlsx
+frappectl -s <p> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
 ```
 
-```json
-{ "data": { "upload_id": "ab9e8e41b8440f2e54a7", "received": 5579 } }
-```
+Step 2 takes only a private file that you uploaded and that is not attached to anything. After step 2 the uploaded file is gone from the site's file list. When step 2 is refused, the uploaded file stays. Run step 2 again with the same `name`, or delete it with `frappectl -s <p> doc delete File <name>`.
 
-When step 1 answers `"mode": "direct"`, the site keeps files in object storage, and step 1 also answers `url` and `fields`. Send the file there in one form POST to `url`. Put each of `fields` first and the file last, as `file`. Send no `Authorization` header. Then go to step 3.
-
-**3. Finish the upload.** Send the same folder and title as in step 1. The answer is the file's row, as in step 2 of [The loop](#the-loop). Its `name` is the file's node.
-
-```sh
-curl -X POST $SITE/api/suite/drive/uploads/<upload_id>/finish -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "parent_node": "<folder node>",
-  "title": "budget.xlsx"
-}'
-```
-
-```json
-{ "data": { "name": "9qc8sfld63", "title": "budget.xlsx", "kind": "file", "parent_node": "84kgnp5ehu",
-  "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } }
-```
-
-**4. Make the spreadsheet** from the file. `from_node` is the file's node from step 3. `title` is the spreadsheet's title. With `deduplicate_title` set to `true`, a taken title becomes a free one, such as `Budget (2)`. Without it, a taken title is refused.
+**3. Make the spreadsheet** from the file. `from_node` is the file's node from step 2. `title` is the spreadsheet's title. With `deduplicate_title` set to `true`, a taken title becomes a free one, such as `Budget (2)`. Without it, a taken title is refused.
 
 ```sh
 frappectl -s <p> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f kind=document \
@@ -241,10 +210,9 @@ What the import refuses:
 - A file over 40 MiB is refused. So is a workbook past an import limit, such as 2,000,000 cells or too many merged cells. The message names the limit.
 - A workbook of over 200 sheets imports its first 200 sheets and drops the rest, with no refusal.
 - A workbook whose styles take too much room keeps its number formats and drops its other styles. Its formulas and merged cells stay.
-- Step 1 refuses a file over the site's file limit with `DriveFileTooLarge`. The limit is 1 GB unless the site sets its own.
-- Step 1 refuses a file that the Drive has no room for with `DriveOverQuota`.
-- An upload left too long answers `DriveNotFound` with "Drive upload session was not found or has expired". Start again from step 1.
-- One user makes up to 300 of each of these four calls a minute.
+- Step 1 refuses a file over the site's upload limit.
+- Step 2 refuses a file that the Drive has no room for with "This upload exceeds the Drive root quota".
+- One user makes up to 300 of each of steps 2 and 3 a minute.
 
 ## Values
 
@@ -359,14 +327,13 @@ Every write and a create take an optional `key`, text of 1 to 200 characters tha
 - An automatic version names the agent when the agent wrote the most of it.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment. Through frappectl it reads `{ "via": "API", "name": "frappectl (<agent>)" }`. It is `null` for the user's own change.
 - A call from a signed-in browser tab is always the user's own.
-- Over HTTP, the mark comes from the `X-Frappe-Agent` header. Without the header, a call is the user's own.
 - A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The name comes from the OAuth app that the client registered. Without one, it comes from the client name in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, as in `{ "via": "MCP", "name": null }`.
 - Over MCP, write with the `call_method` tool and a Suite method, such as `suite.sheets.http.routes.spreadsheet_cells_write`. A write as a plain document is refused.
 - Frappe's `call_method` tool serves a GET or a POST call. A PATCH, PUT or DELETE call, such as a share, does not work there.
 
 ## Download as an .xlsx file
 
-`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. For the bytes themselves, `frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o <file>` writes the file. Over HTTP, `GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers them, not JSON. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
+`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. For the bytes themselves, `frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o <file>` writes the file. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
 
 ## Limits
 
@@ -384,33 +351,26 @@ A values read takes a spreadsheet of up to 50,000 cells with a value. It works o
 
 ## Refusals
 
-Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message. Over HTTP, a refusal also answers its class and a status. Read `errors[0].type` and `errors[0].message`, and leave any other key:
+Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message.
 
-```json
-{ "errors": [{ "type": "SheetsRefused", "message": "B2 on Costs is under a merged cell: send null for it" }] }
-```
-
-| Class | Status | Meaning |
-| --- | --- | --- |
-| `AuthenticationError` | 401 | The API key or secret is wrong. This answer has no `message` |
-| `PermissionError` | 403 | A call has no `Authorization` header |
-| `DriveError` | 400 | A field is missing or wrong, and the message names it. Nothing was written |
-| `DriveNotFound` | 404 | The folder or spreadsheet does not exist for this user, or the item is not a spreadsheet |
-| `DriveForbidden` | 403 | The user may not add to the folder or edit the spreadsheet, or a write finds the spreadsheet in the trash |
-| `DriveLocked` | 401 | The item is behind a link password |
-| `DriveLinkExpired` | 410 | The link that shares the item has expired |
-| `DriveConflict` | 409 | On create, the title is taken in the folder, or `parent` is not a folder |
-| `SheetsRefused` | 422 | The call breaks a rule of this guide, and the message names which. Nothing was written |
-| `WriteRefused` | 409 | The spreadsheet refuses the write. The same call gets the same answer until the spreadsheet changes |
-| `WriteBusy` | 429 | The spreadsheet is busy. The cells are not at fault. Send the same call again |
-| `RateLimitExceededError` | 429 | The user is past a limit in [Limits](#limits). Wait for the minute to end |
-| `RuntimeError` | 500 | The site cannot run the converter. Nothing was written |
+| Class | Meaning |
+| --- | --- |
+| `DriveError` | A field is missing or wrong, and the message names it. Nothing was written |
+| `DriveNotFound` | The folder or spreadsheet does not exist for this user, or the item is not a spreadsheet |
+| `DriveForbidden` | The user may not add to the folder or edit the spreadsheet, or a write finds the spreadsheet in the trash |
+| `DriveLocked` | The item is behind a link password |
+| `DriveLinkExpired` | The link that shares the item has expired |
+| `DriveConflict` | On create, the title is taken in the folder, or `parent` is not a folder |
+| `SheetsRefused` | The call breaks a rule of this guide, and the message names which. Nothing was written |
+| `WriteRefused` | The spreadsheet refuses the write. The same call gets the same answer until the spreadsheet changes |
+| `WriteBusy` | The spreadsheet is busy. The cells are not at fault. Send the same call again |
+| `RateLimitExceededError` | The user is past a limit in [Limits](#limits). Wait for the minute to end |
+| `RuntimeError` | The site cannot run the converter. Nothing was written |
 
 More on some rows:
 
 - **`DriveError`.** Examples are a `parent`, `title` or `sheet` that is missing or not text, an empty title, and a title over 140 characters. A `role` that is not one of the numbers is another.
 - **`DriveNotFound`.** A spreadsheet deleted during the write also answers this.
-- **`DriveConflict`.** Over HTTP, `free_title` names a title that is free.
 - **`SheetsRefused`.** The same call gets the same answer, so change it. It answers when:
   - `sheets` or `rows` is not a list as this guide shows, or a value is not text, a number, `true`, `false` or `null`.
   - A sheet's name breaks a rule under [Sheets](#sheets) or is taken, or the spreadsheet would hold over 200 sheets.
@@ -424,7 +384,7 @@ More on some rows:
   - An .xlsx download is too large (`TOO_LARGE`), takes too long to build (`TOO_SLOW`), or is of a spreadsheet not on the new sync. [Download as an .xlsx file](#download-as-an-xlsx-file) says more. Only `TOO_SLOW` can pass when the server is less busy, so send it once more after a minute.
 - **`SheetsRefused` messages.** The message names the sheet when its name is taken or missing, or when the rows run past it. It also names the sheet when a row height's field is wrong. It names the cell and its sheet when a cell's text is too long or the cell is merged or protected.
 - **`WriteRefused`.** A write from `base_rev` can conflict with the spreadsheet as it is now. The message then starts with `GONE`, `CHANGED`, `OLD_REV` or `BAD_REV`, as [Write from a read](#write-from-a-read) says. Read again. Otherwise the message carries the reason that a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. A write to a spreadsheet that is not converted yet asks for its conversion, so write again in a minute.
-- **`WriteBusy`.** It answers in each of these cases. Over HTTP, wait `retry_ms` milliseconds when the answer has it.
+- **`WriteBusy`.** It answers in each of these cases.
   - A version is being restored into the spreadsheet or was just restored.
   - The spreadsheet changed during a read.
   - Another call that adds rows, adds a sheet or sets row heights was landing on the spreadsheet.
@@ -438,48 +398,3 @@ More on some rows:
 A spreadsheet from before live editing is converted before it can be read or written. A read, a write or a tab that opens it asks for the conversion. The conversion most often lands within a minute. Until then a read answers "This spreadsheet is not converted yet", and a write is refused with `unconverted`.
 
 When both still answer that after a few tries a minute apart, stop asking. Either the spreadsheet cannot be converted and stays read-only, or the site converts nothing right now. More calls change neither.
-
-## Over HTTP
-
-Use HTTP for an upload, and when frappectl and MCP are both out of reach. Sign in with an API key of the user the agent works for:
-
-```sh
-SITE=https://suite.example.com
-AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
-AGENT='X-Frappe-Agent: <your own name>'
-```
-
-- `SITE` is the user's site. A guide read from the site itself already names it.
-- Send both headers on every call. The agent header is the [agent mark](#the-agent-mark).
-- Keep the key and the secret in the environment. Never ask for them in a chat, and never use one that was pasted there.
-- When a secret was pasted, tell the user to make a new one with **Regenerate secret**.
-- The user makes the key in Suite: Settings, Drive, External access, **Connect file apps**, then **Generate API key**.
-- When that switch is missing, a Suite admin turns on **Let everyone connect file apps** first.
-
-```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
-  -d '{"sheet": "Costs", "start": "C1", "rows": [["Paid"], [true], [false], [null]]}'
-```
-
-Every path starts with `$SITE/api/suite`. Send a body as JSON.
-
-| Step | Verb | Path | Body or query |
-| --- | --- | --- | --- |
-| 1. Find home | GET | `/drive/roots` | None |
-| 2. List a folder | GET | `/drive/nodes/<folder node>/children` | `?cursor=` |
-| 2. Search by title | GET | `/drive/views/search` | `?term=` |
-| 3. Create | POST | `/sheets/spreadsheets` | `{"parent", "title", "sheets"}` |
-| 4. Read as typed | GET | `/sheets/spreadsheets/<node>` | None |
-| 4. Read the values | GET | `/sheets/spreadsheets/<node>/values` | None |
-| 5. Write a block | POST | `/sheets/spreadsheets/<node>/cells` | `{"sheet", "start", "rows"}` |
-| 6. Add rows | POST | `/sheets/spreadsheets/<node>/rows` | `{"sheet", "rows"}` |
-| 7. Add a sheet | POST | `/sheets/spreadsheets/<node>/sheets` | `{"name", "rows"}` |
-| 8. Set row heights | POST | `/sheets/spreadsheets/<node>/row-heights` | `{"sheet", "start", "heights"}` |
-| 10. Find a person | GET | `/people` | `?q=` |
-| 10. Share | PUT | `/drive/nodes/<node>/grants/<user id>` | `{"role": 40}` |
-| 11. Rename or trash | PATCH | `/drive/nodes/<node>` | `{"title"}` or `{"state": "Trashed"}` |
-| 11. List versions | GET | `/drive/nodes/<node>/versions` | None |
-| Import: make the spreadsheet | POST | `/drive/nodes` | The fields of import step 4 |
-
-- Every answer wraps its result in `data`.
-- A refusal answers `errors[0]`, with its class as `type` and a `message`.

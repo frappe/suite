@@ -44,7 +44,7 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 | Add or replace slides | `presentation_write` | POST | `node`, `mode`, `slides` |
 | Change one slide | `presentation_slide_write` | POST | `node`, `slide_id`, `slide` |
 | List templates | `suite.slides.doctype.presentation.presentation.get_templates` | GET | None |
-| Upload a picture or video | HTTP only. See [Put a picture on a slide](#5-put-a-picture-on-a-slide) | | |
+| Upload a picture or video | `suite.slides.api.media.add` | POST | `docname`, `file`. See [Put a picture on a slide](#5-put-a-picture-on-a-slide) |
 | Find a person | `suite.api.routes.people_get` | GET | `q` |
 | Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
 
@@ -99,22 +99,26 @@ The Light and Dark templates hold these layouts:
 
 ## 5. Put a picture on a slide
 
-A picture's bytes take HTTP. frappectl and MCP send JSON only. The guide's [Over HTTP](agent-guide.md#over-http) section sets `SITE`, `AUTH` and `AGENT`.
-
 1. Create the presentation.
 2. Take `content_docname` from the answer.
-3. Upload the file to it:
+3. Upload the file as a private file, and take `name` from the answer:
 
    ```sh
-   curl -X POST $SITE/api/method/suite.slides.api.media.add -H "$AUTH" -H "$AGENT" -F docname=<content_docname> -F file=@chart.png
+   frappectl -s <p> file upload chart.png --private
    ```
 
-4. Take `message.file_url` from the answer. That is the picture's id.
-5. Name the id as layout 7's `picture`, or as a raw picture's `src`.
+4. Move it into the presentation:
+
+   ```sh
+   frappectl -s <p> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
+   ```
+
+5. Take `file_url` from the answer. That is the picture's id.
+6. Name the id as layout 7's `picture`, or as a raw picture's `src`.
 
 For a picture on a slide that is not the last one, create that slide as layout 7 with no `picture`. Then change that slide once the picture is up.
 
-When HTTP is out of reach, make the slides and tell the user that a picture needs HTTP.
+Step 4 takes only a private file that you uploaded and that is not attached to anything. After step 4 the uploaded file is gone from the site's file list. When step 4 is refused, the uploaded file stays. Run step 4 again with the same `name`, or delete it with `frappectl -s <p> doc delete File <name>`.
 
 ## 6. Edit a presentation
 
@@ -131,14 +135,13 @@ When HTTP is out of reach, make the slides and tell the user that a picture need
 - An `append` sent twice adds its slides twice. After a lost answer, read the presentation before you send it again.
 - A refusal about the slides names the slide, the element and the field at fault. It gets the same answer every time, so change the slides.
 - A refusal that says the presentation is busy asks for the same call again in a moment.
-- A picture upload's refusal is Frappe's. Read its `exception`.
+- A picture upload refuses a file that is not a picture or video with "A slide can show only pictures and videos".
 - Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When the item is in the trash, the suite-drive skill can take it out.
 
 ## 8. Without frappectl
 
-- **MCP.** Frappe's `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot send a file's bytes.
-- **HTTP.** The guide's [Over HTTP](agent-guide.md#over-http) section gives the sign-in and the path of every row.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
 
 The guide's [agent mark](agent-guide.md#the-agent-mark) section says how an MCP call is named.

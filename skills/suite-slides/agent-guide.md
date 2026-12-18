@@ -4,7 +4,7 @@ This guide shows how an agent, or any script, finds, builds, edits, reads and sh
 
 Make slides from layouts. A layout slide names one of the template's layouts and gives its words. The slide takes the layout's places, fonts and colors. Raw slide JSON, under [Raw slides](#raw-slides), is for what no layout makes.
 
-The steps use `frappectl`. [Over HTTP](#over-http) gives the same calls for an agent that has only HTTP.
+The steps use `frappectl`.
 
 ## The loop
 
@@ -229,22 +229,25 @@ The answer is a list, shown here with the fields an agent needs. Take `title` fo
 
 ## Pictures and videos
 
-A picture or video is named by its id. Upload the file to the presentation first. A file's bytes take HTTP, so this call uses `SITE`, `AUTH` and `AGENT` from [Over HTTP](#over-http).
+A picture or video is named by its id. Upload the file to the presentation first.
 
 1. Create the presentation.
 2. Take `content_docname` from the answer. Do not send the presentation's node. A node answers "That presentation is not in Drive yet".
-3. Send the file.
+3. Upload the file as a private file, and take `name` from the answer.
+4. Move it into the presentation.
 
 ```sh
-curl -X POST $SITE/api/method/suite.slides.api.media.add -H "$AUTH" -H "$AGENT" -F docname=<content_docname> -F file=@chart.png
+frappectl -s <p> file upload chart.png --private
+frappectl -s <p> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
 ```
 
 ```json
-{ "message": { "file_url": "84r2c1b0dd", "file_name": "chart.webp" } }
+{ "file_url": "84r2c1b0dd", "file_name": "chart.webp" }
 ```
 
 - `file_url` is the id.
-- The call takes `image/*` and `video/*` files, up to the site's file limit. The limit is 1 GB unless the site sets its own.
+- The call takes `image/*` and `video/*` files. `file upload` refuses a file over the site's upload limit.
+- Step 4 takes only a private file that you uploaded and that is not attached to anything. After step 4 the uploaded file is gone from the site's file list. When step 4 is refused, it stays.
 - A PNG or JPEG is stored as WebP.
 - Uploads do not count toward the limits in [Limits](#limits).
 
@@ -401,7 +404,6 @@ Copy this form:
 - An automatic version names the agent when the agent wrote the most of it.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment. Through frappectl it reads `{ "via": "API", "name": "frappectl (<agent>)" }`. It is `null` for the user's own change.
 - A call from a signed-in browser tab is always the user's own.
-- Over HTTP, the mark comes from the `X-Frappe-Agent` header. Without the header, a call is the user's own.
 - A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The name comes from the OAuth app that the client registered. Without one, it comes from the client name in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, as in `{ "via": "MCP", "name": null }`.
 - Over MCP, write with the `call_method` tool and a Suite method, such as `suite.slides.http.routes.presentation_write`. A write as a plain document is refused.
 - Frappe's `call_method` tool serves a GET or a POST call. A PATCH, PUT or DELETE call, such as a share, does not work there.
@@ -417,28 +419,22 @@ A call past a limit is refused until the minute ends. Uploads do not count towar
 
 ## Refusals
 
-Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message. Over HTTP, a refusal also answers its class and a status. Read `errors[0].type` and `errors[0].message`, and leave any other key:
+Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message.
 
-```json
-{ "errors": [{ "type": "SlidesRefused", "message": "A presentation can't keep these slides: a text's HTML holds what the editor can't keep" }] }
-```
-
-| Class | Status | Meaning |
-| --- | --- | --- |
-| `AuthenticationError` | 401 | The API key or secret is wrong. This answer has no `message` |
-| `PermissionError` | 403 | A call has no `Authorization` header |
-| `DriveError` | 400 | A field is missing or wrong, and the message names it. Nothing was written |
-| `DriveNotFound` | 404 | The folder, presentation or slide does not exist for this user, or the item is not a presentation |
-| `DriveForbidden` | 403 | The user may not add to the folder or edit the presentation, or the presentation is in the trash |
-| `DriveLocked` | 401 | The item is behind a link password |
-| `DriveLinkExpired` | 410 | The link that shares the item has expired |
-| `DriveOverQuota` | 413 | The Drive has no room for a picture that the create or write copies. Nothing was made or written |
-| `DriveStorageUnmeasured` | 413 | The site has not measured its storage yet. Nothing was made or written. Send the same call again later |
-| `DriveConflict` | 409 | On create, the title is taken in the folder, or `parent` is not a folder |
-| `SlidesRefused` | 422 | The slides break a rule of this guide, and the message names which. Nothing was written |
-| `WriteRefused` | 409 | The presentation refuses the write. The same call gets the same answer until the presentation changes |
-| `WriteBusy` | 429 | The presentation is busy. The slides are not at fault. Send the same call again |
-| `RateLimitExceededError` | 429 | The user is past a limit in [Limits](#limits). Wait for the minute to end |
+| Class | Meaning |
+| --- | --- |
+| `DriveError` | A field is missing or wrong, and the message names it. Nothing was written |
+| `DriveNotFound` | The folder, presentation or slide does not exist for this user, or the item is not a presentation |
+| `DriveForbidden` | The user may not add to the folder or edit the presentation, or the presentation is in the trash |
+| `DriveLocked` | The item is behind a link password |
+| `DriveLinkExpired` | The link that shares the item has expired |
+| `DriveOverQuota` | The Drive has no room for a picture that the create or write copies. Nothing was made or written |
+| `DriveStorageUnmeasured` | The site has not measured its storage yet. Nothing was made or written. Send the same call again later |
+| `DriveConflict` | On create, the title is taken in the folder, or `parent` is not a folder |
+| `SlidesRefused` | The slides break a rule of this guide, and the message names which. Nothing was written |
+| `WriteRefused` | The presentation refuses the write. The same call gets the same answer until the presentation changes |
+| `WriteBusy` | The presentation is busy. The slides are not at fault. Send the same call again |
+| `RateLimitExceededError` | The user is past a limit in [Limits](#limits). Wait for the minute to end |
 
 More on some rows:
 
@@ -446,7 +442,6 @@ More on some rows:
 - **`DriveNotFound`.** A presentation deleted during the write also answers this.
 - **`DriveOverQuota`.** Slides with no pictures do not get this. Upload less, or free some space.
 - **`DriveStorageUnmeasured`.** A picture that the create or write copies cannot be checked against the room yet.
-- **`DriveConflict`.** Over HTTP, `free_title` names a title that is free.
 - **`SlidesRefused`.** The same slides get the same answer, so change them. The message names the slide, the element when one is at fault, and the field or tag when it can. It answers when:
   - The slides are not a list of slides, or a slide is empty.
   - A slide or element holds a field or a `type` that the editor has no place for.
@@ -466,52 +461,10 @@ More on some rows:
   - The presentation refuses with the reason that a tab's edit gets, such as `unconverted`, `doc_full` or `paused`.
   - No version could be kept before a replace.
   - The presentation is a combined one.
-- **`WriteBusy`.** It answers in each of these cases. Over HTTP, wait `retry_ms` milliseconds when the answer has it.
+- **`WriteBusy`.** It answers in each of these cases.
   - A version is being restored into the presentation or was just restored.
   - The versions are away for a moment before a replace.
   - The presentation changed during a read or an append.
   - A read or an append found the presentation not converted yet.
   - A layout's template is not converted yet.
   - The converter gave no answer, because it was busy or was being updated.
-
-## Over HTTP
-
-Use HTTP for a picture or video upload, and when frappectl and MCP are both out of reach. Sign in with an API key of the user the agent works for:
-
-```sh
-SITE=https://suite.example.com
-AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
-AGENT='X-Frappe-Agent: <your own name>'
-```
-
-- `SITE` is the user's site. A guide read from the site itself already names it.
-- Send both headers on every call. The agent header is the [agent mark](#the-agent-mark).
-- Keep the key and the secret in the environment. Never ask for them in a chat, and never use one that was pasted there.
-- When a secret was pasted, tell the user to make a new one with **Regenerate secret**.
-- The user makes the key in Suite: Settings, Drive, External access, **Connect file apps**, then **Generate API key**.
-- When that switch is missing, a Suite admin turns on **Let everyone connect file apps** first.
-
-```sh
-curl -X POST $SITE/api/suite/slides/presentations/<node>/slides -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
-  -d '{"mode": "append", "slides": [{"layout": 6, "texts": ["Next steps", ["Ship the editor", "Hire two people"]]}]}'
-```
-
-Every path in this table starts with `$SITE/api/suite`. Send a body as JSON.
-
-| Step | Verb | Path | Body or query |
-| --- | --- | --- | --- |
-| 1. Find home | GET | `/drive/roots` | None |
-| 2. List a folder | GET | `/drive/nodes/<folder node>/children` | `?cursor=` |
-| 2. Search by title | GET | `/drive/views/search` | `?term=` |
-| 3. Create | POST | `/slides/presentations` | `{"parent", "title", "slides", "template"}` |
-| 4. Read | GET | `/slides/presentations/<node>` | None |
-| 5. Replace or add slides | POST | `/slides/presentations/<node>/slides` | `{"mode", "slides"}` |
-| 6. Change one slide | POST | `/slides/presentations/<node>/slides/<slide id>` | `{"slide"}` |
-| 8. Find a person | GET | `/people` | `?q=` |
-| 8. Share | PUT | `/drive/nodes/<node>/grants/<user id>` | `{"role": 40}` |
-| 9. Rename or trash | PATCH | `/drive/nodes/<node>` | `{"title"}` or `{"state": "Trashed"}` |
-| 9. List versions | GET | `/drive/nodes/<node>/versions` | None |
-
-- Every answer in this table wraps its result in `data`.
-- A refusal answers `errors[0]`, with its class as `type` and a `message`.
-- The template list is at `$SITE/api/method/suite.slides.doctype.presentation.presentation.get_templates`. It answers under `message`, as a picture upload does.

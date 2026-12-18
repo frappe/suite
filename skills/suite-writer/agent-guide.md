@@ -2,7 +2,7 @@
 
 This guide shows how an agent, or any script, finds, writes, reads and shares a Writer document with no tab open. A write takes Markdown, and a read gives Markdown back.
 
-The steps use `frappectl`. [Over HTTP](#over-http) gives the same calls for an agent that has only HTTP.
+The steps use `frappectl`.
 
 ## The loop
 
@@ -106,7 +106,6 @@ When no row matches, ask the user.
 - An automatic version names the agent when the agent wrote the most of it.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment. Through frappectl it reads `{ "via": "API", "name": "frappectl (<agent>)" }`. It is `null` for the user's own change.
 - A call from a signed-in browser tab is always the user's own.
-- Over HTTP, the mark comes from the `X-Frappe-Agent` header. Without the header, a call is the user's own.
 - A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The name comes from the OAuth app that the client registered. Without one, it comes from the client name in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, as in `{ "via": "MCP", "name": null }`.
 - Over MCP, write with the `call_method` tool and a Suite method, such as `suite.writer.http.routes.document_write`. A write as a plain document is refused.
 - Frappe's `call_method` tool serves a GET or a POST call. A PATCH, PUT or DELETE call, such as a share, does not work there.
@@ -135,41 +134,34 @@ One user makes up to 30 creates, 30 writes and 60 Markdown reads a minute. A cal
 
 ## Refusals
 
-Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message. Over HTTP, a refusal also answers its class and a status:
+Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message.
 
-```json
-{ "errors": [{ "type": "MarkdownRefused", "message": "A document can't keep this Markdown: a link or HTML the editor can't hold" }] }
-```
-
-| Class | Status | Meaning |
-| --- | --- | --- |
-| `AuthenticationError` | 401 | The API key or secret is wrong |
-| `PermissionError` | 403 | A write has no `Authorization` header |
-| `DriveError` | 400 | A field is missing or wrong, and the message names it. Nothing was written |
-| `DriveNotFound` | 404 | The folder or document does not exist for this user, or the item is not a Writer document |
-| `DriveForbidden` | 403 | The user may not add to the folder or edit the document, or the document is in the trash |
-| `DriveLocked` | 401 | The item is behind a link password |
-| `DriveLinkExpired` | 410 | The link that shares the item has expired |
-| `DriveConflict` | 409 | On create, the title is taken or `parent` is not a folder. On a read, the document is not ready to read |
-| `MarkdownRefused` | 422 | The document cannot keep the Markdown. Nothing was written |
-| `WriteRefused` | 409 | The document refuses the write. The same call gets the same answer until the document changes |
-| `WriteBusy` | 429 | The document is busy. The Markdown is not at fault. Send the same call again |
-| `RateLimitExceededError` | 429 | The user is past a limit in [Limits](#limits), or the converter gave no answer on a read |
-| `RuntimeError` | 500 | The site cannot run the converter. Nothing was written |
+| Class | Meaning |
+| --- | --- |
+| `DriveError` | A field is missing or wrong, and the message names it. Nothing was written |
+| `DriveNotFound` | The folder or document does not exist for this user, or the item is not a Writer document |
+| `DriveForbidden` | The user may not add to the folder or edit the document, or the document is in the trash |
+| `DriveLocked` | The item is behind a link password |
+| `DriveLinkExpired` | The link that shares the item has expired |
+| `DriveConflict` | On create, the title is taken or `parent` is not a folder. On a read, the document is not ready to read |
+| `MarkdownRefused` | The document cannot keep the Markdown. Nothing was written |
+| `WriteRefused` | The document refuses the write. The same call gets the same answer until the document changes |
+| `WriteBusy` | The document is busy. The Markdown is not at fault. Send the same call again |
+| `RateLimitExceededError` | The user is past a limit in [Limits](#limits), or the converter gave no answer on a read |
+| `RuntimeError` | The site cannot run the converter. Nothing was written |
 
 More on some rows:
 
 - **`DriveError`.** Examples are an empty title, a `mode` other than `replace` or `append`, and a `role` that is not one of the numbers. A `format` that Writer does not export, such as `pdf`, is another.
 - **`DriveNotFound`.** A document deleted during the write also answers this.
 - **`DriveForbidden`.** A guest who asks for Markdown also gets this.
-- **`DriveConflict` on create.** Over HTTP, `free_title` names a title that is free.
 - **`DriveConflict` on a read.** It answers in each of these cases, and when the item is a folder.
   - A read of a document that is not converted yet asks for its conversion. Read again in a minute.
   - After a change during the read, read again.
   - The HTML is behind while someone types in a tab, or when the converter was busy after a write. That read says `Open the document to refresh its export`. Read again in a moment, or read Markdown, which is always the document as it stands.
 - **`MarkdownRefused`.** The document cannot keep part of the Markdown, the Markdown is over 128 KB, or an `append` shows nothing. The converter running out of time or failing on the Markdown also answers this. The same Markdown gets the same answer, so change it or write it in smaller parts.
 - **`WriteRefused`.** The message carries the reason that a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. It also answers when no version could be kept before a replace. A write to a document that is not converted yet asks for its conversion, so write again in a minute.
-- **`WriteBusy`.** It answers when a version is being restored into the document or was just restored. It also answers when the versions are away for a moment before a replace, or when the converter was busy. Over HTTP, wait `retry_ms` milliseconds when the answer has it.
+- **`WriteBusy`.** It answers when a version is being restored into the document or was just restored. It also answers when the versions are away for a moment before a replace, or when the converter was busy.
 - **`RateLimitExceededError`.** For a limit, wait for the minute to end. For a read, read again in a moment.
 - **`RuntimeError`.** Node or the converter's built bundle is missing on the site. A create, a write or a Markdown read gets this. The call is not at fault and gets the same answer until the site is fixed, so tell the person who runs the site. An HTML read that is behind answers `DriveConflict` then, and reading again does not help. Once the site is fixed, the HTML can stay behind until the next write or until a tab opens the document.
 
@@ -182,41 +174,3 @@ When both still answer that after a few tries a minute apart, stop asking. Eithe
 - The document's HTML still reads. Ask step 4 for `format=html`, and the answer is the body as it was last saved.
 - Tell the user. Someone who opens the document in Writer sees which of the two it is, and a System Manager also sees the reason.
 - To go on meanwhile, write into a new document, as in step 3, and leave the old one as it is.
-
-## Over HTTP
-
-Use HTTP when frappectl and MCP are both out of reach. Sign in with an API key of the user the agent works for:
-
-```sh
-SITE=https://suite.example.com
-AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
-AGENT='X-Frappe-Agent: <your own name>'
-```
-
-- `SITE` is the user's site. A guide read from the site itself already names it.
-- Send both headers on every call. The agent header is the [agent mark](#the-agent-mark).
-- Keep the key and the secret in the environment. Never ask for them in a chat, and never use one that was pasted there.
-- When a secret was pasted, tell the user to make a new one with **Regenerate secret**.
-- The user makes the key in Suite: Settings, Drive, External access, **Connect file apps**, then **Generate API key**.
-- When that switch is missing, a Suite admin turns on **Let everyone connect file apps** first.
-
-```sh
-curl -X POST $SITE/api/suite/writer/documents -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
-  -d '{"parent": "<folder node>", "title": "Plan", "markdown": "# Plan\n\nShip **today**."}'
-```
-
-Every path starts with `$SITE/api/suite`. Send a body as JSON.
-
-| Step | Verb | Path | Body or query |
-| --- | --- | --- | --- |
-| 1. Find home | GET | `/drive/roots` | None |
-| 2. List a folder | GET | `/drive/nodes/<folder node>/children` | `?cursor=` |
-| 2. Search by title | GET | `/drive/views/search` | `?term=` |
-| 3. Create | POST | `/writer/documents` | `{"parent", "title", "markdown"}` |
-| 4. Read as Markdown | GET | `/drive/nodes/<node>/content` | `?format=markdown` |
-| 5. Replace or append | POST | `/writer/documents/<node>/body` | `{"markdown", "mode"}` |
-| 6. Find a person | GET | `/people` | `?q=` |
-| 6. Share | PUT | `/drive/nodes/<node>/grants/<user id>` | `{"role": 40}` |
-
-- Every answer wraps its result in `data`. The Markdown read is the exception: it answers the Markdown itself, as `text/markdown`.
-- A refusal answers `errors[0]`, with its class as `type` and a `message`.

@@ -1,6 +1,6 @@
 # Download a spreadsheet as an .xlsx file
 
-How to get a spreadsheet as an Excel file, to read it with your own tools, send it, or keep it. frappectl gets the file with your sign-in. The `$SITE`, `$AUTH` and `$AGENT` variables of the HTTP call are in the guide's [Over HTTP](agent-guide.md#over-http) section.
+How to get a spreadsheet as an Excel file, to read it with your own tools, send it, or keep it. frappectl gets the file with your sign-in.
 
 ## What the file holds
 
@@ -24,27 +24,19 @@ frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o pri
 
 A refusal exits 1 with the message and writes no file.
 
-## Get the file over HTTP
+## Keep the file in Drive
 
-`GET /api/suite/sheets/spreadsheets/<node>/xlsx` answers the file's bytes, not JSON. Its `Content-Disposition` names it `<title>.xlsx`:
+Ask the site to keep the file in Drive instead, and use its node. This also works over MCP, which can't carry a file's bytes:
 
 ```sh
-status=$(curl -sS -H "$AUTH" -H "$AGENT" -o prices.xlsx -w '%{http_code}' \
-  "$SITE/api/suite/sheets/spreadsheets/<node>/xlsx")
+frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_xlsx_save -f node=<node> -f parent=<folder node>
 ```
 
-Keep the file only when `status` is `200`. Any other status answers a refusal as JSON, in the file you named: read its `errors[0]`, then delete the file.
+Leave out `parent` to use the spreadsheet's folder.
 
-## Keep the file in Drive, and over MCP
+The answer is the file's Drive node, as a Drive write answers it: its `name` is the node and its `title` is `<spreadsheet title>.xlsx`, or `<spreadsheet title> (2).xlsx` and so on when the folder has a file of that title. Each save makes a new file. Link it to the user as `<site>/d/<name>`.
 
-MCP can't carry a file's bytes. Ask the site to keep the file in Drive instead, and use its node:
-
-- HTTP: `POST /api/suite/sheets/spreadsheets/<node>/xlsx` with `{}` or `{"parent": "<folder node>"}`.
-- MCP: call `suite.sheets.http.routes.spreadsheet_xlsx_save` with `{"node": "<node>"}`, and `"parent"` when you name a folder.
-
-The answer is the file's Drive node, as a Drive write answers it: its `name` is the node and its `title` is `<spreadsheet title>.xlsx`, or `<spreadsheet title> (2).xlsx` and so on when the folder has a file of that title. Each save makes a new file. Link it to the user as `$SITE/d/<name>`.
-
-With no `parent`, the file goes in the spreadsheet's folder. A spreadsheet with no folder answers `SheetsRefused` with a message that starts with `NO_FOLDER`: send `parent`. The user must be able to add to the folder. A user who can only read the spreadsheet gets `DriveForbidden` or `DriveNotFound` there: send their home folder as `parent`, from `GET /api/suite/drive/roots` or `suite.drive.http.routes.roots_discover`.
+With no `parent`, the file goes in the spreadsheet's folder. A spreadsheet with no folder answers `SheetsRefused` with a message that starts with `NO_FOLDER`: send `parent`. The user must be able to add to the folder. A user who can only read the spreadsheet gets `DriveForbidden` or `DriveNotFound` there: send their home folder as `parent`, from `suite.drive.http.routes.roots_discover`.
 
 Ask the user before you keep a file in a shared folder, unless they asked for it there. People who can see the folder can see the file.
 

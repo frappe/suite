@@ -54,7 +54,7 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 | Who has access | `node_grants` | GET | `node` |
 | What changed, and by whom | `node_activity` | GET | `node` |
 | List versions | `node_versions` | GET | `node` |
-| Upload a file | HTTP only | | See [reference/upload.md](reference/upload.md) |
+| Upload a file | `upload_from_file` | POST | `parent_node`, `file`. See [Upload a local file](#6-upload-a-local-file) |
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 - A list or a view answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
@@ -136,13 +136,32 @@ Before you change an item, check that it is the one the user named: its owner an
 
 ## 6. Upload a local file
 
-frappectl cannot send a file's bytes to Drive, so an upload takes HTTP. Follow [reference/upload.md](reference/upload.md). It also turns an uploaded Excel or CSV file into a spreadsheet.
+An upload takes two calls. The user needs the right to add items (`30`) to the folder.
+
+1. Upload the file to the site as a private file:
+
+   ```sh
+   frappectl -s <p> file upload costs.xlsx --private
+   ```
+
+2. Take `name` from the answer. Move that file into a Drive folder:
+
+   ```sh
+   frappectl -s <p> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
+   ```
+
+- Step 2 answers the new item's row. Its `name` is the file's node, and its title is the file's name.
+- A taken title gets a number after it, such as `costs (2).xlsx`.
+- Step 2 takes only a private file that you uploaded and that is not attached to anything. Always pass `--private` in step 1.
+- After step 2 the uploaded file is gone from the site's file list. Drive holds it now.
+- When step 2 is refused, the uploaded file stays. Fix the cause and run step 2 again with the same `name`. When the user gives up, delete it with `frappectl -s <p> doc delete File <name>`.
+- [reference/upload.md](reference/upload.md) turns an uploaded Excel or CSV file into a spreadsheet.
 
 An uploaded `.md` file stays a plain file. To make a Writer document from it, send its text to the suite-writer skill's create call.
 
 ## 7. Traps
 
-- `frappectl file upload` attaches a file to a Frappe document. It does not reach Drive.
+- `frappectl file upload` alone does not reach Drive. The file shows in Drive only after step 2 of [Upload a local file](#6-upload-a-local-file).
 - A rename, a move and a trash need edit access. A move also needs the right to add to the new folder. A share needs manage access.
 - Taking an item out of the trash needs manage access, or edit access if you trashed it.
 - When the item's old folder is gone, taking it out of the trash is refused. Send the call again with `-f parent_node=<folder node>` to restore into that folder. When the old folder is still there, `parent_node` is refused: restore first, then move.
@@ -153,10 +172,8 @@ An uploaded `.md` file stays a plain file. To make a Writer document from it, se
 
 ## 8. Without frappectl
 
-- **MCP.** Frappe's `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. An upload sends its bytes with a PUT, so it does not work there.
-- **HTTP.** [reference/http.md](reference/http.md) gives the sign-in and the path of every row.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. It cannot upload a file.
 
 ## Reference
 
-- [reference/upload.md](reference/upload.md): upload a file over HTTP, then import it as a spreadsheet.
-- [reference/http.md](reference/http.md): sign in with an API key, and the HTTP path of every call.
+- [reference/upload.md](reference/upload.md): turn an uploaded Excel or CSV file into a spreadsheet.

@@ -100,17 +100,26 @@ Before you change a spreadsheet, check that it is the one the user named: its ow
 
 Always import a file that the user gives. The import keeps formulas, number formats, merges and styles.
 
-1. Upload the file to Drive. An upload takes HTTP, and the suite-drive skill's `reference/upload.md` shows the calls.
-2. Import the uploaded file with `suite.drive.http.routes.node_create`:
+1. Upload the file as a private file, and take `name` from the answer:
+
+   ```sh
+   frappectl -s <p> file upload budget.xlsx --private
+   ```
+
+2. Move it into a Drive folder. The answer's `name` is the file's node:
+
+   ```sh
+   frappectl -s <p> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
+   ```
+
+3. Import the file's node with `suite.drive.http.routes.node_create`:
 
    ```sh
    frappectl -s <p> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f title=<title> \
      -f kind=document -f content_doctype=Sheet -f from_node=<file node> -F deduplicate_title:=true
    ```
 
-[reference/recipes.md](reference/recipes.md) does both steps in one command, with `import-sheet.py` beside this file.
-
-When the file is already in Drive, skip step 1.
+When the file is already in Drive, skip steps 1 and 2. The guide's [Import an .xlsx or .csv file](agent-guide.md#import-an-xlsx-or-csv-file) section has the details and refusals.
 
 When you cannot upload, read the file yourself and create the spreadsheet from its rows. Each sheet of the file becomes one entry in `sheets`, with formulas as `=` text. Styles, number formats and merges are lost this way, so tell the user.
 
@@ -148,8 +157,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 
 ## 7. Without frappectl
 
-- **MCP.** Frappe's `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. The import of a file already in Drive is a POST, so it works there.
-- **HTTP.** The guide's [Over HTTP](agent-guide.md#over-http) section gives the sign-in and the path of every row.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. The import of a file already in Drive is a POST, so it works there.
 
 ## Reference
 

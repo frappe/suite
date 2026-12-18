@@ -98,8 +98,7 @@ When create answers "That name is taken in this folder", pick another title or a
 
 ## 7. Without frappectl
 
-- **MCP.** Frappe's `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
-- **HTTP.** The guide's [Over HTTP](agent-guide.md#over-http) section gives the sign-in and the path of every row.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
 
 ### Read over MCP
 

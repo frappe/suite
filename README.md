@@ -106,10 +106,10 @@ would reuse some of its tables.
 
 ## Agents
 
-`skills/` holds skills that show an agent how to work in Drive, Writer, Sheets and Slides. They cover three ways in: frappectl, HTTP with an API key, and the `call_method` tool on Frappe's MCP server. Suite lets its own roles connect to the MCP server when it is installed. On an older site that doesn't let them in, the user's agent installs the skills as below.
+`skills/` holds skills that show an agent how to work in Drive, Writer, Sheets and Slides. They cover two ways in: frappectl, and the `call_method` tool on Frappe's MCP server. Suite lets its own roles connect to the MCP server when it is installed. On an older site that doesn't let them in, the user's agent installs the skills as below.
 
 - From Frappe v16.64.0, the MCP server serves them: an MCP client lists them with `skills/list`, and `frappectl skill list` shows them.
-- On an older Frappe, or for an agent that calls over HTTP, install them into the agent with `npx skills add frappe/suite`.
+- On an older Frappe, install them into the agent with `npx skills add frappe/suite`.
 - The full guides are also on every site, at `/api/suite/writer/agent-guide`, `/api/suite/sheets/agent-guide` and `/api/suite/slides/agent-guide`.
 
 ## Under the Hood

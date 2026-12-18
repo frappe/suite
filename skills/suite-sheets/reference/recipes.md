@@ -2,35 +2,24 @@
 
 These are recipes for the spreadsheet tasks that users ask for most, and the traps on the way. They build on [SKILL.md](../SKILL.md) for the calls, and on [agent-guide.md](../agent-guide.md) for every field and limit.
 
-## Import a file in one command
+## Import a file
 
-For "upload this Excel file and convert it", run the script in this skill's folder. An upload takes HTTP, so the script signs in with an API key.
+For "upload this Excel file and convert it", make the three calls of the guide's [Import an .xlsx or .csv file](../agent-guide.md#import-an-xlsx-or-csv-file) section: upload the file, move it into a folder, then make the spreadsheet from it.
 
-1. Set `SITE` and `AGENT` as the guide's [Over HTTP](../agent-guide.md#over-http) section shows. The script reads `FRAPPE_API_KEY` and `FRAPPE_API_SECRET` from the environment.
-2. Run the script:
-
-   ```sh
-   export SITE AGENT
-   python3 <this skill's folder>/import-sheet.py <file.xlsx|file.csv> [folder node] [title]
-   ```
-
-3. Give the user the `link` that the script prints.
-
-- The script uploads the file to Drive and makes a spreadsheet from it. It prints `{"node", "title", "link", "file_node"}`.
-- With no folder, it uses the user's home.
-- With no title, it uses the file's name without its extension.
-- A taken title gets a free one, such as `budget (2)`.
-- The script makes the four calls of the guide's [Import an .xlsx or .csv file](../agent-guide.md#import-an-xlsx-or-csv-file) section. Make those calls by hand when Python is missing.
+- With no folder named, use the user's home, `personal.node` from `roots_discover`.
+- With no title named, use the file's name without its extension.
+- With `deduplicate_title`, a taken title gets a free one, such as `budget (2)`.
+- Give the user a link to the new spreadsheet, as `<site>/d/<node>`.
 
 After an import:
 
 - The spreadsheet converts first. Until then, a read answers "This spreadsheet is not converted yet". Read again in a minute.
 - A workbook of over 200 sheets keeps its first 200 and drops the rest, with no refusal. Tell the user when the file has more.
-- The file stays in Drive beside the spreadsheet, as `file_node`. Trash it only when the user asks.
+- The file stays in Drive beside the spreadsheet. Trash it only when the user asks.
 
 Always import a file that the user gives. Typing its rows into a create keeps the values and formulas but loses merged cells, number formats and styles.
 
-`frappectl file upload` attaches a file to a Frappe document. It does not reach Drive, and it makes no spreadsheet.
+`frappectl file upload` alone makes no spreadsheet. The file reaches Drive only through `upload_from_file`.
 
 ## Add rows above a total
 
