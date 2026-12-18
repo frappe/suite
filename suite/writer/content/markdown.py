@@ -5,6 +5,7 @@ body an agent writes is one the editor could have made. What the converter can't
 """
 
 import uuid
+from contextlib import ExitStack
 from typing import Literal, cast
 
 import frappe
@@ -15,8 +16,9 @@ from frappe.utils import md_to_html
 
 from suite import content, drive
 from suite.content import checker, compaction, convert, jobs, restores
+from suite.writer.api.embed import store_embed
 from suite.writer.content import APP, EDITOR, converter
-from suite.writer.content.files import BODY_FRAGMENT
+from suite.writer.content.files import BODY_FRAGMENT, elements
 
 MARKDOWN_MAX = 128 * 1024
 HEADING_IDS = ("id", "data-toc-id")
@@ -142,6 +144,14 @@ def write_body(node: str, body: bytes, mode: Literal["replace", "append"]) -> in
     if mode == "append" and all(is_empty_paragraph(block) for block in blocks.children):
         raise MarkdownRefused(_("The Markdown holds nothing to append"))
 
+    with ExitStack() as uploads:
+        take_pictures(node, blocks, uploads)
+        return pushed(node, blocks, mode)
+
+
+def pushed(node: str, blocks: pycrdt.XmlFragment, mode: Literal["replace", "append"]) -> int:
+    """Push `blocks` to the document as the request's user, and answer the rev they make."""
+
     def change(state: pycrdt.Doc) -> None:
         fragment = state.get(BODY_FRAGMENT, type=pycrdt.XmlFragment)
         if mode == "replace":
@@ -166,6 +176,30 @@ def write_body(node: str, body: bytes, mode: Literal["replace", "append"]) -> in
             jobs.request_conversion(APP, node)
 
         raise WriteRefused(reason) from None
+
+
+def take_pictures(node: str, blocks: pycrdt.XmlFragment, uploads: ExitStack) -> None:
+    """Bring each picture naming a File the user uploaded under `node`; the File goes when `uploads` closes, after the push."""
+    taken: dict[str, str] = {}
+    for element in elements(blocks):
+        src = compaction.attributes_of(element).get("src")
+        if element.tag != "image" or not isinstance(src, str):
+            continue
+
+        if src not in taken and frappe.db.exists("File", {"name": src, "owner": frappe.session.user}):
+            taken[src] = embedded(node, src, uploads)
+
+        if src in taken:
+            element.attributes["src"] = taken[src]
+
+
+def embedded(node: str, file: str, uploads: ExitStack) -> str:
+    """Store the uploaded picture `file` below `node` and answer the address the body names it by."""
+    upload = uploads.enter_context(drive.taken_file(file, into=node))
+    if not (upload.mimetype or "").startswith("image/"):
+        raise MarkdownRefused(_("{0} is not a picture").format(file))
+
+    return store_embed(node, upload)["file_url"]
 
 
 def is_empty_paragraph(block: pycrdt.XmlText | pycrdt.XmlElement) -> bool:

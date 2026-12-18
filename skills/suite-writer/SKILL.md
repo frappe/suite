@@ -76,6 +76,23 @@ Split a long text at a blank line outside a code block.
 
 When create answers "That name is taken in this folder", pick another title or ask the user.
 
+## Put a picture in a document
+
+1. Upload the picture as a private file, and take `name` from the answer:
+
+   ```sh
+   frappectl -s <profile> file upload chart.png --private
+   ```
+
+2. Name it as the picture's address in the Markdown of a create or a write:
+
+   ```sh
+   frappectl -s <profile> method call suite.writer.http.routes.document_write -f node=<document node> -f mode=append \
+     -f 'markdown=![Costs](<name from step 1>)'
+   ```
+
+The guide's [Pictures](agent-guide.md#pictures) section gives the refusals.
+
 ## Append or replace
 
 - `append` adds after the body. It keeps everything already there.

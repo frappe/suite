@@ -112,7 +112,7 @@ When no row matches, ask the user.
 
 ## Markdown
 
-- A write reads headings, paragraphs, bold, italic, links, lists, quotes, rules, tables, pictures by address, code, and fenced code with a language.
+- A write reads headings, paragraphs, bold, italic, links, lists, quotes, rules, tables, pictures by address or by an uploaded file's name, code, and fenced code with a language.
 - Name a fenced block's language in full, as `javascript`. A short name such as `js` still colors the code, but the editor's language picker shows it as auto.
 - A write keeps all of the Markdown or refuses all of it. Only what shows nothing is left out: an HTML comment, and a link with no text.
 - An `append` of Markdown that shows nothing is refused. That is Markdown that is empty, only spaces and line breaks, or only HTML comments.
@@ -127,6 +127,34 @@ A read writes Markdown as Writer's Download as Markdown does, with a picture as 
 - A table's first row reads as its heading row.
 - A read gives the document as it stands when the read arrives, typing in a tab included. It saves nothing and holds up no one's typing.
 - A new document with nothing in it reads as an empty answer.
+
+## Pictures
+
+A picture goes into a create or a write by the name that its upload answers.
+
+1. Upload the picture as a private file, and take `name` from the answer:
+
+   ```sh
+   frappectl -s <profile> file upload chart.png --private
+   ```
+
+2. Name it as the picture's address in the Markdown:
+
+   ```markdown
+   ![Costs](<name from step 1>)
+   ```
+
+   The call moves the file into the document, and a read names the picture by its new address.
+
+- It takes only a private file that you uploaded and that is not attached to anything. After the call the uploaded file is gone from the site's file list.
+- A name that is not a file you uploaded stays in the document as a plain address.
+- When the call is refused, the uploaded file stays. Send the call again with the same `name`, or delete the file with `frappectl -s <profile> doc delete File <name>`.
+
+A refused file prints one of these:
+
+- "<name> is not a picture": the file's name is not a picture's. A video cannot go in through Markdown.
+- "A document can show only pictures and videos": the file is checked by its type and by its bytes.
+- "<name> is not a private, unattached file you uploaded": the file is public, or attached to something. Upload it again with `--private`.
 
 ## Limits
 
