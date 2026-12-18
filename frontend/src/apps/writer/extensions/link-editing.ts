@@ -30,12 +30,32 @@ export function linkRange(state: EditorState): Range | null {
   return getMarkRange(selection.$from, schema.marks.link) ?? null
 }
 
-export function applyLink(editor: Editor, href: string): boolean {
-  const { to, empty } = editor.state.selection
+export function editableLinkText(state: EditorState): string | null {
+  const { from, to } = linkRange(state) ?? state.selection
+  const $from = state.doc.resolve(from)
+  if (!$from.parent.isTextblock || !$from.sameParent(state.doc.resolve(to))) return null
+  let onlyText = true
+  state.doc.nodesBetween(from, to, (node) => {
+    if (node.isInline && !node.isText) onlyText = false
+  })
+  return onlyText ? state.doc.textBetween(from, to) : null
+}
+
+export function applyLink(editor: Editor, href: string, text = ''): boolean {
+  const { from, to } = editor.state.selection
+  const current = editor.state.doc.textBetween(from, to)
+  const label = text.trim() ? text : current || href
   const chain = editor.chain().focus()
-  const linked = empty
-    ? chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] })
-    : chain.setLink({ href }).setTextSelection(to)
+  const linked =
+    label === current
+      ? chain.setLink({ href }).setTextSelection(to)
+      : chain.command(({ tr }) => {
+          const end = from + label.length
+          tr.insertText(label, from, to)
+          tr.addMark(from, end, editor.schema.marks.link.create({ href }))
+          tr.setSelection(TextSelection.create(tr.doc, end))
+          return true
+        })
   return linked
     .command(({ tr }) => {
       tr.setStoredMarks([])
