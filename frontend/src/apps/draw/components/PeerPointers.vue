@@ -105,7 +105,7 @@ const shown = computed(() => {
     const box = selected.length ? bounds(selected) : undefined
     return {
       peer,
-      draft: drawnDraft(peer, byId),
+      draft: drawnDraft(peer, shapesById.value),
       style: peer.colour ? colourStyle(peer.colour) : {},
       outline: box && {
         x: box.x - OUTLINE_GAP / props.scale,
