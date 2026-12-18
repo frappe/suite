@@ -120,6 +120,8 @@ Always import a file that the user gives. The import keeps formulas, number form
      -f kind=document -f content_doctype=Sheet -f from_node=<file node> -F deduplicate_title:=true
    ```
 
+The file stays in the folder beside the spreadsheet. Trash it only when the user asks.
+
 When the file is already in Drive, skip steps 1 and 2. The guide's [Import an .xlsx or .csv file](agent-guide.md#import-an-xlsx-or-csv-file) section has the details and refusals.
 
 When you cannot upload, read the file yourself and create the spreadsheet from its rows. Each sheet of the file becomes one entry in `sheets`, with formulas as `=` text. Styles, number formats and merges are lost this way, so tell the user.
