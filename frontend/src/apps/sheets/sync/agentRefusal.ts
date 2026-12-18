@@ -24,11 +24,17 @@ type Reason =
   | 'range'
   | 'include'
   | 'too_large_range'
+  | 'steps'
+  | 'step'
+  | 'last_sheet'
+  | 'last_line'
 
 interface Refused {
   reason: Reason
   sheet?: string
   cell?: string
+  step?: number
+  field?: string
 }
 
 export class Refusal extends Error {
@@ -42,4 +48,17 @@ export function refuse(reason: Reason, sheet?: string, cell?: string): never {
   if (sheet !== undefined) refused.sheet = sheet
   if (cell) refused.cell = cell
   throw new Refusal(refused)
+}
+
+export function refuseField(field: string): never {
+  throw new Refusal({ reason: 'step', field })
+}
+
+export function inStep<Answer>(at: number, work: () => Answer): Answer {
+  try {
+    return work()
+  } catch (error) {
+    if (error instanceof Refusal && error.refused.step === undefined) error.refused.step = at + 1
+    throw error
+  }
 }

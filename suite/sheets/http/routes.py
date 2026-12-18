@@ -134,6 +134,12 @@ class RowHeights(TypedDict):
     key: NotRequired[str]
 
 
+class ApplySteps(TypedDict):
+    steps: list[dict[str, object]]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
+
+
 class WrittenSpreadsheet(drive.NodeShape):
     """The spreadsheet's node as Drive answers it, and the revision the write made."""
 
@@ -322,6 +328,18 @@ def spreadsheet_row_heights_set(
     return {**drive.get_node(node), "rev": rev}
 
 
+@frappe.whitelist(methods=["POST"])
+@write_limit
+@refusing
+@bounded
+def spreadsheet_steps_apply(
+    node: str, steps: Given = None, base_rev: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
+    """Apply a list of steps to a spreadsheet as one change: every step, or none of them."""
+    rev = agent.apply_steps(node, steps, base_rev, key)
+    return {**drive.get_node(node), "rev": rev}
+
+
 @frappe.whitelist(methods=["GET"])
 @read_limit
 @refusing
@@ -444,6 +462,16 @@ ROUTES = (
         errors=SHEETS_ERRORS,
         kind="mutation",
         public_name="spreadsheets.setRowHeights",
+    ),
+    Route(
+        "POST",
+        "spreadsheets/{node}/steps",
+        "spreadsheet_steps_apply",
+        body=ApplySteps,
+        output=WrittenSpreadsheet,
+        errors=SHEETS_ERRORS,
+        kind="mutation",
+        public_name="spreadsheets.applySteps",
     ),
     Route(
         "GET",

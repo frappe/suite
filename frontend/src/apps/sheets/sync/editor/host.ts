@@ -1,7 +1,8 @@
 import { bytesIn, createWorkerHost } from '../../core/worker'
-import { fromRuns, toRuns, type Run } from '../ids'
+import { fromRuns } from '../ids'
 import { Lists } from '../lists'
 import { fromIds } from '../refs'
+import { addedLines } from '../session/edits'
 import type {
   CellPlace,
   DroppedCell,
@@ -14,7 +15,7 @@ import type {
   SyncAnswer,
   TypedCell,
 } from '../session/types'
-import { editsOf, type DateOrder, type Step, type Style } from '../steps'
+import { editsOf, type DateOrder, type Step } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
 import type { FromWorker, PageEdit, Shown, ToWorker } from './messages'
@@ -373,20 +374,7 @@ export class SyncHost {
     { sheet, axis, count, before, like, numberFormats }: PageEdit & { op: 'addLines' },
   ): Edit[] {
     const ids = session.newIds(count) ?? [0, 0, count]
-    const edits: Edit[] = [{ op: 'insert', sheet, axis, ids, before }]
-    const format = (across: string | null, look: Style) => {
-      const { hyperlink: _link, num_fmt: _numFmt, ...set } = look
-      const other = across === null ? null : toRuns([across])
-      const range: [Run[] | null, Run[] | null] = axis === 'row' ? [[ids], other] : [other, [ids]]
-      if (Object.keys(set).length) edits.push({ op: 'format', sheet, ranges: [range], set })
-    }
-    const looks = like === null ? null : session.workbook.looks(sheet)
-    const line = (axis === 'row' ? looks?.rows : looks?.cols)?.find(([id]) => id === like)
-    if (line?.[1]) format(null, line[1])
-    for (const [r, c, look] of looks?.cells ?? [])
-      if ((axis === 'row' ? r : c) === like) format(axis === 'row' ? c : r, look)
-    for (const [across, numberFormat] of numberFormats) format(across, { numberFormat })
-    return edits
+    return addedLines(session.workbook, { sheet, axis, ids, before }, like, numberFormats)
   }
 
   private source() {

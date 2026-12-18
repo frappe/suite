@@ -76,6 +76,10 @@ REASONS = {
     "range": "RANGE: range must name a sheet, or a sheet and its cells, such as Costs, Costs!B2:D10, Costs!A:C or Costs!2:5",
     "include": "INCLUDE: include must list some of formats, sizes, merges and objects",
     "too_large_range": "TOO_LARGE: formats on {sheet} cover over 100,000 cells: send a smaller range",
+    "steps": "STEPS: steps must be a list of 1 to 100 steps",
+    "step": "STEP: the field {field} is missing or wrong. The steps guide gives each step's fields",
+    "last_sheet": "LAST_SHEET: {sheet} is the only sheet, and a spreadsheet keeps at least one",
+    "last_line": "LAST_LINE: a delete would leave {sheet} with no rows or no columns",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
     downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over {cells} cells, cells "
     "spread over more than {places} places, or more memory than the server gives a file: read it instead",
@@ -86,6 +90,9 @@ REASONS = {
 }
 CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
 NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
+NEW_SYNC_STEPS = (
+    "NEW_SYNC_ONLY: steps work only on spreadsheets on the new sync. Use the cell, row and sheet calls"
+)
 
 
 class SheetsRefused(frappe.ValidationError):
@@ -201,6 +208,16 @@ def set_row_heights(
     return in_turn(node, write, base_rev=checked_rev(base_rev), key=checked_key(key))
 
 
+def apply_steps(node: str, steps: object, base_rev: object = None, key: object = None) -> int:
+    """Apply `steps` to the spreadsheet as one change, all of them or none, and answer the rev that makes."""
+    writable(node)
+    if not sync_rows.find_doc(node):
+        raise SheetsRefused(_(NEW_SYNC_STEPS))
+
+    write = {"kind": "steps", "steps": steps}
+    return in_turn(node, write, base_rev=checked_rev(base_rev), key=checked_key(key))
+
+
 def turn_lock(node: str) -> str:
     """Name the lock that a spreadsheet's writes which pick their place from a read take in turn."""
     return striped(TURN_LOCK, node)
@@ -247,7 +264,9 @@ def in_turn(node: str, write: dict, *, base_rev: int | None = None, key: str | N
             return push(node, write, base_rev=base_rev, key=key)
     except LockTimeoutError:
         raise WriteBusy(
-            _("Another write that adds rows, adds a sheet or sets row heights is landing. Try again."),
+            _(
+                "Another write that adds rows, adds a sheet, sets row heights or applies steps is landing. Try again."
+            ),
             retry_ms=TURN_RETRY_MS,
         ) from None
 
@@ -444,11 +463,16 @@ def synced(
 
 
 def refuse(refused: dict) -> NoReturn:
-    """Raise what the child refused, in words: a write from a rev that conflicts with the sheet now as a conflict."""
+    """Raise what the child refused, in words: a write from a rev that conflicts with the sheet now as a conflict. A
+    refusal of one of a call's steps names the step."""
     reason = refused["reason"]
-    words = {"sheet": refused.get("sheet"), "cell": refused.get("cell")}
+    words = {name: refused.get(name) for name in ("sheet", "cell", "field")}
     refusal = WriteRefused if reason in CONFLICTS else SheetsRefused
-    raise refusal(_(REASONS[reason]).format(**words))
+    message = _(REASONS[reason]).format(**words)
+    if step := refused.get("step"):
+        message = _("{0} (step {1})").format(message, step)
+
+    raise refusal(message)
 
 
 def writable(node: str) -> None:

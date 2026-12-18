@@ -18,6 +18,7 @@ import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import { BaseForm, checkBase, coveredIn, type Kept } from './agentBase'
 import { areaRead, areasOf, described, type ReadAsk } from './agentRead'
 import { Refusal, refuse } from './agentRefusal'
+import { stepsWritten } from './agentSteps'
 import { askedSheet, withEngine, type Asked } from './asked'
 import type { SavedCopy } from './copy'
 import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
@@ -118,6 +119,8 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
     if (request.kind === 'values' || (request.kind === 'read' && request.range === undefined))
       checkSavedSize(request.kind, copy, changes)
     const workbook = open()
+    if (request.kind === 'write' && isSteps(request.write))
+      return { ops: stepsFrom(workbook, request, request.write.steps, copy, changes) }
     if (request.kind === 'write' && request.base !== undefined)
       return { ops: writtenFrom(request.base, workbook, request, copy, changes) }
     for (const change of changes) workbook.apply(change)
@@ -137,6 +140,26 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
     if (error instanceof Refusal) return { refused: error.refused }
     throw error
   }
+}
+
+function isSteps(write: unknown): write is { kind: 'steps'; steps: unknown } {
+  return typeof write === 'object' && write !== null && 'kind' in write && write.kind === 'steps'
+}
+
+function stepsFrom(
+  workbook: SharedWorkbook,
+  request: WriteRequest,
+  steps: unknown,
+  copy: SavedCopy,
+  changes: readonly Change[],
+): Step[] {
+  const { base } = request
+  if (base !== undefined) checkBase(base, copy.head.rev)
+  const seen =
+    base === undefined ? changes.length : request.revs.filter((rev) => rev <= base).length
+  for (const change of changes.slice(0, seen)) workbook.apply(change)
+  const later = base === undefined ? null : changes.slice(seen)
+  return stepsWritten(workbook, new AgentWrite(workbook, request), steps, later)
 }
 
 function writtenFrom(
@@ -172,9 +195,9 @@ async function valuesOf(workbook: SharedWorkbook, typed: TypedSheet[]) {
   )
 }
 
-class AgentWrite {
+export class AgentWrite {
   readonly kept: Kept[] = []
-  private readonly ops: Step[] = []
+  private ops: Step[] = []
   private lastId = 0
 
   private readonly browser: number
@@ -249,7 +272,13 @@ class AgentWrite {
     return sheet
   }
 
-  private newIds(count: number): string {
+  take(): Step[] {
+    const ops = this.ops
+    this.ops = []
+    return ops
+  }
+
+  newIds(count: number): string {
     this.lastId += count
     return `${this.browser}.${this.lastId - count + 1}`
   }
@@ -286,7 +315,7 @@ class AgentWrite {
       this.ops.push({ op: 'format', sheet, ranges: unlinked, set: {}, unset: ['hyperlink'] })
   }
 
-  private reach(tab: Tab, axis: Axis, length: number) {
+  reach(tab: Tab, axis: Axis, length: number) {
     const line = axis === 'row' ? tab.rows : tab.cols
     const missing = length - line.length
     if (missing <= 0) return (pos: number) => line.at(pos) ?? ''
@@ -297,7 +326,7 @@ class AgentWrite {
     return (pos: number) => line.at(pos) ?? `${this.browser}.${first + pos - line.length}`
   }
 
-  private type(tab: Tab, at: { row: number; col: number }, rows: Value[][]) {
+  type(tab: Tab, at: { row: number; col: number }, rows: Value[][]) {
     const refusedAt = coveredIn(this.workbook, tab)
     const widest = rows.reduce((n, row) => Math.max(n, row.length), 0)
     if (at.row + rows.length > MAX_ROW || at.col + widest > MAX_COL) refuse('past_grid', tab.name)

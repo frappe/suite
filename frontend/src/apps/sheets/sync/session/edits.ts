@@ -1,7 +1,7 @@
-import { fromRuns } from '../ids'
+import { fromRuns, toRuns, type Run } from '../ids'
 import type { Lists } from '../lists'
 import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
-import type { FormatStep, ObjectValue } from '../steps'
+import type { FormatStep, ObjectValue, Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
 import type { CellArea, CellPlace, Edit } from './types'
@@ -299,4 +299,29 @@ function pointAtMoved(
     return { ...part, tab: at }
   })
   return isMoved ? parts : text
+}
+
+type Insert = Extract<Edit, { op: 'insert' }>
+
+export function addedLines(
+  workbook: SharedWorkbook,
+  insert: Omit<Insert, 'op'>,
+  like: string | null,
+  numberFormats: readonly [across: string, numberFormat: string][],
+): Edit[] {
+  const { sheet, axis, ids } = insert
+  const edits: Edit[] = [{ op: 'insert', ...insert }]
+  const format = (across: string | null, look: Style) => {
+    const { hyperlink: _link, num_fmt: _numFmt, ...set } = look
+    const other = across === null ? null : toRuns([across])
+    const range: [Run[] | null, Run[] | null] = axis === 'row' ? [[ids], other] : [other, [ids]]
+    if (Object.keys(set).length) edits.push({ op: 'format', sheet, ranges: [range], set })
+  }
+  const looks = like === null ? null : workbook.looks(sheet)
+  const line = (axis === 'row' ? looks?.rows : looks?.cols)?.find(([id]) => id === like)
+  if (line?.[1]) format(null, line[1])
+  for (const [r, c, look] of looks?.cells ?? [])
+    if ((axis === 'row' ? r : c) === like) format(axis === 'row' ? c : r, look)
+  for (const [across, numberFormat] of numberFormats) format(across, { numberFormat })
+  return edits
 }

@@ -364,6 +364,10 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         for path, body in (
             (f"spreadsheets/{node}/cells", {"sheet": "Data", "start": "A1", "rows": [["x"]], "base_rev": 1}),
             (f"spreadsheets/{node}/rows", {"sheet": "Data", "rows": [["x"]], "key": "retry-1"}),
+            (
+                f"spreadsheets/{node}/steps",
+                {"steps": [{"op": "format", "range": "Data!A1", "set": {"bold": True}}]},
+            ),
         ):
             with self.subTest(path):
                 response = self.sent("POST", path, body)

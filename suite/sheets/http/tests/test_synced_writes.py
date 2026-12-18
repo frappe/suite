@@ -328,3 +328,43 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         for range_, include, refused in (("Data!B", None, "^RANGE: "), (None, "colours", "^INCLUDE: ")):
             with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
                 routes.spreadsheet_read(node, range_, include)
+
+    def test_steps_land_as_one_change_that_formats_renames_and_freezes(self):
+        node = self.create([{"name": "Data", "rows": [["Item", "Cost"], ["pear", 2], ["apple", 3]]}])
+        head = self.head(node)
+
+        written = routes.spreadsheet_steps_apply(
+            node,
+            [
+                {"op": "format", "range": "Data!A1:B1", "set": {"bold": True}},
+                {"op": "rename_tab", "sheet": "Data", "name": "Costs"},
+                {"op": "freeze", "sheet": "Costs", "rows": 1},
+            ],
+        )
+
+        self.assertEqual(written["rev"], head + 1)
+        self.assertEqual(
+            self.cells(node),
+            {"Costs": {"A1": "Item", "B1": "Cost", "A2": "pear", "B2": "2", "A3": "apple", "B3": "3"}},
+        )
+        read = routes.spreadsheet_read(node, "Costs!A1:B1", "formats")
+        self.assertEqual(read["sheets"][0]["formats"], {"A1": {"bold": True}, "B1": {"bold": True}})
+        self.assertEqual(routes.spreadsheet_describe(node)["sheets"][0]["frozen"], {"rows": 1, "cols": 0})
+
+    def test_a_refused_step_is_named_by_its_number_and_nothing_is_written(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        head = self.head(node)
+        bold = {"op": "format", "range": "Data!A1", "set": {"bold": True}}
+
+        for steps, refused in (
+            (
+                [bold, {"op": "delete_tab", "sheet": "Data"}],
+                r"^LAST_SHEET: Data is the only sheet.* \(step 2\)$",
+            ),
+            ([{"op": "height", "range": "Data!1:1", "size": 2}], r"^STEP: the field size .* \(step 1\)$"),
+            ([], "^STEPS: "),
+        ):
+            with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
+                routes.spreadsheet_steps_apply(node, steps)
+
+        self.assertEqual(self.head(node), head)

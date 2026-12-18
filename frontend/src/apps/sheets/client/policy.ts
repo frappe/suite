@@ -13,6 +13,14 @@ const effects = {
     invalidates: ['spreadsheet_read', 'spreadsheet_values', 'drive.view_list'],
   },
   spreadsheet_row_heights_set: { invalidates: ['drive.view_list'] },
+  spreadsheet_steps_apply: {
+    invalidates: [
+      'spreadsheet_read',
+      'spreadsheet_values',
+      'spreadsheet_describe',
+      'drive.view_list',
+    ],
+  },
   spreadsheet_xlsx_save: { invalidates: ['drive.node_children', 'drive.view_list'] },
   sync_changes_post: 'none',
   sync_copied_version_post: 'none',
