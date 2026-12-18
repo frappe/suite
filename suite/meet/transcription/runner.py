@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import json
+import hashlib
+import hmac
+import secrets
 import time
 from datetime import timedelta
 
@@ -15,15 +17,16 @@ from suite.meet.transcription.protocol import DEFAULT_TRANSCRIPTION_MODEL
 
 LEASE_SECONDS = 300
 TOKEN_REFRESH_SECONDS = 60
+MAX_SLICE_SECONDS = 600
 
 
-def enqueue(job_name: str) -> None:
+def enqueue(transcription_job: str) -> None:
     frappe.enqueue(
         "suite.meet.transcription.runner.process_job",
         queue="long",
-        job_id=f"meet-transcription:{job_name}",
+        job_id=f"meet-transcription:{transcription_job}",
         deduplicate=True,
-        job_name=job_name,
+        transcription_job=transcription_job,
         timeout=1800,
         enqueue_after_commit=True,
     )
@@ -47,20 +50,28 @@ def _dedupe_gaps(gaps: list[dict]) -> list[dict]:
     ]
 
 
-def process_job(job_name: str) -> dict | None:
+def _owns_lease(doc, token_hash: str) -> bool:
+    return doc.status == "Processing" and hmac.compare_digest(doc.lease_token_hash or "", token_hash)
+
+
+def process_job(transcription_job: str) -> dict | None:
     from suite.meet.api.transcription import _checkpoint, _failure, _json, _locked, _notify, _publish
 
-    doc = _locked(job_name)
+    doc = _locked(transcription_job)
     now = now_datetime()
     if doc.status != "Queued" or (doc.retry_at and get_datetime(doc.retry_at) > now):
+        frappe.db.rollback()
         return None
     if doc.retention_deadline and get_datetime(doc.retention_deadline) <= now:
         result = _failure(doc, "source_expired", False)
         frappe.db.commit()
         return result
 
+    lease_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(lease_token.encode()).hexdigest()
     doc.status = "Processing"
     doc.lease_worker = "frappe-worker"
+    doc.lease_token_hash = token_hash
     doc.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
     doc.processing_started_at = now
     doc.save(ignore_permissions=True)
@@ -72,22 +83,26 @@ def process_job(job_name: str) -> dict | None:
         frappe.conf.get("transcription_model") or model_cfg.get("identifier") or DEFAULT_TRANSCRIPTION_MODEL
     )
     completed = {s["source_id"]: s for s in _json(doc.completed_segments, [])}
-    failed_sources: list[dict] = []
-
-    authorized = client.authorize_manifest(doc)
-    authorized_at = time.monotonic()
+    slice_started = time.monotonic()
 
     try:
-        for idx, raw_segment in enumerate(manifest.get("segments", [])):
+        authorized = {s["source_id"]: s for s in client.authorize_manifest(doc).get("segments", [])}
+        authorized_at = time.monotonic()
+
+        segments = manifest.get("segments", [])
+        for idx, raw_segment in enumerate(segments):
             source_id = raw_segment["source_id"]
             if source_id in completed:
                 continue
 
             if time.monotonic() - authorized_at >= TOKEN_REFRESH_SECONDS:
-                authorized = client.authorize_manifest(doc)
+                authorized = {s["source_id"]: s for s in client.authorize_manifest(doc).get("segments", [])}
                 authorized_at = time.monotonic()
 
-            auth_segment = authorized["segments"][idx]
+            auth_segment = authorized.get(source_id)
+            if not auth_segment:
+                continue
+
             try:
                 pcm = client.download_source(auth_segment)
                 text = client.transcribe_pcm(
@@ -96,23 +111,35 @@ def process_job(job_name: str) -> dict | None:
                     model=model_id,
                 )
             except TranscriptionError as err:
-                if err.transient:
+                if err.transient or err.code == "transcription_not_configured":
                     raise
-                failed_sources.append(raw_segment)
                 continue
 
             completed[source_id] = _segment_result(raw_segment, text)
 
-            doc = _locked(job_name)
-            if doc.status != "Processing":
+            doc = _locked(transcription_job)
+            if not _owns_lease(doc, token_hash):
+                frappe.db.rollback()
                 return None
             _checkpoint(doc, list(completed.values()))
+            has_more = any(s["source_id"] not in completed for s in segments[idx + 1 :])
+            if has_more and time.monotonic() - slice_started >= MAX_SLICE_SECONDS:
+                doc.status = "Queued"
+                doc.attempts = 0
+                doc.retry_at = now_datetime()
+                doc.lease_token_hash = None
+                doc.lease_expires_at = None
+                doc.save(ignore_permissions=True)
+                enqueue(transcription_job)
+                frappe.db.commit()
+                return {"status": "Queued"}
             doc.lease_expires_at = now_datetime() + timedelta(seconds=LEASE_SECONDS)
             doc.save(ignore_permissions=True)
             frappe.db.commit()
     except TranscriptionError as err:
-        doc = _locked(job_name)
-        if doc.status != "Processing":
+        doc = _locked(transcription_job)
+        if not _owns_lease(doc, token_hash):
+            frappe.db.rollback()
             return None
         _checkpoint(doc, list(completed.values()))
         result = _failure(doc, err.code, err.transient)
@@ -120,16 +147,18 @@ def process_job(job_name: str) -> dict | None:
         return result
     except Exception:
         frappe.logger("meet_transcription").exception("Meet transcription job failed unexpectedly")
-        doc = _locked(job_name)
-        if doc.status != "Processing":
+        doc = _locked(transcription_job)
+        if not _owns_lease(doc, token_hash):
+            frappe.db.rollback()
             return None
         _checkpoint(doc, list(completed.values()))
         result = _failure(doc, "processing_failed", True)
         frappe.db.commit()
         return result
 
-    doc = _locked(job_name)
-    if doc.status != "Processing":
+    doc = _locked(transcription_job)
+    if not _owns_lease(doc, token_hash):
+        frappe.db.rollback()
         return None
     _checkpoint(doc, list(completed.values()))
     successful = _json(doc.completed_segments, [])

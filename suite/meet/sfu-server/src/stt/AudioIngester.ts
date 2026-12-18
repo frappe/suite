@@ -224,7 +224,7 @@ export class AudioIngester {
 				{
 					sessionId: this.sessionId,
 					sampleRate: SAMPLE_RATE,
-					language: process.env.NEMOTRON_LANGUAGE || 'en-US',
+					language: process.env.STT_LANGUAGE?.trim() || undefined,
 					getNames: this.getNames,
 					getSpeechContext: this.getSpeechContext,
 					diagnostics: this.diagnostics,
