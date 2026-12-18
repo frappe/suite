@@ -32,7 +32,7 @@ export interface GlueStores {
   namedRanges?: Store<NamedRangesSnapshot>
 }
 
-export function heldStore(): Store<Record<string, unknown>> {
-  let value: Record<string, unknown> = {}
+export function heldStore<Snapshot>(first: Snapshot): Store<Snapshot> {
+  let value = first
   return { snapshot: () => structuredClone(value), restore: (next) => (value = next) }
 }

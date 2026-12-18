@@ -1,51 +1,40 @@
 import { SHEETS_MAX, VALUES_MAX, type Value } from '../collab/agent'
 import { BORDER_STYLES } from '../engine/borders'
-import {
-  chartBox,
-  DEFAULT_CHART_SIZE,
-  type ChartConfig,
-  type ChartEncoding,
-  type ChartPosition,
-  type ChartSnapshot,
-} from '../engine/charts'
-import type { CfRule, CfSnapshot } from '../engine/cond-format'
-import { newItemId, newItemNumber } from '../engine/item-id'
-import { parseA1Range } from '../engine/ref-remap'
 import type { FilterSpec } from '../engine/sortFilter'
-import type { Rect } from '../engine/types'
 import { cellId, colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import { coveredIn, type Kept } from './agentBase'
+import { addChart, updateChart } from './agentCharts'
 import {
-  CHART_FIELDS,
-  chartOptionsOf,
-  chartSide,
-  chartTypeOf,
-  hasLook,
-  pixelsAt,
-  RULE_FIELDS,
-  ruleLook,
-  VALIDATION_FIELDS,
-  validationOf,
-  type RuleLook,
-} from './agentObjects'
-import { a1, areaOf, type Area } from './agentRead'
+  a1,
+  colNumber,
+  isHex,
+  isWholeCols,
+  isWholeRows,
+  known,
+  meets,
+  TEXT_MAX,
+  type Fields,
+} from './agentFields'
+import { removeObject, shownStore } from './agentObjects'
+import { areaOf, type Area } from './agentRead'
 import { inStep, Refusal, refuse, refuseField } from './agentRefusal'
 import type { AgentWrite } from './agentRequest'
+import { addRule, clearValidation, setValidation, updateRule } from './agentRules'
 import { savedNumFmt } from './editor/commands'
-import type { GlueStores, Store } from './editor/glueStores'
-import { numberOf, ObjectIds } from './editor/objectIds'
-import { readObjects, writeObjects } from './editor/storeObjects'
+import type { GlueStores } from './editor/glueStores'
+import { ObjectIds } from './editor/objectIds'
+import { readObjects } from './editor/storeObjects'
 import { isRecord } from './editor/values'
 import { fromRuns, toRuns, type Axis, type Run } from './ids'
 import type { Lists, Tab } from './lists'
 import type { Box } from './objects'
-import { fromIds, toIds } from './refs'
+import { toIds } from './refs'
 import { composeSteps } from './session/compose'
 import { addedLines, toForm } from './session/edits'
 import { listsAfter, type FormStep, type WriteForm } from './session/forms'
 import type { Edit, SortKey } from './session/types'
-import type { CellEdit, HeldObject, Json, ObjectType, Step } from './steps'
+import type { CellEdit, Json, ObjectType, Step } from './steps'
 import type { SharedWorkbook } from './workbook'
 
 export const STEPS_MAX = 100
@@ -56,9 +45,7 @@ const SORT_KEYS_MAX = 10
 const HEIGHTS: [number, number] = [16, 400]
 const WIDTHS: [number, number] = [16, 1000]
 const FONT_SIZES: [number, number] = [6, 400]
-const TEXT_MAX = 200
 
-type Fields = Record<string, unknown>
 type Ranges = [Run[] | null, Run[] | null]
 
 type Check = (value: unknown) => value is Json
@@ -67,8 +54,6 @@ const oneOf =
   (...allowed: string[]) =>
   (value: unknown): value is string =>
     typeof value === 'string' && allowed.includes(value)
-const isHex = (value: unknown): value is string =>
-  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= TEXT_MAX
 const isBorder = (value: unknown): value is Record<string, string> =>
@@ -103,10 +88,6 @@ const FORMAT_FIELDS = new Map<string, Check>([
 
 const FILTER_OPERATORS = ['contains', 'equals', 'gt', 'lt', 'empty', 'notempty', 'inSet']
 
-const isWholeRows = (box: Box) => box[1] === 0 && box[3] === MAX_COL - 1
-const isWholeCols = (box: Box) => box[0] === 0 && box[2] === MAX_ROW - 1
-const meets = (one: Box, other: Box) =>
-  one[0] <= other[2] && other[0] <= one[2] && one[1] <= other[3] && other[1] <= one[3]
 const lineName = (axis: Axis, pos: number) =>
   axis === 'row' ? `row ${pos + 1}` : `column ${colLabel(pos)}`
 
@@ -117,7 +98,7 @@ interface Named {
   from: number
 }
 
-interface Group {
+export interface Group {
   forms: FormStep[]
   tabs: Map<string, string>
   lines: Named[]
@@ -126,22 +107,10 @@ interface Group {
   checks: ((head: SharedWorkbook) => void)[]
 }
 
-function known(step: Fields, fields: readonly string[]) {
-  for (const field of Object.keys(step)) if (!fields.includes(field)) refuseField(field)
-}
-
 function whole(value: unknown, field: string, least: number, most: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < least || value > most)
     refuseField(field)
   return value
-}
-
-function colNumber(value: unknown, field: string): number {
-  if (typeof value !== 'string' || !/^[A-Z]{1,3}$/i.test(value)) refuseField(field)
-  let col = 0
-  for (const letter of value.toUpperCase()) col = col * 26 + letter.charCodeAt(0) - 64
-  if (col > MAX_COL) refuseField(field)
-  return col - 1
 }
 
 function checkedRows(rows: unknown): Value[][] {
@@ -250,9 +219,9 @@ function checkCovered(workbook: SharedWorkbook, steps: readonly Step[], group: G
   }
 }
 
-type Builder = (build: StepsBuild, step: Fields, group: Group) => Edit[]
+export type Builder = (build: StepsBuild, step: Fields, group: Group) => Edit[]
 
-class StepsBuild {
+export class StepsBuild {
   readonly steps: Step[] = []
   private cellCount = 0
   private keptSeen = 0
@@ -592,10 +561,7 @@ function merge(build: StepsBuild, step: Fields, group: Group): Edit[] {
   const [r, c] = [box[0], box[1]]
   const master = { r, c, rowSpan: box[2] - r + 1, colSpan: box[3] - c + 1 }
   const slice = { masterMap: { [cellId(r, c)]: master }, slaveMap: {} }
-  const made = build.objects(
-    { merge: { snapshot: () => ({ [tab.name]: slice }), restore: () => {} } },
-    tab,
-  )
+  const made = build.objects({ merge: shownStore({ [tab.name]: slice }) }, tab)
   const id = made[0]?.op === 'put' ? made[0].id : undefined
   return [...unmerged(build, tab, box, id), ...made]
 }
@@ -614,7 +580,7 @@ function freeze(build: StepsBuild, step: Fields, group: Group): Edit[] {
   const cols = step.cols === undefined ? 0 : whole(step.cols, 'cols', 0, FREEZE_MAX)
   if (rows || cols) {
     const view = { [tab.name]: { freezeRows: rows, freezeCols: cols } }
-    return build.objects({ view: { snapshot: () => view, restore: () => {} } }, tab)
+    return build.objects({ view: shownStore(view) }, tab)
   }
   const held = build.held(tab, 'freeze')
   return held.map(([id]): Edit => ({ op: 'put', sheet: tab.id, type: 'freeze', id, value: null }))
@@ -786,7 +752,7 @@ function filter(build: StepsBuild, step: Fields, group: Group): Edit[] {
   build.takeTyped()
   const range = { r0: box[0], c0: box[1], r1: box[2], c1: box[3] }
   const filters = { [tab.name]: { range, byCol } }
-  return build.objects({ sortFilter: { snapshot: () => filters, restore: () => {} } }, tab)
+  return build.objects({ sortFilter: shownStore(filters) }, tab)
 }
 
 function clearFilter(build: StepsBuild, step: Fields, group: Group): Edit[] {
@@ -795,272 +761,6 @@ function clearFilter(build: StepsBuild, step: Fields, group: Group): Edit[] {
   return build
     .held(tab, 'filter')
     .map(([id]): Edit => ({ op: 'put', sheet: tab.id, type: 'filter', id, value: null }))
-}
-
-const shownStore = <Snapshot>(snapshot: Snapshot) => ({
-  snapshot: () => snapshot,
-  restore: () => {},
-})
-
-function heldObject(build: StepsBuild, step: Fields, type: ObjectType, group: Group) {
-  const { id } = step
-  if (typeof id !== 'string' && typeof id !== 'number') refuseField('id')
-  const key = String(id)
-  for (const tab of build.workbook.lists.live()) {
-    const held = build.workbook.objects(tab.id).find(([one, kind]) => one === key && kind === type)
-    if (!held) continue
-    group.tabs.set(tab.id, tab.name)
-    return { tab, id: key, value: held[2] }
-  }
-  return refuseField('id')
-}
-
-function holding<Snapshot>(first: Snapshot): Store<Snapshot> {
-  let held = first
-  return { snapshot: () => held, restore: (next) => (held = next) }
-}
-
-function storedShape(build: StepsBuild, tab: Tab, stores: GlueStores) {
-  const { workbook } = build
-  const objects = workbook.objects(tab.id).map(([id, type, value]): HeldObject => {
-    const { formula } = value
-    if (formula === undefined) return [id, type, value]
-    return [id, type, { ...value, formula: fromIds(formula, tab.id, workbook.lists) }]
-  })
-  const state = { tab, objects, rows: [], cols: [] }
-  writeObjects(stores, workbook.lists, [state])
-}
-
-function objectRect(build: StepsBuild, { tab, box }: Area, group: Group): Rect {
-  const rows = fromRuns(build.lineRuns(tab, 'row', box[0], box[2], group)).length
-  const cols = fromRuns(build.lineRuns(tab, 'col', box[1], box[3], group)).length
-  build.takeTyped()
-  return { r0: box[0], c0: box[1], r1: box[0] + rows - 1, c1: box[1] + cols - 1 }
-}
-
-function cellsIn({ r0, c0, r1, c1 }: Rect): [row: number, col: number][] {
-  const cells: [number, number][] = []
-  for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) cells.push([row, col])
-  return cells
-}
-
-function ordered(made: Edit[], order: number): Edit[] {
-  return made.map((edit) =>
-    edit.op === 'put' && edit.value ? { ...edit, value: { ...edit.value, order } } : edit,
-  )
-}
-
-function ruleEdits(build: StepsBuild, tab: Tab, rule: CfRule, order: number): Edit[] {
-  const made = build.objects({ condFormat: shownStore({ [tab.name]: [rule] }) }, tab)
-  return ordered(made, order)
-}
-
-function addRule(build: StepsBuild, step: Fields, group: Group): Edit[] {
-  known(step, ['op', 'range', ...RULE_FIELDS])
-  const look = ruleLook(step)
-  const area = build.area(step, group)
-  const range = objectRect(build, area, group)
-  const orders = build.held(area.tab, 'condFormat').map(([id]) => {
-    const held = build.workbook.objects(area.tab.id).find(([one]) => one === id)
-    return typeof held?.[2].order === 'number' ? held[2].order : 0
-  })
-  const order = orders.length ? Math.max(...orders) + 1 : 0
-  return ruleEdits(build, area.tab, { ...look, id: newItemNumber(), range }, order)
-}
-
-function updateRule(build: StepsBuild, step: Fields, group: Group): Edit[] {
-  known(step, ['op', 'id', 'range', ...RULE_FIELDS])
-  const held = heldObject(build, step, 'condFormat', group)
-  const condFormat = holding<CfSnapshot>({})
-  storedShape(build, held.tab, { condFormat })
-  const rules = condFormat.snapshot()[held.tab.name] ?? []
-  const rule = rules.find(({ id }) => id === numberOf(held.id)) ?? refuseField('id')
-  const isOtherKind = step.kind !== undefined && step.kind !== rule.kind
-  const look = hasLook(step) ? ruleLook(isOtherKind ? step : { ...lookOf(rule), ...step }) : null
-  let { range } = rule
-  if (step.range !== undefined) {
-    const area = build.area(step, group)
-    if (area.tab !== held.tab) refuseField('range')
-    range = objectRect(build, area, group)
-  }
-  const next: CfRule = { id: rule.id, range, ...(look ?? ownLook(rule)) }
-  const order = typeof held.value.order === 'number' ? held.value.order : 0
-  return ruleEdits(build, build.pendingTab(held.tab), next, order)
-}
-
-function lookOf({ kind, condition, format, scale, bar, icons }: CfRule): Fields {
-  const colors = scale && defined({ ...scale, variant: undefined, midPercent: undefined })
-  return defined({
-    kind,
-    condition,
-    format,
-    scale: colors,
-    bar,
-    icons: icons && { set: icons.set },
-  })
-}
-
-function defined(fields: Fields): Fields {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
-}
-
-function ownLook({ kind, condition, format, scale, bar, icons }: CfRule): RuleLook {
-  return {
-    ...(kind && { kind }),
-    ...(condition && { condition }),
-    ...(format && { format }),
-    ...(scale && { scale }),
-    ...(bar && { bar }),
-    ...(icons && { icons }),
-  }
-}
-
-function removeObject(type: ObjectType): Builder {
-  return (build, step, group) => {
-    known(step, ['op', 'id'])
-    const { tab, id } = heldObject(build, step, type, group)
-    return [{ op: 'put', sheet: tab.id, type, id, value: null }]
-  }
-}
-
-function setValidation(build: StepsBuild, step: Fields, group: Group): Edit[] {
-  known(step, ['op', 'range', ...VALIDATION_FIELDS])
-  const rule = validationOf(step, build.workbook.dateOrder)
-  const area = build.area(step, group)
-  const rect = objectRect(build, area, group)
-  const cells = cellsIn(rect)
-  build.count(cells.length)
-  const tab = build.pendingTab(area.tab)
-  if (rule.type === 'checkbox') {
-    const blank = (row: number, col: number) =>
-      !build.workbook.cellText(tab.id, tab.rows.at(row) ?? '', tab.cols.at(col) ?? '')
-    const rows: Value[][] = []
-    for (let row = rect.r0; row <= rect.r1; row++) {
-      const values: Value[] = []
-      for (let col = rect.c0; col <= rect.c1; col++) values.push(blank(row, col) ? 'FALSE' : null)
-      rows.push(values)
-    }
-    build.typist.type(tab, { row: rect.r0, col: rect.c0 }, rows)
-  }
-  const rules = Object.fromEntries(cells.map(([row, col]) => [cellId(row, col), rule]))
-  return build.objects({ validation: shownStore({ [tab.name]: rules }) }, tab)
-}
-
-function clearValidation(build: StepsBuild, step: Fields, group: Group): Edit[] {
-  known(step, ['op', 'range'])
-  const { tab, box } = build.area(step, group)
-  return build
-    .held(tab, 'validation')
-    .flatMap(([id, held]): Edit[] =>
-      held && meets(held, box)
-        ? [{ op: 'put', sheet: tab.id, type: 'validation', id, value: null }]
-        : [],
-    )
-}
-
-function cellArea(build: StepsBuild, step: Fields, field: string, group: Group): Area {
-  const area = build.area(step, group, field)
-  if (area.isWhole || isWholeRows(area.box) || isWholeCols(area.box)) refuseField(field)
-  return area
-}
-
-function anchorOf(build: StepsBuild, step: Fields, group: Group) {
-  const { tab, box } = cellArea(build, step, 'anchor', group)
-  if (box[0] !== box[2] || box[1] !== box[3]) refuseField('anchor')
-  return { tab, ...pixelsAt(build.workbook, tab, box[0], box[1]) }
-}
-
-function encodingOf(step: Fields, box: Box, held?: ChartEncoding): ChartEncoding {
-  const width = box[3] - box[1] + 1
-  const offset = (letters: unknown, field: string) => {
-    const at = colNumber(letters, field) - box[1]
-    if (at < 0 || at >= width) refuseField(field)
-    return at
-  }
-  const x = step.x === undefined ? (held?.x ?? 0) : offset(step.x, 'x')
-  if (step.y === undefined) {
-    if (held && step.x === undefined) return { x, y: held.y }
-    return { x, y: [...Array(width).keys()].filter((at) => at !== x) }
-  }
-  const { y } = step
-  if (!Array.isArray(y) || !y.length || y.length > width) refuseField('y')
-  const series = y.map((letters) => offset(letters, 'y'))
-  if (new Set(series).size !== series.length) refuseField('y')
-  return { x, y: series }
-}
-
-function chartFields(step: Fields, chart: ChartConfig): ChartConfig {
-  const next = { ...chart }
-  if (step.type !== undefined) next.chartType = chartTypeOf(step.type)
-  if (step.title !== undefined) {
-    const { title } = step
-    if (typeof title !== 'string' || title.length > 200) refuseField('title')
-    next.title = title
-  }
-  if (step.header !== undefined) {
-    if (typeof step.header !== 'boolean') refuseField('header')
-    next.hasHeader = step.header
-  }
-  if (step.options !== undefined)
-    next.options = { ...chart.options, ...chartOptionsOf(step.options) }
-  return next
-}
-
-function chartEdits(build: StepsBuild, tab: Tab, chart: ChartConfig): Edit[] {
-  return build.objects({ charts: shownStore({ charts: { [chart.id]: chart } }) }, tab)
-}
-
-function addChart(build: StepsBuild, step: Fields, group: Group): Edit[] {
-  known(step, ['op', ...CHART_FIELDS])
-  if (step.type === undefined) refuseField('type')
-  const source = cellArea(build, step, 'source', group)
-  const { tab, x, y } = anchorOf(build, step, group)
-  const width = step.width === undefined ? DEFAULT_CHART_SIZE.width : chartSide(step.width, 'width')
-  const height =
-    step.height === undefined ? DEFAULT_CHART_SIZE.height : chartSide(step.height, 'height')
-  const chart = chartFields(step, {
-    id: `chart_${newItemId()}`,
-    sourceSheet: source.tab.name,
-    sourceRange: a1(source.box),
-    hasHeader: true,
-    encoding: encodingOf(step, source.box),
-    position: { sheet: tab.name, x, y, width, height },
-  })
-  return chartEdits(build, tab, chart)
-}
-
-function updateChart(build: StepsBuild, step: Fields, group: Group): Edit[] {
-  known(step, ['op', 'id', ...CHART_FIELDS])
-  const held = heldObject(build, step, 'chart', group)
-  const charts = holding<ChartSnapshot>({ charts: {} })
-  storedShape(build, held.tab, { charts })
-  const chart = chartFields(step, charts.snapshot().charts[held.id] ?? refuseField('id'))
-  const position: ChartPosition = { ...chartBox(chart.position), sheet: held.tab.name }
-  if (step.anchor !== undefined) {
-    const anchor = anchorOf(build, step, group)
-    if (anchor.tab !== held.tab) refuseField('anchor')
-    Object.assign(position, { x: anchor.x, y: anchor.y })
-  }
-  if (step.width !== undefined) position.width = chartSide(step.width, 'width')
-  if (step.height !== undefined) position.height = chartSide(step.height, 'height')
-  let box = sourceBox(chart.sourceRange)
-  let encoding = chart.encoding
-  if (step.source !== undefined) {
-    const source = cellArea(build, step, 'source', group)
-    Object.assign(chart, { sourceSheet: source.tab.name, sourceRange: a1(source.box) })
-    box = source.box
-    encoding = undefined
-  }
-  if (step.x !== undefined || step.y !== undefined || !encoding) {
-    if (!box) refuseField('source')
-    encoding = encodingOf(step, box, encoding)
-  }
-  return chartEdits(build, held.tab, { ...chart, encoding, position })
-}
-
-function sourceBox(range: string | undefined): Box | null {
-  const rect = parseA1Range(range)
-  return rect ? [rect.r0, rect.c0, rect.r1, rect.c1] : null
 }
 
 const BUILDERS = new Map<string, Builder>([

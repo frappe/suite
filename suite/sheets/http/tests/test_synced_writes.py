@@ -420,14 +420,14 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         self.assertEqual(by_type["validation"]["value"]["options"], ["Open", "Done"])
         chart = by_type["chart"]["value"]
         self.assertEqual(
-            {key: chart[key] for key in ("chartType", "title", "source", "x", "y", "anchor")},
+            {key: chart[key] for key in ("type", "title", "source", "x", "y", "anchor")},
             {
-                "chartType": "bar",
+                "type": "bar",
                 "title": "Sales",
                 "source": "Data!A1:B3",
                 "x": "A",
                 "y": ["B"],
-                "anchor": "E2",
+                "anchor": "Data!E2",
             },
         )
 

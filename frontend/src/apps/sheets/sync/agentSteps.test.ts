@@ -734,6 +734,46 @@ describe('agent steps: charts', () => {
   })
 })
 
+describe('agent steps: chart and rule changes that keep the rest', () => {
+  it('keeps a chart’s series when only its x column changes', async () => {
+    const workbook = await applied(sheetWith({ A1: 'x' }), [
+      {
+        op: 'add_chart',
+        type: 'line',
+        source: 'Main!A1:D4',
+        anchor: 'Main!F1',
+        x: 'B',
+        y: ['D', 'C'],
+      },
+    ])
+    const [[id] = ['', 'chart', {}]] = objectsOf(workbook, 'chart')
+
+    await applied(workbook, [{ op: 'update_chart', id, x: 'A' }])
+
+    const [[, , value] = ['', 'chart', {}]] = objectsOf(workbook, 'chart')
+    expect(value.encoding).toEqual({ x: '0.1', y: ['0.4', '0.3'] })
+  })
+
+  it('changes the colour of a rule whose formula is long', async () => {
+    const formula = `=${Array.from({ length: 60 }, (_, at) => `A${at + 1}`).join('+')}>0`
+    const workbook = await applied(new TestWorkbook(), [
+      {
+        op: 'add_rule',
+        range: 'Main!B1',
+        condition: { type: 'formula', value: formula },
+        format: { color: '#111111' },
+      },
+    ])
+    const [[id] = ['', 'condFormat', {}]] = objectsOf(workbook, 'condFormat')
+
+    await applied(workbook, [{ op: 'update_rule', id, format: { color: '#222222' } }])
+
+    const [[, , value] = ['', 'condFormat', {}]] = objectsOf(workbook, 'condFormat')
+    expect(value.format).toEqual({ color: '#222222' })
+    expect(formula.length).toBeGreaterThan(200)
+  })
+})
+
 describe('agent read of colour rules, dropdowns and charts', () => {
   it('shows a chart by its source, series letters and anchor cell, and a rule’s formula as typed', async () => {
     const workbook = await applied(sheetWith({ A1: 'Month', B1: 'Sales' }), [
@@ -762,22 +802,54 @@ describe('agent read of colour rules, dropdowns and charts', () => {
     const byType = (type: string) => objects.find((one) => one.type === type)
 
     expect(byType('chart')?.value).toEqual({
-      chartType: 'bar',
-      hasHeader: true,
+      type: 'bar',
+      header: true,
       source: 'Main!A1:B3',
       x: 'A',
       y: ['B'],
-      anchor: 'D2',
+      anchor: 'Main!D2',
       width: 400,
       height: 300,
     })
-    expect(byType('condFormat')).toMatchObject({
+    expect(byType('condFormat')).toEqual({
+      id: expect.any(String),
+      type: 'condFormat',
       range: 'A2:A3',
       value: { condition: { type: 'formula', value: '=B2>10' }, format: { color: '#00aa00' } },
     })
-    expect(byType('validation')).toMatchObject({
-      range: 'C2',
-      value: { type: 'list', options: ['a', 'b'] },
-    })
+    expect(byType('validation')?.value).toEqual({ type: 'list', options: ['a', 'b'] })
+  })
+
+  it('reads values that go back into the update steps as they are', async () => {
+    const workbook = await applied(sheetWith({ A1: 'Month', B1: 'Sales' }), [
+      {
+        op: 'add_rule',
+        range: 'Main!B2:B9',
+        kind: 'color-scale',
+        scale: { minColor: '#ffffff', midColor: '#ffff00', maxColor: '#00aa00' },
+      },
+      { op: 'add_rule', range: 'Main!C2:C9', kind: 'icon-set', icons: { set: 'arrows3' } },
+      { op: 'add_chart', type: 'bar', source: 'Main!A1:B3', anchor: 'Main!D2', title: 'Sales' },
+    ])
+    const read = async () => {
+      const parts = packedFiles(workbook.save(1)).map((file) => Buffer.from(file, 'base64'))
+      const answer = await agentRequest(
+        { revs: [], kind: 'read', range: 'Main', include: 'objects' },
+        parts,
+      )
+      return 'sheets' in answer ? (answer.sheets[0]?.objects ?? []) : []
+    }
+    const before = await read()
+
+    await applied(
+      workbook,
+      before.map(({ id, type, value }) => ({
+        op: type === 'chart' ? 'update_chart' : 'update_rule',
+        id,
+        ...value,
+      })),
+    )
+
+    expect(await read()).toEqual(before)
   })
 })

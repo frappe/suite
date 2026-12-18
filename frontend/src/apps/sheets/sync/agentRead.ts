@@ -2,11 +2,13 @@ import { checkReadSize, placer } from '../collab/agent'
 import { toDayFirst } from '../core/date-order'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW } from '../utils/legacy-sheet'
-import { shownValue } from './agentObjects'
+import { chartShown } from './agentCharts'
+import { a1, meets } from './agentFields'
 import { refuse } from './agentRefusal'
+import { ruleShown, validationShown } from './agentRules'
 import type { Tab } from './lists'
 import type { Box } from './objects'
-import type { Json, Style } from './steps'
+import type { Json, ObjectValue, Style } from './steps'
 import type { SharedWorkbook } from './workbook'
 
 export interface ReadAsk {
@@ -54,13 +56,7 @@ function colOf(letters: string): number {
   return col - 1
 }
 
-export const a1 = ([top, left, bottom, right]: Box) => {
-  const first = colLabel(left) + (top + 1)
-  return top === bottom && left === right ? first : `${first}:${colLabel(right)}${bottom + 1}`
-}
-
-const meets = (one: Box, other: Box) =>
-  one[0] <= other[2] && other[0] <= one[2] && one[1] <= other[3] && other[1] <= one[3]
+export { a1 }
 
 const isInside = ([top, left, bottom, right]: Box, row: number, col: number) =>
   row >= top && row <= bottom && col >= left && col <= right
@@ -173,6 +169,13 @@ function mergesIn(workbook: SharedWorkbook, { tab, box }: Area): string[] {
     .merges(tab.id)
     .filter((merge) => meets(merge, box))
     .map(a1)
+}
+
+function shownValue(workbook: SharedWorkbook, tab: Tab, type: string, value: ObjectValue) {
+  if (type === 'chart') return chartShown(workbook, tab, value)
+  if (type === 'condFormat') return ruleShown(workbook, tab, value)
+  if (type === 'validation') return validationShown(workbook, value)
+  return value
 }
 
 function objectsIn(workbook: SharedWorkbook, { tab, box }: Area): ReadSheet['objects'] {
