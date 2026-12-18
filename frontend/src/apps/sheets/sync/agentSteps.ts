@@ -4,9 +4,23 @@ import type { FilterSpec } from '../engine/sortFilter'
 import { cellId, colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import { coveredIn, type Kept } from './agentBase'
-import { a1, areaOf, type Area } from './agentRead'
+import { addChart, updateChart } from './agentCharts'
+import {
+  a1,
+  colNumber,
+  isHex,
+  isWholeCols,
+  isWholeRows,
+  known,
+  meets,
+  TEXT_MAX,
+  type Fields,
+} from './agentFields'
+import { removeObject, shownStore } from './agentObjects'
+import { areaOf, type Area } from './agentRead'
 import { inStep, Refusal, refuse, refuseField } from './agentRefusal'
 import type { AgentWrite } from './agentRequest'
+import { addRule, clearValidation, setValidation, updateRule } from './agentRules'
 import { savedNumFmt } from './editor/commands'
 import type { GlueStores } from './editor/glueStores'
 import { ObjectIds } from './editor/objectIds'
@@ -31,9 +45,7 @@ const SORT_KEYS_MAX = 10
 const HEIGHTS: [number, number] = [16, 400]
 const WIDTHS: [number, number] = [16, 1000]
 const FONT_SIZES: [number, number] = [6, 400]
-const TEXT_MAX = 200
 
-type Fields = Record<string, unknown>
 type Ranges = [Run[] | null, Run[] | null]
 
 type Check = (value: unknown) => value is Json
@@ -42,8 +54,6 @@ const oneOf =
   (...allowed: string[]) =>
   (value: unknown): value is string =>
     typeof value === 'string' && allowed.includes(value)
-const isHex = (value: unknown): value is string =>
-  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= TEXT_MAX
 const isBorder = (value: unknown): value is Record<string, string> =>
@@ -78,10 +88,6 @@ const FORMAT_FIELDS = new Map<string, Check>([
 
 const FILTER_OPERATORS = ['contains', 'equals', 'gt', 'lt', 'empty', 'notempty', 'inSet']
 
-const isWholeRows = (box: Box) => box[1] === 0 && box[3] === MAX_COL - 1
-const isWholeCols = (box: Box) => box[0] === 0 && box[2] === MAX_ROW - 1
-const meets = (one: Box, other: Box) =>
-  one[0] <= other[2] && other[0] <= one[2] && one[1] <= other[3] && other[1] <= one[3]
 const lineName = (axis: Axis, pos: number) =>
   axis === 'row' ? `row ${pos + 1}` : `column ${colLabel(pos)}`
 
@@ -92,7 +98,7 @@ interface Named {
   from: number
 }
 
-interface Group {
+export interface Group {
   forms: FormStep[]
   tabs: Map<string, string>
   lines: Named[]
@@ -101,22 +107,10 @@ interface Group {
   checks: ((head: SharedWorkbook) => void)[]
 }
 
-function known(step: Fields, fields: readonly string[]) {
-  for (const field of Object.keys(step)) if (!fields.includes(field)) refuseField(field)
-}
-
 function whole(value: unknown, field: string, least: number, most: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < least || value > most)
     refuseField(field)
   return value
-}
-
-function colNumber(value: unknown, field: string): number {
-  if (typeof value !== 'string' || !/^[A-Z]{1,3}$/i.test(value)) refuseField(field)
-  let col = 0
-  for (const letter of value.toUpperCase()) col = col * 26 + letter.charCodeAt(0) - 64
-  if (col > MAX_COL) refuseField(field)
-  return col - 1
 }
 
 function checkedRows(rows: unknown): Value[][] {
@@ -225,9 +219,9 @@ function checkCovered(workbook: SharedWorkbook, steps: readonly Step[], group: G
   }
 }
 
-type Builder = (build: StepsBuild, step: Fields, group: Group) => Edit[]
+export type Builder = (build: StepsBuild, step: Fields, group: Group) => Edit[]
 
-class StepsBuild {
+export class StepsBuild {
   readonly steps: Step[] = []
   private cellCount = 0
   private keptSeen = 0
@@ -271,16 +265,20 @@ class StepsBuild {
     if (this.cellCount > CELLS_MAX) refuse('too_many_cells')
   }
 
-  area(step: Fields, group: Group): Area {
+  area(step: Fields, group: Group, field = 'range'): Area {
     let area: Area
     try {
-      area = areaOf(this.workbook, step.range)
+      area = areaOf(this.workbook, step[field])
     } catch (error) {
-      if (error instanceof Refusal && error.refused.reason === 'range') refuseField('range')
+      if (error instanceof Refusal && error.refused.reason === 'range') refuseField(field)
       throw error
     }
     group.tabs.set(area.tab.id, area.tab.name)
     return area
+  }
+
+  pendingTab(tab: Tab): Tab {
+    return this.pendingLists().tab(tab.id) ?? tab
   }
 
   tab(step: Fields, group: Group): Tab {
@@ -563,10 +561,7 @@ function merge(build: StepsBuild, step: Fields, group: Group): Edit[] {
   const [r, c] = [box[0], box[1]]
   const master = { r, c, rowSpan: box[2] - r + 1, colSpan: box[3] - c + 1 }
   const slice = { masterMap: { [cellId(r, c)]: master }, slaveMap: {} }
-  const made = build.objects(
-    { merge: { snapshot: () => ({ [tab.name]: slice }), restore: () => {} } },
-    tab,
-  )
+  const made = build.objects({ merge: shownStore({ [tab.name]: slice }) }, tab)
   const id = made[0]?.op === 'put' ? made[0].id : undefined
   return [...unmerged(build, tab, box, id), ...made]
 }
@@ -585,7 +580,7 @@ function freeze(build: StepsBuild, step: Fields, group: Group): Edit[] {
   const cols = step.cols === undefined ? 0 : whole(step.cols, 'cols', 0, FREEZE_MAX)
   if (rows || cols) {
     const view = { [tab.name]: { freezeRows: rows, freezeCols: cols } }
-    return build.objects({ view: { snapshot: () => view, restore: () => {} } }, tab)
+    return build.objects({ view: shownStore(view) }, tab)
   }
   const held = build.held(tab, 'freeze')
   return held.map(([id]): Edit => ({ op: 'put', sheet: tab.id, type: 'freeze', id, value: null }))
@@ -757,7 +752,7 @@ function filter(build: StepsBuild, step: Fields, group: Group): Edit[] {
   build.takeTyped()
   const range = { r0: box[0], c0: box[1], r1: box[2], c1: box[3] }
   const filters = { [tab.name]: { range, byCol } }
-  return build.objects({ sortFilter: { snapshot: () => filters, restore: () => {} } }, tab)
+  return build.objects({ sortFilter: shownStore(filters) }, tab)
 }
 
 function clearFilter(build: StepsBuild, step: Fields, group: Group): Edit[] {
@@ -792,4 +787,12 @@ const BUILDERS = new Map<string, Builder>([
   ['sort', sort],
   ['filter', filter],
   ['clear_filter', clearFilter],
+  ['add_rule', addRule],
+  ['update_rule', updateRule],
+  ['remove_rule', removeObject('condFormat')],
+  ['set_validation', setValidation],
+  ['clear_validation', clearValidation],
+  ['add_chart', addChart],
+  ['update_chart', updateChart],
+  ['remove_chart', removeObject('chart')],
 ])

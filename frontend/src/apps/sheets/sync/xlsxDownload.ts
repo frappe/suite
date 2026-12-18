@@ -134,7 +134,7 @@ export async function xlsxOf(
     charts: createChartEngine(),
     hiddenGridlines: createSheetValues<boolean>(),
     tabColors: createSheetValues<string>(),
-    view: heldStore(),
+    view: heldStore<Record<string, unknown>>({}),
   }
   writeObjects(stores, lists, states)
   const dayFirst = workbook.dateOrder === 'dmy'

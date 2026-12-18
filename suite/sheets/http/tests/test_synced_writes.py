@@ -396,6 +396,44 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
             [sheet["name"] for sheet in routes.spreadsheet_describe(node)["sheets"]], ["Data", "Notes"]
         )
 
+    def test_an_agent_adds_reads_and_undoes_a_colour_rule_a_dropdown_and_a_chart(self):
+        node = self.create([{"name": "Data", "rows": [["Month", "Sales"], ["Jan", 10], ["Feb", 20]]}])
+        self.open_in_a_tab(node)
+        steps = [
+            {
+                "op": "add_rule",
+                "range": "Data!B2:B3",
+                "condition": {"type": "gt", "value": 15},
+                "format": {"backgroundColor": "#ffcccc"},
+            },
+            {"op": "set_validation", "range": "Data!C2", "type": "list", "options": ["Open", "Done"]},
+            {"op": "add_chart", "type": "bar", "source": "Data!A1:B3", "anchor": "Data!E2", "title": "Sales"},
+        ]
+        rev = routes.spreadsheet_steps_apply(node, steps)["rev"]
+
+        objects = routes.spreadsheet_read(node, "Data", "objects")["sheets"][0]["objects"]
+        by_type = {one["type"]: one for one in objects}
+        self.assertEqual(sorted(by_type), ["chart", "condFormat", "validation"])
+        self.assertEqual(by_type["condFormat"]["range"], "B2:B3")
+        self.assertEqual(by_type["condFormat"]["value"]["condition"], {"type": "gt", "value": "15"})
+        self.assertEqual(by_type["validation"]["range"], "C2")
+        self.assertEqual(by_type["validation"]["value"]["options"], ["Open", "Done"])
+        chart = by_type["chart"]["value"]
+        self.assertEqual(
+            {key: chart[key] for key in ("type", "title", "source", "x", "y", "anchor")},
+            {
+                "type": "bar",
+                "title": "Sales",
+                "source": "Data!A1:B3",
+                "x": "A",
+                "y": ["B"],
+                "anchor": "Data!E2",
+            },
+        )
+
+        routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+        self.assertEqual(routes.spreadsheet_read(node, "Data", "objects")["sheets"][0]["objects"], [])
+
     def test_an_undo_is_refused_for_a_change_that_is_not_the_users_own_agent_write(self):
         node = self.create([{"name": "Data", "rows": [["a"]]}])
         self.open_in_a_tab(node)

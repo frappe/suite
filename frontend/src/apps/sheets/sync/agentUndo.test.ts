@@ -200,6 +200,40 @@ describe('agent undo: looks', () => {
   })
 })
 
+describe('agent undo: colour rules, dropdowns and charts', () => {
+  it('takes away the rule, dropdown and chart it added, and puts back one it changed', async () => {
+    const log = logOf({ A1: 'Month', B1: 'Sales', A2: 'Jan', B2: '10' })
+    const first = await log.agent([
+      {
+        op: 'add_rule',
+        range: 'Main!B2:B9',
+        condition: { type: 'gt', value: 5 },
+        format: { color: '#aa0000' },
+      },
+    ])
+    const [[rule] = ['', 'condFormat', {}]] = log.head.objects(MAIN)
+    const rev = await log.agent([
+      { op: 'update_rule', id: rule, format: { color: '#00aa00' } },
+      { op: 'set_validation', range: 'Main!C2:C3', type: 'checkbox' },
+      { op: 'add_chart', type: 'bar', source: 'Main!A1:B2', anchor: 'Main!E2' },
+    ])
+    const types = () =>
+      log.head
+        .objects(MAIN)
+        .map(([, type]) => type)
+        .sort()
+    expect(types()).toEqual(['chart', 'condFormat', 'validation', 'validation'])
+
+    await log.undone(rev)
+
+    expect(types()).toEqual(['condFormat'])
+    expect(log.head.objects(MAIN)[0]?.[2]).toMatchObject({ format: { color: '#aa0000' } })
+    expect(texts(log, ['C2', 'C3'])).toEqual(['', ''])
+    await log.undone(first)
+    expect(types()).toEqual([])
+  })
+})
+
 describe('agent undo: rows and columns', () => {
   it('deletes the rows it inserted', async () => {
     const log = logOf({ A1: 'a', A2: 'b' })
