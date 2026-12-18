@@ -9,7 +9,9 @@ import ColorPicker from './ColorPicker.vue'
 import { recentColours, rememberColour } from './recentColours'
 
 vi.mock('frappe-ui', async () => ({
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Popover')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
 
@@ -157,7 +159,7 @@ describe('ColorPicker', () => {
     await openPicker(TEXT)
     expect(recentRow()).toEqual(['#fde047'])
 
-    const hex = document.querySelector<HTMLInputElement>('.sn-cp-hex')!
+    const hex = document.querySelector<HTMLInputElement>('input[aria-label="Hex colour"]')!
     hex.value = '12AB34'
     hex.dispatchEvent(new Event('input'))
     hex.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
