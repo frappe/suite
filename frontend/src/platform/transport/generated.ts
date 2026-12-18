@@ -613,7 +613,14 @@ const operationFrappeAccountDelete: MutationRef<
   loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
 }
 
-export type SecurityLoginConfigGetInput = Record<string, never>
+export type SecurityLoginConfigGetOutputSocialLoginProvider = {
+  name: string
+  provider_name: string
+  auth_url: string
+  icon: string | null
+}
+
+export type SecurityLoginConfigGetInput = { redirect_to?: string | null }
 
 export type SecurityLoginConfigGetOutput = {
   workspace_name: string
@@ -622,6 +629,7 @@ export type SecurityLoginConfigGetOutput = {
   passkey_supported: boolean
   rp_id: string
   trusted_sign_in_url: string
+  social_providers: Array<SecurityLoginConfigGetOutputSocialLoginProvider>
 }
 
 export type SecurityLoginConfigGetError = never

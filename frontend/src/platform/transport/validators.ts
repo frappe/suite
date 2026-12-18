@@ -1057,7 +1057,15 @@ export const operationSecurityLoginConfigGet: Validators<
   validateInput(value: unknown): asserts value is SecurityLoginConfigGetInput {
     assertSchema(
       value,
-      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      {
+        type: 'object',
+        properties: {
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
       'security_login_config_get input',
     )
   },
@@ -1065,6 +1073,19 @@ export const operationSecurityLoginConfigGet: Validators<
     assertSchema(
       value,
       {
+        $defs: {
+          SocialLoginProvider: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              provider_name: { title: 'Provider Name', type: 'string' },
+              auth_url: { title: 'Auth Url', type: 'string' },
+              icon: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Icon' },
+            },
+            required: ['name', 'provider_name', 'auth_url', 'icon'],
+            title: 'SocialLoginProvider',
+            type: 'object',
+          },
+        },
         properties: {
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
@@ -1072,6 +1093,11 @@ export const operationSecurityLoginConfigGet: Validators<
           passkey_supported: { title: 'Passkey Supported', type: 'boolean' },
           rp_id: { title: 'Rp Id', type: 'string' },
           trusted_sign_in_url: { title: 'Trusted Sign In Url', type: 'string' },
+          social_providers: {
+            items: { $ref: '#/$defs/SocialLoginProvider' },
+            title: 'Social Providers',
+            type: 'array',
+          },
         },
         required: [
           'workspace_name',
@@ -1080,6 +1106,7 @@ export const operationSecurityLoginConfigGet: Validators<
           'passkey_supported',
           'rp_id',
           'trusted_sign_in_url',
+          'social_providers',
         ],
         title: 'LoginConfig',
         type: 'object',

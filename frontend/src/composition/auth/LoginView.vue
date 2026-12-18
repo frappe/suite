@@ -81,6 +81,33 @@
               />
             </form>
             <ErrorMessage v-else :message="errorMessage" />
+
+            <p
+              v-if="socialProviders.length && (canUsePasskey || passwordEnabled)"
+              class="text-center text-sm text-ink-gray-5"
+              role="separator"
+            >
+              {{ __('or') }}
+            </p>
+            <div v-if="socialProviders.length" class="flex flex-col gap-2">
+              <Button
+                v-for="provider in socialProviders"
+                :key="provider.name"
+                class="w-full"
+                size="md"
+                variant="outline"
+                :label="__('Continue with {0}', [provider.provider_name])"
+                @click="openSocialLogin(provider.auth_url)"
+              >
+                <template v-if="provider.icon" #prefix>
+                  <img
+                    :src="provider.icon"
+                    :alt="provider.provider_name"
+                    class="size-4 shrink-0 object-contain"
+                  />
+                </template>
+              </Button>
+            </div>
           </template>
 
           <template v-else-if="step === 'mfa'">
@@ -248,7 +275,9 @@ const route = useRoute()
 const router = useRouter()
 const session = useSession()
 
-const config = useQuery(api.suite.security.loginConfig)
+const config = useQuery(api.suite.security.loginConfig, () => ({
+  redirect_to: safeRedirectTarget(),
+}))
 const passwordLogin = useMutation(api.suite.security.loginPassword, { silent: true })
 const verifyCode = useMutation(api.suite.security.verifyMfaCode, { silent: true })
 const beginWebAuthn = useMutation(api.suite.security.beginWebAuthnLogin, { silent: true })
@@ -298,6 +327,7 @@ const hasWebAuthnMfa = computed(
   () => mfaMethods.value.includes('passkey') || mfaMethods.value.includes('security_key'),
 )
 const passwordEnabled = computed(() => config.data?.password_login_enabled !== false)
+const socialProviders = computed(() => config.data?.social_providers ?? [])
 const workspaceTitle = computed(() => config.data?.workspace_name || __('Frappe Suite'))
 const workspaceLogo = computed(() => config.data?.workspace_logo || null)
 
@@ -353,6 +383,10 @@ const copy = computed(() => {
 function openTrustedAddress() {
   const url = config.data?.trusted_sign_in_url
   if (url) window.location.assign(url)
+}
+
+function openSocialLogin(authUrl: string) {
+  if (authUrl) window.location.assign(authUrl)
 }
 
 function safeRedirectTarget(): string {

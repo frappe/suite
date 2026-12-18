@@ -127,6 +127,10 @@ def require_site_not_suspended() -> None:
         frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
 
 
+def on_social_login(user: str, provider: str | None = None, claims: dict | None = None) -> None:
+    frappe.flags.suite_social_login_verified = True
+
+
 def on_login(login_manager) -> None:
     user = login_manager.user
     if user in ("Guest", "Administrator"):
@@ -134,7 +138,13 @@ def on_login(login_manager) -> None:
     require_temporary_valid(user)
     if mail.is_directory_configured() and mail.provider_health()["suspended"]:
         frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
-    if not getattr(frappe.flags, "suite_mfa_verified", False) and security.is_enrolled(user):
+    social_verified = bool(getattr(frappe.flags, "suite_social_login_verified", False))
+    frappe.flags.suite_social_login_verified = False
+    if (
+        not getattr(frappe.flags, "suite_mfa_verified", False)
+        and not social_verified
+        and security.is_enrolled(user)
+    ):
         legacy_verified = security.has_frappe_legacy_2fa(user) and bool(frappe.form_dict.get("otp"))
         if not legacy_verified:
             frappe.throw(

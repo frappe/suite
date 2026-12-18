@@ -23,6 +23,10 @@ class Empty(TypedDict):
     pass
 
 
+class LoginConfigQuery(TypedDict):
+    redirect_to: NotRequired[str | None]
+
+
 class PasswordLoginInput(TypedDict):
     usr: str
     pwd: str
@@ -141,8 +145,8 @@ _MANAGE_ERRORS = (
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
-def security_login_config_get() -> security.LoginConfig:
-    return security.login_config()
+def security_login_config_get(redirect_to: str | None = None) -> security.LoginConfig:
+    return security.login_config(redirect_to=redirect_to)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
@@ -305,6 +309,7 @@ ROUTES = (
         "security/login-config",
         "security_login_config_get",
         allow_guest=True,
+        query=LoginConfigQuery,
         output=security.LoginConfig,
         kind="query",
         public_name="security.loginConfig",

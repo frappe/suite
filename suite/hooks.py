@@ -242,6 +242,7 @@ on_login = [
     "suite.composition.access.on_login",
     "suite.mail.doctype.push_subscription.push_subscription.on_login",
 ]
+on_social_login = ["suite.composition.access.on_social_login"]
 auth_hooks = ["suite.composition.access.authenticated_request"]
 before_login = ["suite.composition.access.before_login"]
 

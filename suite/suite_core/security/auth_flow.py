@@ -25,6 +25,13 @@ from suite.suite_core.security.errors import LastMethodRequired, SecurityError
 MfaMethod = Literal["passkey", "security_key", "totp", "recovery_code"]
 
 
+class SocialLoginProvider(TypedDict):
+    name: str
+    provider_name: str
+    auth_url: str
+    icon: str | None
+
+
 class LoginConfig(TypedDict):
     workspace_name: str
     workspace_logo: str
@@ -32,6 +39,7 @@ class LoginConfig(TypedDict):
     passkey_supported: bool
     rp_id: str
     trusted_sign_in_url: str
+    social_providers: list[SocialLoginProvider]
 
 
 class LoginResult(TypedDict):
@@ -85,7 +93,40 @@ class AdminPolicyOverview(TypedDict):
     users: list[AdminUserSecurityRow]
 
 
-def login_config(origin: str | None = None) -> LoginConfig:
+def _configured_social_providers(redirect_to: str | None = None) -> list[SocialLoginProvider]:
+    from frappe.utils.oauth import get_oauth2_authorize_url, get_oauth_keys
+    from frappe.utils.password import get_decrypted_password
+
+    providers = frappe.get_all(
+        "Social Login Key",
+        filters={"enable_social_login": 1},
+        fields=["name", "client_id", "base_url", "provider_name", "icon"],
+        order_by="name",
+    )
+    safe_dest = policy.safe_redirect_path(redirect_to) if redirect_to else None
+    result: list[SocialLoginProvider] = []
+    for provider in providers:
+        if not (provider.client_id and provider.base_url):
+            continue
+        client_secret = get_decrypted_password(
+            "Social Login Key", provider.name, "client_secret", raise_exception=False
+        )
+        if not client_secret or not get_oauth_keys(provider.name):
+            continue
+        raw_icon = (provider.icon or "").strip()
+        icon = raw_icon if raw_icon.startswith(("/", "https://", "http://")) else None
+        result.append(
+            {
+                "name": provider.name,
+                "provider_name": provider.provider_name or provider.name,
+                "auth_url": get_oauth2_authorize_url(provider.name, safe_dest),
+                "icon": icon,
+            }
+        )
+    return result
+
+
+def login_config(origin: str | None = None, redirect_to: str | None = None) -> LoginConfig:
     """Public sign-in configuration for the Suite login page."""
     cfg = policy.get_site_policy()
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
@@ -98,6 +139,7 @@ def login_config(origin: str | None = None) -> LoginConfig:
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
         "rp_id": cfg["rp_id"],
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
+        "social_providers": _configured_social_providers(redirect_to=redirect_to),
     }
 
 

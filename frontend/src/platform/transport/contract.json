@@ -1974,9 +1974,62 @@
       "method": "GET",
       "path": "security/login-config",
       "pathParams": [],
-      "query": null,
+      "query": {
+        "properties": {
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          }
+        },
+        "title": "LoginConfigQuery",
+        "type": "object"
+      },
       "body": null,
       "output": {
+        "$defs": {
+          "SocialLoginProvider": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "provider_name": {
+                "title": "Provider Name",
+                "type": "string"
+              },
+              "auth_url": {
+                "title": "Auth Url",
+                "type": "string"
+              },
+              "icon": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Icon"
+              }
+            },
+            "required": [
+              "name",
+              "provider_name",
+              "auth_url",
+              "icon"
+            ],
+            "title": "SocialLoginProvider",
+            "type": "object"
+          }
+        },
         "properties": {
           "workspace_name": {
             "title": "Workspace Name",
@@ -2001,6 +2054,13 @@
           "trusted_sign_in_url": {
             "title": "Trusted Sign In Url",
             "type": "string"
+          },
+          "social_providers": {
+            "items": {
+              "$ref": "#/$defs/SocialLoginProvider"
+            },
+            "title": "Social Providers",
+            "type": "array"
           }
         },
         "required": [
@@ -2009,7 +2069,8 @@
           "password_login_enabled",
           "passkey_supported",
           "rp_id",
-          "trusted_sign_in_url"
+          "trusted_sign_in_url",
+          "social_providers"
         ],
         "title": "LoginConfig",
         "type": "object"
