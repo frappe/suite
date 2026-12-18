@@ -105,7 +105,7 @@ export function moveFreeDraw(shape: FreeDrawShape, delta: Point): FreeDrawShape 
   }
 }
 
-export function isClosedFreeDraw(shape: FreeDrawShape): boolean {
+export function isClosedFreeDraw(shape: Pick<FreeDrawShape, 'points'>): boolean {
   const first = shape.points[0]
   const last = shape.points.at(-1)
   return Boolean(
@@ -113,7 +113,28 @@ export function isClosedFreeDraw(shape: FreeDrawShape): boolean {
   )
 }
 
-export function freeDrawPath(shape: FreeDrawShape): string {
+export interface StrokeLook {
+  stroke?: string | null
+  strokeWidth?: number
+  strokeStyle?: 'solid' | 'dashed' | 'dotted'
+  opacity?: number
+}
+
+export function strokeStyle(
+  look: StrokeLook,
+  ink: (colour: string | undefined) => string | undefined,
+) {
+  return {
+    stroke: look.stroke === null ? 'none' : (ink(look.stroke) ?? 'var(--draw-ink)'),
+    strokeWidth: `${look.strokeWidth ?? 2}px`,
+    strokeDasharray:
+      look.strokeStyle === 'dashed' ? '8 5' : look.strokeStyle === 'dotted' ? '1 5' : undefined,
+    strokeLinecap: look.strokeStyle === 'dotted' ? ('round' as const) : undefined,
+    opacity: look.opacity ?? 1,
+  }
+}
+
+export function freeDrawPath(shape: Pick<FreeDrawShape, 'points'>): string {
   if (!shape.points.length) return ''
   if (shape.points.length === 1) return `M ${shape.points[0]!.x} ${shape.points[0]!.y} l .01 0`
   let path = `M ${shape.points[0]!.x} ${shape.points[0]!.y}`

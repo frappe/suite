@@ -48,6 +48,7 @@ export function createVersionDrawing(
     pointAt() {},
     select() {},
     preview() {},
+    laser() {},
     showView() {},
     unfollow() {
       followedView.value = null
