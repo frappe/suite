@@ -2,15 +2,14 @@ import type { CanvasView } from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
 
 export const MAX_SHARED_SHAPES = 50
-export const MAX_DRAFT_POINTS = 96
-export const MAX_LASER_POINTS = 32
 
-const PRESENCE_BYTES = 1840
+const MAX_DRAFT_POINTS = 96
+const MAX_LASER_POINTS = 96
+const PRESENCE_BYTES_LESS_ROOM_FOR_STATUS = 1840
 const MIN_DRAFT_POINTS = 8
 const MIN_LASER_POINTS = 4
 const MAX_HEARD_POINTS = 256
 const MAX_STROKE_POINTS = 100_000
-const MAX_LASER_KEPT = 64
 const MAX_ID_LENGTH = 64
 const MAX_COLOUR_LENGTH = 64
 const STROKE_STYLES = ['solid', 'dashed', 'dotted'] as const
@@ -34,11 +33,12 @@ export interface PeerFreedrawDraft {
   kind: 'freedraw'
   points: Point[]
   id?: string
-  from?: number
   strokeWidth?: number
   stroke?: string
   strokeStyle?: (typeof STROKE_STYLES)[number]
   opacity?: number
+  fill?: string
+  done?: boolean
 }
 
 export type PeerDraft = PeerBoxDraft | PeerLineDraft | PeerFreedrawDraft
@@ -55,7 +55,7 @@ export interface LaserSource {
   recent: Point[]
 }
 
-export interface FreedrawWire {
+interface FreedrawWire {
   kind: 'freedraw'
   from: number
   tail: number[]
@@ -64,11 +64,13 @@ export interface FreedrawWire {
   stroke?: string
   strokeStyle?: (typeof STROKE_STYLES)[number]
   opacity?: number
+  fill?: string
+  done?: 1
 }
 
-export type DraftWire = PeerBoxDraft | PeerLineDraft | FreedrawWire
+type DraftWire = PeerBoxDraft | PeerLineDraft | FreedrawWire
 
-export interface LaserWire {
+interface LaserWire {
   id: string
   from: number
   tail: number[]
@@ -90,7 +92,13 @@ export interface DrawPosition {
   laser?: PeerLaser
 }
 
-export interface OwnPosition {
+type HeardFreedraw = PeerFreedrawDraft & { from: number }
+
+interface HeardPosition extends Omit<DrawPosition, 'draft'> {
+  draft?: PeerBoxDraft | PeerLineDraft | HeardFreedraw
+}
+
+interface OwnPosition {
   pointer?: Point | null
   selection?: readonly string[]
   draft?: PeerDraft | null
@@ -183,10 +191,12 @@ function freedrawWire(draft: PeerFreedrawDraft, tailPoints: number): FreedrawWir
   if (draft.opacity !== undefined && Number.isFinite(draft.opacity) && draft.opacity !== 1) {
     wire.opacity = Math.round(draft.opacity * 100) / 100
   }
+  if (draft.fill && draft.fill.length <= MAX_COLOUR_LENGTH) wire.fill = draft.fill
+  if (draft.done) wire.done = 1
   return wire
 }
 
-export function compactDraft(draft: PeerDraft, tailPoints = MAX_DRAFT_POINTS): DraftWire {
+function compactDraft(draft: PeerDraft, tailPoints: number): DraftWire {
   switch (draft.kind) {
     case 'line':
     case 'arrow':
@@ -219,10 +229,13 @@ export function compactDraft(draft: PeerDraft, tailPoints = MAX_DRAFT_POINTS): D
   }
 }
 
-export function laserSource(previous: LaserSource | null, point: Point, id: string): LaserSource {
-  const source = previous ?? { id, count: 0, recent: [] }
-  const recent = [...source.recent, point].slice(-MAX_LASER_POINTS)
-  return { id: source.id, count: source.count + 1, recent }
+export function startLaser(id: string): LaserSource {
+  return { id, count: 0, recent: [] }
+}
+
+export function moveLaser(laser: LaserSource, point: Point): LaserSource {
+  const recent = [...laser.recent, point].slice(-MAX_LASER_POINTS)
+  return { id: laser.id, count: laser.count + 1, recent }
 }
 
 function laserWire(laser: LaserSource, tailPoints: number): LaserWire {
@@ -248,7 +261,7 @@ export function presenceCursor(own: OwnPosition): CursorWire | null {
     return cursor
   }
   let cursor = build()
-  while (bytesOf(cursor) > PRESENCE_BYTES) {
+  while (bytesOf(cursor) > PRESENCE_BYTES_LESS_ROOM_FOR_STATUS) {
     if (draftPoints > MIN_DRAFT_POINTS) draftPoints = Math.max(MIN_DRAFT_POINTS, draftPoints - 16)
     else if (laserPoints > MIN_LASER_POINTS)
       laserPoints = Math.max(MIN_LASER_POINTS, laserPoints - 8)
@@ -259,14 +272,13 @@ export function presenceCursor(own: OwnPosition): CursorWire | null {
   return cursor
 }
 
-function freedrawOf(raw: unknown): PeerFreedrawDraft | null {
+function freedrawOf(raw: unknown): HeardFreedraw | null {
   const points = tailOf(raw)
   if (!points?.length || !raw || typeof raw !== 'object') return null
-  const draft: PeerFreedrawDraft = { kind: 'freedraw', points }
+  const from = 'from' in raw ? indexOf(raw.from) : null
+  const draft: HeardFreedraw = { kind: 'freedraw', points, from: from ?? 0 }
   const id = 'id' in raw ? idOf(raw.id) : null
   if (id) draft.id = id
-  const from = 'from' in raw ? indexOf(raw.from) : null
-  if (from) draft.from = from
   const strokeWidth = 'strokeWidth' in raw ? finiteNumber(raw.strokeWidth) : null
   if (strokeWidth !== null && strokeWidth > 0) draft.strokeWidth = strokeWidth
   if ('stroke' in raw && typeof raw.stroke === 'string' && raw.stroke.length <= MAX_COLOUR_LENGTH)
@@ -276,10 +288,13 @@ function freedrawOf(raw: unknown): PeerFreedrawDraft | null {
   if (style) draft.strokeStyle = style
   const opacity = 'opacity' in raw ? finiteNumber(raw.opacity) : null
   if (opacity !== null && opacity >= 0 && opacity <= 1) draft.opacity = opacity
+  if ('fill' in raw && typeof raw.fill === 'string' && raw.fill.length <= MAX_COLOUR_LENGTH)
+    draft.fill = raw.fill
+  if ('done' in raw && (raw.done === 1 || raw.done === true)) draft.done = true
   return draft
 }
 
-function draftOf(raw: unknown): PeerDraft | null {
+function draftOf(raw: unknown): HeardPosition['draft'] | null {
   if (!raw || typeof raw !== 'object' || !('kind' in raw)) return null
   const kind = raw.kind
   if (kind === 'rectangle' || kind === 'ellipse' || kind === 'diamond') {
@@ -313,7 +328,7 @@ function laserOf(raw: unknown): PeerLaser | null {
   return { id, from, points }
 }
 
-export function drawPosition(raw: unknown): DrawPosition | null {
+export function drawPosition(raw: unknown): HeardPosition | null {
   if (!raw || typeof raw !== 'object') return null
   const pointer = 'pointer' in raw ? pointOf(raw.pointer) : null
   const selection = 'selection' in raw ? idsOf(raw.selection) : null
@@ -321,7 +336,7 @@ export function drawPosition(raw: unknown): DrawPosition | null {
   const view = 'view' in raw ? viewOf(raw.view) : null
   const laser = 'laser' in raw ? laserOf(raw.laser) : null
   if (!pointer && !selection?.length && !draft && !view && !laser) return null
-  const position: DrawPosition = {}
+  const position: HeardPosition = {}
   if (pointer) position.pointer = pointer
   if (selection?.length) position.selection = selection
   if (draft) position.draft = draft
@@ -337,35 +352,16 @@ interface Assembled {
   points: Point[]
 }
 
-function keepLast(assembled: Assembled, keep: number): Assembled {
-  const drop = assembled.points.length - keep
-  if (drop <= 0) return assembled
-  return {
-    id: assembled.id,
-    head: [],
-    from: assembled.from + drop,
-    points: assembled.points.slice(drop),
-  }
-}
-
-function assemble(
-  previous: Assembled | undefined,
-  id: string,
-  from: number,
-  tail: Point[],
-  keep: number,
-): Assembled {
-  if (previous?.id !== id) return keepLast({ id, head: [], from, points: tail }, keep)
+function assemble(previous: Assembled | undefined, heard: HeardFreedraw, id: string): Assembled {
+  const { from, points: tail } = heard
+  if (previous?.id !== id) return { id, head: [], from, points: tail }
   const end = previous.from + previous.points.length
-  if (from > end) {
-    const head = keep === Infinity ? [...previous.head, ...previous.points] : []
-    return keepLast({ id, head, from, points: tail }, keep)
-  }
+  if (from > end) return { id, head: [...previous.head, ...previous.points], from, points: tail }
   const skipped = Math.max(0, previous.from - from)
   const kept = previous.points.slice(0, Math.max(0, from - previous.from))
   const points = kept.concat(tail.slice(skipped))
   if (previous.head.length + points.length > MAX_STROKE_POINTS) return previous
-  return keepLast({ id, head: previous.head, from: previous.from, points }, keep)
+  return { id, head: previous.head, from: previous.from, points }
 }
 
 function wholeStroke(assembled: Assembled): Point[] {
@@ -376,7 +372,6 @@ interface PeerPath {
   raw: unknown
   position: DrawPosition | null
   stroke?: Assembled
-  laser?: Assembled
 }
 
 export class PeerPaths {
@@ -386,20 +381,25 @@ export class PeerPaths {
     const previous = this.byPid.get(pid)
     if (previous && previous.raw === raw) return previous.position
     const heard = drawPosition(raw)
-    const next: PeerPath = { raw, position: heard }
-    const draft = heard?.draft
-    if (heard && draft?.kind === 'freedraw' && draft.id) {
-      next.stroke = assemble(previous?.stroke, draft.id, draft.from ?? 0, draft.points, Infinity)
-      heard.draft = { ...draft, points: wholeStroke(next.stroke) }
-      delete heard.draft.from
+    if (!heard) {
+      this.byPid.set(pid, { raw, position: null })
+      return null
     }
-    if (heard?.laser) {
-      const { id, from, points } = heard.laser
-      next.laser = assemble(previous?.laser, id, from, points, MAX_LASER_KEPT)
-      heard.laser = { id, from: next.laser.from, points: next.laser.points }
+    const { draft: heardDraft, ...rest } = heard
+    const position: DrawPosition = rest
+    const next: PeerPath = { raw, position }
+    if (heardDraft?.kind === 'freedraw') {
+      const { from: _from, ...draft } = heardDraft
+      if (draft.id) {
+        next.stroke = assemble(previous?.stroke, heardDraft, draft.id)
+        draft.points = wholeStroke(next.stroke)
+      }
+      position.draft = draft
+    } else if (heardDraft) {
+      position.draft = heardDraft
     }
     this.byPid.set(pid, next)
-    return heard
+    return position
   }
 
   keep(pids: ReadonlySet<number>) {

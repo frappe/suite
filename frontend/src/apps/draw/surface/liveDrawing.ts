@@ -27,9 +27,10 @@ import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
 import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
 import {
-  laserSource,
+  moveLaser,
   PeerPaths,
   presenceCursor,
+  startLaser,
   type LaserSource,
   type PeerDraft,
 } from '../collab/presence'
@@ -197,6 +198,12 @@ export function createLiveDrawing(
       'cursor',
       presenceCursor({ pointer, selection, draft, view, laser }),
     )
+  }
+
+  function sendLastThen(clear: () => void) {
+    publish()
+    clear()
+    pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
   }
 
   function readPeople(presence: RoomPresence) {
@@ -438,12 +445,11 @@ export function createLiveDrawing(
       selection = [...ids]
       publish()
     },
-    preview(next) {
+    preview(next, finished = false) {
       if (!next && !draft) return
-      if (!next && draft?.kind === 'freedraw') {
-        publish()
-        draft = null
-        pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+      if (!next && finished && draft?.kind === 'freedraw') {
+        draft = { ...draft, done: true }
+        sendLastThen(() => (draft = null))
         return
       }
       draft = next
@@ -452,14 +458,11 @@ export function createLiveDrawing(
     },
     laser(point, newStroke = false) {
       if (!point) {
-        if (!laser) return
-        publish()
-        laser = null
-        pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+        if (laser) sendLastThen(() => (laser = null))
         return
       }
-      const previous = newStroke ? null : laser
-      laser = laserSource(previous, point, previous?.id ?? randomId().slice(0, 12))
+      const trail = newStroke || !laser ? startLaser(randomId().slice(0, 12)) : laser
+      laser = moveLaser(trail, point)
       pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
     },
     showView(next) {

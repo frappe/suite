@@ -107,6 +107,57 @@ function box(id: string, fields: Record<string, unknown>) {
   return [id, shape] as const
 }
 
+describe('a pen stroke and the laser shown to others', () => {
+  async function opened() {
+    shared.doc = new Y.Doc()
+    shared.cursors.length = 0
+    const drawing = createLiveDrawing(session())
+    await drawing.open()
+    return drawing
+  }
+
+  it('sends the last points of a finished stroke marked done, then clears it', async () => {
+    const drawing = await opened()
+    const points = [
+      { x: 0, y: 0 },
+      { x: 5, y: 5 },
+    ]
+    drawing.preview({ kind: 'freedraw', id: 'draw-1', points })
+    points.push({ x: 9, y: 3 })
+    drawing.preview(null, true)
+
+    expect(shared.cursors.at(-1)).toMatchObject({
+      draft: { kind: 'freedraw', id: 'draw-1', from: 0, tail: [0, 0, 5, 5, 9, 3], done: 1 },
+    })
+    await vi.waitFor(() => expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('draft'))
+    drawing.close()
+  })
+
+  it('clears a cancelled stroke without marking it done', async () => {
+    const drawing = await opened()
+    drawing.preview({ kind: 'freedraw', id: 'draw-1', points: [{ x: 0, y: 0 }] })
+    drawing.preview(null)
+
+    expect(shared.cursors.some((cursor) => JSON.stringify(cursor).includes('"done"'))).toBe(false)
+    expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('draft')
+    drawing.close()
+  })
+
+  it('sends the laser with its last points and keeps one id until it lifts', async () => {
+    const drawing = await opened()
+    drawing.laser({ x: 1, y: 1 }, true)
+    drawing.laser({ x: 2, y: 2 })
+    drawing.laser({ x: 3, y: 4 })
+    drawing.laser(null)
+
+    expect(shared.cursors.at(-1)).toMatchObject({
+      laser: { from: 0, tail: [1, 1, 2, 2, 3, 4] },
+    })
+    await vi.waitFor(() => expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('laser'))
+    drawing.close()
+  })
+})
+
 describe('a whiteboard joining a call', () => {
   it('shares the view the canvas showed before the room opened, so followers land on it', async () => {
     shared.doc = new Y.Doc()

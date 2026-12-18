@@ -6,15 +6,16 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { colourStyle } from '@/platform/collab/colours'
 
 import type { PeerOnCanvas } from '../canvas/drawingDocument'
-import { freeDrawPath } from '../canvas/scene'
+import { freeDrawPath, isClosedFreeDraw, strokeStyle } from '../canvas/scene'
 import { bounds, type Shape } from '../canvas/selection'
 import type { PeerBoxDraft, PeerDraft, PeerFreedrawDraft, PeerLineDraft } from '../collab/presence'
+import PeerLaserTrail from './PeerLaserTrail.vue'
 
 const props = defineProps<{
   peers: readonly PeerOnCanvas[]
   shapes: readonly Shape[]
   scale: number
-  ink?: (colour: string | undefined) => string | undefined
+  paintColor: (colour: string | undefined, usage?: 'ink' | 'fill') => string | undefined
 }>()
 
 const FINISHING_MS = 1500
@@ -50,11 +51,8 @@ function arrowDraftPath(draft: PeerLineDraft, scale: number): string {
 
 function freedrawStyle(draft: PeerFreedrawDraft) {
   return {
-    stroke: props.ink?.(draft.stroke) ?? draft.stroke ?? 'var(--peer-solid)',
-    strokeWidth: `${draft.strokeWidth ?? 2}px`,
-    strokeDasharray:
-      draft.strokeStyle === 'dashed' ? '8 5' : draft.strokeStyle === 'dotted' ? '1 5' : undefined,
-    opacity: draft.opacity ?? 1,
+    ...strokeStyle(draft, props.paintColor),
+    fill: isClosedFreeDraw(draft) ? (props.paintColor(draft.fill, 'fill') ?? 'none') : 'none',
   }
 }
 
@@ -73,16 +71,13 @@ function stopFinishing(pid: number) {
 watch(
   () => props.peers,
   (peers, previous) => {
-    const now = new Map(peers.map((peer) => [peer.pid, peer.draft]))
+    const drafts = new Map(peers.map((peer) => [peer.pid, peer.draft]))
     for (const pid of finishing.value.keys()) {
-      if (now.get(pid)) stopFinishing(pid)
+      if (drafts.get(pid)) stopFinishing(pid)
     }
     for (const peer of previous ?? []) {
       const ended = peer.draft
-      if (ended?.kind !== 'freedraw' || !ended.id) continue
-      const current = now.get(peer.pid)
-      if (current?.kind === 'freedraw' && current.id === ended.id) continue
-      if (current) continue
+      if (ended?.kind !== 'freedraw' || !ended.done || !ended.id || drafts.get(peer.pid)) continue
       stopFinishing(peer.pid)
       finishing.value = new Map(finishing.value).set(peer.pid, ended)
       finishingTimers.set(
@@ -191,6 +186,7 @@ const shown = computed(() => {
         :stroke-width="1.5 / scale"
         :data-peer-outline="peer.pid"
       />
+      <PeerLaserTrail :laser="peer.laser" :scale="scale" :data-peer-laser="peer.pid" />
       <g
         v-if="peer.pointer"
         :transform="`translate(${peer.pointer.x} ${peer.pointer.y}) scale(${1 / scale})`"
@@ -219,7 +215,7 @@ const shown = computed(() => {
 
 .peer-draft-freedraw {
   stroke-dasharray: none;
-  opacity: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .peer-outline {

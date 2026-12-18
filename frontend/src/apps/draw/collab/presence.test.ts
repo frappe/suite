@@ -4,13 +4,13 @@ import { createApp, h, nextTick, ref } from 'vue'
 import type { PeerOnCanvas } from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
 import type { FreeDrawShape } from '../canvas/scene'
-import PeerLasers from '../components/PeerLasers.vue'
 import PeerPointers from '../components/PeerPointers.vue'
 import {
   drawPosition,
-  laserSource,
+  moveLaser,
   PeerPaths,
   presenceCursor,
+  startLaser,
   type CursorWire,
   type LaserSource,
   type PeerDraft,
@@ -144,7 +144,7 @@ describe('a long pen stroke seen by others while it is drawn', () => {
             peers: [peer],
             shapes: [],
             scale: 1,
-            ink: (colour: string | undefined) => colour,
+            paintColor: (colour: string | undefined) => colour,
           }),
         ]),
     })
@@ -156,6 +156,52 @@ describe('a long pen stroke seen by others while it is drawn', () => {
       expect(stroke?.style.strokeWidth).toBe('4px')
       expect(stroke?.style.strokeDasharray).toBe('8 5')
       expect(stroke?.style.opacity).toBe('0.5')
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})
+
+describe('a closed loop with a fill', () => {
+  it('is filled for others while it is drawn, as it is for the drawer', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const loop = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 10, y: 20 },
+      { x: 0, y: 0 },
+    ]
+    const app = createApp({
+      render: () =>
+        h('svg', [
+          h(PeerPointers, {
+            peers: [
+              {
+                pid: 7,
+                user: 'alex@example.com',
+                name: 'Alex',
+                colour: undefined,
+                pointer: null,
+                selection: [],
+                draft: { kind: 'freedraw', id: 'draw-1', points: loop, fill: '#ffc9c9' },
+                laser: null,
+                view: null,
+              } satisfies PeerOnCanvas,
+            ],
+            shapes: [],
+            scale: 2,
+            paintColor: (colour: string | undefined) => colour,
+          }),
+        ]),
+    })
+    app.mount(host)
+    try {
+      const stroke = host.querySelector<SVGPathElement>('path[data-peer-draft="7"]')
+      expect(stroke?.getAttribute('d')).toMatch(/Z$/)
+      expect(stroke?.style.fill).toBe('rgb(255, 201, 201)')
+      expect(stroke?.classList.contains('peer-draft-freedraw')).toBe(true)
     } finally {
       app.unmount()
       host.remove()
@@ -188,6 +234,7 @@ describe('a finished stroke taking over from its preview', () => {
             ],
             shapes: shapes(),
             scale: 1,
+            paintColor: () => undefined,
           }),
         ]),
     })
@@ -201,7 +248,7 @@ describe('a finished stroke taking over from its preview', () => {
     }
   }
 
-  const stroke = freedraw(spiral(20), 'draw-done')
+  const stroke: PeerDraft = { ...freedraw(spiral(20), 'draw-done'), done: true }
   const finished: FreeDrawShape = {
     id: 'draw-done',
     kind: 'freedraw',
@@ -254,6 +301,21 @@ describe('a finished stroke taking over from its preview', () => {
     }
   })
 
+  it('drops a cancelled stroke at once', async () => {
+    const draft = ref<PeerDraft | null>(freedraw(spiral(20), 'draw-cancelled'))
+    const view = mount(
+      () => draft.value,
+      () => [],
+    )
+    try {
+      draft.value = null
+      await nextTick()
+      expect(view.shown()).toBeNull()
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('hides the live preview once the finished stroke is on the canvas', () => {
     const view = mount(
       () => stroke,
@@ -272,7 +334,7 @@ describe('the laser seen by others', () => {
     let source: LaserSource | null = null
     let shown: PeerLaser | undefined
     points.forEach((point, index) => {
-      source = laserSource(index === 0 ? null : source, point, id)
+      source = moveLaser(index === 0 || !source ? startLaser(id) : source, point)
       if (index % step === step - 1 || index === points.length - 1) {
         const cursor = presenceCursor({ pointer: point, laser: source })
         shown = paths.read(7, overTheWire(cursor))?.laser
@@ -304,7 +366,7 @@ describe('the laser seen by others', () => {
     const app = createApp({
       render: () =>
         h('svg', [
-          h(PeerLasers, {
+          h(PeerPointers, {
             peers: [
               {
                 pid: 7,
@@ -326,7 +388,9 @@ describe('the laser seen by others', () => {
                 view: null,
               } satisfies PeerOnCanvas,
             ],
+            shapes: [],
             scale: 1,
+            paintColor: () => undefined,
           }),
         ]),
     })
@@ -393,6 +457,7 @@ describe('live peer drawing drafts in presence', () => {
               ],
               shapes: [],
               scale: 1,
+              paintColor: () => undefined,
             }),
           ])
       },

@@ -73,6 +73,7 @@ import {
   linePointAt,
   moveFreeDraw,
   rectangleFromPoints,
+  strokeStyle,
   type FreeDrawShape,
   type ImageShape,
   type LineShape,
@@ -111,7 +112,6 @@ import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
 import LaserTrail from './LaserTrail.vue'
-import PeerLasers from './PeerLasers.vue'
 import PeerPointers from './PeerPointers.vue'
 import ShapeColorPicker from './ShapeColorPicker.vue'
 import SnapGuides from './SnapGuides.vue'
@@ -181,6 +181,7 @@ const fileInput = ref<HTMLInputElement>()
 const laserTrail = ref<InstanceType<typeof LaserTrail>>()
 const eraserTrail = ref<InstanceType<typeof LaserTrail>>()
 let laserPointerId: number | undefined
+let laserSent: Point | undefined
 let cancellingGesture = false
 let shiftClickShape: Shape | undefined
 let duplicateOnDrag = false
@@ -432,7 +433,6 @@ let creationLast: Point | undefined
 let rectangleGesture: { pointerId: number; start: Point } | undefined
 let lineGesture: { pointerId: number; start: Point; last: Point; startTarget?: string } | undefined
 let drawPointerId: number | undefined
-let drawShapeId: string | undefined
 let eraserPointerId: number | undefined
 let eraserLastPoint: Point | undefined
 let eraseOriginal: SceneSnapshot | undefined
@@ -1856,12 +1856,13 @@ function activePeerDraft(): PeerDraft | null {
   if (stroke?.points.length) {
     return {
       kind: 'freedraw',
-      id: drawShapeId,
+      id: stroke.id,
       points: stroke.points,
       strokeWidth: stroke.strokeWidth,
       stroke: stroke.stroke ?? undefined,
       strokeStyle: stroke.strokeStyle,
       opacity: stroke.opacity,
+      fill: stroke.fill,
     }
   }
   return null
@@ -2527,16 +2528,11 @@ function replaceLine(next: LineShape) {
 
 function shapeStyle(shape: Shape) {
   return {
-    stroke: shape.stroke === null ? 'none' : (displayColor(shape.stroke) ?? 'var(--draw-ink)'),
+    ...strokeStyle(shape, displayColor),
     fill:
       isLine(shape) || isImage(shape) || (isFreeDraw(shape) && !isClosedFreeDraw(shape))
         ? 'none'
         : (displayColor(shape.fill, 'fill') ?? 'none'),
-    strokeWidth: `${shape.strokeWidth ?? 2}px`,
-    strokeDasharray:
-      shape.strokeStyle === 'dashed' ? '8 5' : shape.strokeStyle === 'dotted' ? '1 5' : undefined,
-    strokeLinecap: shape.strokeStyle === 'dotted' ? ('round' as const) : undefined,
-    opacity: shape.opacity ?? 1,
   }
 }
 
@@ -3145,12 +3141,18 @@ function shapeFromPoints(
   return rectangleFromPoints(start, end, id, constrainProportions)
 }
 
+function traceLaser(world: Point, time: number, newStroke = false) {
+  laserTrail.value?.add(world, newStroke, time)
+  if (!newStroke && laserSent && distance(world, laserSent) * viewport.scale < 1) return
+  laserSent = world
+  drawing.laser(world, newStroke)
+}
+
 function beginDraw(event: PointerEvent, point: Point) {
   const world = screenToWorld(point, latestViewport())
   drawPointerId = event.pointerId
-  drawShapeId = createId('draw')
   pendingDraw.value = {
-    id: 'pending-draw',
+    id: createId('draw'),
     kind: 'freedraw',
     points: [world],
     pressures: [event.pressure],
@@ -3194,15 +3196,13 @@ function finishDraw(event: PointerEvent) {
   if (event.type === 'pointerup') updateDraw(event)
   const shape = {
     ...pendingDraw.value,
-    id: drawShapeId ?? createId('draw'),
     points: [...pendingDraw.value.points],
     pressures: [...pendingDraw.value.pressures],
   }
   rectangles.value.push(shape)
   pendingDraw.value = undefined
-  drawing.preview(null)
+  drawing.preview(null, true)
   drawPointerId = undefined
-  drawShapeId = undefined
   commitScene()
   releasePointer(event.pointerId)
   return true
@@ -3382,9 +3382,7 @@ function onPointerDown(event: PointerEvent) {
     laserPointerId = event.pointerId
     pointers.set(event.pointerId, { ...point, pointerType: event.pointerType })
     root.value?.setPointerCapture(event.pointerId)
-    const world = screenToWorld(point, latestViewport())
-    laserTrail.value?.add(world, true, event.timeStamp)
-    drawing.laser(world, true)
+    traceLaser(screenToWorld(point, latestViewport()), event.timeStamp, true)
     event.preventDefault()
     return
   }
@@ -3554,9 +3552,7 @@ function onPointerMove(event: PointerEvent) {
     pointers.set(event.pointerId, { ...point, pointerType: event.pointerType })
     const samples = event.getCoalescedEvents?.()
     for (const sample of samples?.length ? samples : [event]) {
-      const world = screenToWorld(localPoint(sample), latestViewport())
-      laserTrail.value?.add(world, false, sample.timeStamp)
-      drawing.laser(world)
+      traceLaser(screenToWorld(localPoint(sample), latestViewport()), sample.timeStamp)
     }
     event.preventDefault()
     return
@@ -3663,11 +3659,8 @@ function finishPointer(event: PointerEvent) {
   }
   if (laserPointerId === event.pointerId) {
     laserPointerId = undefined
-    if (event.type === 'pointerup') {
-      const world = screenToWorld(localPoint(event), latestViewport())
-      laserTrail.value?.add(world, false, event.timeStamp)
-      drawing.laser(world)
-    }
+    if (event.type === 'pointerup')
+      traceLaser(screenToWorld(localPoint(event), latestViewport()), event.timeStamp)
     drawing.laser(null)
   }
   if (finishText(event)) return
@@ -3773,7 +3766,6 @@ function cancelGesture() {
   if (drawPointerId !== undefined) releasePointer(drawPointerId)
   if (eraserPointerId !== undefined) releasePointer(eraserPointerId)
   drawPointerId = undefined
-  drawShapeId = undefined
   eraserPointerId = undefined
   pendingDraw.value = undefined
   eraserLastPoint = undefined
@@ -4668,9 +4660,8 @@ onBeforeUnmount(() => {
           :peers="peers"
           :shapes="allShapes"
           :scale="viewport.scale"
-          :ink="displayColor"
+          :paint-color="displayColor"
         />
-        <PeerLasers :peers="peers" :scale="viewport.scale" />
         <LaserTrail ref="laserTrail" :scale="viewport.scale" />
         <LaserTrail
           ref="eraserTrail"
