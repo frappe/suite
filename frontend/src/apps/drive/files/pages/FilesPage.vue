@@ -42,7 +42,15 @@
             <PageHeaderTitle v-else :title="destinationLabel" />
           </h1>
         </div>
-        <Dropdown v-if="canCreate || newPending" :options="newOptions" align="end">
+        <Button
+          v-if="recentTypeCreator"
+          variant="subtle"
+          :label="__('New')"
+          :loading="recentCreation.isPending"
+          class="shrink-0"
+          @click="createFromRecent"
+        />
+        <Dropdown v-else-if="canCreate || newPending" :options="newOptions" align="end">
           <Button
             variant="subtle"
             :label="__('New')"
@@ -290,7 +298,12 @@ import {
   useQuery,
   type InfiniteQueryState,
 } from '@/api'
-import { driveNodeRoute, newDocumentRoute, useDriveDialogs } from '@/apps/drive'
+import {
+  driveNodeRoute,
+  newDocumentRoute,
+  useDriveDialogs,
+  useDriveDocumentCreation,
+} from '@/apps/drive'
 import { driveLinks } from '@/apps/drive/client/links'
 import {
   createDocument,
@@ -361,6 +374,7 @@ import {
 import TemplatePicker from '../features/TemplatePicker.vue'
 import { useTrashActions } from '../features/trash/useTrashActions'
 import {
+  documentDoctypeOf,
   offeredTypes,
   typeNouns,
   typeQuery,
@@ -737,6 +751,20 @@ const paneDrop = drop.zone(
     },
 )
 const canCreate = computed(() => concreteDestination.value && !!uploadTargetOf(detail.data))
+const recentCreation = useDriveDocumentCreation()
+const recentTypeCreator = computed(() => {
+  if (props.destination !== 'recent' || isSearching.value || !signedIn.value) return null
+  if (listingTypes.value.length !== 1 || !recentCreation.canCreate) return null
+  const doctype = documentDoctypeOf(listingTypes.value[0].value)
+  return documentTypes.find((definition) => definition.contentDoctype === doctype) ?? null
+})
+async function createFromRecent() {
+  const definition = recentTypeCreator.value
+  if (!definition || recentCreation.isPending) return
+  void definition.loadOpeningEditor?.()
+  const node = await recentCreation.run({ content_doctype: definition.contentDoctype })
+  if (node) await router.push(newDocumentRoute(node))
+}
 const newPending = computed(
   () => concreteDestination.value && !detail.data && detail.status === 'pending',
 )
