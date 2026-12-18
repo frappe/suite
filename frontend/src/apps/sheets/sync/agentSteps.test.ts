@@ -343,6 +343,37 @@ describe('agent steps from a known rev', () => {
     expect(['A1', 'A2'].map((cell) => workbook.textAt(cell, copy))).toEqual(['c', 'b'])
   })
 
+  it('is refused when a name, the last sheet or a protected range is taken since', async () => {
+    const renamed: Step = { op: 'tab', do: 'rename', sheet: DATA, name: 'X' }
+    const added = await stepsOn(new TestWorkbook(), [{ op: 'add_tab', name: 'x' }], [renamed], 1)
+    expect(refused(added)).toEqual({ reason: 'taken', sheet: 'x', step: 1 })
+
+    const deleted: Step = { op: 'tab', do: 'delete', sheet: DATA }
+    const last = await stepsOn(
+      new TestWorkbook(),
+      [{ op: 'delete_tab', sheet: 'Main' }],
+      [deleted],
+      1,
+    )
+    expect(refused(last)).toEqual({ reason: 'last_sheet', sheet: 'Main', step: 1 })
+
+    const protectedSince: Step = {
+      op: 'put',
+      sheet: MAIN,
+      type: 'protectedRange',
+      id: '3.p',
+      value: { range: ['0.1', '0.1', '0.2', '0.1'] },
+      before: null,
+    }
+    const sorted = await stepsOn(
+      sheetWith({ A1: 'b', A2: 'a' }),
+      [{ op: 'sort', range: 'Main!A1:A2', by: [{ col: 'A' }] }],
+      [protectedSince],
+      1,
+    )
+    expect(refused(sorted)).toEqual({ reason: 'protected', sheet: 'Main', cell: 'A1:A2', step: 1 })
+  })
+
   it('is refused when someone typed in a cell it writes since', async () => {
     const answer = await stepsOn(
       sheetWith({ A1: 'a' }),
@@ -371,6 +402,19 @@ describe('agent steps: sort and filter', () => {
       'Rent',
     ])
     expect(workbook.textAt('B2')).toBe('300')
+  })
+
+  it('sorts whole columns of a sheet with many rows', async () => {
+    const workbook = sheetWith({ A1: '2', A2: '1', A3: '0' }).do({
+      op: 'insert',
+      sheet: MAIN,
+      axis: 'row',
+      ids: [3, 1, 200_000],
+      before: null,
+    })
+    const answer = await stepsOn(workbook, [{ op: 'sort', range: 'Main!A:A', by: [{ col: 'A' }] }])
+
+    expect(answer).toHaveProperty('ops', [expect.objectContaining({ op: 'sort' })])
   })
 
   it('sorts what an earlier step of the same call typed', async () => {

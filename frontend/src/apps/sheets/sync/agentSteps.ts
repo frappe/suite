@@ -98,6 +98,7 @@ interface Group {
   lines: Named[]
   cells: Map<string, string>
   kept: (Kept & { before: string })[]
+  checks: ((head: SharedWorkbook) => void)[]
 }
 
 function known(step: Fields, fields: readonly string[]) {
@@ -152,10 +153,14 @@ export function stepsWritten(
   const build = new StepsBuild(workbook, typist)
   const groups = steps.map((step, at) => inStep(at, () => build.add(step)))
   if (!atHead) return build.steps
+  workbook.free()
   const head = atHead()
+  if (steps.some(({ op }) => op === 'sort') && head.hasTypedOver(VALUES_MAX))
+    refuse('sort_too_large')
   return groups.flatMap((group, at) =>
     inStep(at, () => {
       checkAlive(head, group)
+      for (const check of group.checks) check(head)
       checkKept(head, group)
       return composedOn(head, group)
     }),
@@ -233,7 +238,14 @@ class StepsBuild {
   ) {}
 
   add(step: Fields): Group {
-    const group: Group = { forms: [], tabs: new Map(), lines: [], cells: new Map(), kept: [] }
+    const group: Group = {
+      forms: [],
+      tabs: new Map(),
+      lines: [],
+      cells: new Map(),
+      kept: [],
+      checks: [],
+    }
     const build = BUILDERS.get(String(step.op))
     if (!build) refuseField('op')
     const edits = build(this, step, group)
@@ -307,10 +319,7 @@ class StepsBuild {
   }
 
   held(tab: Tab, type: ObjectType): [id: string, range: Box | null][] {
-    return this.workbook.objects(tab.id).flatMap(([id, held, { range }]) => {
-      if (held !== type) return []
-      return [[id, range ? this.workbook.range(tab.id, range) : null]]
-    })
+    return heldIn(this.workbook, tab, type)
   }
 
   private pendingLists(): Lists {
@@ -472,7 +481,13 @@ function deleteLines(axis: Axis): Builder {
     const { tab, first, last, line } = lineRange(build, step, group, axis)
     if (first >= line.length) return []
     const ids = build.lineRuns(tab, axis, first, Math.min(last, line.length - 1), group)
-    if (fromRuns(ids).length >= line.length) refuse('last_line', tab.name)
+    const count = fromRuns(ids).length
+    const leaves = (workbook: SharedWorkbook) => {
+      const now = workbook.lists.line(tab.id, axis)
+      if (now && count >= now.length) refuse('last_line', tab.name)
+    }
+    leaves(build.workbook)
+    group.checks.push(leaves)
     return [{ op: 'delete', sheet: tab.id, axis, ids }]
   }
 }
@@ -576,39 +591,51 @@ function freeze(build: StepsBuild, step: Fields, group: Group): Edit[] {
   return held.map(([id]): Edit => ({ op: 'put', sheet: tab.id, type: 'freeze', id, value: null }))
 }
 
-function tabName(build: StepsBuild, step: Fields, except?: Tab): string {
+function tabName(build: StepsBuild, step: Fields, group: Group, except?: Tab): string {
   const { name } = step
   if (typeof name !== 'string' || !validSheetName(name)) refuse('name', String(name))
-  const taken = build.workbook.lists.named(name)
-  if (taken && taken !== except) refuse('taken', name)
+  const free = (workbook: SharedWorkbook) => {
+    const taken = workbook.lists.named(name)
+    if (taken && taken.id !== except?.id) refuse('taken', name)
+  }
+  free(build.workbook)
+  group.checks.push(free)
   return name
 }
 
-function newTab(build: StepsBuild): string {
-  if (build.workbook.lists.live().length + 1 > SHEETS_MAX) refuse('too_many_sheets')
+function newTab(build: StepsBuild, group: Group): string {
+  const room = (workbook: SharedWorkbook) => {
+    if (workbook.lists.live().length + 1 > SHEETS_MAX) refuse('too_many_sheets')
+  }
+  room(build.workbook)
+  group.checks.push(room)
   return build.typist.newIds(1)
 }
 
-function addTab(build: StepsBuild, step: Fields): Edit[] {
+function addTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
   known(step, ['op', 'name', 'at'])
-  const name = tabName(build, step)
+  const name = tabName(build, step, group)
   const live = build.workbook.lists.live()
   const at = step.at === undefined ? live.length + 1 : whole(step.at, 'at', 1, live.length + 1)
-  const sheet = newTab(build)
+  const sheet = newTab(build, group)
   return [{ op: 'tab', do: 'add', sheet, name, before: live[at - 1]?.id ?? null }]
 }
 
 function renameTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
   known(step, ['op', 'sheet', 'name'])
   const tab = build.tab(step, group)
-  const name = tabName(build, step, tab)
+  const name = tabName(build, step, group, tab)
   return name === tab.name ? [] : [{ op: 'tab', do: 'rename', sheet: tab.id, name }]
 }
 
 function deleteTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
   known(step, ['op', 'sheet'])
   const tab = build.tab(step, group)
-  if (build.workbook.lists.live().length <= 1) refuse('last_sheet', tab.name)
+  const others = (workbook: SharedWorkbook) => {
+    if (workbook.lists.live().length <= 1) refuse('last_sheet', tab.name)
+  }
+  others(build.workbook)
+  group.checks.push(others)
   return [{ op: 'tab', do: 'delete', sheet: tab.id }]
 }
 
@@ -625,17 +652,43 @@ function moveTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
 function duplicateTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
   known(step, ['op', 'sheet', 'name'])
   const from = build.tab(step, group)
-  const name = tabName(build, step)
+  const name = tabName(build, step, group)
   const live = build.workbook.lists.live()
   const before = live[live.indexOf(from) + 1]?.id ?? null
-  const sheet = newTab(build)
+  const sheet = newTab(build, group)
   return [{ op: 'tab', do: 'duplicate', sheet, from: from.id, name, before }]
 }
 
-function isProtected(build: StepsBuild, tab: Tab, box: Box): boolean {
-  const objects = build.workbook.objects(tab.id)
+function heldIn(workbook: SharedWorkbook, tab: Tab, type: ObjectType) {
+  return workbook.objects(tab.id).flatMap(([id, held, { range }]): [string, Box | null][] => {
+    if (held !== type) return []
+    return [[id, range ? workbook.range(tab.id, range) : null]]
+  })
+}
+
+function isProtected(workbook: SharedWorkbook, tab: Tab, box: Box): boolean {
+  const objects = workbook.objects(tab.id)
   if (objects.some(([, type, value]) => type === 'lock' && value.locked === true)) return true
-  return build.held(tab, 'protectedRange').some(([, held]) => !!held && meets(held, box))
+  return heldIn(workbook, tab, 'protectedRange').some(([, held]) => !!held && meets(held, box))
+}
+
+function sortedBox(workbook: SharedWorkbook, sheet: string, rows: Run[], cols: Run[]) {
+  const tab = workbook.lists.tab(sheet)
+  if (!tab) return null
+  const span = (line: Tab['rows'], ids: Run[]) => {
+    let [least, most] = [Infinity, -1]
+    for (const id of fromRuns(ids)) {
+      const pos = line.pos(id)
+      if (pos < 0) continue
+      least = Math.min(least, pos)
+      most = Math.max(most, pos)
+    }
+    return most < 0 ? null : [least, most]
+  }
+  const [down, across] = [span(tab.rows, rows), span(tab.cols, cols)]
+  if (!down || !across) return null
+  const box: Box = [down[0], across[0], down[1], across[1]]
+  return { tab, box }
 }
 
 function sort(build: StepsBuild, step: Fields, group: Group): Edit[] {
@@ -658,10 +711,15 @@ function sort(build: StepsBuild, step: Fields, group: Group): Edit[] {
   const bottom = Math.min(box[2], tab.rows.length - 1)
   const right = Math.min(box[3], tab.cols.length - 1)
   if (bottom <= top || !keys.length) return []
-  if (isProtected(build, tab, [top, box[1], bottom, right]))
-    refuse('protected', tab.name, a1([top, box[1], bottom, right]))
   const rows = build.lineRuns(tab, 'row', top, bottom, group)
   const cols = build.lineRuns(tab, 'col', box[1], right, group)
+  const unprotected = (workbook: SharedWorkbook) => {
+    const sorted = sortedBox(workbook, tab.id, rows, cols)
+    if (sorted && isProtected(workbook, sorted.tab, sorted.box))
+      refuse('protected', sorted.tab.name, a1(sorted.box))
+  }
+  unprotected(build.workbook)
+  group.checks.push(unprotected)
   return [{ op: 'sort', sheet: tab.id, rows, cols, by: keys }]
 }
 

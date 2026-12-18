@@ -222,7 +222,8 @@ def apply_steps(node: str, steps: object, base_rev: object = None, key: object =
     """Apply `steps` to the spreadsheet as one change, all of them or none, and answer the rev that makes.
 
     A call with a sort works out the spreadsheet's values, so it has a values read's size and time, and one that runs out
-    of time or memory is refused again at once until the spreadsheet changes.
+    of time or memory is refused again at once until the spreadsheet changes. One from an older `base_rev` works the
+    sheet out twice, so its refusal is not kept.
     """
     writable(node)
     doc = sync_rows.find_doc(node)
@@ -242,7 +243,8 @@ def apply_steps(node: str, steps: object, base_rev: object = None, key: object =
     try:
         return in_turn(node, write, base_rev=base, key=keyed, timeout_s=VALUES_TIMEOUT_S)
     except SortTooHeavy:
-        remember_refusal(heavy, head, "too_heavy")
+        if base is None or base >= head:
+            remember_refusal(heavy, head, "too_heavy")
         raise SheetsRefused(_(REASONS["sort_too_heavy"])) from None
 
 
