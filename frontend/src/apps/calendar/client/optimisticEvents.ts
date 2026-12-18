@@ -43,12 +43,6 @@ const inWindow = (event: Fields, query: unknown) => {
   return overlaps(span, { start: dayjs(from), end: dayjs(to) })
 }
 
-/**
- * An update for every event read: the rows `matches` picks take `change`'s
- * fields, or leave when it returns null. Nothing comes back, so the read waits
- * for its refetch, when no row matches or `change` cannot tell what the server
- * will store.
- */
 const changed =
   (
     matches: (event: Fields, input: Fields) => boolean,
@@ -108,12 +102,6 @@ const deleted = (event: Fields, input: Fields) => {
   )
 }
 
-/**
- * The event writes whose result the browser knows before the server answers,
- * drawn at once. Creates, whole-series changes and RSVPs are left to the
- * refetch: the server picks a new event's ids and lays out a series'
- * occurrences, and a row does not say which participant is the reader.
- */
 export const optimisticEventReads = {
   update_calendar_event: { references: EVENT_READERS, update: changed(oneOff, rewritten) },
   update_calendar_event_instance: {
