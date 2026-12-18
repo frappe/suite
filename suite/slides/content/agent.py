@@ -20,6 +20,7 @@ from frappe import _
 
 from suite import content, drive
 from suite.content import ChainBroken, checker, compaction, convert, jobs
+from suite.slides.api.media import store_media
 from suite.slides.content import APP, EDITOR, converter
 from suite.slides.content.conversion import SLIDE_COLUMNS, legacy_deck, old_row
 from suite.slides.content.files import MEDIA_ID
@@ -823,12 +824,21 @@ def adopted_id(node: str, picture: str, place: str) -> dict[str, str]:
             )
         ) from None
 
-    if picture not in mapping:
-        raise SlidesRefused(
-            _("{0} names {1}, a file that isn't there or that you can't read").format(place, picture)
-        )
+    if picture in mapping:
+        return mapping
 
-    return mapping
+    if frappe.db.get_value("File", picture, "owner") == frappe.session.user:
+        return {picture: uploaded_id(node, picture)}
+
+    raise SlidesRefused(
+        _("{0} names {1}, a file that isn't there or that you can't read").format(place, picture)
+    )
+
+
+def uploaded_id(node: str, file: str) -> str:
+    """Move the File the writer uploaded under the presentation, with the checks and refusals of `media.add`."""
+    with drive.taken_file(file, into=node) as upload:
+        return store_media(node, upload)["file_url"]
 
 
 def converted(rows: list[frappe._dict], labels: list[str], held: frozenset[str]) -> convert.Converted:

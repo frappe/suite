@@ -229,41 +229,27 @@ The answer is a list, shown here with the fields an agent needs. Take `title` fo
 
 ## Pictures and videos
 
-A picture or video is named by its id. Upload the file to the presentation first.
+A picture or video goes into a create or a write by the name that its upload answers.
 
-1. Create the presentation.
-2. Take `content_docname` from the answer. Do not send the presentation's node. A node answers "That presentation is not in Drive yet".
-3. Upload the file as a private file, and take `name` from the answer.
-4. Move it into the presentation.
+1. Upload the file as a private file, and take `name` from the answer:
 
-```sh
-frappectl -s <profile> file upload chart.png --private
-frappectl -s <profile> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
-```
+   ```sh
+   frappectl -s <profile> file upload chart.png --private
+   ```
 
-```json
-{ "file_url": "84r2c1b0dd", "file_name": "chart.webp" }
-```
+2. Name it as layout 7's `picture`, or as a picture's `src`, a video's `src` or a video's `poster`, on any slide of a create or a write. The call moves the file into the presentation, and a read names it by its new id.
 
-- `file_url` is the id.
-- The call takes `image/*` and `video/*` files. `file upload` refuses a file over the site's upload limit.
-- Step 4 takes only a private file that you uploaded and that is not attached to anything. After step 4 the uploaded file is gone from the site's file list. When step 4 is refused, it stays.
+- The call takes only pictures and videos. `file upload` refuses a file over the site's upload limit.
+- It takes only a private file that you uploaded and that is not attached to anything. After the call the uploaded file is gone from the site's file list.
+- When the call is refused, the uploaded file stays. Send the call again with the same `name`, or delete the file with `frappectl -s <profile> doc delete File <name>`.
 - A PNG or JPEG is stored as WebP.
 - Uploads do not count toward the limits in [Limits](#limits).
 
-For a picture on a slide that is not the last one:
+A refusal of the file has Frappe's shape, not the one under [Refusals](#refusals):
 
-1. Create the presentation with that slide as layout 7 and no `picture`.
-2. Upload the picture.
-3. Change that slide as in step 6 of the loop, with `layout: 7`, its `texts` and the `picture`. The slide keeps its place.
-
-A refusal of an upload has Frappe's shape, not the one under [Refusals](#refusals).
-
-- "That presentation is not in Drive yet": the `docname` is not a presentation's `content_docname`.
 - "A slide can show only pictures and videos": the file is checked by its type and by its bytes.
-- `HTTP 404` alone: the user cannot open the presentation, or step 4 got a file that is gone, public, attached, or someone else's.
+- `HTTP 404` alone: the file you uploaded is public, or attached to something.
 - A full Drive is refused with status 413.
-- A file over the size limit is refused by `frappectl file upload`, before it reaches Suite.
 
 A write may also name a picture or video that another presentation holds, when the user can read it. The write copies it into this presentation, and a read names the copy. A link, or a file kept elsewhere in Drive, is refused. Upload it to the presentation.
 

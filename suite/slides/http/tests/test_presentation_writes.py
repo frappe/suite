@@ -17,6 +17,7 @@ from frappe.handler import execute_cmd
 from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
 from frappe.utils.synchronization import filelock
+from PIL import Image
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
@@ -64,6 +65,12 @@ def element_fields(item: pycrdt.Map) -> dict:
         fields["text"] = ATTRIBUTE.sub("", str(fields["text"]))
 
     return fields
+
+
+def png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "teal").save(out, "PNG")
+    return out.getvalue()
 
 
 def picture_slide(src: str) -> dict:
@@ -246,6 +253,14 @@ class TestPresentationWrites(LoggedDeckCase):
 
         frappe.db.commit()
         return picture
+
+    def uploaded(self, file_name: str, data: bytes) -> str:
+        file = frappe.get_doc(
+            {"doctype": "File", "file_name": file_name, "content": data, "is_private": 1}
+        ).insert()
+        frappe.db.commit()
+        self.addCleanup(frappe.delete_doc_if_exists, "File", file.name)
+        return file.name
 
     def picture_of(self, node: str) -> str:
         (slide,) = self.deck_of(node)
@@ -742,6 +757,26 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertEqual(frappe.db.get_value("Drive Node", copied, "parent_node"), node)
         self.assertEqual(frappe.db.get_value("Drive Node", picture, "parent_node"), other)
 
+    def test_a_file_the_writer_uploaded_is_moved_under_the_presentation_it_names(self):
+        upload = self.uploaded("chart.png", png())
+
+        node = self.create([{"layout": 7, "texts": ["Costs"], "picture": upload}, title_slide()])
+
+        first, _ = self.deck_of(node)
+        (frame,) = (element for element in first["elements"] if element["type"] == "image")
+        self.assertEqual(frappe.db.get_value("Drive Node", frame["src"], "parent_node"), node)
+        self.assertFalse(frappe.db.exists("File", upload))
+
+    def test_an_uploaded_file_that_is_not_a_picture_creates_nothing_and_stays(self):
+        upload = self.uploaded("notes.txt", b"plain words")
+
+        with self.assertRaisesRegex(frappe.ValidationError, "only pictures and videos"):
+            slides_routes.presentation_create(self.folder, "Agent refused", [picture_slide(upload)])
+
+        frappe.db.rollback()
+        self.assert_created_nothing("Agent refused")
+        self.assertTrue(frappe.db.exists("File", upload))
+
     def test_a_picture_named_by_a_link_writes_nothing(self):
         node = self.deck_with_text("First")
 
@@ -754,12 +789,13 @@ class TestPresentationWrites(LoggedDeckCase):
     def test_a_picture_the_writer_cannot_read_writes_nothing(self):
         ensure_user(EDITOR)
         hidden = self.stored_picture(self.deck_with_text("Hidden"))
+        not_theirs = self.uploaded("chart.png", png())
         node = self.deck_with_text("First")
         share(docname_for_node(node), EDITOR, drive.EDIT)
         frappe.db.commit()
         frappe.set_user(EDITOR)
 
-        for src in (hidden, "no-such-file"):
+        for src in (hidden, not_theirs, "no-such-file"):
             with (
                 self.subTest(src),
                 self.assertRaisesRegex(SlidesRefused, "isn't there or that you can't read"),

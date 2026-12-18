@@ -44,7 +44,6 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 | Add or replace slides | `presentation_write` | POST | `node`, `mode`, `slides` |
 | Change one slide | `presentation_slide_write` | POST | `node`, `slide_id`, `slide` |
 | List templates | `suite.slides.doctype.presentation.presentation.get_templates` | GET | None |
-| Upload a picture or video | `suite.slides.api.media.add` | POST | `docname`, `file`. See [Put a picture on a slide](#put-a-picture-on-a-slide) |
 | Find a person | `suite.api.routes.people_get` | GET | `q` |
 | Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
 
@@ -53,7 +52,6 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 - `template` is optional. It is `Light` when left out.
 - `mode` is `append` or `replace`.
 - Create and each write answer the presentation's row and `rev`. The row's `name` is the presentation's node.
-- The row's `content_docname` is what a picture upload takes.
 - A read answers `{"slides": [...]}`. Each slide and each element has an `id`.
 - A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
@@ -98,26 +96,20 @@ The Light and Dark templates hold these layouts:
 
 ## Put a picture on a slide
 
-1. Create the presentation.
-2. Take `content_docname` from the answer.
-3. Upload the file as a private file, and take `name` from the answer:
+1. Upload the file as a private file, and take `name` from the answer:
 
    ```sh
    frappectl -s <profile> file upload chart.png --private
    ```
 
-4. Move it into the presentation:
+2. Name it as layout 7's `picture` in the create or write, on any slide:
 
    ```sh
-   frappectl -s <profile> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
+   frappectl -s <profile> method call suite.slides.http.routes.presentation_create -f parent=<folder node> -f title=Costs \
+     -F 'slides:=[{"layout": 7, "texts": ["Costs"], "picture": "<name from step 1>"}]'
    ```
 
-5. Take `file_url` from the answer. That is the picture's id.
-6. Name the id as layout 7's `picture`, or as a raw picture's `src`.
-
-For a picture on a slide that is not the last one, create that slide as layout 7 with no `picture`. Then change that slide once the picture is up.
-
-Step 4 takes only a private file that you uploaded and that is not attached to anything. After step 4 the uploaded file is gone from the site's file list. When step 4 is refused, the uploaded file stays. Run step 4 again with the same `name`, or delete it with `frappectl -s <profile> doc delete File <name>`.
+The call moves the file into the presentation. A raw picture names it as `src`. Step 2 takes only a private file that you uploaded and that is not attached to anything. When step 2 is refused, the uploaded file stays. Send step 2 again with the same `name`, or delete the file with `frappectl -s <profile> doc delete File <name>`.
 
 ## Edit a presentation
 
@@ -134,7 +126,7 @@ Step 4 takes only a private file that you uploaded and that is not attached to a
 - An `append` sent twice adds its slides twice. After a lost answer, read the presentation before you send it again.
 - A refusal about the slides names the slide, the element and the field at fault. It gets the same answer every time, so change the slides.
 - A refusal that says the presentation is busy asks for the same call again in a moment.
-- A picture upload refuses a file that is not a picture or video with "A slide can show only pictures and videos".
+- A create or write refuses an uploaded file that is not a picture or video with "A slide can show only pictures and videos".
 - Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain, because a guessed fix can change what the user did not ask for. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When the item is in the trash, the suite-drive skill can take it out.
