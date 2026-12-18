@@ -50,6 +50,8 @@ export interface LiveDrawing extends DrawingDocument {
   reopen: () => Promise<void>
   close: () => void
   currentView: () => CanvasView | null
+  currentScene: () => Scene
+  currentSelection: () => readonly string[]
   saveFirst: () => Promise<void>
   restoreVersion: (seq: number, bytes: Uint8Array) => Promise<RestoreNotice>
 }
@@ -405,6 +407,8 @@ export function createLiveDrawing(
     reopen,
     close,
     currentView: () => view,
+    currentScene: () => host?.scene() ?? shown,
+    currentSelection: () => [...selection],
     async saveFirst() {
       live?.push()
       const opened = room.value

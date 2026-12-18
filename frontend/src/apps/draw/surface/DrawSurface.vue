@@ -9,6 +9,7 @@ import {
   DriveDocumentSidePanel,
   DriveVersionShownBar,
   fetchVersion,
+  loadDriveNodeSummary,
   useDocumentComments,
   type DocumentPanel,
   type DocumentSession,
@@ -24,7 +25,9 @@ import { translate as __ } from '@/platform/translation'
 
 import DrawEditor from '../App.vue'
 import { DRAWING_DOCUMENT } from '../canvas/drawingDocument'
+import { isPictureNode } from '../canvas/selection'
 import DrawVersionPreview from './DrawVersionPreview.vue'
+import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
 
 const props = defineProps<{ session: DocumentSession; focused?: boolean; follow?: string | null }>()
@@ -78,6 +81,65 @@ const panels = computed(() => props.session.panels.value.filter((name) => name =
 const comments = useDocumentComments(props.session, { isShown: () => false, isOpen: () => false })
 const isRestoring = ref(false)
 const canEditVersions = computed(() => editable.value && !!room.value)
+
+const isExportable = ref(false)
+const transfer = computed(() => [
+  {
+    label: __('Export'),
+    icon: 'lucide-download',
+    disabled: !isExportable.value,
+    submenu: [
+      { label: __('PNG'), onClick: () => void exportAs('png') },
+      { label: __('PNG, transparent background'), onClick: () => void exportAs('png', true) },
+      { label: __('SVG'), onClick: () => void exportAs('svg') },
+    ],
+  },
+])
+
+function noteMenu(open: boolean) {
+  if (open) isExportable.value = canExport(drawing.currentScene(), drawing.currentSelection())
+}
+
+async function exportAs(format: ExportFormat, transparent = false) {
+  await finishInput()
+  try {
+    const result = await exportDrawing({
+      scene: drawing.currentScene(),
+      selection: drawing.currentSelection(),
+      format,
+      transparent,
+      pictureUrl: drawing.pictureUrl,
+      fetch: props.session.credentials.fetch,
+    })
+    if (!result?.file) {
+      toast.error(__('There is nothing to export'))
+      return
+    }
+    saveFile(result.file, `${props.session.title.value}.${format}`)
+    if (result.missing.length) {
+      toast.warning(__('Some pictures could not be loaded, so they were left out'), {
+        description: (await pictureNames(result.missing)).join(', '),
+      })
+    }
+  } catch (error) {
+    console.error(error)
+    toast.error(__('Could not export this drawing'))
+  }
+}
+
+function pictureNames(sources: string[]): Promise<string[]> {
+  return Promise.all(
+    sources.map(async (source) => {
+      if (!isPictureNode(source)) return source
+      try {
+        const { title } = await loadDriveNodeSummary(source)
+        return title.replace(/^[\w-]{8} /, '')
+      } catch {
+        return __('Untitled picture')
+      }
+    }),
+  )
+}
 
 function togglePanel(name: DocumentPanel) {
   panel.value = panel.value === name ? null : name
@@ -212,7 +274,9 @@ onBeforeUnmount(() => {
             :session="session"
             :panels="panels"
             :panel="panel"
+            :transfer="transfer"
             @toggle-panel="togglePanel"
+            @open="noteMenu"
           />
         </template>
       </DriveDocumentHeader>
