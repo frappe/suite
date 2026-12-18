@@ -8,10 +8,10 @@ The steps use `frappectl`.
 
 ## The loop
 
-Sign in as the user the agent works for. Ask the user for a frappectl profile of the site, and pass it as `-s <p>` on every call. History and versions name that user, and the agent beside them.
+Sign in as the user the agent works for. Ask the user for a frappectl profile of the site, and pass it as `-s <profile>` on every call. History and versions name that user, and the agent beside them.
 
 ```sh
-frappectl -s <p> auth whoami
+frappectl -s <profile> auth whoami
 ```
 
 The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call takes `-X` with that verb. `-f key=value` sends text, and `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
@@ -19,7 +19,7 @@ The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call tak
 **1. Find home.** `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.roots_discover
+frappectl -s <profile> method call -X GET suite.drive.http.routes.roots_discover
 ```
 
 ```json
@@ -29,8 +29,8 @@ frappectl -s <p> method call -X GET suite.drive.http.routes.roots_discover
 **2. Find a folder or a spreadsheet.** List a folder, or search by title.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
-frappectl -s <p> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=budget
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
+frappectl -s <profile> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=budget
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id that every other call takes. A folder has `"kind": "folder"`. A spreadsheet has `"kind": "document"` and `"mime": "frappe/sheet"`. While `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -46,14 +46,14 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 - Each sheet has a `name`. When it holds anything, it also has `rows`, typed from A1.
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_create -f parent=<folder node> -f title=Budget \
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_create -f parent=<folder node> -f title=Budget \
   -F 'sheets:=[{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 1200], ["Food", 300], ["Total", "=SUM(B2:B3)"]]}, {"name": "Notes"}]'
 ```
 
 **4. Read it.** The answer is every sheet, in tab order, with what was typed in each cell.
 
 ```sh
-frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node>
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node>
 ```
 
 ```json
@@ -71,7 +71,7 @@ frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_read -f
 To see what a tab shows, read the values. The answer has the same shape.
 
 ```sh
-frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_values -f node=<node>
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_values -f node=<node>
 ```
 
 ```json
@@ -100,28 +100,28 @@ To write, start from what the typed read gives, never from the values. A result 
 - Each row of `rows` lands in the next row down. The cells around the block stay as they are.
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C1 \
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C1 \
   -F 'rows:=[["Paid"], [true], [false], [null]]'
 ```
 
 **6. Add rows** below the sheet's last used row, from column A. On an empty sheet they land from A1.
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_rows_append -f node=<node> -f sheet=Notes \
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_rows_append -f node=<node> -f sheet=Notes \
   -F 'rows:=[["Rent goes up in March"], ["Food is a guess"]]'
 ```
 
 **7. Add a sheet** after the others. `rows` is optional, typed from A1.
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_sheet_add -f node=<node> -f name=Summary \
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_sheet_add -f node=<node> -f name=Summary \
   -F 'rows:=[["Total cost", "=Costs!B4"]]'
 ```
 
 **8. Set row heights.** A row is 28 pixels tall until it is sized. `start` is the first row's number, from 1. Each height in `heights` sizes the next row down. This call sizes rows 2, 3 and 5 and leaves row 4:
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_row_heights_set -f node=<node> -f sheet=Costs \
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_row_heights_set -f node=<node> -f sheet=Costs \
   -F start:=2 -F 'heights:=[60, 60, null, 120]'
 ```
 
@@ -148,14 +148,14 @@ Create and each write answer the spreadsheet as its row in step 2, and `rev`, th
 1. Find the person. The answer's `rows` hold every person and group whose name or email contains that text.
 
    ```sh
-   frappectl -s <p> method call -X GET suite.api.routes.people_get -f q=<their email>
+   frappectl -s <profile> method call -X GET suite.api.routes.people_get -f q=<their email>
    ```
 
 2. Take `name` from the row whose `kind` is `user` and whose `email` is the same email. That is the user id, and it is not always the email.
 3. Share with that id.
 
    ```sh
-   frappectl -s <p> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
+   frappectl -s <profile> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
    ```
 
 When no row matches, ask the user.
@@ -165,9 +165,9 @@ When no row matches, ask the user.
 **11. Rename it, trash it, or list its versions.** These are Drive's calls, as for any item. Rename and trash need edit access. `state=Active` takes the spreadsheet out of the trash.
 
 ```sh
-frappectl -s <p> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f "title=Budget 2027"
-frappectl -s <p> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f state=Trashed
-frappectl -s <p> method call -X GET suite.drive.http.routes.node_versions -f node=<node>
+frappectl -s <profile> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f "title=Budget 2027"
+frappectl -s <profile> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f state=Trashed
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_versions -f node=<node>
 ```
 
 ## Import an .xlsx or .csv file
@@ -182,21 +182,21 @@ To make a spreadsheet from a file, upload the file to Drive, then make the sprea
 **1. Upload the file** to the site as a private file. Take `name` from the answer.
 
 ```sh
-frappectl -s <p> file upload budget.xlsx --private
+frappectl -s <profile> file upload budget.xlsx --private
 ```
 
 **2. Move it into a folder** in Drive. The user needs the right to add items to the folder. The answer is the file's row, as in step 2 of [The loop](#the-loop). Its `name` is the file's node. A taken title gets a number after it, such as `budget (2).xlsx`.
 
 ```sh
-frappectl -s <p> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
+frappectl -s <profile> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
 ```
 
-Step 2 takes only a private file that you uploaded and that is not attached to anything. After step 2 the uploaded file is gone from the site's file list. When step 2 is refused, the uploaded file stays. Run step 2 again with the same `name`, or delete it with `frappectl -s <p> doc delete File <name>`.
+Step 2 takes only a private file that you uploaded and that is not attached to anything. After step 2 the uploaded file is gone from the site's file list. When step 2 is refused, the uploaded file stays. Run step 2 again with the same `name`, or delete it with `frappectl -s <profile> doc delete File <name>`.
 
 **3. Make the spreadsheet** from the file. `from_node` is the file's node from step 2. `title` is the spreadsheet's title. With `deduplicate_title` set to `true`, a taken title becomes a free one, such as `Budget (2)`. Without it, a taken title is refused.
 
 ```sh
-frappectl -s <p> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f kind=document \
+frappectl -s <profile> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f kind=document \
   -f content_doctype=Sheet -f title=Budget -f from_node=<file node> -F deduplicate_title:=true
 ```
 
@@ -269,7 +269,7 @@ Both reads take two optional query fields. Without them, a read answers as above
   - `objects`: everything on the sheet that meets the range other than merges, such as conditional formats, validation, filters, charts and the sheet's settings: `{"id", "type", "range", "value"}`. `range` is missing for a setting of the whole sheet, such as `freeze`.
 
 ```sh
-frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node> \
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node> \
   -f 'range=Costs!A1:B5' -f include=formats,merges
 ```
 
@@ -285,7 +285,7 @@ A values read takes the same fields. It still works out the whole spreadsheet, s
 To see how a spreadsheet is laid out without its cells, describe it:
 
 ```sh
-frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_describe -f node=<node>
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_describe -f node=<node>
 ```
 
 ```json
@@ -302,7 +302,7 @@ frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_describ
 A read answers `rev`, the revision it read. Send it back as `base_rev` in a cell write or a row height set. The write then lands where the cells were when you read them, not where they are now:
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C2 \
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C2 \
   -F 'rows:=[["paid"]]' -F base_rev:=41
 ```
 
@@ -333,7 +333,7 @@ Every write and a create take an optional `key`, text of 1 to 200 characters tha
 
 ## Download as an .xlsx file
 
-`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. For the bytes themselves, `frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o <file>` writes the file. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
+`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. For the bytes themselves, `frappectl -s <profile> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o <file>` writes the file. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
 
 ## Limits
 

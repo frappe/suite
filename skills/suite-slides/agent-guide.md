@@ -8,10 +8,10 @@ The steps use `frappectl`.
 
 ## The loop
 
-Sign in as the user the agent works for. Ask the user for a frappectl profile of the site, and pass it as `-s <p>` on every call. History and versions name that user, and the agent beside them.
+Sign in as the user the agent works for. Ask the user for a frappectl profile of the site, and pass it as `-s <profile>` on every call. History and versions name that user, and the agent beside them.
 
 ```sh
-frappectl -s <p> auth whoami
+frappectl -s <profile> auth whoami
 ```
 
 The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call takes `-X` with that verb. `-f key=value` sends text, and `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
@@ -19,7 +19,7 @@ The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call tak
 **1. Find home.** `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.roots_discover
+frappectl -s <profile> method call -X GET suite.drive.http.routes.roots_discover
 ```
 
 ```json
@@ -29,8 +29,8 @@ frappectl -s <p> method call -X GET suite.drive.http.routes.roots_discover
 **2. Find a folder or a presentation.** List a folder, or search by title.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
-frappectl -s <p> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=plan
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
+frappectl -s <profile> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=plan
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id that every other call takes. A folder has `"kind": "folder"`. A presentation has `"kind": "document"` and `"mime": "frappe/slides"`. While `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -46,14 +46,14 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 - `template` is optional. It names the template that the layouts come from, and it is `Light` when left out.
 
 ```sh
-frappectl -s <p> method call suite.slides.http.routes.presentation_create -f parent=<folder node> -f title=Plan -f template=Light \
+frappectl -s <profile> method call suite.slides.http.routes.presentation_create -f parent=<folder node> -f title=Plan -f template=Light \
   -F 'slides:=[{"layout": 2, "texts": ["Plan for today"]}]'
 ```
 
 **4. Read it.** The answer is the JSON that a write takes, with the `id` of every slide and every element. A layout slide reads as the elements that it made. A presentation with no slides answers `{"slides": []}`.
 
 ```sh
-frappectl -s <p> method call -X GET suite.slides.http.routes.presentation_read -f node=<node>
+frappectl -s <profile> method call -X GET suite.slides.http.routes.presentation_read -f node=<node>
 ```
 
 ```json
@@ -71,10 +71,10 @@ frappectl -s <p> method call -X GET suite.slides.http.routes.presentation_read -
 - Both take one or more slides, as create does. A write cannot empty a presentation.
 
 ```sh
-frappectl -s <p> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=replace \
+frappectl -s <profile> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=replace \
   -F 'slides:=[{"layout": 3, "texts": ["Only this", "And what it means"]}]'
 
-frappectl -s <p> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=append \
+frappectl -s <profile> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=append \
   -F 'slides:=[{"layout": 6, "texts": ["Next steps", ["Ship the editor", "Hire two people"]]}]'
 ```
 
@@ -123,7 +123,7 @@ A read gives each item as the editor keeps it, so it can differ from what was wr
 From a layout, the slide gets the layout's elements, with new ids:
 
 ```sh
-frappectl -s <p> method call suite.slides.http.routes.presentation_slide_write -f node=<node> -f slide_id=<slide id> \
+frappectl -s <profile> method call suite.slides.http.routes.presentation_slide_write -f node=<node> -f slide_id=<slide id> \
   -F 'slide:={"layout": 2, "texts": ["Plan for tomorrow"]}'
 ```
 
@@ -141,7 +141,7 @@ As raw JSON, send the slide as the read gave it, changed. Its elements keep thei
 ```
 
 ```sh
-frappectl -s <p> method call suite.slides.http.routes.presentation_slide_write -f node=<node> -f slide_id=ef848f885 \
+frappectl -s <profile> method call suite.slides.http.routes.presentation_slide_write -f node=<node> -f slide_id=ef848f885 \
   -F "slide:=$(cat slide.json)"
 ```
 
@@ -154,14 +154,14 @@ To add an element, give it a `zIndex` above the others, or it may sit under them
 1. Find the person. The answer's `rows` hold every person and group whose name or email contains that text.
 
    ```sh
-   frappectl -s <p> method call -X GET suite.api.routes.people_get -f q=<their email>
+   frappectl -s <profile> method call -X GET suite.api.routes.people_get -f q=<their email>
    ```
 
 2. Take `name` from the row whose `kind` is `user` and whose `email` is the same email. That is the user id, and it is not always the email.
 3. Share with that id.
 
    ```sh
-   frappectl -s <p> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
+   frappectl -s <profile> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
    ```
 
 When no row matches, ask the user.
@@ -171,9 +171,9 @@ When no row matches, ask the user.
 **9. Rename it, trash it, or list its versions.** These are Drive's calls, as for any item. Rename and trash need edit access. `state=Active` takes the presentation out of the trash. A version's `seq` names it, and `label` says what made it, such as "Before a replace from JSON".
 
 ```sh
-frappectl -s <p> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f "title=Plan v2"
-frappectl -s <p> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f state=Trashed
-frappectl -s <p> method call -X GET suite.drive.http.routes.node_versions -f node=<node>
+frappectl -s <profile> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f "title=Plan v2"
+frappectl -s <profile> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f state=Trashed
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_versions -f node=<node>
 ```
 
 ## Layouts
@@ -213,7 +213,7 @@ A layout slide is `layout`, the layout's number, with `texts` and `picture` when
 Another template's layouts are its slides in order. List the templates that the user can use, then read one by its `node` as in step 4:
 
 ```sh
-frappectl -s <p> method call -X GET suite.slides.doctype.presentation.presentation.get_templates
+frappectl -s <profile> method call -X GET suite.slides.doctype.presentation.presentation.get_templates
 ```
 
 The answer is a list, shown here with the fields an agent needs. Take `title` for the `template` field of create, and `node` for the read. Ignore `name`, `layouts` and the other keys.
@@ -237,8 +237,8 @@ A picture or video is named by its id. Upload the file to the presentation first
 4. Move it into the presentation.
 
 ```sh
-frappectl -s <p> file upload chart.png --private
-frappectl -s <p> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
+frappectl -s <profile> file upload chart.png --private
+frappectl -s <profile> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
 ```
 
 ```json
@@ -257,11 +257,13 @@ For a picture on a slide that is not the last one:
 2. Upload the picture.
 3. Change that slide as in step 6 of the loop, with `layout: 7`, its `texts` and the `picture`. The slide keeps its place.
 
-A refusal of an upload has Frappe's shape, not the one under [Refusals](#refusals). It has an `exception` to read, and no `errors`.
+A refusal of an upload has Frappe's shape, not the one under [Refusals](#refusals).
 
-- An unknown `docname`, a missing file, and a file that is not a picture or video answer status 417. The file is checked by its type and by its bytes.
-- A full Drive answers 413 with `DriveOverQuota` in the `exception`.
-- A file over the size limit is refused before it reaches Suite. The answer is status 413 and an HTML page, with no `exception`.
+- "That presentation is not in Drive yet": the `docname` is not a presentation's `content_docname`.
+- "A slide can show only pictures and videos": the file is checked by its type and by its bytes.
+- `HTTP 404` alone: the user cannot open the presentation, or step 4 got a file that is gone, public, attached, or someone else's.
+- A full Drive is refused with status 413.
+- A file over the size limit is refused by `frappectl file upload`, before it reaches Suite.
 
 A write may also name a picture or video that another presentation holds, when the user can read it. The write copies it into this presentation, and a read names the copy. A link, or a file kept elsewhere in Drive, is refused. Upload it to the presentation.
 

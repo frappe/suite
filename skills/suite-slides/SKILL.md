@@ -1,6 +1,6 @@
 ---
 name: suite-slides
-description: Create, read and edit Frappe Suite Slides presentations through frappectl. Use when asked to make a presentation or slides in Suite, add slides, change a slide, put a picture on a slide, read a presentation, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and edit Frappe Suite Slides presentations through frappectl. Use whenever asked to make a presentation or slides in Suite, add slides, change a slide, put a picture on a slide, read a presentation, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Slides presentations in Suite
@@ -9,20 +9,20 @@ A presentation is a node in Drive. The node's `name` is the id that every call t
 
 Read and change presentations with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
 
-## 1. Connect
+## Connect
 
-Ask the user for a frappectl profile of their Suite site. Pass it as `-s <p>` on every call. Check it first:
+List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh
-frappectl -s <p> auth whoami
+frappectl -s <profile> auth whoami
 ```
 
-The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat.
+The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
 
-Call a method from the table in [Calls](#2-calls) like this:
+Call a method from the table in [Calls](#calls) like this:
 
 ```sh
-frappectl -s <p> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=append -F 'slides:=[{"layout": 2, "texts": ["Thank you"]}]'
+frappectl -s <profile> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=append -F 'slides:=[{"layout": 2, "texts": ["Thank you"]}]'
 ```
 
 - Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
@@ -32,7 +32,7 @@ frappectl -s <p> method call suite.slides.http.routes.presentation_write -f node
 - A refused call prints `error:` and the message only.
 - frappectl sends your agent name itself. Versions and activity then name you beside the user.
 
-## 2. Calls
+## Calls
 
 Every method in this table starts with `suite.slides.http.routes.`, except those that show a full name.
 
@@ -44,7 +44,7 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 | Add or replace slides | `presentation_write` | POST | `node`, `mode`, `slides` |
 | Change one slide | `presentation_slide_write` | POST | `node`, `slide_id`, `slide` |
 | List templates | `suite.slides.doctype.presentation.presentation.get_templates` | GET | None |
-| Upload a picture or video | `suite.slides.api.media.add` | POST | `docname`, `file`. See [Put a picture on a slide](#5-put-a-picture-on-a-slide) |
+| Upload a picture or video | `suite.slides.api.media.add` | POST | `docname`, `file`. See [Put a picture on a slide](#put-a-picture-on-a-slide) |
 | Find a person | `suite.api.routes.people_get` | GET | `q` |
 | Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
 
@@ -58,13 +58,12 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 - A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
 - The suite-drive skill also lists, searches, moves, renames and trashes.
-- When you name a presentation to the user, link its title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-[agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <p> skill show suite/suite-slides --file agent-guide.md`.
+[agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-slides --file agent-guide.md`.
 
 Comments go through the suite-drive skill's Comments section. Use the anchor `document`.
 
-## 3. Ask first
+## Ask first
 
 Ask the user before you share a presentation, unless they asked for that share. For a share, name who gets access and at which role.
 
@@ -72,7 +71,7 @@ Before you change a presentation, check that it is the one the user named: its o
 
 Ask before a `replace` that drops slides the user did not name. A `replace` that sends every slide back, such as a reorder, needs no ask.
 
-## 4. Make slides from layouts
+## Make slides from layouts
 
 Build each slide from a layout. A layout slide names the layout's number and gives its words. The slide takes the layout's places, fonts and colors.
 
@@ -97,20 +96,20 @@ The Light and Dark templates hold these layouts:
 - Another template's layouts are its slides in order. The guide's [Layouts](agent-guide.md#layouts) section shows how to read them.
 - For what no layout makes, such as shapes, arrows or tables, write raw slide JSON. The guide's [Raw slides](agent-guide.md#raw-slides) section gives every field.
 
-## 5. Put a picture on a slide
+## Put a picture on a slide
 
 1. Create the presentation.
 2. Take `content_docname` from the answer.
 3. Upload the file as a private file, and take `name` from the answer:
 
    ```sh
-   frappectl -s <p> file upload chart.png --private
+   frappectl -s <profile> file upload chart.png --private
    ```
 
 4. Move it into the presentation:
 
    ```sh
-   frappectl -s <p> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
+   frappectl -s <profile> method call suite.slides.api.media.add -f docname=<content_docname> -f file=<name from step 3>
    ```
 
 5. Take `file_url` from the answer. That is the picture's id.
@@ -118,9 +117,9 @@ The Light and Dark templates hold these layouts:
 
 For a picture on a slide that is not the last one, create that slide as layout 7 with no `picture`. Then change that slide once the picture is up.
 
-Step 4 takes only a private file that you uploaded and that is not attached to anything. After step 4 the uploaded file is gone from the site's file list. When step 4 is refused, the uploaded file stays. Run step 4 again with the same `name`, or delete it with `frappectl -s <p> doc delete File <name>`.
+Step 4 takes only a private file that you uploaded and that is not attached to anything. After step 4 the uploaded file is gone from the site's file list. When step 4 is refused, the uploaded file stays. Run step 4 again with the same `name`, or delete it with `frappectl -s <profile> doc delete File <name>`.
 
-## 6. Edit a presentation
+## Edit a presentation
 
 - To add slides, `append` them. They go after the last slide, and every slide already there stays.
 - To put a slide in a given place, or to reorder slides, read the presentation, change the list and `replace` with all of it.
@@ -130,18 +129,24 @@ Step 4 takes only a private file that you uploaded and that is not attached to a
 - `replace` removes every slide and writes the new ones. It first keeps a version named "Before a replace from JSON".
 - A one-slide write keeps no version.
 
-## 7. Traps
+## Traps
 
 - An `append` sent twice adds its slides twice. After a lost answer, read the presentation before you send it again.
 - A refusal about the slides names the slide, the element and the field at fault. It gets the same answer every time, so change the slides.
 - A refusal that says the presentation is busy asks for the same call again in a moment.
 - A picture upload refuses a file that is not a picture or video with "A slide can show only pictures and videos".
-- Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain. Give the user the call and the message.
+- Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain, because a guessed fix can change what the user did not ask for. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When the item is in the trash, the suite-drive skill can take it out.
 
-## 8. Without frappectl
+## Without frappectl
 
 Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
 
 The guide's [agent mark](agent-guide.md#the-agent-mark) section says how an MCP call is named.
+
+## Report
+
+Tell the user what you did. Link each presentation's title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
+
+After a `replace`, tell the user that the old slides are in the version "Before a replace from JSON".

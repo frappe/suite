@@ -1,9 +1,9 @@
 # Import an Excel or CSV file as a spreadsheet
 
-An `.xlsx` or `.csv` file in Drive turns into a Sheets spreadsheet. Upload it first, as [SKILL.md](../SKILL.md#6-upload-a-local-file) shows. Then name the file's node as `from_node`:
+An `.xlsx` or `.csv` file in Drive turns into a Sheets spreadsheet. Upload it first, as [SKILL.md](../SKILL.md#upload-a-local-file) shows. Then name the file's node as `from_node`:
 
 ```sh
-frappectl -s <p> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f title=costs \
+frappectl -s <profile> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f title=costs \
   -f kind=document -f content_doctype=Sheet -f from_node=<file node> -F deduplicate_title:=true
 ```
 

@@ -19,17 +19,17 @@ The file is a copy. A change to the file does not change the spreadsheet. To bri
 `frappectl file download` writes the file to the name you give:
 
 ```sh
-frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o prices.xlsx
+frappectl -s <profile> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o prices.xlsx
 ```
 
 A refusal exits 1 with the message and writes no file.
 
 ## Keep the file in Drive
 
-Ask the site to keep the file in Drive instead, and use its node. This also works over MCP, which can't carry a file's bytes:
+Ask the site to keep the file in Drive instead, and use its node. This also works over MCP, which cannot carry a file's bytes:
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_xlsx_save -f node=<node> -f parent=<folder node>
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_xlsx_save -f node=<node> -f parent=<folder node>
 ```
 
 Leave out `parent` to use the spreadsheet's folder.

@@ -1,6 +1,6 @@
 ---
 name: suite-sheets
-description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use when asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use whenever asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Sheets spreadsheets in Suite
@@ -9,7 +9,7 @@ A spreadsheet is a node in Drive. The node's `name` is the id that every call ta
 
 Read and change spreadsheets with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
 
-This skill is for Sheets API version 3. The site serves its own guide at `<site>/api/suite/sheets/agent-guide`. The guide's first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
+This skill is for Sheets API version 3. `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md` prints the site's own guide. Its first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
 
 ## What a spreadsheet holds
 
@@ -26,22 +26,22 @@ Open the page you need, when you need it:
 | Download a spreadsheet as an .xlsx file, or keep one in Drive | [download.md](download.md) |
 | Add rows to a sheet with a total, import a file, and other traps | [reference/recipes.md](reference/recipes.md) |
 
-When you cannot open a page, run `frappectl -s <p> skill show suite/suite-sheets --file <page>`, such as `--file reference/recipes.md`.
+When you cannot open a page, run `frappectl -s <profile> skill show suite/suite-sheets --file <page>`, such as `--file reference/recipes.md`.
 
-## 1. Connect
+## Connect
 
-Ask the user for a frappectl profile of their Suite site. Pass it as `-s <p>` on every call. Check it first:
+List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh
-frappectl -s <p> auth whoami
+frappectl -s <profile> auth whoami
 ```
 
-The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat.
+The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
 
-Call a method from the table in [Calls](#2-calls) like this:
+Call a method from the table in [Calls](#calls) like this:
 
 ```sh
-frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C1 -F 'rows:=[["Paid"],[true],[false],[null]]'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C1 -F 'rows:=[["Paid"],[true],[false],[null]]'
 ```
 
 - Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
@@ -51,7 +51,7 @@ frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_cells_write -f
 - A refused call prints `error:` and the message only.
 - frappectl sends your agent name itself. Versions and activity then name you beside the user.
 
-## 2. Calls
+## Calls
 
 Every method in this table starts with `suite.sheets.http.routes.`, except those that show a full name.
 
@@ -84,38 +84,37 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
 - The suite-drive skill also lists, searches, moves, renames and trashes.
-- When you name a spreadsheet to the user, link its title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <p> skill show suite/suite-sheets --file agent-guide.md`.
+[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md`.
 
 Comments go through the suite-drive skill's Comments section. For one cell, use the anchor `sheets:cell:<cell>!<sheet>`, such as `sheets:cell:B2!Costs`. For the whole spreadsheet, use `document`.
 
-## 3. Ask first
+## Ask first
 
 Ask the user before you share a spreadsheet, unless they asked for that share. For a share, name who gets access and at which role.
 
 Before you change a spreadsheet, check that it is the one the user named: its owner and its folder. When it is not, or more than one spreadsheet matches, ask.
 
-## 4. Turn an Excel or CSV file into a spreadsheet
+## Turn an Excel or CSV file into a spreadsheet
 
 Always import a file that the user gives. The import keeps formulas, number formats, merges and styles.
 
 1. Upload the file as a private file, and take `name` from the answer:
 
    ```sh
-   frappectl -s <p> file upload budget.xlsx --private
+   frappectl -s <profile> file upload budget.xlsx --private
    ```
 
 2. Move it into a Drive folder. The answer's `name` is the file's node:
 
    ```sh
-   frappectl -s <p> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
+   frappectl -s <profile> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
    ```
 
 3. Import the file's node with `suite.drive.http.routes.node_create`:
 
    ```sh
-   frappectl -s <p> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f title=<title> \
+   frappectl -s <profile> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f title=<title> \
      -f kind=document -f content_doctype=Sheet -f from_node=<file node> -F deduplicate_title:=true
    ```
 
@@ -129,14 +128,14 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 2. Write each next block with `spreadsheet_cells_write`. Set its `start` to the first row not yet written, such as `A10001`.
 3. Add each further sheet with `spreadsheet_sheet_add`.
 
-## 5. Change a few cells
+## Change a few cells
 
 1. Read the sheet as typed.
 2. Write only the cells that change, with `null` for any cell between them. Send the read's `rev` as `base_rev`.
 3. Read as shown once after the last write with formulas.
 4. Look for error values such as `#NAME?` or `#DIV/0!` before you tell the user that the work is done.
 
-## 6. Traps
+## Traps
 
 - A read and a write back of the whole sheet loses what a person types in between.
 - Write from what the typed read gives, never from the values. A result written back replaces its formula.
@@ -144,7 +143,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 - A refusal that says the spreadsheet is busy asks for the same call again in a moment.
 - A refusal that says the spreadsheet is not converted yet asks for the same call again in a minute.
 - A download refused as too slow can pass later. [download.md](download.md) says when.
-- Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain. Give the user the call and the message.
+- Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain, because a guessed fix can change what the user did not ask for. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When the item is in the trash, the suite-drive skill can take it out.
 
@@ -155,13 +154,10 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 - Stop a share.
 - Import a file.
 
-## 7. Without frappectl
+## Without frappectl
 
 Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. The import of a file already in Drive is a POST, so it works there.
 
-## Reference
+## Report
 
-- [reference/recipes.md](reference/recipes.md): recipes for common spreadsheet tasks, and their traps.
-- [agent-guide.md](agent-guide.md): every field, limit and refusal.
-- [data-model.md](data-model.md): the parts of a spreadsheet, the format fields and the object types.
-- [download.md](download.md): the .xlsx download, its limits and its refusals.
+Tell the user what you did. Link each spreadsheet's title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.

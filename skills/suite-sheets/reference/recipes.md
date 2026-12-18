@@ -29,7 +29,7 @@ Adding rows puts them below the sheet's last used row. When the last row is a to
 2. In one cell write, put the new rows where the total was, and the total below them:
 
    ```sh
-   frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Budget -f start=A6 \
+   frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Budget -f start=A6 \
      -F 'rows:=[["Gym", 50], ["Phone", 30], ["Total", "=SUM(B2:B7)"]]'
    ```
 
@@ -50,7 +50,7 @@ Adding rows puts them below the sheet's last used row. When the last row is a to
 ## Stop sharing
 
 ```sh
-frappectl -s <p> method call -X DELETE suite.drive.http.routes.node_delete_grant -f node=<node> -f principal=<user id>
+frappectl -s <profile> method call -X DELETE suite.drive.http.routes.node_delete_grant -f node=<node> -f principal=<user id>
 ```
 
 - The call removes the user's share, and answers how many it removed as `count`.

@@ -6,10 +6,10 @@ The steps use `frappectl`.
 
 ## The loop
 
-Sign in as the user the agent works for. Ask the user for a frappectl profile of the site, and pass it as `-s <p>` on every call. History and versions name that user, and the agent beside them.
+Sign in as the user the agent works for. Ask the user for a frappectl profile of the site, and pass it as `-s <profile>` on every call. History and versions name that user, and the agent beside them.
 
 ```sh
-frappectl -s <p> auth whoami
+frappectl -s <profile> auth whoami
 ```
 
 The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call takes `-X` with that verb. `-f key=value` sends text, and `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
@@ -17,7 +17,7 @@ The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call tak
 **1. Find home.** `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.roots_discover
+frappectl -s <profile> method call -X GET suite.drive.http.routes.roots_discover
 ```
 
 ```json
@@ -27,8 +27,8 @@ frappectl -s <p> method call -X GET suite.drive.http.routes.roots_discover
 **2. Find a folder or a document.** List a folder, or search by title.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
-frappectl -s <p> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=plan
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
+frappectl -s <profile> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=plan
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id that every other call takes. A folder has `"kind": "folder"`. A Writer document has `"kind": "document"` and `"mime": "frappe/writer"`. While `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -40,20 +40,20 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 **3. Create a document** in a folder. The user needs upload access to it.
 
 ```sh
-frappectl -s <p> method call suite.writer.http.routes.document_create -f parent=<folder node> -f title=Plan \
+frappectl -s <profile> method call suite.writer.http.routes.document_create -f parent=<folder node> -f title=Plan \
   -f markdown="$(printf '# Plan\n\nShip **today**.')"
 ```
 
 **4. Read it as Markdown.** frappectl prints the Markdown as one JSON string. Only a signed-in user reads Markdown. A guest on a public link is refused.
 
 ```sh
-frappectl -s <p> method call -X GET suite.drive.http.routes.node_get_content -f node=<node> -f format=markdown
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_get_content -f node=<node> -f format=markdown
 ```
 
 **5. Replace the body, or append to it.** `mode` is `replace` or `append`. The user needs edit access to the document.
 
 ```sh
-frappectl -s <p> method call suite.writer.http.routes.document_write -f node=<node> -f mode=append \
+frappectl -s <profile> method call suite.writer.http.routes.document_write -f node=<node> -f mode=append \
   -f markdown="$(printf '## Later\n\nOne more thing.')"
 ```
 
@@ -68,14 +68,14 @@ Create and write both answer the document as its row in step 2, and `rev`, the r
 1. Find the person. The answer's `rows` hold every person and group whose name or email contains that text.
 
    ```sh
-   frappectl -s <p> method call -X GET suite.api.routes.people_get -f q=<their email>
+   frappectl -s <profile> method call -X GET suite.api.routes.people_get -f q=<their email>
    ```
 
 2. Take `name` from the row whose `kind` is `user` and whose `email` is the same email. That is the user id, and it is not always the email.
 3. Share with that id.
 
    ```sh
-   frappectl -s <p> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
+   frappectl -s <profile> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
    ```
 
 When no row matches, ask the user.
