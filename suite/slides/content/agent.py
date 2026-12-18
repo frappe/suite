@@ -152,11 +152,11 @@ def write(node: str, slides: object, mode: Literal["replace", "append"]) -> int:
         held = item_ids(current_doc(node))
         return push(node, appending(adopted(node, deck_state(slides, theme, held))))
 
-    source = adopted(node, deck_state(slides, theme))
+    source, uploads = copied(node, deck_state(slides, theme))
     if content.find(APP, node):
         keep_version(node)
 
-    return push(node, replacing(source))
+    return push(node, replacing(taken(node, source, uploads)))
 
 
 def write_slide(node: str, slide_id: str, slide: object) -> int:
@@ -775,16 +775,32 @@ def is_media_id(value: object) -> bool:
 
 def adopted(node: str, deck: Deck) -> pycrdt.Doc:
     """Load `deck`, with each picture it names brought under the presentation, as a paste brings one."""
+    source, uploads = copied(node, deck)
+    return taken(node, source, uploads)
+
+
+def copied(node: str, deck: Deck) -> tuple[pycrdt.Doc, list[str]]:
+    """Load `deck` with each Drive picture it names copied under the presentation, and answer the uploads it names."""
     source = compaction.load_doc([deck.state])
-    pictures = pictures_in(source.get("elements", type=pycrdt.Map))
-    if not pictures:
-        return source
+    if not pictures_in(source.get("elements", type=pycrdt.Map)):
+        return source, []
 
-    mapping = adopted_ids(node, deck.pictures)
-    for element, key in pictures:
-        element[key] = mapping[element[key]]
+    mapping, uploads = adopted_ids(node, deck.pictures)
+    renamed(source, mapping)
+    return source, uploads
 
+
+def taken(node: str, source: pycrdt.Doc, uploads: list[str]) -> pycrdt.Doc:
+    """Move each File in `uploads` under the presentation, after a replace's version commits, and rename it in `source`."""
+    renamed(source, {file: uploaded_id(node, file) for file in uploads})
     return source
+
+
+def renamed(source: pycrdt.Doc, mapping: dict[str, str]) -> None:
+    """Write each picture `mapping` names in `source` by its new id."""
+    for element, key in pictures_in(source.get("elements", type=pycrdt.Map)):
+        if element[key] in mapping:
+            element[key] = mapping[element[key]]
 
 
 def pictures_in(elements: pycrdt.Map) -> list[tuple[pycrdt.Map, str]]:
@@ -796,25 +812,30 @@ def pictures_in(elements: pycrdt.Map) -> list[tuple[pycrdt.Map, str]]:
     return found
 
 
-def adopted_ids(node: str, pictures: dict[str, str]) -> dict[str, str]:
-    """Bring each of `pictures` under the presentation and answer its id there, or refuse and keep no copy."""
+def adopted_ids(node: str, pictures: dict[str, str]) -> tuple[dict[str, str], list[str]]:
+    """Copy each Drive picture of `pictures` under the presentation and answer the copies' ids and the uploads, or refuse and keep no copy."""
     suffix = frappe.generate_hash(length=12)
     savepoint = f"slides_agent_media_{suffix}"
     frappe.db.savepoint(savepoint)
     mapping: dict[str, str] = {}
+    uploads: list[str] = []
     try:
         for picture, place in pictures.items():
-            mapping |= adopted_id(node, picture, place)
+            copy = adopted_id(node, picture, place)
+            if copy:
+                mapping[picture] = copy
+            else:
+                uploads.append(picture)
     except Exception as error:
         drive.rollback_savepoint(savepoint, error)
         raise
 
     frappe.db.release_savepoint(savepoint)
-    return mapping
+    return mapping, uploads
 
 
-def adopted_id(node: str, picture: str, place: str) -> dict[str, str]:
-    """Bring the file `picture` that `place` names under the presentation, and answer its id there."""
+def adopted_id(node: str, picture: str, place: str) -> str | None:
+    """Copy the Drive file `picture` that `place` names under the presentation and answer the copy's id, or None for an upload."""
     try:
         mapping = drive.adopt_media(node, [picture])
     except drive.DriveConflict:
@@ -825,10 +846,10 @@ def adopted_id(node: str, picture: str, place: str) -> dict[str, str]:
         ) from None
 
     if picture in mapping:
-        return mapping
+        return mapping[picture]
 
     if frappe.db.get_value("File", picture, "owner") == frappe.session.user:
-        return {picture: uploaded_id(node, picture)}
+        return None
 
     raise SlidesRefused(
         _("{0} names {1}, a file that isn't there or that you can't read").format(place, picture)

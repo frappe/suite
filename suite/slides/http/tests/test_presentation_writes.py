@@ -777,6 +777,16 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assert_created_nothing("Agent refused")
         self.assertTrue(frappe.db.exists("File", upload))
 
+    def test_a_refused_replace_keeps_the_uploaded_file(self):
+        node = self.deck_with_text("First")
+        upload = self.uploaded("chart.png", png())
+
+        with patch.object(agent, "push", side_effect=WriteBusy("compacting")), self.assertRaises(WriteBusy):
+            slides_routes.presentation_write(node, [picture_slide(upload)], "replace")
+
+        frappe.db.rollback()
+        self.assertTrue(frappe.db.exists("File", upload))
+
     def test_a_picture_named_by_a_link_writes_nothing(self):
         node = self.deck_with_text("First")
 

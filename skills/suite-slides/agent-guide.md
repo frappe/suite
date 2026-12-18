@@ -245,13 +245,13 @@ A picture or video goes into a create or a write by the name that its upload ans
 - A PNG or JPEG is stored as WebP.
 - Uploads do not count toward the limits in [Limits](#limits).
 
-A refusal of the file has Frappe's shape, not the one under [Refusals](#refusals):
+A refused file prints one of these:
 
 - "A slide can show only pictures and videos": the file is checked by its type and by its bytes.
-- `HTTP 404` alone: the file you uploaded is public, or attached to something.
+- "<name> is not a private, unattached file you uploaded": the file is public, or attached to something. Upload it again with `--private`.
 - A full Drive is refused with status 413.
 
-A write may also name a picture or video that another presentation holds, when the user can read it. The write copies it into this presentation, and a read names the copy. A link, or a file kept elsewhere in Drive, is refused. Upload it to the presentation.
+A write may also name a picture or video that another presentation holds, when the user can read it. The write copies it into this presentation, and a read names the copy. A link, or a file kept elsewhere in Drive, is refused. Upload the file as above.
 
 ## Raw slides
 
