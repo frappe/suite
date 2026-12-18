@@ -166,11 +166,12 @@
             >
               <Password
                 v-if="editing.mode === 'password'"
-                v-model="password"
+                :model-value="password"
                 class="min-w-0 flex-1"
                 :placeholder="__('New password')"
                 :aria-label="__('Link password')"
                 autocomplete="new-password"
+                @update:model-value="password = $event ?? ''"
               />
               <DatePicker
                 v-else

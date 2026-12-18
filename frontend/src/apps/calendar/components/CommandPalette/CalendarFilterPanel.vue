@@ -3,10 +3,11 @@
     <div class="space-y-4 p-4">
       <div data-field="calendar">
         <Select
-          v-model="filter.calendar"
           v-model:open="calendarOpen"
+          :model-value="filter.calendar"
           :label="__('Look in')"
           :options="calendarSelectOptions"
+          @update:model-value="filter.calendar = typeof $event === 'string' ? $event : ''"
         >
           <template #item-prefix="{ item }">
             <CalendarColorDot v-if="item.color" :color="item.color" />

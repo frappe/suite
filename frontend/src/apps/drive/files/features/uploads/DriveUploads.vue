@@ -11,7 +11,6 @@
     ref="folderInput"
     data-slot="upload-folder-input"
     type="file"
-    webkitdirectory
     class="hidden"
     @change="takeFolder"
   />
@@ -37,6 +36,7 @@ function pickFiles(target: UploadTarget) {
 function pickFolder(target: UploadTarget) {
   pending = target
   folderInput.value!.value = ''
+  folderInput.value!.webkitdirectory = true
   folderInput.value!.click()
 }
 

@@ -3,9 +3,14 @@
     <TabButtons
       v-if="rootOptions.length > 1"
       :key="tabsKey"
-      v-model="rootKind"
+      :model-value="rootKind"
       :options="rootOptions"
       fluid
+      @update:model-value="
+        (value) => {
+          if (value === 'personal' || value === 'organization') rootKind = value
+        }
+      "
     />
     <div class="overflow-hidden rounded-6 border border-outline-gray-1">
       <div

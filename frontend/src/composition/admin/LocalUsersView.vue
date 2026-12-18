@@ -503,11 +503,12 @@
         <div class="space-y-4">
           <template v-if="!transferResults">
             <Combobox
-              v-model="transferTarget"
+              :model-value="transferTarget"
               :label="__('Transfer to')"
               :options="transferTargetOptions"
               :placeholder="__('Choose a person or a shared Drive')"
               :disabled="previewPending || transfer.isPending"
+              @update:model-value="transferTarget = typeof $event === 'string' ? $event : null"
             />
             <p class="-mt-2 text-p-sm text-ink-gray-5">
               {{
