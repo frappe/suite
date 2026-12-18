@@ -167,12 +167,21 @@ if (!props.focused) {
   onBeforeRouteLeave(leave)
   onBeforeRouteUpdate((to, from) => (to.params.node === from.params.node ? true : leave()))
 }
+function leavePreviewOnEscape(event: KeyboardEvent) {
+  const isOverlayOpen = document.querySelector('[role="dialog"], [role="menu"]')
+  if (event.key === 'Escape' && !event.defaultPrevented && previewed.value && !isOverlayOpen) {
+    previewed.value = null
+  }
+}
+
 onMounted(() => {
   if (!props.focused) window.addEventListener('beforeunload', warnUnsent)
+  document.addEventListener('keydown', leavePreviewOnEscape)
   void drawing.open()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warnUnsent)
+  document.removeEventListener('keydown', leavePreviewOnEscape)
   editor.value?.commitNow()
   drawing.close()
 })

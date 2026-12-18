@@ -238,6 +238,26 @@ it('shows a picked version over the live drawing, which stays as it is, until go
   expect(drawing.options?.ownsKeyboard()).toBe(true)
 })
 
+it('goes back to the live drawing on Esc, unless a dialog or menu is open', async () => {
+  const canvas = document.body.appendChild(document.createElement('div'))
+  canvas.setAttribute('role', 'listbox')
+  openDrawing()
+  await nextTick()
+  await preview()
+
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.setAttribute('role', 'dialog')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(drawing.preview).toMatchObject({ seq: 7 })
+
+  dialog.remove()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(drawing.preview).toBeNull()
+  canvas.remove()
+})
+
 it('restores a version after asking, then goes back to the live drawing and reloads the list', async () => {
   const opened = openDrawing()
   await nextTick()
