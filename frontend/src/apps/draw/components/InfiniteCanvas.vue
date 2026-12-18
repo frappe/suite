@@ -96,7 +96,7 @@ import {
   alignmentGuidesAt,
   boundsFrom,
   snapMove,
-  snapNewShapeCorner,
+  snapNewShape,
   snapPoint,
   snapReferences,
   snapResize,
@@ -1962,16 +1962,17 @@ function updateRectangle(point: Point) {
   creationLast = end
   const references = modifiers.bypass ? [] : snapTargets([])
   const square = isShiftPressed.value
-  const corner = references.length
-    ? snapNewShapeCorner(rectangleGesture.start, end, references, viewport.scale, {
+  const snapped = references.length
+    ? snapNewShape(rectangleGesture.start, end, references, viewport.scale, {
         square,
         fromCenter: modifiers.alt,
+        shape: shapeFromPoints(rectangleGesture.start, rectangleGesture.start, 'pending'),
       })
-    : end
-  pendingRectangle.value = shapeFromPoints(rectangleGesture.start, corner, 'pending', square)
+    : { start: rectangleGesture.start, end }
+  pendingRectangle.value = shapeFromPoints(snapped.start, snapped.end, 'pending', square)
   if (modifiers.alt && pendingRectangle.value) {
     const p = pendingRectangle.value,
-      c = rectangleGesture.start
+      c = snapped.start
     pendingRectangle.value = {
       ...p,
       x: c.x - p.width,

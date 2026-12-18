@@ -5,7 +5,7 @@ import {
   rectangleCorners,
   rotatePoint,
 } from './rectangle-interactions'
-import { isClosedFreeDraw, linePointAt, type DiamondShape } from './scene'
+import { diamondCorners, isClosedFreeDraw, linePointAt, type DiamondShape } from './scene'
 import { isFreeDraw, isLine, type Shape } from './selection'
 
 const LINE_SAMPLES = 32
@@ -103,31 +103,8 @@ function isDiamond(shape: Shape): shape is DiamondShape {
 
 function diamondBoundary(shape: DiamondShape): Point[] {
   const center = rectangleCenter(shape)
-  const vertices = [
-    { x: center.x, y: shape.y },
-    { x: shape.x + shape.width, y: center.y },
-    { x: center.x, y: shape.y + shape.height },
-    { x: shape.x, y: center.y },
-  ]
-  const edgeLength = Math.hypot(shape.width / 2, shape.height / 2)
-  if (!edgeLength) return [center]
-
-  const offset = Math.min(Math.max(0, shape.cornerRadius), edgeLength / 2) / edgeLength
-  const corners = vertices.map((vertex, index) => {
-    const previous = vertices[(index + vertices.length - 1) % vertices.length]!
-    const next = vertices[(index + 1) % vertices.length]!
-    return {
-      vertex,
-      entry: {
-        x: vertex.x + (previous.x - vertex.x) * offset,
-        y: vertex.y + (previous.y - vertex.y) * offset,
-      },
-      exit: {
-        x: vertex.x + (next.x - vertex.x) * offset,
-        y: vertex.y + (next.y - vertex.y) * offset,
-      },
-    }
-  })
+  const corners = diamondCorners(shape)
+  if (!corners.length) return [center]
   const boundary = [corners[0]!.entry]
   for (let index = 0; index < corners.length; index++) {
     const corner = corners[index]!
