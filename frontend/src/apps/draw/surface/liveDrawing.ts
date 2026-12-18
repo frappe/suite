@@ -50,9 +50,16 @@ export interface LiveDrawing extends DrawingDocument {
   reopen: () => Promise<void>
   close: () => void
   currentView: () => CanvasView | null
+  currentScene: () => Scene
+  currentSelection: () => readonly string[]
+  loadPicture: (source: string) => Promise<string>
+  pictureName: (source: string) => Promise<string>
   saveFirst: () => Promise<void>
   restoreVersion: (seq: number, bytes: Uint8Array) => Promise<RestoreNotice>
 }
+
+const PICTURE_WAIT_MS = 5000
+const UPLOAD_PREFIX = /^[\da-f]{8} /
 
 function oldScene(content: string): Scene {
   try {
@@ -336,6 +343,43 @@ export function createLiveDrawing(
     return node.name
   }
 
+  function loadPicture(source: string): Promise<string> {
+    if (!isPictureNode(source)) return Promise.resolve(source)
+    const handle = session.media(source)
+    return new Promise((resolve) => {
+      const settled = () => {
+        if (handle.status.value === 'refused') return ''
+        return handle.status.value === 'ready' ? handle.src.value || undefined : undefined
+      }
+      const now = settled()
+      if (now !== undefined) return resolve(now)
+      const timer = setTimeout(() => finish(''), PICTURE_WAIT_MS)
+      const stop = watch([handle.status, handle.src], () => {
+        const url = settled()
+        if (url !== undefined) finish(url)
+      })
+      function finish(url: string) {
+        clearTimeout(timer)
+        stop()
+        resolve(url)
+      }
+    })
+  }
+
+  async function pictureName(source: string): Promise<string> {
+    if (!isPictureNode(source)) return __('Untitled picture')
+    try {
+      const node = await client.query(
+        api.drive.nodes.get,
+        { node: source },
+        { context: session.credentials.context },
+      )
+      return node.title.replace(UPLOAD_PREFIX, '')
+    } catch {
+      return __('Untitled picture')
+    }
+  }
+
   function pictureUrl(source: string) {
     if (!isPictureNode(source)) return source
     const handle = session.media(source)
@@ -378,6 +422,8 @@ export function createLiveDrawing(
     },
     storePicture,
     pictureUrl,
+    loadPicture,
+    pictureName,
     pointAt(point) {
       pointer = point
       pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
@@ -405,6 +451,8 @@ export function createLiveDrawing(
     reopen,
     close,
     currentView: () => view,
+    currentScene: () => host?.scene() ?? shown,
+    currentSelection: () => [...selection],
     async saveFirst() {
       live?.push()
       const opened = room.value

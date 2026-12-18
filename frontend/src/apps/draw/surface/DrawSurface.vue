@@ -25,6 +25,7 @@ import { translate as __ } from '@/platform/translation'
 import DrawEditor from '../App.vue'
 import { DRAWING_DOCUMENT } from '../canvas/drawingDocument'
 import DrawVersionPreview from './DrawVersionPreview.vue'
+import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
 
 const props = defineProps<{ session: DocumentSession; focused?: boolean; follow?: string | null }>()
@@ -79,6 +80,58 @@ const comments = useDocumentComments(props.session, { isShown: () => false, isOp
 const isRestoring = ref(false)
 const canEditVersions = computed(() => editable.value && !!room.value)
 
+const isExportable = ref(false)
+const transfer = computed(() => [
+  {
+    label: __('Export as PNG'),
+    icon: 'lucide-download',
+    disabled: !isExportable.value,
+    submenu: [
+      { label: __('White background'), onClick: () => void exportAs('png') },
+      { label: __('Transparent background'), onClick: () => void exportAs('png', true) },
+    ],
+  },
+  {
+    label: __('Export as SVG'),
+    icon: 'lucide-download',
+    disabled: !isExportable.value,
+    onClick: () => void exportAs('svg'),
+  },
+])
+
+function noteMenu(open: boolean) {
+  if (open) isExportable.value = canExport(drawing.currentScene(), drawing.currentSelection())
+}
+
+async function exportAs(format: ExportFormat, transparent = false) {
+  await finishInput()
+  try {
+    const { file, missing } = await exportDrawing({
+      scene: drawing.currentScene(),
+      selection: drawing.currentSelection(),
+      format,
+      transparent,
+      loadPicture: drawing.loadPicture,
+      fetch: props.session.credentials.fetch,
+    })
+    if (file) saveFile(file, `${props.session.title.value}.${format}`)
+    if (missing.length) {
+      const names = await Promise.all(missing.map((source) => drawing.pictureName(source)))
+      toast.warning(
+        file
+          ? __('Some pictures could not be loaded, so they were left out')
+          : __('The pictures could not be loaded, so nothing was exported'),
+        { description: names.join(', ') },
+      )
+    } else if (!file) {
+      toast.error(__('There is nothing to export'))
+    }
+  } catch (error) {
+    console.error(error)
+    toast.error(__('Could not export this drawing'))
+  }
+}
+
 function togglePanel(name: DocumentPanel) {
   panel.value = panel.value === name ? null : name
 }
@@ -130,12 +183,10 @@ async function downloadVersion(version: DocumentVersion) {
     return
   }
 
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${props.session.title.value} (${versionTitle(version)}).json`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveFile(
+    new Blob([new Uint8Array(bytes)], { type: 'application/json' }),
+    `${props.session.title.value} (${versionTitle(version)}).json`,
+  )
 }
 
 async function finishInput() {
@@ -212,7 +263,9 @@ onBeforeUnmount(() => {
             :session="session"
             :panels="panels"
             :panel="panel"
+            :transfer="transfer"
             @toggle-panel="togglePanel"
+            @open="noteMenu"
           />
         </template>
       </DriveDocumentHeader>
