@@ -118,4 +118,30 @@ describe('a drawing two people edit live', () => {
     expect(readScene(one.tab.doc).rectangles).toEqual([])
     expect(one.tab.scene.rectangles).toEqual([])
   })
+
+  it('reads again only the shapes someone else changed', () => {
+    const { one, other } = linked()
+    one.tab.scene = { rectangles: [box('a'), box('b'), box('c')], lines: [] }
+    one.live.push()
+    const before = other.tab.shown.at(-1)!.rectangles
+
+    one.tab.scene = { rectangles: [box('a'), box('b', { x: 40 }), box('c')], lines: [] }
+    one.live.push()
+    const after = other.tab.shown.at(-1)!.rectangles
+
+    expect(after.map((shape) => before.includes(shape))).toEqual([true, false, true])
+    expect(after[1]).toMatchObject({ id: 'b', x: 40 })
+  })
+
+  it('reads a shape again after this tab undoes its own change', () => {
+    const { one } = linked()
+    one.tab.scene = { rectangles: [box('a')], lines: [] }
+    one.live.push()
+    one.tab.scene = { rectangles: [box('a', { x: 30 })], lines: [] }
+    one.live.push()
+
+    one.live.undo()
+
+    expect(one.tab.shown.at(-1)!.rectangles[0]).toMatchObject({ id: 'a', x: 0 })
+  })
 })

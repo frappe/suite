@@ -90,14 +90,35 @@ function rootOf(doc: Y.Doc, root: Root): Y.Map<unknown> {
   return doc.getMap(root)
 }
 
-function shapesOf(doc: Y.Doc, root: Root): StoredShape[] {
+export interface SceneCache {
+  shapes: WeakMap<Y.Map<unknown>, StoredShape>
+  fields: WeakMap<object, Map<string, string>>
+}
+
+export function createSceneCache(): SceneCache {
+  return { shapes: new WeakMap(), fields: new WeakMap() }
+}
+
+export function forgetChanged(cache: SceneCache, transaction: Y.Transaction) {
+  for (const type of transaction.changed.keys()) {
+    if (type instanceof Y.Map) cache.shapes.delete(type)
+  }
+}
+
+function shapesOf(doc: Y.Doc, root: Root, cache?: SceneCache): StoredShape[] {
   const shapes: StoredShape[] = []
   for (const [id, item] of rootOf(doc, root).entries()) {
     if (!(item instanceof Y.Map)) continue
+    const known = cache?.shapes.get(item)
+    if (known?.id === id) {
+      shapes.push(known)
+      continue
+    }
     const shape: StoredShape = { id }
     for (const [key, value] of item.entries()) {
       if (isShapeField(key)) shape[key] = structuredClone(value)
     }
+    cache?.shapes.set(item, shape)
     shapes.push(shape)
   }
   return shapes.sort(byLayer)
@@ -111,8 +132,11 @@ function byLayer(one: StoredShape, other: StoredShape): number {
   return layerOf(one) - layerOf(other) || (one.id < other.id ? -1 : one.id > other.id ? 1 : 0)
 }
 
-export function readScene(doc: Y.Doc): StoredScene {
-  return { rectangles: shapesOf(doc, ROOT.rectangles), lines: shapesOf(doc, ROOT.lines) }
+export function readScene(doc: Y.Doc, cache?: SceneCache): StoredScene {
+  return {
+    rectangles: shapesOf(doc, ROOT.rectangles, cache),
+    lines: shapesOf(doc, ROOT.lines, cache),
+  }
 }
 
 function fieldsOf(shape: SceneShape): Map<string, string> {
@@ -124,12 +148,19 @@ function fieldsOf(shape: SceneShape): Map<string, string> {
   return fields
 }
 
-export function recordOf(scene: PlainScene): SceneRecord {
+export function recordOf(scene: PlainScene, cache?: SceneCache): SceneRecord {
   const record: SceneRecord = new Map()
   for (const root of [ROOT.rectangles, ROOT.lines]) {
-    for (const shape of scene[root]) record.set(shape.id, { root, fields: fieldsOf(shape) })
+    for (const shape of scene[root]) record.set(shape.id, { root, fields: cachedFields(shape) })
   }
   return record
+
+  function cachedFields(shape: SceneShape): Map<string, string> {
+    if (!cache) return fieldsOf(shape)
+    let fields = cache.fields.get(shape)
+    if (!fields) cache.fields.set(shape, (fields = fieldsOf(shape)))
+    return fields
+  }
 }
 
 function newItem(fields: Map<string, string>): Y.Map<unknown> {
