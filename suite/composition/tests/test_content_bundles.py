@@ -1,4 +1,3 @@
-import re
 import subprocess
 from unittest.mock import patch
 
@@ -15,19 +14,6 @@ HAS_NODE = checker.usable_node(convert.NODE_MIN) is not None
 
 
 class TestContentBundles(IntegrationTestCase):
-    def test_it_builds_the_same_bundles_as_bench_build(self):
-        build_all = (content_bundles.APP_ROOT / "scripts/build-all.mjs").read_text()
-        built = set(re.findall(r"'(vite\.[a-z-]*checker\.config\.ts)'(, '--mode', 'converter')?", build_all))
-
-        self.assertEqual(
-            built,
-            {
-                (config, mode)
-                for config in content_bundles.CONFIGS
-                for mode in ("", ", '--mode', 'converter'")
-            },
-        )
-
     def test_migrate_checks_the_bundles_before_its_patches(self):
         with (
             patch.object(content_bundles, "heal") as heal,
@@ -52,13 +38,13 @@ class TestContentBundles(IntegrationTestCase):
             self.skipTest("needs Node")
 
         with patch.object(upgrades, "APPLY_VERSION", upgrades.APPLY_VERSION + 1):
-            self.assertEqual(content_bundles.out_of_date(), ["sheets converter"])
+            self.assertEqual(content_bundles.out_of_date(), ["sheets converter apply version"])
 
-    def test_an_out_of_date_bundle_is_rebuilt_with_every_checker_and_converter(self):
+    def test_an_out_of_date_bundle_is_rebuilt_with_the_content_builds_of_bench_build(self):
         with (
             patch.object(content_bundles.checker, "usable_node", return_value="/usr/bin/node"),
             patch.object(content_bundles, "out_of_date", side_effect=[["sheets converter"], []]),
-            patch.object(content_bundles, "pnpm_path", return_value="pnpm"),
+            patch.object(content_bundles.shutil, "which", return_value="pnpm"),
             patch.object(content_bundles.subprocess, "run") as run,
         ):
             content_bundles.heal()
@@ -67,14 +53,7 @@ class TestContentBundles(IntegrationTestCase):
         self.assertEqual(
             commands[0], ["pnpm", "install", "--frozen-lockfile", "--config.confirmModulesPurge=false"]
         )
-        self.assertEqual(
-            commands[1:],
-            [
-                ["pnpm", "exec", "vite", "build", "--config", config, *mode]
-                for config in content_bundles.CONFIGS
-                for mode in ((), ("--mode", "converter"))
-            ],
-        )
+        self.assertEqual(commands[1:], [["pnpm", "run", "build:content"]])
         self.assertEqual({call.kwargs["cwd"] for call in run.call_args_list}, {content_bundles.APP_ROOT})
         self.assertTrue(
             all(call.kwargs["env"]["PATH"].startswith("/usr/bin:") for call in run.call_args_list)
@@ -82,11 +61,13 @@ class TestContentBundles(IntegrationTestCase):
 
     def test_a_rebuild_that_fails_is_logged_and_does_not_stop_the_migrate(self):
         started = now_datetime()
-        failed = subprocess.CalledProcessError(1, ["pnpm"], stderr=b"ERR_PNPM_OUTDATED_LOCKFILE")
+        failed = subprocess.CalledProcessError(
+            1, ["pnpm"], output=b"ERR_PNPM_OUTDATED_LOCKFILE", stderr=b"    at node:internal"
+        )
         with (
             patch.object(content_bundles.checker, "usable_node", return_value="/usr/bin/node"),
             patch.object(content_bundles, "out_of_date", return_value=["sheets converter"]),
-            patch.object(content_bundles, "pnpm_path", return_value="pnpm"),
+            patch.object(content_bundles.shutil, "which", return_value="pnpm"),
             patch.object(content_bundles.subprocess, "run", side_effect=failed),
         ):
             content_bundles.heal()
@@ -97,6 +78,13 @@ class TestContentBundles(IntegrationTestCase):
             pluck="error",
         )
         self.assertIn("ERR_PNPM_OUTDATED_LOCKFILE", logged)
+
+    def test_bench_build_builds_the_same_content_bundles(self):
+        build_all = (content_bundles.APP_ROOT / "scripts/build-all.mjs").read_text()
+        package = frappe.parse_json((content_bundles.APP_ROOT / "package.json").read_text())
+
+        self.assertIn("...contentBuilds", build_all)
+        self.assertEqual(package["scripts"]["build:content"], "node scripts/build-content.mjs")
 
     def test_without_node_it_checks_and_builds_nothing(self):
         with (
