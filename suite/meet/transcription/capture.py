@@ -10,6 +10,7 @@ from frappe.utils import cint, get_datetime, now_datetime
 from suite.meet.speech_context import make_hints, validate_hints
 from suite.meet.transcription import client
 from suite.meet.transcription.protocol import MODEL, validate_manifest
+from suite.suite_core import inference
 
 DEFAULT_SOURCE_BYTES = 2 * 1024**3
 
@@ -18,12 +19,11 @@ def enabled():
     try:
         client._url("recorder_server_url")
         client._url("sfu_server_url")
-        client._api_url("transcription_api_url")
     except ValueError:
         return False
     return bool(
         frappe.conf.get("transcription_enabled")
-        and frappe.conf.get("transcription_api_key")
+        and inference.is_configured()
         and frappe.conf.get("recorder_server_url")
         and frappe.conf.get("sfu_server_url")
         and frappe.conf.get("recorder_secret")

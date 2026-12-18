@@ -27,8 +27,6 @@ CAPTURE_CONFIG = {
     "recorder_secret": "recorder-test-secret",
     "sfu_secret": "sfu-test-secret",
     "transcription_enabled": True,
-    "transcription_api_url": "http://localhost:8080/openai/v1",
-    "transcription_api_key": "test-gateway-key",
     "recording_fixture_mode": True,
 }
 
@@ -49,6 +47,9 @@ class IntegrationTestTranscription(IntegrationTestCase):
         frappe.set_user(self.owner)
         self.room = frappe.get_doc({"doctype": "Meet Room", "meeting_type": "open"}).insert()
         self.jobs = []
+        self._inference_patch = patch("suite.suite_core.inference.is_configured", return_value=True)
+        self._inference_patch.start()
+        self.addCleanup(self._inference_patch.stop)
 
     def tearDown(self):
         frappe.set_user("Administrator")

@@ -1,4 +1,4 @@
-"""Unit tests for gateway-backed Meet batch transcription client."""
+"""Unit tests for gateway-backed Meet batch transcription via suite_core.inference."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import frappe
 
 from suite.meet.transcription import client
 from suite.meet.transcription.client import TranscriptionError
+from suite.suite_core import inference
 
 
 class TestTranscriptionGatewayClient(unittest.TestCase):
@@ -23,20 +24,23 @@ class TestTranscriptionGatewayClient(unittest.TestCase):
             self.assertEqual(w.readframes(w.getnframes()), pcm)
 
     def test_digital_silence_bypasses_http_call(self):
-        with patch("suite.meet.transcription.client.requests.post") as post:
+        with patch("suite.suite_core.inference.requests.post") as post:
             self.assertEqual(client.transcribe_pcm(b"\x00" * 4800), "")
         post.assert_not_called()
 
-    def test_transcribe_pcm_posts_multipart_wav_and_model(self):
-        resp = Mock(status_code=200, ok=True)
+    def test_transcribe_pcm_reuses_suite_core_inference_config_and_posts_wav(self):
+        cfg = inference.InferenceConfig(
+            base_url="https://gateway.example.com/openai/v1",
+            api_key="gw-secret",
+            model="openai/gpt-6-luna",
+            source="manual",
+        )
+        resp = Mock(status_code=200)
         resp.json.return_value = {"text": "  hello world  ", "usage": {"type": "duration", "seconds": 1.0}}
-        conf = {
-            "transcription_api_url": "https://gateway.example.com/openai/v1",
-            "transcription_api_key": "gw-secret",
-        }
         with (
-            patch.object(frappe, "conf", conf),
-            patch("suite.meet.transcription.client.requests.post", return_value=resp) as post,
+            patch.object(frappe, "conf", {}),
+            patch("suite.suite_core.inference.get_config", return_value=cfg),
+            patch("suite.suite_core.inference.requests.post", return_value=resp) as post,
         ):
             text = client.transcribe_pcm(b"\x10\x00" * 480, sample_rate=24000)
         self.assertEqual(text, "hello world")
@@ -44,16 +48,43 @@ class TestTranscriptionGatewayClient(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer gw-secret"})
         self.assertEqual(post.call_args.kwargs["data"], {"model": "morph/transcribe"})
 
+    def test_transcribe_audio_rotates_key_once_on_401_for_suite_cloud(self):
+        cfg = inference.InferenceConfig(
+            base_url="https://old.example.com/openai/v1",
+            api_key="old-key",
+            model="morph/transcribe",
+            source="suite_cloud",
+        )
+        first = Mock(status_code=401)
+        second = Mock(status_code=200)
+        second.json.return_value = {"text": "rotated ok"}
+        with (
+            patch("suite.suite_core.inference.requests.post", side_effect=[first, second]) as post,
+            patch(
+                "suite.suite_core.inference.fetch_from_suite_cloud",
+                return_value=("https://new.example.com/openai/v1", "new-key", "tenant"),
+            ),
+            patch("suite.suite_core.inference.frappe.enqueue") as enqueue,
+        ):
+            text = inference.transcribe_audio(cfg, audio=b"RIFF", model="morph/transcribe")
+        self.assertEqual(text, "rotated ok")
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[1].kwargs["headers"], {"Authorization": "Bearer new-key"})
+        enqueue.assert_called_once()
+
     def test_transcribe_pcm_classifies_transient_and_terminal_errors(self):
-        conf = {
-            "transcription_api_url": "https://gateway.example.com/openai",
-            "transcription_api_key": "gw-secret",
-        }
-        for status, transient in ((429, True), (503, True), (400, False)):
-            resp = Mock(status_code=status, ok=False)
+        cfg = inference.InferenceConfig(
+            base_url="https://gateway.example.com/openai/v1",
+            api_key="gw-secret",
+            model="morph/transcribe",
+            source="manual",
+        )
+        for status, transient in ((408, True), (429, True), (503, True), (400, False)):
+            resp = Mock(status_code=status)
             with (
-                patch.object(frappe, "conf", conf),
-                patch("suite.meet.transcription.client.requests.post", return_value=resp),
+                patch.object(frappe, "conf", {}),
+                patch("suite.suite_core.inference.get_config", return_value=cfg),
+                patch("suite.suite_core.inference.requests.post", return_value=resp),
                 self.assertRaises(TranscriptionError) as ctx,
             ):
                 client.transcribe_pcm(b"\x10\x00" * 100)

@@ -21,6 +21,8 @@ def enqueue(job_name: str) -> None:
     frappe.enqueue(
         "suite.meet.transcription.runner.process_job",
         queue="long",
+        job_id=f"meet-transcription:{job_name}",
+        deduplicate=True,
         job_name=job_name,
         timeout=1800,
         enqueue_after_commit=True,
