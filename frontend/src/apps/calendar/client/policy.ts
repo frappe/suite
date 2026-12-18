@@ -1,4 +1,5 @@
 import { eventReaders } from '@/apps/calendar/client/eventReaders'
+import { optimisticEventReads } from '@/apps/calendar/client/optimisticEvents'
 import type { Effects, OwnerRegistration } from '@/platform/server-state'
 
 const bookingPageReaders = [
@@ -17,11 +18,23 @@ const effects = new Map<string, Effects>(
     delete_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
     rsvp_calendar_event: { invalidates: [...eventReaders, 'get_invite_details'] },
     add_calendar_event: { invalidates: eventReaders },
-    update_calendar_event: { invalidates: eventReaders },
+    update_calendar_event: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.update_calendar_event,
+    },
     edit_calendar_event: { invalidates: eventReaders },
-    update_calendar_event_instance: { invalidates: eventReaders },
-    delete_calendar_events: { invalidates: eventReaders },
-    delete_calendar_event_instance: { invalidates: eventReaders },
+    update_calendar_event_instance: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.update_calendar_event_instance,
+    },
+    delete_calendar_events: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.delete_calendar_events,
+    },
+    delete_calendar_event_instance: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.delete_calendar_event_instance,
+    },
     split_calendar_event_series: { invalidates: eventReaders },
     delete_calendar_event_series_from: { invalidates: eventReaders },
     booking_page_create: { invalidates: bookingPageReaders },

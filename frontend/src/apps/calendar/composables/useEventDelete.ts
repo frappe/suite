@@ -1,7 +1,7 @@
 import { toast } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
-import { api, useMutation } from '@/api'
+import { api, client } from '@/api'
 import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
 import type { ParticipantIdentity } from '@/apps/calendar/types/doctypes'
@@ -33,24 +33,36 @@ interface DeletableEvent {
  * @param getEvent - The event to delete. A getter, so the caller can hand over
  *   a prop it destructured, and so the menu follows the selection as it moves;
  *   it may return nothing while none is selected.
- * @param onDeleted - What the host does once the server confirms: reload the
- *   calendar, close itself.
+ * @param onSent - What the host does once the delete is sent: close itself.
+ *   The event has already left the calendar by then, and a failed delete
+ *   brings it back with an error toast.
  * @returns `deleteOption` for the host's own dropdown, `isDeleting` for the
  *   trigger's disabled state, the three pieces of the scope question a
  *   recurring event asks first (`showScopeModal`, `deleteScopeModalProps`,
  *   `deleteScope`), and the three of the cancellation-email prompt that follows
  *   it: `showNotifyModal`, `pendingDelete` and `NOTIFY_DELETE_OPTIONS`.
+ *
+ * The deletes run on the shared client, not in the host's scope: a deleted
+ * event leaves the grid at once, which unmounts the host, and a write bound to
+ * the host would be cancelled with it.
  */
-export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDeleted: () => void) {
+export function useEventDelete(getEvent: () => DeletableEvent | undefined, onSent: () => void) {
   const store = userStore()
   const { participantIdentities } = store
 
   const calendarEvent = computed<DeletableEvent>(() => getEvent() ?? {})
   const eventId = computed(() => serverEventId(calendarEvent.value))
 
-  const deleteEventInstance = useMutation(api.calendar.events.deleteInstance, { silent: true })
-  const deleteEvent = useMutation(api.calendar.events.delete, { silent: true })
-  const deleteFollowing = useMutation(api.calendar.events.deleteFollowing, { silent: true })
+  const deleting = ref(0)
+  async function send(write: Promise<unknown>) {
+    deleting.value += 1
+    onSent()
+    try {
+      await write
+    } finally {
+      deleting.value -= 1
+    }
+  }
 
   function deletionTarget() {
     const event = calendarEvent.value
@@ -63,36 +75,49 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
     const { event, account } = deletionTarget()
     if (!event.master_id || !event.recurrence_id)
       throw new Error('An instance deletion requires its series and recurrence ID')
-    await deleteEventInstance.run({
-      account,
-      master_id: event.master_id,
-      recurrence_id: event.recurrence_id,
-      send_scheduling_messages: sendEmail,
-    })
-    onDeleted()
+    await send(
+      client.mutation(
+        api.calendar.events.deleteInstance,
+        {
+          account,
+          master_id: event.master_id,
+          recurrence_id: event.recurrence_id,
+          send_scheduling_messages: sendEmail,
+        },
+        { silent: true },
+      ),
+    )
   }
 
   async function deleteEventSubmit({ sendEmail }: { sendEmail: boolean }) {
     const { account, id } = deletionTarget()
-    await deleteEvent.run({ account, ids: [id], send_scheduling_messages: sendEmail })
-    onDeleted()
+    await send(
+      client.mutation(
+        api.calendar.events.delete,
+        { account, ids: [id], send_scheduling_messages: sendEmail },
+        { silent: true },
+      ),
+    )
   }
 
   async function deleteFollowingSubmit({ sendEmail }: { sendEmail: boolean }) {
     const { event, account, id } = deletionTarget()
     if (!event.recurrence_id) throw new Error('Ending a series requires its recurrence ID')
-    await deleteFollowing.run({
-      account,
-      master_id: id,
-      recurrence_id: event.recurrence_id,
-      send_scheduling_messages: sendEmail,
-    })
-    onDeleted()
+    await send(
+      client.mutation(
+        api.calendar.events.deleteFollowing,
+        {
+          account,
+          master_id: id,
+          recurrence_id: event.recurrence_id,
+          send_scheduling_messages: sendEmail,
+        },
+        { silent: true },
+      ),
+    )
   }
 
-  const isDeleting = computed(
-    () => deleteEventInstance.isPending || deleteEvent.isPending || deleteFollowing.isPending,
-  )
+  const isDeleting = computed(() => deleting.value > 0)
 
   const isOrganizer = computed(
     () =>

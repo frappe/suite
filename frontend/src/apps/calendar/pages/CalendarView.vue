@@ -948,10 +948,7 @@ const instanceStart = () => {
 }
 
 const onEventSaved = {
-  onSuccess: () => {
-    raiseToast(__('Event updated'), 'success')
-    reloadEvents()
-  },
+  onSuccess: () => raiseToast(__('Event updated'), 'success'),
   onError: (error) => {
     revertUpdate()
     raiseToast(refusalText(error, __('Could not update the event')), 'error')
