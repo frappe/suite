@@ -1,0 +1,81 @@
+"""Unit tests for gateway-backed Meet batch transcription client."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import unittest
+import wave
+from unittest.mock import Mock, patch
+
+import frappe
+
+from suite.meet.transcription import client
+from suite.meet.transcription.client import TranscriptionError
+
+
+class TestTranscriptionGatewayClient(unittest.TestCase):
+    def test_pcm_to_wav_produces_valid_mono_16bit_header(self):
+        pcm = b"\x01\x00\x02\x00" * 100
+        wav_bytes = client.pcm_to_wav(pcm, sample_rate=24000)
+        with wave.open(io.BytesIO(wav_bytes), "rb") as w:
+            self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate()), (1, 2, 24000))
+            self.assertEqual(w.readframes(w.getnframes()), pcm)
+
+    def test_digital_silence_bypasses_http_call(self):
+        with patch("suite.meet.transcription.client.requests.post") as post:
+            self.assertEqual(client.transcribe_pcm(b"\x00" * 4800), "")
+        post.assert_not_called()
+
+    def test_transcribe_pcm_posts_multipart_wav_and_model(self):
+        resp = Mock(status_code=200, ok=True)
+        resp.json.return_value = {"text": "  hello world  ", "usage": {"type": "duration", "seconds": 1.0}}
+        conf = {
+            "transcription_api_url": "https://gateway.example.com/openai/v1",
+            "transcription_api_key": "gw-secret",
+        }
+        with (
+            patch.object(frappe, "conf", conf),
+            patch("suite.meet.transcription.client.requests.post", return_value=resp) as post,
+        ):
+            text = client.transcribe_pcm(b"\x10\x00" * 480, sample_rate=24000)
+        self.assertEqual(text, "hello world")
+        self.assertEqual(post.call_args.args[0], "https://gateway.example.com/openai/v1/audio/transcriptions")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer gw-secret"})
+        self.assertEqual(post.call_args.kwargs["data"], {"model": "morph/transcribe"})
+
+    def test_transcribe_pcm_classifies_transient_and_terminal_errors(self):
+        conf = {
+            "transcription_api_url": "https://gateway.example.com/openai",
+            "transcription_api_key": "gw-secret",
+        }
+        for status, transient in ((429, True), (503, True), (400, False)):
+            resp = Mock(status_code=status, ok=False)
+            with (
+                patch.object(frappe, "conf", conf),
+                patch("suite.meet.transcription.client.requests.post", return_value=resp),
+                self.assertRaises(TranscriptionError) as ctx,
+            ):
+                client.transcribe_pcm(b"\x10\x00" * 100)
+            self.assertEqual(ctx.exception.transient, transient)
+
+    def test_download_source_verifies_size_and_sha256(self):
+        pcm = b"\x01\x02" * 50
+        seg = {
+            "url": "https://rec.example.com/seg",
+            "authorization": "Bearer tok",
+            "size": len(pcm),
+            "sha256": hashlib.sha256(pcm).hexdigest(),
+        }
+        ok_resp = Mock(status_code=200, ok=True, content=pcm)
+        with patch("suite.meet.transcription.client.requests.get", return_value=ok_resp):
+            self.assertEqual(client.download_source(seg), pcm)
+
+        bad_resp = Mock(status_code=200, ok=True, content=b"\xff" * len(pcm))
+        with (
+            patch("suite.meet.transcription.client.requests.get", return_value=bad_resp),
+            self.assertRaises(TranscriptionError) as ctx,
+        ):
+            client.download_source(seg)
+        self.assertEqual(ctx.exception.code, "source_integrity_mismatch")
+        self.assertFalse(ctx.exception.transient)

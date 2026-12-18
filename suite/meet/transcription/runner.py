@@ -1,0 +1,156 @@
+"""Background job runner for Meet batch transcription via OpenAI-compatible gateway."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import timedelta
+
+import frappe
+from frappe.utils import get_datetime, now_datetime
+
+from suite.meet.transcription import client
+from suite.meet.transcription.client import TranscriptionError
+from suite.meet.transcription.protocol import DEFAULT_TRANSCRIPTION_MODEL
+
+LEASE_SECONDS = 300
+TOKEN_REFRESH_SECONDS = 60
+
+
+def enqueue(job_name: str) -> None:
+    frappe.enqueue(
+        "suite.meet.transcription.runner.process_job",
+        queue="long",
+        job_name=job_name,
+        timeout=1800,
+        enqueue_after_commit=True,
+    )
+
+
+def _segment_result(segment: dict, text: str) -> dict:
+    return {
+        "source_id": segment["source_id"],
+        "speaker_id": segment["speaker_id"],
+        "speaker_name": segment["speaker_name"],
+        "start_ms": segment["start_ms"],
+        "end_ms": segment["end_ms"],
+        "text": text,
+    }
+
+
+def _dedupe_gaps(gaps: list[dict]) -> list[dict]:
+    return [
+        dict(zip(("start_ms", "end_ms", "reason"), values, strict=True))
+        for values in sorted({(g["start_ms"], g["end_ms"], g["reason"]) for g in gaps})
+    ]
+
+
+def process_job(job_name: str) -> dict | None:
+    from suite.meet.api.transcription import _checkpoint, _failure, _json, _locked, _notify, _publish
+
+    doc = _locked(job_name)
+    now = now_datetime()
+    if doc.status != "Queued" or (doc.retry_at and get_datetime(doc.retry_at) > now):
+        return None
+    if doc.retention_deadline and get_datetime(doc.retention_deadline) <= now:
+        result = _failure(doc, "source_expired", False)
+        frappe.db.commit()
+        return result
+
+    doc.status = "Processing"
+    doc.lease_worker = "frappe-worker"
+    doc.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
+    doc.processing_started_at = now
+    doc.save(ignore_permissions=True)
+    frappe.db.commit()
+
+    manifest = _json(doc.manifest, {})
+    model_cfg = _json(doc.model_configuration, {})
+    model_id = (
+        frappe.conf.get("transcription_model") or model_cfg.get("identifier") or DEFAULT_TRANSCRIPTION_MODEL
+    )
+    completed = {s["source_id"]: s for s in _json(doc.completed_segments, [])}
+    failed_sources: list[dict] = []
+
+    authorized = client.authorize_manifest(doc)
+    authorized_at = time.monotonic()
+
+    try:
+        for idx, raw_segment in enumerate(manifest.get("segments", [])):
+            source_id = raw_segment["source_id"]
+            if source_id in completed:
+                continue
+
+            if time.monotonic() - authorized_at >= TOKEN_REFRESH_SECONDS:
+                authorized = client.authorize_manifest(doc)
+                authorized_at = time.monotonic()
+
+            auth_segment = authorized["segments"][idx]
+            try:
+                pcm = client.download_source(auth_segment)
+                text = client.transcribe_pcm(
+                    pcm,
+                    sample_rate=auth_segment["sample_rate"],
+                    model=model_id,
+                )
+            except TranscriptionError as err:
+                if err.transient:
+                    raise
+                failed_sources.append(raw_segment)
+                continue
+
+            completed[source_id] = _segment_result(raw_segment, text)
+
+            doc = _locked(job_name)
+            if doc.status != "Processing":
+                return None
+            _checkpoint(doc, list(completed.values()))
+            doc.lease_expires_at = now_datetime() + timedelta(seconds=LEASE_SECONDS)
+            doc.save(ignore_permissions=True)
+            frappe.db.commit()
+    except TranscriptionError as err:
+        doc = _locked(job_name)
+        if doc.status != "Processing":
+            return None
+        _checkpoint(doc, list(completed.values()))
+        result = _failure(doc, err.code, err.transient)
+        frappe.db.commit()
+        return result
+    except Exception:
+        frappe.logger("meet_transcription").exception("Meet transcription job failed unexpectedly")
+        doc = _locked(job_name)
+        if doc.status != "Processing":
+            return None
+        _checkpoint(doc, list(completed.values()))
+        result = _failure(doc, "processing_failed", True)
+        frappe.db.commit()
+        return result
+
+    doc = _locked(job_name)
+    if doc.status != "Processing":
+        return None
+    _checkpoint(doc, list(completed.values()))
+    successful = _json(doc.completed_segments, [])
+    missing = {
+        s["source_id"]: s
+        for s in manifest.get("segments", [])
+        if s["source_id"] not in {r["source_id"] for r in successful}
+    }
+    if not any(seg["text"].strip() for seg in successful) and (
+        missing or manifest.get("gaps") or manifest.get("state") in ("failed", "partial")
+    ):
+        result = _failure(doc, "no_usable_segments", False)
+        frappe.db.commit()
+        return result
+
+    all_gaps = _dedupe_gaps(
+        manifest.get("gaps", [])
+        + [
+            {"start_ms": s["start_ms"], "end_ms": s["end_ms"], "reason": "transcription_failed"}
+            for s in missing.values()
+        ]
+    )
+    result = _publish(doc, successful, all_gaps, bool(all_gaps))
+    _notify(doc)
+    frappe.db.commit()
+    return result

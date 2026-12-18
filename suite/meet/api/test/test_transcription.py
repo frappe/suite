@@ -17,6 +17,8 @@ from suite.meet.api import transcription
 from suite.meet.api.recording import get_preflight, get_state, start
 from suite.meet.doctype.meet_recording.meet_recording import recording_storage_reservation_key
 from suite.meet.speech_context import make_hints
+from suite.meet.transcription import runner
+from suite.meet.transcription.client import TranscriptionError
 from suite.meet.transcription.protocol import MODEL
 
 CAPTURE_CONFIG = {
@@ -25,7 +27,8 @@ CAPTURE_CONFIG = {
     "recorder_secret": "recorder-test-secret",
     "sfu_secret": "sfu-test-secret",
     "transcription_enabled": True,
-    "transcription_worker_secret": "a" * 40,
+    "transcription_api_url": "http://localhost:8080/openai/v1",
+    "transcription_api_key": "test-gateway-key",
     "recording_fixture_mode": True,
 }
 
@@ -153,30 +156,6 @@ class IntegrationTestTranscription(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Meet Transcription Job", {"capture": recording["name"]}))
         sfu.assert_not_called()
 
-    def test_worker_auth_is_not_an_owner_privilege(self):
-        with (
-            patch("frappe.get_request_header", return_value=""),
-            self.assertRaises(frappe.AuthenticationError),
-        ):
-            transcription.claim("worker")
-
-    def test_queue_has_atomic_lease_and_rejects_stale_completions(self):
-        job = self.job()
-        with (
-            patch.object(transcription, "_authenticate"),
-            patch("suite.meet.transcription.client.authorize_manifest", return_value={"segments": []}),
-        ):
-            claimed = transcription.claim("worker-a")
-            self.assertEqual(claimed["job"], job.name)
-            self.assertEqual(claimed["hints"], make_hints("Test", []))
-            self.assertIsNone(transcription.claim("worker-b")["job"])
-            with self.assertRaises(frappe.PermissionError):
-                transcription.heartbeat(job.name, "wrong-token", "worker-a")
-            with self.assertRaises(frappe.PermissionError):
-                transcription.complete(job.name, claimed["lease_token"], "worker-b", [])
-            job.reload()
-            self.assertEqual(job.model_configuration, json.dumps(MODEL))
-
     def test_transient_failures_have_exactly_three_retries(self):
         job = self.job("Processing")
         for expected_attempt in (1, 2, 3):
@@ -226,7 +205,7 @@ class IntegrationTestTranscription(IntegrationTestCase):
         drive.ensure_personal_root(self.owner)
         for transient, attempts in ((False, 0), (True, 3)):
             with self.subTest(transient=transient):
-                job = self.job()
+                job = self.job("Processing")
                 source = {
                     "source_id": "speech",
                     "speaker_id": "speaker-a",
@@ -235,29 +214,17 @@ class IntegrationTestTranscription(IntegrationTestCase):
                     "end_ms": 1000,
                 }
                 job.manifest = json.dumps({"segments": [source], "gaps": []})
+                job.completed_segments = json.dumps([{**source, "text": "Recovered speech."}])
                 job.attempts = attempts
                 job.save(ignore_permissions=True)
                 files_before = set(frappe.get_all("Drive Node", pluck="name"))
                 with (
-                    patch.object(transcription, "_authenticate"),
-                    patch(
-                        "suite.meet.transcription.client.authorize_manifest", return_value={"segments": []}
-                    ),
                     patch(
                         "suite.meet.transcription.artifacts.drive.store_file",
                         side_effect=OSError("Storage unavailable"),
                     ) as upload,
                 ):
-                    claimed = transcription.claim("worker")
-                    result = transcription.fail(
-                        job.name,
-                        claimed["lease_token"],
-                        "worker",
-                        "source_unavailable",
-                        transient=transient,
-                        segments=[{**source, "text": "Recovered speech."}],
-                        processed_source_ids=["speech"],
-                    )
+                    result = transcription._failure(job, "source_unavailable", transient)
                 upload.assert_called_once()
                 self.assertEqual(result["status"], "Failed")
                 job.reload()
@@ -276,22 +243,20 @@ class IntegrationTestTranscription(IntegrationTestCase):
             "speaker_name": "Anita",
             "start_ms": 0,
             "end_ms": 1000,
+            "sample_rate": 24000,
         }
         job.manifest = json.dumps({"segments": [source], "gaps": []})
         job.save(ignore_permissions=True)
         with (
-            patch.object(transcription, "_authenticate"),
-            patch("suite.meet.transcription.client.authorize_manifest", return_value={"segments": []}),
+            patch(
+                "suite.meet.transcription.client.authorize_manifest",
+                return_value={"segments": [{**source, "url": "http://r/seg", "authorization": "Bearer t"}]},
+            ),
+            patch("suite.meet.transcription.client.download_source", return_value=b"\x00" * 100),
+            patch("suite.meet.transcription.client.transcribe_pcm", return_value=""),
             patch("suite.meet.transcription.artifacts.publish", return_value=None) as publish,
         ):
-            claimed = transcription.claim("worker")
-            outcome = transcription.complete(
-                job.name,
-                claimed["lease_token"],
-                "worker",
-                [{**source, "text": ""}],
-                processed_source_ids=["filtered"],
-            )
+            outcome = runner.process_job(job.name)
         self.assertEqual(outcome["status"], "Ready")
         self.assertEqual(publish.call_args.args[1], "Transcript\n\n[No speech detected]\n")
 
@@ -303,38 +268,32 @@ class IntegrationTestTranscription(IntegrationTestCase):
             "speaker_name": "Anita",
             "start_ms": 0,
             "end_ms": 1000,
+            "sample_rate": 24000,
         }
-        job.manifest = json.dumps(
-            {
-                "segments": [source, {**source, "source_id": "lost", "start_ms": 1000, "end_ms": 2000}],
-                "gaps": [],
-            }
-        )
+        lost = {**source, "source_id": "lost", "start_ms": 1000, "end_ms": 2000}
+        job.manifest = json.dumps({"segments": [source, lost], "gaps": []})
         job.save(ignore_permissions=True)
         with (
-            patch.object(transcription, "_authenticate"),
-            patch("suite.meet.transcription.client.authorize_manifest", return_value={"segments": []}),
+            patch(
+                "suite.meet.transcription.client.authorize_manifest",
+                return_value={
+                    "segments": [
+                        {**source, "url": "http://r/s1", "authorization": "Bearer t"},
+                        {**lost, "url": "http://r/s2", "authorization": "Bearer t"},
+                    ]
+                },
+            ),
+            patch(
+                "suite.meet.transcription.client.download_source",
+                side_effect=[b"\x00" * 100, TranscriptionError("source_missing", transient=False)],
+            ),
+            patch("suite.meet.transcription.client.transcribe_pcm", return_value=""),
         ):
-            claimed = transcription.claim("worker")
-            outcome = transcription.complete(
-                job.name,
-                claimed["lease_token"],
-                "worker",
-                [{**source, "text": ""}],
-                processed_source_ids=["silence"],
-            )
+            outcome = runner.process_job(job.name)
         self.assertEqual(outcome["status"], "Failed")
         job.reload()
         self.assertFalse(job.artifact)
         self.assertEqual(job.failure_code, "no_usable_segments")
-
-    def test_deleted_result_revokes_worker_lease(self):
-        job = self.job("Deleted")
-        job.lease_worker = "worker"
-        job.lease_token_hash = hashlib.sha256(b"old-token").hexdigest()
-        job.lease_expires_at = now_datetime() + timedelta(seconds=60)
-        with self.assertRaises(frappe.PermissionError):
-            transcription._lease(job, "old-token", "worker")
 
     def _drive_request(self, method, path, **body):
         request = Request.from_values(path=f"/api/suite/drive/{path}", method=method)
@@ -358,7 +317,8 @@ class IntegrationTestTranscription(IntegrationTestCase):
             "recorder_secret": "recorder-test-secret",
             "sfu_secret": "sfu-test-secret",
             "transcription_enabled": True,
-            "transcription_worker_secret": "a" * 40,
+            "transcription_api_url": "http://localhost:8080/openai/v1",
+            "transcription_api_key": "test-gateway-key",
             "recording_fixture_mode": True,
         }
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
@@ -406,23 +366,16 @@ class IntegrationTestTranscription(IntegrationTestCase):
             self.assertEqual(hints["title"], "Frozen room title")
             self.assertEqual(hints["participant_names"], ["Silent observer", "Late participant", "Anita"])
             self.assertIsNone(get_state(self.room.name))
-            with patch.object(transcription, "_authenticate"):
-                claimed = transcription.claim("worker")
-                result = {
-                    "source_id": "speech-1",
-                    "speaker_id": "speaker-a",
-                    "speaker_name": "Anita",
-                    "start_ms": 1000,
-                    "end_ms": 3000,
-                    "text": "कल Atlas signup की क़ीमत confirm करेंगे।",
-                }
-                ready = transcription.complete(
-                    job.name, claimed["lease_token"], "worker", [result], processed_source_ids=["speech-1"]
-                )
-                duplicate = transcription.complete(
-                    job.name, claimed["lease_token"], "worker", [result], processed_source_ids=["speech-1"]
-                )
-            self.assertEqual(ready["artifact"], duplicate["artifact"])
+            with (
+                patch("suite.meet.transcription.client.download_source", return_value=b"\x01\x00" * 48000),
+                patch(
+                    "suite.meet.transcription.client.transcribe_pcm",
+                    return_value="कल Atlas signup की क़ीमत confirm करेंगे।",
+                ),
+            ):
+                ready = runner.process_job(job.name)
+                duplicate = runner.process_job(job.name)
+            self.assertIsNone(duplicate)
             artifact = frappe.get_doc("Drive Node", ready["artifact"])
             self.assertEqual(artifact.title, "Original Transcript.txt")
             self.assertEqual(artifact.owner, self.owner)
@@ -499,8 +452,6 @@ class IntegrationTestTranscription(IntegrationTestCase):
             self._drive_request("DELETE", f"nodes/{artifact.name}")
             transcription.maintenance()
             self.assertFalse(frappe.db.exists("Meet Transcription Job", job.name))
-            with patch.object(transcription, "_authenticate"), self.assertRaises(frappe.DoesNotExistError):
-                transcription.complete(job.name, claimed["lease_token"], "worker", [result])
             self.assertFalse(frappe.db.exists("Drive Node", artifact.name))
             frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
             frappe.clear_cache(doctype="Meet Settings")
@@ -515,7 +466,8 @@ class IntegrationTestTranscription(IntegrationTestCase):
             "recorder_secret": "recorder-test-secret",
             "sfu_secret": "sfu-test-secret",
             "transcription_enabled": True,
-            "transcription_worker_secret": "a" * 40,
+            "transcription_api_url": "http://localhost:8080/openai/v1",
+            "transcription_api_key": "test-gateway-key",
             "recording_fixture_mode": True,
         }
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
@@ -697,14 +649,8 @@ class IntegrationTestTranscription(IntegrationTestCase):
             {"segments": [], "gaps": [{"start_ms": 0, "end_ms": 1000, "reason": "source_interrupted"}]}
         )
         job.save(ignore_permissions=True)
-        with (
-            patch.object(transcription, "_authenticate"),
-            patch("suite.meet.transcription.client.authorize_manifest", return_value={"segments": []}),
-        ):
-            claim = transcription.claim("worker")
-            result = transcription.complete(
-                job.name, claim["lease_token"], "worker", [], partial=True, processed_source_ids=[]
-            )
+        with patch("suite.meet.transcription.client.authorize_manifest", return_value={"segments": []}):
+            result = runner.process_job(job.name)
         self.assertEqual(result["status"], "Failed")
         job.reload()
         self.assertFalse(job.artifact)
