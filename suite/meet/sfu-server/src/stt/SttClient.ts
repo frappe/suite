@@ -43,6 +43,14 @@ const MAX_PENDING_COMMITS = 8;
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
 const STT_KEEPALIVE_INTERVAL_MS = 15_000;
 
+interface RealtimeTranscriptionConfig {
+	model?: string;
+	language?: string;
+	names: string[];
+	vocabulary_version?: string;
+	title?: string;
+}
+
 type RealtimeClientEvent =
 	| { type: 'input_audio_buffer.append'; audio: string }
 	| { type: 'input_audio_buffer.commit' | 'session.ping' }
@@ -53,7 +61,7 @@ type RealtimeClientEvent =
 				audio: {
 					input: {
 						format: { type: 'audio/pcm'; rate: number };
-						transcription: { model: string; language: string; names: string[] };
+						transcription: RealtimeTranscriptionConfig;
 						turn_detection: null;
 					};
 				};
@@ -272,7 +280,7 @@ export class SttClient implements ISttClient {
 			: this.serverUrl;
 		const wsBase = base.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
 		if (this.model) {
-			return `${wsBase}/v1/realtime?model=${encodeURIComponent(this.model)}`;
+			return `${wsBase}/v1/realtime?intent=transcription&model=${encodeURIComponent(this.model)}`;
 		}
 		return `${wsBase}/v1/realtime`;
 	}
@@ -505,11 +513,21 @@ class SttStream implements ISttStream {
 	}
 
 	private sendSessionUpdate(names: string[]): void {
-		const model =
-			this.model ||
-			process.env.NEMOTRON_MODEL ||
-			'nemotron-3.5-asr-streaming-0.6b';
-		const language = this.metadata.language || 'en-US';
+		const model = this.model
+			? undefined
+			: process.env.NEMOTRON_MODEL || 'nemotron-3.5-asr-streaming-0.6b';
+		const language = this.model
+			? this.metadata.language
+			: this.metadata.language || 'en-US';
+		const transcription: RealtimeTranscriptionConfig = {
+			names,
+			...(this.metadata.getSpeechContext?.() ?? {
+				vocabulary_version: LEGACY_VOCABULARY_VERSION,
+				title: '',
+			}),
+		};
+		if (model) transcription.model = model;
+		if (language) transcription.language = language;
 		if (
 			this.sendEvent({
 				type: 'session.update',
@@ -518,15 +536,7 @@ class SttStream implements ISttStream {
 					audio: {
 						input: {
 							format: { type: 'audio/pcm', rate: this.metadata.sampleRate },
-							transcription: {
-								model,
-								language,
-								names,
-								...(this.metadata.getSpeechContext?.() ?? {
-									vocabulary_version: LEGACY_VOCABULARY_VERSION,
-									title: '',
-								}),
-							},
+							transcription,
 							turn_detection: null,
 						},
 					},
@@ -534,7 +544,7 @@ class SttStream implements ISttStream {
 			})
 		)
 			this.metadata.diagnostics?.event('stt.session.update.sent', {
-				model,
+				model: model ?? this.model,
 				language,
 				sampleRate: this.metadata.sampleRate,
 				names,
