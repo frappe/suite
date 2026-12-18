@@ -40,6 +40,7 @@ export type DrawingMode = 'opening' | 'live' | 'converting' | 'refused' | 'faile
 export interface LiveDrawing extends DrawingDocument {
   readonly mode: Readonly<Ref<DrawingMode>>
   readonly readable: ComputedRef<boolean>
+  readonly writable: ComputedRef<boolean>
   readonly saveState: ComputedRef<'clean' | 'saving' | 'unsaved' | 'failed'>
   readonly isPaused: ComputedRef<boolean>
   readonly isUnreadable: Readonly<Ref<boolean>>
@@ -89,6 +90,7 @@ export interface LiveDrawingOptions {
   onUnfollow?: () => void
   ownsKeyboard?: () => boolean
   onVersionRestored?: (restored: VersionRestored) => void
+  mayEdit?: () => boolean
 }
 
 export function createLiveDrawing(
@@ -109,7 +111,7 @@ export function createLiveDrawing(
       role.value >= READ_ROLE &&
       status.value?.blockReason !== 'lost_read',
   )
-  const editable = computed(
+  const writable = computed(
     () =>
       mode.value === 'live' &&
       session.state.value === 'Active' &&
@@ -119,6 +121,7 @@ export function createLiveDrawing(
       status.value.blockReason === null &&
       !isUnreadable.value,
   )
+  const editable = computed(() => writable.value && (options.mayEdit?.() ?? true))
   const saveState = computed(() => status.value?.saveState ?? 'clean')
   const isPaused = computed(
     () =>
@@ -391,6 +394,7 @@ export function createLiveDrawing(
     room,
     readable,
     editable,
+    writable,
     loading,
     saveState,
     isPaused,
