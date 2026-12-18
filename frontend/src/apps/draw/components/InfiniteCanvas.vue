@@ -40,6 +40,7 @@ import {
   labelTextAlign,
   labelTextWidth,
   labelTextX,
+  shapeLabel,
 } from '../canvas/labels'
 import {
   applyLassoSelection,
@@ -120,7 +121,7 @@ import type { DrawingTool } from '../canvas/tools'
 import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
-import CanvasShape from './CanvasShape.vue'
+import CanvasShapes from './CanvasShapes.vue'
 import LaserTrail from './LaserTrail.vue'
 import PeerPointers from './PeerPointers.vue'
 import ShapeColorPicker from './ShapeColorPicker.vue'
@@ -289,9 +290,20 @@ const allShapes = computed(() =>
   [...lines.value, ...rectangles.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
 )
 const DRAWN_MARGIN = 0.5
-const drawnShapes = computed(() => {
+const drawnShapes = computed<readonly { shape: Shape; index: number }[]>((previous) => {
   const shapes = allShapes.value
-  if (size.x <= 0 || size.y <= 0) return shapes.map((shape, index) => ({ shape, index }))
+  const drawn =
+    size.x <= 0 || size.y <= 0
+      ? shapes.map((shape, index) => ({ shape, index }))
+      : visibleShapes(shapes)
+  return previous?.length === drawn.length &&
+    drawn.every(
+      (entry, i) => entry.shape === previous[i]?.shape && entry.index === previous[i]?.index,
+    )
+    ? previous
+    : drawn
+})
+function visibleShapes(shapes: Shape[]) {
   const margin = Math.max(size.x, size.y) * DRAWN_MARGIN
   const topLeft = screenToWorld({ x: -margin, y: -margin }, viewport)
   const bottomRight = screenToWorld({ x: size.x + margin, y: size.y + margin }, viewport)
@@ -308,7 +320,7 @@ const drawnShapes = computed(() => {
       drawn.push({ shape, index })
   })
   return drawn
-})
+}
 const selectedIdSet = computed(() => new Set(selectedShapeIds.value))
 const erasedIdSet = computed(() => new Set(erasedShapeIds.value))
 const selectedShapes = computed(() =>
@@ -844,7 +856,7 @@ function resetZoom() {
 }
 
 function copyScene(
-  scene: SceneSnapshot = { rectangles: rectangles.value, lines: lines.value },
+  scene: SceneSnapshot = { rectangles: toRaw(rectangles.value), lines: toRaw(lines.value) },
 ): SceneSnapshot {
   return {
     rectangles: scene.rectangles.map((rectangle) =>
@@ -1267,21 +1279,6 @@ function ungroupSelection() {
   for (const shape of selectedShapes.value) delete shape.groupId
   enteredGroup.value = undefined
   commitScene()
-}
-
-function shapeLabel(shape: Shape) {
-  return isLine(shape)
-    ? shape.kind === 'arrow'
-      ? 'Arrow'
-      : 'Line'
-    : isFreeDraw(shape)
-      ? 'Drawing'
-      : isImage(shape)
-        ? 'Image'
-        : isText(shape)
-          ? shape.text
-          : shape.label ||
-            (isDiamond(shape) ? 'Diamond' : isEllipse(shape) ? 'Ellipse' : 'Rectangle')
 }
 
 function cyclePropertyTextAlign() {
@@ -4202,25 +4199,15 @@ onBeforeUnmount(() => {
       <g
         :transform="`translate(${viewport.translationX} ${viewport.translationY}) scale(${viewport.scale})`"
       >
-        <g
-          v-for="{ shape: object, index } in drawnShapes"
-          :key="object.id"
-          :data-shape-id="object.id"
-          role="option"
-          :aria-label="shapeLabel(object)"
-          :aria-posinset="index + 1"
-          :aria-setsize="allShapes.length"
-          :aria-selected="selectedIdSet.has(object.id)"
-          :class="{ 'will-erase': erasedIdSet.has(object.id) }"
-        >
-          <CanvasShape
-            :shape="object"
-            :dark="resolvedMode === 'dark'"
-            :editing="textEditor?.shapeId === object.id"
-            :arrow-scale="isLine(object) && object.kind === 'arrow' ? viewport.scale : 1"
-            :picture-url="!isLine(object) && isImage(object) ? drawing.pictureUrl(object.src) : ''"
-          />
-        </g>
+        <CanvasShapes
+          :shapes="drawnShapes"
+          :total="allShapes.length"
+          :selected="selectedIdSet"
+          :erasing="erasedIdSet"
+          :editing-id="textEditor?.shapeId"
+          :dark="resolvedMode === 'dark'"
+          :scale="viewport.scale"
+        />
         <path
           v-if="pendingRectangle && isDiamond(pendingRectangle)"
           :d="diamondPath(pendingRectangle)"
@@ -5234,7 +5221,7 @@ onBeforeUnmount(() => {
   stroke-linejoin: round;
 }
 
-.will-erase {
+:deep(.will-erase) {
   opacity: 0.22;
   transition: opacity 180ms ease-out;
 }

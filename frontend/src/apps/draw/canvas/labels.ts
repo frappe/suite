@@ -1,8 +1,23 @@
 import type { RectangleShape, TextFontFamily, TextShape } from './scene'
-import { isDiamond, isEllipse } from './selection'
+import { isDiamond, isEllipse, isFreeDraw, isImage, isLine, isText, type Shape } from './selection'
 import { layoutText } from './text-layout'
 
 export const LABEL_PADDING = 12
+
+export function shapeLabel(shape: Shape) {
+  return isLine(shape)
+    ? shape.kind === 'arrow'
+      ? 'Arrow'
+      : 'Line'
+    : isFreeDraw(shape)
+      ? 'Drawing'
+      : isImage(shape)
+        ? 'Image'
+        : isText(shape)
+          ? shape.text
+          : shape.label ||
+            (isDiamond(shape) ? 'Diamond' : isEllipse(shape) ? 'Ellipse' : 'Rectangle')
+}
 
 export function labelTextWidth(shape: RectangleShape): number {
   const width = isEllipse(shape) || isDiamond(shape) ? shape.width / Math.SQRT2 : shape.width
