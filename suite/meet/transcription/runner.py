@@ -20,11 +20,16 @@ TOKEN_REFRESH_SECONDS = 60
 MAX_SLICE_SECONDS = 600
 
 
-def enqueue(transcription_job: str) -> None:
+def enqueue(transcription_job: str, *, slice_token: str | None = None) -> None:
+    job_id = (
+        f"meet-transcription:{transcription_job}:{slice_token}"
+        if slice_token
+        else f"meet-transcription:{transcription_job}"
+    )
     frappe.enqueue(
         "suite.meet.transcription.runner.process_job",
         queue="long",
-        job_id=f"meet-transcription:{transcription_job}",
+        job_id=job_id,
         deduplicate=True,
         transcription_job=transcription_job,
         timeout=1800,
@@ -111,11 +116,13 @@ def process_job(transcription_job: str) -> dict | None:
                     model=model_id,
                 )
             except TranscriptionError as err:
-                if err.transient or err.code == "transcription_not_configured":
+                if err.transient or err.code in (
+                    "transcription_not_configured",
+                    "transcription_api_rejected",
+                ):
                     raise
-                continue
-
-            completed[source_id] = _segment_result(raw_segment, text)
+            else:
+                completed[source_id] = _segment_result(raw_segment, text)
 
             doc = _locked(transcription_job)
             if not _owns_lease(doc, token_hash):
@@ -130,13 +137,14 @@ def process_job(transcription_job: str) -> dict | None:
                 doc.lease_token_hash = None
                 doc.lease_expires_at = None
                 doc.save(ignore_permissions=True)
-                enqueue(transcription_job)
+                enqueue(transcription_job, slice_token=secrets.token_hex(8))
                 frappe.db.commit()
                 return {"status": "Queued"}
             doc.lease_expires_at = now_datetime() + timedelta(seconds=LEASE_SECONDS)
             doc.save(ignore_permissions=True)
             frappe.db.commit()
     except TranscriptionError as err:
+        frappe.db.rollback()
         doc = _locked(transcription_job)
         if not _owns_lease(doc, token_hash):
             frappe.db.rollback()
@@ -147,6 +155,7 @@ def process_job(transcription_job: str) -> dict | None:
         return result
     except Exception:
         frappe.logger("meet_transcription").exception("Meet transcription job failed unexpectedly")
+        frappe.db.rollback()
         doc = _locked(transcription_job)
         if not _owns_lease(doc, token_hash):
             frappe.db.rollback()
@@ -162,10 +171,9 @@ def process_job(transcription_job: str) -> dict | None:
         return None
     _checkpoint(doc, list(completed.values()))
     successful = _json(doc.completed_segments, [])
+    successful_ids = {r["source_id"] for r in successful}
     missing = {
-        s["source_id"]: s
-        for s in manifest.get("segments", [])
-        if s["source_id"] not in {r["source_id"] for r in successful}
+        s["source_id"]: s for s in manifest.get("segments", []) if s["source_id"] not in successful_ids
     }
     if not any(seg["text"].strip() for seg in successful) and (
         missing or manifest.get("gaps") or manifest.get("state") in ("failed", "partial")
