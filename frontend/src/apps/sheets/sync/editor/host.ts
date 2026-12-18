@@ -142,7 +142,13 @@ export class SyncHost {
         this.used.forget()
         this.show(this.everything(session))
       },
-      dropped: (cells) => this.unsee(session, cells),
+      dropped: (cells) => {
+        this.unsee(session, cells)
+        this.post({
+          kind: 'dropped',
+          cells: cells.map(({ sheet, row, col }) => ({ sheet, row, col })),
+        })
+      },
       noticed: (notice) => {
         this.used.forget()
         this.post({ kind: 'notice', notice })

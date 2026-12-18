@@ -562,6 +562,7 @@
         :write="(before, after, sn) => phone || _replaceCells(before, after, sn)"
         :can-replace="writable"
         :is-protected="(id) => _cellSilentlyProtected(id)"
+        :refused="collab.refused.value"
         @close="closeFindReplace"
         @navigate-to="onNavigateTo"
       />

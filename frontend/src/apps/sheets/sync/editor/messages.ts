@@ -81,6 +81,7 @@ export type FromWorker =
   | { kind: 'recalculated' }
   | { kind: 'status'; status: SessionStatus }
   | { kind: 'notice'; notice: Notice }
+  | { kind: 'dropped'; cells: CellPlace[] }
   | { kind: 'copied'; n: number; copied: CopiedCells | null }
   | { kind: 'kept'; edits: KeptEdits[] }
   | { kind: 'contents'; bytes: Uint8Array<ArrayBuffer> }

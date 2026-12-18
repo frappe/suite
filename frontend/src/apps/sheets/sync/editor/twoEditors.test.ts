@@ -295,6 +295,28 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(toast.info.mock.calls).toEqual([[expect.stringContaining('too large')]])
   })
 
+  it('tells the page which cells a refused change did not add', async () => {
+    const { ann, reply } = await tooLargeWhileTypingA3()
+    expect(ann.refused).toEqual([])
+    reply()
+    await settle()
+    const rows = Array.from({ length: 10 }, (_, row) => ({ sheet: 'Main', row, col: 0 }))
+    expect(ann.refused).toEqual([rows])
+  })
+
+  it('tells the page which cells a change refused at once did not add', async () => {
+    const sheet = new Sheet()
+    sheet.canWrite = false
+    const ann = await openEditor(sheet, 'ann')
+    await type(ann, { A1: 'x', B2: 'y' })
+    expect(ann.refused).toEqual([
+      [
+        { sheet: 'Main', row: 0, col: 0 },
+        { sheet: 'Main', row: 1, col: 1 },
+      ],
+    ])
+  })
+
   it('still warns when someone else wrote that cell before the too-large change was refused', async () => {
     const { ann, ben, reply } = await tooLargeWhileTypingA3()
     await type(ben, { A3: 'theirs' })

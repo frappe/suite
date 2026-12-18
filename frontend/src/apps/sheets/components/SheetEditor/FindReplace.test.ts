@@ -16,6 +16,7 @@ afterEach(() => cleanup?.())
 
 function mountPanel(extra: Record<string, unknown> = {}) {
   const active = ref('Sheet1')
+  const refused = ref<{ cells: { sheet: string; row: number; col: number }[] } | null>(null)
   const cells = {
     Sheet1: { A1: 'apple from first tab' },
     Sheet2: { A1: 'second tab must survive', B2: 'apple from second tab' },
@@ -33,6 +34,7 @@ function mountPanel(extra: Record<string, unknown> = {}) {
     setup: () => () =>
       h(FindReplace, {
         sheet: active.value,
+        refused: refused.value,
         find: async (query: string, sheet = active.value, { all = false } = {}) => {
           const found = Object.entries(cells[sheet]!)
             .filter(([, input]) => input.toLowerCase().includes(query.toLowerCase()))
@@ -77,6 +79,7 @@ function mountPanel(extra: Record<string, unknown> = {}) {
   return {
     root,
     active,
+    refused,
     cells,
     edits,
     type,
@@ -212,5 +215,57 @@ describe('Find for someone who cannot edit', () => {
       inputs: ['Find', 'Replace with'],
       buttons: ['Find next', 'Replace', 'Replace all'],
     })
+  })
+})
+
+describe('Replace all that the sync refuses', () => {
+  async function replacedAll() {
+    const panel = mountPanel()
+    await panel.type('Find', 'apple')
+    await panel.type('Replace with', 'pear')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
+    panel.click('Replace all')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain('Replaced 1 cell(s)'))
+    return panel
+  }
+
+  it('no longer says it replaced the cells', async () => {
+    const panel = await replacedAll()
+    panel.refused.value = { cells: [{ sheet: 'Sheet1', row: 0, col: 0 }] }
+    await vi.waitFor(() =>
+      expect(panel.root.textContent).toContain("The replacements weren't saved"),
+    )
+    expect(panel.root.textContent).not.toContain('Replaced')
+  })
+
+  it.each([
+    ['other cells', [{ sheet: 'Sheet2', row: 0, col: 0 }]],
+    ['no cells, as an offline row insert is', []],
+  ])('keeps the count when a later change to %s is refused', async (_, cells) => {
+    const panel = await replacedAll()
+    panel.refused.value = { cells }
+    await nextTick()
+    expect(panel.root.textContent).toContain('Replaced 1 cell(s)')
+  })
+
+  it('never shows the count when the change is refused while it is being written', async () => {
+    let onWrite = () => {}
+    const panel = mountPanel({ write: () => onWrite() })
+    await panel.type('Find', 'apple')
+    await panel.type('Replace with', 'pear')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
+    let release = () => {}
+    onWrite = () => {
+      panel.refused.value = { cells: [{ sheet: 'Sheet1', row: 0, col: 0 }] }
+      panel.delaySearch(new Promise<void>((resolve) => (release = resolve)))
+    }
+    panel.click('Replace all')
+    await vi.waitFor(() => expect(panel.refused.value).not.toBeNull())
+    await nextTick()
+    release()
+    await vi.waitFor(() =>
+      expect(panel.root.textContent).toContain("The replacements weren't saved"),
+    )
+    expect(panel.root.textContent).not.toContain('Replaced')
   })
 })
