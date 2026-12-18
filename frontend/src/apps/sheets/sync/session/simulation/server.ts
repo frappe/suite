@@ -4,6 +4,11 @@ import { editsOf, isLayout, type Change, type ObjectValue, type Step } from '../
 import { APPLY_VERSION } from '../../version'
 import { listsAfter, type SavedChange } from '../forms'
 
+export interface EditMax {
+  bytes: number
+  sizeOf(change: Change): number
+}
+
 interface Write {
   sheet: string | null
   rows: Run[] | null
@@ -163,11 +168,19 @@ export class TestServer {
   private readonly labels = new Map<number, Labels>()
   private readonly done = new Map<string, number>()
   private readonly maxChars: number
+  private readonly editMax: EditMax | null
 
-  constructor(tabs: readonly TabLines[], { maxChars = 64 * 2 ** 20 } = {}) {
+  constructor(
+    tabs: readonly TabLines[],
+    {
+      maxChars = 64 * 2 ** 20,
+      editMax = null,
+    }: { maxChars?: number; editMax?: EditMax | null } = {},
+  ) {
     this.lists = new Lists(tabs)
     this.copies = new Map([[0, tabs]])
     this.maxChars = maxChars
+    this.editMax = editMax
   }
 
   private copied = (rev: number) => this.copies.get(rev) ?? []
@@ -222,6 +235,7 @@ export class TestServer {
   private check(change: Change, sender: Sender, browser: number, tries: number): string | null {
     if (change.v !== 1) return 'v'
     if (JSON.stringify(change).length > this.maxChars) return 'size'
+    if (this.editMax && this.editMax.sizeOf(change) > this.editMax.bytes) return 'size'
     if (change.frame < this.trimmed) return 'old'
     if (change.frame > this.head) return 'frame'
     const checking: Checking = {
