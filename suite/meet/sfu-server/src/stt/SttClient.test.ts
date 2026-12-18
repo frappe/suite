@@ -46,7 +46,7 @@ describe('SttClient Realtime protocol', () => {
 	it('ignores malformed server packets and maps committed item events to Meet transcripts', async () => {
 		server = createServer((_request, response) => {
 			response.writeHead(200, { 'Content-Type': 'application/json' });
-			response.end('{"status":"ok"}');
+			response.end('{"data":[{"id":"morph/transcribe-live"}]}');
 		});
 		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
 		await new Promise<void>((resolve) =>
@@ -246,7 +246,7 @@ describe('SttClient Realtime protocol', () => {
 	it('reports a configured Realtime stream closing unexpectedly', async () => {
 		server = createServer((_request, response) => {
 			response.writeHead(200, { 'Content-Type': 'application/json' });
-			response.end('{"status":"ok"}');
+			response.end('{"data":[{"id":"morph/transcribe-live"}]}');
 		});
 		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
 		await new Promise<void>((resolve) =>
@@ -325,7 +325,7 @@ describe('SttClient Realtime protocol', () => {
 	it('delivers an unexpected close that occurs before listener registration', async () => {
 		server = createServer((_request, response) => {
 			response.writeHead(200, { 'Content-Type': 'application/json' });
-			response.end('{"status":"ok"}');
+			response.end('{"data":[{"id":"morph/transcribe-live"}]}');
 		});
 		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
 		await new Promise<void>((resolve) =>
@@ -374,7 +374,7 @@ describe('SttClient Realtime protocol', () => {
 		server = createServer((request, response) => {
 			authHeaders.push(request.headers.authorization);
 			response.writeHead(200, { 'Content-Type': 'application/json' });
-			response.end('{"status":"ok"}');
+			response.end('{"data":[{"id":"morph/transcribe-live"}]}');
 		});
 		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
 		await new Promise<void>((resolve) =>
@@ -410,96 +410,9 @@ describe('SttClient Realtime protocol', () => {
 		await stream.close();
 	});
 
-	it('keeps a configured quiet stream alive without sending audio', async () => {
-		server = createServer((_request, response) => {
-			response.setHeader('X-STT-Session-Ping', '1');
-			response.end('{"status":"ok"}');
-		});
-		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
-		await new Promise<void>((resolve) =>
-			server!.listen(0, '127.0.0.1', resolve),
-		);
-		const address = server.address();
-		if (!address || typeof address === 'string')
-			throw new Error('Missing test server address');
-		websocketServer.on('connection', (socket) => {
-			socket.send(JSON.stringify({ type: 'session.created' }));
-			socket.on('message', (raw) => {
-				if (
-					fromPartial<ClientEvent>(JSON.parse(raw.toString())).type ===
-					'session.update'
-				)
-					socket.send(JSON.stringify({ type: 'session.updated' }));
-			});
-		});
-
-		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-		client = new SttClient(`http://127.0.0.1:${address.port}`);
-		await vi.waitFor(() => expect(client?.isAvailable()).toBe(true));
-		const stream = await client.createStream(
-			{ sessionId: 'quiet-participant', sampleRate: 24000 },
-			vi.fn(),
-		);
-		const socket = stream['socket'];
-		const send = vi.spyOn(socket, 'send');
-		try {
-			await vi.advanceTimersByTimeAsync(15_000);
-			expect(send).toHaveBeenCalledWith(
-				JSON.stringify({ type: 'session.ping' }),
-			);
-			expect(send).toHaveBeenCalledTimes(1);
-			await stream.close();
-			await vi.advanceTimersByTimeAsync(15_000);
-			expect(send).toHaveBeenCalledTimes(1);
-		} finally {
-			vi.useRealTimers();
-			await stream.close();
-		}
-	});
-
-	it('does not send a custom heartbeat to a backend without support', async () => {
-		server = createServer((_request, response) =>
-			response.end('{"status":"ok"}'),
-		);
-		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
-		await new Promise<void>((resolve) =>
-			server!.listen(0, '127.0.0.1', resolve),
-		);
-		const address = server.address();
-		if (!address || typeof address === 'string')
-			throw new Error('Missing test server address');
-		websocketServer.on('connection', (socket) => {
-			socket.send(JSON.stringify({ type: 'session.created' }));
-			socket.on('message', (raw) => {
-				if (
-					fromPartial<ClientEvent>(JSON.parse(raw.toString())).type ===
-					'session.update'
-				)
-					socket.send(JSON.stringify({ type: 'session.updated' }));
-			});
-		});
-
-		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-		client = new SttClient(`http://127.0.0.1:${address.port}`);
-		await vi.waitFor(() => expect(client?.isAvailable()).toBe(true));
-		const stream = await client.createStream(
-			{ sessionId: 'external-participant', sampleRate: 24000 },
-			vi.fn(),
-		);
-		const socket = stream['socket'];
-		const send = vi.spyOn(socket, 'send');
-		try {
-			await vi.advanceTimersByTimeAsync(30_000);
-			expect(send).not.toHaveBeenCalled();
-		} finally {
-			vi.useRealTimers();
-			await stream.close();
-		}
-	});
-
 	it('keeps the backend available when a stream exceeds its capacity', async () => {
 		server = createServer((_request, response) =>
-			response.end('{"status":"ok"}'),
+			response.end('{"data":[{"id":"morph/transcribe-live"}]}'),
 		);
 		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
 		await new Promise<void>((resolve) =>
@@ -542,12 +455,16 @@ describe('SttClient Realtime protocol', () => {
 	});
 
 	it('notifies after each unhealthy-to-healthy recovery', async () => {
+		const okModels = fromPartial<Response>({
+			ok: true,
+			json: async () => ({ data: [{ id: 'morph/transcribe-live' }] }),
+		});
 		const fetchMock = vi
 			.spyOn(globalThis, 'fetch')
 			.mockResolvedValueOnce(fromPartial<Response>({ ok: false, status: 503 }))
-			.mockResolvedValueOnce(fromPartial<Response>({ ok: true }))
+			.mockResolvedValueOnce(okModels)
 			.mockResolvedValueOnce(fromPartial<Response>({ ok: false, status: 503 }))
-			.mockResolvedValueOnce(fromPartial<Response>({ ok: true }));
+			.mockResolvedValueOnce(okModels);
 		client = new SttClient('http://stt.example');
 		const recovered = vi.fn();
 		client.onAvailable(recovered);

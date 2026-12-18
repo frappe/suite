@@ -18,11 +18,12 @@ def enabled():
     try:
         client._url("recorder_server_url")
         client._url("sfu_server_url")
+        client._api_url("transcription_api_url")
     except ValueError:
         return False
     return bool(
         frappe.conf.get("transcription_enabled")
-        and frappe.conf.get("transcription_worker_secret")
+        and frappe.conf.get("transcription_api_key")
         and frappe.conf.get("recorder_server_url")
         and frappe.conf.get("sfu_server_url")
         and frappe.conf.get("recorder_secret")
@@ -191,6 +192,9 @@ def reconcile_capture(job):
         _failure(job, "capture_failed", False)
     else:
         job.save(ignore_permissions=True)
+        from suite.meet.transcription import runner
+
+        runner.enqueue(job.name)
     if (
         recording
         and not recording.video_enabled
