@@ -2,11 +2,7 @@
   <div ref="sheetRoot" class="sn-root">
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
-        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5" />
-          <path d="M12 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          <circle cx="12" cy="16.5" r="1" fill="currentColor" />
-        </svg>
+        <span class="lucide-file-warning size-14 text-ink-gray-4" aria-hidden="true" />
       </div>
       <h2 class="sn-load-error-title">
         <template v-if="loadError.kind === 'denied'">{{
@@ -686,6 +682,7 @@
         :rule="dropdownPanel.rule"
         :value="dropdownPanel.value"
         @pick="pickDropdownOption"
+        @edit="editDropdownOptions"
         @close="dropdownPanel.open = false"
       />
 
@@ -3672,6 +3669,10 @@ watch([activeCell, currentSheet], ([id], [, sheetBefore]) => {
   if (dropdownPanel.open && (id !== dropdownPanel.id || currentSheet.value !== sheetBefore))
     dropdownPanel.open = false
 })
+function editDropdownOptions() {
+  dropdownPanel.open = false
+  openValidationDialog()
+}
 async function pickDropdownOption(opt) {
   const id = dropdownPanel.id
   const sn = currentSheet.value
@@ -3818,7 +3819,7 @@ function doDeleteSheet(name) {
   }
 }
 function _onDocMouseDown(e) {
-  const menus = document.querySelectorAll('.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel, .sn-sp-pop')
+  const menus = document.querySelectorAll('.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel')
   let inside = false
   for (const el of menus)
     if (el.contains(e.target)) {

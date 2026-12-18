@@ -27,7 +27,7 @@ const props = defineProps<{
   rule: Pick<ValidationRule, 'colors' | 'options'> | null
   value: string
 }>()
-const emit = defineEmits<{ pick: [value: string]; close: [] }>()
+const emit = defineEmits<{ pick: [value: string]; edit: []; close: [] }>()
 
 const position = computed(() => ({ left: `${props.x}px`, top: `${props.y}px` }))
 const minWidth = computed(() => `${Math.max(140, props.width)}px`)
@@ -57,6 +57,11 @@ const items = computed(() => [
         },
       ]
     : []),
+  {
+    group: 'edit',
+    hideLabel: true,
+    options: [{ label: __('Edit options'), icon: 'lucide-pencil', onClick: () => emit('edit') }],
+  },
 ])
 </script>
 
