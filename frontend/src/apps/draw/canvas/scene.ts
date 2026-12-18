@@ -34,6 +34,8 @@ export type DiamondShape = RectangleShape & {
   kind: 'diamond'
 }
 
+export type LineBinding = { id: string }
+
 export type LineShape = {
   id: string
   groupId?: string
@@ -42,6 +44,8 @@ export type LineShape = {
   start: Point
   end: Point
   curve?: Point | number
+  startBinding?: LineBinding
+  endBinding?: LineBinding
   stroke?: string | null
   arrowHeadFill?: string
   strokeWidth?: number

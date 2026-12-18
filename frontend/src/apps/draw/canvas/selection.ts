@@ -33,6 +33,12 @@ export type Scene = {
   )[]
   lines: LineShape[]
 }
+export function isEllipse(shape: Shape): boolean {
+  return 'kind' in shape && shape.kind === 'ellipse'
+}
+export function isDiamond(shape: Shape): boolean {
+  return 'kind' in shape && shape.kind === 'diamond'
+}
 export function isLine(shape: Shape): shape is LineShape {
   return 'kind' in shape && (shape.kind === 'line' || shape.kind === 'arrow')
 }
@@ -204,6 +210,15 @@ export function parseScene(value: unknown): Scene {
       typeof shape.arrowHeadFill !== 'string'
     )
       throw new Error(__('Invalid arrow head fill'))
+    if (
+      isLine(shape) &&
+      [shape.startBinding, shape.endBinding].some(
+        (binding) =>
+          binding !== undefined &&
+          (!binding || typeof binding !== 'object' || typeof binding.id !== 'string'),
+      )
+    )
+      throw new Error(__('Invalid line attachment'))
     if ('fill' in shape && shape.fill !== undefined && typeof shape.fill !== 'string')
       throw new Error(__('Invalid fill'))
     if (
