@@ -11,6 +11,8 @@ Read and change nodes with `frappectl`. Use only the methods this file names. A 
 
 ## Connect
 
+When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
+
 List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh
@@ -52,6 +54,7 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 | Share | `node_put_grant` | PUT | `node`, `principal`, `role` |
 | Stop a share | `node_delete_grant` | DELETE | `node`, `principal` |
 | Who has access | `node_grants` | GET | `node` |
+| What the user may do | `node_get` | GET | `node`, `expand=access` |
 | What changed, and by whom | `node_activity` | GET | `node` |
 | List versions | `node_versions` | GET | `node` |
 | Upload a file | `upload_from_file` | POST | `parent_node`, `file`. See [Upload a local file](#upload-a-local-file) |
@@ -63,6 +66,7 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` names its app: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
 - A create, a move, a rename and a trash answer the item's row.
 - A move, a rename and a trash keep the item's id.
+- `expand=access` adds `access` to the item. Its `role` is the user's own role, as a number from [Share](#share). `can_manage` says whether the user may share the item.
 
 ## Ask first
 

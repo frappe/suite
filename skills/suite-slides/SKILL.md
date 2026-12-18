@@ -11,6 +11,8 @@ Read and change presentations with `frappectl`. Use only the methods this file n
 
 ## Connect
 
+When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
+
 List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh
@@ -108,6 +110,8 @@ The Light and Dark templates hold these layouts:
    frappectl -s <profile> method call suite.slides.http.routes.presentation_create -f parent=<folder node> -f title=Costs \
      -F 'slides:=[{"layout": 7, "texts": ["Costs"], "picture": "<name from step 1>"}]'
    ```
+
+Layout 7's frame is about 480 by 540. It crops a picture of another shape to fill it. For a logo, or a picture that must show in full, use a raw [picture](agent-guide.md#elements) in the picture's own shape.
 
 The call moves the file into the presentation. A raw picture names it as `src`. Step 2 takes only a private file that you uploaded and that is not attached to anything. When step 2 is refused, the uploaded file stays. Send step 2 again with the same `name`, or delete the file with `frappectl -s <profile> doc delete File <name>`.
 

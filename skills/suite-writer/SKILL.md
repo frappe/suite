@@ -11,6 +11,8 @@ Read and change documents with `frappectl`. Use only the methods this file names
 
 ## Connect
 
+When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
+
 List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh

@@ -357,6 +357,8 @@ Copy this form:
 { "type": "image", "src": "<picture id>", "left": 80, "top": 120, "width": 400, "height": 300, "borderRadius": 8 }
 ```
 
+A picture fills its `width` and `height`, and what does not fit is cropped. To show all of it, read the file's size first, and give `width` and `height` the same shape. A 1200 by 600 picture fits whole at 400 by 200. Keep `left` + `width` within 960, and `top` + `height` within 540.
+
 **Video.** `src` is the id of a video, uploaded the same way. `poster` is the picture shown before the video plays. It is optional, and uploaded the same way.
 
 ```json
