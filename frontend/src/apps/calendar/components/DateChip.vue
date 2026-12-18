@@ -4,12 +4,8 @@
     :class="small ? 'w-9' : 'w-10'"
   >
     <div
-      class="border-outline-gray-1 border-b py-px uppercase leading-4"
-      :class="[
-        small ? 'text-[10px]' : 'text-[11px]',
-        'text-ink-gray-7',
-        color ? '' : 'bg-surface-gray-2',
-      ]"
+      class="border-outline-gray-1 text-ink-gray-7 text-2xs border-b py-px uppercase leading-4"
+      :class="!color && 'bg-surface-gray-2'"
       :style="band"
     >
       {{ month }}

@@ -85,7 +85,7 @@
 
     <div
       v-if="showRaisedHand && isHandRaised"
-      class="absolute top-2 left-2 px-2 py-1 rounded-full !bg-[#e54e17] text-white pointer-events-none flex items-center justify-center"
+      class="absolute top-2 left-2 px-2 py-1 rounded-full !bg-meet text-white pointer-events-none flex items-center justify-center"
       :aria-label="__('{0} has raised their hand', [resolvedDisplayName])"
     >
       <span class="lucide-hand w-4 h-4" :class="{ wave: isAnimating }" aria-hidden="true" />

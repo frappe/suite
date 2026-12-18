@@ -14,6 +14,13 @@ export default {
     '!./frontend/src/**/generated.ts',
     ...frappeUIContent,
   ],
+  theme: {
+    extend: {
+      colors: {
+        meet: '#e54e17',
+      },
+    },
+  },
   variants: {
     extend: {
       display: ['group-hover'],
