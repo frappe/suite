@@ -136,6 +136,42 @@ describe('optimistic Calendar event reads', () => {
   })
 })
 
+describe('optimistic Calendar calendar reads', () => {
+  const calendar = (id: string, extra: Row = {}) => ({
+    name: `a|${id}`,
+    account: 'a',
+    id,
+    _name: id,
+    color: '#2563eb',
+    visible: 1,
+    default: 0,
+    ...extra,
+  })
+  const edit = updateOf('edit_calendar')
+
+  it('hides, renames and recolours the edited calendar as the server will read it back', () => {
+    const edited = edit(
+      { account: 'a', id: 'work', name: ' Team ', color: '', visible: false },
+      { account: 'a' },
+      [calendar('work'), calendar('home')],
+    )
+    expect(edited).toEqual([
+      calendar('work', { _name: 'Team', color: null, visible: 0 }),
+      calendar('home'),
+    ])
+  })
+
+  it('moves the default to the edited calendar, within its own account only', () => {
+    const shared = { ...calendar('team', { default: 1 }), account: 'b', name: 'b|team' }
+    const edited = edit({ account: 'a', id: 'work', default: true }, { account: 'a' }, [
+      calendar('work'),
+      calendar('home', { default: 1 }),
+      shared,
+    ])
+    expect(edited).toEqual([calendar('work', { default: 1 }), calendar('home'), shared])
+  })
+})
+
 const scopes: ReturnType<typeof effectScope>[] = []
 const clients: ReturnType<typeof createApiClient>[] = []
 afterEach(() => {

@@ -1,5 +1,8 @@
 import { eventReaders } from '@/apps/calendar/client/eventReaders'
-import { optimisticEventReads } from '@/apps/calendar/client/optimisticEvents'
+import {
+  optimisticCalendarReads,
+  optimisticEventReads,
+} from '@/apps/calendar/client/optimisticReads'
 import type { Effects, OwnerRegistration } from '@/platform/server-state'
 
 const bookingPageReaders = [
@@ -14,7 +17,10 @@ const effects = new Map<string, Effects>(
     add_invite_to_calendar: { invalidates: [...eventReaders, 'get_invite_details'] },
     rsvp_to_invite: { invalidates: [...eventReaders, 'get_invite_details'] },
     create_calendar: { invalidates: ['get_calendars_with_shared'] },
-    edit_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
+    edit_calendar: {
+      invalidates: ['get_calendars_with_shared', ...eventReaders],
+      optimisticReads: optimisticCalendarReads.edit_calendar,
+    },
     delete_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
     rsvp_calendar_event: { invalidates: [...eventReaders, 'get_invite_details'] },
     add_calendar_event: { invalidates: eventReaders },

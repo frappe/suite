@@ -114,3 +114,37 @@ export const optimisticEventReads = {
     update: changed(occurrence, () => null),
   },
 } satisfies Record<string, NonNullable<Effects['optimisticReads']>>
+
+const calendarEdit = (input: Fields): Fields | undefined => {
+  const fields: Fields = {}
+  if (typeof input.name === 'string') {
+    const name = input.name.trim()
+    if (!name) return undefined
+    fields._name = name
+  }
+  if (typeof input.color === 'string') fields.color = input.color || null
+  if (typeof input.visible === 'boolean') fields.visible = input.visible ? 1 : 0
+  if (input.default) fields.default = 1
+  return fields
+}
+
+const editedCalendars = (input: unknown, _query: unknown, data: unknown) => {
+  if (!isFields(input) || !Array.isArray(data)) return undefined
+  const fields = calendarEdit(input)
+  const edited = (row: unknown): row is Fields =>
+    isFields(row) && row.account === input.account && row.id === input.id
+  if (!fields || !data.some(edited)) return undefined
+  return data.map((row: unknown) => {
+    if (edited(row)) return { ...row, ...fields }
+    if (input.default && isFields(row) && row.account === input.account && row.default)
+      return { ...row, default: 0 }
+    return row
+  })
+}
+
+export const optimisticCalendarReads = {
+  edit_calendar: {
+    references: ['calendar.get_calendars_with_shared'],
+    update: editedCalendars,
+  },
+} satisfies Record<string, NonNullable<Effects['optimisticReads']>>
