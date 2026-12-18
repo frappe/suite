@@ -38,15 +38,25 @@ upload_limit = rate_limit(limit=UPLOADS_A_MINUTE, seconds=60, ip_based=False, us
 
 @frappe.whitelist(methods=["POST"])
 @upload_limit
-def add(docname: str) -> dict:
+def add(docname: str, file: str | None = None) -> dict:
     """Store one uploaded file below the deck `docname` and answer its node id.
 
     Drive's UPLOAD check on the deck node is the only authorization. The
     answer's `file_url` carries the node id because that is the field the
     editor's uploader reads; the body stores it as the element's `src`.
+    `file` names a private File the caller uploaded first, in place of a
+    request body.
     """
     node = slides_drive.node_of(docname)
-    upload = frappe.request.files.get("file")
+    if file:
+        with drive.taken_file(file) as upload:
+            return store_media(node, upload)
+
+    return store_media(node, frappe.request.files.get("file"))
+
+
+def store_media(node: str, upload: FileStorage | None) -> dict:
+    """Store one picture or video below the deck `node`; a still PNG or JPEG as WebP."""
     if not upload or not upload.filename:
         frappe.throw(_("Choose a file to upload"), frappe.ValidationError)
 

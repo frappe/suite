@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.storage.blob import served_type, sniff_mime
+from werkzeug.datastructures import FileStorage
 from werkzeug.wrappers import Response
 
 from suite import drive
@@ -23,7 +24,7 @@ def is_media(mime: str | None) -> bool:
 
 @frappe.whitelist(methods=["POST"])
 @upload_limit
-def add(file_id: str):
+def add(file_id: str, file: str | None = None) -> dict:
     """Upload one picture or video into the document the editor has open.
 
     §9.4: an embed is a media node below the document node, so the document
@@ -31,11 +32,21 @@ def add(file_id: str):
     authorization. The id is refused by name when it is not a Writer document,
     so a caller cannot name a folder of somebody else's and have the picture
     placed there. The answer is the `embed.get?id=` URL the editor writes into
-    the body. Anything but a picture or video is refused.
+    the body. Anything but a picture or video is refused. `file` names a
+    private File the caller uploaded first, in place of a request body.
     """
     if frappe.db.get_value("Drive Node", file_id, "content_doctype") != DOCTYPE:
         frappe.throw("This document does not exist", frappe.DoesNotExistError)
-    upload = frappe.request.files.get("file")
+
+    if file:
+        with drive.taken_file(file) as upload:
+            return store_embed(file_id, upload)
+
+    return store_embed(file_id, frappe.request.files.get("file"))
+
+
+def store_embed(file_id: str, upload: FileStorage | None) -> dict:
+    """Store one picture or video below the Writer document `file_id`; refuse anything else."""
     if not upload or not upload.filename:
         frappe.throw(_("Choose a file to upload"), frappe.ValidationError)
     named = mimetypes.guess_type(upload.filename)[0]

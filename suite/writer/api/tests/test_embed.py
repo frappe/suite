@@ -107,6 +107,25 @@ class TestWriterEmbed(IntegrationTestCase):
         self.assertTrue(row.title.startswith(f"{self.document.name} embed -"))
         self.assertEqual(answer["file_url"], f"/api/method/suite.writer.api.embed.get?id={node}")
 
+    def test_a_picture_the_owner_uploaded_first_is_added_by_its_file_name(self):
+        with storage_v2():
+            picture = frappe.get_doc(
+                {"doctype": "File", "file_name": "shot.png", "content": PNG, "is_private": 1}
+            ).insert()
+            notes = frappe.get_doc(
+                {"doctype": "File", "file_name": "notes.html", "content": b"<p>hi</p>", "is_private": 1}
+            ).insert()
+            answer = embed.add(self.document.name, file=picture.name)
+            with self.assertRaises(frappe.ValidationError):
+                embed.add(self.document.name, file=notes.name)
+
+        _url, node = answer["file_url"].rsplit("=", 1)
+        stored, _mime = drive.read_file(node)
+        self.assertEqual(self._children(self.document.name), [node])
+        self.assertEqual(stored.read(), PNG)
+        self.assertFalse(frappe.db.exists("File", picture.name))
+        self.assertTrue(frappe.db.exists("File", notes.name))
+
     def test_a_stranger_cannot_add_a_picture_and_is_not_told_the_document_exists(self):
         """The gate is `store_file`'s UPLOAD check on the document node. §5.4
         hides a node below Read, so a stranger gets `DriveNotFound`."""

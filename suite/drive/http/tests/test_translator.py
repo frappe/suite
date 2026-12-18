@@ -68,6 +68,7 @@ GUEST_ROUTES = frozenset(
 )
 SESSION_ONLY_ROUTES = frozenset(
     {
+        "upload_from_file",
         "node_purge",
         "node_batch_purge",
         "node_grants",
@@ -142,6 +143,7 @@ class TestTranslator(HttpConformanceMixin, UnitTestCase):
             ("POST", "/api/suite/drive/uploads", "upload_create", {}),
             ("PUT", "/api/suite/drive/uploads/u1/chunk", "upload_chunk", {"upload_id": "u1"}),
             ("POST", "/api/suite/drive/uploads/u1/finish", "upload_finish", {"upload_id": "u1"}),
+            ("POST", "/api/suite/drive/uploads/from-file", "upload_from_file", {}),
             ("GET", "/api/suite/drive/nodes/n1/activity", "node_activity", {"node": "n1"}),
             ("POST", "/api/suite/drive/nodes/n1/visit", "node_visit", {"node": "n1"}),
             ("PUT", "/api/suite/drive/nodes/n1/favourite", "node_put_favourite", {"node": "n1"}),

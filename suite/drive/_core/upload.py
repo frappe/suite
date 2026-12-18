@@ -2,6 +2,9 @@
 
 import io
 import math
+import mimetypes
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import frappe
 from frappe import _
@@ -12,6 +15,7 @@ from frappe.storage.upload import (
     read_session_meta,
     upload_blob_chunk,
 )
+from werkzeug.datastructures import FileStorage
 
 from suite.drive._core.access import require, require_link
 from suite.drive._core.errors import DriveFileTooLarge, DriveForbidden, DriveNotFound
@@ -22,6 +26,7 @@ from suite.drive._core.nodes import (
     _refuse_sibling_collision,
     _validate_parent,
     create_file,
+    store_file,
     update,
 )
 from suite.drive._core.principals import Principals
@@ -219,6 +224,38 @@ def finish_upload(
         content_modified=normalized_content_time,
         _via_link=binding.get("via_link"),
     )
+
+
+def from_file(principals: Principals, parent: str, file: str) -> str:
+    """Move one File the caller uploaded privately into a new file node below `parent`."""
+    with taken_file(principals, file) as upload:
+        return store_file(principals, parent, upload.filename, upload.stream)
+
+
+@contextmanager
+def taken_file(principals: Principals, file: str) -> Iterator[FileStorage]:
+    """Yield the caller's own private, unattached File as an upload, and delete it once the block succeeds.
+
+    This is how a client that cannot reach Drive's upload sessions sends bytes:
+    it uploads a File first, then names it. Any other File is refused as not
+    found, so a caller learns nothing about Files that are not theirs.
+    """
+    row = frappe.db.get_value(
+        "File", file, ("owner", "is_private", "is_folder", "attached_to_doctype", "file_name"), as_dict=True
+    )
+    if (
+        principals.user == "Guest"
+        or not row
+        or row.owner != principals.user
+        or not row.is_private
+        or row.is_folder
+        or row.attached_to_doctype
+    ):
+        raise DriveNotFound(_("{0} is not a private, unattached file you uploaded").format(file))
+    content = frappe.get_doc("File", file).get_content(encodings=())
+    mime = mimetypes.guess_type(row.file_name)[0] or "application/octet-stream"
+    yield FileStorage(io.BytesIO(content), filename=row.file_name, content_type=mime)
+    frappe.delete_doc("File", file, ignore_permissions=True)
 
 
 def _finish_stored_upload(upload_id: str, checksum: str | None):

@@ -16,9 +16,10 @@ which supplies the node id, the node title, `drive_check`, `drive_touch`, and
 title, the grants, the lifecycle, the versions, the comments, and the byte
 charge; the app owns the body.
 
-The fifteen calls an app makes are `check`, `throw_again`, `touch`, `take_version`,
+The sixteen calls an app makes are `check`, `throw_again`, `touch`, `take_version`,
 `create_document`, `import_document`, `copy`, `adopt_media`, `get_node`, `read_file`,
-`stream_file`, `push_preview`, `comment_threads`, `has_blank_old_comment`, and `install_threads`. Nothing lower flows from an app to Drive. The `ContentTypeSpec` callbacks flow the other
+`stream_file`, `push_preview`, `comment_threads`, `has_blank_old_comment`, `install_threads`,
+and `taken_file`. Nothing lower flows from an app to Drive. The `ContentTypeSpec` callbacks flow the other
 way, when Drive asks an app to work with its own document body. Each one
 imports its workflow inside the call, so importing `suite.drive` for byte
 accounting alone does not load the node, preview, and imaging modules.
@@ -300,6 +301,9 @@ from suite.drive._core.roots import (
 from suite.drive.http.node_shape import NodeShape
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
+    from werkzeug.datastructures import FileStorage
     from werkzeug.wrappers import Response
 
 
@@ -772,6 +776,13 @@ def store_file(
     )
 
 
+def taken_file(file: str) -> AbstractContextManager[FileStorage]:
+    """Hold the caller's own private, unattached File as an upload; it is deleted once the block succeeds."""
+    from suite.drive._core.upload import taken_file as _taken_file
+
+    return _taken_file(_principals(), file)
+
+
 def create_link(node: str, role: int, *, expires_on: datetime) -> ShareLink:
     """Mint a share link on `node` giving `role` until `expires_on`; answer its grant id and token. Needs MANAGE."""
     from suite.drive._core.access import grant
@@ -949,6 +960,7 @@ __all__ = (
     "stored_agent",
     "stream_file",
     "take_version",
+    "taken_file",
     "throw_again",
     "touch",
     "transfer_user_drive",

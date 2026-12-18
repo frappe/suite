@@ -298,6 +298,13 @@ class FinishUpload(TypedDict, total=False):
     content_modified: str
 
 
+class UploadFromFile(TypedDict):
+    """`POST /uploads/from-file`: a private File the caller uploaded, moved below `parent_node`."""
+
+    parent_node: str
+    file: str
+
+
 class BatchPurge(TypedDict):
     nodes: list[str]
 
