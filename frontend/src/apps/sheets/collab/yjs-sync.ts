@@ -65,6 +65,7 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
     get isDayFirst() {
       return isDocDayFirst(doc)
     },
+    splitsLargeChanges: false,
     listen(events) {
       meta.observe(events.dateOrder)
       const offs = [

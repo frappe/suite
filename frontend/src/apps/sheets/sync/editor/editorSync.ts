@@ -124,6 +124,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private missedCells: Shown['changedCells'] = []
   private isOffered = false
   isDayFirst = false
+  readonly splitsLargeChanges = true
 
   constructor(private readonly options: EditorSyncOptions) {
     this.session = options.status

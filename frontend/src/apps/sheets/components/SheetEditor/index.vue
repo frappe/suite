@@ -1583,6 +1583,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   isDirty,
   isDayFirst: () => isDayFirst.value,
   openAt: (at, active) => _openAt(at, active),
+  holdSaves: (run) => collab.holdCommits(run),
   flush: async () => {
     await flushSave()
     const reason = unsavedReason({

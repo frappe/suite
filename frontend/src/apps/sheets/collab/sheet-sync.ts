@@ -54,6 +54,7 @@ export interface SheetSync {
   readonly canUndo: boolean
   readonly canRedo: boolean
   readonly isDayFirst: boolean
+  readonly splitsLargeChanges: boolean
   readonly server: ServerEdits | null
   listen(events: SyncEvents): () => void
   dispatch(command: unknown): void
