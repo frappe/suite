@@ -222,8 +222,6 @@ def maintenance():
                 _failure(doc, "worker_lost", True)
             if doc.status == "Queued" and (not doc.retry_at or get_datetime(doc.retry_at) <= now):
                 runner.enqueue(doc.name)
-            # Persist processing recovery independently of notification and
-            # recorder cleanup. Either downstream service may be unavailable.
             frappe.db.commit()
             doc = _locked(name)
             reconcile_purged_artifact(doc)
