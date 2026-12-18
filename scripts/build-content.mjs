@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -26,8 +27,13 @@ export function run(cmd, args) {
   })
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const args of contentBuilds) {
-    await run('pnpm', args)
+if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  try {
+    for (const args of contentBuilds) {
+      await run('pnpm', args)
+    }
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
   }
 }

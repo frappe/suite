@@ -5,7 +5,7 @@ that counted as one of its `converts.MAX_TRIES`. Only those Error Log entries go
 """
 
 import frappe
-from frappe.utils.logging import connection_for
+from frappe.utils.logging import connection_for, log_table
 
 from suite.sheets.sync import converts
 from suite.sheets.sync.systems import new_sync_setting
@@ -17,12 +17,9 @@ def execute() -> None:
     """Delete the stale-bundle tries, and the "given up" entry of each sheet that has tries again, then queue the
     convert once migrate has committed this patch."""
     logs = connection_for("Error Log")
-    given_back = logs.get_all(
-        "Error Log",
-        {"method": converts.STAYS, "error": ["like", STALE]},
-        pluck="reference_name",
-        distinct=True,
-    )
+    qb, log = log_table("Error Log")
+    stale = qb.from_(log).where(log.method == converts.STAYS).where(log.error.like(STALE))
+    given_back = logs.sql(stale.select(log.reference_name).distinct(), pluck=True)
     logs.delete("Error Log", {"method": converts.STAYS, "error": ["like", STALE]})
     for node in given_back:
         if converts.tries(node) < converts.MAX_TRIES:
