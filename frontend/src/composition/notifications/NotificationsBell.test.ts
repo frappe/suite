@@ -148,7 +148,8 @@ vi.mock('@/api', async () => ({
         read: 0,
         creation: null,
         message: {
-          subject: '{0} invited you to {1}',
+          subject: 'Priya Shah invited you to Design review',
+          template: '{0} invited you to {1}',
           detail: 'Tue 2 Dec, 3:00 PM',
           url: '/calendar/account/ih/day/2026/12/2?event=bc1',
           names: ['Priya Shah', 'Design review'],

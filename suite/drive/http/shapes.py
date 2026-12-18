@@ -87,6 +87,7 @@ class DownloadNotificationShape(TypedDict):
 
 class InboxMessage(TypedDict):
     subject: str
+    template: NotRequired[str]
     detail: str | None
     url: str | None
     names: list[str]
@@ -335,7 +336,6 @@ class ViewQuery(TypedDict, total=False):
 
 
 class NotificationsQuery(TypedDict, total=False):
-    templates: bool
     limit: int
     cursor: str
     unread: bool
@@ -816,13 +816,11 @@ def _masked_detail(detail: Mapping) -> dict:
 
 def notification_shapes(
     rows: list[Mapping],
-    *,
-    templates: bool = False,
 ) -> list[NotificationShape | DownloadNotificationShape | MessageNotificationShape]:
     """Shape a page of notifications with one lookup of the people who acted."""
     known = people({row["activity"].get("actor") for row in rows if row.get("activity")})
     return [
-        message_notification_shape(row, templates=templates)
+        message_notification_shape(row)
         if row.get("message")
         else download_notification_shape(row)
         if row.get("download")
@@ -831,13 +829,14 @@ def notification_shapes(
     ]
 
 
-def message_notification_shape(row: Mapping, *, templates: bool) -> MessageNotificationShape:
+def message_notification_shape(row: Mapping) -> MessageNotificationShape:
     message = row["message"]
-    # Older tabs display the subject verbatim. Resolve slots once, even if a name contains braces.
-    if not templates and message["names"]:
+    """Keep the subject readable for clients that display it verbatim."""
+    if message["names"]:
+        template = message["subject"]
         names = {f"{{{i}}}": name for i, name in enumerate(message["names"])}
-        subject = re.sub(r"\{[0-9]+\}", lambda m: names.get(m[0], m[0]), message["subject"])
-        message = {**message, "subject": subject, "names": []}
+        subject = re.sub(r"\{[0-9]+\}", lambda m: names.get(m[0], m[0]), template)
+        message = {**message, "subject": subject, "template": template}
     return {
         "name": row["name"],
         "read": int(row.get("read") or 0),

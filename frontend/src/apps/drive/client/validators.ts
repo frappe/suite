@@ -4533,7 +4533,6 @@ export const operationNotificationsList: Validators<
       {
         type: 'object',
         properties: {
-          templates: { title: 'Templates', type: 'boolean' },
           limit: { title: 'Limit', type: 'integer' },
           cursor: { title: 'Cursor', type: 'string' },
           unread: { title: 'Unread', type: 'boolean' },
@@ -4638,6 +4637,7 @@ export const operationNotificationsList: Validators<
           InboxMessage: {
             properties: {
               subject: { title: 'Subject', type: 'string' },
+              template: { title: 'Template', type: 'string' },
               detail: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Detail' },
               url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
               names: { items: { type: 'string' }, title: 'Names', type: 'array' },

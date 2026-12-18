@@ -10934,10 +10934,6 @@
       "pathParams": [],
       "query": {
         "properties": {
-          "templates": {
-            "title": "Templates",
-            "type": "boolean"
-          },
           "limit": {
             "title": "Limit",
             "type": "integer"
@@ -11202,6 +11198,10 @@
             "properties": {
               "subject": {
                 "title": "Subject",
+                "type": "string"
+              },
+              "template": {
+                "title": "Template",
                 "type": "string"
               },
               "detail": {

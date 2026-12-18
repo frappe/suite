@@ -63,8 +63,10 @@ export function notificationParts(
   notification: DriveNotification,
   reader?: string,
 ): SentencePart[] {
-  if ('message' in notification)
-    return parts(notification.message.subject, notification.message.names)
+  if ('message' in notification) {
+    const { template, subject, names } = notification.message
+    return parts(template ?? subject, names)
+  }
   if ('download' in notification) {
     const { title, status } = notification.download
     if (status === 'Failed') return parts(__('Could not prepare {0}'), [title])
