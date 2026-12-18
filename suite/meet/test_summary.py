@@ -88,6 +88,7 @@ class TestSummaryPipeline(unittest.TestCase):
         self.assertNotIn("<script>", html)
         self.assertNotIn('href="javascript:', html)
         self.assertNotIn("Open Questions", html)
+        self.assertNotIn("00:00:", html)
         self.assertIn("partial transcript", html)
 
         root = ET.fromstring(f"<doc>{html}</doc>")
