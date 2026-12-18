@@ -1,7 +1,7 @@
-import { dialog } from 'frappe-ui'
 import { onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
+import { confirm } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
 export type DocumentSaveState = 'clean' | 'saving' | 'unsaved' | 'failed'
@@ -20,17 +20,18 @@ export async function resolveDocumentLeave(options: LeaveGuardOptions): Promise<
   return confirmLeave()
 }
 
+let pendingLeave: Promise<boolean> | null = null
+
 function confirmLeave(): Promise<boolean> {
-  return new Promise((resolve) => {
-    dialog.confirm({
-      title: __('Leave this spreadsheet?'),
-      message: __('Your latest changes are kept as a recovery copy. Leave this spreadsheet?'),
-      confirmLabel: __('Leave'),
-      cancelLabel: __('Stay'),
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
-    })
+  pendingLeave ??= confirm({
+    title: __('Leave this spreadsheet?'),
+    message: __('Your latest changes are kept as a recovery copy.'),
+    confirmLabel: __('Leave'),
+    cancelLabel: __('Stay'),
+  }).finally(() => {
+    pendingLeave = null
   })
+  return pendingLeave
 }
 
 export function useDocumentLeaveGuard(options: LeaveGuardOptions, focused = false): void {
