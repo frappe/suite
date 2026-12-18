@@ -3,7 +3,7 @@ import { containsPoint, rectangleCenter, rotatePoint } from './rectangle-interac
 import type { FreeDrawShape, LineBinding, LineShape, RectangleShape } from './scene'
 import { isDiamond, isEllipse, isFreeDraw, isLine, type Shape } from './selection'
 
-export const BIND_DISTANCE = 8
+const BIND_DISTANCE = 8
 
 export type BindableShape = Exclude<Shape, LineShape | FreeDrawShape>
 export type LineEnd = 'startBinding' | 'endBinding'
@@ -57,7 +57,7 @@ function segmentDistance(point: Point, from: Point, to: Point): number {
   return Math.hypot(point.x - from.x - along * span.x, point.y - from.y - along * span.y)
 }
 
-export function outlineDistance(shape: RectangleShape, point: Point): number {
+function outlineDistance(shape: RectangleShape, point: Point): number {
   if (containsPoint(shape, point)) return 0
   const offset = localOffset(shape, point)
   const halfWidth = shape.width / 2
