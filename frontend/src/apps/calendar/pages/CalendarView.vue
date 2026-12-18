@@ -83,6 +83,7 @@ import {
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
 import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
+import { weekStart } from '@/apps/calendar/utils/weekStart'
 import { useScreenSize } from '@/composables/useScreenSize'
 import { refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
@@ -1057,6 +1058,7 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
             labelsOutsideBox: true,
             hideEmptyAllDay: true,
             eventIcons: timeOffIcons,
+            weekStart,
           }"
           :on-click="({ e, calendarEvent }) => toggleEventDetail(calendarEvent, pillOf(e))"
           :on-dbl-click="(event) => handleOpenEvent(event)"
