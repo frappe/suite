@@ -65,4 +65,4 @@ frappectl -s <profile> method call -X DELETE suite.drive.http.routes.node_delete
 - A merged cell shows only its top-left cell. Send `null` for the cells that it covers.
 - Type dates year first, such as `"2026-01-15"`. A date such as `"3/4/2026"` reads by the spreadsheet's date order.
 - Start text with `'` to keep it as text, such as `"'007"`.
-- No call renames, moves or deletes a sheet tab. Tell the user to do it in the spreadsheet.
+- To add, rename, move, copy or delete a sheet tab, [apply steps](../steps-tabs.md).

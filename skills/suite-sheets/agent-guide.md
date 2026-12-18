@@ -239,7 +239,7 @@ To change a few cells, write only those cells, with `null` for any between them.
 - Two sheets in a spreadsheet cannot share a name, in any letter case.
 - A spreadsheet holds up to 200 sheets.
 - A sheet runs to row 1,048,576 and column XFD, the 16,384th.
-- No call renames, moves or deletes a sheet. A user does that in a tab.
+- To add, rename, move, copy or delete a sheet, [apply steps](steps-tabs.md).
 
 ## What a write does
 
