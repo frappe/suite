@@ -1839,6 +1839,9 @@ watch(selectedShapeIds, (ids) => drawing.select(ids))
 watch(isPanning, (panning) => {
   if (panning) drawing.unfollow()
 })
+watch([() => viewport.translationX, () => viewport.translationY, () => viewport.scale], () => {
+  if (pointerOnScreen) drawing.pointAt(screenToWorld(pointerOnScreen, viewport))
+})
 watch(
   [() => viewport.translationX, () => viewport.translationY, () => viewport.scale, size],
   () => {
@@ -3456,6 +3459,7 @@ function onPointerDown(event: PointerEvent) {
 
 function onPointerLeave() {
   linkHover.value = undefined
+  pointerOnScreen = null
   drawing.pointAt(null)
 }
 
@@ -4027,8 +4031,10 @@ function settleAfterPointer() {
   queueMicrotask(() => drawing.settle())
 }
 
+let pointerOnScreen: Point | null = null
 function pointAt(event: PointerEvent) {
-  drawing.pointAt(screenToWorld(localPoint(event), latestViewport()))
+  pointerOnScreen = localPoint(event)
+  drawing.pointAt(screenToWorld(pointerOnScreen, latestViewport()))
 }
 
 function onVisibilityChange() {
