@@ -33,6 +33,7 @@ import {
 } from '@/apps/drive'
 import { anchorEnds, anchorQuote } from '@/apps/writer/collab/anchors'
 import type { ThreadPlaces } from '@/apps/writer/collab/highlights'
+import { stateWithUploads, withUploads } from '@/apps/writer/collab/saving'
 import { withinTenSeconds } from '@/apps/writer/collab/timeout'
 import CollabTextEditor from '@/apps/writer/components/CollabTextEditor.vue'
 import ReadOnlyEditor from '@/apps/writer/components/ReadOnlyEditor.vue'
@@ -66,6 +67,7 @@ import { translate as __ } from '@/platform/translation'
 import { frozenBanner, isSafeOnDevice, notUpgradedBanner, upgradingBanner } from './collabMessages'
 import { downloadHTML } from './exports'
 import {
+  defaultConfirmation,
   resolveDocumentUnload,
   useDocumentLeaveGuard,
   type DocumentSaveState,
@@ -91,6 +93,7 @@ interface EditorSurface {
   places?: ThreadPlaces
   isFrozen?: boolean
   isUnreadable?: boolean
+  uploading?: number
 }
 
 const props = defineProps<{
@@ -263,7 +266,12 @@ const canComment = computed(
   () => props.session.state.value === 'Active' && writes.role.value >= DRIVE_ROLES.comment,
 )
 
-const saveState = computed<DocumentSaveState>(() => roomSaveState.value ?? 'clean')
+const uploading = computed(() => editorSurface.value?.uploading ?? 0)
+const savingRoom = computed(() => room.value && withUploads(room.value, uploading))
+
+const saveState = computed<DocumentSaveState>(() =>
+  stateWithUploads(roomSaveState.value ?? 'clean', uploading.value),
+)
 const savingPaused = computed(
   () => !!roomPaused.value && roomPaused.value !== 'busy' && saveState.value !== 'failed',
 )
@@ -486,7 +494,7 @@ async function moveThreadsBack(anchors: Record<string, string>) {
 }
 
 async function restoreBody(shown: DocumentVersion): Promise<VersionRestore> {
-  const liveRoom = room.value
+  const liveRoom = savingRoom.value
   if (!liveRoom) {
     return { isRestored: false, message: __('The version was not restored'), anchors: {} }
   }
@@ -601,20 +609,31 @@ async function downloadChanges(html: string | undefined) {
 }
 
 function flush(): Promise<void> {
-  if (room.value) {
-    return withinTenSeconds(room.value.flush())
+  if (savingRoom.value) {
+    return withinTenSeconds(savingRoom.value.flush())
   }
 
   return Promise.resolve()
 }
 
 async function saveBeforeVersion() {
-  if (room.value) {
-    await saveFirst(room.value)
+  if (savingRoom.value) {
+    await saveFirst(savingRoom.value)
   }
 }
 
-useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery }, props.focused)
+function confirmLeave() {
+  if (uploading.value) {
+    return window.confirm(__('A file is still uploading and will be lost. Leave this document?'))
+  }
+
+  return defaultConfirmation()
+}
+
+useDocumentLeaveGuard(
+  { state: () => saveState.value, flush, retainRecovery, confirmLeave },
+  props.focused,
+)
 
 if (props.focused) {
   useFollowCaret({
