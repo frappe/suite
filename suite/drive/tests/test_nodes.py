@@ -806,6 +806,20 @@ class TestNodeLifecycle(IntegrationTestCase):
             frappe.db.get_value("Drive Node", child, ["parent_node", "path", "state"], as_dict=True), snapshot
         )
 
+    def test_a_refused_restore_keeps_the_title_from_a_link_that_only_reads(self):
+        file = self._file(self.root.name, "Payroll.txt")
+        edit_link = grant(file, "$LINK", EDIT, self.admin)["principal"]
+        read_link = grant(file, "$LINK", READ, self.admin)["principal"]
+        editor = Principals("Guest", (), ("$PUBLIC", edit_link))
+        reader = Principals("Guest", (), ("$PUBLIC", read_link))
+        update(editor, file, state="Trashed")
+
+        with self.assertRaises((DriveForbidden, DriveNotFound)) as refused:
+            update(reader, file, state="Active")
+
+        self.assertNotIn("Payroll", str(refused.exception))
+        self.assertEqual(update(editor, file, state="Active").state, "Active")
+
     def test_restore_by_another_edit_actor_requires_manage(self):
         skip_if_shared_root_exists(self)
         shared = create_root(kind="Shared", title="Shared lifecycle")

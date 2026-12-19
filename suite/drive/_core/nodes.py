@@ -2305,7 +2305,10 @@ def _require_restore_actor(node: dict, principals: Principals) -> str | None:
         order_by="creation desc",
     )
     if activity and activity.actor == principals.user:
-        via_link = require(frappe._dict(node, state="Active"), EDIT, principals)
+        try:
+            via_link = require(frappe._dict(node, state="Active"), EDIT, principals)
+        except DriveForbidden:
+            return require(node, MANAGE, principals)
         if (via_link and via_link == activity.via_link) or (not via_link and principals.user != "Guest"):
             return via_link
     return require(node, MANAGE, principals)
