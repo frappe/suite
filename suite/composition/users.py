@@ -23,11 +23,13 @@ def before_insert(doc, method: str | None = None) -> None:
 def on_trash(doc, method: str | None = None) -> None:
     from suite.drive.install import on_user_trash
     from suite.mail.events import delete_account, delete_user_accounts, delete_user_settings
+    from suite.suite_core import security
 
     on_user_trash(doc, method)
     delete_account(doc, method)
     delete_user_accounts(doc, method)
     delete_user_settings(doc, method)
+    security.delete_user_security_data(doc.name)
 
 
 def before_save(doc, method: str | None = None) -> None:
@@ -61,3 +63,15 @@ def before_save(doc, method: str | None = None) -> None:
             frappe.throw(_("Complete Mail account setup or deletion recovery before reactivation"))
         mail.require_account_ready(doc.name)
     drive.set_user_active(doc.name, active=bool(doc.enabled))
+
+
+def on_security_user_update(doc, method: str | None = None) -> None:
+    """Start enrollment grace on promotion/activation and revoke challenges on disable."""
+    if doc.name in ("Guest", "Administrator"):
+        return
+    from suite.suite_core import security
+
+    if not doc.enabled:
+        security.revoke_user_challenges(doc.name)
+        return
+    security.ensure_grace_started(doc.name)

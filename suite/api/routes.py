@@ -45,6 +45,29 @@ from suite.api.preferences import (
     languages,
     update_preferences,
 )
+from suite.api.security import ROUTES as SECURITY_ROUTES
+from suite.api.security import (
+    security_admin_policy_get,
+    security_admin_policy_patch,
+    security_admin_user_reset,
+    security_credential_rename,
+    security_factor_remove,
+    security_login_config_get,
+    security_login_password,
+    security_login_verify_code,
+    security_login_webauthn_begin,
+    security_login_webauthn_finish,
+    security_reauth_verify,
+    security_reauth_webauthn_begin,
+    security_recovery_codes_regenerate,
+    security_recovery_start,
+    security_sessions_revoke,
+    security_status_get,
+    security_totp_begin,
+    security_totp_confirm,
+    security_webauthn_register_begin,
+    security_webauthn_register_finish,
+)
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
 from suite.suite_core import frappe_account
@@ -71,6 +94,8 @@ class Account(TypedDict):
     is_mail_server_configured: bool
     is_mail_directory_configured: bool
     must_change_password: bool
+    security_enrollment_required: bool
+    security_grace_deadline: str | None
     setup_required: bool
     needs_welcome: bool
     get_started_hidden: bool
@@ -319,6 +344,7 @@ ROUTES = (
     *STORAGE_ROUTES,
     *ERROR_ROUTES,
     *FRAPPE_ACCOUNT_ROUTES,
+    *SECURITY_ROUTES,
     Route(
         "GET",
         "preferences",
@@ -461,13 +487,17 @@ def account_get() -> Account | None:
         frappe.local.response["data"] = None
         return None
     from suite import mail
+    from suite.suite_core import security
     from suite.suite_core.account_state import read
 
     lifecycle = read(row["name"])
     configured = mail.is_directory_configured() and row["name"] != "Administrator"
+    grace_deadline = security.grace_deadline(row["name"])
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
+        "security_enrollment_required": security.is_enrollment_overdue(row["name"]),
+        "security_grace_deadline": grace_deadline.isoformat() if grace_deadline else None,
         "setup_required": bool(
             configured
             and (

@@ -24,7 +24,13 @@
   "inference_model",
   "column_break_inference",
   "inference_api_key",
-  "inference_connection_source"
+  "inference_connection_source",
+  "security_section",
+  "mfa_policy",
+  "mfa_grace_days",
+  "column_break_security",
+  "webauthn_rp_id",
+  "webauthn_allowed_origins"
  ],
  "fields": [
   {
@@ -153,6 +159,42 @@
    "hidden": 1,
    "label": "Inference Connection Source",
    "read_only": 1
+  },
+  {
+   "fieldname": "security_section",
+   "fieldtype": "Section Break",
+   "label": "Account Security"
+  },
+  {
+   "default": "Optional",
+   "description": "Whether two-factor authentication or a passkey is required for Suite accounts.",
+   "fieldname": "mfa_policy",
+   "fieldtype": "Select",
+   "label": "Two-factor Policy",
+   "options": "Optional\nAdmins only\nEveryone"
+  },
+  {
+   "default": "0",
+   "description": "Days before newly covered accounts must enroll. Zero enforces immediately.",
+   "fieldname": "mfa_grace_days",
+   "fieldtype": "Int",
+   "label": "Enrollment Grace Period (Days)"
+  },
+  {
+   "fieldname": "column_break_security",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "WebAuthn relying party ID for passkeys. Defaults to the site hostname.",
+   "fieldname": "webauthn_rp_id",
+   "fieldtype": "Data",
+   "label": "Passkey Relying Party ID"
+  },
+  {
+   "description": "Trusted origins for WebAuthn passkeys, one per line. Defaults to the site origin.",
+   "fieldname": "webauthn_allowed_origins",
+   "fieldtype": "Small Text",
+   "label": "Allowed Passkey Origins"
   }
  ],
  "issingle": 1,

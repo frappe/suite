@@ -4,7 +4,9 @@ import frappe
 from frappe import _
 
 from suite import mail
+from suite.suite_core import security
 from suite.suite_core.account_state import read, require_temporary_valid
+from suite.suite_core.security.errors import EnrollmentRequired
 from suite.utils.user import is_suite_admin
 
 
@@ -27,6 +29,25 @@ _PASSWORD_METHODS = frozenset(
         "frappe.handler.logout",
         "suite.mail.events.update_password",
         "frappe.core.doctype.user.user.update_password",
+    }
+)
+_ENROLLMENT_METHODS = frozenset(
+    {
+        "logout",
+        "frappe.translate.get_boot_translations",
+        "suite.api.routes.account_get",
+        "suite.api.routes.workspace_get",
+        "suite.api.routes.errors_post",
+        "suite.api.routes.logout",
+        "frappe.handler.logout",
+        "suite.api.routes.security_status_get",
+        "suite.api.routes.security_reauth_webauthn_begin",
+        "suite.api.routes.security_reauth_verify",
+        "suite.api.routes.security_webauthn_register_begin",
+        "suite.api.routes.security_webauthn_register_finish",
+        "suite.api.routes.security_totp_begin",
+        "suite.api.routes.security_totp_confirm",
+        "suite.api.routes.security_sessions_revoke",
     }
 )
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
@@ -60,6 +81,13 @@ def require_access(user: str, *, method: str = "", page: bool = False) -> None:
         if method in _PASSWORD_METHODS or page:
             return
         frappe.throw(_("Change your temporary password before using Suite"), PasswordChangeRequired)
+    if security.is_enrollment_overdue(user):
+        if method in _ENROLLMENT_METHODS or page:
+            return
+        frappe.throw(
+            _("Set up two-factor authentication or a passkey before using Suite"),
+            EnrollmentRequired,
+        )
     if not has_directory:
         return
     if not method.startswith(_MAIL_ACCOUNT_METHODS) or method.startswith(_SPAM_SCAN_METHODS):
@@ -84,6 +112,25 @@ def authenticated_request() -> None:
     require_access(frappe.session.user, method=method, page=page)
 
 
+def resolve_login_user(identifier: str) -> str:
+    from frappe.utils import get_user_by_email
+
+    if mail.is_directory_configured():
+        holder = mail.resolve_business_user(identifier)
+        if holder:
+            return holder
+    return get_user_by_email(identifier) or identifier
+
+
+def require_site_not_suspended() -> None:
+    if mail.is_directory_configured() and mail.provider_health()["suspended"]:
+        frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
+
+
+def on_social_login(user: str, provider: str | None = None, claims: dict | None = None) -> None:
+    frappe.flags.suite_social_login_verified = True
+
+
 def on_login(login_manager) -> None:
     user = login_manager.user
     if user in ("Guest", "Administrator"):
@@ -91,6 +138,20 @@ def on_login(login_manager) -> None:
     require_temporary_valid(user)
     if mail.is_directory_configured() and mail.provider_health()["suspended"]:
         frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
+    social_verified = bool(getattr(frappe.flags, "suite_social_login_verified", False))
+    frappe.flags.suite_social_login_verified = False
+    if (
+        not getattr(frappe.flags, "suite_mfa_verified", False)
+        and not social_verified
+        and security.is_enrolled(user)
+    ):
+        legacy_verified = security.has_frappe_legacy_2fa(user) and bool(frappe.form_dict.get("otp"))
+        if not legacy_verified:
+            frappe.throw(
+                _("Two-factor authentication is required. Sign in through the Suite login page."),
+                frappe.AuthenticationError,
+            )
+    security.ensure_grace_started(user)
 
 
 def before_login(login_manager) -> None:

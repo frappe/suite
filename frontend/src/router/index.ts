@@ -140,6 +140,15 @@ router.beforeEach(async (to, from) => {
   if (session.user.value?.must_change_password === true) {
     return to.path === '/suite/welcome' || joining ? true : '/suite/welcome'
   }
+  if (session.user.value?.security_enrollment_required === true) {
+    return to.path === '/suite/security-setup' || joining ? true : '/suite/security-setup'
+  }
+  if (to.path === '/suite/security-setup') {
+    return '/home'
+  }
+  if (to.path === '/login') {
+    return '/home'
+  }
 
   if (!to.meta.allowGuest) {
     const onboarding = await ensureOnboardingState()

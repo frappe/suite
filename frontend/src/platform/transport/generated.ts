@@ -613,6 +613,1004 @@ const operationFrappeAccountDelete: MutationRef<
   loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
 }
 
+export type SecurityLoginConfigGetOutputSocialLoginProvider = {
+  name: string
+  provider_name: string
+  auth_url: string
+  icon: string | null
+}
+
+export type SecurityLoginConfigGetInput = { redirect_to?: string | null }
+
+export type SecurityLoginConfigGetOutput = {
+  workspace_name: string
+  workspace_logo: string
+  password_login_enabled: boolean
+  passkey_supported: boolean
+  rp_id: string
+  trusted_sign_in_url: string
+  social_providers: Array<SecurityLoginConfigGetOutputSocialLoginProvider>
+}
+
+export type SecurityLoginConfigGetError = never
+
+const operationSecurityLoginConfigGet: QueryRef<
+  SecurityLoginConfigGetInput,
+  SecurityLoginConfigGetOutput,
+  SecurityLoginConfigGetError
+> = {
+  id: 'security_login_config_get',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'security.loginConfig',
+  method: 'GET',
+  path: 'security/login-config',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationSecurityLoginConfigGet,
+}
+
+export type SecurityLoginPasswordInput = { usr: string; pwd: string; redirect_to?: string | null }
+
+export type SecurityLoginPasswordOutput = {
+  status: 'authenticated' | 'mfa_required'
+  redirect_to: string | null
+  challenge_id: string | null
+  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code'>
+  recovery_codes_remaining: number | null
+  enrollment_required: boolean
+  grace_deadline: string | null
+}
+
+export type SecurityLoginPasswordError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'RateLimited'
+
+const operationSecurityLoginPassword: MutationRef<
+  SecurityLoginPasswordInput,
+  SecurityLoginPasswordOutput,
+  SecurityLoginPasswordError
+> = {
+  id: 'security_login_password',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.loginPassword',
+  method: 'POST',
+  path: 'security/login/password',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityLoginPassword,
+}
+
+export type SecurityLoginVerifyCodeInput = {
+  challenge_id: string
+  code: string
+  method: 'totp' | 'recovery'
+}
+
+export type SecurityLoginVerifyCodeOutput = {
+  status: 'authenticated' | 'mfa_required'
+  redirect_to: string | null
+  challenge_id: string | null
+  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code'>
+  recovery_codes_remaining: number | null
+  enrollment_required: boolean
+  grace_deadline: string | null
+}
+
+export type SecurityLoginVerifyCodeError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'RateLimited'
+
+const operationSecurityLoginVerifyCode: MutationRef<
+  SecurityLoginVerifyCodeInput,
+  SecurityLoginVerifyCodeOutput,
+  SecurityLoginVerifyCodeError
+> = {
+  id: 'security_login_verify_code',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.verifyMfaCode',
+  method: 'POST',
+  path: 'security/login/verify-code',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityLoginVerifyCode,
+}
+
+export type SecurityLoginWebauthnBeginInput = { challenge_id?: string | null }
+
+export type SecurityLoginWebauthnBeginOutput = {
+  challenge_id: string
+  options: { [key: string]: unknown }
+}
+
+export type SecurityLoginWebauthnBeginError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'RateLimited'
+
+const operationSecurityLoginWebauthnBegin: MutationRef<
+  SecurityLoginWebauthnBeginInput,
+  SecurityLoginWebauthnBeginOutput,
+  SecurityLoginWebauthnBeginError
+> = {
+  id: 'security_login_webauthn_begin',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.beginWebAuthnLogin',
+  method: 'POST',
+  path: 'security/login/webauthn/begin',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityLoginWebauthnBegin,
+}
+
+export type SecurityLoginWebauthnFinishInput = {
+  challenge_id: string
+  credential: { [key: string]: unknown }
+  mfa?: boolean
+  redirect_to?: string | null
+}
+
+export type SecurityLoginWebauthnFinishOutput = {
+  status: 'authenticated' | 'mfa_required'
+  redirect_to: string | null
+  challenge_id: string | null
+  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code'>
+  recovery_codes_remaining: number | null
+  enrollment_required: boolean
+  grace_deadline: string | null
+}
+
+export type SecurityLoginWebauthnFinishError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'RateLimited'
+
+const operationSecurityLoginWebauthnFinish: MutationRef<
+  SecurityLoginWebauthnFinishInput,
+  SecurityLoginWebauthnFinishOutput,
+  SecurityLoginWebauthnFinishError
+> = {
+  id: 'security_login_webauthn_finish',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.finishWebAuthnLogin',
+  method: 'POST',
+  path: 'security/login/webauthn/finish',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityLoginWebauthnFinish,
+}
+
+export type SecurityRecoveryStartInput = { usr: string; pwd: string; recovery_token: string }
+
+export type SecurityRecoveryStartOutput = { redirect_to: string }
+
+export type SecurityRecoveryStartError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'RateLimited'
+
+const operationSecurityRecoveryStart: MutationRef<
+  SecurityRecoveryStartInput,
+  SecurityRecoveryStartOutput,
+  SecurityRecoveryStartError
+> = {
+  id: 'security_recovery_start',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.startAdminRecovery',
+  method: 'POST',
+  path: 'security/recovery/start',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityRecoveryStart,
+}
+
+export type SecurityStatusGetOutputCredentialSummary = {
+  name: string
+  label: string
+  is_passkey: boolean
+  user_verified: boolean
+  created_at: string
+  last_used_at: string | null
+  transports: Array<string>
+}
+
+export type SecurityStatusGetOutputSessionInfo = {
+  sid: string
+  device: string
+  last_active: string
+  is_current: boolean
+}
+
+export type SecurityStatusGetInput = Record<string, never>
+
+export type SecurityStatusGetOutput = {
+  enrolled: boolean
+  policy: 'Optional' | 'Admins only' | 'Everyone'
+  subject_to_policy: boolean
+  state: 'recovery_required' | 'enrolled' | 'overdue' | 'in_grace' | 'optional'
+  grace_deadline: string | null
+  admin_recovery_required: boolean
+  has_fresh_proof: boolean
+  totp_enabled: boolean
+  frappe_totp_enabled: boolean
+  recovery_codes_remaining: number
+  credentials: Array<SecurityStatusGetOutputCredentialSummary>
+  sessions: Array<SecurityStatusGetOutputSessionInfo>
+  passkey_supported: boolean
+  rp_id: string
+  trusted_sign_in_url: string
+}
+
+export type SecurityStatusGetError = never
+
+const operationSecurityStatusGet: QueryRef<
+  SecurityStatusGetInput,
+  SecurityStatusGetOutput,
+  SecurityStatusGetError
+> = {
+  id: 'security_status_get',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'security.getStatus',
+  method: 'GET',
+  path: 'security/status',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationSecurityStatusGet,
+}
+
+export type SecurityReauthWebauthnBeginInput = Record<string, never>
+
+export type SecurityReauthWebauthnBeginOutput = {
+  challenge_id: string
+  options: { [key: string]: unknown }
+}
+
+export type SecurityReauthWebauthnBeginError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityReauthWebauthnBegin: MutationRef<
+  SecurityReauthWebauthnBeginInput,
+  SecurityReauthWebauthnBeginOutput,
+  SecurityReauthWebauthnBeginError
+> = {
+  id: 'security_reauth_webauthn_begin',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.beginReauthWebAuthn',
+  method: 'POST',
+  path: 'security/reauth/webauthn/begin',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityReauthWebauthnBegin,
+}
+
+export type SecurityReauthVerifyInput = {
+  method: 'password' | 'webauthn'
+  password?: string | null
+  totp_code?: string | null
+  recovery_code?: string | null
+  challenge_id?: string | null
+  credential?: { [key: string]: unknown } | null
+}
+
+export type SecurityReauthVerifyOutput = { ok: boolean }
+
+export type SecurityReauthVerifyError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityReauthVerify: MutationRef<
+  SecurityReauthVerifyInput,
+  SecurityReauthVerifyOutput,
+  SecurityReauthVerifyError
+> = {
+  id: 'security_reauth_verify',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.reauthVerify',
+  method: 'POST',
+  path: 'security/reauth/verify',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityReauthVerify,
+}
+
+export type SecurityWebauthnRegisterBeginInput = { mode?: 'passkey' | 'security_key' }
+
+export type SecurityWebauthnRegisterBeginOutput = {
+  challenge_id: string
+  options: { [key: string]: unknown }
+}
+
+export type SecurityWebauthnRegisterBeginError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityWebauthnRegisterBegin: MutationRef<
+  SecurityWebauthnRegisterBeginInput,
+  SecurityWebauthnRegisterBeginOutput,
+  SecurityWebauthnRegisterBeginError
+> = {
+  id: 'security_webauthn_register_begin',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.beginPasskeyRegister',
+  method: 'POST',
+  path: 'security/webauthn/register/begin',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityWebauthnRegisterBegin,
+}
+
+export type SecurityWebauthnRegisterFinishOutputCredentialSummary = {
+  name: string
+  label: string
+  is_passkey: boolean
+  user_verified: boolean
+  created_at: string
+  last_used_at: string | null
+  transports: Array<string>
+}
+
+export type SecurityWebauthnRegisterFinishInput = {
+  challenge_id: string
+  credential: { [key: string]: unknown }
+  label?: string
+}
+
+export type SecurityWebauthnRegisterFinishOutput = {
+  credential: SecurityWebauthnRegisterFinishOutputCredentialSummary
+  recovery_codes: Array<string> | null
+}
+
+export type SecurityWebauthnRegisterFinishError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityWebauthnRegisterFinish: MutationRef<
+  SecurityWebauthnRegisterFinishInput,
+  SecurityWebauthnRegisterFinishOutput,
+  SecurityWebauthnRegisterFinishError
+> = {
+  id: 'security_webauthn_register_finish',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.finishPasskeyRegister',
+  method: 'POST',
+  path: 'security/webauthn/register/finish',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () =>
+    (await import('./validators')).operationSecurityWebauthnRegisterFinish,
+}
+
+export type SecurityCredentialRenameInput = { label: string; credential: string }
+
+export type SecurityCredentialRenameOutput = { ok: boolean }
+
+export type SecurityCredentialRenameError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityCredentialRename: MutationRef<
+  SecurityCredentialRenameInput,
+  SecurityCredentialRenameOutput,
+  SecurityCredentialRenameError
+> = {
+  id: 'security_credential_rename',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.renameCredential',
+  method: 'PATCH',
+  path: 'security/webauthn/credentials/{credential}',
+  prefix: '/api/suite/',
+  pathParams: ['credential'],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityCredentialRename,
+}
+
+export type SecurityFactorRemoveInput = {
+  kind: 'credential' | 'totp' | 'all'
+  credential?: string | null
+}
+
+export type SecurityFactorRemoveOutput = { ok: boolean }
+
+export type SecurityFactorRemoveError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityFactorRemove: MutationRef<
+  SecurityFactorRemoveInput,
+  SecurityFactorRemoveOutput,
+  SecurityFactorRemoveError
+> = {
+  id: 'security_factor_remove',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.removeFactor',
+  method: 'POST',
+  path: 'security/factors/remove',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityFactorRemove,
+}
+
+export type SecurityTotpBeginInput = Record<string, never>
+
+export type SecurityTotpBeginOutput = {
+  challenge_id: string
+  secret: string
+  otpauth_uri: string
+  qr_svg_data_uri: string
+}
+
+export type SecurityTotpBeginError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityTotpBegin: MutationRef<
+  SecurityTotpBeginInput,
+  SecurityTotpBeginOutput,
+  SecurityTotpBeginError
+> = {
+  id: 'security_totp_begin',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.beginTotpSetup',
+  method: 'POST',
+  path: 'security/totp/begin',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityTotpBegin,
+}
+
+export type SecurityTotpConfirmInput = { challenge_id: string; code: string }
+
+export type SecurityTotpConfirmOutput = {
+  totp_enabled: boolean
+  recovery_codes: Array<string> | null
+}
+
+export type SecurityTotpConfirmError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityTotpConfirm: MutationRef<
+  SecurityTotpConfirmInput,
+  SecurityTotpConfirmOutput,
+  SecurityTotpConfirmError
+> = {
+  id: 'security_totp_confirm',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.confirmTotpSetup',
+  method: 'POST',
+  path: 'security/totp/confirm',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityTotpConfirm,
+}
+
+export type SecurityRecoveryCodesRegenerateInput = Record<string, never>
+
+export type SecurityRecoveryCodesRegenerateOutput = { recovery_codes: Array<string> }
+
+export type SecurityRecoveryCodesRegenerateError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityRecoveryCodesRegenerate: MutationRef<
+  SecurityRecoveryCodesRegenerateInput,
+  SecurityRecoveryCodesRegenerateOutput,
+  SecurityRecoveryCodesRegenerateError
+> = {
+  id: 'security_recovery_codes_regenerate',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.regenerateRecoveryCodes',
+  method: 'POST',
+  path: 'security/recovery-codes/regenerate',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () =>
+    (await import('./validators')).operationSecurityRecoveryCodesRegenerate,
+}
+
+export type SecuritySessionsRevokeInput = { session_id?: string | null }
+
+export type SecuritySessionsRevokeOutput = { count: number }
+
+export type SecuritySessionsRevokeError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecuritySessionsRevoke: MutationRef<
+  SecuritySessionsRevokeInput,
+  SecuritySessionsRevokeOutput,
+  SecuritySessionsRevokeError
+> = {
+  id: 'security_sessions_revoke',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.revokeSessions',
+  method: 'POST',
+  path: 'security/sessions/revoke',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecuritySessionsRevoke,
+}
+
+export type SecurityAdminPolicyGetOutputAdminUserSecurityRow = {
+  name: string
+  email: string
+  full_name: string
+  is_admin: boolean
+  enabled: boolean
+  state: 'recovery_required' | 'enrolled' | 'overdue' | 'in_grace' | 'optional'
+  enrolled_methods_count: number
+  grace_deadline: string | null
+}
+
+export type SecurityAdminPolicyGetInput = Record<string, never>
+
+export type SecurityAdminPolicyGetOutput = {
+  policy: 'Optional' | 'Admins only' | 'Everyone'
+  grace_days: number
+  rp_id: string
+  allowed_origins: Array<string>
+  trusted_sign_in_url: string
+  actor_can_enforce: boolean
+  affected_admins_count: number
+  affected_users_count: number
+  users: Array<SecurityAdminPolicyGetOutputAdminUserSecurityRow>
+}
+
+export type SecurityAdminPolicyGetError = 'PermissionError'
+
+const operationSecurityAdminPolicyGet: QueryRef<
+  SecurityAdminPolicyGetInput,
+  SecurityAdminPolicyGetOutput,
+  SecurityAdminPolicyGetError
+> = {
+  id: 'security_admin_policy_get',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'security.adminGetPolicy',
+  method: 'GET',
+  path: 'security/admin/policy',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationSecurityAdminPolicyGet,
+}
+
+export type SecurityAdminPolicyPatchInput = {
+  policy: 'Optional' | 'Admins only' | 'Everyone'
+  grace_days: number
+  rp_id?: string | null
+  allowed_origins?: Array<string> | null
+}
+
+export type SecurityAdminPolicyPatchOutput = { ok: boolean }
+
+export type SecurityAdminPolicyPatchError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityAdminPolicyPatch: MutationRef<
+  SecurityAdminPolicyPatchInput,
+  SecurityAdminPolicyPatchOutput,
+  SecurityAdminPolicyPatchError
+> = {
+  id: 'security_admin_policy_patch',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.adminUpdatePolicy',
+  method: 'PATCH',
+  path: 'security/admin/policy',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityAdminPolicyPatch,
+}
+
+export type SecurityAdminUserResetInput = { reason: string; user: string }
+
+export type SecurityAdminUserResetOutput = {
+  user: string
+  recovery_token: string
+  expires_at: string
+}
+
+export type SecurityAdminUserResetError =
+  | 'BadRequest'
+  | 'AuthenticationError'
+  | 'PermissionError'
+  | 'DoesNotExistError'
+  | 'SecurityError'
+  | 'ChallengeExpired'
+  | 'ChallengeInvalid'
+  | 'CredentialConflict'
+  | 'FreshProofRequired'
+  | 'LastMethodRequired'
+  | 'RateLimited'
+
+const operationSecurityAdminUserReset: MutationRef<
+  SecurityAdminUserResetInput,
+  SecurityAdminUserResetOutput,
+  SecurityAdminUserResetError
+> = {
+  id: 'security_admin_user_reset',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.adminResetUser',
+  method: 'POST',
+  path: 'security/admin/users/{user:path}/reset',
+  prefix: '/api/suite/',
+  pathParams: ['user'],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'AuthenticationError',
+    'PermissionError',
+    'DoesNotExistError',
+    'SecurityError',
+    'ChallengeExpired',
+    'ChallengeInvalid',
+    'CredentialConflict',
+    'FreshProofRequired',
+    'LastMethodRequired',
+    'RateLimited',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSecurityAdminUserReset,
+}
+
 export type GetPreferencesInput = Record<string, never>
 
 export type GetPreferencesOutput = {
@@ -721,6 +1719,8 @@ export type AccountGetOutputAccount = {
   is_mail_server_configured: boolean
   is_mail_directory_configured: boolean
   must_change_password: boolean
+  security_enrollment_required: boolean
+  security_grace_deadline: string | null
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
@@ -765,6 +1765,8 @@ export type AccountPatchOutput = {
   is_mail_server_configured: boolean
   is_mail_directory_configured: boolean
   must_change_password: boolean
+  security_enrollment_required: boolean
+  security_grace_deadline: string | null
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
@@ -1420,6 +2422,28 @@ export const api = {
     get: operationFrappeAccountGet,
     connect: operationFrappeAccountConnect,
     disconnect: operationFrappeAccountDelete,
+  },
+  security: {
+    loginConfig: operationSecurityLoginConfigGet,
+    loginPassword: operationSecurityLoginPassword,
+    verifyMfaCode: operationSecurityLoginVerifyCode,
+    beginWebAuthnLogin: operationSecurityLoginWebauthnBegin,
+    finishWebAuthnLogin: operationSecurityLoginWebauthnFinish,
+    startAdminRecovery: operationSecurityRecoveryStart,
+    getStatus: operationSecurityStatusGet,
+    beginReauthWebAuthn: operationSecurityReauthWebauthnBegin,
+    reauthVerify: operationSecurityReauthVerify,
+    beginPasskeyRegister: operationSecurityWebauthnRegisterBegin,
+    finishPasskeyRegister: operationSecurityWebauthnRegisterFinish,
+    renameCredential: operationSecurityCredentialRename,
+    removeFactor: operationSecurityFactorRemove,
+    beginTotpSetup: operationSecurityTotpBegin,
+    confirmTotpSetup: operationSecurityTotpConfirm,
+    regenerateRecoveryCodes: operationSecurityRecoveryCodesRegenerate,
+    revokeSessions: operationSecuritySessionsRevoke,
+    adminGetPolicy: operationSecurityAdminPolicyGet,
+    adminUpdatePolicy: operationSecurityAdminPolicyPatch,
+    adminResetUser: operationSecurityAdminUserReset,
   },
   preferences: {
     get: operationGetPreferences,
