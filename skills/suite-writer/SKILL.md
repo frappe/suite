@@ -27,7 +27,7 @@ Call a method from the table in [Calls](#calls) like this:
 frappectl -s <profile> method call suite.writer.http.routes.document_create -f parent=<folder node> -f title=Plan -f markdown="$(cat plan.md)"
 ```
 
-- Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
+- Keep the `-X` that a row shows before its method. A row with no `-X` is a POST, and needs none.
 - A wrong verb answers "Not permitted". That is not an access problem.
 - `-f key=value` sends text. `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
 - frappectl prints the result as JSON.
@@ -36,14 +36,14 @@ frappectl -s <profile> method call suite.writer.http.routes.document_create -f p
 
 ## Calls
 
-| Task | Method | Verb | Fields |
-| --- | --- | --- | --- |
-| Find home | `suite.drive.http.routes.roots_discover` | GET | None |
-| Create | `suite.writer.http.routes.document_create` | POST | `parent`, `title`, `markdown` |
-| Append or replace | `suite.writer.http.routes.document_write` | POST | `node`, `markdown`, `mode` |
-| Read as Markdown | `suite.drive.http.routes.node_get_content` | GET | `node`, `format=markdown` |
-| Find a person | `suite.api.routes.people_get` | GET | `q` |
-| Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
+| Task | Call | Fields |
+| --- | --- | --- |
+| Find home | `-X GET suite.drive.http.routes.roots_discover` | None |
+| Create | `suite.writer.http.routes.document_create` | `parent`, `title`, `markdown` |
+| Append or replace | `suite.writer.http.routes.document_write` | `node`, `markdown`, `mode` |
+| Read as Markdown | `-X GET suite.drive.http.routes.node_get_content` | `node`, `format=markdown` |
+| Find a person | `-X GET suite.api.routes.people_get` | `q` |
+| Share | `-X PUT suite.drive.http.routes.node_put_grant` | `node`, `principal`, `role` |
 
 - `parent` is a folder's node. Home answers the user's own Drive as `personal.node`.
 - `mode` is `append` or `replace`.
@@ -116,7 +116,7 @@ The guide's [Pictures](agent-guide.md#pictures) section gives the refusals.
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<method>` is the method's full name, without `-X` and its verb. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
 
 ### Read over MCP
 

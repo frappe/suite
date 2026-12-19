@@ -27,7 +27,7 @@ Call a method from the table in [Calls](#calls) like this:
 frappectl -s <profile> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
 ```
 
-- Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
+- Keep the `-X` that a row shows before its method. A row with no `-X` is a POST, and needs none.
 - A wrong verb answers "Not permitted". That is not an access problem.
 - `-f key=value` sends text. `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
 - frappectl prints the result as JSON.
@@ -38,27 +38,27 @@ frappectl -s <profile> method call -X GET suite.drive.http.routes.node_children 
 
 Every method in this table starts with `suite.drive.http.routes.`, except the one that shows its full name.
 
-| Task | Method | Verb | Fields |
-| --- | --- | --- | --- |
-| Find home | `roots_discover` | GET | None |
-| List a folder | `node_children` | GET | `node` |
-| Search by title | `view_list` | GET | `view=search`, `term` |
-| Shared with the user | `view_list` | GET | `view=shared` |
-| Get one item | `node_get` | GET | `node` |
-| Make a folder | `node_create` | POST | `kind=folder`, `parent_node`, `title` |
-| Move | `node_patch` | PATCH | `node`, `parent_node` |
-| Rename | `node_patch` | PATCH | `node`, `title` |
-| Copy | `node_copy` | POST | `node`, `parent_node`, maybe `title` |
-| Trash | `node_patch` | PATCH | `node`, `state=Trashed` |
-| Take out of the trash | `node_patch` | PATCH | `node`, `state=Active` |
-| Find a person | `suite.api.routes.people_get` | GET | `q` |
-| Share | `node_put_grant` | PUT | `node`, `principal`, `role` |
-| Stop a share | `node_delete_grant` | DELETE | `node`, `principal` |
-| Who has access | `node_grants` | GET | `node` |
-| What the user may do | `node_get` | GET | `node`, `expand=access` |
-| What changed, and by whom | `node_activity` | GET | `node` |
-| List versions | `node_versions` | GET | `node` |
-| Upload a file | `upload_from_file` | POST | `parent_node`, `file`. See [Upload a local file](#upload-a-local-file) |
+| Task | Call | Fields |
+| --- | --- | --- |
+| Find home | `-X GET roots_discover` | None |
+| List a folder | `-X GET node_children` | `node` |
+| Search by title | `-X GET view_list` | `view=search`, `term` |
+| Shared with the user | `-X GET view_list` | `view=shared` |
+| Get one item | `-X GET node_get` | `node` |
+| Make a folder | `node_create` | `kind=folder`, `parent_node`, `title` |
+| Move | `-X PATCH node_patch` | `node`, `parent_node` |
+| Rename | `-X PATCH node_patch` | `node`, `title` |
+| Copy | `node_copy` | `node`, `parent_node`, maybe `title` |
+| Trash | `-X PATCH node_patch` | `node`, `state=Trashed` |
+| Take out of the trash | `-X PATCH node_patch` | `node`, `state=Active` |
+| Find a person | `-X GET suite.api.routes.people_get` | `q` |
+| Share | `-X PUT node_put_grant` | `node`, `principal`, `role` |
+| Stop a share | `-X DELETE node_delete_grant` | `node`, `principal` |
+| Who has access | `-X GET node_grants` | `node` |
+| What the user may do | `-X GET node_get` | `node`, `expand=access` |
+| What changed, and by whom | `-X GET node_activity` | `node` |
+| List versions | `-X GET node_versions` | `node` |
+| Upload a file | `upload_from_file` | `parent_node`, `file`. See [Upload a local file](#upload-a-local-file) |
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 - A list or a view answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
@@ -112,14 +112,14 @@ Documents, spreadsheets and presentations take comments. Files and folders do no
 
 Every method in this table starts with `suite.drive.http.routes.`.
 
-| Task | Method | Verb | Fields |
-| --- | --- | --- | --- |
-| List threads | `node_threads` | GET | `node` |
-| Start a thread | `node_thread_create` | POST | `node`, `anchor`, `text` |
-| Reply | `thread_comment_create` | POST | `thread`, `text` |
-| Resolve or reopen | `thread_patch` | PATCH | `thread`, `resolved` |
-| Edit a comment | `comment_patch` | PATCH | `comment`, `text` |
-| Delete a comment | `comment_delete` | DELETE | `comment` |
+| Task | Call | Fields |
+| --- | --- | --- |
+| List threads | `-X GET node_threads` | `node` |
+| Start a thread | `node_thread_create` | `node`, `anchor`, `text` |
+| Reply | `thread_comment_create` | `thread`, `text` |
+| Resolve or reopen | `-X PATCH thread_patch` | `thread`, `resolved` |
+| Edit a comment | `-X PATCH comment_patch` | `comment`, `text` |
+| Delete a comment | `-X DELETE comment_delete` | `comment` |
 
 For example, to start a thread on the whole item:
 
@@ -177,7 +177,7 @@ An uploaded `.md` file stays a plain file. To make a Writer document from it, se
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. It cannot upload a file.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<method>` is the method's full name, without `-X` and its verb. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. It cannot upload a file.
 
 ## Report
 
