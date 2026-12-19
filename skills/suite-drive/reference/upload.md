@@ -20,7 +20,7 @@ frappectl -s <profile> method call suite.drive.http.routes.node_create -f parent
 ## Refusals
 
 - A file over the site's upload limit is refused by `file upload`, before it reaches Drive.
-- "is not a private, unattached file you uploaded": the upload was not `--private`, or it is someone else's, or it is attached to a document. Upload it again with `--private`.
+- "is not a private, unattached file you uploaded": the upload was not `--private`, or it is someone else's, or it is attached to a document, or it is only a web link. Upload the file itself with `--private`.
 - "You do not have the required access": the user may not add to the folder.
 - "exceeds the Drive root quota": the Drive has no room for the file.
 - When `from_node` is not an active file, the import is refused. A document as `from_node` is copied, or refused with "A Drive document copy keeps its content type".

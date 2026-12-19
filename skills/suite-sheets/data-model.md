@@ -57,4 +57,4 @@ Each object is `{"id", "type", "range", "value"}`. `range` is missing when the o
 
 ## What you can change today
 
-The calls write typed text, add rows and sheets, and set row heights. Formats, column widths, merges, row and column inserts, sorts and objects are read-only for an agent for now. A person changes them in a tab.
+The calls write typed text, add rows and sheets, and set row heights. The [steps call](agent-guide.md#apply-steps) changes looks, rows and columns, merges, frozen rows, sheets, sorts, filters, colour rules, dropdowns and charts. Other objects, such as protected ranges, comments, pivot tables and slicers, are read-only for an agent. A person changes them in a tab.
