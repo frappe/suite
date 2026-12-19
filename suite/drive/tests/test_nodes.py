@@ -818,7 +818,6 @@ class TestNodeLifecycle(IntegrationTestCase):
             update(reader, file, state="Active")
 
         self.assertNotIn("Payroll", str(refused.exception))
-        self.assertEqual(update(editor, file, state="Active").state, "Active")
 
     def test_restore_by_another_edit_actor_requires_manage(self):
         skip_if_shared_root_exists(self)

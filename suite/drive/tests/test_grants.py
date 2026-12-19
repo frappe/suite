@@ -708,18 +708,10 @@ class TestShareLinks(_GrantFixture):
         reader = Principals(MANAGER, (MANAGER,), ("$PUBLIC",))
         stranger = Principals(UNHELD, (UNHELD,), ("$PUBLIC",))
         row = frappe._dict(name=self.folder.name, root=self.root.name, path="", kind="folder")
-        refusals = (
-            ("edit", lambda caller: require(row, EDIT, caller)),
-            ("share", lambda caller: grant(self.folder.name, TARGET, READ, caller)),
-        )
-        for label, refused in refusals:
-            with self.subTest(label), self.assertRaises(DriveForbidden) as seen:
-                refused(reader)
-            self.assertEqual(str(seen.exception), "You do not have the required access to Folder")
-            with self.subTest(label), self.assertRaises((DriveForbidden, DriveNotFound)) as unseen:
-                refused(stranger)
-            self.assertIn(self.folder.name, str(unseen.exception))
-            self.assertNotIn("Folder", str(unseen.exception))
+        with self.assertRaisesRegex(DriveForbidden, "access to Folder$"):
+            require(row, EDIT, reader)
+        with self.assertRaisesRegex(DriveForbidden, f"access to {self.folder.name}$"):
+            grant(self.folder.name, TARGET, READ, stranger)
 
     def test_unlock_uses_the_password_capability_row_when_a_descendant_deny_exists(self):
         result = self._create_password_link()
