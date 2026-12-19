@@ -26,6 +26,14 @@ class TestDeskAccess(IntegrationTestCase):
         self.assertIn("Suite User", frappe.get_roles(user.name))
         self.assertEqual(user.user_type, "System User")
 
+    def test_new_website_user_stays_one_without_the_suite_role(self):
+        user = new_user()
+        user.user_type = "Website User"
+        user.insert(ignore_permissions=True)
+
+        self.assertNotIn("Suite User", frappe.get_roles(user.name))
+        self.assertEqual(user.user_type, "Website User")
+
     def test_suite_admin_has_desk_access(self):
         user = new_user("Suite Admin").insert(ignore_permissions=True)
 

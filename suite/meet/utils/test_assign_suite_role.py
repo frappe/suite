@@ -7,7 +7,7 @@ import frappe
 from frappe.core.doctype.user.user import User
 from frappe.tests import IntegrationTestCase
 
-from suite.meet.utils import SUITE_USER_ROLE, assign_suite_role_to_all_users
+from suite.meet.utils import SUITE_USER_ROLE, after_app_install, assign_suite_role_to_all_users
 
 
 class IntegrationTestAssignSuiteRole(IntegrationTestCase):
@@ -29,8 +29,22 @@ class IntegrationTestAssignSuiteRole(IntegrationTestCase):
         with patch.object(User, "on_update", side_effect=RuntimeError):
             self.assertRaises(RuntimeError, assign_suite_role_to_all_users)
 
+    def test_installing_suite_gives_the_role_to_system_users_only(self):
+        customer = user_without_suite_role("suite-role-customer@example.com", "Website User")
 
-def user_without_suite_role(email: str) -> str:
+        after_app_install("suite")
+
+        self.assertTrue(has_suite_role(self.healthy))
+        self.assertFalse(has_suite_role(customer))
+        self.assertEqual(frappe.db.get_value("User", customer, "user_type"), "Website User")
+
+    def test_installing_another_app_gives_the_role_to_nobody(self):
+        after_app_install("helpdesk")
+
+        self.assertFalse(has_suite_role(self.healthy))
+
+
+def user_without_suite_role(email: str, user_type: str = "System User") -> str:
     user = frappe.db.get_value("User", {"email": email})
     if not user:
         user = (
@@ -39,6 +53,7 @@ def user_without_suite_role(email: str) -> str:
                     "doctype": "User",
                     "email": email,
                     "first_name": "Suite role test",
+                    "user_type": user_type,
                     "send_welcome_email": 0,
                 }
             )

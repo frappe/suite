@@ -81,14 +81,16 @@ def assign_role(user: User, role_name: str) -> None:
 
 
 def assign_suite_role(user: User, method: str | None = None) -> None:
-    """Grant the suite-wide "Suite User" role to a new User.
+    """Grant the suite-wide "Suite User" role to a new System User.
 
-    Wired to the User `before_insert` hook so every new user gets suite access
+    Wired to the User `before_insert` hook so new staff get suite access
     (mail, calendar, meet, ...) before Frappe validates the document — see
-    `assign_role` for why assignment happens before insert.
+    `assign_role` for why assignment happens before insert. The role carries
+    Desk access, so a Website User, such as another app's customer, is left out.
     """
 
-    assign_role(user, "Suite User")
+    if user.user_type == "System User":
+        assign_role(user, "Suite User")
 
 
 @frappe.whitelist(methods=["POST"])
