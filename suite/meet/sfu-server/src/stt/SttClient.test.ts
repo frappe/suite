@@ -643,4 +643,37 @@ describe('SttClient Realtime protocol', () => {
 		await vi.waitFor(() => expect(internals.healthCheckInFlight).toBe(false));
 		expect(client.isAvailable()).toBe(false);
 	});
+
+	it('sends session.update on open without waiting for session.created and avoids duplicates', async () => {
+		server = createServer((_req, res) => {
+			res.writeHead(200, { 'Content-Type': 'application/json' });
+			res.end(JSON.stringify({ data: [{ id: 'morph/transcribe-live' }] }));
+		});
+		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
+		let sessionUpdateCount = 0;
+		websocketServer.on('connection', (socket) => {
+			socket.on('message', (raw) => {
+				const event = fromPartial<ClientEvent>(JSON.parse(raw.toString()));
+				if (event.type === 'session.update') {
+					sessionUpdateCount++;
+					socket.send(JSON.stringify({ type: 'session.created' }));
+					socket.send(JSON.stringify({ type: 'session.updated' }));
+				}
+			});
+		});
+		await new Promise<void>((resolve) =>
+			server!.listen(0, '127.0.0.1', resolve),
+		);
+		const address = server.address();
+		if (!address || typeof address === 'string') throw new Error('no address');
+
+		client = new SttClient(`http://127.0.0.1:${address.port}`);
+		const stream = await client.createStream(
+			{ sessionId: 'fast-open', sampleRate: 24000 },
+			vi.fn(),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(sessionUpdateCount).toBe(1);
+		await stream.close();
+	});
 });

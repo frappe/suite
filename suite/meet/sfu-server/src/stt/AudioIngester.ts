@@ -46,35 +46,50 @@ const SAMPLE_RATE = 24000;
 const BYTES_PER_SAMPLE = 2;
 const OUTPUT_CHANNELS = 1;
 
-const VAD_CHECK_MS = 100;
-const BYTES_PER_CHECK = (SAMPLE_RATE * BYTES_PER_SAMPLE * VAD_CHECK_MS) / 1000;
-const MAX_UTTERANCE_BYTES =
-	(SAMPLE_RATE * BYTES_PER_SAMPLE * MAX_STT_UTTERANCE_MS) / 1000;
+const VAD_CHECK_MS = 32;
+const BYTES_PER_MS = (SAMPLE_RATE * BYTES_PER_SAMPLE) / 1000;
+const BYTES_PER_CHECK = BYTES_PER_MS * VAD_CHECK_MS;
+const MAX_UTTERANCE_BYTES = BYTES_PER_MS * MAX_STT_UTTERANCE_MS;
+const DEFAULT_PRE_ROLL_MS = 2000;
+const PRE_ROLL_LEAD_IN_MS = 256;
+const PRE_ROLL_LEAD_IN_CHECKS = Math.max(
+	1,
+	Math.ceil(PRE_ROLL_LEAD_IN_MS / VAD_CHECK_MS),
+);
+const PRE_ROLL_ACTIVITY_PROBABILITY = 0.03;
+const SILENCE_MS = Math.max(
+	VAD_CHECK_MS,
+	Number.parseInt(process.env.STT_SILENCE_MS || '500', 10),
+);
+const MIN_SPEECH_MS = Math.max(
+	VAD_CHECK_MS,
+	Number.parseInt(process.env.STT_MIN_SPEECH_MS || '600', 10),
+);
+const MIN_TAIL_MS = Math.max(
+	VAD_CHECK_MS,
+	Number.parseInt(process.env.STT_MIN_TAIL_MS || '200', 10),
+);
+const SHORT_UTTERANCE_SILENCE_MS = Math.max(
+	SILENCE_MS,
+	Number.parseInt(process.env.STT_SHORT_UTTERANCE_SILENCE_MS || '700', 10),
+);
 const SILENCE_CHECKS_TO_FLUSH = Math.max(
 	1,
-	Math.ceil(
-		Number.parseInt(process.env.STT_SILENCE_MS || '500', 10) / VAD_CHECK_MS,
-	),
+	Math.ceil(SILENCE_MS / VAD_CHECK_MS),
 );
-const MIN_SPEECH_CHECKS = Math.max(
-	1,
-	Math.ceil(
-		Number.parseInt(process.env.STT_MIN_SPEECH_MS || '600', 10) / VAD_CHECK_MS,
-	),
-);
-const MIN_TAIL_CHECKS = Math.max(
-	1,
-	Math.ceil(
-		Number.parseInt(process.env.STT_MIN_TAIL_MS || '200', 10) / VAD_CHECK_MS,
-	),
-);
+const MIN_SPEECH_CHECKS = Math.max(1, Math.ceil(MIN_SPEECH_MS / VAD_CHECK_MS));
+const MIN_TAIL_CHECKS = Math.max(1, Math.ceil(MIN_TAIL_MS / VAD_CHECK_MS));
+const MIN_TAIL_BYTES = BYTES_PER_MS * MIN_TAIL_MS;
 const SHORT_UTTERANCE_SILENCE_CHECKS = Math.max(
 	SILENCE_CHECKS_TO_FLUSH,
-	Math.ceil(
-		Number.parseInt(process.env.STT_SHORT_UTTERANCE_SILENCE_MS || '700', 10) /
-			VAD_CHECK_MS,
-	),
+	Math.ceil(SHORT_UTTERANCE_SILENCE_MS / VAD_CHECK_MS),
 );
+const MAX_CONFIGURED_PRE_ROLL_MS = MAX_STT_UTTERANCE_MS - 100;
+
+interface PreRollEntry {
+	frame: Buffer;
+	probability?: number;
+}
 
 export class AudioIngester {
 	private readonly onPcm?: (pcm: Buffer) => void;
@@ -111,10 +126,13 @@ export class AudioIngester {
 	private silenceCheckCount = 0;
 	private isInSpeech = false;
 	private vadTimer: NodeJS.Timeout | null = null;
+	private vadLoopActive = false;
+	private vadInFlight = false;
+	private vadDrainRequested = false;
 	private streamedBytes = 0;
 	private pendingSpeechFrames: Buffer[] = [];
 	private pendingSpeechBytes = 0;
-	private preRollFrames: Buffer[] = [];
+	private preRollFrames: PreRollEntry[] = [];
 	private failureNotified = false;
 	private diagnostics: SttDiagnostics | undefined;
 	private diagnosticsTimer: NodeJS.Timeout | null = null;
@@ -136,7 +154,7 @@ export class AudioIngester {
 				!configuredPreRoll.trim() ||
 				!Number.isFinite(milliseconds) ||
 				milliseconds < 0 ||
-				milliseconds > MAX_STT_UTTERANCE_MS - VAD_CHECK_MS
+				milliseconds > MAX_CONFIGURED_PRE_ROLL_MS
 			)
 				throw new Error('STT_PRE_ROLL_MS must be between 0 and 14900');
 			this.configuredPreRollChecks = Math.ceil(milliseconds / VAD_CHECK_MS);
@@ -154,7 +172,10 @@ export class AudioIngester {
 	}
 
 	private get preRollChecks(): number {
-		return this.configuredPreRollChecks ?? 20;
+		return (
+			this.configuredPreRollChecks ??
+			Math.ceil(DEFAULT_PRE_ROLL_MS / VAD_CHECK_MS)
+		);
 	}
 
 	hasRealtimeStream(): boolean {
@@ -290,6 +311,8 @@ export class AudioIngester {
 			: null;
 		this.drainingFfmpeg = this.onPcm ? this.ffmpeg : null;
 		this.running = false;
+		this.vadLoopActive = false;
+		this.vadDrainRequested = false;
 		this.vadGeneration++;
 		this.speechDetector?.reset();
 		if (this.diagnosticsTimer) clearTimeout(this.diagnosticsTimer);
@@ -472,6 +495,9 @@ export class AudioIngester {
 		}
 		this.vadQueue.push(data);
 		this.vadQueueBytes += data.length;
+		if (this.vadLoopActive && this.vadQueueBytes >= BYTES_PER_CHECK) {
+			this.scheduleVadDrain();
+		}
 	}
 
 	private watchFfmpeg(ffmpeg: ChildProcess): void {
@@ -518,25 +544,114 @@ export class AudioIngester {
 	}
 
 	private startVadLoop(): void {
+		this.vadLoopActive = true;
+		this.scheduleVadDrain();
+	}
+
+	private scheduleVadDrain(): void {
+		if (!this.running || !this.vadLoopActive) return;
+		if (this.vadTimer) {
+			clearTimeout(this.vadTimer);
+			this.vadTimer = null;
+		}
+		if (this.vadInFlight) {
+			this.vadDrainRequested = true;
+			return;
+		}
 		const generation = this.vadGeneration;
-		const run = () => {
-			if (!this.running || generation !== this.vadGeneration) return;
-			this.runVadCheck()
-				.then(() => {
-					if (this.running && generation === this.vadGeneration) {
-						this.vadTimer = setTimeout(run, VAD_CHECK_MS);
-					}
-				})
-				.catch((error) => {
-					if (!this.running || generation !== this.vadGeneration) return;
-					loggers.stt.error(
-						'VAD check error: %s',
-						error instanceof Error ? error.message : String(error),
-					);
-					this.notifyFailure();
-				});
+		this.vadInFlight = true;
+		const drain = async () => {
+			try {
+				do {
+					this.vadDrainRequested = false;
+					await this.runVadCheck();
+				} while (
+					this.running &&
+					this.vadLoopActive &&
+					generation === this.vadGeneration &&
+					(this.vadDrainRequested || this.vadQueueBytes >= BYTES_PER_CHECK)
+				);
+			} catch (error) {
+				if (!this.running || generation !== this.vadGeneration) return;
+				this.vadLoopActive = false;
+				this.vadDrainRequested = false;
+				loggers.stt.error(
+					'VAD check error: %s',
+					error instanceof Error ? error.message : String(error),
+				);
+				this.notifyFailure();
+				return;
+			} finally {
+				this.vadInFlight = false;
+			}
+			if (
+				this.running &&
+				this.vadLoopActive &&
+				generation === this.vadGeneration
+			) {
+				this.scheduleIdleTimer(generation);
+			}
 		};
-		run();
+		void drain();
+	}
+
+	private scheduleIdleTimer(generation: number): void {
+		if (this.vadTimer) {
+			clearTimeout(this.vadTimer);
+			this.vadTimer = null;
+		}
+		if (this.lastDecodedAudioAt === null) return;
+		const idleTimeoutMs = this.currentIdleTimeoutMs();
+		const remainingMs = Math.max(
+			1,
+			Math.ceil(idleTimeoutMs - (performance.now() - this.lastDecodedAudioAt)),
+		);
+		this.vadTimer = setTimeout(() => {
+			this.vadTimer = null;
+			if (
+				this.running &&
+				this.vadLoopActive &&
+				generation === this.vadGeneration
+			) {
+				this.scheduleVadDrain();
+			}
+		}, remainingMs);
+	}
+
+	private currentIdleTimeoutMs(): number {
+		return this.isInSpeech && this.speechCheckCount >= MIN_SPEECH_CHECKS
+			? SILENCE_MS
+			: SHORT_UTTERANCE_SILENCE_MS;
+	}
+
+	private selectPreRollFrames(): Buffer[] {
+		const entries = this.preRollFrames;
+		if (entries.length <= PRE_ROLL_LEAD_IN_CHECKS) {
+			return entries.map((entry) => entry.frame);
+		}
+		let silentRun = 0;
+		let earliestActive = entries.length;
+		for (let index = entries.length - 1; index >= 0; index--) {
+			const probability = entries[index].probability;
+			if (
+				probability === undefined ||
+				probability >= PRE_ROLL_ACTIVITY_PROBABILITY
+			) {
+				earliestActive = index;
+				silentRun = 0;
+			} else {
+				silentRun++;
+				if (silentRun >= PRE_ROLL_LEAD_IN_CHECKS) break;
+			}
+		}
+		const startIndex = Math.max(
+			0,
+			Math.min(
+				earliestActive - PRE_ROLL_LEAD_IN_CHECKS,
+				entries.length - PRE_ROLL_LEAD_IN_CHECKS,
+			),
+		);
+		return entries.slice(startIndex).map((entry) => entry.frame);
 	}
 
 	private async runVadCheck(): Promise<void> {
@@ -565,22 +680,30 @@ export class AudioIngester {
 			});
 
 			if (isSpeech) {
-				if (!this.isInSpeech) {
-					for (const preRollFrame of this.preRollFrames) {
-						this.sendFrame(preRollFrame);
-					}
-					this.preRollFrames = [];
-				}
+				const wasInSpeech = this.isInSpeech;
 				this.silenceCheckCount = 0;
 				this.speechCheckCount++;
 				this.isInSpeech = true;
-				this.sendFrame(frame);
+				if (!wasInSpeech && this.preRollFrames.length > 0) {
+					const selectedPreRoll = this.selectPreRollFrames();
+					this.preRollFrames = [];
+					const onsetChunk =
+						selectedPreRoll.length > 0
+							? Buffer.concat([...selectedPreRoll, frame])
+							: frame;
+					this.sendFrame(onsetChunk);
+				} else {
+					this.sendFrame(frame);
+				}
 			} else {
 				this.silenceCheckCount++;
 				if (this.isInSpeech) {
 					this.sendFrame(frame);
 				} else if (this.preRollChecks > 0) {
-					this.preRollFrames.push(frame);
+					this.preRollFrames.push({
+						frame,
+						probability: decision.probability,
+					});
 					if (this.preRollFrames.length > this.preRollChecks) {
 						this.preRollFrames.shift();
 					}
@@ -604,15 +727,8 @@ export class AudioIngester {
 			this.vadQueueBytes % BYTES_PER_SAMPLE !== 0
 		)
 			return;
-		const silenceChecks =
-			this.isInSpeech && this.speechCheckCount >= MIN_SPEECH_CHECKS
-				? SILENCE_CHECKS_TO_FLUSH
-				: SHORT_UTTERANCE_SILENCE_CHECKS;
-		if (
-			performance.now() - this.lastDecodedAudioAt <
-			silenceChecks * VAD_CHECK_MS
-		)
-			return;
+		const idleTimeoutMs = this.currentIdleTimeoutMs();
+		if (performance.now() - this.lastDecodedAudioAt < idleTimeoutMs) return;
 		if (!this.isInSpeech) {
 			this.resetVadState();
 			this.vadQueue = [];
@@ -631,10 +747,10 @@ export class AudioIngester {
 		if (
 			this.lastDecodedAudioAt === null ||
 			this.vadQueueBytes > 0 ||
-			performance.now() - this.lastDecodedAudioAt < silenceChecks * VAD_CHECK_MS
+			performance.now() - this.lastDecodedAudioAt < idleTimeoutMs
 		)
 			return;
-		if (this.streamedBytes < BYTES_PER_CHECK * MIN_TAIL_CHECKS) {
+		if (this.streamedBytes < MIN_TAIL_BYTES) {
 			this.diagnostics?.event('vad.idle-discard', {
 				bytes: this.pendingSpeechBytes,
 			});
@@ -671,26 +787,46 @@ export class AudioIngester {
 
 	private sendFrame(frame: Buffer): void {
 		const stream = this.sttStream;
-		if (!stream) return;
+		if (!stream || !frame.length) return;
+		if (
+			this.streamedBytes > 0 &&
+			this.streamedBytes + frame.length > MAX_UTTERANCE_BYTES
+		) {
+			const remaining = MAX_UTTERANCE_BYTES - this.streamedBytes;
+			if (remaining > 0 && remaining % BYTES_PER_SAMPLE === 0) {
+				const head = frame.subarray(0, remaining);
+				if (stream.sendAudio(head)) {
+					this.onAudioSent?.(head.length / BYTES_PER_SAMPLE / SAMPLE_RATE);
+					this.streamedBytes += head.length;
+				}
+			}
+			this.markFinal();
+			const tail = remaining > 0 ? frame.subarray(remaining) : frame;
+			if (tail.length > 0) {
+				this.isInSpeech = true;
+				this.speechCheckCount = 1;
+				this.sendFrame(tail);
+			}
+			return;
+		}
 		this.pendingSpeechFrames.push(frame);
 		this.pendingSpeechBytes += frame.length;
-		if (
-			this.streamedBytes === 0 &&
-			this.pendingSpeechBytes < BYTES_PER_CHECK * MIN_TAIL_CHECKS
-		)
+		if (this.streamedBytes === 0 && this.pendingSpeechBytes < MIN_TAIL_BYTES)
 			return;
-		for (const pending of this.pendingSpeechFrames) {
-			if (stream.sendAudio(pending)) {
-				this.onAudioSent?.(pending.length / BYTES_PER_SAMPLE / SAMPLE_RATE);
-				this.streamedBytes += pending.length;
-			}
+		const payload =
+			this.pendingSpeechFrames.length === 1
+				? this.pendingSpeechFrames[0]
+				: Buffer.concat(this.pendingSpeechFrames);
+		if (stream.sendAudio(payload)) {
+			this.onAudioSent?.(payload.length / BYTES_PER_SAMPLE / SAMPLE_RATE);
+			this.streamedBytes += payload.length;
 		}
 		this.pendingSpeechFrames = [];
 		this.pendingSpeechBytes = 0;
 	}
 
 	private markFinal(): void {
-		if (this.streamedBytes < BYTES_PER_CHECK * MIN_TAIL_CHECKS) {
+		if (this.streamedBytes < MIN_TAIL_BYTES) {
 			this.resetVadState();
 			return;
 		}

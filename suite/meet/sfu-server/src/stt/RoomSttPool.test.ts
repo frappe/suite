@@ -198,4 +198,24 @@ describe('RoomSttPool', () => {
 
 		await pool.close();
 	});
+
+	it('coalesces pending frames queued during cold socket acquire into one upstream send', async () => {
+		const upstream = createFakeUpstream();
+		const pool = new RoomSttPool(upstream.client, 30_000);
+		const alice = await pool.createStream(
+			{ sessionId: 'alice', sampleRate: 24000 },
+			vi.fn(),
+		);
+
+		alice.sendAudio(Buffer.from([1, 2]));
+		alice.sendAudio(Buffer.from([3, 4]));
+		alice.sendAudio(Buffer.from([5, 6]));
+		await vi.waitFor(() => expect(upstream.created[0]?.sent).toHaveLength(1));
+		expect(upstream.created[0]?.sent[0]).toEqual(
+			Buffer.from([1, 2, 3, 4, 5, 6]),
+		);
+
+		await alice.close();
+		await pool.close();
+	});
 });
