@@ -271,3 +271,27 @@ it('saves a version once the upload of a deleted picture ends', async () => {
   finish(true)
   await vi.waitFor(() => expect(create).toHaveBeenCalled())
 })
+
+it('refuses to restore when an upload starts on the way', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('<p>back then</p>')),
+  )
+  const { server, endpoints, root, upload } = await opened(versionWithContent)
+  const refused = vi.spyOn(toast, 'error')
+  const { beginRestore } = endpoints
+  let finish: ((isDone: boolean) => void) | undefined
+  endpoints.beginRestore = async (...args) => {
+    finish ??= await upload()
+    return beginRestore(...args)
+  }
+
+  root.querySelector<HTMLElement>('[data-open-versions]')!.click()
+  await vi.waitFor(() => expect(versionRow(root, 'Before review')).toBeTruthy())
+  await restoreOldVersion(root)
+  await vi.waitFor(() =>
+    expect(refused.mock.calls).toEqual([['Your changes are still saving. Try again in a moment.']]),
+  )
+  finish!(true)
+  await vi.waitFor(() => expect(savedPictures(server)).toEqual([PICTURE_URL]))
+})

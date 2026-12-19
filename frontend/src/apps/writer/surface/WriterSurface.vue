@@ -58,7 +58,7 @@ import { RENAME_DOCUMENT } from '@/apps/writer/renameDocument'
 import { belowMinBuild } from '@/platform/build'
 import { watchConversion, type CollabRoom } from '@/platform/collab'
 import type { peopleOf } from '@/platform/collab/peers'
-import { noticeFor, othersPresentWarning } from '@/platform/collab/restoreNotices'
+import { othersPresentWarning } from '@/platform/collab/restoreNotices'
 import UsersBar from '@/platform/collab/UsersBar.vue'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
@@ -494,17 +494,12 @@ async function moveThreadsBack(anchors: Record<string, string>) {
 }
 
 async function restoreBody(shown: DocumentVersion): Promise<VersionRestore> {
-  const liveRoom = room.value
+  const liveRoom = savingRoom.value
   if (!liveRoom) {
     return { isRestored: false, message: __('The version was not restored'), anchors: {} }
   }
 
   const bytes = await fetchVersion(props.session, shown.seq)
-  await flush()
-  if (uploading.value) {
-    return { ...noticeFor({ outcome: 'unsent' }, 'document'), anchors: {} }
-  }
-
   return restoreVersion(liveRoom, shown.seq, bytes, comments.threads.value, () =>
     convertedVersion(props.session, shown.seq),
   )
