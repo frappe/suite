@@ -240,7 +240,7 @@ const followOptions = computed((): DropdownOptions => {
               'span',
               {
                 class:
-                  'ml-auto rounded border border-outline-gray-2 px-2 py-0.5 text-xs text-ink-gray-8',
+                  'ml-auto inline-flex h-6 items-center rounded-3 bg-surface-gray-3 px-2 text-xs text-ink-gray-8',
               },
               __('Stop'),
             ),
