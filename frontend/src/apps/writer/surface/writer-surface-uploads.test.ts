@@ -6,12 +6,14 @@ import { toast } from 'frappe-ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyUpdate, Doc } from 'yjs'
 
+import { HOLD_UP_MS } from '@/apps/writer/collab/timeout'
 import { uploadMedia } from '@/apps/writer/drive'
 
 import { rooms } from './writer-surface-fakes'
 import {
   buttonLabelled,
   mountedSurface,
+  navigateTo,
   oneVersion,
   resetSurface,
   versionRow,
@@ -73,7 +75,10 @@ beforeEach(() => {
   vi.stubGlobal('Image', DecodedImage)
   vi.stubGlobal('FileReader', NodeBlobReader)
 })
-afterEach(resetSurface)
+afterEach(() => {
+  vi.useRealTimers()
+  resetSurface()
+})
 
 const PICTURE_URL = '/files/chart.png'
 
@@ -138,7 +143,27 @@ async function opened(versions = oneVersion) {
     return finishes[count - 1]
   }
 
-  return { server, endpoints, root, upload }
+  return { server, endpoints, root, editor, upload }
+}
+
+const versionWithContent = fromPartial<Versions>({
+  ...oneVersion,
+  contentUrl: () => '/version/3',
+})
+
+async function restoreOldVersion(root: Element) {
+  versionRow(root, 'Before review').click()
+  await vi.waitFor(() => expect(buttonLabelled(root, 'Restore this version')).toBeTruthy())
+  buttonLabelled(root, 'Restore this version')!.click()
+}
+
+async function nameVersion(root: Element) {
+  root.querySelector<HTMLElement>('[data-save-version]')!.click()
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="Version name"]')).not.toBeNull())
+  const name = root.querySelector<HTMLInputElement>('[aria-label="Version name"]')!
+  name.value = 'With chart'
+  name.dispatchEvent(new Event('input'))
+  name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
 }
 
 function headerState(root: Element) {
@@ -153,7 +178,7 @@ it('holds saving, Ctrl-S, versions and restores until a picture is uploaded', as
   const taken: unknown[] = []
   const create = vi.fn(async () => taken.push(savedPictures(server)))
   const { server, endpoints, root, upload } = await opened(
-    fromPartial<Versions>({ ...oneVersion, create, contentUrl: () => '/version/3' }),
+    fromPartial<Versions>({ ...versionWithContent, create }),
   )
   const finish = await upload()
   expect(headerState(root)).toBe('saving')
@@ -163,12 +188,7 @@ it('holds saving, Ctrl-S, versions and restores until a picture is uploaded', as
     toasts.push([message, savedPictures(server)]),
   )
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, metaKey: true }))
-  root.querySelector<HTMLElement>('[data-save-version]')!.click()
-  await vi.waitFor(() => expect(root.querySelector('[aria-label="Version name"]')).not.toBeNull())
-  const name = root.querySelector<HTMLInputElement>('[aria-label="Version name"]')!
-  name.value = 'With chart'
-  name.dispatchEvent(new Event('input'))
-  name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  await nameVersion(root)
   finish(true)
   await vi.waitFor(() => expect(create).toHaveBeenCalled())
   await vi.waitFor(() => expect(headerState(root)).toBe('clean'))
@@ -183,9 +203,7 @@ it('holds saving, Ctrl-S, versions and restores until a picture is uploaded', as
   }
 
   const finishSecond = await upload()
-  versionRow(root, 'Before review').click()
-  await vi.waitFor(() => expect(buttonLabelled(root, 'Restore this version')).toBeTruthy())
-  buttonLabelled(root, 'Restore this version')!.click()
+  await restoreOldVersion(root)
   await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
   await new Promise((resolve) => setTimeout(resolve))
   finishSecond(true)
@@ -198,4 +216,58 @@ it('goes back to Saved when an upload fails', async () => {
   finish(false)
 
   await vi.waitFor(() => expect(headerState(root)).toBe('clean'))
+})
+
+it('asks before leaving an upload that outlasts the wait', async () => {
+  const { root, upload } = await opened()
+  await upload()
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  vi.useFakeTimers()
+  const leaving = navigateTo('/away')
+  await vi.advanceTimersByTimeAsync(HOLD_UP_MS - 1)
+  expect(confirm).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await leaving
+  expect(confirm.mock.calls).toEqual([
+    ['A file is still uploading and will be lost. Leave this document?'],
+  ])
+  expect(root.querySelector('.ProseMirror')).not.toBeNull()
+})
+
+it('refuses to restore when an upload outlasts the wait', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('<p>back then</p>')),
+  )
+  const { server, endpoints, root, upload } = await opened(versionWithContent)
+  const finish = await upload()
+  const beginRestore = vi.spyOn(endpoints, 'beginRestore')
+  const refused = vi.spyOn(toast, 'error')
+  root.querySelector<HTMLElement>('[data-open-versions]')!.click()
+  await vi.waitFor(() => expect(versionRow(root, 'Before review')).toBeTruthy())
+  vi.useFakeTimers()
+  await restoreOldVersion(root)
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+  await vi.advanceTimersByTimeAsync(HOLD_UP_MS)
+  expect(refused.mock.calls).toEqual([['Your changes are still saving. Try again in a moment.']])
+  expect(beginRestore).not.toHaveBeenCalled()
+
+  finish(true)
+  await vi.waitFor(() => expect(savedPictures(server)).toEqual([PICTURE_URL]))
+})
+
+it('saves a version once the upload of a deleted picture ends', async () => {
+  const create = vi.fn(async () => {})
+  const { server, root, editor, upload } = await opened(
+    fromPartial<Versions>({ ...oneVersion, create }),
+  )
+  const finish = await upload()
+  editor.commands.clearContent()
+  await vi.waitFor(() => expect(savedPictures(server)).toEqual([]))
+  await nameVersion(root)
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(create).not.toHaveBeenCalled()
+
+  finish(true)
+  await vi.waitFor(() => expect(create).toHaveBeenCalled())
 })
