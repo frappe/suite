@@ -523,6 +523,11 @@ class TestDriveFileAccounting(IntegrationTestCase):
                 self._uploaded(USER, attached_to_doctype="User", attached_to_name=USER),
             ),
             ("guest", guest, self._uploaded(USER)),
+            (
+                "web link",
+                self.principals,
+                self._uploaded(USER, content=None, file_url="https://example.com/sales.csv"),
+            ),
         )
         for case, caller, uploaded in refused:
             with self.subTest(case), self.assertRaises(DriveNotFound):
