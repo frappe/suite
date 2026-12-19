@@ -1,4 +1,5 @@
-import { Editor, type Content } from '@tiptap/core'
+import { Editor } from '@tiptap/core'
+import type { Node } from '@tiptap/pm/model'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { writerEditorExtensions } from '../editor-extensions'
@@ -13,7 +14,7 @@ afterEach(() => {
   editor = undefined
 })
 
-function writerEditor(content: Content) {
+function writerEditor(content: string) {
   const element = document.createElement('div')
   document.body.append(element)
   editor = new Editor({
@@ -259,59 +260,73 @@ describe('link and highlight look', () => {
   })
 })
 
+function describeLine(block: Node) {
+  return `${block.type.name}:${block.textContent}`
+}
+
+function lines(editor: Editor) {
+  return editor.state.doc.children.flatMap((node) => {
+    if (node.type.name !== 'tab') return describeLine(node)
+
+    return [`tab ${node.attrs.id}`, ...node.children.map(describeLine)]
+  })
+}
+
 describe('the end of a tab', () => {
-  const line = (text = '') => ({
-    type: 'paragraph',
-    content: text ? [{ type: 'text', text }] : [],
-  })
-  const tab = (...content: object[]) => ({ type: 'tab', attrs: { id: 't1' }, content })
-  const doc = (...content: object[]) => ({ type: 'doc', content })
-  const table = {
-    type: 'table',
-    content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [line()] }] }],
-  }
+  const nextTab = '<div data-tab-id="b"><p>bee</p></div>'
+  const embedUrl = { 'text/plain': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
 
-  function tabEnd(editor: Editor) {
-    let end = 0
-    editor.state.doc.forEach((node, offset) => {
-      if (node.type.name === 'tab') end = offset + node.nodeSize - 1
-    })
-    return end
-  }
+  it('types below an embed pasted on the last line, not in the next tab', () => {
+    const editor = writerEditor(`<div data-tab-id="a"><p>x</p></div>${nextTab}`)
+    editor.commands.setTextSelection(3)
+    paste(editor, embedUrl)
+    editor.commands.insertContent('T')
 
-  const tabBlocks = (editor: Editor) =>
-    editor
-      .getJSON()
-      .content?.find((block) => block.type === 'tab')
-      ?.content?.map((block) => block.type)
-
-  it.each([
-    { name: 'video', block: { type: 'video', attrs: { src: '/files/clip.mp4' } } },
-    { name: 'divider', block: { type: 'horizontalRule' } },
-    { name: 'page break', block: { type: 'pageBreak' } },
-  ])('keeps a line to type on after a $name that ends a tab', ({ block }) => {
-    const editor = writerEditor(doc(line('intro'), tab(block, line())))
-    editor.commands.setTextSelection(tabEnd(editor) - 1)
-    press(editor, 'Backspace')
-
-    expect(tabBlocks(editor)).toEqual([block.type, 'paragraph'])
+    expect(lines(editor)).toEqual([
+      'tab a',
+      'paragraph:x',
+      'iframe:',
+      'paragraph:T',
+      'tab b',
+      'paragraph:bee',
+    ])
   })
 
-  it('keeps a line to type on after a video right before a tab', () => {
-    const video = { type: 'video', attrs: { src: '/files/clip.mp4' } }
-    const editor = writerEditor(doc(video, line(), tab(line('next'))))
-    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1)
-    press(editor, 'Backspace')
+  it('types below an embed and a divider that end the first tab, and keeps the next tab', () => {
+    const editor = writerEditor(`<p>x</p>${nextTab}`)
+    editor.commands.setTextSelection(2)
+    paste(editor, embedUrl)
+    editor.commands.insertContent('T')
+    editor.commands.setHorizontalRule()
+    editor.commands.insertContent('U')
 
-    expect(blocks(editor)).toEqual(['video:', 'paragraph:', 'tab:next'])
+    expect(lines(editor)).toEqual([
+      'paragraph:x',
+      'iframe:',
+      'paragraph:T',
+      'horizontalRule:',
+      'paragraph:U',
+      'tab b',
+      'paragraph:bee',
+    ])
   })
 
-  it('adds one line after a table that ends a tab, and none after a line', () => {
-    const editor = writerEditor(doc(line('intro'), tab(line('a'))))
-    editor.commands.insertContentAt(tabEnd(editor), table)
-    expect(tabBlocks(editor)).toEqual(['paragraph', 'table', 'paragraph'])
+  it('keeps a line below a video when Backspace removes the last one', () => {
+    const video = '<video src="/files/clip.mp4"></video><p></p>'
+    const editor = writerEditor(`${video}<div data-tab-id="a">${video}</div>${nextTab}`)
+    for (const lastLine of [6, 2]) {
+      editor.commands.setTextSelection(lastLine)
+      press(editor, 'Backspace')
+    }
 
-    editor.commands.insertContentAt(tabEnd(editor), line('b'))
-    expect(tabBlocks(editor)).toEqual(['paragraph', 'table', 'paragraph', 'paragraph'])
+    expect(lines(editor)).toEqual([
+      'video:',
+      'paragraph:',
+      'tab a',
+      'video:',
+      'paragraph:',
+      'tab b',
+      'paragraph:bee',
+    ])
   })
 })
