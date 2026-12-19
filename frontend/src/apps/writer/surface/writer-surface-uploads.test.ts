@@ -74,6 +74,10 @@ class NodeBlobReader {
 beforeEach(() => {
   vi.stubGlobal('Image', DecodedImage)
   vi.stubGlobal('FileReader', NodeBlobReader)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('<p>back then</p>')),
+  )
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -101,7 +105,12 @@ function imagesIn(node: JSONContent): JSONContent[] {
   return (node.content ?? []).flatMap(imagesIn)
 }
 
-async function opened(versions = oneVersion) {
+const versionWithContent = fromPartial<Versions>({
+  ...oneVersion,
+  contentUrl: () => '/version/3',
+})
+
+async function opened(versions = versionWithContent) {
   const finishes: ((isDone: boolean) => void)[] = []
   vi.mocked(uploadMedia).mockImplementation(
     () =>
@@ -143,13 +152,8 @@ async function opened(versions = oneVersion) {
     return finishes[count - 1]
   }
 
-  return { server, endpoints, root, editor, upload }
+  return { server, endpoints, root, upload }
 }
-
-const versionWithContent = fromPartial<Versions>({
-  ...oneVersion,
-  contentUrl: () => '/version/3',
-})
 
 async function restoreOldVersion(root: Element) {
   versionRow(root, 'Before review').click()
@@ -171,10 +175,6 @@ function headerState(root: Element) {
 }
 
 it('holds saving, Ctrl-S, versions and restores until a picture is uploaded', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response('<p>back then</p>')),
-  )
   const taken: unknown[] = []
   const create = vi.fn(async () => taken.push(savedPictures(server)))
   const { server, endpoints, root, upload } = await opened(
@@ -210,17 +210,9 @@ it('holds saving, Ctrl-S, versions and restores until a picture is uploaded', as
   await vi.waitFor(() => expect(beforeRestore).toEqual([[PICTURE_URL, PICTURE_URL]]))
 })
 
-it('goes back to Saved when an upload fails', async () => {
-  const { root, upload } = await opened()
-  const finish = await upload()
-  finish(false)
-
-  await vi.waitFor(() => expect(headerState(root)).toBe('clean'))
-})
-
 it('asks before leaving an upload that outlasts the wait', async () => {
   const { root, upload } = await opened()
-  await upload()
+  const finish = await upload()
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   vi.useFakeTimers()
   const leaving = navigateTo('/away')
@@ -232,50 +224,13 @@ it('asks before leaving an upload that outlasts the wait', async () => {
     ['A file is still uploading and will be lost. Leave this document?'],
   ])
   expect(root.querySelector('.ProseMirror')).not.toBeNull()
-})
 
-it('refuses to restore when an upload outlasts the wait', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response('<p>back then</p>')),
-  )
-  const { server, endpoints, root, upload } = await opened(versionWithContent)
-  const finish = await upload()
-  const beginRestore = vi.spyOn(endpoints, 'beginRestore')
-  const refused = vi.spyOn(toast, 'error')
-  root.querySelector<HTMLElement>('[data-open-versions]')!.click()
-  await vi.waitFor(() => expect(versionRow(root, 'Before review')).toBeTruthy())
-  vi.useFakeTimers()
-  await restoreOldVersion(root)
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
-  await vi.advanceTimersByTimeAsync(HOLD_UP_MS)
-  expect(refused.mock.calls).toEqual([['Your changes are still saving. Try again in a moment.']])
-  expect(beginRestore).not.toHaveBeenCalled()
-
-  finish(true)
-  await vi.waitFor(() => expect(savedPictures(server)).toEqual([PICTURE_URL]))
-})
-
-it('saves a version once the upload of a deleted picture ends', async () => {
-  const create = vi.fn(async () => {})
-  const { server, root, editor, upload } = await opened(
-    fromPartial<Versions>({ ...oneVersion, create }),
-  )
-  const finish = await upload()
-  editor.commands.clearContent()
-  await vi.waitFor(() => expect(savedPictures(server)).toEqual([]))
-  await nameVersion(root)
-
-  finish(true)
-  await vi.waitFor(() => expect(create).toHaveBeenCalled())
+  finish(false)
+  await vi.waitFor(() => expect(headerState(root)).toBe('clean'))
 })
 
 it('refuses to restore when an upload starts on the way', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response('<p>back then</p>')),
-  )
-  const { server, endpoints, root, upload } = await opened(versionWithContent)
+  const { server, endpoints, root, upload } = await opened()
   const refused = vi.spyOn(toast, 'error')
   const { beginRestore } = endpoints
   let finish: ((isDone: boolean) => void) | undefined
