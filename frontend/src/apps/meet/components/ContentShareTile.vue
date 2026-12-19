@@ -112,6 +112,7 @@ import { useEventListener } from '@vueuse/core'
 import { Badge, Button, type DropdownOption, type DropdownOptions } from 'frappe-ui'
 import {
   computed,
+  h,
   inject,
   nextTick,
   onBeforeUnmount,
@@ -210,32 +211,45 @@ const isPinned = computed(() =>
     ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
     : props.pinned,
 )
+function avatarOf(peer: FollowablePeer) {
+  return () => h(MeetAvatar, { image: peer.avatar, label: peer.name, size: 'xs' })
+}
 const followOptions = computed((): DropdownOptions => {
   if (!followablePeers.value.length) return []
-  const people = {
-    group: __('Follow view'),
-    options: followablePeers.value.map((peer) => ({
+  const followed = followedPeer.value
+  const others = followablePeers.value
+    .filter((peer) => peer.id !== followed?.id)
+    .map((peer) => ({
       label: peer.name,
       description: peer.id === props.share.sharer ? __('Sharing') : undefined,
-      selected: peer.id === followedUser.value,
+      slots: { prefix: avatarOf(peer) },
       onClick: () => (followedUser.value = peer.id),
-    })),
-  }
-  if (!followedPeer.value) return [people]
-  return [
-    people,
-    {
-      group: __('Stop following'),
-      hideLabel: true,
-      options: [
-        {
-          icon: 'lucide-eye-off',
-          label: __('Stop following'),
-          onClick: () => (followedUser.value = null),
+    }))
+  if (!followed) return [{ group: __('Follow view'), options: others }]
+  const current = {
+    group: __('Following'),
+    hideLabel: true,
+    options: [
+      {
+        label: __('Following {0}', [followed.name]),
+        description: followed.id === props.share.sharer ? __('Sharing') : undefined,
+        slots: {
+          prefix: avatarOf(followed),
+          suffix: () =>
+            h(
+              'span',
+              {
+                class:
+                  'ml-auto rounded border border-outline-gray-2 px-2 py-0.5 text-xs text-ink-gray-8',
+              },
+              __('Stop'),
+            ),
         },
-      ],
-    },
-  ]
+        onClick: () => (followedUser.value = null),
+      },
+    ],
+  }
+  return others.length ? [current, { group: __('Switch to'), options: others }] : [current]
 })
 const moreOptions = computed(() => {
   const options: DropdownOption[] = [

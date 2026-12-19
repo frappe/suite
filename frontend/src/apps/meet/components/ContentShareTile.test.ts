@@ -275,9 +275,16 @@ describe('a shared document on the stage', () => {
     })
     await settle()
     const follow = () => root.querySelector('[data-surface]')?.getAttribute('data-follow')
-    const people = () => menuWith('Ana').map((o) => o.label)
+    const followMenu = () =>
+      menuItems(
+        [...dropdownOptions.menus.values()].find(
+          (entries) => !menuItems(entries).some((item) => item.label === 'Unpin document'),
+        ) ?? [],
+      )
+    const people = () => followMenu().map((o) => o.label)
+    const sharing = () => followMenu().find((o) => o.description === 'Sharing')?.label
     const pick = (label: string) =>
-      menuWith('Ana')
+      followMenu()
         .find((o) => o.label === label)!
         .onClick()
     const trigger = () =>
@@ -286,8 +293,8 @@ describe('a shared document on the stage', () => {
         .getAttribute('aria-label')
     expect(follow()).toBe('ana@example.com')
     expect(trigger()).toBe('Following Ana')
-    expect(people()).toEqual(['Ana', 'Bob', 'Stop following'])
-    expect(menuWith('Ana').find((o) => o.label === 'Ana')!.description).toBe('Sharing')
+    expect(people()).toEqual(['Following Ana', 'Bob'])
+    expect(sharing()).toBe('Following Ana')
     expect(menuWith('Unpin document').map((o) => o.label)).not.toContain('Ana')
     expect(root.querySelector('.border-2')).toBeNull()
 
@@ -295,9 +302,10 @@ describe('a shared document on the stage', () => {
     await settle()
     expect(follow()).toBe('bob@example.com')
     expect(trigger()).toBe('Following Bob')
-    expect(menuWith('Ana').find((o) => o.selected)!.label).toBe('Bob')
+    expect(people()).toEqual(['Following Bob', 'Ana'])
+    expect(sharing()).toBe('Ana')
 
-    pick('Stop following')
+    pick('Following Bob')
     await settle()
     expect(follow()).toBe('')
     expect(trigger()).toBe("Follow someone's view")
