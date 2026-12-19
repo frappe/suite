@@ -408,7 +408,7 @@ def require(node: Mapping, need: int, principals: Principals) -> str | None:
         raise DriveLocked(_("This Drive link requires a password"))
     if role < READ:
         raise DriveNotFound(_("Drive node {0} was not found").format(node.get("name")))
-    raise DriveForbidden(_("You do not have the required access to Drive node {0}").format(node.get("name")))
+    raise _forbidden(node)
 
 
 def _authorizing_link(
@@ -488,7 +488,7 @@ def require_from_rows(
         raise DriveLocked(_("This Drive link requires a password"))
     if role < READ:
         raise DriveNotFound(_("Drive node {0} was not found").format(node.get("name")))
-    raise DriveForbidden(_("You do not have the required access to Drive node {0}").format(node.get("name")))
+    raise _forbidden(node)
 
 
 def add_creator_grant(
@@ -1422,11 +1422,16 @@ def subtree_values(node: Mapping) -> dict[str, object]:
     return {"node": node.get("name"), "root": _tree(node), "is_root": is_root, "prefix": prefix}
 
 
+def _forbidden(node: Mapping, *, named: bool = True) -> DriveForbidden:
+    """Build the refusal, naming the node by title; pass `named=False` for a caller who cannot read it."""
+    name = node.get("name")
+    title = (node.get("title") or frappe.db.get_value("Drive Node", name, "title")) if named else None
+    return DriveForbidden(_("You do not have the required access to {0}").format(title or name))
+
+
 def _require_manage(node: Mapping, principals: Principals) -> None:
     if not check(node, MANAGE, principals):
-        raise DriveForbidden(
-            _("You do not have the required access to Drive node {0}").format(node.get("name"))
-        )
+        raise _forbidden(node, named=check(node, READ, principals))
 
 
 def _principal_kind(principal: str) -> str | None:
