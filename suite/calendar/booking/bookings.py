@@ -9,7 +9,8 @@ The event is the truth for the time. A booking's link reads it: an event the hos
 its new time, and one they deleted or cancelled shows the booking as cancelled.
 """
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -29,6 +30,9 @@ MAX_NAME = 140
 MAX_EMAIL = 140
 MAX_REASON = 1000
 MAX_ANSWER = {"Short text": 500, "Long text": 5000, "Phone": 40}
+MAX_TITLE = 140
+PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+SEPARATORS = ":-|,/\u00b7\u2013\u2014"
 ONE_SECOND = timedelta(seconds=1)
 
 Closed = Literal["too_late", "page_off", "host_unavailable"]
@@ -307,6 +311,39 @@ def upcoming(page: str, email: str, now: datetime) -> int:
     return sum(row.status == "Booked" for row in follow_events(rows, page))
 
 
+def event_title(
+    template: str | None, page_title: str, name: str, email: str, answers: Sequence[tuple[str, str]]
+) -> str:
+    """The booking's title on the host's side: the page's event title with `{page}`, `{name}`,
+    `{email}` and `{<question>}` filled in, or "<page title> with <booker's name>" without one.
+
+    A placeholder with no value drops out with the separator that joined it to the rest, so a
+    missing answer leaves no stray colon. A title left empty falls back to the default.
+    """
+
+    default = _("{0} with {1}").format(page_title, name)
+    if not (template or "").strip():
+        return default
+
+    values = {_key(question): answer for question, answer in answers}
+    values |= {"page": page_title, "name": name, "email": email}
+    parts = PLACEHOLDER.split(template)
+    for i in range(1, len(parts), 2):
+        parts[i] = " ".join((values.get(_key(parts[i])) or "").split())
+        if parts[i]:
+            continue
+        after = parts[i + 1].lstrip()
+        if after[:1] and after[0] in SEPARATORS:
+            parts[i + 1] = " " + after.lstrip(SEPARATORS + " ")
+        else:
+            before = parts[i - 1].rstrip(SEPARATORS + " ")
+            parts[i - 1] = before + " " if before else ""
+
+    title = re.sub(r"\(\s*\)|\[\s*\]", "", "".join(parts))
+    title = " ".join(title.split()).strip(SEPARATORS + " ")
+    return title[:MAX_TITLE].rstrip() or default
+
+
 def notes(booker: Booker) -> str:
     """What the event's notes say: who booked and their answers, for the host (§A booking)."""
 
@@ -420,7 +457,7 @@ def _make_event(page: LoadedPage, host: Host, booker: Booker, start: datetime) -
     from suite import meet
     from suite.calendar.booking.busy import acting_as
 
-    title = _("{0} with {1}").format(page.title, booker.name)
+    title = event_title(page.event_title, page.title, booker.name, booker.email, booker.answers)
     organizer = host_calendar.organizer(host)
     if not organizer:
         frappe.throw(_("This page cannot take bookings now."), BookingRefused)
@@ -558,6 +595,10 @@ def _email(value: object) -> str:
     if not cleaned or cleaned != email:
         frappe.throw(_("Type one email address, like name@example.com."), BookingRefused)
     return cleaned
+
+
+def _key(label: str) -> str:
+    return " ".join(label.split()).casefold()
 
 
 def _text(value: object) -> str:

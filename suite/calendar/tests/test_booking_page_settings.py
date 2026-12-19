@@ -70,6 +70,7 @@ class TestBookingPageSettings(IntegrationTestCase):
                 "slug": "intro-call-2027",
                 "enabled": True,
                 "description": None,
+                "event_title": None,
                 "length": 30,
                 "slot_interval": "Length",
                 "buffer": 0,
@@ -265,6 +266,7 @@ class TestBookingPageSettings(IntegrationTestCase):
                 page=page["name"],
                 enabled=False,
                 slug="hello",
+                event_title="{Phone number}: {page}",
                 questions=[{"label": "Phone number", "kind": "Phone", "required": False}],
                 weekly_hours=[
                     {"weekday": "Saturday", "start_time": "10:00", "end_time": "12:30"},
@@ -274,13 +276,22 @@ class TestBookingPageSettings(IntegrationTestCase):
         self.assertEqual(
             {
                 key: changed[key]
-                for key in ("enabled", "slug", "title", "description", "weekly_hours", "questions")
+                for key in (
+                    "enabled",
+                    "slug",
+                    "title",
+                    "description",
+                    "event_title",
+                    "weekly_hours",
+                    "questions",
+                )
             },
             {
                 "enabled": False,
                 "slug": "hello",
                 "title": "Intro call",
                 "description": "Say hello.",
+                "event_title": "{Phone number}: {page}",
                 "questions": [
                     {
                         "id": changed["questions"][0]["id"],

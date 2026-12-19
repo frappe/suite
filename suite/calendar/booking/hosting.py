@@ -19,6 +19,7 @@ SETTINGS = (
     "slug",
     "enabled",
     "description",
+    "event_title",
     "length",
     "slot_interval",
     "buffer",

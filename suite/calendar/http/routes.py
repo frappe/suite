@@ -291,6 +291,7 @@ class HostedBookingPage(TypedDict):
     slug: str
     enabled: bool
     description: str | None
+    event_title: str | None
     length: int
     slot_interval: SlotInterval
     buffer: int
@@ -338,6 +339,7 @@ class BookingPageChange(TypedDict, total=False):
     slug: str
     enabled: bool
     description: str | None
+    event_title: str | None
     length: int
     slot_interval: SlotInterval
     buffer: int
@@ -1266,6 +1268,7 @@ def _hosted_page(page) -> HostedBookingPage:
         "slug": page.slug,
         "enabled": bool(page.enabled),
         "description": page.description or None,
+        "event_title": page.event_title or None,
         "length": page.length,
         "slot_interval": page.slot_interval,
         "buffer": page.buffer or 0,
@@ -1298,7 +1301,17 @@ def _clock(offset: timedelta) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone", "meet", "meet_room", "calendar")
+PAGE_TEXT = (
+    "title",
+    "slug",
+    "description",
+    "event_title",
+    "slot_interval",
+    "time_zone",
+    "meet",
+    "meet_room",
+    "calendar",
+)
 PAGE_NUMBERS = ("length", "buffer", "minimum_notice", "days_ahead")
 PAGE_SWITCHES = ("enabled", "verify_email")
 

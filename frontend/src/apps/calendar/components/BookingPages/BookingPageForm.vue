@@ -95,6 +95,19 @@
               :placeholder="__('What the call is for, shown to the person booking')"
               :rows="2"
             />
+            <FormControl
+              v-model="draft.event_title"
+              :label="__('Event title')"
+              :placeholder="__('{0} with {1}', ['{page}', '{name}'])"
+              :description="
+                __('Use {0}, {1}, {2} or a question, like {3}. Leave empty to keep the default.', [
+                  '{page}',
+                  '{name}',
+                  '{email}',
+                  `{${__('Company Name')}}`,
+                ])
+              "
+            />
 
             <SectionCard icon="lucide-calendar-check" :title="__('Booking rules')">
               <dl class="flex flex-col px-3.5 py-1.5">
