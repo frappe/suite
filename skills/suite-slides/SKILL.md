@@ -57,7 +57,7 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 - A read answers `{"slides": [...]}`. Each slide and each element has an `id`.
 - A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
-- The suite-drive skill also lists, searches, moves, renames and trashes.
+- The suite-drive skill also lists, searches, moves, copies, renames and trashes.
 
 [agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-slides --file agent-guide.md`.
 

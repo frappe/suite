@@ -48,6 +48,7 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 | Make a folder | `node_create` | POST | `kind=folder`, `parent_node`, `title` |
 | Move | `node_patch` | PATCH | `node`, `parent_node` |
 | Rename | `node_patch` | PATCH | `node`, `title` |
+| Copy | `node_copy` | POST | `node`, `parent_node`, maybe `title` |
 | Trash | `node_patch` | PATCH | `node`, `state=Trashed` |
 | Take out of the trash | `node_patch` | PATCH | `node`, `state=Active` |
 | Find a person | `suite.api.routes.people_get` | GET | `q` |
@@ -64,8 +65,9 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 - The main views are `search`, `shared`, `recents`, `favourites` and `trash`. The `trash` view needs `root`, a node that home answers.
 - The `shared` view lists what was shared with the user item by item. It leaves out what the user reaches through a folder, such as the organization Drive. Search for those items by title.
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` names its app: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
-- A create, a move, a rename and a trash answer the item's row.
+- A create, a move, a rename, a copy and a trash answer the item's row.
 - A move, a rename and a trash keep the item's id.
+- A copy is a new item with its own id. It belongs to the user, and it has no shares or old versions. A folder's copy has the items inside it too.
 - `expand=access` adds `access` to the item. Its `role` is the user's own role, as a number from [Share](#share). `can_manage` says whether the user may share the item. Trust it over `role`, because a Suite Admin may share without a role.
 
 ## Ask first

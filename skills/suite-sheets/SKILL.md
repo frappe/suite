@@ -87,7 +87,7 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - An .xlsx copy goes in the spreadsheet's folder unless you send `parent`. `frappectl file download` gets the file itself, and [download.md](download.md) shows the call.
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
-- The suite-drive skill also lists, searches, moves, renames and trashes.
+- The suite-drive skill also lists, searches, moves, copies, renames and trashes.
 
 [agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md`.
 

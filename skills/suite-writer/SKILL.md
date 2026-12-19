@@ -50,7 +50,7 @@ frappectl -s <profile> method call suite.writer.http.routes.document_create -f p
 - Create and write answer the document's row and `rev`. The row's `name` is the document's node.
 - The Markdown read prints the Markdown as one JSON string.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
-- The suite-drive skill also lists, searches, moves, renames and trashes.
+- The suite-drive skill also lists, searches, moves, copies, renames and trashes.
 
 [agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-writer --file agent-guide.md`.
 
@@ -116,7 +116,7 @@ The guide's [Pictures](agent-guide.md#pictures) section gives the refusals.
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
 
 ### Read over MCP
 
