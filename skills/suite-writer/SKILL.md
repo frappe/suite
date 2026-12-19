@@ -1,80 +1,133 @@
 ---
 name: suite-writer
-description: Create, write and read Frappe Suite Writer documents as Markdown. Use when asked to upload a Markdown file to Suite or turn one into a Suite doc, write a new document, append to or replace a document's text, read a document, or share one. Needs a site that runs Frappe Suite.
+description: Create, write and read Frappe Suite Writer documents as Markdown through frappectl. Use whenever asked to upload a Markdown file to Suite or turn one into a Suite doc, write a new document, append to or replace a document's text, read a document, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Writer documents in Suite
 
-A write takes Markdown, and a read gives Markdown back. Every field, limit and refusal is in [agent-guide.md](agent-guide.md). Read it when a call needs more than this page gives. Its calls use `https://suite.example.com`: put the user's site there.
+A Writer document is a node in Drive. The node's `name` is the id that every call takes. A write takes Markdown, and a read gives Markdown back.
 
-## Sign in
+Read and change documents with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
 
-Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
+## Connect
 
-- MCP gives the `call_method` tool only to a System User.
-- frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
+When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
 
-The two ways in:
+List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
-- **HTTP.** An API key of the user you work for, read from the environment. Send both headers on every call, with your own name in the second:
+```sh
+frappectl -s <profile> auth whoami
+```
 
-  ```sh
-  SITE=https://<the user's Suite site>
-  AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
-  AGENT='X-Frappe-Agent: Claude'
-  ```
+The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
 
-  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
+Call a method from the table in [Calls](#calls) like this:
 
-  Never ask for the key or the secret in the chat, and never use one pasted there. A chat keeps what is typed in it. When a secret was pasted, tell the user to make a new one with **Regenerate secret**. When the variables are empty, ask the user to set `FRAPPE_API_KEY` and `FRAPPE_API_SECRET` in their own terminal and start you from it. They make the key in Suite: Settings, Drive, External access, turn on **Connect file apps**, then **Generate API key**. When that switch is missing, a Suite admin turns on **Let everyone connect file apps** first.
-- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. Call `frappe.auth.get_logged_user` to learn who you act as. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A document written as a plain Frappe document is refused, so write only through the methods below.
+```sh
+frappectl -s <profile> method call suite.writer.http.routes.document_create -f parent=<folder node> -f title=Plan -f markdown="$(cat plan.md)"
+```
 
-Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
+- Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
+- A wrong verb answers "Not permitted". That is not an access problem.
+- `-f key=value` sends text. `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
+- frappectl prints the result as JSON.
+- A refused call prints `error:` and the message only.
+- frappectl sends your agent name itself. Versions and activity then name you beside the user.
 
 ## Calls
 
-| Task | HTTP | MCP |
-| --- | --- | --- |
-| Find a folder | `GET /api/suite/drive/roots`, then list or search | call `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
-| Create | `POST /api/suite/writer/documents` with `{"parent", "title", "markdown"}` | call `suite.writer.http.routes.document_create` with the same body |
-| Append or replace | `POST /api/suite/writer/documents/<node>/body` with `{"markdown", "mode"}` | call `suite.writer.http.routes.document_write` with `{"node": "<node>", "markdown": "...", "mode": "append"}` |
-| Read as Markdown | `GET /api/suite/drive/nodes/<node>/content?format=markdown` | HTTP only. See [Read over MCP](#read-over-mcp) |
-| Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
+| Task | Method | Verb | Fields |
+| --- | --- | --- | --- |
+| Find home | `suite.drive.http.routes.roots_discover` | GET | None |
+| Create | `suite.writer.http.routes.document_create` | POST | `parent`, `title`, `markdown` |
+| Append or replace | `suite.writer.http.routes.document_write` | POST | `node`, `markdown`, `mode` |
+| Read as Markdown | `suite.drive.http.routes.node_get_content` | GET | `node`, `format=markdown` |
+| Find a person | `suite.api.routes.people_get` | GET | `q` |
+| Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
 
-- `parent` is a folder's node. `mode` is `append` or `replace`.
-- Create and write answer the document's row and `rev`. Its `name` is the document's node, which every later call takes.
-- When you name a document to the user, link its title to `$SITE/d/<node>`.
-- A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
-- These skills don't read or write comments. When asked, tell the user to comment in the browser.
+- `parent` is a folder's node. Home answers the user's own Drive as `personal.node`.
+- `mode` is `append` or `replace`.
+- Create and write answer the document's row and `rev`. The row's `name` is the document's node.
+- The Markdown read prints the Markdown as one JSON string.
+- A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
+- The suite-drive skill also lists, searches, moves, copies, renames and trashes.
+
+[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-writer --file agent-guide.md`.
+
+Comments go through the suite-drive skill's Comments section. Use the anchor `document`. A thread on chosen words cannot be made there, so quote the words in the comment.
 
 ## Ask first
 
-Ask the user before you share a document, unless they asked for that share. Ask before any `replace`, even for a small change, unless they said to replace the text. For a share, name who gets access and at which role.
+Ask the user before you share a document, unless they asked for that share. For a share, name who gets access and at which role.
+
+Before you change a document, check that it is the one the user named: its owner and its folder. When it is not, or more than one document matches, ask.
+
+Ask before any `replace`, even for a small change, unless the user said to replace the text.
 
 ## Upload a Markdown file
 
 A Markdown file becomes a document through create, not through a Drive upload. An uploaded `.md` file stays a plain file.
 
-1. Find the folder. With no folder named, use the `personal` node that `roots` answers.
+1. Find the folder. If the user named no folder, use `personal.node` from home.
 2. Read the file's text yourself.
 3. Create the document with that text as `markdown`. Make the title the file name without `.md`.
-4. One call takes up to 128 KB of Markdown. For a longer file, create with the first part, then `append` each next part. Split at a blank line outside a code block.
+4. If the text is over 128 KB, create the document with the first part.
+5. `append` each next part.
 
-When create answers `DriveConflict`, the title is taken: use the `free_title` it names, or ask the user. Over MCP the refusal has only its message and no `free_title`: pick another title or ask.
+Split a long text at a blank line outside a code block.
+
+When create answers "That name is taken in this folder", pick another title or ask the user.
+
+## Put a picture in a document
+
+1. Upload the picture as a private file, and take `name` from the answer:
+
+   ```sh
+   frappectl -s <profile> file upload chart.png --private
+   ```
+
+2. Name it as the picture's address in the Markdown of a create or a write:
+
+   ```sh
+   frappectl -s <profile> method call suite.writer.http.routes.document_write -f node=<document node> -f mode=append \
+     -f 'markdown=![Costs](<name from step 1>)'
+   ```
+
+The guide's [Pictures](agent-guide.md#pictures) section gives the refusals.
 
 ## Append or replace
 
-- `append` adds after the body. It keeps everything already there. An `append` sent again adds its text again, so after a lost answer, read the Markdown first to see whether it landed. Over MCP, the read in [Read over MCP](#read-over-mcp) may not show it yet, so read the Markdown over HTTP or ask the user before sending again.
-- `replace` removes the whole body. Markdown has no place for colour, highlight, mentions or a picture's size, so a replace drops them. Comments on removed text lose their place. Prefer `append` unless the user asks to replace.
+- `append` adds after the body. It keeps everything already there.
+- `replace` removes the whole body. Prefer `append` unless the user asks to replace.
+- There is no find-and-replace. To change a few words, read the Markdown, change it, and `replace` with all of it.
+- The text from before a replace stays in the version "Before a replace from Markdown".
 
-There is no find-and-replace. To change a few words, read the Markdown, change it and `replace` with all of it. A replace takes no revision check, so what a person types between your read and your replace is lost. When others may be editing, tell the user. The old text stays in the version "Before a replace from Markdown".
+## Traps
 
-## Read over MCP
+- An `append` sent twice adds its text twice. After a lost answer, read the Markdown before you send it again.
+- Markdown has no place for color, highlight, mentions or a picture's size. A `replace` drops them.
+- A `replace` leaves comments on removed text with no place.
+- A `replace` takes no revision check. What a person types between your read and your replace is lost. When others may be editing, tell the user first.
+- A refusal about the Markdown gets the same answer every time. Change the Markdown.
+- A refusal that says the document is busy asks for the same call again in a moment.
+- Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain, because a guessed fix can change what the user did not ask for. Give the user the call and the message.
+- Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
+- When the item is in the trash, the suite-drive skill can take it out.
 
-MCP can't answer Markdown. Call `suite.writer.http.routes.document` with `{"name": "<content_docname>"}`. `content_docname` is in the document's row, which create, write and `suite.drive.http.routes.node_get` answer. Read its `html`. It can be up to about five minutes behind the last write. Never build a `replace` from it: what it misses would be lost. Over MCP, only `append`, or read the Markdown over HTTP first.
+## Without frappectl
 
-## When a call is refused
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `MarkdownRefused` gets the same answer every time, so change the Markdown.
+### Read over MCP
 
-For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, the suite-drive skill can take it out.
+1. Take `content_docname` from the document's row. Create, write and `suite.drive.http.routes.node_get` answer that row.
+2. Call `suite.writer.http.routes.document` with `{"name": "<content_docname>"}`.
+3. Read its `html`.
+
+The `html` can be about five minutes behind the last write. Never build a `replace` from it, because what it misses would be lost. Over MCP, use only `append`. The `html` may not show a lost `append` yet, so ask the user before you send it again.
+
+## Report
+
+Tell the user what you did. Link each document's title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
+
+After a `replace`, tell the user that the old text is in the version "Before a replace from Markdown".

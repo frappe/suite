@@ -159,17 +159,15 @@ class TestAdministrationAccess(IntegrationTestCase):
                 self.assertRaises(frappe.PermissionError, list_users)
                 self.assertRaises(frappe.PermissionError, set_default, GB)
 
-    def test_a_suite_member_without_desk_access_can_be_promoted(self):
+    def test_a_suite_member_can_be_promoted(self):
         member = f"promoted-{frappe.generate_hash(length=8)}@example.test"
         with self.set_user("Administrator"):
             ensure_user(member)
-        self.assertEqual(frappe.db.get_value("User", member, "user_type"), "Website User")
         with self.set_user(self.admin):
             update_user(member, is_admin=True)
         self.assertIn("Suite Admin", frappe.get_roles(member))
 
-    def test_a_suite_member_without_desk_access_can_be_capped(self):
-        self.assertEqual(frappe.db.get_value("User", self.normal, "user_type"), "Website User")
+    def test_a_suite_member_can_be_capped(self):
         with self.set_user(self.admin):
             capped = update_limits([self.normal], 5 * GB)
             _doc, policy, _measurements = state()

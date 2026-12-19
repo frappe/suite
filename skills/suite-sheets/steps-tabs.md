@@ -40,6 +40,6 @@ Copies the sheet, with its cells, looks, sizes and objects, under the new name. 
 { "op": "delete_tab", "sheet": "Notes" }
 ```
 
-Deletes the sheet and what is in it. Formulas in other sheets that point at it show an error, as in a tab. The last sheet of a spreadsheet can't be deleted: that is refused with `LAST_SHEET`.
+Deletes the sheet and what is in it. Formulas in other sheets that point at it show an error, as in a tab. The last sheet of a spreadsheet cannot be deleted: that is refused with `LAST_SHEET`.
 
 A name that breaks a rule, or that another sheet has, is refused with the message a sheet add gets. A spreadsheet holds up to 200 sheets. A protected sheet can be renamed, moved, copied and deleted, as in a tab.

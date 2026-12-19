@@ -64,7 +64,7 @@ Inserts empty rows or columns where the range is. What was there moves down or r
 { "op": "unmerge", "range": "Costs!A1:D10" }
 ```
 
-- `merge` joins the cells of `range` into one, of two cells or more. A tab shows only the top left cell's value. The other cells keep theirs, as a tab's merge does, so clear them with a `set` step first when you don't want them back after an unmerge.
+- `merge` joins the cells of `range` into one, of two cells or more. A tab shows only the top left cell's value. The other cells keep theirs, as a tab's merge does, so clear them with a `set` step first when you do not want them back after an unmerge.
 - A merge removes every merge it overlaps.
 - `unmerge` removes every merge that meets `range`.
 - A `set` step later in the call that would change a cell under the merge is refused.

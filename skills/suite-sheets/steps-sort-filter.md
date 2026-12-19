@@ -38,7 +38,7 @@ The sort orders the rows by their values as they are just before it, after the c
 | `contains` | holds the text `value`, in any case |
 | `equals` | shows exactly `value` |
 | `gt`, `lt` | is more, or less, than the number `value` |
-| `empty`, `notempty` | is empty, or isn't |
+| `empty`, `notempty` | is empty, or is not |
 | `inSet` | is one of `values`, a list of texts |
 
 A filter hides rows from a tab only. Reads still give every row.

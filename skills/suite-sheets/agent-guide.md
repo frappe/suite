@@ -2,263 +2,259 @@ Sheets API version 4
 
 # Working on a spreadsheet as an agent
 
-How an agent, or any script, finds, creates, reads, writes and shares a Sheets spreadsheet with no tab open. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into a sheet's cells, as a user typing would, and a read gives back what was typed, in the form a write takes.
+This guide shows how an agent, or any script, finds, creates, reads, writes and shares a Sheets spreadsheet with no tab open. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into a sheet's cells, as a user would. A read gives back what was typed, in the form that a write takes.
+
+The steps use `frappectl`.
 
 ## The loop
 
-Sign in as the user the agent works for, here with an API key. History and versions name that user, and the agent too once every call sends the header in [The agent mark](#the-agent-mark). The calls below use:
+Sign in as the user the agent works for. Ask the user for a frappectl profile of the site. If there is none, ask them to run `frappectl auth login https://suite.example.com` in their own terminal. Pass the profile as `-s <profile>` on every call. History and versions name that user, and the agent beside them.
 
 ```sh
-SITE=https://suite.example.com
-AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
-AGENT='X-Frappe-Agent: Claude'
+frappectl -s <profile> auth whoami
 ```
 
-Keep the key and the secret in the environment. Never ask for them in a chat, and never use one pasted there.
+The answer names the `site` and the `user`. A GET, PATCH, PUT or DELETE call takes `-X` with that verb. `-f key=value` sends text, and `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
 
-**1. Find home.** `personal` is the user's own Drive, and `organization` the shared one when the user has it.
+**1. Find home.** `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/roots
+frappectl -s <profile> method call -X GET suite.drive.http.routes.roots_discover
 ```
 
 ```json
-{ "data": { "personal": { "node": "84kgnp5ehu", "title": "My Drive" }, "organization": null } }
+{ "personal": { "node": "84kgnp5ehu", "title": "My Drive" }, "organization": null }
 ```
 
 **2. Find a folder or a spreadsheet.** List a folder, or search by title.
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<folder node>/children
-curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/views/search?term=budget"
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_children -f node=<folder node>
+frappectl -s <profile> method call -X GET suite.drive.http.routes.view_list -f view=search -f term=budget
 ```
 
-Both answer rows, shown here with the fields an agent needs. `name` is the node id every other call takes. A folder has `"kind": "folder"`, and a spreadsheet `"kind": "document"` with `"mime": "frappe/sheet"`. When `next_cursor` is not null, send it as `cursor` for the next rows.
+Both answer rows, shown here with the fields an agent needs. `name` is the node id that every other call takes. A folder has `"kind": "folder"`. A spreadsheet has `"kind": "document"` and `"mime": "frappe/sheet"`. While `next_cursor` is not null, send it as `cursor` for the next rows.
 
 ```json
-{ "data": { "rows": [{ "name": "84n0kmpagb", "title": "Plans", "kind": "folder", "parent_node": "84kgnp5ehu", "mime": null }], "next_cursor": null } }
+{ "rows": [{ "name": "84n0kmpagb", "title": "Plans", "kind": "folder", "parent_node": "84kgnp5ehu", "mime": null }], "next_cursor": null }
 ```
 
-**3. Create a spreadsheet** in a folder. The user needs upload access to it. `title` is up to 140 characters. `sheets` is a list of one or more sheets, in the order their tabs show. Each has a `name` and, when it holds anything, `rows` typed from A1.
+**3. Create a spreadsheet** in a folder. The user needs upload access to it.
+
+- `title` is up to 140 characters.
+- `sheets` is a list of one or more sheets, in the order that their tabs show.
+- Each sheet has a `name`. When it holds anything, it also has `rows`, typed from A1.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "parent": "<folder node>",
-  "title": "Budget",
-  "sheets": [
-    { "name": "Costs", "rows": [["Item", "Cost"], ["Rent", 1200], ["Food", 300], ["Total", "=SUM(B2:B3)"]] },
-    { "name": "Notes" }
-  ]
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_create -f parent=<folder node> -f title=Budget \
+  -F 'sheets:=[{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 1200], ["Food", 300], ["Total", "=SUM(B2:B3)"]]}, {"name": "Notes"}]'
 ```
 
-**4. Read it.** The answer is every sheet, in tab order, with what was typed in each cell, from A1 to the sheet's last used row. Each row runs to its last used cell, an empty cell between reads as `""`, and an empty row as `[]`. An empty sheet reads as `"rows": []`.
+**4. Read it.** The answer is every sheet, in tab order, with what was typed in each cell.
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node>
 ```
 
 ```json
-{ "data": { "sheets": [
+{ "sheets": [
   { "name": "Costs", "rows": [["Item", "Cost"], ["Rent", "1200"], ["Food", "300"], ["Total", "=SUM(B2:B3)"]] },
   { "name": "Notes", "rows": [] }
-] } }
+] }
 ```
 
-A read gives what was typed, not what a tab shows: a formula reads as the formula, and every value reads as text, such as `"1200"`. Each sheet's `rows` sent back as a cell write from `A1` writes nothing, when they fit in one write: up to 10,000 cells and 1 MB.
+- The rows run from A1 to the sheet's last used row. Each row runs to its last used cell.
+- An empty cell between two used cells reads as `""`. An empty row reads as `[]`. An empty sheet reads as `"rows": []`.
+- A read gives what was typed, not what a tab shows. A formula reads as the formula, and every value reads as text, such as `"1200"`.
+- A sheet's `rows` sent back as a cell write from `A1` change nothing, when they fit in one write.
 
-To see what a tab shows, read the values. The answer has the same shape, but a formula reads as its result, and a number as its format shows it, such as `"$1,200.00"` or `"15.0%"`. A date with no set style reads in the spreadsheet's date order: `"15/1/2026"` day first, or `"1/15/2026"` month first. A date typed as `"2026-01-15"` keeps that style. `NOW` and `TODAY` count in UTC. An error reads as a tab shows it, such as `"#DIV/0!"`, `"#CIRC!"`, `"#NAME?"` or `"#ERROR!"`. A formula that fills more cells, such as `=SEQUENCE(3)`, shows each filled cell at its place, and one with a typed cell in its way reads `"#SPILL!"`. `NOW`, `TODAY`, `RAND` and `RANDBETWEEN` are worked out again on each read, so their result can change. The values are each cell's result, not a picture of the tab: cells in hidden rows and columns and in rows a filter hides are in it, a sparkline reads blank, and a cell under a merge reads its own value, though a tab shows only the merge's top-left cell. Working out the values may take up to 10 seconds and about 1 GB of memory. A spreadsheet whose formulas need more is refused with `SheetsRefused`, and each values read is refused at once until the spreadsheet changes, for up to an hour: read it as typed.
+To see what a tab shows, read the values. The answer has the same shape.
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/values
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_values -f node=<node>
 ```
 
 ```json
-{ "data": { "sheets": [
+{ "sheets": [
   { "name": "Costs", "rows": [["Item", "Cost"], ["Rent", "1200"], ["Food", "300"], ["Total", "1500"]] },
   { "name": "Notes", "rows": [] }
-] } }
+] }
 ```
 
-To write, start from what the typed read gives, never the values: a result written back replaces its formula.
+- A formula reads as its result. A number reads as its format shows it, such as `"$1,200.00"` or `"15.0%"`.
+- A date with no set style reads in the spreadsheet's date order: `"15/1/2026"` day first, or `"1/15/2026"` month first. A date typed as `"2026-01-15"` keeps that style.
+- An error reads as a tab shows it, such as `"#DIV/0!"`, `"#CIRC!"`, `"#NAME?"` or `"#ERROR!"`.
+- A formula that fills more cells, such as `=SEQUENCE(3)`, shows each filled cell at its place. With a typed cell in its way, it reads `"#SPILL!"`.
+- `NOW` and `TODAY` count in UTC. `NOW`, `TODAY`, `RAND` and `RANDBETWEEN` are worked out again on each read, so their result can change.
+- The values are each cell's result, not a picture of the tab. Cells in hidden rows, in hidden columns and in rows that a filter hides are included.
+- A sparkline reads blank. A cell under a merge reads its own value, though a tab shows only the merge's top-left cell.
+- Working out the values can take up to 10 seconds and about 1 GB of memory. A spreadsheet whose formulas need more is refused.
+- After that refusal, each values read is refused at once until the spreadsheet changes, for up to an hour. Read the spreadsheet as typed.
 
-**5. Write a block of cells.** The user needs edit access to the spreadsheet. `sheet` names the sheet, whatever its case. `start` is the cell the block's top left lands on, such as `B2`. Each row of `rows` lands in the next row down. The cells around the block stay as they are.
+To write, start from what the typed read gives, never from the values. A result written back replaces its formula.
+
+**5. Write a block of cells.** The user needs edit access to the spreadsheet.
+
+- `sheet` names the sheet, in any letter case.
+- `start` is the cell that the block's top left lands on, such as `B2`.
+- Each row of `rows` lands in the next row down. The cells around the block stay as they are.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "sheet": "Costs",
-  "start": "C1",
-  "rows": [["Paid"], [true], [false], [null]]
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C1 \
+  -F 'rows:=[["Paid"], [true], [false], [null]]'
 ```
 
 **6. Add rows** below the sheet's last used row, from column A. On an empty sheet they land from A1.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/rows -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "sheet": "Notes",
-  "rows": [["Rent goes up in March"], ["Food is a guess"]]
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_rows_append -f node=<node> -f sheet=Notes \
+  -F 'rows:=[["Rent goes up in March"], ["Food is a guess"]]'
 ```
 
 **7. Add a sheet** after the others. `rows` is optional, typed from A1.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/sheets -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "name": "Summary",
-  "rows": [["Total cost", "=Costs!B4"]]
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_sheet_add -f node=<node> -f name=Summary \
+  -F 'rows:=[["Total cost", "=Costs!B4"]]'
 ```
 
-**8. Set row heights.** A row is 28 pixels tall until it is sized. `start` is the first row's number, from 1, and each height in `heights` sizes the next row down. This one sizes rows 2, 3 and 5 and leaves row 4:
+**8. Set row heights.** A row is 28 pixels tall until it is sized. `start` is the first row's number, from 1. Each height in `heights` sizes the next row down. This call sizes rows 2, 3 and 5 and leaves row 4:
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/row-heights -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "sheet": "Costs",
-  "start": 2,
-  "heights": [60, 60, null, 120]
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_row_heights_set -f node=<node> -f sheet=Costs \
+  -F start:=2 -F 'heights:=[60, 60, null, 120]'
 ```
 
-A height is pixels from 16 to 400, and `null` leaves a row as it is. One call sizes up to 10,000 rows, `null` ones counted. Pick each height yourself, from the text in the row. A line of text is 1.25 times its font size, rounded, and a row needs 6 more pixels than its lines. At the default 13-pixel size a line is 16 pixels, so N lines need 16 × N + 6: 38 for 2 lines and 54 for 3, and never less than 28. A row is never more than 400, so more lines than fit in 400 still take 400.
+- A height is a number of pixels from 16 to 400. `null` leaves a row as it is.
+- One call sizes up to 10,000 rows, `null` ones counted.
+- Pick each height yourself, from the text in the row. A line of text is 1.25 times its font size, rounded. A row needs 6 more pixels than its lines.
+- At the default 13-pixel size a line is 16 pixels, so N lines need 16 × N + 6. That is 38 for 2 lines and 54 for 3, and never less than 28.
+- A row is never taller than 400, so more lines than fit in 400 still take 400.
+- A row sized here keeps its height, as a row that a user drags does. A tab fits it to its text again only when a user picks "Auto-fit height".
+- A hidden row stays hidden. A protected sheet takes heights, as a tab's drag does.
+- No call reads row heights or sizes columns.
 
-A row sized here keeps its height, as one a user drags does. A tab doesn't fit it to its text again until a user picks "Auto-fit height" for it. A hidden row stays hidden, and a protected sheet takes heights, as a tab's drag does. There is no call to read row heights or to size columns.
-
-Create and each write answer the spreadsheet as its row in step 2, shown here with the fields an agent needs, and `rev`, the revision the write made:
+Create and each write answer the spreadsheet as its row in step 2, and `rev`, the revision that the write made. The row is shown here with the fields an agent needs:
 
 ```json
-{ "data": { "name": "l0e2q0u66a", "title": "Budget", "kind": "document", "parent_node": "84n0kmpagb", "mime": "frappe/sheet",
-  "content_docname": "q7k3m9d2vt", "rev": 2 } }
+{ "name": "l0e2q0u66a", "title": "Budget", "kind": "document", "parent_node": "84n0kmpagb", "mime": "frappe/sheet",
+  "content_docname": "q7k3m9d2vt", "rev": 2 }
 ```
 
-**9. Open it in a browser** at `$SITE/d/<node>`.
+**9. Open it in a browser** at `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-**10. Share it with a user.** The user needs manage access, which the one who made the spreadsheet has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
+**10. Share it with a user.** The user needs manage access, which the person who made the spreadsheet has.
+
+1. Find the person. The answer's `rows` hold every person and group whose name or email contains that text.
+
+   ```sh
+   frappectl -s <profile> method call -X GET suite.api.routes.people_get -f q=<their email>
+   ```
+
+2. Take `name` from the row whose `kind` is `user` and whose `email` is the same email. That is the user id, and it is not always the email.
+3. Share with that id.
+
+   ```sh
+   frappectl -s <profile> method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
+   ```
+
+When no row matches, ask the user.
+
+`role` is a number: `10` read, `20` comment, `40` edit, `50` manage. `0` shuts the user out. On a folder, `30` lets the user add to it.
+
+**11. Rename it, trash it, or list its versions.** These are Drive's calls, as for any item. Rename and trash need edit access. `state=Active` takes the spreadsheet out of the trash.
 
 ```sh
-curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
-  -d '{"role": 40}'
-```
-
-**11. Rename it, trash it, or list its versions.** These are Drive's calls, as for any item. Rename and trash need edit access. `{"state": "Active"}` takes it out of the trash.
-
-```sh
-curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{"title": "Budget 2027"}'
-curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{"state": "Trashed"}'
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<node>/versions
+frappectl -s <profile> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f "title=Budget 2027"
+frappectl -s <profile> method call -X PATCH suite.drive.http.routes.node_patch -f node=<node> -f state=Trashed
+frappectl -s <profile> method call -X GET suite.drive.http.routes.node_versions -f node=<node>
 ```
 
 ## Import an .xlsx or .csv file
 
-To make a spreadsheet from a file, upload the file to Drive, then make the spreadsheet from it. The import keeps what typed rows lose: formulas, merged cells, number formats, cell styles, row heights, column widths, hidden gridlines and tab colors. It does not read conditional formats or charts. A CSV becomes one sheet. Only `.xlsx` and `.csv` import. Save an `.xls` or `.ods` file as `.xlsx` first.
+To make a spreadsheet from a file, upload the file to Drive, then make the spreadsheet from it.
 
-**1. Open an upload** in a folder. The user needs upload access to it. `filename` is the file's title in Drive, and `size` is its length in bytes.
+- The import keeps what typed rows lose: formulas, merged cells, number formats, cell styles, row heights, column widths, hidden gridlines and tab colors.
+- The import does not read conditional formats or charts.
+- A CSV becomes one sheet.
+- Only `.xlsx` and `.csv` import. Save an `.xls` or `.ods` file as `.xlsx` first.
 
-```sh
-curl -X POST $SITE/api/suite/drive/uploads -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "parent_node": "<folder node>",
-  "filename": "budget.xlsx",
-  "size": 5579
-}'
-```
-
-```json
-{ "data": { "mode": "chunked", "upload_id": "ab9e8e41b8440f2e54a7" } }
-```
-
-A `filename` that is taken in the folder answers `DriveConflict` with `free_title`. Open the upload again with that title.
-
-**2. Send the file.** Put the file's bytes in the body, in parts of up to 16 MiB. `offset` is where the part starts in the file, from 0. The answer's `received` is the `offset` of the next part. A file of 16 MiB or less goes in one part.
+**1. Upload the file** to the site as a private file. Take `name` from the answer.
 
 ```sh
-curl -X PUT "$SITE/api/suite/drive/uploads/<upload_id>/chunk?offset=0" -H "$AUTH" -H "$AGENT" \
-  -H 'Content-Type: application/octet-stream' --data-binary @budget.xlsx
+frappectl -s <profile> file upload budget.xlsx --private
 ```
 
-```json
-{ "data": { "upload_id": "ab9e8e41b8440f2e54a7", "received": 5579 } }
-```
-
-When step 1 answers `"mode": "direct"`, the site keeps files in object storage, and step 1 also answers `url` and `fields`. Send the file there instead: one form POST to `url`, with each of `fields` and then the file as `file`, and no `Authorization` header. Then go to step 3.
-
-**3. Finish the upload.** Send the same folder and title as in step 1. The answer is the file's row, as in step 2 of [The loop](#the-loop). Its `name` is the file's node.
+**2. Move it into a folder** in Drive. The user needs the right to add items to the folder. The answer is the file's row, as in step 2 of [The loop](#the-loop). Its `name` is the file's node. A taken title gets a number after it, such as `budget (2).xlsx`.
 
 ```sh
-curl -X POST $SITE/api/suite/drive/uploads/<upload_id>/finish -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "parent_node": "<folder node>",
-  "title": "budget.xlsx"
-}'
+frappectl -s <profile> method call suite.drive.http.routes.upload_from_file -f parent_node=<folder node> -f file=<name from step 1>
 ```
 
-```json
-{ "data": { "name": "9qc8sfld63", "title": "budget.xlsx", "kind": "file", "parent_node": "84kgnp5ehu",
-  "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } }
-```
+Step 2 takes only a private file that you uploaded and that is not attached to anything. After step 2 the uploaded file is gone from the site's file list. When step 2 is refused, the uploaded file stays. Run step 2 again with the same `name`, or delete it with `frappectl -s <profile> doc delete File <name>`.
 
-**4. Make the spreadsheet** from the file. `from_node` is the file's node from step 3. `title` is the spreadsheet's title. With `"deduplicate_title": true`, a taken title becomes a free one, such as `Budget (2)`. Without it, a taken title answers `DriveConflict` with `free_title`.
+**3. Make the spreadsheet** from the file. `from_node` is the file's node from step 2. `title` is the spreadsheet's title. With `deduplicate_title` set to `true`, a taken title becomes a free one, such as `Budget (2)`. Without it, a taken title is refused.
 
 ```sh
-curl -X POST $SITE/api/suite/drive/nodes -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "parent_node": "<folder node>",
-  "kind": "document",
-  "content_doctype": "Sheet",
-  "title": "Budget",
-  "from_node": "<file node>",
-  "deduplicate_title": true
-}'
+frappectl -s <profile> method call suite.drive.http.routes.node_create -f parent_node=<folder node> -f kind=document \
+  -f content_doctype=Sheet -f title=Budget -f from_node=<file node> -F deduplicate_title:=true
 ```
 
-The answer is the spreadsheet's row. Its `name` is the node every call in [The loop](#the-loop) takes. The file stays in the folder beside the spreadsheet. Trash it as in step 11 when the user does not want it.
+The answer is the spreadsheet's row. Its `name` is the node that every call in [The loop](#the-loop) takes. The file stays in the folder beside the spreadsheet. Trash it as in step 11 when the user does not want it.
 
-The spreadsheet converts after the import. Until then, a read answers `WriteBusy` with "This spreadsheet is not converted yet". Read again after a few seconds.
+The spreadsheet converts after the import. Until then, a read answers "This spreadsheet is not converted yet". Read again in a minute.
 
 What the import refuses:
 
-- A file that is not an `.xlsx` workbook or CSV text answers `DriveError` with "That file is not a spreadsheet Sheets can read". The file stays in Drive.
-- A file over 40 MB answers `DriveError`. So does a workbook past an import limit, such as 2,000,000 cells or too many merged cells. The message names the limit.
+- A file that is not an `.xlsx` workbook or CSV text answers "That file is not a spreadsheet Sheets can read". The file stays in Drive.
+- A file over 40 MiB is refused. So is a workbook past an import limit, such as 2,000,000 cells or too many merged cells. The message names the limit.
 - A workbook of over 200 sheets imports its first 200 sheets and drops the rest, with no refusal.
 - A workbook whose styles take too much room keeps its number formats and drops its other styles. Its formulas and merged cells stay.
-- Step 1 refuses a file over the site's file limit, 1 GB unless the site sets its own, with `DriveFileTooLarge`. It refuses a file the Drive has no room for with `DriveOverQuota`.
-- An upload left too long answers `DriveNotFound` with "Drive upload session was not found or has expired". Start again from step 1.
-- One user makes up to 300 of each of these four calls a minute.
+- Step 1 refuses a file over the site's upload limit.
+- Step 2 refuses a file that the Drive has no room for with "This upload exceeds the Drive root quota".
+- One user makes up to 300 of each of steps 2 and 3 a minute.
 
 ## Values
 
 Each value in `rows` is typed into its cell as a user would type it:
 
 - Text that starts with `=` is a formula, such as `"=SUM(B2:B3)"` or `"=Costs!B4"`.
-- Text that looks like a number, a date or a percent becomes one, as in a tab: `"007"` types the number 7, and `"15%"` the number 0.15 shown as 15%. Type a date year first (`"2026-01-15"`): `"3/4/2026"` is 3 April in a spreadsheet set to day first, and 4 March in one set to month first. Other text is typed as it is.
-- A leading `'` keeps any text as text, a formula's text too: `"'007"` types the text `007`, and `"'=1+1"` the text `=1+1`. A read gives back `"'007"`, and a values read `"007"`.
-- A number is typed as its digits: `1200` and `"1200"` type the same.
+- Text that looks like a number, a date or a percent becomes one, as in a tab. `"007"` types the number 7, and `"15%"` types the number 0.15 shown as 15%.
+- Type a date year first, as `"2026-01-15"`. `"3/4/2026"` is 3 April in a spreadsheet set to day first, and 4 March in one set to month first.
+- Other text is typed as it is.
+- A leading `'` keeps any text as text, a formula's text too. `"'007"` types the text `007`, and `"'=1+1"` types the text `=1+1`.
+- A typed read gives back `"'007"`, and a values read gives `"007"`.
+- A number is typed as its digits. `1200` and `"1200"` type the same.
 - `true` and `false` are typed as `TRUE` and `FALSE`.
 - `""` clears the cell.
 - `null` leaves the cell as it is. Use it to skip a cell inside a block.
 
 A cell holds up to 32,767 characters.
 
-To change a few cells, write just those cells, with `null` for any between them. Don't read the whole sheet and write it back: a value a tab types between the read and the write would be lost.
+To change a few cells, write only those cells, with `null` for any between them. Do not read the whole sheet and write it back. A value that a tab types between the read and the write would be lost.
 
 ## Sheets
 
 - A sheet's name is 1 to 31 characters, with none of `[ ] : * ? / \`.
-- Two sheets in a spreadsheet can't share a name, whatever its case.
+- Two sheets in a spreadsheet cannot share a name, in any letter case.
 - A spreadsheet holds up to 200 sheets.
 - A sheet runs to row 1,048,576 and column XFD, the 16,384th.
-- There is no call to rename, move or delete a sheet. A user does that in a tab.
+- To add, rename, move, copy or delete a sheet, [apply steps](steps-tabs.md).
 
 ## What a write does
 
 - It lands as one change by the signed-in user, the same way a tab's typing does. Open tabs get it live.
 - The automatic version follows it.
 - A write keeps all of its cells or refuses all of them.
-- A create that answers `WriteBusy` may still leave a blank spreadsheet with that title in the folder. Look for it before creating again.
-- A write that changes nothing, such as one sent again after a lost answer, writes nothing and answers the `rev` the spreadsheet is at.
-- Adding rows sent again, as after a lost answer, adds the rows again, unless both calls send the same `key`. Without a key, read the spreadsheet first to see whether the first one landed.
-- Adding a sheet sent again, as after a lost answer, is refused because the name is taken, which can mean the first one landed. Read the spreadsheet first to see.
-- A merged cell shows only its top left cell's value. Send `null` for the cells it covers. A value that would change one of them is refused.
-- A value that would change a cell a tab can't edit, because the sheet is protected, is refused. The message names the cell.
-- A write that names a sheet the spreadsheet doesn't have is refused. Add the sheet first, as in step 7.
-- One call writes up to 10,000 cells. It counts every cell sent, `null` ones too, and an empty row as one. In a create, it counts every sheet's cells together. Build a larger sheet with several writes.
+- A create that is refused as busy can still leave a blank spreadsheet with that title in the folder. Look for it before you create again.
+- A write that changes nothing writes nothing, and answers the `rev` that the spreadsheet is at. A write sent again after a lost answer is one example.
+- Adding rows sent again adds the rows again, unless both calls send the same `key`. Without a key, read the spreadsheet first after a lost answer to see whether the first call landed.
+- Adding a sheet sent again is refused because the name is taken. That can mean the first call landed, so read the spreadsheet first.
+- A merged cell shows only its top-left cell's value. Send `null` for the cells that it covers. A value that would change one of them is refused.
+- A value that would change a cell in a protected sheet is refused. The message names the cell.
+- A write that names a sheet the spreadsheet does not have is refused. Add the sheet first, as in step 7.
+- One call writes up to 10,000 cells. It counts every cell sent, `null` ones too, and an empty row as one.
+- A create counts every sheet's cells together. Build a larger sheet with several writes.
 - A call's body is at most 1 MB.
 
 ## Read part of a sheet, and how it looks
@@ -273,14 +269,15 @@ Both reads take two optional query fields. Without them, a read answers as above
   - `objects`: everything on the sheet that meets the range other than merges, such as conditional formats, validation, filters, charts and the sheet's settings: `{"id", "type", "range", "value"}`. `range` is missing for a setting of the whole sheet, such as `freeze`.
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/sheets/spreadsheets/<node>?range=Costs!A1:B5&include=formats,merges"
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node> \
+  -f 'range=Costs!A1:B5' -f include=formats,merges
 ```
 
 ```json
-{ "data": { "rev": 41, "sheets": [
+{ "rev": 41, "sheets": [
   { "name": "Costs", "start": "A1", "rows": [["Item", "Cost"], ["Rent", "1200"]],
     "formats": { "A1": { "bold": true } }, "merges": [] }
-] } }
+] }
 ```
 
 A values read takes the same fields. It still works out the whole spreadsheet, so its limits stay those of a whole values read.
@@ -288,14 +285,14 @@ A values read takes the same fields. It still works out the whole spreadsheet, s
 To see how a spreadsheet is laid out without its cells, describe it:
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/describe
+frappectl -s <profile> method call -X GET suite.sheets.http.routes.spreadsheet_describe -f node=<node>
 ```
 
 ```json
-{ "data": { "rev": 41, "sheets": [
+{ "rev": 41, "sheets": [
   { "name": "Costs", "used": "A1:D20", "frozen": { "rows": 1, "cols": 0 }, "merges": ["A1:D1"],
     "protected": ["D2:D20"], "locked": false, "objects": [{ "id": "7.3", "type": "condFormat", "range": "D2:D20" }] }
-] } }
+] }
 ```
 
 `used` is the smallest range that holds every typed cell, or `null` for an empty sheet. `protected` ranges and a `locked` sheet refuse writes, as in a tab. `range` with an unknown form is refused with `SheetsRefused` and `RANGE`, and an unknown `include` with `INCLUDE`.
@@ -305,9 +302,8 @@ curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/describe
 A read answers `rev`, the revision it read. Send it back as `base_rev` in a cell write or a row height set. The write then lands where the cells were when you read them, not where they are now:
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "sheet": "Costs", "start": "C2", "rows": [["paid"]], "base_rev": 41
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C2 \
+  -F 'rows:=[["paid"]]' -F base_rev:=41
 ```
 
 - When someone inserted or deleted rows or columns above or left of the cells, or renamed the sheet, the write moves with its cells. Example: you read "Rent" in row 5, and a person then inserted a row at the top. The write lands in row 6, where "Rent" now is.
@@ -328,73 +324,100 @@ Every write and a create take an optional `key`, text of 1 to 200 characters tha
 
 ## The agent mark
 
-- Send `-H 'X-Frappe-Agent: Claude'`, with the agent's own name, on every call signed in with an API key or an OAuth token. What the call changes is then stored as the user's, made through that agent. An automatic version names the agent when the agent wrote the most of it.
-- Without the header, a call is the user's own. A call from a signed-in browser tab always is.
-- Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
-- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name: `{ "via": "MCP", "name": null }`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.sheets.http.routes.spreadsheet_cells_write`. A write as a plain document is refused.
-- Frappe gives the `call_method` tool only to a System User. A Suite user writes over HTTP with an API key.
+- frappectl marks every call with the agent's name. What the call changes is then stored as the user's, made through that agent.
+- An automatic version names the agent when the agent wrote the most of it.
+- Drive's answers carry the mark as `agent` on a version, an activity row and a comment. Through frappectl it reads `{ "via": "API", "name": "frappectl (<agent>)" }`. It is `null` for the user's own change.
+- A call from a signed-in browser tab is always the user's own.
+- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The name comes from the OAuth app that the client registered. Without one, it comes from the client name in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, as in `{ "via": "MCP", "name": null }`.
+- Over MCP, write with the `call_method` tool and a Suite method, such as `suite.sheets.http.routes.spreadsheet_cells_write`. A write as a plain document is refused.
+- Frappe's `call_method` tool serves a GET or a POST call. A PATCH, PUT or DELETE call, such as a share, does not work there.
 
 ## Download as an .xlsx file
 
-`GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers the spreadsheet as the .xlsx file a tab's Download makes: its bytes, not JSON. `POST` to the same address, with `{}` or `{"parent": "<folder node>"}`, keeps the file in Drive, by default in the spreadsheet's folder, and answers its Drive node. Over MCP, which can't carry a file, call `suite.sheets.http.routes.spreadsheet_xlsx_save`. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
+`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. For the bytes themselves, `frappectl -s <profile> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o <file>` writes the file. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
 
 ## Limits
 
-One user makes up to 30 creates, 30 cell writes, 30 row adds, 30 sheet adds and 30 row height sets a minute, each counted on its own, 60 reads, describes counted with them, 10 values reads, 10 .xlsx downloads and 10 .xlsx saves. A call past that answers `RateLimitExceededError` until the minute ends.
+One user makes these calls a minute, each kind counted on its own:
 
-A read gives up to 1,000,000 cells, the empty ones before each sheet's last used cell included. A larger spreadsheet is refused with `SheetsRefused`.
+- 30 creates, 30 cell writes, 30 row adds, 30 sheet adds and 30 row height sets.
+- 60 typed reads, with describes counted among them, and 10 values reads.
+- 10 .xlsx downloads and 10 .xlsx saves.
 
-A values read takes a spreadsheet of up to 50,000 cells with a value, and works out its formulas in up to 10 seconds and about 1 GB of memory. It also gives up to 1,000,000 cells, the empty ones before each sheet's last cell with a value included. A larger or heavier one is refused with `SheetsRefused`: read it as typed.
+A call past a limit is refused until the minute ends.
+
+A typed read gives up to 1,000,000 cells. The count includes the empty cells before each sheet's last used cell. A larger spreadsheet is refused.
+
+A values read takes a spreadsheet of up to 50,000 cells with a value. It works out the formulas in up to 10 seconds and about 1 GB of memory. It also gives up to 1,000,000 cells, counted the same way. A larger or heavier spreadsheet is refused, so read it as typed.
 
 ## Refusals
 
-A refusal answers its class and a message. Read `errors[0].type` and `errors[0].message`, and leave any other key:
+Through frappectl, a refused call prints `error:` and the message only. Find the row whose meaning matches the message.
 
-```json
-{ "errors": [{ "type": "SheetsRefused", "message": "B2 on Costs is under a merged cell: send null for it" }] }
-```
+| Class | Meaning |
+| --- | --- |
+| `DriveError` | A field is missing or wrong, and the message names it. Nothing was written |
+| `DriveNotFound` | The folder or spreadsheet does not exist for this user, or the item is not a spreadsheet |
+| `DriveForbidden` | The user may not add to the folder or edit the spreadsheet, or a write finds the spreadsheet in the trash |
+| `DriveLocked` | The item is behind a link password |
+| `DriveLinkExpired` | The link that shares the item has expired |
+| `DriveConflict` | On create, the title is taken in the folder, or `parent` is not a folder |
+| `SheetsRefused` | The call breaks a rule of this guide, and the message names which. Nothing was written |
+| `WriteRefused` | The spreadsheet refuses the write. The same call gets the same answer until the spreadsheet changes |
+| `WriteBusy` | The spreadsheet is busy. The cells are not at fault. Send the same call again |
+| `RateLimitExceededError` | The user is past a limit in [Limits](#limits). Wait for the minute to end |
+| `RuntimeError` | The site cannot run the converter. Nothing was written |
 
-A wrong API key answers `AuthenticationError` with no `message`.
+More on some rows:
 
-| Class | Status | Meaning |
-| --- | --- | --- |
-| `AuthenticationError` | 401 | The API key or secret is wrong |
-| `PermissionError` | 403 | A call has no `Authorization` header |
-| `DriveError` | 400 | A field is wrong: a `parent`, `title` or `sheet` that is missing or not text, an empty title or one over 140 characters, or a `role` that is not one of the numbers. The message names it. Nothing was written |
-| `DriveNotFound` | 404 | The folder or spreadsheet does not exist for this user, the item is not a spreadsheet, or the spreadsheet was deleted during the write |
-| `DriveForbidden` | 403 | The user may not add to the folder or edit the spreadsheet, or a write finds the spreadsheet in the trash |
-| `DriveLocked` | 401 | The item is behind a link password |
-| `DriveLinkExpired` | 410 | The link the item is shared by has expired |
-| `DriveConflict` | 409 | On create: the title is taken in the folder, and `free_title` names one that is free, or `parent` is not a folder |
-| `SheetsRefused` | 422 | `sheets` or `rows` is not a list as above, a value is not text, a number, `true`, `false` or `null`, a sheet's name breaks a rule under [Sheets](#sheets) or is taken, the spreadsheet would hold over 200 sheets, `sheet` names no sheet the spreadsheet has, `start` is not a cell, a row height's `start` is not a row from 1 to 1,048,576, `heights` is not a list of 1 to 10,000, a height is not a number from 16 to 400 or `null`, a cell's text is over 32,767 characters, a call holds over 10,000 cells or a body over 1 MB, the rows run past the sheet's last row or column, a value would change a merged or protected cell, a read is over 1,000,000 cells, or a values read is over 50,000 cells with a value or its formulas take over 10 seconds or about 1 GB of memory to work out, or the converter failed on them (`FAILED`), or an .xlsx download is too large (`TOO_LARGE`), takes too long to build (`TOO_SLOW`), fails to build (`FAILED`), or is of a spreadsheet not on the new sync, as [Download as an .xlsx file](#download-as-an-xlsx-file) says. The message names which. It names the sheet when its name is taken or missing, the rows run past it or a row height's field is wrong, and the cell and its sheet when a cell's text is too long or the cell is merged or protected. Nothing was written. The same call gets the same answer, so change it. A values read or a download refused for its time, its memory or a failure gets the same answer until the spreadsheet changes |
-| `WriteRefused` | 409 | A write from `base_rev` conflicts with the spreadsheet now: the message starts with `GONE`, `CHANGED`, `OLD_REV` or `BAD_REV`, as [Write from a read](#write-from-a-read) says. Read again. Or the spreadsheet refuses the write, with the reason a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. The same call gets the same answer until that changes. A write to a spreadsheet not converted yet asks for its conversion, so write again in a minute |
-| `WriteBusy` | 429 | The spreadsheet is busy, a version is being restored into it or was just restored, the spreadsheet changed during a read, another call adding rows or a sheet or setting row heights was landing on the spreadsheet, another create with a `key` was still running, every calculation place of the server was taken, a read found it not converted yet, or the converter gave no answer: it was busy, ran out of time on a write or a typed read, or was being updated. The cells are not at fault. Send the same call again, after `retry_ms` milliseconds when the answer has it |
-| `RateLimitExceededError` | 429 | The user is past a limit above: wait for the minute to end |
-| `RuntimeError` | 500 | The site can't run the converter: Node or the converter's built bundle is missing. Nothing was written. The call is not at fault and gets the same answer until the site is fixed, so tell whoever runs the site |
+- **`DriveError`.** Examples are a `parent`, `title` or `sheet` that is missing or not text, an empty title, and a title over 140 characters. A `role` that is not one of the numbers is another.
+- **`DriveNotFound`.** A spreadsheet deleted during the write also answers this.
+- **`SheetsRefused`.** The same call gets the same answer, so change it. It answers when:
+  - `sheets` or `rows` is not a list as this guide shows, or a value is not text, a number, `true`, `false` or `null`.
+  - A sheet's name breaks a rule under [Sheets](#sheets) or is taken, or the spreadsheet would hold over 200 sheets.
+  - `sheet` names no sheet that the spreadsheet has, or `start` is not a cell.
+  - A row height's `start` is not a row from 1 to 1,048,576, or `heights` is not a list of 1 to 10,000.
+  - A height is not a number from 16 to 400 or `null`.
+  - A cell's text is over 32,767 characters.
+  - A call holds over 10,000 cells or a body over 1 MB, or the rows run past the sheet's last row or column.
+  - A value would change a merged or protected cell.
+  - A read is over a limit in [Limits](#limits).
+  - A values read fails in the converter (`FAILED`).
+  - An .xlsx download is too large (`TOO_LARGE`), takes too long to build (`TOO_SLOW`), fails to build (`FAILED`), or is of a spreadsheet not on the new sync. [Download as an .xlsx file](#download-as-an-xlsx-file) says more.
+  - A values read or a download refused for its time, its memory or a failure gets the same answer until the spreadsheet changes.
+- **`SheetsRefused` messages.** The message names the sheet when its name is taken or missing, or when the rows run past it. It also names the sheet when a row height's field is wrong. It names the cell and its sheet when a cell's text is too long or the cell is merged or protected.
+- **`WriteRefused`.** A write from `base_rev` can conflict with the spreadsheet as it is now. The message then starts with `GONE`, `CHANGED`, `OLD_REV` or `BAD_REV`, as [Write from a read](#write-from-a-read) says. Read again. Otherwise the message carries the reason that a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. A write to a spreadsheet that is not converted yet asks for its conversion, so write again in a minute.
+- **`WriteBusy`.** It answers in each of these cases.
+  - A version is being restored into the spreadsheet or was just restored.
+  - The spreadsheet changed during a read.
+  - Another call that adds rows, adds a sheet or sets row heights was landing on the spreadsheet.
+  - Another create with a `key` was still running.
+  - Every calculation place of the server was taken.
+  - A read found the spreadsheet not converted yet.
+  - The converter gave no answer, because it was busy, ran out of time or was being updated.
+- **`RuntimeError`.** Node or the converter's built bundle is missing on the site. The call is not at fault and gets the same answer until the site is fixed, so tell the person who runs the site.
 
 ## A spreadsheet that never converts
 
-A spreadsheet from before live editing is converted before it can be read or written. A read, a write or a tab that opens it asks for the conversion, and it most often lands within a minute. Until then a read answers `WriteBusy` with "This spreadsheet is not converted yet", and a write answers `WriteRefused` with `unconverted`.
+A spreadsheet from before live editing is converted before it can be read or written. A read, a write or a tab that opens it asks for the conversion. The conversion most often lands within a minute. Until then a read answers "This spreadsheet is not converted yet", and a write is refused with `unconverted`.
 
-When both still answer that after a few tries a minute apart, stop asking. Either the spreadsheet can't be converted, and it stays read-only, or the site converts nothing right now. More calls change neither.
+When both still answer that after a few tries a minute apart, stop asking. Either the spreadsheet cannot be converted and stays read-only, or the site converts nothing right now. More calls change neither.
 
 ## Apply steps
 
 The steps call changes how a spreadsheet looks and is laid out: formats, rows and columns, merges, freeze, sheets, sort and filter. It takes a list of steps and saves them as one change, every step or none. Each step works on the spreadsheet as the steps before it in the call left it.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/steps -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "steps": [
-    { "op": "insert_rows", "range": "Costs!2:2" },
-    { "op": "set", "range": "Costs!A2", "rows": [["Water", 80]] },
-    { "op": "format", "range": "Costs!A1:B1", "set": { "bold": true, "backgroundColor": "#f3f4f6" } },
-    { "op": "freeze", "sheet": "Costs", "rows": 1 }
-  ],
-  "base_rev": 41
-}'
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_steps_apply -f node=<node> -F base_rev:=41 \
+  -F 'steps:=[
+    {"op": "insert_rows", "range": "Costs!2:2"},
+    {"op": "set", "range": "Costs!A2", "rows": [["Water", 80]]},
+    {"op": "format", "range": "Costs!A1:B1", "set": {"bold": true, "backgroundColor": "#f3f4f6"}},
+    {"op": "freeze", "sheet": "Costs", "rows": 1}
+  ]'
 ```
 
-It answers as a cell write does, with the `rev` it made. Over MCP, call `suite.sheets.http.routes.spreadsheet_steps_apply` with `{"node", "steps"}`, and `base_rev` and `key` when you send them.
+It answers as a cell write does, with the `rev` it made.
 
 Each step has `op` and the fields its page gives:
 
@@ -432,7 +455,7 @@ A refused step answers `SheetsRefused` or `WriteRefused`, with ` (step N)` at th
 | `LAST_SHEET` | A `delete_tab` would leave no sheet |
 | `LAST_LINE` | A delete would leave a sheet with no rows or no columns |
 | `MERGED` | A sort crosses merged cells |
-| `TOO_LARGE`, `TOO_HEAVY` | A sort's values can't be worked out, as [steps-sort-filter.md](steps-sort-filter.md) says |
+| `TOO_LARGE`, `TOO_HEAVY` | A sort's values cannot be worked out, as [steps-sort-filter.md](steps-sort-filter.md) says |
 | `GONE`, `CHANGED`, `OLD_REV`, `BAD_REV` | As in [Write from a read](#write-from-a-read) |
 | `UNDO`, `UNDO_REV`, `CANT_UNDO`, `NOTHING` | An `undo` step can't take its change back, as [steps-undo.md](steps-undo.md) says. From an `undo` step, `GONE` and `CHANGED` mean after the change it undoes |
 

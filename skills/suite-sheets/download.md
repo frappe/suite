@@ -1,6 +1,6 @@
 # Download a spreadsheet as an .xlsx file
 
-How to get a spreadsheet as an Excel file, to read it with your own tools, send it, or keep it. Sign-in and the `$SITE`, `$AUTH` and `$AGENT` variables are in [SKILL.md](SKILL.md).
+How to get a spreadsheet as an Excel file, to read it with your own tools, send it, or keep it. frappectl gets the file with your sign-in.
 
 ## What the file holds
 
@@ -14,27 +14,29 @@ The file is the one a tab's **Download** makes, built on the server from the spr
 
 The file is a copy. A change to the file does not change the spreadsheet. To bring an edited file back, import it: the import makes a new spreadsheet, as the guide's [Import an .xlsx or .csv file](agent-guide.md#import-an-xlsx-or-csv-file) says.
 
-## Get the file over HTTP
+## Get the file
 
-`GET /api/suite/sheets/spreadsheets/<node>/xlsx` answers the file's bytes, not JSON. Its `Content-Disposition` names it `<title>.xlsx`:
+`frappectl file download` writes the file to the name you give:
 
 ```sh
-status=$(curl -sS -H "$AUTH" -H "$AGENT" -o prices.xlsx -w '%{http_code}' \
-  "$SITE/api/suite/sheets/spreadsheets/<node>/xlsx")
+frappectl -s <profile> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o prices.xlsx
 ```
 
-Keep the file only when `status` is `200`. Any other status answers a refusal as JSON, in the file you named: read its `errors[0]`, then delete the file.
+A refusal exits 1 with the message and writes no file.
 
-## Keep the file in Drive, and over MCP
+## Keep the file in Drive
 
-MCP can't carry a file's bytes. Ask the site to keep the file in Drive instead, and use its node:
+Ask the site to keep the file in Drive instead, and use its node. This also works over MCP, which cannot carry a file's bytes:
 
-- HTTP: `POST /api/suite/sheets/spreadsheets/<node>/xlsx` with `{}` or `{"parent": "<folder node>"}`.
-- MCP: call `suite.sheets.http.routes.spreadsheet_xlsx_save` with `{"node": "<node>"}`, and `"parent"` when you name a folder.
+```sh
+frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_xlsx_save -f node=<node> -f parent=<folder node>
+```
 
-The answer is the file's Drive node, as a Drive write answers it: its `name` is the node and its `title` is `<spreadsheet title>.xlsx`, or `<spreadsheet title> (2).xlsx` and so on when the folder has a file of that title. Each save makes a new file. Link it to the user as `$SITE/d/<name>`.
+Leave out `parent` to use the spreadsheet's folder.
 
-With no `parent`, the file goes in the spreadsheet's folder. A spreadsheet with no folder answers `SheetsRefused` with a message that starts with `NO_FOLDER`: send `parent`. The user must be able to add to the folder. A user who can only read the spreadsheet gets `DriveForbidden` or `DriveNotFound` there: send their home folder as `parent`, from `GET /api/suite/drive/roots` or `suite.drive.http.routes.roots_discover`.
+The answer is the file's Drive node, as a Drive write answers it: its `name` is the node and its `title` is `<spreadsheet title>.xlsx`, or `<spreadsheet title> (2).xlsx` and so on when the folder has a file of that title. Each save makes a new file. Link it to the user as `<site>/d/<name>`.
+
+With no `parent`, the file goes in the spreadsheet's folder. A spreadsheet with no folder answers `SheetsRefused` with a message that starts with `NO_FOLDER`: send `parent`. The user must be able to add to the folder. A user who can only read the spreadsheet gets `DriveForbidden` or `DriveNotFound` there: send their home folder as `parent`, from `suite.drive.http.routes.roots_discover`.
 
 Ask the user before you keep a file in a shared folder, unless they asked for it there. People who can see the folder can see the file.
 

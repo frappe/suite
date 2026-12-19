@@ -44,4 +44,4 @@ Sets or clears how cells look. A tab's format menu does the same.
 | `numberFormat` | a number format, such as `0.00%`, `$#,##0.00` or `yyyy-mm-dd`. Clearing it also clears the format a cell got from what was typed in it, such as `15%` |
 | `borderTop`, `borderBottom`, `borderLeft`, `borderRight` | `{"style", "color"}`. `style` is one of `thin`, `medium`, `thick`, `dashed` or `dotted`. `color` is optional, `#rrggbb` |
 
-A field this table doesn't name, or a value it doesn't allow, is refused with `STEP` and the field, such as `set.fontSize`. A protected range takes formats, as in a tab.
+A field this table does not name, or a value it does not allow, is refused with `STEP` and the field, such as `set.fontSize`. A protected range takes formats, as in a tab.

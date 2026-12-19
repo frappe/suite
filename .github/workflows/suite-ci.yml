@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "suite/**"
+      - "skills/**"
       - "frontend/**"
       - "scripts/**"
       - "tools/oxlint/**"
@@ -93,7 +94,7 @@ jobs:
           changed_files="$(bash .github/scripts/pr-changed-files.sh "$BASE_SHA" "$GITHUB_SHA")"
           backend_paths="$(printf '%s\n' "$changed_files" \
             | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
-            | grep -E '^(suite/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
+            | grep -E '^(suite/|skills/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
           if [ -n "$backend_paths" ]; then
             echo "backend=1" >> "$GITHUB_OUTPUT"
           fi
