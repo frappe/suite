@@ -258,9 +258,10 @@ def taken_file(principals: Principals, file: str, *, into: str) -> Iterator[File
         or not row.is_private
         or row.is_folder
         or row.attached_to_doctype
-        or (not row.blob and frappe.get_doc("File", file).is_remote_file)
     ):
         raise DriveNotFound(_("{0} is not a private, unattached file you uploaded").format(file))
+    if not row.blob and frappe.get_doc("File", file).is_remote_file:
+        raise DriveNotFound(_("{0} is a web link or has no content, so it cannot be added").format(file))
     require(_node(into), UPLOAD, principals)
     if row.blob:
         validate_upload(frappe.get_doc("File Blob", row.blob), row.file_name)

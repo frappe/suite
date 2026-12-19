@@ -514,23 +514,26 @@ class TestDriveFileAccounting(IntegrationTestCase):
     def test_a_file_that_is_not_the_callers_own_private_unattached_upload_is_refused_and_kept(self):
         guest = Principals("Guest", ("Guest",), ("$PUBLIC",))
         before = nodes_in_root(self.root.name)
+
+        def link():
+            return {"content": None, "file_url": f"https://example.com/{uuid4().hex[:8]}.csv"}
+
+        not_theirs = "is not a private, unattached file you uploaded"
         refused = (
-            ("someone else's", self.principals, self._uploaded(OTHER)),
-            ("public", self.principals, self._uploaded(USER, is_private=0)),
+            ("someone else's", self.principals, self._uploaded(OTHER), not_theirs),
+            ("public", self.principals, self._uploaded(USER, is_private=0), not_theirs),
             (
                 "attached",
                 self.principals,
                 self._uploaded(USER, attached_to_doctype="User", attached_to_name=USER),
+                not_theirs,
             ),
-            ("guest", guest, self._uploaded(USER)),
-            (
-                "web link",
-                self.principals,
-                self._uploaded(USER, content=None, file_url="https://example.com/sales.csv"),
-            ),
+            ("guest", guest, self._uploaded(USER), not_theirs),
+            ("web link", self.principals, self._uploaded(USER, **link()), "is a web link"),
+            ("someone else's web link", self.principals, self._uploaded(OTHER, **link()), not_theirs),
         )
-        for case, caller, uploaded in refused:
-            with self.subTest(case), self.assertRaises(DriveNotFound):
+        for case, caller, uploaded, reason in refused:
+            with self.subTest(case), self.assertRaisesRegex(DriveNotFound, reason):
                 from_file(caller, self.root.name, uploaded.name)
             self.assertTrue(frappe.db.exists("File", uploaded.name), case)
         self.assertEqual(nodes_in_root(self.root.name), before)
