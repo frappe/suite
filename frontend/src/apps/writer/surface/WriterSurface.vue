@@ -629,7 +629,7 @@ async function saveBeforeVersion() {
 
 function confirmLeave() {
   if (uploading.value) {
-    return window.confirm(__('A picture is still uploading and will be lost. Leave this document?'))
+    return window.confirm(__('A file is still uploading and will be lost. Leave this document?'))
   }
 
   return defaultConfirmation()
