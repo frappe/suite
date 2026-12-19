@@ -1,5 +1,5 @@
 <template>
-  <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard Shortcuts')">
+  <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard shortcuts')">
     <template #default>
       <div
         class="grid max-h-[70vh] grid-cols-1 gap-8 gap-x-6 overflow-y-auto pr-1 md:grid-cols-2 lg:grid-cols-3"
@@ -61,32 +61,32 @@ const shortcutGroups = computed<ShortcutGroup[][]>(() => [
     {
       title: __('Compose'),
       shortcuts: [
-        [['C'], __('Compose New Mail')],
-        [[modifier, 'Enter'], __('Send Mail')],
-        [[modifier, 'Shift', 'Enter'], __('Schedule Send')],
-        [[modifier, 'Z'], __('Undo Send')],
-        [[modifier, 'D'], __('Discard Draft')],
-        [['R'], __('Reply to Mail')],
-        [['Shift', 'R'], __('Reply All to Mail')],
-        [['F'], __('Forward Mail')],
+        [['C'], __('New message')],
+        [[modifier, 'Enter'], __('Send')],
+        [[modifier, 'Shift', 'Enter'], __('Schedule send')],
+        [[modifier, 'Z'], __('Undo send')],
+        [[modifier, 'D'], __('Discard draft')],
+        [['R'], __('Reply')],
+        [['Shift', 'R'], __('Reply all')],
+        [['F'], __('Forward')],
       ],
     },
 
     {
       title: __('Actions'),
       shortcuts: [
-        [[modifier, 'A'], __('Select All Mails')],
-        [['Esc'], __('Clear All Mails')],
-        [['Shift', '↓', __('or'), 'Shift', 'J'], __('Toggle Select Downwards')],
-        [['Shift', '↑', __('or'), 'Shift', 'K'], __('Toggle Select Upwards')],
+        [[modifier, 'A'], __('Select all conversations')],
+        [['Esc'], __('Clear selection')],
+        [['Shift', '↓', __('or'), 'Shift', 'J'], __('Toggle select downwards')],
+        [['Shift', '↑', __('or'), 'Shift', 'K'], __('Toggle select upwards')],
         [['!'], __('Mark as Junk')],
-        [['U'], __('Mark as Unread')],
-        [['Shift', 'U'], __('Mark as Read')],
+        [['U'], __('Mark as unread')],
+        [['Shift', 'U'], __('Mark as read')],
         [['E'], __('Archive')],
         [['Delete'], __('Move to Trash')],
-        [['Shift', 'Delete'], __('Permanently Delete')],
-        [[modifier, 'Z'], __('Undo Last Action')],
-        [[modifier, 'P'], __('Print Conversation')],
+        [['Shift', 'Delete'], __('Delete forever')],
+        [[modifier, 'Z'], __('Undo last action')],
+        [[modifier, 'P'], __('Print conversation')],
       ],
     },
   ],
@@ -94,12 +94,12 @@ const shortcutGroups = computed<ShortcutGroup[][]>(() => [
     {
       title: __('Navigation'),
       shortcuts: [
-        [['↓', __('or'), 'J'], __('Go to Next Item')],
-        [['↑', __('or'), 'K'], __('Go to Previous Item')],
-        [['G', __('then'), 'G'], __('Go to Top of List')],
-        [['Shift', 'G'], __('Go to Bottom of List')],
-        [['Enter'], __('Open Mail, or Fold Stack')],
-        [[modifier, 'K'], __('Search Mail')],
+        [['↓', __('or'), 'J'], __('Go to next item')],
+        [['↑', __('or'), 'K'], __('Go to previous item')],
+        [['G', __('then'), 'G'], __('Go to top of list')],
+        [['Shift', 'G'], __('Go to bottom of list')],
+        [['Enter'], __('Open conversation, or fold stack')],
+        [[modifier, 'K'], __('Search mail')],
         [['G', __('then'), 'I'], __('Go to {0}', [mailboxName('inbox')])],
         [['G', __('then'), 'F'], __('Go to Starred')],
         [['G', __('then'), 'S'], __('Go to {0}', [mailboxName('sent')])],
@@ -113,9 +113,9 @@ const shortcutGroups = computed<ShortcutGroup[][]>(() => [
     {
       title: __('Other'),
       shortcuts: [
-        [[modifier, 'Shift', ','], __('Open Settings')],
-        [[modifier, ';'], __('Toggle Sidebar')],
-        [['?'], __('View Shortcuts')],
+        [[modifier, 'Shift', ','], __('Open settings')],
+        [[modifier, ';'], __('Toggle sidebar')],
+        [['?'], __('View shortcuts')],
       ],
     },
   ],

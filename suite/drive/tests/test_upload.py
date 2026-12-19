@@ -26,7 +26,7 @@ from suite.drive._core.errors import (
     DriveNotFound,
     DriveOverQuota,
 )
-from suite.drive._core.nodes import create_file, update
+from suite.drive._core.nodes import create_file, read_file, update
 from suite.drive._core.principals import Principals
 from suite.drive._core.quota import admit, recompute_usage
 from suite.drive._core.roles import EDIT, MANAGE, READ, UPLOAD
@@ -36,9 +36,10 @@ from suite.drive._core.upload import (
     _binding_key,
     create_upload,
     finish_upload,
+    from_file,
     upload_chunk,
 )
-from suite.drive.tests.fixtures import ensure_rootless_user
+from suite.drive.tests.fixtures import ensure_rootless_user, nodes_in_root
 from suite.tests.utils import begin_test_write, ensure_user
 
 USER = "drive-upload-user@example.com"
@@ -489,6 +490,63 @@ class TestDriveFileAccounting(IntegrationTestCase):
         with storage_v2_on(), frappe.storage.fake():
             opened = self._open(self.principals, self.root.name, "gone.pdf", 4)
         self.assertTrue(opened["upload_id"])
+
+    def _uploaded(self, user: str, content: bytes = b"date,amount", file_name: str = "sales.csv", **fields):
+        frappe.set_user(user)
+        try:
+            return frappe.get_doc(
+                {"doctype": "File", "file_name": file_name, "content": content, "is_private": 1, **fields}
+            ).insert()
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_a_file_the_caller_uploaded_privately_becomes_a_drive_file_and_leaves_their_uploads(self):
+        with frappe.storage.fake():
+            uploaded = self._uploaded(USER, b"date,amount\n2026-12-18,40", f"sales-{uuid4().hex[:8]}.csv")
+            node = from_file(self.principals, self.root.name, uploaded.name)
+
+            stream, _mime = read_file(self.principals, node)
+            self.assertEqual(stream.read(), b"date,amount\n2026-12-18,40")
+        self.assertEqual(frappe.db.get_value("Drive Node", node, "title"), uploaded.file_name)
+        self.assertEqual(frappe.db.get_value("Drive Root", self.root.name, "used_bytes"), 25)
+        self.assertFalse(frappe.db.exists("File", uploaded.name))
+
+    def test_a_file_that_is_not_the_callers_own_private_unattached_upload_is_refused_and_kept(self):
+        guest = Principals("Guest", ("Guest",), ("$PUBLIC",))
+        before = nodes_in_root(self.root.name)
+        refused = (
+            ("someone else's", self.principals, self._uploaded(OTHER)),
+            ("public", self.principals, self._uploaded(USER, is_private=0)),
+            (
+                "attached",
+                self.principals,
+                self._uploaded(USER, attached_to_doctype="User", attached_to_name=USER),
+            ),
+            ("guest", guest, self._uploaded(USER)),
+        )
+        for case, caller, uploaded in refused:
+            with self.subTest(case), self.assertRaises(DriveNotFound):
+                from_file(caller, self.root.name, uploaded.name)
+            self.assertTrue(frappe.db.exists("File", uploaded.name), case)
+        self.assertEqual(nodes_in_root(self.root.name), before)
+
+    def test_a_refused_store_keeps_the_upload_and_reads_none_of_it(self):
+        other_root = create_root(kind="Personal", title="Other root", user=OTHER)
+        self._root_ids.add(other_root.name)
+        with storage_v2_on(), frappe.storage.fake():
+            uploaded = self._uploaded(USER)
+            with (
+                patch("frappe.core.doctype.file.file.File.get_content", side_effect=AssertionError("read")),
+                self.assertRaises(DriveNotFound),
+            ):
+                from_file(self.principals, other_root.name, uploaded.name)
+
+            page = self._uploaded(USER, b"<html><body>hi</body></html>", f"page-{uuid4().hex[:8]}.html")
+            renamed = self._uploaded(USER, file_name="page.pdf", content=None, file_url=page.file_url)
+            with self.assertRaisesRegex(frappe.ValidationError, "does not match its extension"):
+                from_file(self.principals, self.root.name, renamed.name)
+        self.assertTrue(frappe.db.exists("File", uploaded.name))
+        self.assertTrue(frappe.db.exists("File", renamed.name))
 
     def test_a_replace_session_may_reuse_its_own_title_and_finishes_only_as_that_replace(self):
         frappe.set_user(USER)

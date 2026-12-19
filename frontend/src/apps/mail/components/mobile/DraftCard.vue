@@ -19,7 +19,7 @@
             <AdaptiveDropdown :options align="end">
               <Button variant="ghost" class="touch-target !size-8" :aria-label="__('More')">
                 <template #icon>
-                  <Ellipsis class="text-ink-gray-5 icon !size-4.5" />
+                  <span class="lucide-ellipsis text-ink-gray-5 icon !size-4.5" aria-hidden="true" />
                 </template>
               </Button>
             </AdaptiveDropdown>
@@ -42,7 +42,6 @@
 
 <script setup lang="ts">
 import { Avatar, Button } from 'frappe-ui'
-import { Ellipsis, SquarePen, Trash2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
@@ -63,7 +62,12 @@ const emit = defineEmits<{ open: []; discard: [] }>()
 
 const written = computed(() => writtenText(body, signature))
 const options = [
-  { label: __('Edit draft'), icon: SquarePen, onClick: () => emit('open') },
-  { label: __('Discard'), icon: Trash2, theme: 'red' as const, onClick: () => emit('discard') },
+  { label: __('Edit draft'), icon: 'lucide-square-pen', onClick: () => emit('open') },
+  {
+    label: __('Discard'),
+    icon: 'lucide-trash-2',
+    theme: 'red' as const,
+    onClick: () => emit('discard'),
+  },
 ]
 </script>

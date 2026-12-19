@@ -1,6 +1,5 @@
 import * as cheerio from 'cheerio'
 import { toast } from 'frappe-ui'
-import { File, Paperclip } from 'lucide-vue-next'
 import { watchEffect } from 'vue'
 
 import AudioIcon from '@/apps/mail/components/Icons/AudioIcon.vue'
@@ -11,6 +10,7 @@ import { FOLDER_ICON_CLASS_MAP, FOLDER_ICON_MAP } from '@/apps/mail/constants'
 import type { ComposeMailData, Mail, MailboxData, Recipient } from '@/apps/mail/types'
 import dayjs from '@/apps/mail/utils/dayjs'
 import { preserveEditorColors } from '@/apps/mail/utils/editorColors'
+import { drawEditorTables } from '@/apps/mail/utils/editorTables'
 import { flattenMentions } from '@/apps/mail/utils/mentions'
 import {
   forgetRemoval,
@@ -526,13 +526,13 @@ export const matchesScreenedValue = (email: string, value: string) => {
 }
 
 export const getFileIcon = (type?: string) => {
-  if (!type) return Paperclip
+  if (!type) return 'lucide-paperclip'
   if (type?.startsWith('image/')) return ImageIcon
   if (type === 'application/pdf') return PDFIcon
   if (type?.startsWith('video/')) return VideoIcon
   if (type?.startsWith('audio/')) return AudioIcon
 
-  return File
+  return 'lucide-file'
 }
 
 export const randomString = (length: number) => {
@@ -549,6 +549,7 @@ export const processInlineImages = (mail: ComposeMailData, { sending = false } =
   const $ = cheerio.load(htmlBody)
 
   preserveEditorColors($)
+  drawEditorTables($)
 
   if (sending) flattenMentions($)
 

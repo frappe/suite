@@ -11,7 +11,7 @@ const load = async () => await import('@/apps/calendar/utils/datetime')
 describe('calendar datetime helpers', () => {
   it('renders a UTC timestamp in the user zone', async () => {
     const { formatDateTime } = await load()
-    expect(formatDateTime('2026-07-28T09:02:30Z')).toBe('Jul 28 2026, 2:32 PM')
+    expect(formatDateTime('2026-07-28T09:02:30Z')).toBe('28 Jul 2026, 2:32 PM')
   })
 
   it('measures a dragged event in the Settings zone, across a clock change', async () => {

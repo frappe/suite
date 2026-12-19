@@ -13,18 +13,20 @@ from suite.content.logged import CODEC
 from suite.sheets.content import APP
 from suite.sheets.sync import converts, copies, copy_jobs, places, rows, starts
 from suite.sheets.sync import node as node_child
-from suite.sheets.sync.contents import Contents, beginning, from_file, next_copy
+from suite.sheets.sync.contents import Contents, CopyFailed, beginning, from_file, next_copy
 from suite.sheets.sync.tables import SESSION_TABLE
 
 PREPARE = "suite.sheets.sync.versions.prepare"
 CONVERT_S = 60
+PREPARE_NOW_S = 10
 
 
 def loadable_rev(node: str, seq: int) -> int | None:
     """Answer the rev of the saved copy that holds version `seq`, for a `load` change to name.
 
-    None while a background calculation makes that copy: a version taken between two saved copies is one and the changes
-    after it.
+    A version taken between two saved copies is one and the changes after it: its copy is made in this request while a
+    calculation place is free, so a restore doesn't wait behind the job queue. Otherwise, and when that takes longer
+    than `PREPARE_NOW_S` or meets a change that fails, None while a background calculation makes it.
     """
     doc = rows.find_doc(node)
     contents = read_version(node, seq)
@@ -35,7 +37,14 @@ def loadable_rev(node: str, seq: int) -> int | None:
         return contents.rev
 
     if contents.rev > contents.copy_rev:
-        places.request_calculation(PREPARE, f"{doc.id}:{node}:{seq}")
+        calculation = f"{doc.id}:{node}:{seq}"
+        try:
+            if places.run_now(PREPARE, calculation, in_request=True):
+                return contents.rev
+        except (node_child.NodeFailed, CopyFailed):
+            frappe.db.rollback()
+
+        places.request_calculation(PREPARE, calculation)
         return None
 
     copies.store_copy(doc.id, contents.rev, contents.copies[contents.copy_rev])
@@ -56,10 +65,11 @@ def prepared(node: str, seq: int) -> dict[str, int | str | None]:
     return {"rev": rev, "label": label}
 
 
-def prepare(version: str) -> None:
+def prepare(version: str, *, in_request: bool = False) -> None:
     """Make the saved copy that holds a version, as a background calculation; `version` is `<sheet id>:<node>:<seq>`.
 
-    A change that fails twice is left out, as the sheet's copy job takes it back.
+    A change that fails twice is left out, as the sheet's copy job takes it back. In a request, Node has
+    `PREPARE_NOW_S`, and a change that fails raises `CopyFailed` for the background calculation to leave out.
     """
     doc_id, node, seq = version.split(":")
     contents = read_version(node, int(seq))
@@ -67,7 +77,10 @@ def prepare(version: str) -> None:
     voided = contents.voided | {change["voids"] for _, change in marked if "voids" in change}
     frappe.db.rollback()
     contents = dataclasses.replace(contents, voided=voided)
-    answer = next_copy(contents)
+    answer = next_copy(contents, timeout_s=PREPARE_NOW_S if in_request else None)
+    if in_request and "failed" in answer:
+        raise CopyFailed("a change failed")
+
     while "failed" in answer:
         skipped = copy_jobs.failing_rev(contents, answer["failed"])
         contents = dataclasses.replace(contents, voided=contents.voided | {skipped})

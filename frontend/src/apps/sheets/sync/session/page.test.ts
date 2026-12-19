@@ -102,3 +102,56 @@ it('passes on how many keystrokes each person has typed', async () => {
   })
   expect(host.presence.peers).toMatchObject([{ user: 'ben@example.com', typed: 4 }])
 })
+
+it('sends the view and whom this tab follows inside the cursor, beside the selection', async () => {
+  const { host, socket } = open()
+  const cursors: unknown[] = []
+  const emit = socket.emit
+  socket.emit = (event, payload, ack) => {
+    const state: unknown = 'state' in payload ? payload.state : undefined
+    if (
+      event === 'suite_collab_presence' &&
+      typeof state === 'object' &&
+      state &&
+      'cursor' in state
+    )
+      cursors.push(state.cursor)
+    emit(event, payload, ack)
+  }
+  host.joinRooms(rooms())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const selection = { sheet: '0.1', row: '0.5', col: '0.2', lastRow: '0.5', lastCol: '0.3' }
+  const view = { sheet: '0.1', row: '0.9', col: '0.2', lastRow: '0.9', lastCol: '0.2' }
+  host.presence.select(selection)
+  host.presence.view(view)
+  host.presence.follow(9)
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  expect(cursors.at(-1)).toEqual({ ...selection, view, following: 9 })
+
+  host.presence.select(null)
+  host.presence.view(null)
+  host.presence.follow(null)
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  expect(cursors.at(-1)).toBeNull()
+})
+
+it("passes on each person's view and whom they follow", async () => {
+  const { host, socket } = open()
+  host.joinRooms(rooms())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const selection = { sheet: '0.1', row: '0.5', col: '0.2', lastRow: '0.5', lastCol: '0.3' }
+  const view = { sheet: '0.1', row: '0.9', col: '0.2', lastRow: '0.9', lastCol: '0.2' }
+  const ben = { room: 'sc:now', pid: 9, user: 'ben@example.com', arrival: 1 }
+  const cy = { room: 'sc:now', pid: 10, user: 'cy@example.com', arrival: 2 }
+  socket.hear('suite_collab_presence', {
+    room: 'sc:now',
+    states: [
+      { ...ben, n: 1, state: { cursor: { ...selection, view } } },
+      { ...cy, n: 1, state: { cursor: { following: 9 } } },
+    ],
+  })
+  expect(host.presence.peers).toMatchObject([
+    { user: 'ben@example.com', selection, view, following: null },
+    { user: 'cy@example.com', selection: null, view: null, following: 9 },
+  ])
+})

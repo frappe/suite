@@ -1,3 +1,4 @@
+import { onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
 export type DocumentSaveState = 'clean' | 'saving' | 'unsaved' | 'failed'
@@ -20,14 +21,22 @@ export async function resolveDocumentLeave(options: LeaveGuardOptions): Promise<
 export function resolveDocumentUnload(
   options: Pick<LeaveGuardOptions, 'state' | 'retainRecovery'>,
   event: Event,
+  focused = false,
 ): void {
   if (options.state() === 'clean') return
 
-  event.preventDefault()
+  if (!focused) event.preventDefault()
   void options.retainRecovery()
 }
 
-export function useDocumentLeaveGuard(options: LeaveGuardOptions): void {
+export function useDocumentLeaveGuard(options: LeaveGuardOptions, focused = false): void {
+  if (focused) {
+    onBeforeUnmount(() => {
+      if (options.state() !== 'clean') void options.retainRecovery()
+    })
+    return
+  }
+
   const guard = () => resolveDocumentLeave(options)
   onBeforeRouteLeave(guard)
   onBeforeRouteUpdate((to, from) => (to.params.node === from.params.node ? true : guard()))

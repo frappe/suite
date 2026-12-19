@@ -1,40 +1,20 @@
 <template>
-  <div
-    class="fixed inset-0 h-[100dvh] flex flex-col overflow-hidden bg-surface-base text-ink-gray-9"
-    data-meeting-component
-    data-theme="dark"
+  <MeetingShell
+    v-model:header-held="isHeaderHeld"
+    :meeting-id="meetingId"
+    :meeting-title="meetingTitle"
+    :preview="showPreview"
+    :hide-header="hasConnectionError || connectionState.connectionMoved"
+    :header-visible="headerVisible"
   >
-    <div
-      v-if="!hasConnectionError && !connectionState.connectionMoved"
-      class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
-      :class="headerVisible ? 'h-11' : 'h-0'"
-    >
-      <MeetingHeader :meeting-id="meetingId" :meeting-title="meetingTitle">
-        <template #right>
-          <RecordingIndicator
-            v-if="!showPreview && recording.isCapturing.value && recording.state.value"
-            :recording="recording.state.value"
-            :can-stop="isCurrentUserHost || isCurrentUserCohost"
-            @click="handleRecordingAction"
-          />
-          <Button
-            v-if="showPreview"
-            size="sm"
-            icon-left="lucide-link-2"
-            :label="__('Copy link')"
-            @click="copyMeetingLink"
-          />
-          <Button
-            v-if="showPreview && !session.isLoggedIn"
-            variant="ghost"
-            size="sm"
-            @click="redirectToLogin"
-          >
-            {{ __('Sign in') }}
-          </Button>
-        </template>
-      </MeetingHeader>
-    </div>
+    <template #header>
+      <RecordingIndicator
+        v-if="!showPreview && recording.isCapturing.value && recording.state.value"
+        :recording="recording.state.value"
+        :can-stop="isCurrentUserHost || isCurrentUserCohost"
+        @click="handleRecordingAction"
+      />
+    </template>
 
     <MeetStatusScreen
       v-if="connectionState.connectionMoved"
@@ -163,6 +143,7 @@
                   :is-guest="isGuestSession"
                   :host-only-chat="chatStore.hostOnlyChat"
                   :pinned-message="chatStore.pinnedMessage"
+                  :edit-message="chat.editMessage"
                   :send-message="chat.onSendChat"
                   :reactions-by-message="chatStore.reactionsByMessage"
                   :expired-pinned-message-id="chatStore.expiredPinnedMessageId"
@@ -221,6 +202,9 @@
               "
               :recording-status="recording.state.value?.status"
               :recording-loading="recording.startLoading.value || recording.stopLoading.value"
+              :can-share-document="contentShare.canShare.value"
+              :focused="!!contentShare.share.value"
+              :header-held="isHeaderHeld"
               @update:is-reaction-picker-open="isReactionPickerOpen = $event"
               @toggle-chat="toggleChat"
               @toggle-people="togglePeople"
@@ -237,6 +221,12 @@
               @device-changed="handleDeviceChanged"
               @visibility-change="isToolbarVisible = $event"
               @manage-recording="handleRecordingAction"
+              @share-document="isShareDocumentOpen = true"
+            />
+            <ShareDocumentDialog
+              v-if="contentShare.canShare.value"
+              v-model:open="isShareDocumentOpen"
+              :controller="contentShare"
             />
           </div>
         </div>
@@ -297,11 +287,11 @@
       :recording="recording.state.value"
       @confirm="confirmRecordingStop"
     />
-  </div>
+  </MeetingShell>
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, Dialog, toast, usePageMeta } from 'frappe-ui'
+import { Badge, Dialog, toast, usePageMeta } from 'frappe-ui'
 import {
   computed,
   onMounted,
@@ -318,6 +308,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { api, client, useQuery } from '@/api'
 import { session, userResource } from '@/boot/session'
 import { appPageMeta } from '@/platform/page-meta'
+import { getCookieSessionUser } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
 import { confirmLeave } from '@/utils/confirmLeave'
@@ -326,10 +317,10 @@ import CaptionOverlay from '../components/CaptionOverlay.vue'
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
 import LobbyOverlay from '../components/LobbyOverlay.vue'
-import MeetingHeader from '../components/MeetingHeader.vue'
 import MeetingLayout from '../components/MeetingLayout.vue'
 import MeetingPictureInPicture from '../components/MeetingPictureInPicture.vue'
 import MeetingPreview from '../components/MeetingPreview.vue'
+import MeetingShell from '../components/MeetingShell.vue'
 import MeetingToolbar from '../components/MeetingToolbar.vue'
 import MeetStatusScreen from '../components/MeetStatusScreen.vue'
 import PeoplePanel from '../components/PeoplePanel.vue'
@@ -337,13 +328,15 @@ import RecordingIndicator from '../components/RecordingIndicator.vue'
 import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
 import RejectionOverlay from '../components/RejectionOverlay.vue'
+import ShareDocumentDialog from '../components/ShareDocumentDialog.vue'
 import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
 import { useAloneCallReminder } from '../composables/useAloneCallReminder'
 import { useBackgroundEffects } from '../composables/useBackgroundEffects'
 import { useCaptions } from '../composables/useCaptions'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
-import { useConnectionState } from '../composables/useConnectionState'
+import { readActiveGuestSession, useConnectionState } from '../composables/useConnectionState'
+import { provideContentShare } from '../composables/useContentShare'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useE2EEState } from '../composables/useE2EEState'
 import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
@@ -378,6 +371,7 @@ import { useSocket } from '../socket'
 import { refusalOr } from '../utils/error'
 import { deviceManager } from '../utils/media/DeviceManager'
 import type { Participant } from '../utils/media/ParticipantManager'
+import { copyMeetingLink } from '../utils/meetingLink'
 
 const route = useRoute()
 const router = useRouter()
@@ -386,20 +380,6 @@ const meetingId = computed(() =>
     ? (route.params.meetingId[0] ?? '')
     : route.params.meetingId,
 )
-function redirectToLogin() {
-  const path = window.location.pathname.startsWith('/meet')
-    ? window.location.pathname
-    : `/meet${window.location.pathname}`
-  window.location.href = `/login?redirect-to=${encodeURIComponent(path)}`
-}
-async function copyMeetingLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href)
-    toast.success(__('Meeting link copied'))
-  } catch {
-    toast.error(__('Could not copy meeting link'))
-  }
-}
 const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-meeting', [
   {
     commands: [
@@ -770,6 +750,20 @@ const isInCall = computed(
   () => !showPreview.value && !connectionState.connectionMoved && !hasConnectionError.value,
 )
 watchEffect(() => document.documentElement.classList.toggle('meet-in-call', isInCall.value))
+const contentShare = provideContentShare({
+  meetingId: meetingId.value,
+  socket: useSocket(),
+  grid: gridLayout,
+  localUserId: getCookieSessionUser,
+  canModerate: () => isCurrentUserHost.value || isCurrentUserCohost.value,
+  isJoined: () =>
+    isInCall.value && sfuConnection.isSetupComplete.value && !lobbyStore.isWaitingForApproval,
+  guestProof: () => {
+    const guest = session.isLoggedIn ? null : readActiveGuestSession(meetingId.value)
+    return guest ? { guest_id: guest.guestId, guest_session_token: guest.guestSessionToken } : null
+  },
+})
+const isShareDocumentOpen = ref(false)
 onUnmounted(() => document.documentElement.classList.remove('meet-in-call'))
 const canLeaveMeeting = ref(false)
 const aloneCallReminder = useAloneCallReminder(() => {
@@ -808,6 +802,7 @@ async function endCall() {
   canLeaveMeeting.value = true
   const leftMeetingId = meetingId.value
   const canRejoin = session.isLoggedIn
+  await contentShare.leave()
   await sfuConnection.endCall()
   toast.dismiss()
   if (!canRejoin) return
@@ -921,9 +916,17 @@ const isInitializingPreview = ref(true)
 const isReactionPickerOpen = ref(false)
 const isFullscreen = ref(false)
 const isToolbarVisible = ref(true)
+const isHeaderHeld = ref(false)
 const headerVisible = computed(
-  () => showPreview.value || isConnecting.value || !autoHideToolbar.value || isToolbarVisible.value,
+  () =>
+    showPreview.value ||
+    isConnecting.value ||
+    (!autoHideToolbar.value && !contentShare.share.value) ||
+    isToolbarVisible.value,
 )
+watch(isInCall, (inCall) => {
+  if (!inCall) isToolbarVisible.value = true
+})
 
 const handlers = useMeetingHandlers({
   connectionState,

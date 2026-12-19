@@ -163,7 +163,7 @@
               v-if="shown.meet_url"
               class="flex items-center gap-3 rounded-7 border border-outline-gray-2 py-2.5 pe-2.5 ps-3.5"
             >
-              <MeetIcon class="size-5 shrink-0 text-[#E54E17]" />
+              <MeetIcon class="size-5 shrink-0 text-meet" />
               <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                 <span class="text-base font-medium leading-tighter">{{
                   __('Meet video call')

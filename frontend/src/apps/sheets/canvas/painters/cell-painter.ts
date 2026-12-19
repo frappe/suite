@@ -638,7 +638,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   }
 
   function _drawBorderLine(points: Point[], border: BorderSpec): void {
-    const { style = 'thin', color = '#000000' } = border
+    const { style = 'thin', color = COLORS.autoBorder } = border
     const dash = BORDER_DASH.get(style)
     const stops = dash ? points : [points[0]!, points[points.length - 1]!]
     ctx.strokeStyle = color

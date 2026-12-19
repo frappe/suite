@@ -65,19 +65,14 @@ def assign_role(user: User, role_name: str) -> None:
     enabled"), and it costs an extra `User.save` per role.
 
     When the Role does not yet exist (e.g. programmatic site setup before the
-    fixture syncs) it is created without Desk access so it matches its fixture.
-    A Role has Desk access unless told otherwise, and `User.set_system_user`
-    keys the new user's `user_type` off it, so leaving it out here would
-    silently make the user a System User.
+    fixture syncs) it is created with Desk access so it matches its fixture.
     """
     identifier = user.name or user.email
     if not identifier or identifier in RESERVED_USERS:
         return
 
     if not frappe.db.exists("Role", role_name):
-        frappe.get_doc({"doctype": "Role", "role_name": role_name, "desk_access": 0}).insert(
-            ignore_permissions=True
-        )
+        frappe.get_doc({"doctype": "Role", "role_name": role_name}).insert(ignore_permissions=True)
 
     if any(row.role == role_name for row in user.get("roles") or []):
         return
@@ -86,14 +81,16 @@ def assign_role(user: User, role_name: str) -> None:
 
 
 def assign_suite_role(user: User, method: str | None = None) -> None:
-    """Grant the suite-wide "Suite User" role to a new User.
+    """Grant the suite-wide "Suite User" role to a new System User.
 
-    Wired to the User `before_insert` hook so every new user gets suite access
+    Wired to the User `before_insert` hook so new staff get suite access
     (mail, calendar, meet, ...) before Frappe validates the document — see
-    `assign_role` for why assignment happens before insert.
+    `assign_role` for why assignment happens before insert. The role carries
+    Desk access, so a Website User, such as another app's customer, is left out.
     """
 
-    assign_role(user, "Suite User")
+    if user.user_type == "System User":
+        assign_role(user, "Suite User")
 
 
 @frappe.whitelist(methods=["POST"])

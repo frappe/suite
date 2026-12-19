@@ -3,7 +3,13 @@ import * as Vue from 'vue'
 import { computed, createApp, defineComponent, nextTick, ref } from 'vue'
 import { compileTemplate, parse, type SFCTemplateBlock } from 'vue/compiler-sfc'
 
-import { FORMULA_BAR_MAX_ROWS, formulaBarRows, isLineBreakKey } from './formulaBarText.js'
+import { Button } from '../../../../../../node_modules/frappe-ui/src/components/Button'
+import {
+  FORMULA_BAR_MAX_ROWS,
+  formulaBarRows,
+  isLineBreakKey,
+  useFormulaBarExpanded,
+} from './formulaBarText.js'
 import editorSource from './index.vue?raw'
 
 type TemplateNodes = NonNullable<SFCTemplateBlock['ast']>['children']
@@ -28,6 +34,7 @@ afterEach(() => {
   unmount?.()
   unmount = null
   document.body.innerHTML = ''
+  localStorage.clear()
 })
 
 async function mountBar(value: string) {
@@ -42,8 +49,15 @@ async function mountBar(value: string) {
   const render = new Function('Vue', code)(Vue)
   const formulaValue = ref(value)
   const formulaBarFocused = ref(false)
+  const formulaInputRef = ref<HTMLTextAreaElement | null>(null)
+  const formulaBarExpanded = useFormulaBarExpanded({
+    formulaInputRef,
+    formulaValue,
+    formulaBarFocused,
+  })
   const Comp = defineComponent({
     components: {
+      Button,
       Tooltip: defineComponent({
         setup:
           (_p, { slots }) =>
@@ -58,10 +72,13 @@ async function mountBar(value: string) {
       nameBoxTyped: ref(null),
       onNameBoxEnter: () => {},
       onNameBoxDone: () => {},
-      formulaInputRef: ref(null),
+      formulaInputRef,
       formulaValue,
       formulaBarFocused,
-      formulaRows: computed(() => formulaBarRows(formulaValue.value, formulaBarFocused.value)),
+      formulaBarExpanded,
+      formulaRows: computed(() =>
+        formulaBarRows(formulaValue.value, formulaBarFocused.value, formulaBarExpanded.value),
+      ),
       readOnly: false,
       onFormulaInput: () => {},
       onFormulaKey: () => {},
@@ -82,7 +99,7 @@ async function mountBar(value: string) {
   unmount = () => app.unmount()
   await nextTick()
   const bar = host.querySelector<HTMLInputElement | HTMLTextAreaElement>('[name="formula-bar"]')!
-  return { bar, host }
+  return { bar, host, formulaValue, formulaBarFocused }
 }
 
 describe('the formula bar and line breaks', () => {
@@ -122,12 +139,86 @@ describe('the formula bar and line breaks', () => {
   })
 })
 
+describe('expanding the formula bar', () => {
+  const toggle = (host: HTMLElement) =>
+    host.querySelector<HTMLButtonElement>('[name="formula-bar-toggle"]')!
+
+  it('shows five lines without focus and grows the row instead of covering the grid', async () => {
+    const { bar, host } = await mountBar('one\ntwo\nthree')
+    const row = host.querySelector<HTMLElement>('.sn-formula-row')!
+    expect(toggle(host).getAttribute('aria-expanded')).toBe('false')
+    toggle(host).click()
+    await nextTick()
+    expect(bar.getAttribute('rows')).toBe(String(FORMULA_BAR_MAX_ROWS))
+    expect(row.classList.contains('sn-formula-row--expanded')).toBe(true)
+    expect(bar.parentElement?.classList.contains('sn-formula-field--open')).toBe(false)
+    expect(toggle(host).getAttribute('aria-expanded')).toBe('true')
+    bar.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    expect(bar.getAttribute('rows')).toBe(String(FORMULA_BAR_MAX_ROWS))
+    expect(bar.parentElement?.classList.contains('sn-formula-field--open')).toBe(false)
+  })
+
+  it('collapses back to the one-line bar', async () => {
+    const { bar, host } = await mountBar('one\ntwo')
+    const row = host.querySelector<HTMLElement>('.sn-formula-row')!
+    toggle(host).click()
+    await nextTick()
+    toggle(host).click()
+    await nextTick()
+    expect(bar.getAttribute('rows')).toBe('1')
+    expect(row.classList.contains('sn-formula-row--expanded')).toBe(false)
+  })
+
+  it('remembers the choice in this browser', async () => {
+    const first = await mountBar('one\ntwo')
+    toggle(first.host).click()
+    await nextTick()
+    unmount?.()
+    unmount = null
+    const { bar } = await mountBar('one\ntwo')
+    expect(bar.getAttribute('rows')).toBe(String(FORMULA_BAR_MAX_ROWS))
+  })
+
+  it('starts a newly selected cell at its first line', async () => {
+    const { bar, formulaValue, formulaBarFocused } = await mountBar('a\n'.repeat(20))
+    let top = 0
+    Object.defineProperty(bar, 'scrollTop', {
+      get: () => top,
+      set: (v: number) => (top = v),
+      configurable: true,
+    })
+    bar.scrollTop = 120
+    formulaValue.value = 'b\n'.repeat(20)
+    await nextTick()
+    expect(bar.scrollTop).toBe(0)
+    formulaBarFocused.value = true
+    bar.scrollTop = 120
+    formulaValue.value = 'c\n'.repeat(20)
+    await nextTick()
+    expect(bar.scrollTop).toBe(120)
+  })
+
+  it('keeps the grid focused when the chevron is pressed', async () => {
+    const { host } = await mountBar('one')
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    toggle(host).dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+  })
+})
+
 describe('formula bar rows and keys', () => {
   it('counts lines only while focused, up to the cap', () => {
     expect(formulaBarRows('a\nb\nc', false)).toBe(1)
     expect(formulaBarRows('a\nb\nc', true)).toBe(3)
     expect(formulaBarRows('a\n'.repeat(20), true)).toBe(FORMULA_BAR_MAX_ROWS)
     expect(formulaBarRows(42, true)).toBe(1)
+  })
+
+  it('always uses the full height when expanded', () => {
+    expect(formulaBarRows('a', false, true)).toBe(FORMULA_BAR_MAX_ROWS)
+    expect(formulaBarRows('a\nb', true, true)).toBe(FORMULA_BAR_MAX_ROWS)
+    expect(formulaBarRows('a\nb', true, false)).toBe(2)
   })
 
   it('adds a line break on Alt, Ctrl, Cmd or Shift with Enter, not plain Enter', () => {

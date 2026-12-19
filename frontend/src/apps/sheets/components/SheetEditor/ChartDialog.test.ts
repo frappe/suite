@@ -50,6 +50,20 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 vi.mock('./ChartView.vue', () => ({ default: { render: () => null } }))
+vi.mock('./ColorPicker.vue', () => ({
+  default: defineComponent({
+    props: { modelValue: String, title: String },
+    emits: ['update:modelValue'],
+    setup:
+      (props, { emit }) =>
+      () =>
+        h('button', {
+          'data-picker': props.title,
+          'data-value': props.modelValue,
+          onClick: () => emit('update:modelValue', '#123456'),
+        }),
+  }),
+}))
 
 let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
@@ -89,6 +103,8 @@ async function openDialog(displays: string[][]) {
   const headerBox = () =>
     root.querySelector<HTMLInputElement>('input[data-label="First row is header"]')!
   return {
+    root,
+    settle,
     headerBox,
     xAxis: () => root.querySelector('[data-combobox]')?.getAttribute('data-combobox'),
     async toggleHeader() {
@@ -126,5 +142,18 @@ describe('a new chart guesses the shape of its data', () => {
     await d.toggleHeader()
     expect(d.headerBox().checked).toBe(true)
     expect(d.insert()).toMatchObject({ hasHeader: true })
+  })
+})
+
+describe('series colours', () => {
+  it('are picked with the Sheets ColorPicker and land in the chart colours', async () => {
+    const d = await openDialog(WITH_HEADER)
+    expect(d.root.querySelector('input[type="color"]')).toBeNull()
+    const picker = d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!
+    expect(picker.dataset.picker).toBe('Score colour')
+    expect(picker.dataset.value).toMatch(/^#[0-9a-f]{6}$/i)
+    picker.click()
+    await d.settle()
+    expect(d.insert()).toHaveProperty(['options', 'colorScheme', 0], '#123456')
   })
 })

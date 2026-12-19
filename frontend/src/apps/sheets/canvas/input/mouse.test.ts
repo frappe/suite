@@ -163,6 +163,23 @@ describe('press', () => {
     expect(h.opts.render).toHaveBeenCalled()
   })
 
+  it('ends a selecting drag released over an overlay that keeps the mouseup to itself', () => {
+    const h = setup()
+    const overlay = document.createElement('div')
+    overlay.addEventListener('mouseup', (e) => e.stopPropagation())
+    document.body.appendChild(overlay)
+    try {
+      h.hit({ kind: 'cell', r: 0, c: 0 })
+      h.down()
+      h.over(3, 2)
+      h.move()
+      overlay.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+      expect(h.mouse.selecting()).toBe(false)
+    } finally {
+      overlay.remove()
+    }
+  })
+
   it('ends a fill drag released outside the grid, the same as on it', () => {
     const onFill = vi.fn()
     const released = (up: (h: ReturnType<typeof setup>) => void) => {
@@ -548,6 +565,19 @@ describe('drag across headers', () => {
     h.overCol(4)
     h.move()
     expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 2, c1: 4 })
+  })
+
+  it('shows the fill crosshair to editors only', () => {
+    const onFillHandle = () => true
+    const editor = setup({ hits: { at: () => ({ kind: 'none' }), onFillHandle } })
+    editor.move()
+    expect(editor.canvas.style.cursor).toBe('crosshair')
+    const viewer = setup({
+      canEdit: () => false,
+      hits: { at: () => ({ kind: 'none' }), onFillHandle },
+    })
+    viewer.move()
+    expect(viewer.canvas.style.cursor).toBe('default')
   })
 
   it('shows the grab hand only over headers that are already selected', () => {

@@ -20,8 +20,8 @@ function mount() {
   return { grid, editor, openA1 }
 }
 
-const leftOf = (el, zoom = 1) => parseFloat(el.style.left) + 0.25 * zoom
-const topOf = (el, zoom = 1) => parseFloat(el.style.top) + 0.25 * zoom
+const leftOf = (el) => parseFloat(el.style.left)
+const topOf = (el) => parseFloat(el.style.top)
 
 describe('in-cell editor stays pinned to its cell', () => {
   let h
@@ -44,8 +44,8 @@ describe('in-cell editor stays pinned to its cell', () => {
     h.grid.setZoom(2)
     const rect = h.grid.getCellRect(0, 0)
     expect(rect.x).toBeGreaterThan(before)
-    expect(leftOf(h.editor(), 2)).toBeCloseTo(rect.x, 3)
-    expect(topOf(h.editor(), 2)).toBeCloseTo(rect.y, 3)
+    expect(leftOf(h.editor())).toBeCloseTo(rect.x, 3)
+    expect(topOf(h.editor())).toBeCloseTo(rect.y, 3)
   })
 
   it('does not touch the overlay when no edit is open (guarded no-op)', () => {
@@ -78,8 +78,8 @@ describe('in-cell editor opens on the box the grid draws the cell in', () => {
     const el = parent.querySelector('textarea')!
     const a1 = grid.getCellRect(0, 0)
     const d2 = grid.getCellRect(1, 1)
-    expect(parseFloat(el.style.width)).toBeCloseTo(d2.x + d2.width - a1.x + 1.5, 3)
-    expect(parseFloat(el.style.height)).toBeCloseTo(d2.y + d2.height - a1.y + 1.5, 3)
+    expect(parseFloat(el.style.width)).toBeCloseTo(d2.x + d2.width - a1.x + 1, 3)
+    expect(parseFloat(el.style.height)).toBeCloseTo(d2.y + d2.height - a1.y + 1, 3)
     expect(el.style.textAlign).toBe('right')
     expect(el.style.fontWeight).toBe('600')
   })

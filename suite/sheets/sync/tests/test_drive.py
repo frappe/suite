@@ -1,5 +1,7 @@
 import io
+import json
 import uuid
+import zipfile
 from datetime import date
 from unittest.mock import patch
 
@@ -7,6 +9,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 from openpyxl import Workbook
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from suite import drive
 from suite.api.test_people import token_for
@@ -18,7 +21,7 @@ from suite.sheets.doctype.sheet.storage import encode_sheets_data
 from suite.sheets.drive import SPEC, _text_input, _workbook_from_xlsx, _workbook_json, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
-from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
+from suite.sheets.sync import copy_jobs, fast_copies, followups, imports, places, rows, starts, versions
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
 from suite.sheets.sync.tests.support import OpenSheet, remove_test_users, typed
@@ -26,7 +29,9 @@ from suite.sheets.sync.tests.test_copy_jobs import HAS_NODE
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-drive-owner@example.com"
+STRANGER = "sheets-drive-stranger@example.com"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+RUN_NOW = places.run_now
 
 
 class TestDriveActions(OpenSheet, IntegrationTestCase):
@@ -35,7 +40,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.addClassCleanup(remove_test_users, OWNER)
+        cls.addClassCleanup(remove_test_users, OWNER, STRANGER)
 
     def setUp(self):
         super().setUp()
@@ -49,6 +54,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         for started in (
             patch.dict(frappe.local.conf, sheets_new_sync="new"),
             patch.object(places, "request_calculation"),
+            patch.object(places, "run_now", return_value=False),
         ):
             started.start()
             self.addCleanup(started.stop)
@@ -98,6 +104,37 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
 
         self.assertEqual(self.save({"op": "load", "rev": versions.loadable_rev(self.node, seq)})["rev"], 4)
 
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
+
+    def test_a_version_is_made_ready_on_the_first_ask_while_a_place_is_free(self):
+        seq = drive.take_version(self.node, kind="milestone", label="Journey version")
+        frappe.db.commit()
+        self.save(typed(A1="", A2="", A3="after"))
+        places.run_now.side_effect = RUN_NOW
+
+        ready = versions.prepared(self.node, seq)
+
+        places.request_calculation.assert_not_called()
+        self.assertEqual(ready["label"], "Before restoring “Journey version”")
+        self.assertEqual(self.save({"op": "load", "rev": ready["rev"]})["rev"], 4)
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
+
+    def test_a_version_whose_calculation_runs_long_in_the_request_is_left_to_the_background(self):
+        seq = drive.take_version(self.node, kind="milestone", label="Before")
+        frappe.db.commit()
+        self.save(typed(A1="", A2="", A3="after"))
+        places.run_now.side_effect = RUN_NOW
+        timed_out = node_child.NodeTimedOut("TimeoutExpired")
+
+        with patch.object(versions, "next_copy", side_effect=timed_out) as calculated:
+            self.assertEqual(versions.prepared(self.node, seq), {"rev": None})
+
+        self.assertEqual(calculated.call_args.kwargs["timeout_s"], versions.PREPARE_NOW_S)
+        places.request_calculation.assert_called_once()
+        self.run_asked()
+        self.save({"op": "load", "rev": versions.loadable_rev(self.node, seq)})
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
 
@@ -158,6 +195,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.save(typed(A3="kept"))
         seq = drive.take_version(self.node, kind="milestone", label="With a bad change")
         frappe.db.commit()
+        places.run_now.side_effect = RUN_NOW
         self.assertIsNone(versions.loadable_rev(self.node, seq))
 
         self.run_asked()
@@ -334,6 +372,94 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         frappe.db.commit()
         self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
 
+    def test_an_imported_array_formula_keeps_its_formula_or_the_value_excel_saved(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Plan"
+        for row, (units, price) in enumerate([(1, 4), (2, 5), (3, 6)], start=1):
+            sheet.cell(row, 1, units)
+            sheet.cell(row, 2, price)
+        sheet["D1"] = ArrayFormula("D1", "=SUM(A1:A3*B1:B3)")
+        sheet["E1"] = ArrayFormula("E1:E3", "=A1:A3*2")
+        sheet["E2"], sheet["E3"] = 4, 6
+        sheet["G1"] = DataTableFormula(ref="G1:G2", r1="A1")
+        sheet["G2"] = 7
+        sheet["H1"] = ArrayFormula("H1", "=A1:A3*2")
+        stream = io.BytesIO()
+        book.save(stream)
+        saved = _with_saved_values(
+            stream.getvalue(),
+            {
+                '<f t="array" ref="E1:E3">A1:A3*2</f>': "2",
+                '<f t="dataTable" ref="G1:G2" r1="A1"></f>': "9",
+                '<f t="array" ref="H1">A1:A3*2</f>': "2",
+            },
+        )
+
+        workbook = _workbook_from_xlsx(saved, "Array.xlsx")
+        self.assertNotIn("<openpyxl", workbook)
+        self.assertNotIn("object at 0x", workbook)
+        self.assertEqual(json.loads(workbook)["arrayFallbacks"], {"Plan": {"H1": "2"}})
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, workbook)
+        frappe.db.commit()
+        self.run_asked()
+
+        tab = Tab(imported, OWNER, session_for(OWNER))
+        notes = tab.ask("GET", "/import-notes")[1]["notes"]
+        self.assertEqual((notes["arrays"], notes["arrayCount"]), (["Plan!E1", "Plan!G1", "Plan!H1"], 3))
+        self.use(imported)
+        self.start_session()
+        texts = self.texts()["0.1"]
+        self.assertEqual(texts[3], "=SUM(A1:A3*B1:B3)", "a formula the engine works out stays a formula")
+        self.assertEqual((texts[4], texts[6]), ("2", "9"), "the rest keep the value Excel saved")
+        self.assertEqual(
+            texts[7], "2", "a one-cell array formula whose result would spill keeps its saved value"
+        )
+        [shown] = agent.values(imported)["sheets"]
+        self.assertEqual(
+            [row[3:8] for row in shown["rows"][:3]],
+            [["32", "2", "", "9", "2"], ["", "4", "", "7"], ["", "6"]],
+        )
+
+    def test_a_sheet_being_prepared_shows_the_first_rows_of_each_tab_to_readers_only(self):
+        ensure_user(STRANGER)
+        book = Workbook()
+        first = book.active
+        first.append(["Name", "Cost", "=B2*2"])
+        first.append(["Rent", 5, "=B2+1"])
+        first.cell(row=imports.PREVIEW_ROWS + 1, column=1, value="below the first screen")
+        first.cell(row=2, column=imports.PREVIEW_COLS + 1, value="right of the first screen")
+        book.create_sheet("Second")["B3"] = "x"
+        stream = io.BytesIO()
+        book.save(stream)
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, _workbook_from_xlsx(stream.getvalue()))
+        frappe.db.commit()
+        self.addCleanup(frappe.cache.delete_value, imports.PREVIEW_KEY.format(imported))
+        tab = Tab(imported, OWNER, session_for(OWNER))
+
+        status, answer = tab.ask("GET", "/preview")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            answer["preview"],
+            {
+                "tabs": [
+                    {"name": "Sheet", "rows": {"0": ["Name", "Cost"], "1": ["Rent", "5"]}},
+                    {"name": "Second", "rows": {"2": [None, "x"]}},
+                ]
+            },
+        )
+        stranger = Tab(imported, STRANGER, session_for(STRANGER))
+        status, answer = stranger.ask("GET", "/preview")
+        self.assertEqual(
+            (status, "preview" in answer), (404, False), "no cells for someone who can't read it"
+        )
+
+        self.run_asked()
+        self.assertEqual(tab.ask("GET", "/preview"), (200, {"preview": None}), "nothing once it is live")
+
     def test_an_import_that_fails_says_so_and_can_be_tried_again(self):
         node = drive.create_document(self.home, f"Failed {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
         fill_new_sheet(node, [["Budget"]], {})
@@ -382,6 +508,15 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.use(node)
 
         self.assertEqual(self.texts(), {"0.1": ["Budget"], "0.2": ["5", "=A2*2"]})
+
+    def test_a_big_import_gets_its_fast_file(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        node = drive.create_document(self.home, f"Big {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+        fill_new_sheet(node, [[str(row * 10 + col) for col in range(10)] for row in range(2_100)], {})
+        frappe.db.commit()
+        self.run_asked()
+
+        self.assertTrue(fast_copies.exists(rows.find_doc(node).id, 0))
 
     def test_drive_hears_of_edits_and_gets_a_version_and_the_text(self):
         self.addCleanup(frappe.cache.delete_value, followups.OWED_KEY)
@@ -433,3 +568,19 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         for name in COLUMNS:
             key = "id" if name == DOC_TABLE else "doc_id"
             self.assertFalse(frappe.db.sql(f"SELECT 1 FROM `{name}` WHERE `{key}` = %s", self.doc_id), name)
+
+
+def _with_saved_values(raw: bytes, values: dict[str, str]) -> bytes:
+    """The xlsx `raw` with a last value saved after each of these formulas in its first worksheet, as Excel saves it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as source, zipfile.ZipFile(out, "w") as target:
+        for item in source.infolist():
+            data = source.read(item)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                text = data.decode()
+                for formula, value in values.items():
+                    assert f"{formula}<v></v>" in text, formula
+                    text = text.replace(f"{formula}<v></v>", f"{formula}<v>{value}</v>")
+                data = text.encode()
+            target.writestr(item, data)
+    return out.getvalue()

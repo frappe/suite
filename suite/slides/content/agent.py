@@ -11,6 +11,7 @@ import itertools
 import json
 import re
 from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 from html.parser import HTMLParser
 from typing import Literal, NamedTuple, cast
 
@@ -20,6 +21,7 @@ from frappe import _
 
 from suite import content, drive
 from suite.content import ChainBroken, checker, compaction, convert, jobs
+from suite.slides.api.media import store_media
 from suite.slides.content import APP, EDITOR, converter
 from suite.slides.content.conversion import SLIDE_COLUMNS, legacy_deck, old_row
 from suite.slides.content.files import MEDIA_ID
@@ -140,7 +142,8 @@ def create(parent: str, title: str, slides: object, template: str | None = None)
             EDITOR.doctype, docname_for_node(node), "theme", theme["name"], update_modified=False
         )
 
-    return node, push(node, replacing(adopted(node, deck)))
+    with ExitStack() as uploads:
+        return node, push(node, replacing(adopted(node, deck, uploads)))
 
 
 def write(node: str, slides: object, mode: Literal["replace", "append"]) -> int:
@@ -149,13 +152,15 @@ def write(node: str, slides: object, mode: Literal["replace", "append"]) -> int:
     theme = functools.partial(theme_of, node)
     if mode == "append":
         held = item_ids(current_doc(node))
-        return push(node, appending(adopted(node, deck_state(slides, theme, held))))
+        with ExitStack() as uploads:
+            return push(node, appending(adopted(node, deck_state(slides, theme, held), uploads)))
 
-    source = adopted(node, deck_state(slides, theme))
+    source, files = copied(node, deck_state(slides, theme))
     if content.find(APP, node):
         keep_version(node)
 
-    return push(node, replacing(source))
+    with ExitStack() as uploads:
+        return push(node, replacing(taken(node, source, files, uploads)))
 
 
 def write_slide(node: str, slide_id: str, slide: object) -> int:
@@ -181,7 +186,8 @@ def write_slide(node: str, slide_id: str, slide: object) -> int:
 
     held = item_ids(doc) - {slide_id} - set(elements_on(doc, slide_id))
     deck = deck_state([{**slide, "id": slide_id}], functools.partial(theme_of, node), held, slide_id)
-    return push(node, rewriting(slide_id, adopted(node, deck)))
+    with ExitStack() as uploads:
+        return push(node, rewriting(slide_id, adopted(node, deck, uploads)))
 
 
 def read(node: str) -> dict:
@@ -772,18 +778,34 @@ def is_media_id(value: object) -> bool:
     return value is None or (isinstance(value, str) and MEDIA_ID.fullmatch(value) is not None)
 
 
-def adopted(node: str, deck: Deck) -> pycrdt.Doc:
+def adopted(node: str, deck: Deck, uploads: ExitStack) -> pycrdt.Doc:
     """Load `deck`, with each picture it names brought under the presentation, as a paste brings one."""
+    source, files = copied(node, deck)
+    return taken(node, source, files, uploads)
+
+
+def copied(node: str, deck: Deck) -> tuple[pycrdt.Doc, list[str]]:
+    """Load `deck` with each Drive picture it names copied under the presentation, and answer the uploads it names."""
     source = compaction.load_doc([deck.state])
-    pictures = pictures_in(source.get("elements", type=pycrdt.Map))
-    if not pictures:
-        return source
+    if not pictures_in(source.get("elements", type=pycrdt.Map)):
+        return source, []
 
-    mapping = adopted_ids(node, deck.pictures)
-    for element, key in pictures:
-        element[key] = mapping[element[key]]
+    mapping, uploads = adopted_ids(node, deck.pictures)
+    renamed(source, mapping)
+    return source, uploads
 
+
+def taken(node: str, source: pycrdt.Doc, files: list[str], uploads: ExitStack) -> pycrdt.Doc:
+    """Store each File in `files` under the presentation and rename it in `source`; the File goes when `uploads` closes."""
+    renamed(source, {file: uploaded_id(node, file, uploads) for file in files})
     return source
+
+
+def renamed(source: pycrdt.Doc, mapping: dict[str, str]) -> None:
+    """Write each picture `mapping` names in `source` by its new id."""
+    for element, key in pictures_in(source.get("elements", type=pycrdt.Map)):
+        if element[key] in mapping:
+            element[key] = mapping[element[key]]
 
 
 def pictures_in(elements: pycrdt.Map) -> list[tuple[pycrdt.Map, str]]:
@@ -795,25 +817,30 @@ def pictures_in(elements: pycrdt.Map) -> list[tuple[pycrdt.Map, str]]:
     return found
 
 
-def adopted_ids(node: str, pictures: dict[str, str]) -> dict[str, str]:
-    """Bring each of `pictures` under the presentation and answer its id there, or refuse and keep no copy."""
+def adopted_ids(node: str, pictures: dict[str, str]) -> tuple[dict[str, str], list[str]]:
+    """Copy each Drive picture of `pictures` under the presentation and answer the copies' ids and the uploads, or refuse and keep no copy."""
     suffix = frappe.generate_hash(length=12)
     savepoint = f"slides_agent_media_{suffix}"
     frappe.db.savepoint(savepoint)
     mapping: dict[str, str] = {}
+    uploads: list[str] = []
     try:
         for picture, place in pictures.items():
-            mapping |= adopted_id(node, picture, place)
+            copy = adopted_id(node, picture, place)
+            if copy:
+                mapping[picture] = copy
+            else:
+                uploads.append(picture)
     except Exception as error:
         drive.rollback_savepoint(savepoint, error)
         raise
 
     frappe.db.release_savepoint(savepoint)
-    return mapping
+    return mapping, uploads
 
 
-def adopted_id(node: str, picture: str, place: str) -> dict[str, str]:
-    """Bring the file `picture` that `place` names under the presentation, and answer its id there."""
+def adopted_id(node: str, picture: str, place: str) -> str | None:
+    """Copy the Drive file `picture` that `place` names under the presentation and answer the copy's id, or None for an upload."""
     try:
         mapping = drive.adopt_media(node, [picture])
     except drive.DriveConflict:
@@ -823,12 +850,21 @@ def adopted_id(node: str, picture: str, place: str) -> dict[str, str]:
             )
         ) from None
 
-    if picture not in mapping:
-        raise SlidesRefused(
-            _("{0} names {1}, a file that isn't there or that you can't read").format(place, picture)
-        )
+    if picture in mapping:
+        return mapping[picture]
 
-    return mapping
+    if frappe.db.get_value("File", picture, "owner") == frappe.session.user:
+        return None
+
+    raise SlidesRefused(
+        _("{0} names {1}, a file that isn't there or that you can't read").format(place, picture)
+    )
+
+
+def uploaded_id(node: str, file: str, uploads: ExitStack) -> str:
+    """Store the File the writer uploaded under the presentation, with the checks and refusals of `media.add`."""
+    upload = uploads.enter_context(drive.taken_file(file, into=node))
+    return store_media(node, upload)["file_url"]
 
 
 def converted(rows: list[frappe._dict], labels: list[str], held: frozenset[str]) -> convert.Converted:

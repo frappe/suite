@@ -84,6 +84,7 @@ import {
 } from '@/apps/slides/stores/presentation'
 import {
   changeEditorSlide,
+  currentSlide,
   focusedSlide,
   handleInsertSlide,
   setSlideIndex,
@@ -107,6 +108,7 @@ import { othersPresentWarning, type RestoreNotice } from '@/platform/collab/rest
 import UsersBar from '@/platform/collab/UsersBar.vue'
 import { useHideRail } from '@/platform/rail'
 import { getCookieSessionUser, useSession } from '@/platform/session'
+import { useInteractionWithin } from '@/platform/shortcuts'
 import { translate } from '@/platform/translation'
 
 import { createSlidesAccess } from './access'
@@ -139,7 +141,10 @@ const Slideshow = defineAsyncComponent(() => import('@/apps/slides/pages/Slidesh
 
 const props = defineProps<{
   session: DocumentSession
+  focused?: boolean
+  follow?: string | null
 }>()
+const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
 const loading = ref(true)
 const loaded = ref(false)
 const loadError = ref('')
@@ -228,31 +233,63 @@ const canRestoreVersions = computed(
 const phone = useMediaQuery('(max-width: 767px)')
 const convertedRoom = useConvertedRoom({
   session: props.session,
-  mayEdit: () => access.writable.value && !composite.value && !restoring.value && !phone.value,
+  mayEdit: () =>
+    access.writable.value &&
+    !!userSession.user.value &&
+    !composite.value &&
+    !restoring.value &&
+    !phone.value,
   isPresenting: () => route.name === 'slides-slideshow',
   retainRecovery,
   retainStickyOrOffer,
   onThreadsChanged: () => void comments.refresh(),
   onVersionRestored: (restored) => void sidePanel.value?.tellRestoredByOther(restored),
-  onAccessRefused: () => {
-    if (access.writable.value) {
+  onAccessRefused: (reason) => {
+    if (access.writable.value && (!props.focused || reason !== 'lost_read')) {
       void props.session.refreshAccess().catch(() => {})
     }
   },
   onCopyKept: () => void syncRoomKept(),
 })
 provide('livePresence', convertedRoom.presence)
+let programmatic: string | null = null
+watch(
+  () =>
+    [
+      props.follow ? (convertedRoom.slideOfUser.value.get(props.follow) ?? null) : null,
+      slides.value,
+    ] as const,
+  ([target]) => {
+    const index = target ? slides.value.findIndex((slide) => slide.clientId === target) : -1
+    programmatic = target
+    if (index >= 0 && index !== slideIndex.value) changeEditorSlide(index, false)
+  },
+  { immediate: true },
+)
+watch(
+  () => currentSlide.value?.clientId ?? null,
+  (shown, previous) => {
+    if (programmatic === shown) {
+      programmatic = null
+      return
+    }
+    programmatic = null
+    if (props.follow && loaded.value && slides.value.some((slide) => slide.clientId === previous))
+      emit('update:follow', null)
+  },
+)
 const roomPeople = convertedRoom.people
 const { isNavigationPanelOpen } = useNavigationPanel()
-const isNoticeBesidePanel = computed(() => !phone.value && isNavigationPanelOpen.value)
 const canvasReadonly = computed(() => inReadonlyMode.value || phone.value)
 const editing = computed(() => !canvasReadonly.value)
+const fitsSlide = computed(() => phone.value || (props.focused && !editing.value))
+const isNoticeBesidePanel = computed(() => !fitsSlide.value && isNavigationPanelOpen.value)
 const isPanelOverProperties = computed(() => editing.value && !previewed.value)
 const { open: showThemeDialog, offer: offerTheme } = useNewPresentationTheme(
   props.session.contentDocname,
   computed(() => !inReadonlyMode.value),
 )
-useHideRail()
+useHideRail(() => !props.focused)
 
 const releaseContext = setDocumentContext(
   props.session.contentDocname,
@@ -270,10 +307,18 @@ const history = useCommandHistory(slides, {
   actionOrder: historyMetaActionOrder,
 })
 setCommandHistory(history)
+const surfaceRoot = useTemplateRef<HTMLElement>('surfaceRoot')
+const keyboardInSurface = props.focused
+  ? useInteractionWithin((target) => !!surfaceRoot.value?.contains(target))
+  : null
+const ownsKeyboard = () => !keyboardInSurface || keyboardInSurface.value
 useShortcuts(
   computed(() => canvasReadonly.value || !!previewed.value),
   inSlideShowMode,
+  ownsKeyboard,
+  () => !props.focused,
 )
+provide('ownsKeyboard', ownsKeyboard)
 provide('inReadonlyMode', canvasReadonly)
 provide('inSlideShowMode', inSlideShowMode)
 provide('isOnline', online)
@@ -847,11 +892,14 @@ const saveState = computed<DocumentSaveState>(() =>
 async function flush() {
   flushLive()
 }
-useDocumentLeaveGuard({
-  state: () => saveState.value,
-  flush,
-  retainRecovery,
-})
+useDocumentLeaveGuard(
+  {
+    state: () => saveState.value,
+    flush,
+    retainRecovery,
+  },
+  props.focused,
+)
 watch(convertedRoom.saveState, (state) => {
   if (!isConverted.value) return
 
@@ -881,7 +929,11 @@ watch(
   { flush: 'post' },
 )
 function warnBeforeUnload(event: Event) {
-  resolveDocumentUnload({ state: () => saveState.value, retainRecovery: retainOrWarn }, event)
+  resolveDocumentUnload(
+    { state: () => saveState.value, retainRecovery: retainOrWarn },
+    event,
+    props.focused,
+  )
 }
 
 watch(online, () => refreshOfflineStatus(presentationId.value))
@@ -968,11 +1020,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div
+    ref="surfaceRoot"
     class="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-surface-base"
     :inert="presenting"
     @click="focusedSlide = null"
   >
     <DriveDocumentHeader
+      v-if="!focused"
       :session="session"
       title-label="Presentation title"
       :save-state="saveState"
@@ -1062,7 +1116,7 @@ onBeforeUnmount(() => {
           />
           <SlidesVersionPreview :session="session" :seq="String(previewed.seq)" />
         </template>
-        <template v-else-if="phone">
+        <template v-else-if="fitsSlide">
           <div class="relative flex min-h-0 flex-1">
             <SlideContainer v-if="presentationDoc" fit />
           </div>

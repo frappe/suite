@@ -2,15 +2,16 @@ import * as Y from 'yjs'
 
 import type { WorkbookClient } from '../core/client'
 import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
+import { inProcessClient } from '../core/in-process'
 import { MIN_ROW_H, type ViewSnapshot } from '../core/view-model'
 import { createFormatsEngine } from '../engine/formats'
 import type { MergeSlice } from '../engine/merge'
 import type { ProtectionSheet } from '../engine/protection'
 import { parseSparkline } from '../engine/sparkline'
+import { Refusal, refuse } from '../sync/agentRefusal'
 import { cellId, colLabel, parseCellId } from '../utils/cells'
 import { applyNumberFmt } from '../utils/format-number'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
-import { inProcessClient } from './conversion'
 import { docToHtml } from './html'
 import { buildWorkbookFromDoc } from './load'
 import {
@@ -43,45 +44,6 @@ export interface AgentHeader {
   values?: true
   write?: unknown
   client?: number
-}
-
-type Reason =
-  | 'no_sheets'
-  | 'too_many_sheets'
-  | 'name'
-  | 'taken'
-  | 'no_sheet'
-  | 'start'
-  | 'rows'
-  | 'value'
-  | 'too_long'
-  | 'too_many_cells'
-  | 'past_grid'
-  | 'merged'
-  | 'protected'
-  | 'too_large'
-  | 'too_many_values'
-  | 'row'
-  | 'heights'
-  | 'height'
-
-interface Refused {
-  reason: Reason
-  sheet?: string
-  cell?: string
-}
-
-export class Refusal extends Error {
-  constructor(readonly refused: Refused) {
-    super(refused.reason)
-  }
-}
-
-export function refuse(reason: Reason, sheet?: string, cell?: string): never {
-  const refused: Refused = { reason }
-  if (sheet !== undefined) refused.sheet = sheet
-  if (cell) refused.cell = cell
-  throw new Refusal(refused)
 }
 
 export function agentAnswer(header: AgentHeader, parts: Uint8Array[]) {

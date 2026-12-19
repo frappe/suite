@@ -7,6 +7,7 @@ import type { BodyView, Mail } from '@/apps/mail/types'
 
 const handed = vi.hoisted(() => new Array<string>())
 const screen = vi.hoisted(() => ({ phone: false }))
+const own = vi.hoisted(() => ({ identities: new Array<{ email: string }>() }))
 
 vi.mock('@/platform/feedback', async () => {
   const { h } = await import('vue')
@@ -51,7 +52,7 @@ vi.mock('@/apps/mail/utils/accountScope', () => ({
   injectAccountScope: () => ({
     accountId: ref('alice@example.com'),
     mailboxIds: ref({ inbox: 'in', trash: 'tr', sent: 'se', drafts: 'dr' }),
-    identities: ref({ data: [] }),
+    identities: ref({ data: own.identities }),
     screenedAddresses: ref({ data: [] }),
   }),
 }))
@@ -77,16 +78,17 @@ afterEach(() => {
   app?.unmount()
   handed.length = 0
   screen.phone = false
+  own.identities = []
 })
 
-const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail]) => {
+const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail], current: Mail = mail) => {
   const onToggleAsSent = vi.fn()
   const root = document.createElement('div')
   app = createApp({
     render: () =>
       h(MailActions, {
         mailbox: 'in',
-        mail,
+        mail: current,
         isCollapsed: false,
         showReplyAll: false,
         popOutDraft: () => {},
@@ -112,12 +114,12 @@ describe("a message's More menu in the dark theme", () => {
   it('offers nothing about colours for a message that is shown as authored', () => {
     const { item } = menuFor(undefined)
     expect(item('Show as Sent')).toBeUndefined()
-    expect(item('Show in Dark Theme')).toBeUndefined()
+    expect(item('Show in dark theme')).toBeUndefined()
   })
 
   it('offers to show a recoloured message as sent', () => {
     const { item, onToggleAsSent } = menuFor('adapted')
-    expect(item('Show in Dark Theme')).toBeUndefined()
+    expect(item('Show in dark theme')).toBeUndefined()
     item('Show as Sent')!.click()
     expect(onToggleAsSent).toHaveBeenCalledOnce()
   })
@@ -125,7 +127,7 @@ describe("a message's More menu in the dark theme", () => {
   it('offers to go back to the dark theme once the message is shown as sent', () => {
     const { item, onToggleAsSent } = menuFor('asSent')
     expect(item('Show as Sent')).toBeUndefined()
-    item('Show in Dark Theme')!.click()
+    item('Show in dark theme')!.click()
     expect(onToggleAsSent).toHaveBeenCalledOnce()
   })
 })
@@ -133,7 +135,7 @@ describe("a message's More menu in the dark theme", () => {
 describe("a message's menu", () => {
   it('offers no event: an event is made from a date in the message instead', () => {
     const { item } = menuFor(undefined)
-    expect(item('Download Email')).toBeDefined()
+    expect(item('Download message')).toBeDefined()
     expect(handed.filter((label) => /event/i.test(label))).toEqual([])
   })
 })
@@ -141,17 +143,33 @@ describe("a message's menu", () => {
 describe("a message's menu beside the conversation toolbar", () => {
   const earlier = fromPartial<Mail>({ ...mail, name: 'm0', id: 'm0' })
   const replyDraft = fromPartial<Mail>({ ...mail, name: 'd1', id: 'd1', draft: 1 })
-  const toolbarRepeats = ['Mark as Junk', 'Move to Trash', 'Mark Unread from Here', 'Print']
+  const toolbarRepeats = ['Mark as Junk', 'Move to Trash', 'Mark unread from here', 'Print']
 
   it('leaves the toolbar its actions when the message is the only one, a draft beside it or not', () => {
     const { item } = menuFor(undefined, [mail, replyDraft])
     for (const label of toolbarRepeats) expect(item(label)).toBeUndefined()
-    expect(item('Block Sender')).toBeDefined()
+    expect(item('Block sender')).toBeDefined()
   })
 
   it('keeps them for this one message in a longer conversation', () => {
     const { item } = menuFor(undefined, [earlier, mail])
     for (const label of toolbarRepeats) expect(item(label)).toBeDefined()
+  })
+
+  it('offers no Mark unread from here when only your own mail is left from here: it stays read', () => {
+    own.identities = [{ email: 'bob@example.com' }]
+    const sent = fromPartial<Mail>({
+      ...mail,
+      duplicates: [{ id: 'm1s', mailboxes: [{ mailbox_id: 'se' }] }],
+    })
+    const { item } = menuFor(undefined, [earlier, sent], sent)
+    expect(item('Mark unread from here')).toBeUndefined()
+  })
+
+  it('offers it for mail from a shared address of yours that you did not send', () => {
+    own.identities = [{ email: 'bob@example.com' }]
+    const { item } = menuFor(undefined, [earlier, mail])
+    expect(item('Mark unread from here')).toBeDefined()
   })
 })
 

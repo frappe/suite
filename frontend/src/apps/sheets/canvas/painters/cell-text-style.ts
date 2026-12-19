@@ -5,7 +5,7 @@ import type { CellFormat } from '../types.js'
 
 export function inkFor(fmt: CellFormat): string {
   if (fmt.color) return fmt.color
-  if (fmt.hyperlink) return '#007BE0'
+  if (fmt.hyperlink) return COLORS.hyperlink
   const light = prefersLightInk(fmt.backgroundColor)
   if (light == null) return COLORS.cellText
   return light ? COLORS.inkOnDark : COLORS.inkOnLight

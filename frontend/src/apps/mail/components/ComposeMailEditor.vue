@@ -44,7 +44,7 @@
                 @click="popOut()"
               >
                 <template #icon>
-                  <component :is="ExternalLink" class="text-ink-gray-5 h-4 w-4" />
+                  <span class="lucide-external-link text-ink-gray-5 h-4 w-4" aria-hidden="true" />
                 </template>
               </Button>
             </div>
@@ -86,9 +86,10 @@
                 @click="toggleCcBcc"
               >
                 <template #icon>
-                  <component
-                    :is="showCcBcc ? ChevronUp : ChevronDown"
+                  <span
+                    :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
                     class="text-ink-gray-5 h-4 w-4"
+                    aria-hidden="true"
                   />
                 </template>
               </Button>
@@ -162,7 +163,7 @@
               @click="popOut()"
             >
               <template #icon>
-                <component :is="ExternalLink" class="text-ink-gray-5 h-4 w-4" />
+                <span class="lucide-external-link text-ink-gray-5 h-4 w-4" aria-hidden="true" />
               </template>
             </Button>
           </div>
@@ -202,9 +203,10 @@
                     @click="toggleCcBcc"
                   >
                     <template #icon>
-                      <component
-                        :is="showCcBcc ? ChevronUp : ChevronDown"
+                      <span
+                        :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
                         class="text-ink-gray-5 h-4 w-4"
+                        aria-hidden="true"
                       />
                     </template>
                   </Button>
@@ -269,7 +271,7 @@
             v-if="isDragging"
             class="bg-surface-gray-1/90 text-ink-gray-3 absolute inset-0 z-50 flex flex-col items-center justify-center space-y-1 rounded-4"
           >
-            <UploadCloud class="stroke-1.5 h-12 w-12" />
+            <span class="lucide-upload-cloud h-12 w-12" aria-hidden="true" />
             <p class="text-lg-semibold">{{ __('Drop files to upload') }}</p>
           </div>
 
@@ -357,15 +359,6 @@
 <script setup lang="ts">
 import { Button, Combobox, Dropdown, Tooltip, UploadError, useFileUpload } from 'frappe-ui'
 import { Editor, EditorContent } from 'frappe-ui/editor'
-import {
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  Forward,
-  Reply,
-  ReplyAll,
-  UploadCloud,
-} from 'lucide-vue-next'
 import {
   computed,
   inject,
@@ -584,17 +577,17 @@ const localDraftActions = computed(() => [
     options: [
       {
         label: __('Reply'),
-        icon: Reply,
+        icon: 'lucide-reply',
         onClick: () => emit('reply'),
       },
       {
-        label: __('Reply All'),
-        icon: ReplyAll,
+        label: __('Reply all'),
+        icon: 'lucide-reply-all',
         onClick: () => emit('replyAll'),
       },
       {
         label: __('Forward'),
-        icon: Forward,
+        icon: 'lucide-forward',
         onClick: () => emit('forward'),
       },
     ],
@@ -603,8 +596,8 @@ const localDraftActions = computed(() => [
     group: '',
     options: [
       {
-        label: __('Pop Out'),
-        icon: ExternalLink,
+        label: __('Pop out'),
+        icon: 'lucide-external-link',
         onClick: () => popOut(),
         condition: () => !isLoading.value,
       },

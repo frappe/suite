@@ -38,7 +38,7 @@
             data-testid="people-search"
           >
             <template #prefix>
-              <lucide-search class="w-4 h-4 text-ink-gray-5" />
+              <span class="lucide-search w-4 h-4 text-ink-gray-5" aria-hidden="true" />
             </template>
           </FormControl>
         </div>

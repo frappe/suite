@@ -11,7 +11,9 @@
       <div class="flex w-max items-center gap-1.5">
         <AdaptiveDropdown :options="folderOptions" :title="__('Folder')">
           <Button v-bind="searchChip(!!query.inMailbox)" :label="folderLabel">
-            <template #suffix><ChevronDown class="size-4" /></template>
+            <template #suffix
+              ><span class="lucide-chevron-down size-4" aria-hidden="true"
+            /></template>
           </Button>
         </AdaptiveDropdown>
         <Button
@@ -22,11 +24,15 @@
           :label="person.label"
           @click="pickPerson(person.key)"
         >
-          <template #suffix><ChevronDown class="size-4 shrink-0" /></template>
+          <template #suffix
+            ><span class="lucide-chevron-down size-4 shrink-0" aria-hidden="true"
+          /></template>
         </Button>
         <AdaptiveDropdown :options="dateOptions" :title="__('Date')">
           <Button v-bind="searchChip(!!(query.after || query.before))" :label="dateLabel">
-            <template #suffix><ChevronDown class="size-4" /></template>
+            <template #suffix
+              ><span class="lucide-chevron-down size-4" aria-hidden="true"
+            /></template>
           </Button>
         </AdaptiveDropdown>
         <Button
@@ -47,7 +53,7 @@
           :aria-label="__('Remove {0}', [extra.label])"
           @click="setFilter(extra.key, undefined)"
         >
-          <template #suffix><X class="size-3.5" /></template>
+          <template #suffix><span class="lucide-x size-3.5" aria-hidden="true" /></template>
         </Button>
       </div>
     </div>
@@ -78,7 +84,6 @@
 <script setup lang="ts">
 import { watchDebounced } from '@vueuse/core'
 import { Button } from 'frappe-ui'
-import { ChevronDown, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -87,7 +92,7 @@ import SearchPersonSheet from '@/apps/mail/components/mobile/SearchPersonSheet.v
 import { useRecentMailSearches } from '@/apps/mail/composables/recentMailSearches'
 import { userStore } from '@/apps/mail/stores/user'
 import type { MailboxData } from '@/apps/mail/types'
-import { mailSearchRoute } from '@/apps/mail/utils/composables'
+import { isSearchFilterKey, mailSearchRoute } from '@/apps/mail/utils/composables'
 import { dateRangeLabel, searchDatePresets, searchLabel } from '@/apps/mail/utils/phoneSearch'
 import { folderIcon } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -140,7 +145,7 @@ const remember = () =>
   rememberSearch({
     text: query.value.text ?? '',
     filters: Object.fromEntries(
-      Object.entries(query.value).filter(([key]) => !['text', 'all_accounts'].includes(key)),
+      Object.entries(query.value).filter(([key]) => isSearchFilterKey(key)),
     ),
     label: searchLabel(query.value, folderName),
     account: store.accountId,

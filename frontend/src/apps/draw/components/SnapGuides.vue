@@ -10,19 +10,33 @@ const props = defineProps<{
 }>()
 
 const tickSize = computed(() => 5 / props.scale)
+const markSize = computed(() => 3 / props.scale)
+
+function markPath(guide: AlignmentGuide, mark: number): string {
+  const x = guide.axis === 'x' ? guide.position : mark
+  const y = guide.axis === 'x' ? mark : guide.position
+  const size = markSize.value
+  return `M ${x - size} ${y - size} L ${x + size} ${y + size} M ${x - size} ${y + size} L ${x + size} ${y - size}`
+}
 </script>
 
 <template>
   <g class="snap-guides">
-    <line
-      v-for="(guide, index) in alignmentGuides"
-      :key="`alignment-${guide.axis}-${index}`"
-      :x1="guide.axis === 'x' ? guide.position : guide.start"
-      :y1="guide.axis === 'x' ? guide.start : guide.position"
-      :x2="guide.axis === 'x' ? guide.position : guide.end"
-      :y2="guide.axis === 'x' ? guide.end : guide.position"
-      class="snap-guide-line"
-    />
+    <g v-for="(guide, index) in alignmentGuides" :key="`alignment-${guide.axis}-${index}`">
+      <line
+        :x1="guide.axis === 'x' ? guide.position : guide.start"
+        :y1="guide.axis === 'x' ? guide.start : guide.position"
+        :x2="guide.axis === 'x' ? guide.position : guide.end"
+        :y2="guide.axis === 'x' ? guide.end : guide.position"
+        class="snap-guide-line"
+      />
+      <path
+        v-for="mark in guide.marks"
+        :key="`mark-${mark}`"
+        :d="markPath(guide, mark)"
+        class="snap-guide-line"
+      />
+    </g>
 
     <g v-for="(marker, index) in spacingMarkers" :key="`spacing-${marker.axis}-${index}`">
       <line
@@ -56,9 +70,9 @@ const tickSize = computed(() => 5 / props.scale)
 }
 
 .snap-guide-line {
-  stroke: var(--ink-pink-5);
+  fill: none;
+  stroke: var(--ink-pink-6);
   stroke-width: 1px;
-  stroke-dasharray: 1 3;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }

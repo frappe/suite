@@ -89,6 +89,17 @@ it('joins the authorized Frappe room and reconciles live events against the snap
   receive('meet_chat', { channel: 'other', revision: 2, events: [['chat:message', message]] })
   receive('meet_chat', { channel: 'first', revision: 1, events: [['chat:message', message]] })
   expect(messages).toHaveBeenCalledTimes(1)
+
+  const corrected = { ...message, message: 'Updated', edited: true }
+  mutation.mockResolvedValueOnce({ ...snapshot, revision: 2, messages: [corrected] })
+  receive('meet_chat', {
+    channel: 'first',
+    revision: 2,
+    events: [['chat:edited', { messageId: 'next' }]],
+  })
+  await Promise.resolve()
+  expect(history).toHaveBeenLastCalledWith({ ...chatSnapshot, messages: [corrected] })
+  expect(messages).toHaveBeenCalledTimes(1)
 })
 
 it('rejoins after disconnect and ignores an in-flight snapshot for a rotated room', async () => {
@@ -144,12 +155,18 @@ it('loads history and fills missed updates using call status while realtime is o
 it('uses admitted HTTP credentials for writes and maps chat actions to the API inputs', async () => {
   const { transport } = setup()
   await transport.sendChatMessage('Reply', { replyToId: 'message', clientId: 'untrusted' })
+  await transport.editChatMessage('message', 'Updated')
   await transport.setChatReaction({ messageId: 'message', emoji: '👍', active: true })
   await transport.sendChatPin('message', 'unpin')
   expect(mutation.mock.calls).toEqual([
     [
       api.meet.chat.send,
       { ...connection, message: 'Reply', reply_to_id: 'message', client_id: 'untrusted' },
+      { silent: true },
+    ],
+    [
+      api.meet.chat.edit,
+      { ...connection, message_id: 'message', message: 'Updated' },
       { silent: true },
     ],
     [

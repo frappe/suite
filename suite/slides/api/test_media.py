@@ -302,6 +302,18 @@ class TestSlidesMedia(IntegrationTestCase):
         self.assertLessEqual({behind_file_row, behind_blob_url}, used)
         self.assertNotIn(not_shown, used)
 
+    def test_a_picture_the_owner_uploaded_first_is_added_by_its_file_name(self):
+        picture = frappe.get_doc(
+            {"doctype": "File", "file_name": "banner.png", "content": encoded(gradient()), "is_private": 1}
+        ).insert()
+
+        answer = media.add(self.deck.name, file=picture.name)
+
+        _stream, mime = drive.read_file(answer["file_url"])
+        self.assertEqual(answer["file_name"], "banner.webp")
+        self.assertEqual(mime, "image/webp")
+        self.assertFalse(frappe.db.exists("File", picture.name))
+
     def test_a_reader_cannot_add_media(self):
         share(self.deck.name, READER)
 

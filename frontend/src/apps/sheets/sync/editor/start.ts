@@ -1,9 +1,8 @@
 import type { OpenSheetOptions } from '../../collab/open-sync'
-import type { OpenedSync } from '../../collab/sheet-sync'
-import type { GlueStores } from '../../collab/stores'
 import { pageHost } from '../session/page'
+import type { GlueStores } from './glueStores'
 import type { FromWorker } from './messages'
-import { openEditorSync, type WorkerLink } from './open'
+import { openEditorSync, type NewSyncOpened, type WorkerLink } from './open'
 import type { EditorStores } from './storeEdits'
 
 export function spawn(): WorkerLink {
@@ -27,10 +26,20 @@ export async function openNewSync({
   session,
   stores,
   ...options
-}: OpenSheetOptions): Promise<OpenedSync> {
+}: OpenSheetOptions): Promise<NewSyncOpened> {
   if (!isEditorStores(stores)) throw new TypeError('The editor has no formats')
   const host = pageHost(session)
   const prepareRestore = async (version: number) =>
     (await import('./versions')).prepareRestore(session, version)
-  return openEditorSync({ ...options, stores, host, link: spawn(), prepareRestore })
+  const opened = await openEditorSync({ ...options, stores, host, link: spawn(), prepareRestore })
+  if (opened.state === 'live' && session.onAccessRefresh) {
+    const { sync } = opened
+    const stop = session.onAccessRefresh(() => void sync.regainAccess(() => true))
+    const close = sync.close.bind(sync)
+    sync.close = async () => {
+      stop()
+      await close()
+    }
+  }
+  return opened
 }

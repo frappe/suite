@@ -12,7 +12,7 @@ import {
   type StoreItem,
   type StoreSlide,
 } from '@/apps/slides/collab/liveDeck'
-import { sharedPresence } from '@/apps/slides/collab/livePresence'
+import { sharedPresence, slideOf } from '@/apps/slides/collab/livePresence'
 import { liveTextExtensions } from '@/apps/slides/collab/liveText'
 import { lastSelector, usePeopleSelecting } from '@/apps/slides/collab/peerOutlines'
 import { resetGrowthBaseline } from '@/apps/slides/composables/useTextEditor'
@@ -80,7 +80,7 @@ interface RoomHost {
   retainStickyOrOffer: () => boolean
   onThreadsChanged: () => void
   onVersionRestored: (restored: VersionRestored) => void
-  onAccessRefused: () => void
+  onAccessRefused: (reason: LostAccess) => void
   onCopyKept: () => void
 }
 
@@ -114,6 +114,7 @@ export function useConvertedRoom({
   const status = shallowRef<RoomStatus | null>(null)
   const presence = shallowRef<RoomPresence | null>(null)
   const people = shallowRef<ReturnType<typeof peopleOf>>([])
+  const slideOfUser = shallowRef<ReadonlyMap<string, string>>(new Map())
   const selectorOf = lastSelector(usePeopleSelecting(presence))
   let deck: LiveDeck | null = null
   let stopWatching = () => {}
@@ -309,8 +310,30 @@ export function useConvertedRoom({
     const readPeople = () => {
       people.value = peopleOf(roomPresence.peers, presenceColours(roomPresence))
     }
+    const readSlides = () => {
+      const states = roomPresence.awareness.getStates()
+      const slides = new Map<string, string>()
+      for (const peer of roomPresence.peers) {
+        const slide = slideOf(states.get(peer.pid)?.cursor)
+        if (slide) slides.set(peer.user, slide)
+      }
+      slideOfUser.value = slides
+    }
     readPeople()
-    const stopPeople = roomPresence.onChange(readPeople)
+    readSlides()
+    const stopPeople = roomPresence.onChange(() => {
+      readPeople()
+      readSlides()
+    })
+    roomPresence.awareness.on('change', readSlides)
+    const stopSlide = watch(
+      (): string | null => {
+        const id: unknown = currentSlide.value?.clientId
+        return typeof id === 'string' ? id : null
+      },
+      (id) => shared.publishSlide(id),
+      { immediate: true },
+    )
     const stopRestores = liveRoom.onChange(() => liveDeck.followRestore())
     const stopRepair = watch(canWrite, (writable) => {
       if (writable) {
@@ -328,6 +351,9 @@ export function useConvertedRoom({
     )
     return () => {
       stopPeople()
+      stopSlide()
+      roomPresence.awareness.off('change', readSlides)
+      slideOfUser.value = new Map()
       people.value = []
       stopRestores()
       stopRepair()
@@ -366,8 +392,8 @@ export function useConvertedRoom({
     const isRefused = hasLostAccess(liveStatus) && !hasLostAccess(status.value)
     const isCopyKept = liveStatus.keptCopyCount > (status.value?.keptCopyCount ?? 0)
     status.value = liveStatus
-    if (isRefused) {
-      onAccessRefused()
+    if (isRefused && (blockReason === 'lost_edit' || blockReason === 'lost_read')) {
+      onAccessRefused(blockReason)
     }
 
     if (isCopyKept) {
@@ -426,6 +452,10 @@ export function useConvertedRoom({
     const liveRoom = room.value
     if (!liveRoom) {
       return 'reload'
+    }
+
+    if (!mayEdit()) {
+      return 'held'
     }
 
     await liveRoom.regainAccess(mayEdit)
@@ -497,6 +527,7 @@ export function useConvertedRoom({
     saveState,
     presence,
     people,
+    slideOfUser,
     open,
     close,
     restore,

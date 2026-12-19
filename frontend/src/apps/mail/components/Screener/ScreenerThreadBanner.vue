@@ -2,7 +2,10 @@
   <div role="region" :aria-label="__('Unknown sender')">
     <div class="bg-surface-gray-1 flex items-center gap-3 rounded-6 px-3 py-2">
       <div class="flex min-w-0 flex-1 items-start gap-3">
-        <UserRoundSearch class="text-ink-gray-5 mt-0.5 size-4 shrink-0" />
+        <span
+          class="lucide-user-round-search text-ink-gray-5 mt-0.5 size-4 shrink-0"
+          aria-hidden="true"
+        />
         <div
           class="text-p-sm text-ink-gray-8 min-w-0 flex-1 [overflow-wrap:anywhere]"
           :title="emails"
@@ -39,7 +42,9 @@
               class="!rounded-l-none border-l border-white/20 !px-1.5 dark:border-black/20"
               :aria-label="__('More ways to say yes')"
             >
-              <template #icon><ChevronDown class="size-4" /></template>
+              <template #icon
+                ><span class="lucide-chevron-down size-4" aria-hidden="true"
+              /></template>
             </Button>
           </Dropdown>
         </div>
@@ -50,7 +55,6 @@
 
 <script setup lang="ts">
 import { Button, Dropdown } from 'frappe-ui'
-import { ChevronDown, UserRoundSearch } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 type Sender = { email: string; name?: string }

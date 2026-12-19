@@ -64,7 +64,7 @@ import { Avatar, Button, Skeleton, TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
 import { api, useQuery } from '@/api'
-import { timeLabel } from '@/apps/calendar/booking/internal/labels'
+import { dayFirstFormat, timeLabel } from '@/apps/calendar/booking/internal/labels'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import type { HostedBooking } from '@/apps/calendar/utils/bookingPage'
 import { userTimeZone } from '@/platform/time-zone'
@@ -116,10 +116,8 @@ const countLabel = computed(() => {
   return count === 1 ? __('1 booking') : __('{0} bookings', [String(count)])
 })
 
-const part = (options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(undefined, { ...options, timeZone: zone })
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: zone })
-const heading = part({ weekday: 'long', day: 'numeric', month: 'long' })
+const heading = dayFirstFormat({ weekday: 'long', day: 'numeric', month: 'long', timeZone: zone })
 
 const days = computed(() => {
   const today = dayKey.format(new Date())

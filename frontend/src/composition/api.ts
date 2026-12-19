@@ -1,6 +1,6 @@
 import { watch } from 'vue'
 
-import { api as calendar } from '@/apps/calendar/client/api'
+import { api as calendar, subscribeCalendarChanges } from '@/apps/calendar/client/api'
 import { api as draw } from '@/apps/draw/client/api'
 import { api as drive } from '@/apps/drive/client/api'
 import { api as mail } from '@/apps/mail/client/api'
@@ -35,7 +35,10 @@ export const engine = createApiClient(
   },
 )
 
-if (import.meta.env.MODE !== 'test') subscribeDriveChanges(realtime, engine.invalidate)
+if (import.meta.env.MODE !== 'test') {
+  subscribeDriveChanges(realtime, engine.invalidate)
+  subscribeCalendarChanges(realtime, engine.invalidate)
+}
 
 watch(
   () => session.user.value?.id ?? null,

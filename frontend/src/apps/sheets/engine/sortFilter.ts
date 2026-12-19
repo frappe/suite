@@ -24,6 +24,8 @@ export type SortFilterSnapshot = Record<string, SheetFilter>
 
 export type SortFilter = ReturnType<typeof createSortFilter>
 
+const HEADER_PROBE_ROWS = 256
+
 const TOTALS_FORMULA =
   /^=\s*(?:SUM|SUBTOTAL|AVERAGE|COUNT|COUNTA|MIN|MAX|PRODUCT)\(\s*(?:\d+\s*,\s*)?\$?([A-Z]+)\$?(\d+)\s*:\s*\$?([A-Z]+)\$?(\d+)\s*\)\s*$/i
 
@@ -102,11 +104,25 @@ export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
   }
 
   async function guessSortRows(rect: Rect, sheetName: string) {
-    const { inputs, displays } = await cells.read(sheetName, rect)
+    const [top, bottom] = await Promise.all([
+      cells.read(sheetName, { ...rect, r1: rect.r0 }),
+      rect.r1 - rect.r0 >= 2 ? cells.read(sheetName, { ...rect, r0: rect.r1 }) : null,
+    ])
+    const first = top.inputs[0]
+    const last = bottom?.inputs[0]
     return {
-      header: _looksLikeHeader(inputs[0], displays.slice(1)),
-      totals: _isTotalsRow(inputs, rect),
+      header: await _headerOverRows(first, rect, sheetName),
+      totals: _isTotalsLast(last, rect),
     }
+  }
+
+  async function _headerOverRows(first: string[] | undefined, rect: Rect, sheetName: string) {
+    if (!_headerShaped(first)) return false
+    for (let r0 = rect.r0 + 1, rows = HEADER_PROBE_ROWS; r0 <= rect.r1; r0 += rows, rows *= 8) {
+      const part = { ...rect, r0, r1: Math.min(rect.r1, r0 + rows - 1) }
+      if (_looksLikeHeader(first, (await cells.read(sheetName, part)).displays)) return true
+    }
+    return false
   }
 
   async function sortRows(
@@ -152,10 +168,14 @@ export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
     return { before, after, order, rect: sorted }
   }
 
-  function _looksLikeHeader(first: string[] | undefined, below: string[][]) {
-    if (!first || !below.length) return false
+  function _headerShaped(first: string[] | undefined): first is string[] {
+    if (!first) return false
     if (first.filter((v) => v === '').length > 1) return false
-    if (first.some((v) => v.startsWith('=') || _isShownNumber(v))) return false
+    return !first.some((v) => v.startsWith('=') || _isShownNumber(v))
+  }
+
+  function _looksLikeHeader(first: string[] | undefined, below: string[][]) {
+    if (!below.length || !_headerShaped(first)) return false
     return first.some((v, c) => v !== '' && below.some((row) => _isShownNumber(row[c] ?? '')))
   }
 
@@ -164,8 +184,11 @@ export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
   }
 
   function _isTotalsRow(inputs: string[][], rect: Rect) {
-    const last = inputs.at(-1)
-    if (!last || inputs.length < 3) return false
+    return inputs.length >= 3 && _isTotalsLast(inputs.at(-1), rect)
+  }
+
+  function _isTotalsLast(last: string[] | undefined, rect: Rect) {
+    if (!last) return false
     const isTotal = (v: string, i: number) => _totalsColumn(v) === cellId(rect.r1 - 1, rect.c0 + i)
     if (!last.some(isTotal)) return false
     return last.every((v, i) => isTotal(v, i) || !(v.startsWith('=') || _isShownNumber(v)))

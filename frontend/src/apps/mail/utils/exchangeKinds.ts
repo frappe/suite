@@ -1,42 +1,33 @@
-import {
-  CalendarPlus,
-  CalendarRange,
-  HardDriveDownload,
-  HardDriveUpload,
-  UserPlus,
-  Users,
-} from 'lucide-vue-next'
-
 export const EXCHANGE_KINDS = {
   mail: {
     doctype: 'Mail Exchange',
     listRoute: 'mail-exchanges',
     detailRoute: 'mail-exchange',
     deskPath: 'mail-exchange',
-    listLabel: () => __('Mail Exchanges'),
+    listLabel: () => __('Mail exchanges'),
     emptyLabel: () => __('No mail exchanges found.'),
     title: (operation: string) => __('Mail {0}', [__(operation)]),
-    icons: { Import: HardDriveDownload, Export: HardDriveUpload },
+    icons: { Import: 'lucide-hard-drive-download', Export: 'lucide-hard-drive-upload' },
   },
   contacts: {
     doctype: 'Contacts Exchange',
     listRoute: 'mail-contacts-exchanges',
     detailRoute: 'mail-contacts-exchange',
     deskPath: 'contacts-exchange',
-    listLabel: () => __('Contacts Exchanges'),
+    listLabel: () => __('Contacts exchanges'),
     emptyLabel: () => __('No contacts exchanges found.'),
     title: (operation: string) => __('Contacts {0}', [__(operation)]),
-    icons: { Import: UserPlus, Export: Users },
+    icons: { Import: 'lucide-user-plus', Export: 'lucide-users' },
   },
   calendar: {
     doctype: 'Calendar Exchange',
     listRoute: 'mail-calendar-exchanges',
     detailRoute: 'mail-calendar-exchange',
     deskPath: 'calendar-exchange',
-    listLabel: () => __('Calendar Exchanges'),
+    listLabel: () => __('Calendar exchanges'),
     emptyLabel: () => __('No calendar exchanges found.'),
     title: (operation: string) => __('Calendar {0}', [__(operation)]),
-    icons: { Import: CalendarPlus, Export: CalendarRange },
+    icons: { Import: 'lucide-calendar-plus', Export: 'lucide-calendar-range' },
   },
 } as const
 

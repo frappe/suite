@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-font-size">
+  <div ref="tool" class="sn-font-size">
     <Button
       :aria-label="__('Decrease font size')"
       variant="ghost"
@@ -30,20 +30,25 @@
           </Tooltip>
         </div>
       </template>
-      <div class="sn-font-sizes" role="group" :aria-label="__('Font size')">
+      <div
+        class="sn-font-sizes"
+        role="group"
+        :aria-label="__('Font size')"
+        @vue:unmounted="leaveField"
+      >
         <ItemListRow
           v-for="n in FONT_SIZES"
           :key="n"
           as="button"
           type="button"
           class="text-center tabular-nums"
-          :selected="n === size"
+          :selected="marked && n === size"
           :active="n === hoveredSize"
-          :aria-current="n === size || undefined"
+          :aria-current="(marked && n === size) || undefined"
           @mouseenter="hoveredSize = n"
           @mouseleave="hoveredSize = null"
           @mousedown.prevent
-          @click="setSize(n)"
+          @click="pickSize(n)"
         >
           {{ n }}
         </ItemListRow>
@@ -67,9 +72,13 @@ import { ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-const props = defineProps<{
-  size: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    size: number
+    marked?: boolean
+  }>(),
+  { marked: true },
+)
 const emit = defineEmits<{
   adjust: [delta: number]
   set: [px: number]
@@ -81,11 +90,22 @@ const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
 const sizesOpen = ref(false)
 const hoveredSize = ref<number | null>(null)
 const typedSize = ref<string | null>(null)
+const tool = ref<HTMLElement | null>(null)
+let picked = false
 
 function setSize(n: number) {
   typedSize.value = null
   sizesOpen.value = false
   if (n !== props.size) emit('set', n)
+}
+function pickSize(n: number) {
+  picked = true
+  setSize(n)
+}
+function leaveField() {
+  if (!picked) return
+  picked = false
+  setTimeout(() => tool.value?.querySelector('input')?.blur())
 }
 function applyTypedSize() {
   sizesOpen.value = false

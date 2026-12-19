@@ -61,10 +61,14 @@ export async function mountedSurface(
   comments?: Comments,
   access = ref({ role: 50 }),
   state = ref<DocumentSession['state']['value']>('Active'),
+  focused = false,
 ) {
   const session = surfaceSession(versions, comments, access, state)
-  const surface = { render: () => h(WriterSurface, { session }) }
-  const routes = [{ path: '/d/:node', component: surface }]
+  const surface = { render: () => h(WriterSurface, { session, focused }) }
+  const routes = [
+    { path: '/d/:node', component: surface },
+    { path: '/away', component: { render: () => null } },
+  ]
   const history = createMemoryHistory()
   const router = createRouter({ history, routes })
   await router.push(path)

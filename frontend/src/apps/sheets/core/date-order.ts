@@ -61,7 +61,7 @@ const CRITERIA_AT = new Map([
 const NAMED_MONTH_FIRST = /^([a-z]+)\.? (\d{1,2})(,?) (\d{4}|\d{2})$/i
 const MONTH_FIRST_CODE = /^(m{1,2})([-/.])(d{1,2})\2(?=y)/i
 const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=(?:\d{4}|\d{2})(?:$|[ ,T]))/
-const MONTHS = [
+export const MONTHS = [
   'january',
   'february',
   'march',
@@ -214,7 +214,7 @@ export function isOrderedDateCode(code: string): boolean {
   return ORDERED_DATE_CODE.test(code)
 }
 
-function monthAt(name: string): number {
+export function monthAt(name: string): number {
   const typed = name.toLowerCase()
   return name.length < 3 ? -1 : MONTHS.findIndex((m) => isMonth(m, typed))
 }

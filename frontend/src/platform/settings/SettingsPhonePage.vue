@@ -13,7 +13,7 @@
         :aria-label="__('Back')"
         @click="emit('back')"
       >
-        <ChevronLeft class="size-5" />
+        <span class="lucide-chevron-left size-5" aria-hidden="true" />
       </button>
       <h2
         class="text-ink-gray-8 min-w-0 flex-1 truncate text-3xl !font-semibold tracking-[-0.01em]"
@@ -31,7 +31,6 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronLeft } from 'lucide-vue-next'
 import { provide, useTemplateRef } from 'vue'
 
 import { SETTINGS_PHONE_PAGE_EL } from '@/platform/settings'

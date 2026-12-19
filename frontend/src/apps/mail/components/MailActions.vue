@@ -8,7 +8,7 @@
         :aria-label="__('More')"
       >
         <template #icon>
-          <Ellipsis class="text-ink-gray-5 icon max-sm:!size-4.5" />
+          <span class="lucide-ellipsis text-ink-gray-5 icon max-sm:!size-4.5" aria-hidden="true" />
         </template>
       </Button>
     </AdaptiveDropdown>
@@ -24,7 +24,13 @@
     @click.stop="action.onClick"
   >
     <template #icon>
-      <component :is="action.icon" class="text-ink-gray-5 icon max-sm:!size-4.5" />
+      <span
+        v-if="typeof action.icon === 'string'"
+        :class="action.icon"
+        class="text-ink-gray-5 icon max-sm:!size-4.5"
+        aria-hidden="true"
+      />
+      <component :is="action.icon" v-else class="text-ink-gray-5 icon max-sm:!size-4.5" />
     </template>
   </Button>
 
@@ -38,36 +44,20 @@
     @click.stop="action.onClick"
   >
     <template #icon>
-      <component :is="action.icon" class="text-ink-gray-5 icon max-sm:!size-4.5" />
+      <span
+        v-if="typeof action.icon === 'string'"
+        :class="action.icon"
+        class="text-ink-gray-5 icon max-sm:!size-4.5"
+        aria-hidden="true"
+      />
+      <component :is="action.icon" v-else class="text-ink-gray-5 icon max-sm:!size-4.5" />
     </template>
   </Button>
 </template>
 
 <script lang="ts" setup>
 import { Button, toast } from 'frappe-ui'
-import {
-  Ban,
-  CircleAlert,
-  CircleCheck,
-  Code,
-  Download,
-  Ellipsis,
-  ExternalLink,
-  Forward,
-  ListFilter,
-  LockOpen,
-  Mail as MailIcon,
-  Moon,
-  Printer,
-  Reply,
-  ReplyAll,
-  ShieldCheck,
-  SquarePen,
-  Star,
-  Sun,
-  Trash2,
-} from 'lucide-vue-next'
-import { h, inject } from 'vue'
+import { h, inject, type VNode } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, type InputOf } from '@/api'
@@ -84,7 +74,7 @@ import {
 } from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import { useFilterBySender, useScreenSize, useUndo } from '@/apps/mail/utils/composables'
-import { mailCopyIds } from '@/apps/mail/utils/mailCopies'
+import { mailCopies, mailCopyIds } from '@/apps/mail/utils/mailCopies'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -156,8 +146,10 @@ const primaryActions = (mail: Mail): MailAction[] => [
     star: true,
     onClick: () => emit('setFlagged', mailCopyIds(mail), false),
     icon: () =>
-      h(Star, {
+      h('span', {
+        class: 'lucide-star',
         style: FLAGGED_STAR_STYLE,
+        'aria-hidden': 'true',
       }),
     condition: !!mail.flagged && !hideStar,
   },
@@ -165,26 +157,26 @@ const primaryActions = (mail: Mail): MailAction[] => [
     label: __('Star'),
     star: true,
     onClick: () => emit('setFlagged', mailCopyIds(mail), true),
-    icon: Star,
+    icon: 'lucide-star',
     condition: !mail.flagged && !mail.draft && !hideStar,
   },
   {
-    label: __('Edit Draft'),
+    label: __('Edit draft'),
     onClick: () => popOutDraft(draftMail!),
-    icon: SquarePen,
+    icon: 'lucide-square-pen',
     condition: !!mail.draft && isMobile.value,
   },
   {
-    label: showReplyAll && !isMobile.value ? __('Reply All') : __('Reply'),
+    label: showReplyAll && !isMobile.value ? __('Reply all') : __('Reply'),
     onClick: () => (showReplyAll && !isMobile.value ? replyAll(mail) : reply(mail)),
-    icon: showReplyAll && !isMobile.value ? ReplyAll : Reply,
+    icon: showReplyAll && !isMobile.value ? 'lucide-reply-all' : 'lucide-reply',
     condition: !mail.draft && !(isMobile.value && thread.filter((m) => !m.draft).length === 1),
   },
 ]
 interface MailAction {
   label: string
   onClick: () => void
-  icon: typeof SquarePen
+  icon: string | (() => VNode)
   condition?: boolean | (() => boolean)
   star?: boolean
 }
@@ -200,19 +192,19 @@ const moreActions = (mail: Mail): GroupedAction[] => [
       {
         label: __('Reply'),
         onClick: () => setTimeout(() => reply(mail), 300),
-        icon: Reply,
+        icon: 'lucide-reply',
         condition: () => !mail.draft,
       },
       {
-        label: __('Reply All'),
+        label: __('Reply all'),
         onClick: () => setTimeout(() => replyAll(mail), 300),
-        icon: ReplyAll,
+        icon: 'lucide-reply-all',
         condition: () => showReplyAll,
       },
       {
         label: __('Forward'),
         onClick: () => setTimeout(() => forward(mail), 300),
-        icon: Forward,
+        icon: 'lucide-forward',
         condition: () => !mail.draft,
       },
     ],
@@ -224,21 +216,23 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         label: __('Unstar'),
         onClick: () => emit('setFlagged', mailCopyIds(mail), false),
         icon: () =>
-          h(Star, {
+          h('span', {
+            class: 'lucide-star',
             style: FLAGGED_STAR_STYLE,
+            'aria-hidden': 'true',
           }),
         condition: () => !!mail.flagged,
       },
       {
         label: __('Star'),
         onClick: () => emit('setFlagged', mailCopyIds(mail), true),
-        icon: Star,
+        icon: 'lucide-star',
         condition: () => !mail.flagged && !mail.draft,
       },
       {
         label: __('Mark as Junk'),
         onClick: () => emit('markMailSpam', mail, true),
-        icon: CircleAlert,
+        icon: 'lucide-circle-alert',
         condition: () =>
           !onlyMessage() &&
           mailbox !== mailboxIds.value.drafts &&
@@ -248,51 +242,51 @@ const moreActions = (mail: Mail): GroupedAction[] => [
       {
         label: __('Mark as Not Junk'),
         onClick: () => emit('markMailSpam', mail, false),
-        icon: CircleCheck,
+        icon: 'lucide-circle-check',
         condition: () => !onlyMessage() && mail.junk === 1,
       },
       {
         label: __('Move to Trash'),
         onClick: () => emit('moveMail', mail, mailboxIds.value.trash),
-        icon: Trash2,
+        icon: 'lucide-trash-2',
         condition: () => !onlyMessage(),
       },
       {
-        label: __('Delete Message'),
+        label: __('Delete message'),
         onClick: () => emit('deleteMail', mail),
-        icon: Trash2,
+        icon: 'lucide-trash-2',
         condition: () => !onlyMessage() && mailbox === mailboxIds.value.trash,
       },
       {
-        label: __('Mark Unread from Here'),
+        label: __('Mark unread from here'),
         onClick: () => handleMarkUnreadFromHere(),
-        icon: MailIcon,
-        condition: () => !onlyMessage() && !mail.draft,
+        icon: 'lucide-mail',
+        condition: () => !onlyMessage() && !mail.draft && unreadableFromHere().length > 0,
       },
       {
         label: __("Filter Sender's Messages"),
         onClick: () => filterBySender(mail.from_email),
-        icon: ListFilter,
+        icon: 'lucide-list-filter',
         condition: () => !mail.draft && !!mail.from_email,
       },
       {
-        label: __('Block Sender'),
+        label: __('Block sender'),
         onClick: () => handleBlockAddress(true),
-        icon: Ban,
+        icon: 'lucide-ban',
         condition: () =>
           !(identities.value.data ?? []).some((i: Identity) => i.email === mail.from_email) &&
           !isSenderBlocked(mail.from_email),
       },
       {
-        label: __('Unblock Sender'),
+        label: __('Unblock sender'),
         onClick: () => handleBlockAddress(false),
-        icon: LockOpen,
+        icon: 'lucide-lock-open',
         condition: () => isSenderBlocked(mail.from_email),
       },
       {
-        label: __('Mark Domain as Trusted'),
+        label: __('Mark domain as trusted'),
         onClick: () => trustDomain(),
-        icon: ShieldCheck,
+        icon: 'lucide-shield-check',
         condition: () => !mail.draft && !!mail.from_email && !isDomainTrusted(mail.from_email),
       },
     ],
@@ -301,33 +295,33 @@ const moreActions = (mail: Mail): GroupedAction[] => [
     group: '',
     options: [
       {
-        label: bodyView === 'asSent' ? __('Show in Dark Theme') : __('Show as Sent'),
+        label: bodyView === 'asSent' ? __('Show in dark theme') : __('Show as Sent'),
         onClick: () => emit('toggleAsSent'),
-        icon: bodyView === 'asSent' ? Moon : Sun,
+        icon: bodyView === 'asSent' ? 'lucide-moon' : 'lucide-sun',
         condition: () => !!bodyView,
       },
       {
         label: __('Print'),
         onClick: () => emit('print', mail),
-        icon: Printer,
+        icon: 'lucide-printer',
         condition: () => !onlyMessage() && !mail.draft,
       },
       {
-        label: __('Download Email'),
+        label: __('Download message'),
         onClick: () => downloadEmail(),
-        icon: Download,
+        icon: 'lucide-download',
         condition: () => !mail.draft,
       },
       {
         label: __('See MIME Message'),
         onClick: () => window.open(`/mail/mime-message/${mail.name}`, '_blank')?.focus(),
-        icon: Code,
+        icon: 'lucide-code',
         condition: () => !mail.draft,
       },
       {
         label: __('View in Desk'),
         onClick: () => window.open(`/app/mail-message/${mail.name}`, '_blank')?.focus(),
-        icon: ExternalLink,
+        icon: 'lucide-external-link',
         condition: () => user.data.is_system_manager,
       },
     ],
@@ -352,7 +346,7 @@ function setMailsSeenSubmit({ ids }: { ids: string[] }) {
     seen: false,
   }
   const shown = raiseToast(
-    __('{0} marked as unread', [ids.length === 1 ? __('Mail') : __('Mails')]),
+    ids.length === 1 ? __('Message marked as unread') : __('Messages marked as unread'),
   )
   client.mutation(api.mail.messages.seen, input).catch(() => toast.dismiss(shown))
   router.push(
@@ -369,13 +363,17 @@ function setMailsSeenSubmit({ ids }: { ids: string[] }) {
   )
   emit('syncUnseen', ids)
 }
-const handleMarkUnreadFromHere = () => {
+const isOwnMail = (m: Mail) =>
+  (identities.value.data ?? []).some(
+    (i: Identity) => i.email.toLowerCase() === (m.from_email ?? '').toLowerCase(),
+  ) && mailCopies(m).some((copy) => !isReceived(copy, mailboxIds.value.sent))
+const unreadableFromHere = () => {
   const idx = thread.indexOf(mail)
-  if (idx === -1) return
-  const ids = thread
-    .slice(idx)
-    .filter((m: Mail) => !m.draft)
-    .flatMap(mailCopyIds)
+  if (idx === -1) return []
+  return thread.slice(idx).filter((m: Mail) => !m.draft && !isOwnMail(m))
+}
+const handleMarkUnreadFromHere = () => {
+  const ids = unreadableFromHere().flatMap(mailCopyIds)
   if (ids.length)
     setMailsSeenSubmit({
       ids,

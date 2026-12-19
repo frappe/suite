@@ -11,7 +11,7 @@
     <FormControl
       v-model="email"
       type="email"
-      :label="__('Email')"
+      :label="__('Email address')"
       :placeholder="domains.length ? __('you@{0}', [domains[0]]) : undefined"
       :description="
         domains.length ? __('Sign up with your email at {0}.', [domains.join(', ')]) : undefined
@@ -21,7 +21,7 @@
       required
     />
     <ErrorMessage :message="errorMessage" />
-    <Button variant="solid" :label="__('Sign Up')" :loading="request.isPending" type="submit" />
+    <Button variant="solid" :label="__('Sign up')" :loading="request.isPending" type="submit" />
   </form>
 </template>
 
@@ -41,7 +41,7 @@ const request = useMutation(api.suite.signup.request, { silent: true })
 const errorMessage = computed(() => {
   const error = request.error
   if (error instanceof TransportError && error.type === 'OutgoingEmailError')
-    return __('This site cannot send email yet. Ask its administrator to set up outgoing email.')
+    return __('This site cannot send mail yet. Ask its administrator to set up outgoing mail.')
   return error?.message ?? ''
 })
 

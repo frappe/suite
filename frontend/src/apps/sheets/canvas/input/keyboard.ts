@@ -1,4 +1,5 @@
 import { cellId, colLabel } from '../../utils/cells.js'
+import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { Editor, LeaveMove } from './editor.js'
 import { isPickToggle, isRefInput, type PickInput, type RangePicker } from './range-picker.js'
@@ -35,6 +36,8 @@ export interface KeyboardOptions {
   skipHiddenRow(r: number, dr: number): number
   skipHiddenCol(c: number, dc: number): number
   pageRows(): number
+  reveal(r: number, c: number): void
+  onMac(): boolean
   editValue(r: number, c: number): string
   forgetCells(ids: readonly string[]): void
   render(): void
@@ -44,6 +47,20 @@ export interface Keyboard {
   afterEdit(move: LeaveMove): void
   resetTabAnchor(): void
   destroy(): void
+}
+
+const BORDER_DIGITS = new Set([
+  'Digit1',
+  'Digit2',
+  'Digit3',
+  'Digit4',
+  'Digit5',
+  'Digit6',
+  'Digit7',
+])
+
+function isBorderKey(e: KeyboardEvent): boolean {
+  return e.altKey && e.shiftKey && BORDER_DIGITS.has(e.code)
 }
 
 const ARROWS = new Map<string, readonly [number, number]>(
@@ -184,6 +201,15 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
+    if (mod && e.key === 'Backspace') {
+      e.preventDefault()
+      o.reveal(r, c)
+      o.render()
+      return
+    }
+
+    if (e.key === 'Delete' && e.shiftKey && !mod && !o.onMac()) return
+
     if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
       e.preventDefault()
       clearSelection()
@@ -192,7 +218,16 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
 
     if ((e.code === 'Space' || e.key === ' ') && selectLines(e, mod)) return
 
-    if (e.key === 'PageDown' || e.key === 'PageUp') {
+    if (!mod && (e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault()
+      tabAnchorCol = null
+      const col = e.key === 'Home' ? 0 : o.lastUsedCell().c
+      if (e.shiftKey) o.extendSel(er, col)
+      else o.moveSel(r, col)
+      return
+    }
+
+    if (!e.ctrlKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
       e.preventDefault()
       tabAnchorCol = null
       const dir = e.key === 'PageDown' ? 1 : -1
@@ -202,7 +237,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
-    if (e.key.length === 1 && !mod) {
+    if (e.key.length === 1 && !mod && !isBorderKey(e)) {
       e.preventDefault()
       o.editor.open(e.key)
       return
@@ -247,6 +282,16 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       e.preventDefault()
       if (barPicking === t && picker.isKeyPicking(t)) picker.keyCommit()
       barPicking = barPicking === t ? null : t
+      return
+    }
+    if (isRefToggle(e) && isRefInput(t) && !t.readOnly) {
+      if (picker.isKeyPicking(t)) picker.keyCommit()
+      const toggled = toggleRefAt(t.value, t.selectionEnd ?? t.value.length)
+      if (!toggled) return
+      e.preventDefault()
+      t.value = toggled.value
+      t.setSelectionRange(toggled.caret, toggled.caret)
+      t.dispatchEvent(new Event('input', { bubbles: true }))
       return
     }
     const target = picker.target()

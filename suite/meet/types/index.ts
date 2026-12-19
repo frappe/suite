@@ -45,8 +45,61 @@ export interface RecorderStageProducer {
 	observed_at: string;
 }
 
+export type RecorderProjectionVersion = 1 | 2;
+
+export type ContentShareKind =
+	| 'document'
+	| 'spreadsheet'
+	| 'presentation'
+	| 'whiteboard';
+
+export interface RecordedContentShare {
+	title: string;
+	sharer_name: string;
+	kind: ContentShareKind;
+}
+
+const CONTENT_SHARE_KINDS: ReadonlySet<string> = new Set<ContentShareKind>([
+	'document',
+	'spreadsheet',
+	'presentation',
+	'whiteboard',
+]);
+const MAX_SHARE_TITLE = 200;
+const MAX_SHARER_NAME = 140;
+
+function boundedText(value: unknown, max: number): value is string {
+	return (
+		typeof value === 'string' &&
+		value.trim().length > 0 &&
+		[...value].length <= max
+	);
+}
+
+function isContentShareKind(value: unknown): value is ContentShareKind {
+	return typeof value === 'string' && CONTENT_SHARE_KINDS.has(value);
+}
+
+export function parseRecordedContentShare(
+	value: unknown,
+): RecordedContentShare | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	if (Object.keys(value).sort().join(',') !== 'kind,sharer_name,title')
+		return null;
+	const title = 'title' in value ? value.title : undefined;
+	const sharerName = 'sharer_name' in value ? value.sharer_name : undefined;
+	const kind = 'kind' in value ? value.kind : undefined;
+	if (
+		!boundedText(title, MAX_SHARE_TITLE) ||
+		!boundedText(sharerName, MAX_SHARER_NAME) ||
+		!isContentShareKind(kind)
+	)
+		return null;
+	return { title, sharer_name: sharerName, kind };
+}
+
 export interface RecorderStageSnapshot {
-	protocol_version: 1;
+	protocol_version: RecorderProjectionVersion;
 	room_id: string;
 	cursor: number;
 	observed_at: string;
@@ -55,6 +108,7 @@ export interface RecorderStageSnapshot {
 	raised_hands: Record<string, string>;
 	active_speaker_ids: string[];
 	shared_stage?: SharedStageState;
+	content_share?: RecordedContentShare;
 }
 
 export type RecorderStageProjectionPayload =
@@ -76,6 +130,7 @@ export type RecorderStageProjectionPayload =
 			action: MediaControlAction;
 	  }
 	| { type: 'active_speaker'; participant_ids: string[] }
+	| { type: 'content_share'; share: RecordedContentShare | null }
 	| { type: 'hand_raised'; participant_id: string; raised: boolean }
 	| { type: 'reaction'; from_user: string; reaction: string }
 	| {
@@ -87,7 +142,7 @@ export type RecorderStageProjectionPayload =
 	  };
 
 export interface RecorderStageProjectionEvent {
-	protocol_version: 1;
+	protocol_version: RecorderProjectionVersion;
 	room_id: string;
 	cursor: number;
 	observed_at: string;
@@ -200,6 +255,7 @@ export interface ScreenShareData {
 export type ChatQuote = Pick<ChatMessage, 'messageId' | 'message' | 'fromName'>;
 
 export interface ChatMessage {
+	edited?: boolean;
 	roomId: string;
 	messageId: string;
 	message: string;
@@ -211,6 +267,7 @@ export interface ChatMessage {
 }
 
 export interface PinnedChatMessage {
+	edited?: boolean;
 	replyTo?: ChatQuote;
 	messageId: string;
 	message: string;

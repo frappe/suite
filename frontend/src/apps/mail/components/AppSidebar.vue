@@ -60,8 +60,9 @@
                   @click.stop
                 >
                   <template #icon>
-                    <Ellipsis
-                      class="text-ink-gray-6 invisible h-4 w-4 group-hover:visible group-has-[button:focus-visible]:visible group-has-[button[data-state=open]]:visible [@media(hover:none)]:visible"
+                    <span
+                      class="lucide-ellipsis text-ink-gray-6 invisible h-4 w-4 group-hover:visible group-has-[button:focus-visible]:visible group-has-[button[data-state=open]]:visible [@media(hover:none)]:visible"
+                      aria-hidden="true"
                     />
                   </template>
                 </Button>
@@ -87,35 +88,16 @@
   </AreaSidebar>
 
   <FolderModal v-model="showFolderModal" :mailbox="selectedMailbox" />
-  <DeleteFolderModal v-model="showDeleteMailbox" :mailbox="selectedMailbox" />
 </template>
 
 <script setup lang="ts">
 import { useIntervalFn, useStorage } from '@vueuse/core'
-import ArrowLeft from '~icons/lucide/arrow-left'
-import CalendarClock from '~icons/lucide/calendar-clock'
-import ChevronDown from '~icons/lucide/chevron-down'
-import ChevronUp from '~icons/lucide/chevron-up'
-import ContactRound from '~icons/lucide/contact-round'
-import Ellipsis from '~icons/lucide/ellipsis'
-import Globe from '~icons/lucide/globe'
-import House from '~icons/lucide/house'
-import Lock from '~icons/lucide/lock'
-import Megaphone from '~icons/lucide/megaphone'
-import Plus from '~icons/lucide/plus'
-import Settings from '~icons/lucide/settings'
-import ShieldCheck from '~icons/lucide/shield-check'
-import Star from '~icons/lucide/star'
-import Trash2 from '~icons/lucide/trash-2'
-import Users from '~icons/lucide/users'
-import UsersRound from '~icons/lucide/users-round'
 import { Button, Dropdown, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
 import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, watch, type Component, type VNode } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
-import { api, useQuery } from '@/api'
-import DeleteFolderModal from '@/apps/mail/components/Modals/DeleteFolderModal.vue'
+import { api, useMutation, useQuery } from '@/api'
 import FolderModal from '@/apps/mail/components/Modals/FolderModal.vue'
 import QuotaBar from '@/apps/mail/components/QuotaBar.vue'
 import { useThreadDrag } from '@/apps/mail/composables/useThreadDrag'
@@ -129,6 +111,7 @@ import {
 import type { MailboxData, UnifiedFolder } from '@/apps/mail/types'
 import { getIcon, getMailboxName } from '@/apps/mail/utils'
 import { useAccountSwitch, useScreenSize } from '@/apps/mail/utils/composables'
+import { shownUnread } from '@/apps/mail/utils/folderUnread'
 import { canMoveToMailbox } from '@/apps/mail/utils/mailboxTargets'
 import {
   groupUnifiedFolders,
@@ -160,7 +143,7 @@ const moreToggle = (holds: string[]) => {
   const activeFor: string[] = []
   return {
     label: __('More'),
-    icon: moreOpen.value ? ChevronUp : ChevronDown,
+    icon: moreOpen.value ? 'lucide-chevron-up' : 'lucide-chevron-down',
     to: undefined,
     onClick: () => setSectionCollapsed('more', moreOpen.value),
     activeFor,
@@ -262,7 +245,6 @@ const user = store.userResource
 
 const showFolderModal = ref(false)
 const selectedMailbox = ref()
-const showDeleteMailbox = ref(false)
 
 const subtitle = computed(() =>
   isUnified.value
@@ -302,19 +284,19 @@ const dashboardItems = [
     items: [
       {
         label: __('Accounts'),
-        icon: Users,
+        icon: 'lucide-users',
         to: { name: 'mail-accounts' },
         activeFor: ['mail-accounts', 'mail-invites', 'mail-account'],
       },
       {
         label: __('Groups'),
-        icon: UsersRound,
+        icon: 'lucide-users-round',
         to: { name: 'mail-groups' },
         activeFor: ['mail-groups', 'mail-group'],
       },
       {
         label: __('Mailing Lists'),
-        icon: Megaphone,
+        icon: 'lucide-megaphone',
         to: { name: 'mail-mailing-lists' },
         activeFor: ['mail-mailing-lists', 'mail-mailing-list'],
       },
@@ -325,19 +307,19 @@ const dashboardItems = [
     items: [
       {
         label: __('Domains'),
-        icon: Globe,
+        icon: 'lucide-globe',
         to: { name: 'mail-domains' },
         activeFor: ['mail-domains', 'mail-domain'],
       },
       {
         label: __('DMARC Reports'),
-        icon: ShieldCheck,
+        icon: 'lucide-shield-check',
         to: { name: 'mail-dmarc-reports' },
         activeFor: ['mail-dmarc-reports', 'mail-dmarc-report'],
       },
       {
         label: __('TLS Reports'),
-        icon: Lock,
+        icon: 'lucide-lock',
         to: { name: 'mail-tls-reports' },
         activeFor: ['mail-tls-reports', 'mail-tls-report'],
       },
@@ -345,8 +327,10 @@ const dashboardItems = [
   },
 ]
 
+const subscribe = useMutation(api.mail.mailboxes.subscribe)
+
 const unreadSuffix = (role: string | null | undefined, unread?: number | null) =>
-  role !== 'sent' && role !== 'snoozed' && unread ? String(unread) : ''
+  shownUnread(role, unread) ? String(unread) : ''
 
 const mailboxItems = computed(
   () =>
@@ -376,20 +360,17 @@ const mailboxItems = computed(
           menuOptions: [
             {
               label: __('Configure'),
-              icon: Settings,
+              icon: 'lucide-settings',
               onClick: () => {
                 selectedMailbox.value = mailbox
                 showFolderModal.value = true
               },
             },
             {
-              label: __('Delete'),
-              theme: 'red' as const,
-              icon: Trash2,
-              onClick: () => {
-                selectedMailbox.value = mailbox
-                showDeleteMailbox.value = true
-              },
+              label: __('Hide'),
+              icon: 'lucide-eye-off',
+              condition: () => !mailbox.role,
+              onClick: () => subscribe.run({ name: mailbox.name, subscribed: 0 }),
             },
           ],
         }
@@ -411,7 +392,7 @@ const unifiedSidebarItems = computed(() => {
   })
   const starredItem = {
     label: __('Starred'),
-    icon: Star,
+    icon: 'lucide-star',
     to: unifiedFolderRoute(STARRED_FOLDER),
     activeFor: [`unified:${STARRED_FOLDER}`],
   }
@@ -451,7 +432,7 @@ const contactsSection = computed<SidebarSection[]>(() =>
           items: [
             {
               label: __('Contacts'),
-              icon: ContactRound,
+              icon: 'lucide-contact-round',
               to:
                 isUnified.value || !store.accountId
                   ? '/contacts'
@@ -472,14 +453,14 @@ const sidebarItems = computed<SidebarSection[]>(() => {
         ? [
             {
               label: __('Back to Mail'),
-              icon: ArrowLeft,
+              icon: 'lucide-arrow-left',
               onClick: goToMailbox,
             },
           ]
         : []),
       {
         label: __('Overview'),
-        icon: House,
+        icon: 'lucide-house',
         to: { name: 'admin-overview' },
         activeFor: ['admin-overview'],
       },
@@ -492,7 +473,7 @@ const sidebarItems = computed<SidebarSection[]>(() => {
   )
   const starredItem = {
     label: __('Starred'),
-    icon: Star,
+    icon: 'lucide-star',
     to: { name: 'mail-mailbox', params: { accountId: store.accountId, mailbox: 'starred' } },
     activeFor: ['starred'],
     role: null,
@@ -500,7 +481,7 @@ const sidebarItems = computed<SidebarSection[]>(() => {
   const queued = queuedSends.data?.total ?? 0
   const outboxItem = {
     label: __('Outbox'),
-    icon: CalendarClock,
+    icon: 'lucide-calendar-clock',
     to: { name: 'mail-outbox', params: { accountId: store.accountId } },
     activeFor: ['mail-outbox', 'mail-submission'],
     suffix: queued ? String(queued) : '',
@@ -534,7 +515,7 @@ const sidebarItems = computed<SidebarSection[]>(() => {
     key: 'folders',
     items: yourFolders.length
       ? yourFolders
-      : [{ label: __('New folder'), icon: Plus, to: undefined, onClick: newFolder }],
+      : [{ label: __('New folder'), icon: 'lucide-plus', to: undefined, onClick: newFolder }],
   }
   if (yourFolders.length) folders.action = { label: __('New folder'), onClick: newFolder }
   return [

@@ -99,7 +99,7 @@ export type NoticeKind =
 
 export interface Notice {
   kind: NoticeKind
-  action: string
+  actions: string[]
   cells: CellPlace[]
 }
 
@@ -185,7 +185,16 @@ export interface SheetSession {
 }
 
 export interface SyncRequest {
-  address: 'open' | 'pull' | 'push' | 'session' | 'copy' | 'version' | 'copyVersion' | 'importNotes'
+  address:
+    | 'open'
+    | 'pull'
+    | 'push'
+    | 'session'
+    | 'copy'
+    | 'version'
+    | 'copyVersion'
+    | 'importNotes'
+    | 'preview'
   after?: number
   seq?: number
   source?: string
@@ -239,6 +248,8 @@ export interface SheetPeer {
   idleSince: number | null
   selection: PeerSelection | null
   typed: number | null
+  view: PeerSelection | null
+  following: number | null
 }
 
 export interface SheetPresence {
@@ -247,5 +258,7 @@ export interface SheetPresence {
   readonly ownArrival: number | null
   select(selection: PeerSelection | null): void
   type(): void
+  view(view: PeerSelection | null): void
+  follow(pid: number | null): void
   onChange(listener: () => void): () => void
 }

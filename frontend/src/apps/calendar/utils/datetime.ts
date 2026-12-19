@@ -9,7 +9,7 @@ export { userTimeZone }
 
 export const inUserTimeZone = (value: string) => dayjs.utc(value).tz(userTimeZone())
 
-export const formatDateTime = (value?: string | null, format = 'MMM D YYYY, h:mm A'): string =>
+export const formatDateTime = (value?: string | null, format = 'D MMM YYYY, h:mm A'): string =>
   value ? inUserTimeZone(value).format(format) : ''
 
 export const draggedDuration = (from: string, to: string, zone = userTimeZone()): string => {

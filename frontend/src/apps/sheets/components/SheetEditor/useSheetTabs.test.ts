@@ -3,7 +3,11 @@ import { ref } from 'vue'
 
 import { useSheetTabs } from './useSheetTabs.js'
 
-function setup(initial = ['Sheet1'], grid: Record<string, unknown> | null = null) {
+function setup(
+  initial = ['Sheet1'],
+  grid: Record<string, unknown> | null = null,
+  settled?: () => Promise<void>,
+) {
   const list = [...initial]
   const sent: Array<[string, Record<string, unknown>]> = []
   const run = (type: string, payload: Record<string, unknown>) => sent.push([type, payload])
@@ -19,6 +23,7 @@ function setup(initial = ['Sheet1'], grid: Record<string, unknown> | null = null
     activeCell,
     showInput,
     refreshActiveFormat: () => {},
+    settled,
   })
   return { tabs, list, sent, currentSheet, activeCell, showInput }
 }
@@ -81,6 +86,68 @@ describe('sheet tabs', () => {
     expect(currentSheet.value).toBe('A')
   })
 
+  it('stays on a sheet it just added while IronCalc still answers from before the add', async () => {
+    let settle = () => {}
+    const settled = () => new Promise<void>((resolve) => (settle = resolve))
+    const { tabs, list, currentSheet } = setup(['Sheet1'], null, settled)
+    expect(tabs.addSheet()).toBe('Sheet2')
+    tabs.syncNames()
+    expect(currentSheet.value).toBe('Sheet2')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Sheet2'])
+    list.push('Sheet2')
+    settle()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(currentSheet.value).toBe('Sheet2')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Sheet2'])
+  })
+
+  it('leaves a sheet it added once IronCalc has settled without it', async () => {
+    const { tabs, currentSheet } = setup(['Sheet1'], null, () => Promise.resolve())
+    tabs.addSheet()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(currentSheet.value).toBe('Sheet1')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1'])
+  })
+
+  it('stays on a copy it just made while IronCalc still answers from before the duplicate', async () => {
+    let settle = () => {}
+    const settled = () => new Promise<void>((resolve) => (settle = resolve))
+    const { tabs, list, currentSheet } = setup(['Sheet1', 'Sheet2'], null, settled)
+    expect(tabs.duplicateSheet('Sheet1')).toBe('Sheet1 copy')
+    tabs.syncNames()
+    expect(currentSheet.value).toBe('Sheet1 copy')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Sheet1 copy', 'Sheet2'])
+    list.splice(1, 0, 'Sheet1 copy')
+    settle()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(currentSheet.value).toBe('Sheet1 copy')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Sheet1 copy', 'Sheet2'])
+  })
+
+  it('keeps the open sheet renamed while IronCalc still answers from before the rename', async () => {
+    let settle = () => {}
+    const settled = () => new Promise<void>((resolve) => (settle = resolve))
+    const { tabs, list, currentSheet } = setup(['Sheet1', 'Sheet2'], null, settled)
+    tabs.switchSheet('Sheet2')
+    expect(tabs.renameSheet('Sheet2', 'Totals')).toBe(true)
+    tabs.syncNames()
+    expect(currentSheet.value).toBe('Totals')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Totals'])
+    list.splice(1, 1, 'Totals')
+    settle()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(currentSheet.value).toBe('Totals')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Totals'])
+  })
+
+  it('leaves a copy it made once IronCalc has settled without it', async () => {
+    const { tabs, currentSheet } = setup(['Sheet1', 'Sheet2'], null, () => Promise.resolve())
+    tabs.duplicateSheet('Sheet2')
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(currentSheet.value).toBe('Sheet1')
+    expect(tabs.sheetNames.value).toEqual(['Sheet1', 'Sheet2'])
+  })
+
   it('switching to another tab still opens it at A1', () => {
     const grid = {
       viewSnapshot: vi.fn(() => ({})),
@@ -108,7 +175,7 @@ describe('sheet tabs', () => {
     expect(activeCell.value).toBe('A1')
   })
 
-  it('marks a view restore of the open sheet as the same sheet, and a tab switch as not', () => {
+  it('marks a view restore of the open sheet as the same sheet keeping its fitted rows and filter hides, and a tab switch as neither', () => {
     const grid = {
       viewSnapshot: vi.fn(() => ({})),
       viewRestore: vi.fn(),
@@ -117,8 +184,25 @@ describe('sheet tabs', () => {
     }
     const { tabs } = setup(['Sheet1', 'Sheet2'], grid)
     tabs.viewRestore({ Sheet1: { totalRows: 39 } })
-    expect(grid.viewRestore).toHaveBeenLastCalledWith({ totalRows: 39 }, { sameSheet: true })
+    expect(grid.viewRestore).toHaveBeenLastCalledWith(
+      { totalRows: 39 },
+      { sameSheet: true, keepFits: true, keepFilter: true },
+    )
     tabs.switchSheet('Sheet2', { preserveEdit: true })
     expect(grid.viewRestore).toHaveBeenLastCalledWith({}, undefined)
+  })
+
+  it('keeps a held cell edit through a switch that preserves the edit, and only then', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet2', { preserveEdit: true })
+    expect(grid.clearAll).toHaveBeenLastCalledWith({ keepEdit: true })
+    tabs.switchSheet('Sheet1')
+    expect(grid.clearAll).toHaveBeenLastCalledWith({ keepEdit: false })
   })
 })

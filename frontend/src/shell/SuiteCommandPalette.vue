@@ -258,6 +258,14 @@
           </template>
           {{ mailSearchPageLabel }}
         </CommandPaletteItem>
+        <CommandPaletteItem v-if="mailJunkAndTrash?.count" :value="mailJunkAndTrashItem">
+          <template #prefix>
+            <span class="mr-3 flex size-4 shrink-0 items-center justify-center text-ink-gray-7">
+              <span class="lucide-trash-2 size-4" aria-hidden="true" />
+            </span>
+          </template>
+          {{ junkAndTrashLabel(mailJunkAndTrash) }}
+        </CommandPaletteItem>
       </CommandPaletteGroup>
 
       <CommandPaletteGroup v-if="navigationMode && remainingApps.length" :label="__('Navigate')">
@@ -362,6 +370,8 @@ import {
 import { userStore } from '@/apps/mail/stores/user'
 import {
   hasMailSearchQuery,
+  isSearchFilterKey,
+  junkAndTrashLabel,
   mailSearchEmptyState,
   mailSearchRoute,
   searchedOnlyAccount,
@@ -394,6 +404,7 @@ interface ContentGroup {
 
 interface MailSearchPageItem {
   resultType: 'mail-search-page'
+  scope?: Record<string, string>
 }
 
 type PaletteItem =
@@ -483,6 +494,7 @@ const {
   forgetSearch: forgetMailSearch,
   clearRecentSearches: clearRecentMailSearches,
   searchKey: mailSearchKey,
+  junkAndTrash: mailJunkAndTrash,
 } = useMailCommandPaletteSearch(query, mailSearchActive)
 const showFilters = ref(false)
 const calendarSearchActive = computed(() => activeApp.value === 'calendar')
@@ -553,6 +565,10 @@ function toggleFilters() {
 
 const mailSearchPageItem: MailSearchPageItem = {
   resultType: 'mail-search-page',
+}
+const mailJunkAndTrashItem: MailSearchPageItem = {
+  resultType: 'mail-search-page',
+  scope: { junk_and_trash: '1' },
 }
 const mailSearchPageLabel = computed(() => {
   const text = query.value.trim()
@@ -767,6 +783,7 @@ function enterHint(value: unknown) {
       : value
   if ('resultType' in item) {
     if (item.resultType === 'mail') return 'to view thread'
+    if (item === mailJunkAndTrashItem) return 'to show them'
     if (item.resultType === 'mail-search-page') return 'to see all results'
     if (item.resultType === 'mail-contact') return 'to choose contact'
     if (item.resultType === 'mail-filter-suggestion') return 'to apply filter'
@@ -786,8 +803,8 @@ const mailSearchQuery = computed(() => {
   if (mailSearchesAllAccounts.value) query.all_accounts = '1'
   return query
 })
-const mailSearchLocation = (): RouteLocationRaw =>
-  mailSearchRoute(userStore().accountId, mailSearchQuery.value)
+const mailSearchLocation = (scope: Record<string, string> = {}): RouteLocationRaw =>
+  mailSearchRoute(userStore().accountId, { ...mailSearchQuery.value, ...scope })
 
 async function applyMailQuickFilter(option: MailFilterOption) {
   if (option.value) {
@@ -869,8 +886,7 @@ watch(
       mailAllAccounts.value = route.query.all_accounts != null
       const filters: Record<string, string> = {}
       for (const [key, value] of Object.entries(route.query)) {
-        if (key !== 'text' && key !== 'all_accounts' && typeof value === 'string')
-          filters[key] = value
+        if (isSearchFilterKey(key) && typeof value === 'string') filters[key] = value
       }
       setMailFilters(filters)
     }
@@ -906,6 +922,8 @@ const mailSearchEmpty = computed(() =>
     searchAllAccounts: () => {
       mailAllAccounts.value = true
     },
+    junkAndTrash: mailJunkAndTrash.value,
+    showJunkAndTrash: () => void openMailSearchPage({ junk_and_trash: '1' }),
   }),
 )
 
@@ -971,9 +989,9 @@ function handlePaletteEnter(event: KeyboardEvent) {
   void openMailSearchPage()
 }
 
-async function goToMailSearch() {
+async function goToMailSearch(scope: Record<string, string> = {}) {
   rememberMailSearch()
-  const location = mailSearchLocation()
+  const location = mailSearchLocation(scope)
   if (isMobile.value && isMailSearchRoute.value) await router.replace(location)
   else await router.push(location)
 }
@@ -985,8 +1003,8 @@ function leaveMobileSearch() {
   else router.replace('/mail')
 }
 
-async function openMailSearchPage() {
-  await goToMailSearch()
+async function openMailSearchPage(scope: Record<string, string> = {}) {
+  await goToMailSearch(scope)
   root.paletteOpen = false
 }
 
@@ -1017,10 +1035,10 @@ async function selectItem(value: CommandPaletteValue, event: CommandPaletteSelec
   }
   if ('resultType' in item && item.resultType === 'mail-search-page') {
     if (openInNewTab) {
-      window.open(router.resolve(mailSearchLocation()).href, '_blank', 'noopener')
+      window.open(router.resolve(mailSearchLocation(item.scope)).href, '_blank', 'noopener')
       return
     }
-    await goToMailSearch()
+    await goToMailSearch(item.scope)
     return
   }
   if ('run' in item) {

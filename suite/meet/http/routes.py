@@ -12,7 +12,7 @@ from frappe.utils import get_system_timezone
 
 from suite.composition.http import BadRequest, Route
 from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
-from suite.meet import links
+from suite.meet import content_share, links
 from suite.meet.api import activity, chat, media, meeting, recording, recordings, schedule
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http import shapes
@@ -76,6 +76,11 @@ class ChatSend(ChatConnection):
     client_id: NotRequired[str]
 
 
+class ChatEdit(ChatConnection):
+    message_id: str
+    message: str
+
+
 class ChatReaction(ChatConnection):
     message_id: str
     emoji: str
@@ -113,6 +118,32 @@ class GuestRoomRef(RoomRef):
 
 class GuestJoin(RoomRef):
     guest_name: str
+    guest_id: NotRequired[str]
+    guest_session_token: NotRequired[str]
+
+
+class ContentShareStart(RoomRef):
+    node: str
+    role: Literal["view", "edit"]
+    replace: NotRequired[bool]
+
+
+class ContentShareNew(RoomRef):
+    content_doctype: Literal["Writer Document", "Sheet", "Presentation", "Drawing"]
+    role: Literal["view", "edit"]
+    replace: NotRequired[bool]
+
+
+class ContentShareRole(RoomRef):
+    share: str
+    role: Literal["view", "edit"]
+
+
+class ContentShareRef(RoomRef):
+    share: str
+
+
+class ContentShareCurrent(RoomRef):
     guest_id: NotRequired[str]
     guest_session_token: NotRequired[str]
 
@@ -396,6 +427,12 @@ recording_stop = recording.stop
 calendar_meeting = schedule.create_scheduled_meeting
 room_link = schedule.create_meet_link
 recording_list = recordings.get_recordings
+content_share_start = content_share.start
+content_share_start_new = content_share.start_new
+content_share_role = content_share.set_role
+content_share_stop = content_share.stop
+content_share_keep_alive = content_share.keep_alive
+content_share_current = content_share.current
 
 
 @frappe.whitelist(methods=["POST"])
@@ -500,6 +537,7 @@ media_leave = media.leave
 media_control = media.control
 chat_history = chat.history
 chat_send = chat.send
+chat_edit = chat.edit
 chat_react = chat.react
 chat_pin = chat.pin
 activity_react = activity.react
@@ -536,6 +574,7 @@ CONTRACT_ROUTES = (
         for action, body, output in (
             ("history", ChatConnection, chat.Snapshot),
             ("send", ChatSend, chat.SentMessage),
+            ("edit", ChatEdit, chat.ChatResult),
             ("react", ChatReaction, chat.ChatResult),
             ("pin", ChatPin, chat.ChatResult),
         )
@@ -709,6 +748,66 @@ default_invite_room = schedule.default_invite_room
 set_default_invite_room = schedule.set_default_invite_room
 
 ROUTES += (
+    Route(
+        "POST",
+        "content-shares",
+        "content_share_start",
+        body=ContentShareStart,
+        output=content_share.ContentShare,
+        errors=(content_share.ContentShareActive, frappe.PermissionError, frappe.DoesNotExistError),
+        kind="mutation",
+        public_name="contentShares.start",
+    ),
+    Route(
+        "POST",
+        "content-shares/new",
+        "content_share_start_new",
+        body=ContentShareNew,
+        output=content_share.ContentShare,
+        errors=(content_share.ContentShareActive, frappe.PermissionError, frappe.DoesNotExistError),
+        kind="mutation",
+        public_name="contentShares.startNew",
+    ),
+    Route(
+        "POST",
+        "content-shares/role",
+        "content_share_role",
+        body=ContentShareRole,
+        output=content_share.ContentShare,
+        errors=(content_share.LinkStuck, frappe.PermissionError, frappe.DoesNotExistError),
+        kind="mutation",
+        public_name="contentShares.setRole",
+    ),
+    Route(
+        "POST",
+        "content-shares/stop",
+        "content_share_stop",
+        body=ContentShareRef,
+        output=type(None),
+        errors=(frappe.PermissionError, frappe.DoesNotExistError),
+        kind="mutation",
+        public_name="contentShares.stop",
+    ),
+    Route(
+        "POST",
+        "content-shares/keep-alive",
+        "content_share_keep_alive",
+        body=ContentShareRef,
+        output=bool,
+        kind="mutation",
+        public_name="contentShares.keepAlive",
+    ),
+    Route(
+        "POST",
+        "content-shares/current",
+        "content_share_current",
+        allow_guest=True,
+        body=ContentShareCurrent,
+        output=content_share.ContentShare | None,
+        errors=(frappe.PermissionError,),
+        kind="mutation",
+        public_name="contentShares.current",
+    ),
     Route(
         "GET",
         "rooms/default-invite",

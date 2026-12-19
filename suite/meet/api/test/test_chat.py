@@ -181,6 +181,9 @@ class TestAlternateCallChat(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             chat.pin(**guest, message_id=mid, action="pin")
 
+        with self.assertRaises(frappe.PermissionError):
+            chat.edit(**guest, message_id=mid, message="Forged")
+        own = chat.send(**guest, message="Guest message")
         frappe.set_user(self.host)
         with patch("frappe.publish_realtime") as publish:
             frappe.get_doc("Meet Room", self.room).update_settings(host_only_chat=1)
@@ -188,7 +191,12 @@ class TestAlternateCallChat(IntegrationTestCase):
         self.assertTrue(publish.call_args.kwargs["after_commit"])
         chat.send(self.room, self.call_id, self.host_connection, message="Host can still send")
         chat.pin(self.room, self.call_id, self.host_connection, message_id=mid, action="pin")
+        with patch("frappe.publish_realtime") as publish:
+            chat.edit(self.room, self.call_id, self.host_connection, mid, "Corrected")
+        self.assertEqual(publish.call_args.args[1]["events"], [["chat:edited", {"messageId": mid}]])
         frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            chat.edit(**guest, message_id=own["messageId"], message="Blocked")
         with self.assertRaisesRegex(frappe.PermissionError, "can send messages right now"):
             chat.send(**guest, message="Blocked")
         with self.assertRaisesRegex(frappe.PermissionError, "can add reactions right now"):
@@ -197,7 +205,11 @@ class TestAlternateCallChat(IntegrationTestCase):
         snapshot = chat.history(**guest)
         self.assertTrue(snapshot["hostOnlyChat"])
         self.assertEqual(snapshot["reactions"], [])
-        self.assertEqual(snapshot["pinned"]["message"], "Host message")
+        self.assertEqual(snapshot["pinned"]["message"], "Corrected")
+        self.assertEqual(snapshot["messages"][0]["message"], "Corrected")
+        self.assertTrue(snapshot["messages"][0]["edited"])
+        self.assertEqual(snapshot["messages"][0]["timestamp"], sent["timestamp"])
+        self.assertEqual(len(snapshot["messages"]), 3)
 
     def test_stock_utf8_size_whitespace_and_burst_rules(self):
         guest = self.make_guest()

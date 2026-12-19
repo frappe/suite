@@ -1,7 +1,8 @@
 import { bytesIn, createWorkerHost } from '../../core/worker'
-import { fromRuns, toRuns, type Run } from '../ids'
+import { fromRuns } from '../ids'
 import { Lists } from '../lists'
 import { fromIds } from '../refs'
+import { addedLines } from '../session/edits'
 import type {
   CellPlace,
   DroppedCell,
@@ -14,12 +15,13 @@ import type {
   SyncAnswer,
   TypedCell,
 } from '../session/types'
-import type { DateOrder, HeldObject, Step, Style } from '../steps'
+import { editsOf, type DateOrder, type Step } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
-import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
+import type { FromWorker, PageEdit, Shown, ToWorker } from './messages'
 import { readsOf } from './reads'
 import { changesSince, openVersion } from './storedVersion'
+import { tabShown } from './tabShown'
 import { UsedCells } from './usedCells'
 import { isRecord } from './values'
 
@@ -27,6 +29,28 @@ type Post = (message: FromWorker, transfer?: Transferable[]) => void
 type TabStep = Edit & { op: 'tab' }
 
 const CHANGES_LOOKS: ReadonlySet<string> = new Set(['format', 'sort', 'restore', 'load'])
+
+function changedCells(steps: readonly Step[]): Shown['changedCells'] {
+  const cells: NonNullable<Shown['changedCells']> = []
+  for (const step of steps) {
+    switch (step.op) {
+      case 'set':
+      case 'paste':
+        for (const [row, col] of editsOf(step)) cells.push([step.sheet, row, col])
+        if (step.cut)
+          for (const [row, col] of step.cut.cells) cells.push([step.cut.sheet, row, col])
+        break
+      case 'put':
+        if (step.type === 'defaultSize') return null
+        break
+      case 'tab':
+        break
+      default:
+        return null
+    }
+  }
+  return cells
+}
 
 function tabStep(edit: TabStep, lists: Lists): Step {
   if (edit.do === 'rename') return { ...edit, was: lists.tab(edit.sheet)?.name ?? '' }
@@ -118,7 +142,13 @@ export class SyncHost {
         this.used.forget()
         this.show(this.everything(session))
       },
-      dropped: (cells) => this.unsee(session, cells),
+      dropped: (cells) => {
+        this.unsee(session, cells)
+        this.post({
+          kind: 'dropped',
+          cells: cells.map(({ sheet, row, col }) => ({ sheet, row, col })),
+        })
+      },
       noticed: (notice) => {
         this.used.forget()
         this.post({ kind: 'notice', notice })
@@ -171,7 +201,10 @@ export class SyncHost {
       case 'again':
         return this.done(message.n, session[message.which]())
       case 'show':
-        return this.show(this.shown(session, message.tabs, { looks: message.tabs }))
+        return this.show({
+          ...this.shown(session, message.tabs, { looks: message.tabs }),
+          changedCells: [],
+        })
       case 'pivot':
         this.pivots.set(message.id, message.table)
         session.workbook.showPivot(message.id, message.table)
@@ -254,7 +287,7 @@ export class SyncHost {
     const real = edits.flatMap((edit) => this.realEdits(session, edit))
     if (!real.length) return { state: 'nothing' }
     if (real.some((edit) => edit.op === 'delete' && !this.leavesALine(workbook, edit)))
-      return { state: 'refused', notice: { kind: 'last-line', action: '', cells: [] } }
+      return { state: 'refused', notice: { kind: 'last-line', actions: [], cells: [] } }
     if (!this.isActing) session.begin()
     this.isActing = true
     const result = this.ownWork(() => session.edit([...real, ...this.firstOrder(session, real)]))
@@ -347,20 +380,7 @@ export class SyncHost {
     { sheet, axis, count, before, like, numberFormats }: PageEdit & { op: 'addLines' },
   ): Edit[] {
     const ids = session.newIds(count) ?? [0, 0, count]
-    const edits: Edit[] = [{ op: 'insert', sheet, axis, ids, before }]
-    const format = (across: string | null, look: Style) => {
-      const { hyperlink: _link, num_fmt: _numFmt, ...set } = look
-      const other = across === null ? null : toRuns([across])
-      const range: [Run[] | null, Run[] | null] = axis === 'row' ? [[ids], other] : [other, [ids]]
-      if (Object.keys(set).length) edits.push({ op: 'format', sheet, ranges: [range], set })
-    }
-    const looks = like === null ? null : session.workbook.looks(sheet)
-    const line = (axis === 'row' ? looks?.rows : looks?.cols)?.find(([id]) => id === like)
-    if (line?.[1]) format(null, line[1])
-    for (const [r, c, look] of looks?.cells ?? [])
-      if ((axis === 'row' ? r : c) === like) format(axis === 'row' ? c : r, look)
-    for (const [across, numberFormat] of numberFormats) format(across, { numberFormat })
-    return edits
+    return addedLines(session.workbook, { sheet, axis, ids, before }, like, numberFormats)
   }
 
   private source() {
@@ -415,6 +435,7 @@ export class SyncHost {
       isLayout: isWhole,
       isArranged: update.isLayout && update.from === 'self',
       hasNewValues: isWhole || update.steps.some(({ op }) => op === 'set' || op === 'paste'),
+      changedCells: isWhole ? null : changedCells(update.steps),
     })
   }
 
@@ -438,20 +459,13 @@ export class SyncHost {
   ): Shown {
     const { workbook } = session
     const ids = only ?? workbook.lists.live().map(({ id }) => id)
-    const tabs = [...new Set(ids)].flatMap((id): TabShown[] => {
-      const look = workbook.looks(id)
-      if (!look) return []
-      const { cells, rows, cols } = look
-      const isRestyled = looks.includes(id)
-      const extent: HeldObject = [`${id}/extent`, 'extent', workbook.shownExtent(id)]
-      const objects = [...workbook.objects(id).filter(([, type]) => type !== 'extent'), extent]
-      return [{ id, objects, rows, cols, looks: isRestyled ? [...cells] : null }]
-    })
+    const tabs = [...new Set(ids)].flatMap((id) => tabShown(workbook, id, looks.includes(id)) ?? [])
     return {
       seen: this.seen,
       isLayout: false,
       isArranged: false,
       hasNewValues: false,
+      changedCells: null,
       lists: this.lists(session).toJSON(),
       tabs,
       names: workbook.names().map(({ name, formula }) => ({ name, formula })),

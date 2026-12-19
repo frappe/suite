@@ -50,51 +50,88 @@ adoption backup marker.
 
 ## Content and lifecycle
 
-The adapter creates empty scenes, copies bodies, and supplies version snapshots
-with schema `drawing/1`. Both saves and restores validate the scene fields
-that the editor reads. Version capture preserves an older saved scene even if
-it fails these checks, so a valid version can still restore the drawing.
-Scenes are limited to 64 MiB, 10,000 objects, and 100,000 freehand points in total.
-The limits refuse a write. They never truncate the saved drawing.
+The adapter's row callbacks are wrapped by the content layer (`with_content`).
+For a drawing with a log, the layer creates, copies, versions and purges the
+log; for an older one not converted yet, the row callbacks still create empty
+scenes, copy bodies, and supply version snapshots with schema `drawing/1`.
+Row restores validate the scene fields that the editor reads, and a live
+drawing's row refuses a restore. Version capture preserves an older saved scene
+even if it fails these checks. Old scenes are limited to 64 MiB, 10,000 objects,
+and 100,000 freehand points in total; a live drawing has the layer's limits.
 
-Images currently contain embedded data URLs. They are copied and versioned with
-the scene. Draw does not declare Drive media callbacks until its scene stores
-Drive media references.
+Pictures are Drive files below the drawing, named by node id. Draw declares
+Drive's media callbacks for both the log and an old scene, so a copy carries
+its pictures and Drive's sweep keeps the ones in use.
 
 Node assignment and body deletion require the adapter's internal lifecycle
-context. The mixin prevents reassignment of an existing node. Linked saves
-require Edit and use Draw's revision-checked save or Drive's version restore.
-Successful body changes touch the node. Drive callbacks join the caller's
-transaction and do not commit.
+context. The mixin prevents reassignment of an existing node. Drive callbacks
+join the caller's transaction and do not commit.
 
-## Document surface and saves
+## Document surface
 
 Draw registers a document surface with Suite's shared Home, Files, and document
 host. It has no separate homepage. Drive owns creation, titles, sharing, and
-navigation. The editor keeps its toolbar and property bar.
-The `/draw/` entry redirects to Home. Existing `/draw/editor?drawing=<name>`
-links open the adopted node through the document host.
+navigation. The editor keeps its toolbar and property bar, and a reader sees
+neither the property bar nor editing and history actions. The `/draw/` entry
+redirects to Home. Existing `/draw/editor?drawing=<name>` links open the adopted
+node through the document host.
 
-Authenticated Draw routes read and save scenes by Drive node. Saves lock the
-Drive node before the Drawing row, in the same order as version restore. They
-check Edit access and compare the submitted revision. A stale save returns a
-conflict without replacing the saved scene. Successful saves take a Drive
-version in the same transaction.
+The drawing's menu has Drive's Versions panel. Picking a version shows it read
+only over the live drawing, which stays as it is. Someone who can edit can
+restore it inside the open editor, as Writer and Slides do, because the server
+refuses a row restore for a drawing with a log. The tab reads the version (a
+live state, or an old `drawing/1` scene that it upgrades with the converter),
+and the content layer keeps the current state as a version first. Then one
+change makes the drawing match the version and keeps the ids of shapes that
+are still there, so everyone in the drawing sees it live.
 
-Each editor keeps its unsynced draft in a separate IndexedDB record. A successful
-save removes only the acknowledged draft revision. Cleanup follows pending draft
-writes so an older write cannot recreate a cleared draft. When a tab misses a
-save response, a recovered draft matching the stored scene is already saved.
-Comparison ignores JSON object key order. Conflicting drafts remain
-available for download or a recovered copy. Recovery actions require the same
-signed-in account. A recovered copy goes in the folder of the original when the
-user can add files there without a share link, and in My files otherwise. When
-Draw reopens unfinished text, the draft stays local. The user can download it or
-save a recovered copy.
+## Live editing
 
-Read-only sessions hide the property bar and disable editing and history
-actions. Navigation attempts to save first. If changes remain unsynced, it keeps
-the recovery draft and asks before leaving.
+A drawing is a collaborative document in the content layer (`suite/content`),
+like Writer, Sheets and Slides. Its Yjs doc has two open roots, `rectangles`
+and `lines`. Each holds one map per shape under the shape's id, and the map
+holds the shape's fields as plain values. `frontend/src/apps/draw/collab/scene.ts`
+names the fields, and `suite/draw/content/schema.json` must list the same ones:
+the server refuses a push that names any other. The checker bundle also refuses
+a doc whose scene the canvas could not draw.
+
+Collaboration is always on. Install and migrate turn it on, so a new drawing
+starts with a log. The row's `content` keeps an older drawing's scene until the
+drawing converts, and is never written after that. The row's `body` holds the
+latest checked state, which the content layer writes. Saving the row with a
+changed `content` while the drawing has a log is refused.
+
+An older drawing converts in the background, or when someone opens it. The
+converter (`collab/conversion.ts`) gives a shape whose id can't be a map key a
+new id, and refuses a scene the canvas can't draw or one past the layer's size
+limit. Until it converts, the editor shows the old scene read only, and it says
+so. A refused drawing stays read only.
+
+Pictures are Drive files below the drawing. An image shape's `src` names the
+file's node, and the editor shows it through the session's signed media URL.
+After Drive adoption binds each drawing to its node, and before any drawing
+converts, migrate moves each embedded data URL into such a file
+(`patches/store_pictures_in_drive.py`). A drawing that patch could not move,
+or one in the trash, keeps its data URLs, and converts only if they fit.
+
+Conversion keeps the old stacking: shapes with no layer or the same layer were
+drawn lines first, then in list order, and the converter numbers every shape's
+layer in that order before writing the doc.
+
+The canvas keeps its own copy of the scene. When a change ends (a drag, a
+property, a paste), the copy is compared with what the canvas last showed, and
+only the changed fields are written. A shape someone else deleted is not brought
+back by an edit to it. Changes from others are shown between gestures: during a
+drag or while text is being typed they wait, then show. Undo and redo take back
+this tab's own changes only, through a Yjs undo manager.
+
+Presence carries the pointer and the selected shape ids. Other people's
+pointers and selections are drawn on the canvas in their colours, and the
+header lists who is here. Only people who can edit share presence.
+
+Unsent changes stay on the device through the content layer, so leaving asks
+first only when they are not kept there. When edit access goes, the room stops
+writing and keeps what was not sent.
 
 ## Manual verification after activation
 
@@ -109,6 +146,11 @@ Use two ordinary users and an isolated Suite site with a recorded backup.
 7. Attempt node reassignment and generic document deletion. Verify both fail.
 8. Trash and restore through Files. Verify the scene survives. Purge only a
    disposable drawing and verify its body has no Deleted Document copy.
+9. Open one drawing as both users. Draw, move and delete in both tabs. Verify
+   each tab shows the other's shapes, pointer and selection, and that undo takes
+   back only that tab's own change.
+10. Open an old drawing with an embedded picture before migrating. After
+    migrating, verify the picture shows and is a file below the drawing.
 
 These journeys have not run. The current development Bench still serves the
 original Draw checkout. Rehearse on an isolated site before upgrading that site.

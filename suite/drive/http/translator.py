@@ -249,6 +249,17 @@ _DECLARED = (
         entity={"tag": "DriveNode", "id": "name", "version": "modified"},
     ),
     Route(
+        "POST",
+        "uploads/from-file",
+        "upload_from_file",
+        body=shapes.UploadFromFile,
+        errors=(DriveNotFound, DriveForbidden, DriveConflict, DriveOverQuota),
+        output=shapes.NodeShape,
+        kind="mutation",
+        public_name="uploads.fromFile",
+        entity={"tag": "DriveNode", "id": "name", "version": "modified"},
+    ),
+    Route(
         "GET",
         "nodes/{node}/activity",
         "node_activity",

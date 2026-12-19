@@ -56,7 +56,7 @@ const moduleGraphDebtGroups = [
     entries: [
       'calendar/components/CommandPalette/CalendarFilterPanel.vue|@/apps/mail/components/Controls/ContactCombobox.vue',
       'calendar/components/CommandPalette/CalendarSearchResult.vue|@/components/HighlightedText.vue',
-      'calendar/components/EventDetail.vue|@/components/LinkifiedText.vue',
+      'calendar/components/EventDescription.vue|@/components/LinkifiedText.vue',
       'calendar/components/Modals/EventRepeatSettingsModal.vue|@/composables/useScreenSize',
       'calendar/components/Settings/AdvancedSettings.vue|@/components/CopyControl.vue',
       'calendar/components/Settings/AdvancedSettings.vue|@/components/settings/AppSettingsBody.vue',
@@ -249,20 +249,6 @@ const unstableFrappeUIDebtGroups = [
       'platform/feedback/AdaptiveDropdown.vue|frappe-ui/experimental',
       'main.ts|frappe-ui/experimental',
       'shell/SuiteCommandPalette.vue|frappe-ui/experimental',
-    ],
-  },
-  {
-    owner: 'Sheets frontend owner',
-    removal: 'Remove each entry when the owner migrates it to a stable frappe-ui export.',
-    entries: [
-      'sheets/components/SheetEditor/ChartDialog.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/ChartOverlay.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/ColorPicker.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/ConditionalFormatDialog.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/PivotDialog.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/PivotFieldPicker.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/ValidationDialog.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/index.vue|frappe-ui/experimental',
     ],
   },
 ]

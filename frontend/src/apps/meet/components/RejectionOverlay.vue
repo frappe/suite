@@ -4,7 +4,7 @@
       <div
         class="w-12 h-12 mx-auto rounded-full flex items-center justify-center mb-4 bg-gradient-to-br from-red-100 to-red-200"
       >
-        <lucide-x-circle class="w-6 h-6 text-red-600" />
+        <span class="lucide-x-circle w-6 h-6 text-red-600" aria-hidden="true" />
       </div>
 
       <h2 class="text-2xl-semibold text-ink-gray-9">{{ __('Entry denied') }}</h2>
@@ -16,7 +16,7 @@
       <div class="flex flex-col gap-3">
         <Button variant="outline" class="w-full" @click="$emit('leave')">
           <template #prefix>
-            <lucide-home class="w-4 h-4" />
+            <span class="lucide-home w-4 h-4" aria-hidden="true" />
           </template>
           {{ __('Go home') }}
         </Button>

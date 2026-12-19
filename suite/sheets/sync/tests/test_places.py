@@ -1,3 +1,4 @@
+import json
 import os
 import signal
 import subprocess
@@ -136,6 +137,34 @@ class TestPlaces(IntegrationTestCase):
 
         self.assertEqual(self.enqueue.call_count, 1)
 
+    def test_a_calculation_runs_in_the_request_while_a_place_is_free(self):
+        self.allow(1)
+
+        self.assertTrue(places.run_now(f"{HERE}.calculate", "a"))
+
+        self.assertEqual(ran, ["a"])
+        with places.place_now() as has_place:
+            self.assertTrue(has_place)
+        self.enqueue.assert_not_called()
+
+    def test_a_calculation_is_not_run_in_the_request_while_its_sheet_runs_or_every_place_is_taken(self):
+        self.allow(2)
+        self.hold("a")
+
+        self.assertFalse(places.run_now(f"{HERE}.calculate", "a"))
+        with places.place_now():
+            self.assertFalse(places.run_now(f"{HERE}.calculate", "b"))
+
+        self.assertEqual(ran, ["a"])
+
+    def test_a_calculation_run_in_the_request_is_not_run_again_by_the_job_that_waited_for_it(self):
+        self.ask("a")
+
+        self.assertTrue(places.run_now(f"{HERE}.calculate", "a"))
+        places.run_oldest()
+
+        self.assertEqual(ran, ["a"])
+
     def test_a_site_sets_how_many_run_at_once(self):
         self.hold("a")
         self.ask("b")
@@ -196,6 +225,32 @@ class TestPlaces(IntegrationTestCase):
             places.run_oldest()
         self.assertEqual(ran, ["a", "a", "a values"])
 
+    def run_queued(self) -> None:
+        """Run the job queued last, as a worker would."""
+        job = self.enqueue.call_args
+        job.args[0](queued=job.kwargs.get("queued"))
+
+    def test_a_sheet_has_at_most_one_job_waiting_for_it(self):
+        self.allow(1)
+        self.ask("a", "a", "a")
+        self.assertEqual(self.enqueue.call_count, 1)
+        self.run_queued()
+        self.ask("a")
+        self.assertEqual(self.enqueue.call_count, 2, "its job began")
+        self.run_queued()
+
+        done, worker = self.hold("b")
+        jobs = self.enqueue.call_count
+        self.ask("b", "c", "c")
+        self.assertEqual(self.enqueue.call_count, jobs + 1, "c's request queues one job")
+        self.run_queued()
+        self.ask("c", "c")
+        self.assertEqual(self.enqueue.call_count, jobs + 2, "c's job found no place")
+
+        done.set()
+        worker.join()
+        self.assertEqual(ran, ["a", "a", "b"])
+
     def test_a_killed_worker_frees_its_place_and_its_calculation_runs_again(self):
         self.allow(1)
         self.ask("a", method="die")
@@ -222,12 +277,45 @@ places.run_oldest()
             places.run_oldest()
         self.assertEqual(ran, ["b", "a"])
 
+    def test_a_killed_worker_frees_its_place_and_its_sheet_within_a_minute(self):
+        self.ask("a", method="die")
+        script = f"""
+import frappe
+from suite.sheets.sync import places
+frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
+frappe.connect()
+places.run_oldest()
+"""
+        killed = subprocess.run([sys.executable, "-c", script], cwd=frappe.local.sites_path, check=False)
+        self.assertEqual(killed.returncode, -signal.SIGKILL)
+
+        redis = get_redis_conn()
+        sheet = places.sheet_key(json.dumps([f"{HERE}.die", "a"]))
+        [place] = [key for key in redis.scan_iter(f"{places.KEY_PREFIX}place:*") if redis.ttl(key) > 0]
+        self.assertTrue(all(0 < redis.ttl(key) <= 60 for key in (place, sheet)), "both free within a minute")
+
+    def test_a_calculation_running_past_its_lease_keeps_its_place_and_runs_once(self):
+        self.allow(1)
+        with patch.object(places, "LEASE_SECONDS", 2), patch.object(places, "RENEW_SECONDS", 0.2):
+            done, worker = self.hold("a")
+            time.sleep(2.5)
+            self.ask("a", "b")
+            places.queue_waiting()
+            places.run_oldest()
+            self.assertEqual(ran, ["a"])
+
+            done.set()
+            worker.join()
+
+        self.assertEqual(
+            get_redis_conn().hlen(places.site_key("runs")), 0, "no run of it was counted as lost"
+        )
+
     def test_a_calculation_past_its_time_limit_is_stopped_and_frees_its_place(self):
         self.allow(1)
         while_running["a"] = lambda: time.sleep(10)
         self.ask("a", "b")
         queued = self.enqueue.call_args
-        self.assertLess(queued.kwargs["timeout"], places.LEASE_SECONDS)
         with self.assertRaises(JobTimeoutException), UnixSignalDeathPenalty(1, JobTimeoutException):
             queued.args[0]()
 

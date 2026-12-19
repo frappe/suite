@@ -3,7 +3,7 @@
     role="alert"
     class="flex h-dvh flex-col items-center justify-center gap-4 bg-surface-base p-8 text-center"
   >
-    <CloudOff class="h-10 w-10 text-ink-gray-5" />
+    <span class="lucide-cloud-off h-10 w-10 text-ink-gray-5" aria-hidden="true" />
     <div class="flex flex-col gap-1.5">
       <h1 class="text-xl font-semibold text-ink-gray-9">{{ __('Mail server unavailable') }}</h1>
       <p class="text-base text-ink-gray-6">
@@ -16,7 +16,6 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { CloudOff } from 'lucide-vue-next'
 
 import { useShellPhoneChrome } from '@/platform/phone-chrome'
 

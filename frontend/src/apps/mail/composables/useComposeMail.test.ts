@@ -759,7 +759,7 @@ describe('a send the mail server refuses', () => {
 
     await composer.sendMail()
 
-    expect(toastError).toHaveBeenCalledWith('Mail not sent', { description: reason })
+    expect(toastError).toHaveBeenCalledWith('Message not sent', { description: reason })
     expect(open).toBe(true)
   })
 

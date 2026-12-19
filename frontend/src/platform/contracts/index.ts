@@ -80,6 +80,7 @@ export interface DocumentTypeDefinition {
   icon: AppIconName
   hasTemplates?: boolean
   loadSurface: () => Promise<Component>
+  focusable?: true
   loadOpeningEditor?: () => Promise<Component>
   loadUnsavedWork?: () => Promise<Component>
   listUnsavedCopies?: () => Promise<UnsavedCopy[]>

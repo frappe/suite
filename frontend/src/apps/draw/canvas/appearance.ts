@@ -1,4 +1,6 @@
 import { paletteColor } from './palette'
+import { isClosedFreeDraw, strokeStyle } from './scene'
+import { isFreeDraw, isImage, isLine, type Shape } from './selection'
 
 const defaultInk = 'var(--draw-ink, var(--ink-gray-9))'
 const themeInks = ['var(--ink-base)', 'var(--ink-gray-9)'] as const
@@ -10,6 +12,16 @@ export function textInk(ink?: string, background?: string, dark = false): string
 
   const displayed = paletteColor(background, dark, 'fill')
   return contrastingInk(displayed, displayed !== background)
+}
+
+export function shapeStyle(shape: Shape, dark: boolean) {
+  return {
+    ...strokeStyle(shape, (colour) => paletteColor(colour, dark)),
+    fill:
+      isLine(shape) || isImage(shape) || (isFreeDraw(shape) && !isClosedFreeDraw(shape))
+        ? 'none'
+        : (paletteColor(shape.fill, dark, 'fill') ?? 'none'),
+  }
 }
 
 export function contrastingInk(background: string | undefined, themed: boolean): string {

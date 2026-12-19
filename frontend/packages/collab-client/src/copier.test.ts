@@ -34,6 +34,26 @@ describe('readable copy', () => {
     ])
   })
 
+  it('a render goes up gzipped when the server takes gzip', async () => {
+    const server = fakeServer()
+    server.copy.wanted = true
+    const endpoints = server.endpoints()
+    const stage = endpoints.stage
+    const compressed: (boolean | undefined)[] = []
+    endpoints.stage = async (stageId, pieceIndex, body, options) => {
+      compressed.push(options?.compress)
+      return stage(stageId, pieceIndex, body, options)
+    }
+
+    const room = await join(endpoints, { adapter: rendering })
+
+    room.doc.getText('t').insert(0, 'one')
+    await room.flush()
+    await idle()
+
+    expect([compressed, server.copy.renders.length]).toEqual([[true], 1])
+  })
+
   it('a tab renders nothing while push answers do not ask', async () => {
     const server = fakeServer()
     const room = await join(server.endpoints(), { adapter: rendering })

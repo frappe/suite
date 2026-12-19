@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as yjs from 'yjs'
 
 import { encodePush } from './frames'
-import { fakeServer } from './test-support'
+import { fakeServer, fakeTime } from './test-support'
 
 async function writer(server: ReturnType<typeof fakeServer>, cid: number) {
   const doc = new yjs.Doc()
@@ -122,5 +122,17 @@ describe('the fake server, as the real one checks each row', () => {
 
     expect((await alice.push(row)).status).toBe(200)
     expect(serverText(server)).toBe('> one two')
+  })
+})
+
+describe('fake time', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('starts at the start of a room-key epoch, so no epoch refresh lands inside a test', () => {
+    fakeTime()
+    const { epoch_seconds: epochSeconds, server_time: serverTime } = fakeServer().roomKeys()
+    expect(serverTime % epochSeconds).toBe(0)
   })
 })

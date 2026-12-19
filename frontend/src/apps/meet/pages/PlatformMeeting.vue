@@ -1,5 +1,11 @@
 <template>
-  <MeetingShell :meeting-id="meetingId" :meeting-title="title" :preview="showPreview">
+  <MeetingShell
+    v-model:header-held="isHeaderHeld"
+    :meeting-id="meetingId"
+    :meeting-title="title"
+    :preview="showPreview"
+    :header-visible="headerVisible"
+  >
     <template #header>
       <RecordingIndicator
         v-if="state === 'joined' && recording.state.value"
@@ -40,6 +46,7 @@
             :is-guest="local.is_guest"
             :host-only-chat="chatStore.hostOnlyChat"
             :pinned-message="chatStore.pinnedMessage"
+            :edit-message="chat.editMessage"
             :send-message="chat.onSendChat"
             :reactions-by-message="chatStore.reactionsByMessage"
             :expired-pinned-message-id="chatStore.expiredPinnedMessageId"
@@ -91,6 +98,10 @@
             :stats-visible="showStatsForNerds"
             :is-people-open="peopleOpen"
             :lobby-user-count="waitingUsers.length"
+            :can-share-document="contentShare.canShare.value"
+            :focused="!!contentShare.share.value"
+            :header-held="isHeaderHeld"
+            @share-document="isShareDocumentOpen = true"
             @toggle-raise-hand="activity.toggleHand"
             @toggle-reactions="activity.sendReaction"
             @toggle-captions="toggleCaptions"
@@ -105,6 +116,12 @@
             @toggle-chat="toggleChat"
             @device-changed="changeDevice"
             @end-call="confirmDeparture"
+            @visibility-change="isToolbarVisible = $event"
+          />
+          <ShareDocumentDialog
+            v-if="contentShare.canShare.value"
+            v-model:open="isShareDocumentOpen"
+            :controller="contentShare"
           />
         </template>
       </MeetingStageFrame>
@@ -234,7 +251,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
-import { useSession } from '@/platform/session'
+import { getCookieSessionUser, useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import CaptionOverlay from '../components/CaptionOverlay.vue'
@@ -253,14 +270,18 @@ import PeoplePanel from '../components/PeoplePanel.vue'
 import RecordingIndicator from '../components/RecordingIndicator.vue'
 import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
+import ShareDocumentDialog from '../components/ShareDocumentDialog.vue'
 import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
+import { provideContentShare } from '../composables/useContentShare'
 import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
+import { createGuestRealtimeLifecycle } from '../composables/useGuestRealtime'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import {
+  autoHideToolbar,
   cameraEnabled,
   loadMediaPreferences,
   micEnabled,
@@ -281,6 +302,7 @@ import { usePlatformConnection, type HostAction } from '../media/usePlatformConn
 import { usePlatformMediaEffects } from '../media/usePlatformMediaEffects'
 import { usePlatformRecording } from '../media/usePlatformRecording'
 import { usePlatformStage } from '../media/usePlatformStage'
+import { useSocket } from '../socket'
 import audioNotificationManager from '../utils/audioNotifications'
 
 const session = useSession()
@@ -305,6 +327,7 @@ const {
   refreshStatus,
   leave: disconnect,
   isRecovering,
+  guestProof,
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
 
 const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
@@ -337,6 +360,7 @@ const waitingTracks = computed(() =>
   state.value === 'waiting' ? { camera: previewCamera.value, mic: previewMic.value } : {},
 )
 const {
+  grid,
   participants,
   peers,
   localTracks,
@@ -363,6 +387,56 @@ const cohostIds = computed(() =>
 const isHost = computed(() => state.value === 'joined' && callState.value?.role === 'host')
 const isCohost = computed(() => state.value === 'joined' && callState.value?.role === 'cohost')
 const canManage = computed(() => isHost.value || isCohost.value)
+const socket = useSocket()
+const contentShare = provideContentShare({
+  meetingId: props.meetingId,
+  socket,
+  grid,
+  localUserId: getCookieSessionUser,
+  canModerate: () => canManage.value,
+  isJoined: () => state.value === 'joined',
+  guestProof,
+})
+const guestRealtime = createGuestRealtimeLifecycle({
+  socket,
+  meetingId: props.meetingId,
+  readSession: () => {
+    const proof = guestProof()
+    if (!proof || state.value !== 'joined') return null
+    return {
+      guestId: proof.guest_id,
+      guestSessionToken: proof.guest_session_token,
+      meetingId: props.meetingId,
+      guestName: guestName.value,
+      status: 'admitted',
+    }
+  },
+  onActiveStatus: () => {},
+  onTerminalStatus: () => {},
+  onError: (error) => console.error('Guest realtime subscription failed:', error),
+})
+watch(
+  () => state.value === 'joined' && !!guestProof(),
+  (subscribed) => {
+    if (subscribed) guestRealtime.start()
+    else guestRealtime.stop()
+  },
+  { immediate: true },
+)
+onScopeDispose(() => guestRealtime.stop())
+const isShareDocumentOpen = ref(false)
+const isToolbarVisible = ref(true)
+const isHeaderHeld = ref(false)
+const isOnStage = computed(() => state.value === 'joined' || state.value === 'waiting')
+const headerVisible = computed(
+  () =>
+    !isOnStage.value ||
+    (!autoHideToolbar.value && !contentShare.share.value) ||
+    isToolbarVisible.value,
+)
+watch(state, (next) => {
+  if (next !== 'joined' && next !== 'waiting') isToolbarVisible.value = true
+})
 const recording = usePlatformRecording(
   client,
   snapshot,
@@ -725,6 +799,8 @@ async function leave() {
   departureOpen.value = false
   peopleOpen.value = false
   const leftMeetingId = props.meetingId
+  guestRealtime.stop()
+  await contentShare.leave()
   try {
     await disconnect()
   } catch {

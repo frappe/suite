@@ -46,7 +46,7 @@
           :badge-theme="rateTheme(report.data.success_rate)"
           :meta="metaItems"
         >
-          <template #icon><Lock class="h-5 w-5" /></template>
+          <template #icon><span class="lucide-lock h-5 w-5" aria-hidden="true" /></template>
         </DashboardDetailHeader>
 
         <TlsStatTiles :totals="report.data" />
@@ -162,7 +162,6 @@
 </template>
 
 <script setup lang="ts">
-import Lock from '~icons/lucide/lock'
 import { Badge, usePageMeta } from 'frappe-ui'
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'

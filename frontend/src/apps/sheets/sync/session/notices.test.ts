@@ -13,3 +13,12 @@ it('asks to keep the tab open, or to copy first, only for work kept nowhere else
   )
   expect(noticeText({ kind: 'needs-internet' })).toBe('You need to be online to do this')
 })
+
+it('counts the changes someone else wrote over, and keeps the words for one', () => {
+  expect(noticeText({ kind: 'changed', actions: Array.from({ length: 12 }, String) })).toBe(
+    "12 of your changes weren't added because someone else changed those cells",
+  )
+  expect(noticeText({ kind: 'changed' })).toBe(
+    'Someone else just changed this, so not all of your change was added',
+  )
+})

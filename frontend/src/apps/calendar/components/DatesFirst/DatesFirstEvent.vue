@@ -4,13 +4,27 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
+      <h2
+        v-if="guest"
+        class="flex min-h-9 items-center break-words px-3.5 text-xl font-medium text-ink-gray-8"
+      >
+        {{ form.title || __('Untitled event') }}
+      </h2>
       <TitleField
+        v-else
         v-model="form.title"
         :label="__('Title')"
-        :placeholder="__('Untitled event')"
-        :autofocus="!touch && !editing"
+        :placeholder="suggestedTitle || __('Untitled event')"
+        :autofocus="active && !touch && !editing"
       />
     </Teleport>
+    <p
+      v-if="guest && editing"
+      class="flex items-start gap-2.5 rounded-7 bg-surface-gray-2 px-3.5 py-2.5 text-p-base text-ink-gray-7"
+    >
+      <span class="lucide-lock mt-0.5 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+      {{ guestEditorNote(editing) }}
+    </p>
 
     <template v-if="touch && subpage">
       <button
@@ -38,8 +52,11 @@
         <span class="lucide-chevron-right size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
       </button>
       <Teleport defer :to="subpage.target.value ?? 'body'" :disabled="!subpage.target.value">
+        <div v-if="subpage.shown.value === GUESTS && guest" class="flex flex-col">
+          <EventParticipantList :participants="shownGuests" compact dont-show-remove />
+        </div>
         <ParticipantSelector
-          v-if="subpage.shown.value === GUESTS"
+          v-else-if="subpage.shown.value === GUESTS"
           v-model="guests"
           :account="account"
           :display-participants="listed"
@@ -57,7 +74,10 @@
           {{ (listed ?? guests).length }}
         </span>
       </template>
-      <div class="p-3.5">
+      <div v-if="guest" class="flex flex-col px-1.5 py-1.5">
+        <EventParticipantList :participants="shownGuests" compact dont-show-remove />
+      </div>
+      <div v-else class="p-3.5">
         <ParticipantSelector
           v-model="guests"
           :account="account"
@@ -72,12 +92,20 @@
       </div>
     </SectionCard>
 
-    <SectionCard icon="lucide-globe" :title="__('Call and place')">
+    <SectionCard
+      v-if="!guest || keptMeet || locations.length"
+      icon="lucide-globe"
+      :title="__('Call and place')"
+    >
       <div class="flex flex-col px-3.5 py-1.5">
-        <div class="flex items-center gap-3" :class="keptMeet ? 'py-1.5' : 'h-9'">
+        <div
+          v-if="!guest || keptMeet"
+          class="flex items-center gap-3"
+          :class="keptMeet ? 'py-1.5' : 'h-9'"
+        >
           <div class="flex min-w-0 flex-1 flex-col">
             <div class="flex items-center gap-3">
-              <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
+              <MeetIcon class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
               <span class="text-base text-ink-gray-7">{{ __('Meet video call') }}</span>
             </div>
             <div v-if="keptMeet" class="flex min-w-0 items-center gap-1 ps-7">
@@ -114,32 +142,32 @@
             <MeetRoomPicker
               :label="meetAddress(meetUrl) || __('New for this event')"
               :url="meetUrl"
-              :rooms="defaultInvite.data?.rooms ?? []"
+              :rooms="meetRooms"
               @pick="pickRoom"
             />
           </div>
         </div>
-        <EventLocations v-model="locations" />
+        <template v-if="guest">
+          <div
+            v-for="(place, i) in locations"
+            :key="i"
+            class="flex min-h-9 items-center gap-3 py-1.5"
+          >
+            <span
+              :class="[i === 0 && 'lucide-map-pin', 'size-4 shrink-0 text-ink-gray-5']"
+              aria-hidden="true"
+            />
+            <span class="min-w-0 break-words text-base text-ink-gray-8">{{ place }}</span>
+          </div>
+        </template>
+        <EventLocations v-else v-model="locations" />
       </div>
     </SectionCard>
 
     <SectionCard
-      v-model:open="showOptions"
       icon="lucide-sliders-horizontal"
-      :title="__('Options')"
-      :collapsible="!touch"
+      :title="guest ? __('Your settings') : __('Options')"
     >
-      <template #summary>
-        <span class="min-w-0 truncate">{{ pickedCalendar?.label }}</span>
-        <span class="shrink-0 whitespace-pre"> · {{ optionsSummary }}</span>
-      </template>
-      <template #closed-icon>
-        <span
-          class="size-2.5 rounded-full"
-          :style="{ background: eventColor(pickedCalendar?.color) }"
-          aria-hidden="true"
-        />
-      </template>
       <dl class="flex flex-col px-3.5 py-1.5">
         <CalendarRow v-if="calendarOptions.length" v-model="calendar" :options="calendarOptions" />
         <div v-for="row in OPTION_ROWS" :key="row.label" class="flex h-9 items-center gap-3">
@@ -160,8 +188,15 @@
       </dl>
     </SectionCard>
 
-    <SectionCard icon="lucide-align-left" :title="__('Description')">
-      <div class="px-1.5 py-1">
+    <SectionCard
+      v-if="!guest || form.description"
+      icon="lucide-align-left"
+      :title="__('Description')"
+    >
+      <div v-if="guest" class="px-3.5 py-2.5 text-p-base text-ink-gray-8">
+        <EventDescription :text="form.description" />
+      </div>
+      <div v-else class="px-1.5 py-1">
         <Textarea
           v-model="form.description"
           variant="ghost"
@@ -184,7 +219,7 @@
       @submit="save(false)"
     >
       <Button
-        v-if="!editing || editing.isDraft"
+        v-if="!guest && (!editing || editing.isDraft)"
         variant="subtle"
         :label="__('Save draft')"
         :disabled="problem || noIdentity || unchanged"
@@ -211,9 +246,8 @@
 import { Avatar, Button, Switch, Textarea, toast } from 'frappe-ui'
 import { computed, inject, reactive, ref } from 'vue'
 
-import { api, useMutation, useQuery } from '@/api'
+import { api, useMutation } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
-import { alertPresets, presetLabel } from '@/apps/calendar/components/DatesFirst/alertPresets'
 import CalendarRow from '@/apps/calendar/components/DatesFirst/CalendarRow.vue'
 import EventAlerts from '@/apps/calendar/components/DatesFirst/EventAlerts.vue'
 import EventLocations from '@/apps/calendar/components/DatesFirst/EventLocations.vue'
@@ -227,15 +261,17 @@ import {
   useEventUpdate,
   type EditedEvent,
 } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
+import EventDescription from '@/apps/calendar/components/EventDescription.vue'
+import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
+import { useEventMeet } from '@/apps/calendar/composables/useEventMeet'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
-import { getMeetUrl } from '@/apps/calendar/utils'
 import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { endsBeforeStart, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
 import {
@@ -246,9 +282,12 @@ import {
   type FormAlert,
   type FormParticipant,
 } from '@/apps/calendar/utils/eventWrite'
-import { formatAlertPhrase } from '@/apps/calendar/utils/format'
+import { guestEditorNote } from '@/apps/calendar/utils/guestCopy'
 import {
   draftGuests,
+  newEventForm,
+  organizerSeat,
+  pairTitle,
   seatOrganizer,
   withoutReader,
   type CreatedEvent,
@@ -297,6 +336,8 @@ const saveLabel = computed(() => {
 
 const store = userStore()
 const account = computed(() => editing?.account ?? store.accountId)
+const organisedElsewhere = useGuestCopy()
+const guest = computed(() => !!editing && organisedElsewhere(editing))
 const form = reactive({ title: '', description: '', privacy: 'Public' })
 const guests = ref<FormParticipant[]>([])
 
@@ -343,44 +384,27 @@ const inviteeStatus = useInviteeStatus({
   ownEmails: () => (store.participantIdentities.data ?? []).map((own) => own.email),
 })
 
-const defaultInvite = useQuery(api.meet.rooms.defaultInvite, () => (editing ? false : {}))
-const rememberRoom = useMutation(api.meet.rooms.setDefaultInvite)
-const createMeetLink = useMutation(api.meet.rooms.createLink, { silent: true })
-const minted = ref<string | null>(null)
-const mintMeetLink = async () => {
-  if (!addMeetLink.value || minted.value) return
-  minted.value = (
-    await createMeetLink.run({ account: account.value, title: form.title.trim() })
-  ).meeting_url
-}
-const meetLink = ref<string | null | undefined>(undefined)
-const addMeetLink = ref(false)
-const meetHref = computed(
-  () => (meetLink.value === undefined ? defaultInvite.data?.meeting_url : meetLink.value) || '',
-)
-const meetUrl = computed(() => getMeetUrl(meetHref.value) || meetHref.value)
+const {
+  rooms: meetRooms,
+  meetLink,
+  addMeetLink,
+  minted,
+  mintMeetLink,
+  meetUrl,
+  meetOn,
+  setMeet,
+  pickRoom,
+  newEventLink,
+} = useEventMeet({
+  account: () => account.value,
+  title: () => form.title,
+  remembered: () => !editing,
+  initial: draft?.meet,
+  invited: editing ? undefined : () => guests.value.length > 0,
+})
 const locations = ref<string[]>([])
 
-const meetOn = computed(() => !!meetUrl.value || addMeetLink.value)
-
-const setMeet = (on: boolean) => {
-  addMeetLink.value = false
-  meetLink.value = on ? defaultInvite.data?.meeting_url || null : null
-  if (on && !meetLink.value) addMeetLink.value = true
-}
 const meetAddress = (url: string) => url.match(/\/meet\/[^/?#]+/)?.[0].slice(1)
-const pickRoom = (url: string | null) => {
-  if (url === null) {
-    meetLink.value = null
-    addMeetLink.value = true
-    void rememberRoom.run({ room: null }).catch(() => {})
-    return
-  }
-  const room = defaultInvite.data?.rooms.find((option) => option.meeting_url === url)
-  meetLink.value = url
-  addMeetLink.value = false
-  if (room) void rememberRoom.run({ room: room.room }).catch(() => {})
-}
 
 const chosenAlerts = ref<FormAlert[] | null>(null)
 const followsDefaults = ref(false)
@@ -420,55 +444,31 @@ const {
   calendar,
   options: calendarOptions,
   calendarId,
-  picked: pickedCalendar,
-} = useFormCalendar(() => account.value)
-const showOptions = ref(false)
-const labelOf = (options: { label: string; value: unknown }[], value: unknown) =>
-  options.find((option) => option.value === value)?.label
-const alertLabel = (item: FormAlert) =>
-  presetLabel(alertPresets(when.isAllDay, range.first), item, true) ?? formatAlertPhrase(item)
-const optionsSummary = computed(() =>
-  [
-    labelOf(AVAILABILITY_OPTIONS, freeBusy.value),
-    labelOf(VISIBILITY_OPTIONS, form.privacy),
-    alerts.value.length
-      ? alerts.value.length > 1
-        ? __('{0} alerts', [alerts.value.length])
-        : alertLabel(alerts.value[0])
-      : __('No alert'),
-  ]
-    .filter(Boolean)
-    .join(' · '),
+} = useFormCalendar(() => account.value, draft?.calendar)
+const suggestedTitle = computed(() =>
+  editing || !identity.value
+    ? ''
+    : pairTitle(organizerSeat(identity.value, store.userResource.data), guests.value),
 )
 
-const eventForm = (): EventForm => {
-  if (editing) return editedForm(editing)
-  const meeting = addMeetLink.value ? (minted.value ?? '') : meetHref.value
-  const organizer = identity.value
-  const user = store.userResource.data
-  const participants = organizer
-    ? seatOrganizer(guests.value, {
-        email: organizer.email,
-        user_image: user?.user_image,
-        _name: organizer._name || user?.full_name,
-        participation_status: 'ACCEPTED',
+const eventForm = (): EventForm =>
+  editing
+    ? editedForm(editing)
+    : newEventForm({
+        times: times.value,
+        title: form.title,
+        organizer: identity.value,
+        user: store.userResource.data,
+        calendarId: calendarId.value,
+        guests: guests.value,
+        locations: locations.value,
+        meeting: newEventLink(),
+        alerts: alerts.value,
+        freeBusy: freeBusy.value,
+        privacy: form.privacy,
+        description: form.description,
+        recurrence_rule: when.recurrence_rule,
       })
-    : guests.value
-  return {
-    ...times.value,
-    title: form.title.trim(),
-    organizer: organizer?.email,
-    calendar_ids: calendarId.value ? [calendarId.value] : [],
-    recurrence_rule: when.recurrence_rule,
-    privacy: form.privacy,
-    free_busy_status: freeBusy.value,
-    description: form.description,
-    locations: locations.value.map((place) => place.trim()).filter(Boolean),
-    links: meeting ? [{ href: meeting, content_type: 'text/html' }] : [],
-    participants,
-    alerts: alerts.value,
-  }
-}
 
 const create = useMutation(api.calendar.events.create, { silent: true })
 const saving = ref<'draft' | 'send' | null>(null)
@@ -536,6 +536,7 @@ const updating =
         extraChange: () => addMeetLink.value,
         prepare: mintMeetLink,
         onSaved: () => emit('saved'),
+        guest: () => guest.value,
       })
     : null
 const busy = computed(() => updating?.saving.value ?? saving.value)
@@ -561,14 +562,7 @@ const organizerRow = computed<FormParticipant | null>(() => {
     return { ...(seat ?? { email }), isOrganizer: true }
   }
   const mine = identity.value
-  if (!mine) return null
-  const user = store.userResource.data
-  return {
-    email: mine.email,
-    _name: mine._name || user?.full_name,
-    user_image: user?.user_image,
-    isOrganizer: true,
-  }
+  return mine ? { ...organizerSeat(mine, store.userResource.data), isOrganizer: true } : null
 })
 const listed = computed(() => {
   const organizer = organizerRow.value

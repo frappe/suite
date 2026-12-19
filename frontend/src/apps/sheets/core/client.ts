@@ -105,9 +105,12 @@ export interface WorkbookClient {
     sheet: string
     query: string
     dayFirst?: boolean
+    all?: boolean
   }): Promise<{ cells: FoundCell[] }>
   formulaCells(args: { sheet: string }): Promise<{ cells: FoundCell[] }>
   usedCells(args: { sheet: string }): Promise<{ cells: number[] }>
+  usedAndFormulaCells(args: { sheet: string }): Promise<{ cells: number[]; formulas: number[] }>
+  changedDisplays(args: { sheet: string; cells?: number[] }): Promise<{ cells: number[] }>
   rangeStats(args: {
     sheet: string
     r1: number
@@ -373,6 +376,14 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
     async usedCells(args) {
       await idle()
       return request<{ cells: number[] }>('usedCells', args)
+    },
+    async usedAndFormulaCells(args) {
+      await idle()
+      return request<{ cells: number[]; formulas: number[] }>('usedAndFormulaCells', args)
+    },
+    async changedDisplays(args) {
+      await idle()
+      return request<{ cells: number[] }>('changedDisplays', args)
     },
     async rangeStats(args) {
       await idle()

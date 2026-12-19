@@ -43,30 +43,31 @@
                 type="button"
                 class="flex h-7 shrink-0 items-center gap-1.5 rounded-4 text-base text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
                 aria-haspopup="dialog"
+                :disabled="guest"
                 @click="showMonth = true"
               >
                 {{ rangeLabel(range) }}
                 <span
+                  v-if="!guest"
                   class="lucide-chevron-down size-4 shrink-0 text-ink-gray-5"
                   aria-hidden="true"
                 />
               </button>
             </template>
             <div v-if="whenHasRows" class="flex flex-col gap-3 px-3.5 pb-3.5 pt-1.5">
-              <WhenFields v-if="activeWhen" :model-value="activeWhen" :range touch />
+              <WhenFields
+                v-if="activeWhen"
+                :model-value="activeWhen"
+                :range
+                :readonly="guest"
+                touch
+              />
               <div ref="aside" class="flex flex-col gap-2 empty:hidden" />
             </div>
           </SectionCard>
-          <BottomSheet v-model:open="showMonth" :title="rangeLabel(range)">
-            <div class="flex flex-col gap-3 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+          <BottomSheet v-model:open="showMonth">
+            <div class="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2">
               <RangeMonth :range touch @pick="pick" />
-              <Button
-                variant="solid"
-                size="lg"
-                :label="__('Done')"
-                class="w-full"
-                @click="showMonth = false"
-              />
             </div>
           </BottomSheet>
           <template v-for="tab in tabs" :key="tab.value">
@@ -119,7 +120,12 @@
         {{ event ? __('Edit this calendar event.') : __('Pick the days, then what they are for.') }}
       </DialogDescription>
       <div v-if="tabs.length > 1 && !loading" class="-my-4 flex items-end self-stretch">
-        <TabButtons v-model="kind" :options="tabs" variant="underline" class="-mb-px" />
+        <TabButtons
+          v-model="kind"
+          :options="tabs"
+          variant="underline"
+          class="-mb-px [&_[role=radio]]:pb-1.5"
+        />
       </div>
       <div class="ml-auto flex items-center gap-1">
         <Dropdown v-if="event" :options="[deleteOption]">
@@ -145,8 +151,8 @@
       <div
         class="box-content flex w-63 shrink-0 flex-col gap-3 overflow-y-auto border-r border-outline-gray-1 px-6 py-5"
       >
-        <RangeMonth :range @pick="pick" />
-        <WhenFields v-if="activeWhen" :model-value="activeWhen" :range />
+        <RangeMonth :range :disabled="guest" @pick="pick" />
+        <WhenFields v-if="activeWhen" :model-value="activeWhen" :range :readonly="guest" />
         <div ref="aside" class="flex flex-col gap-2 empty:hidden" />
       </div>
       <div class="min-w-0 flex-1 overflow-y-auto px-6 py-5">
@@ -199,6 +205,7 @@ import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScop
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import {
   LEAVE_APPLICATION,
   useLeaveApplication,
@@ -207,7 +214,11 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { pickDay, rangeLabel, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { eventBounds } from '@/apps/calendar/utils/eventTime'
 import { DEFAULT_DURATION_MINUTES, occurrenceStart } from '@/apps/calendar/utils/eventWrite'
-import { newEventTimes, type CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
+import {
+  defaultStartTime,
+  newEventTimes,
+  type CreatedEvent,
+} from '@/apps/calendar/utils/newEventDraft'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { isTimeOff, timeOffFormOf, timeOffSeriesOf } from '@/apps/calendar/utils/timeOff'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
@@ -280,6 +291,9 @@ const timeOff =
     : null
 const timeOffOpened = timeOff && timeOffFormOf(timeOff)
 const opened = event && !timeOff ? openedWhen(event) : null
+
+const organisedElsewhere = useGuestCopy()
+const guest = computed(() => !!event && !timeOff && organisedElsewhere(event))
 const firstDay = dayjs(start.day).format('YYYY-MM-DD')
 const drafted = start.draft?.start
   ? newEventTimes(
@@ -309,7 +323,7 @@ provide(LEAVE_APPLICATION, leave)
 const tabs = computed(() =>
   timeOff
     ? [{ value: 'time-off' as const, label: __('Time off') }]
-    : event || start.draft
+    : event || (start.draft && !start.switchable)
       ? [{ value: 'event' as const, label: __('Event') }]
       : kindTabs.value,
 )
@@ -320,7 +334,7 @@ const kindTabs = computed(() => [
     ? [
         {
           value: 'leave' as const,
-          label: __('Leave application'),
+          label: __('Leave'),
           iconLeft: 'lucide-tree-palm',
         },
       ]
@@ -336,11 +350,7 @@ const kind = computed({
   },
 })
 
-const eventStart = () =>
-  start.time ??
-  (dayjs(range.value.first).isToday() && dayjs().hour() < 22
-    ? dayjs().add(1, 'hour').startOf('hour').format('HH:mm')
-    : '10:00')
+const eventStart = () => start.time ?? defaultStartTime(range.value.first)
 const hourAfter = (time: string) =>
   dayjs(time, 'HH:mm').add(DEFAULT_DURATION_MINUTES, 'minute').format('HH:mm')
 
@@ -367,7 +377,9 @@ const timeOffWhen = reactive<When>(
         endTime: timeOffOpened.endTime,
         recurrence_rule: timeOffOpened.recurrence_rule,
       }
-    : { isAllDay: true, startTime: '09:00', endTime: '13:00', recurrence_rule: {} },
+    : start.kind === 'time-off' && draftedWhen
+      ? { ...draftedWhen }
+      : { isAllDay: true, startTime: '09:00', endTime: '13:00', recurrence_rule: {} },
 )
 const activeWhen = computed(() =>
   kind.value === 'event' ? eventWhen : kind.value === 'time-off' ? timeOffWhen : null,

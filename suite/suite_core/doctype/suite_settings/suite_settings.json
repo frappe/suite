@@ -18,7 +18,13 @@
   "allow_public_links",
   "setup_section",
   "is_onboarded",
-  "min_builds"
+  "min_builds",
+  "inference_section",
+  "inference_base_url",
+  "inference_model",
+  "column_break_inference",
+  "inference_api_key",
+  "inference_connection_source"
  ],
  "fields": [
   {
@@ -108,6 +114,45 @@
    "fieldname": "min_builds",
    "fieldtype": "JSON",
    "label": "Minimum Builds"
+  },
+  {
+   "collapsible": 1,
+   "description": "OpenAI-compatible inference endpoint shared by Suite apps. Provided by Suite Cloud when connected, or entered here when self-hosted.",
+   "fieldname": "inference_section",
+   "fieldtype": "Section Break",
+   "label": "Inference"
+  },
+  {
+   "description": "OpenAI-compatible base URL, e.g. https://inference.staging.frappe.cloud/openai/v1.",
+   "fieldname": "inference_base_url",
+   "fieldtype": "Data",
+   "label": "Inference Base URL",
+   "options": "URL",
+   "read_only_depends_on": "eval:doc.inference_connection_source"
+  },
+  {
+   "default": "openai/gpt-6-luna",
+   "description": "Default model identifier used by Suite apps.",
+   "fieldname": "inference_model",
+   "fieldtype": "Data",
+   "label": "Default Model"
+  },
+  {
+   "fieldname": "column_break_inference",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "inference_api_key",
+   "fieldtype": "Password",
+   "label": "API Key",
+   "read_only_depends_on": "eval:doc.inference_connection_source"
+  },
+  {
+   "fieldname": "inference_connection_source",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Inference Connection Source",
+   "read_only": 1
   }
  ],
  "issingle": 1,

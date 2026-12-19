@@ -127,10 +127,21 @@ const Item: FunctionalComponent = (_, { attrs, slots }) =>
     }),
     slots,
   )
-function onCloseAutoFocus() {
+function onCloseAutoFocus(event: Event) {
   if (!itemRan) return
   itemRan = false
+  const opened = document.activeElement
+  const menu = event.target instanceof Node ? event.target : null
+  const itemMovedFocus =
+    opened instanceof HTMLElement &&
+    opened !== document.body &&
+    !nav.value?.contains(opened) &&
+    !menu?.contains(opened)
   setTimeout(() => {
+    if (itemMovedFocus && opened.isConnected) {
+      opened.focus({ preventScroll: true })
+      return
+    }
     const focused = document.activeElement
     if (focused instanceof HTMLElement && nav.value?.contains(focused)) focused.blur()
     emit('itemRan')

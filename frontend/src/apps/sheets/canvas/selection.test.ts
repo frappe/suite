@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createSelection, jumpEdge } from './selection.js'
+import { createSelection, jumpEdge, lineModeOf } from './selection.js'
 
 const setup = () =>
   createSelection({
@@ -74,5 +74,24 @@ describe('jumpEdge (Ctrl/Cmd+Arrow)', () => {
   it('with nothing further, goes to the sheet edge', () => {
     expect(jump(8, 1)).toEqual({ r: 9, c: 0 })
     expect(jump(1, -1)).toEqual({ r: 0, c: 0 })
+  })
+})
+
+describe('lineModeOf: a restored range keeps whole lines whole', () => {
+  it('reads a range down every row as whole columns', () => {
+    expect(lineModeOf({ r0: 0, c0: 2, r1: 999, c1: 4 }, 1000, 26)).toBe('col')
+  })
+
+  it('reads a range across every column as whole rows', () => {
+    expect(lineModeOf({ r0: 1, c0: 0, r1: 3, c1: 25 }, 1000, 26)).toBe('row')
+  })
+
+  it('reads every row and column as the whole sheet', () => {
+    expect(lineModeOf({ r0: 0, c0: 0, r1: 999, c1: 25 }, 1000, 26)).toBe('all')
+  })
+
+  it('keeps any other range as cells', () => {
+    expect(lineModeOf({ r0: 0, c0: 2, r1: 998, c1: 4 }, 1000, 26)).toBe('cell')
+    expect(lineModeOf({ r0: 1, c0: 1, r1: 3, c1: 25 }, 1000, 26)).toBe('cell')
   })
 })

@@ -12,19 +12,7 @@ const RESULT_LIMIT = 5
 type FoundEvent = OutputOf<typeof api.calendar.events.search>[number]
 
 function formatWallClock(start: ReturnType<typeof eventStartLocal>, allDay: boolean): string {
-  const wallClock = Date.UTC(
-    start.year(),
-    start.month(),
-    start.date(),
-    start.hour(),
-    start.minute(),
-  )
-  return new Intl.DateTimeFormat(
-    undefined,
-    allDay
-      ? { dateStyle: 'medium', timeZone: 'UTC' }
-      : { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' },
-  ).format(wallClock)
+  return start.format(allDay ? 'D MMM YYYY' : 'D MMM YYYY, h:mm A')
 }
 
 function eventResult(event: FoundEvent): PaletteSearchResult {

@@ -12,11 +12,16 @@
           {{ __('Anyone with this link can access this item.') }}
         </p>
         <Select
-          v-model="role"
+          :model-value="role"
           size="sm"
           :label="__('Access')"
           :options="roles"
           :disabled="pending"
+          @update:model-value="
+            (value) => {
+              if (typeof value === 'number') role = value
+            }
+          "
         />
         <DatePicker
           v-model="expiry"
@@ -42,13 +47,14 @@
         />
         <Password
           v-if="passwordProtected"
-          v-model="password"
+          :model-value="password"
           size="sm"
           :label="__('Password')"
           :placeholder="passwordProtected ? __('Enter password') : __('No password')"
           autocomplete="new-password"
           :required="passwordProtected"
           :disabled="pending || !passwordProtected"
+          @update:model-value="password = $event ?? ''"
         />
         <ErrorMessage
           v-if="state.errors.get(NEW_LINK_ROW)"

@@ -49,6 +49,8 @@ import type {
   DeleteCalendarEventsOutput,
   DeleteCalendarInput,
   DeleteCalendarOutput,
+  EditCalendarEventInput,
+  EditCalendarEventOutput,
   EditCalendarInput,
   EditCalendarOutput,
   EventsGetInput,
@@ -65,8 +67,6 @@ import type {
   FrappeAccountLeaveDaysOutput,
   FrappeAccountLeaveFormInput,
   FrappeAccountLeaveFormOutput,
-  GetCalendarEventDensityWithSharedInput,
-  GetCalendarEventDensityWithSharedOutput,
   GetCalendarEventsWithSharedInput,
   GetCalendarEventsWithSharedOutput,
   GetCalendarsWithSharedInput,
@@ -2540,62 +2540,6 @@ export const operationGetCalendarEventsWithShared: Validators<
   },
 }
 
-export const operationGetCalendarEventDensityWithShared: Validators<
-  GetCalendarEventDensityWithSharedInput,
-  GetCalendarEventDensityWithSharedOutput
-> = {
-  validateInput(value: unknown): asserts value is GetCalendarEventDensityWithSharedInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          from_date: { title: 'From Date', type: 'string' },
-          to_date: { title: 'To Date', type: 'string' },
-          time_zone: { title: 'Time Zone', type: 'string' },
-        },
-        required: ['account', 'from_date', 'to_date', 'time_zone'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'get_calendar_event_density_with_shared input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is GetCalendarEventDensityWithSharedOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          DensityRow: {
-            properties: {
-              start: { title: 'Start', type: 'string' },
-              duration: { title: 'Duration', type: 'string' },
-              time_zone: { title: 'Time Zone', type: 'string' },
-              show_without_time: { enum: [0, 1], title: 'Show Without Time', type: 'integer' },
-              calendars: { items: { type: 'string' }, title: 'Calendars', type: 'array' },
-              is_declined: { title: 'Is Declined', type: 'boolean' },
-            },
-            required: [
-              'start',
-              'duration',
-              'time_zone',
-              'show_without_time',
-              'calendars',
-              'is_declined',
-            ],
-            title: 'DensityRow',
-            type: 'object',
-          },
-        },
-        items: { $ref: '#/$defs/DensityRow' },
-        type: 'array',
-      },
-      'get_calendar_event_density_with_shared output',
-    )
-  },
-}
-
 export const operationSearchCalendarEventsWithShared: Validators<
   SearchCalendarEventsWithSharedInput,
   SearchCalendarEventsWithSharedOutput
@@ -3126,6 +3070,119 @@ export const operationUpdateCalendarEvent: Validators<
   },
   validateOutput(value: unknown): asserts value is UpdateCalendarEventOutput {
     assertSchema(value, { type: 'null' }, 'update_calendar_event output')
+  },
+}
+
+export const operationEditCalendarEvent: Validators<
+  EditCalendarEventInput,
+  EditCalendarEventOutput
+> = {
+  validateInput(value: unknown): asserts value is EditCalendarEventInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          organizer: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Organizer',
+          },
+          calendar_ids: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            default: null,
+            title: 'Calendar Ids',
+          },
+          status: { default: 'Confirmed', title: 'Status', type: 'string' },
+          draft: { default: false, title: 'Draft', type: 'boolean' },
+          title: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null, title: 'Title' },
+          start: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null, title: 'Start' },
+          duration: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Duration',
+          },
+          time_zone: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Time Zone',
+          },
+          recurrence_rule: {
+            anyOf: [{ additionalProperties: true, type: 'object' }, { type: 'null' }],
+            default: null,
+            title: 'Recurrence Rule',
+          },
+          show_without_time: { default: false, title: 'Show Without Time', type: 'boolean' },
+          privacy: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Privacy',
+          },
+          free_busy_status: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Free Busy Status',
+          },
+          description: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Description',
+          },
+          locations: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Locations',
+          },
+          links: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Links',
+          },
+          participants: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Participants',
+          },
+          alerts: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Alerts',
+          },
+          use_default_alerts: { default: false, title: 'Use Default Alerts', type: 'boolean' },
+          keywords: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            default: null,
+            title: 'Keywords',
+          },
+          account: { title: 'Account', type: 'string' },
+          send_scheduling_messages: {
+            default: false,
+            title: 'Send Scheduling Messages',
+            type: 'boolean',
+          },
+          id: { title: 'Id', type: 'string' },
+        },
+        required: ['account', 'id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'edit_calendar_event input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is EditCalendarEventOutput {
+    assertSchema(value, { type: 'null' }, 'edit_calendar_event output')
   },
 }
 

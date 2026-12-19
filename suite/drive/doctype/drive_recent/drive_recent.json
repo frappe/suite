@@ -30,6 +30,7 @@
    "reqd": 1
   }
  ],
+ "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
  "module": "Drive",
@@ -51,6 +52,7 @@
    "write": 1
   }
  ],
+ "read_only": 1,
  "sort_field": "opened_at",
  "sort_order": "DESC",
  "states": []

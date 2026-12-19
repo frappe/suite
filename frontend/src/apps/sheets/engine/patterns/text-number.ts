@@ -87,18 +87,10 @@ export const textNumberDetector: Detector = {
           }
           const step = stepsBySlot[slotIdx++] ?? 0
           const nextVal = tok.value + dir * offset * step
-          out.push(_padNum(nextVal, tok.pad))
+          out.push(String(Math.abs(nextVal)).padStart(tok.pad, '0'))
         }
         return out.join('')
       },
     }
   },
-}
-
-function _padNum(n: number, pad: number): string {
-  const sign = n < 0 ? '-' : ''
-  const abs = Math.abs(n)
-  const s = String(abs)
-  if (pad <= s.length) return sign + s
-  return sign + '0'.repeat(pad - s.length) + s
 }

@@ -13,7 +13,7 @@
       @mousedown.prevent="openSearch"
     >
       <template #prefix>
-        <Search class="text-ink-gray-5 size-4" />
+        <span class="lucide-search text-ink-gray-5 size-4" aria-hidden="true" />
       </template>
     </FormControl>
     <div v-if="searchFilterChips.length" class="flex flex-wrap items-center gap-1.5">
@@ -29,7 +29,7 @@
           :aria-label="__('Remove filter')"
           @click.stop="removeSearchFilter(chip.key)"
         >
-          <X class="size-3" />
+          <span class="lucide-x size-3" aria-hidden="true" />
         </button>
       </span>
 
@@ -40,14 +40,13 @@
 
 <script setup lang="ts">
 import { Button, FormControl } from 'frappe-ui'
-import { Search, X } from 'lucide-vue-next'
 import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { getAttachmentOptions, getReadStatusOptions } from '@/apps/mail/constants'
 import { userStore } from '@/apps/mail/stores/user'
 import type { MailboxData, UserResource } from '@/apps/mail/types'
-import { mailSearchRoute } from '@/apps/mail/utils/composables'
+import { hasMailSearchQuery, mailSearchRoute } from '@/apps/mail/utils/composables'
 import { useRootStore } from '@/stores/root'
 
 const route = useRoute()
@@ -106,7 +105,7 @@ const searchFilterChips = computed(() => {
 })
 
 const searchWith = (query: Record<string, string>) => {
-  if (!Object.keys(query).length) return exitSearch()
+  if (!hasMailSearchQuery(query)) return exitSearch()
   router.push(mailSearchRoute(store.accountId, query))
 }
 const removeSearchFilter = (key: string) => {

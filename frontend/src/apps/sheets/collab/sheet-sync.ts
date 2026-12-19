@@ -46,6 +46,7 @@ export interface SyncEvents {
   people(): void
   undo(): void
   dateOrder(): void
+  refused(cells: SheetCell[]): void
 }
 
 export interface SheetSync {
@@ -53,6 +54,7 @@ export interface SheetSync {
   readonly canUndo: boolean
   readonly canRedo: boolean
   readonly isDayFirst: boolean
+  readonly splitsLargeChanges: boolean
   readonly server: ServerEdits | null
   listen(events: SyncEvents): () => void
   dispatch(command: unknown): void
@@ -64,6 +66,8 @@ export interface SheetSync {
   people(me: string, person: (user: string) => Person): ReturnType<typeof readPresence>
   shareSelection(selection: Selection | null): void
   shareTyping(): void
+  shareView(view: Selection | null): void
+  shareFollowing(pid: number | null): void
   sharedSelection(): Selection | null
   typedInputs(sheet: string): TypedInputs | null
   docState(): Promise<Uint8Array | null>

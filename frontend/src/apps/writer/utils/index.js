@@ -6,8 +6,13 @@ import ExtendedParagraph from '@/apps/writer/extensions/extended-paragraph'
 import FontFamily from '@/apps/writer/extensions/font-family'
 import { FontSize } from '@/apps/writer/extensions/font-size'
 import editorStyle from '@/apps/writer/styles/editor.css?inline'
-import globalStyle from '@/apps/writer/styles/index.css?inline'
 import { cssLineHeight } from '@/apps/writer/utils/typography'
+
+function documentStylesHtml() {
+  return Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+    .map((node) => node.outerHTML)
+    .join('\n')
+}
 
 function highlightCodeBlocks(html) {
   const lowlight = createLowlight(common)
@@ -47,7 +52,7 @@ export function printDoc(html, settings = {}) {
             <!DOCTYPE html>
             <html>
               <head>
-              <style>${globalStyle}</style>
+              ${documentStylesHtml()}
               <style>${editorStyle}</style>
               <style>
               @page {
@@ -98,7 +103,7 @@ export function printDoc(html, settings = {}) {
               </style>
               </head>
               <body>
-                <div class="ProseMirror prose prose-sm prose-v3" style='max-width: 48rem; margin: 0 auto; padding-top: 20px; padding-bottom: 20px; ${editorVars}'>
+                <div class="writer-text ProseMirror prose prose-sm prose-v3" style='max-width: 48rem; margin: 0 auto; padding-top: 20px; padding-bottom: 20px; ${editorVars}'>
                   ${highlightedHtml}
                 </div>
               </body>

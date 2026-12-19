@@ -1,13 +1,13 @@
 <template>
-  <Popover bare side="bottom" align="start">
+  <Popover bare side="bottom" align="start" @open="refreshRecentColours">
     <template #trigger="{ setOpen, open }">
       <slot name="trigger" :toggle="() => setOpen(!open)" :open :color="modelValue">
-        <Tooltip :text="title">
+        <Tooltip :text="title || __('Colour')">
           <button
             type="button"
             class="sn-cp-trigger"
             :class="{ open }"
-            :aria-label="title"
+            :aria-label="title || __('Colour')"
             aria-haspopup="dialog"
             :aria-expanded="open"
             @click="setOpen(!open)"
@@ -35,25 +35,50 @@
             :style="{ background: c }"
             @click="choose(c, close)"
           >
-            <FeatherIcon
+            <span
               v-if="eqHex(c, modelValue)"
-              name="check"
-              class="sn-cp-check"
+              class="lucide-check sn-cp-check"
               :style="{ color: contrast(c) }"
+              aria-hidden="true"
             />
           </button>
         </div>
+        <div v-if="recentColours.length" class="sn-cp-recent">
+          <span class="sn-cp-recent-label">{{ __('Recent') }}</span>
+          <div class="sn-cp-grid">
+            <button
+              v-for="c in recentColours"
+              :key="c"
+              type="button"
+              class="sn-cp-sw"
+              :class="{ sel: eqHex(c, modelValue) }"
+              :title="c"
+              :aria-label="c"
+              :aria-pressed="eqHex(c, modelValue)"
+              :style="{ background: c }"
+              @click="choose(c, close)"
+            >
+              <span
+                v-if="eqHex(c, modelValue)"
+                class="lucide-check sn-cp-check"
+                :style="{ color: contrast(c) }"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
         <div class="sn-cp-foot">
-          <Tooltip v-if="allowDefault" :text="defaultLabel">
+          <Tooltip v-if="allowDefault" :text="defaultLabel || __('Default')">
             <button
               type="button"
-              class="sn-cp-iconbtn"
+              class="sn-cp-iconbtn sn-cp-default"
               :class="{ sel: !isHex(modelValue) }"
-              :aria-label="defaultLabel"
+              :aria-label="defaultLabel || __('Default')"
               :aria-pressed="!isHex(modelValue)"
               @click="choose(defaultValue, close)"
             >
-              <FeatherIcon name="slash" class="sn-cp-icon" />
+              <span class="lucide-slash sn-cp-icon" aria-hidden="true" />
+              <span>{{ defaultText || __('Default') }}</span>
             </button>
           </Tooltip>
           <span class="sn-cp-hash">#</span>
@@ -68,14 +93,15 @@
             @keydown.enter.prevent="commitHex(close)"
             @blur="commitHex(null)"
           />
-          <Tooltip text="Custom colour">
+          <Tooltip :text="__('Custom colour')">
             <label class="sn-cp-iconbtn">
-              <FeatherIcon name="plus" class="sn-cp-icon" />
+              <span class="lucide-plus sn-cp-icon" aria-hidden="true" />
               <input
                 type="color"
                 :aria-label="__('Custom colour')"
                 :value="nativeValue()"
-                @input="choose($event.target.value, null)"
+                @input="choose($event.target.value, null, false)"
+                @change="rememberColour($event.target.value)"
               />
             </label>
           </Tooltip>
@@ -87,20 +113,23 @@
 
 <script setup>
 import { Popover, Tooltip } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { ref, watch } from 'vue'
+
+import { cssColor } from '../../canvas/constants'
+import { cssColourToHex } from '../../utils/css-hex'
+import { recentColours, refreshRecentColours, rememberColour } from './recentColours'
 
 const PALETTE = {
   gray: [
+    '#ffffff',
     '#f3f4f6',
     '#e5e7eb',
     '#d1d5db',
     '#9ca3af',
     '#6b7280',
     '#4b5563',
-    '#374151',
     '#1f2937',
-    '#111827',
+    '#000000',
   ],
   red: [
     '#fee2e2',
@@ -197,8 +226,9 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   allowDefault: { type: Boolean, default: false },
   defaultValue: { type: String, default: '' },
-  defaultLabel: { type: String, default: 'Default' },
-  title: { type: String, default: 'Colour' },
+  defaultLabel: { type: String, default: '' },
+  defaultText: { type: String, default: '' },
+  title: { type: String, default: '' },
   fallback: { type: String, default: '#000000' },
 })
 const emit = defineEmits(['update:modelValue', 'done'])
@@ -208,7 +238,9 @@ const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCas
 const norm = (s) => s.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
 
 const nativeValue = () =>
-  isHex(props.modelValue) ? props.modelValue : isHex(props.fallback) ? props.fallback : '#000000'
+  isHex(props.modelValue)
+    ? props.modelValue
+    : (cssColourToHex(cssColor(props.fallback, '')) ?? '#000000')
 
 const hexBody = ref(isHex(props.modelValue) ? props.modelValue.slice(1) : '')
 watch(
@@ -218,7 +250,8 @@ watch(
   },
 )
 
-function choose(v, close) {
+function choose(v, close, remember = true) {
+  if (remember) rememberColour(v)
   emit('update:modelValue', v)
   if (!close) return
   close()
@@ -235,7 +268,8 @@ function commitHex(close) {
           .map((c) => c + c)
           .join('')
       : h
-  choose('#' + full.toLowerCase(), close)
+  const v = '#' + full.toLowerCase()
+  choose(v, close, Boolean(close) || !eqHex(v, props.modelValue))
 }
 
 function contrast(hex) {
@@ -276,8 +310,8 @@ function contrast(hex) {
   @apply rounded-5 shadow-2xl;
   padding: 12px;
   width: 252px;
-  background: var(--surface-elevation-2, #fff);
-  border: 1px solid var(--outline-elevation-2, var(--outline-gray-2));
+  background: var(--surface-elevation-2);
+  border: 1px solid var(--outline-elevation-2);
 }
 
 .sn-cp-grid {
@@ -290,7 +324,7 @@ function contrast(hex) {
   @apply rounded-full;
   width: 20px;
   height: 20px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--outline-gray-3);
   cursor: pointer;
   padding: 0;
   display: flex;
@@ -309,6 +343,19 @@ function contrast(hex) {
 .sn-cp-check {
   width: 11px;
   height: 11px;
+}
+
+.sn-cp-recent {
+  margin-top: 12px;
+}
+.sn-cp-recent-label {
+  @apply text-xs;
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink-gray-5);
+}
+.sn-cp-recent .sn-cp-grid {
+  justify-content: start;
 }
 
 .sn-cp-foot {
@@ -353,6 +400,12 @@ function contrast(hex) {
 }
 .sn-cp-iconbtn:hover {
   background: var(--surface-gray-2);
+}
+.sn-cp-default {
+  @apply text-sm;
+  width: auto;
+  gap: 4px;
+  padding: 0 8px;
 }
 .sn-cp-iconbtn.sel {
   border-color: var(--outline-gray-4);

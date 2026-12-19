@@ -1,5 +1,5 @@
-import type { GlueStores } from '../../collab/stores'
 import type { Lists } from '../lists'
+import type { GlueStores } from './glueStores'
 import type { ObjectIds } from './objectIds'
 import { ObjectsRead, TabsShown, type StoreObject, type TabState } from './objectKind'
 import { SOURCE_KINDS } from './sourceKinds'

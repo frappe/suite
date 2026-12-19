@@ -1,6 +1,6 @@
 import { displayNumber } from '../../utils/format-number'
 import { fromRuns, runsHave, toRuns, type Run } from '../ids'
-import type { Lists, TabLines } from '../lists'
+import type { Lists } from '../lists'
 import type { Box } from '../objects'
 import { carry, fromIds, hasDead, type CellText } from '../refs'
 import type { CellEdit, FormatStep, ObjectValue, Step, WriteStep } from '../steps'
@@ -11,6 +11,7 @@ import {
   lineOf,
   listsAfter,
   liveRuns,
+  noOldTabs,
   waitsForServer,
   type FormCell,
   type FormStep,
@@ -45,7 +46,6 @@ const BLOCK_CELLS = 50
 const GONE: Drop = { drop: 'gone' }
 const CANT_UNDO: Drop = { drop: 'cant-undo' }
 const NOTHING: Drop = { drop: null }
-const noOldTabs = (): TabLines[] => []
 
 const isDrop = (part: Step[] | Drop): part is Drop => 'drop' in part
 
@@ -289,7 +289,9 @@ function isEmpty(
   within?: Parameters<SharedWorkbook['filled']>[1],
 ): boolean {
   const cleared = new Set<string>()
+  const removed = new Set<string>()
   for (const step of form) {
+    if (step.op === 'put' && step.sheet === sheet && step.value === null) removed.add(step.id)
     if (!isWrite(step) || step.sheet !== sheet) continue
     for (const { r, c, text, before } of step.cells)
       if (text === '' && workbook.cellText(sheet, r, c) === fromIds(before, sheet, workbook.lists))
@@ -297,7 +299,9 @@ function isEmpty(
   }
   for (const [r, c] of workbook.filled(sheet, within)) if (!cleared.has(`${r}|${c}`)) return false
   if (within) return true
-  return !workbook.objects(sheet).some(([, , { range }]) => range && workbook.range(sheet, range))
+  return !workbook
+    .objects(sheet)
+    .some(([id, , { range }]) => !removed.has(id) && range && workbook.range(sheet, range))
 }
 
 export function compareValues(

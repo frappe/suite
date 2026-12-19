@@ -25,12 +25,14 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
     add_calendar_event,
     delete_calendar_events,
     fetch_calendar_events,
-    update_calendar_event,
+    write_calendar_event,
 )
 from suite.calendar.doctype.calendar_event.calendar_event import (
     get_calendar_events as get_calendar_events_by_ids,
 )
 from suite.calendar.doctype.calendar_event.fields import KNOWN_TRIGGERS, EventFields, Lower
+from suite.calendar.doctype.calendar_event.guest_copy import refuse_organiser_changes, refuse_unless_organiser
+from suite.calendar.doctype.calendar_event.mailing_lists import expand_mailing_list_participants
 from suite.calendar.doctype.calendar_exchange.calendar_exchange import _build_recurrence_rule
 from suite.calendar.external import EXTERNAL_ACCOUNT
 from suite.calendar.external import calendar_rows as external_calendar_rows
@@ -249,7 +251,13 @@ def _events_in_window(
     account: str, from_date: str, to_date: str, time_zone: str, calendar_ids: list[str] | None = None
 ) -> list[dict]:
     """Every event in the window, page by page rather than the first page alone; only those on
-    `calendar_ids` when given."""
+    `calendar_ids` when given.
+
+    Each occurrence once. Stalwart (0.16.20) lists an overridden occurrence twice, under one id,
+    when the series carries a `sequence` — and every invitation delivered by mail does, so one
+    answered on its own date came back twice. The pages are read by position as the server
+    counts it, repeats included, and the repeat is dropped once they are all in.
+    """
 
     query = {"after": normalize_utc_z(from_date), "before": normalize_utc_z(to_date)}
     if calendar_ids:
@@ -287,7 +295,7 @@ def _events_in_window(
             ),
         )
 
-    return events
+    return list({event["id"]: event for event in events}.values())
 
 
 @frappe.whitelist()
@@ -668,77 +676,10 @@ def _search_calendar_events(
     return events
 
 
-@frappe.whitelist()
-def get_calendar_event_density(account: str, from_date: str, to_date: str, time_zone: str) -> list[dict]:
-    """The bare minimum needed to mark a day as busy, for the sidebar's mini month.
-
-    That card is a navigation aid: it has to draw a tick under any day with something on
-    it, in whatever month it is paged to, which is not the window the main view fetched.
-    Asking `get_calendar_events` for a month to draw at most three dots a day would pull
-    every description, location, link and participant avatar in it, so this returns only
-    what a tick is made of — when the event runs, and whose calendar it is on.
-
-    Deliberately NOT bucketed into days here. Which day an event lands on is the viewer's
-    zone, all-day-ness and inclusive-end arithmetic that the client already does for the
-    grid (`isAllDayEvent`, `eventLastDay`); a second implementation of it in Python is a
-    second implementation to disagree with the first. The client places these rows with
-    the same code it places real events with.
-    """
-
-    return _event_density(account, from_date, to_date, time_zone, _own_emails(account))
-
-
 def _own_emails(account: str) -> set[str]:
     """The account's own addresses — what tells a decline of the viewer's from anyone else's."""
 
     return {(identity.get("email") or "").lower() for identity in get_participant_identities(account)}
-
-
-def _event_density(
-    account: str,
-    from_date: str,
-    to_date: str,
-    time_zone: str,
-    own_emails: set[str],
-    calendar_ids: list[str] | None = None,
-) -> list[dict]:
-    events = _events_in_window(account, from_date, to_date, time_zone, calendar_ids)
-
-    return [_density_row(event, own_emails) for event in events]
-
-
-def _density_row(event: dict, own_emails: set[str]) -> dict:
-    """What a tick on the mini month is made of, wherever the event came from.
-
-    A decline or a cancellation gives the time back, so neither is density.
-    """
-
-    return {
-        "start": event.get("start"),
-        "duration": event.get("duration"),
-        "time_zone": event.get("time_zone"),
-        "show_without_time": event.get("show_without_time"),
-        "calendars": [cal.get("calendar") for cal in (event.get("calendars") or []) if cal.get("calendar")],
-        "is_declined": _gives_time_back(event, own_emails),
-    }
-
-
-@frappe.whitelist()
-def get_calendar_event_density_with_shared(
-    account: str, from_date: str, to_date: str, time_zone: str
-) -> list[dict]:
-    """`get_calendar_event_density` for the account, the calendars shared with the user, and the
-    ones this site keeps for them."""
-
-    own_emails = _own_emails(account)
-    rows = _with_shared(
-        account,
-        lambda each, calendar_ids: _event_density(
-            each, from_date, to_date, time_zone, own_emails, calendar_ids
-        ),
-    )
-    external = external_events(frappe.session.user, from_date, to_date)
-    return rows + [_density_row(event, own_emails) for event in external]
 
 
 MAX_AVAILABILITY_PEOPLE = 20
@@ -1052,10 +993,18 @@ def edit_calendar_event(account: str, id: str, send_scheduling_messages: bool = 
     """Sets the given `EventFields` on an event and keeps every other field as stored.
 
     The JMAP update replaces the whole event, so what the caller leaves out is read back first.
-    Frappe does not check `**kwargs`, hence the explicit parse.
+    Frappe does not check `**kwargs`, hence the explicit parse. On an event the account was
+    invited to, only the attendee's own settings may change; see `guest_copy`.
     """
 
     patch = parse(EventFields, kwargs).model_dump(exclude_unset=True)
+    event, fields = _edited(account, id, patch)
+    refuse_organiser_changes(account, event, patch)
+    write_calendar_event(account, id, event["uid"], fields, send_scheduling_messages)
+
+
+def _edited(account: str, id: str, patch: dict) -> tuple[dict, EventFields]:
+    """The event as stored, and its fields with `patch` laid over them."""
 
     events = get_calendar_events_by_ids(account, [id])
     if not events:
@@ -1072,31 +1021,31 @@ def edit_calendar_event(account: str, id: str, send_scheduling_messages: bool = 
     def resolve(key):
         return patch[key] if key in patch else stored[key]
 
-    update_calendar_event(
-        account,
-        id,
-        event["uid"],
-        event["organizer"],
-        resolve("calendar_ids"),
-        resolve("status"),
-        resolve("draft"),
-        resolve("title"),
-        resolve("start"),
-        resolve("duration"),
-        resolve("time_zone"),
-        resolve("recurrence_rule"),
-        resolve("show_without_time"),
-        resolve("privacy"),
-        resolve("free_busy_status"),
-        resolve("description"),
-        _with_name(resolve("locations")),
-        resolve("links"),
-        _with_name(resolve("participants")),
-        resolve("alerts"),
-        resolve("use_default_alerts"),
-        resolve("keywords"),
-        send_scheduling_messages,
+    fields = parse(
+        EventFields,
+        {
+            "organizer": event["organizer"],
+            "calendar_ids": resolve("calendar_ids"),
+            "status": resolve("status"),
+            "draft": resolve("draft"),
+            "title": resolve("title"),
+            "start": resolve("start"),
+            "duration": resolve("duration"),
+            "time_zone": resolve("time_zone"),
+            "recurrence_rule": resolve("recurrence_rule"),
+            "show_without_time": resolve("show_without_time"),
+            "privacy": resolve("privacy"),
+            "free_busy_status": resolve("free_busy_status"),
+            "description": resolve("description"),
+            "locations": _with_name(resolve("locations")),
+            "links": resolve("links"),
+            "participants": expand_mailing_list_participants(_with_name(resolve("participants"))),
+            "alerts": resolve("alerts"),
+            "use_default_alerts": resolve("use_default_alerts"),
+            "keywords": resolve("keywords"),
+        },
     )
+    return event, fields
 
 
 @frappe.whitelist()
@@ -1133,6 +1082,7 @@ def split_calendar_event_series(
         )
 
     master = events[0]
+    refuse_unless_organiser(account, master.get("organizer"))
     rule = json.loads(master["recurrence_rule"] or "{}")
     if not rule:
         frappe.throw(_("This event does not repeat, so there is nothing following it."))
@@ -1229,9 +1179,8 @@ def _end_series_before(
     else:
         head_rule["until"] = _moment_before(recurrence_id)
 
-    edit_calendar_event(
-        account, master_id, send_scheduling_messages=send_scheduling_messages, recurrence_rule=head_rule
-    )
+    event, fields = _edited(account, master_id, {"recurrence_rule": head_rule})
+    write_calendar_event(account, master_id, event["uid"], fields, send_scheduling_messages)
 
     client = get_account_client(account)
     stored = jmap_events.get_events(client, [master_id])

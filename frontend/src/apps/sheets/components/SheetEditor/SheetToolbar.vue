@@ -39,6 +39,8 @@
           size="sm"
           icon="lucide-remove-formatting"
           :tooltip="__('Clear formatting (Ctrl+\\)')"
+          v-bind="CELL_EDIT_ON"
+          @mousedown.prevent
           @click="emit('clear-formatting')"
         />
       </template>
@@ -126,6 +128,7 @@
       <FontSizeTool
         v-else-if="name === 'size'"
         :size="fontSize"
+        :marked="!fontSizeMixed"
         @adjust="emit('adjust-font-size', $event)"
         @set="emit('set-font-size', $event)"
       />
@@ -203,6 +206,7 @@
           :model-value="activeFormat.backgroundColor || ''"
           allow-default
           :default-label="__('No fill')"
+          :default-text="__('None')"
           :title="__('Fill colour')"
           fallback="#ffffff"
           @update:model-value="emit('set-color', 'backgroundColor', $event)"
@@ -325,14 +329,16 @@
         class="sn-group"
         :class="[{ 'sn-out': i >= fit }, groupState(name).class]"
         :data-tool-group="name"
+        v-bind="cellEditMark(CELL_EDIT_GROUPS.has(name))"
         :aria-hidden="i >= fit || undefined"
         :aria-disabled="groupState(name).disabled"
+        @mousedown="keepCellEdit"
       >
         <div v-if="i > 0" class="sn-vr" />
         <ReuseGroup :name="name" />
       </div>
       <div v-if="fit < GROUPS.length" class="sn-more-slot">
-        <Popover side="bottom" align="end">
+        <Popover side="bottom" align="end" :auto-focus="moreTakesFocus">
           <template #trigger="{ open }">
             <Button
               :aria-label="__('More tools')"
@@ -340,6 +346,9 @@
               size="sm"
               icon="lucide-chevrons-right"
               :tooltip="__('More tools')"
+              v-bind="CELL_EDIT_ON"
+              @mousedown.prevent="noteMoreFocus"
+              @keydown="moreTakesFocus = true"
             />
           </template>
           <template #default="{ close }">
@@ -350,7 +359,9 @@
                 class="sn-group sn-more-row"
                 :class="groupState(name).class"
                 :data-tool-group="name"
+                v-bind="cellEditMark(CELL_EDIT_GROUPS.has(name))"
                 :aria-disabled="groupState(name).disabled"
+                @mousedown="keepCellEdit"
               >
                 <ReuseGroup :name="name" />
               </div>
@@ -363,7 +374,7 @@
 </template>
 
 <script setup lang="ts">
-import { createReusableTemplate } from '@vueuse/core'
+import { createReusableTemplate, useEventListener } from '@vueuse/core'
 import { Button, Dropdown, Popover, Tooltip, type DropdownOptions } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
@@ -371,7 +382,9 @@ import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
 import type { BorderPreset, BorderStyle } from '../../engine/borders'
+import { isTextField } from '../../utils/text-field'
 import BordersTool from './BordersTool.vue'
+import { cellEditMark, cellEditPlace } from './cellEditTools'
 import ColorPicker from './ColorPicker.vue'
 import FontSizeTool from './FontSizeTool.vue'
 import { fitGroups } from './toolbarFit'
@@ -407,6 +420,7 @@ const props = defineProps<{
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
   fontFamilyNames: string[]
+  fontSizeMixed?: boolean
   openComments?: (() => void) | null
 }>()
 const emit = defineEmits<{
@@ -443,11 +457,43 @@ const GROUPS = [
 type ToolGroup = (typeof GROUPS)[number]
 const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
 
+const CELL_EDIT_GROUPS: ReadonlySet<ToolGroup> = new Set([
+  'number',
+  'font',
+  'size',
+  'text',
+  'colour',
+  'cells',
+])
+const CELL_EDIT_ON = cellEditMark(true)
+const moreTakesFocus = ref(true)
+
+function noteMoreFocus() {
+  moreTakesFocus.value = !isTextField(document.activeElement)
+}
+
+function keepCellEdit(event: MouseEvent) {
+  const el = event.target
+  if (el instanceof Element && cellEditPlace(el, false) && !isTextField(el)) event.preventDefault()
+}
+
 function groupState(name: ToolGroup) {
   const inert = props.readOnly && name !== 'insert'
   return { class: { 'sn-tools--readonly': inert }, disabled: inert || undefined }
 }
 
+const TOOLTIP_TRIGGER_AWAY = '[data-grace-area-trigger]:not(:hover)'
+let lastInput: 'pointer' | 'keyboard' = 'pointer'
+useEventListener(document, 'pointerdown', () => (lastInput = 'pointer'), { capture: true })
+useEventListener(document, 'keydown', () => (lastInput = 'keyboard'), { capture: true })
+useEventListener(document, 'focus', keepTooltipShut, { capture: true })
+function keepTooltipShut(event: FocusEvent) {
+  const el = event.target
+  if (lastInput !== 'pointer' || !(el instanceof Element)) return
+  if (el.matches(TOOLTIP_TRIGGER_AWAY) && el.closest('.sn-toolbar, .sn-more')) {
+    event.stopPropagation()
+  }
+}
 const MORE_WIDTH = 28
 const GAP = 2
 const toolsEl = useTemplateRef<HTMLElement>('toolsRef')

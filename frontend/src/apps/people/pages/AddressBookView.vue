@@ -94,7 +94,6 @@ import {
   ListSelectBanner,
   ListView,
 } from 'frappe-ui/experimental'
-import { Pin, Trash2 } from 'lucide-vue-next'
 import { computed, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -236,7 +235,7 @@ const removeContactsOptions = computed(() => ({
 const dropdownOptions = computed(() => [
   {
     label: __('Set as Default'),
-    icon: Pin,
+    icon: 'lucide-pin',
     onClick: () =>
       updateBook.run({
         account: accountId,
@@ -247,7 +246,7 @@ const dropdownOptions = computed(() => [
   },
   {
     label: __('Delete'),
-    icon: Trash2,
+    icon: 'lucide-trash-2',
     onClick: () => (showDeleteAddressBook.value = true),
   },
 ])

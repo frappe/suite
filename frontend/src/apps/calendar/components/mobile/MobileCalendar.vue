@@ -6,7 +6,7 @@
       :menu-label="__('{0}, pick a date', [titleText])"
       nav-area="calendar"
       class="shrink-0 border-outline-gray-1"
-      :class="{ 'border-b': !isMonth && !isWeek }"
+      :class="{ 'border-b': !isMonth && !isWeek && !isDay }"
       @menu="isPickerOpen = true"
     >
       <template #title>
@@ -15,8 +15,9 @@
       </template>
       <template #actions>
         <Button
-          variant="ghost"
-          class="mr-2 !h-10 !rounded-full"
+          v-if="!showsToday"
+          variant="subtle"
+          class="mr-2 !h-8 !rounded-full"
           :label="__('Today')"
           @click="goToToday"
         />
@@ -26,7 +27,7 @@
     <div
       ref="box"
       class="phone-calendar flex min-h-0 flex-1 flex-col overflow-hidden"
-      :class="{ 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]': isMonth }"
+      :class="{ 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]': isMonth }"
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
       @touchend="onTouchEnd"
@@ -44,48 +45,32 @@
           :inert="offset !== 0 || undefined"
           :aria-hidden="offset !== 0 || undefined"
         >
-          <span
-            v-if="offset"
-            aria-hidden="true"
-            class="pointer-events-none absolute top-0 z-10 border-outline-gray-2"
-            :class="offset > 0 ? 'left-0 border-l' : 'right-0 border-r'"
-            :style="{ bottom: `${seamEnds[offset] ?? 0}px` }"
-          />
           <Calendar
             :ref="(pane) => setPane(offset, pane)"
-            class="min-h-0 flex-1"
+            class="min-h-0 flex-1 px-1.5"
             :events="events"
             :config="config"
             :loading="loading"
             :on-click="
               ({ calendarEvent }) => emit('selectEvent', calendarEvent, calendarEvent.fromDate)
             "
-            :on-cell-click="(slot) => emit('selectSlot', slot)"
+            :on-cell-click="(slot) => slot.isFullDay || emit('selectSlot', slot)"
           >
             <template #header />
             <template #event-description="{ calendarEvent, date }">
               {{ eventRowDescription(calendarEvent, calendarDaySpan(calendarEvent, date)) }}
-            </template>
-            <template #event-suffix="{ calendarEvent }">
-              <component
-                :is="timeOffIcon(calendarEvent)"
-                v-if="timeOffIcon(calendarEvent)"
-                class="size-4 shrink-0 text-ink-gray-6"
-              />
             </template>
           </Calendar>
         </div>
       </div>
     </div>
     <BottomSheet v-model:open="isPickerOpen">
-      <div class="px-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <MiniMonth
-          :month="pickerMonth.month"
-          :year="pickerMonth.year"
-          :calendar-color="calendarColor"
-          :selected="dayjs(selected).toDate()"
-          touch
-          @select="(date) => pickDate(dayjs(date).format('YYYY-MM-DD'))"
+      <div class="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2">
+        <PhoneMonth
+          v-model:month="pickerMonth"
+          :first="selected"
+          :jump="toToday"
+          @pick="pickDate"
         />
       </div>
     </BottomSheet>
@@ -93,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Dayjs } from 'dayjs/esm'
 import { BottomSheet, Button } from 'frappe-ui'
 import { Calendar, calendarDaySpan } from 'frappe-ui/experimental'
 import {
@@ -107,17 +93,19 @@ import {
   watch,
 } from 'vue'
 
-import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import { createPressFeedback } from '@/apps/calendar/components/mobile/pressFeedback'
-import { timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
+import PhoneMonth, { type MonthJump } from '@/apps/calendar/components/PhoneMonth.vue'
+import { timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
 import { modeForView, viewForMode, type MobileView } from '@/apps/calendar/utils/mobileView'
+import { startOfWeek, weekStart } from '@/apps/calendar/utils/weekStart'
 import { whenIdle } from '@/platform/idle'
 import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { createSwipeGesture, dragHeading, type SwipeOffset } from '@/platform/swipe-gesture'
+import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
   events: any[]
@@ -125,7 +113,6 @@ const props = defineProps<{
   view: MobileView
   now: Date
   loading?: boolean
-  calendarColor: (calendar: string) => string
 }>()
 
 const emit = defineEmits<{
@@ -140,9 +127,18 @@ const isWeek = computed(() => props.view === 'week')
 const isDay = computed(() => props.view === 'day')
 
 const isPickerOpen = ref(false)
-const pickerMonth = ref({ month: 0, year: 0 })
+const pickerMonth = ref(dayjs())
 
-watch(isPickerOpen, (open) => open && (pickerMonth.value = viewedMonth.value))
+watch(
+  isPickerOpen,
+  (open) =>
+    open && (pickerMonth.value = dayjs(new Date(viewedMonth.value.year, viewedMonth.value.month))),
+)
+
+const toToday = (month: Dayjs): MonthJump | null =>
+  month.isSame(props.now, 'month')
+    ? null
+    : { label: __('Today'), to: dayjs(props.now).startOf('month') }
 
 const pickDate = (date: string) => {
   isPickerOpen.value = false
@@ -156,8 +152,10 @@ const config = computed(() => {
     disableModes: (['Agenda', 'Day', 'Week', 'Month'] as const).filter((other) => other !== mode),
     enableShortcuts: false,
     isEditMode: false,
-    noBorder: true,
+    labelsOutsideBox: true,
+    hideEmptyAllDay: true,
     eventIcons: timeOffIcons,
+    weekStart,
   }
 })
 
@@ -259,9 +257,18 @@ const viewedMonth = computed(() => {
 
 const title = computed(() => {
   const day = dayjs(dateFor(heading.value))
-  if (isWeek.value) return weekSpanLabel(day.startOf('week').toDate(), day.endOf('week').toDate())
+  if (isWeek.value) {
+    const start = startOfWeek(day)
+    return weekSpanLabel(start.toDate(), start.add(6, 'day').toDate())
+  }
   if (isDay.value) return { label: day.format('dddd'), year: day.format('D MMM') }
   return { label: day.format('MMMM'), year: day.format('YYYY') }
+})
+const showsToday = computed(() => {
+  if (props.view === 'agenda') return false
+  const day = dayjs(dateFor(heading.value))
+  if (isWeek.value) return startOfWeek(day).isSame(startOfWeek(dayjs(props.now)), 'day')
+  return day.isSame(props.now, unit.value)
 })
 const titleText = computed(() => `${title.value.label} ${title.value.year ?? ''}`.trim())
 
@@ -306,21 +313,6 @@ const alignNeighbours = () => {
   }
 }
 
-const seamEnds = reactive<Record<number, number>>({})
-const measureSeams = () => {
-  for (const offset of [-1, 1]) {
-    const pane = box.value?.querySelector<HTMLElement>(`[data-pane="${offset}"]`)
-    const list = scrollerOf(offset)
-    if (!pane || !list?.hasAttribute('data-phone-scroller')) {
-      seamEnds[offset] = 0
-      continue
-    }
-    const room = parseFloat(getComputedStyle(list).paddingBottom) || 0
-    const end = list.getBoundingClientRect().top + list.scrollHeight - room - list.scrollTop
-    seamEnds[offset] = Math.max(0, pane.getBoundingClientRect().bottom - end)
-  }
-}
-
 const pressFeedback = createPressFeedback()
 
 const onTouchStart = (e: TouchEvent) => {
@@ -337,10 +329,7 @@ const onTouchMove = (e: TouchEvent) => {
   pressFeedback.move(touch)
   const { phase, dx } = gesture.move(touch.screenX, touch.screenY, performance.now())
   if (phase !== 'drag') return
-  if (!slide.dx) {
-    alignNeighbours()
-    measureSeams()
-  }
+  if (!slide.dx) alignNeighbours()
   slide.dx = dx
   heading.value = dragHeading(dx, box.value?.clientWidth ?? window.innerWidth)
   if (e.cancelable) e.preventDefault()
@@ -379,12 +368,42 @@ const onTouchCancel = () => {
 .phone-calendar :deep([data-phone-scroller]) {
   padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
-.phone-calendar :deep([data-time-attr]:not(:has(~ [data-time-attr])) > :first-child),
-.phone-calendar :deep([data-phone-scroller] .w-14.shrink-0) {
-  border-bottom-width: 1px;
+.phone-calendar {
+  --calendar-gutter: 2.625rem;
 }
-.phone-calendar :deep(.grid-cols-7.border-b:last-child) {
-  border-bottom-width: 1px;
+.phone-calendar :deep([data-day-name]),
+.phone-calendar :deep([data-day-number]),
+.phone-calendar :deep(.calendar-column [data-time-attr]::before) {
+  @apply text-2xs;
+}
+.phone-calendar :deep(:has(> div > [data-week-row])) {
+  border-width: 0;
+  border-radius: 0;
+  clip-path: inset(0 round var(--radius-6) var(--radius-6) 0 0);
+}
+.phone-calendar :deep(:has(> div > [data-week-row])::before) {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: block;
+  height: var(--radius-6);
+  margin-bottom: calc(var(--radius-6) * -1);
+  border: 1px solid var(--outline-gray-1);
+  border-bottom: 0;
+  border-radius: var(--radius-6) var(--radius-6) 0 0;
+  pointer-events: none;
+}
+.phone-calendar :deep(:has(> div > [data-week-row])::after) {
+  content: '';
+  display: block;
+  height: 3.5rem;
+}
+.phone-calendar :deep(:has(> [data-week-row])) {
+  overflow: clip;
+  border: 1px solid var(--outline-gray-1);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-6) var(--radius-6);
 }
 
 .phone-calendar :deep([data-press-band]) {
@@ -397,7 +416,7 @@ const onTouchCancel = () => {
   content: '';
   position: absolute;
   inset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-3);
   box-shadow: inset 0 0 0 1.5px var(--outline-gray-8);
 }
 .phone-calendar :deep([data-press-band][data-released]) {

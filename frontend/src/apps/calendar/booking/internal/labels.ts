@@ -15,10 +15,14 @@ export function lengthLabel(minutes: number): string {
   return __('{0} hr {1} min', [String(hours), String(rest)])
 }
 
+export function dayFirstFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat('en-GB', { hourCycle: 'h12', ...options })
+}
+
 export function rangeLabel(start: string, minutes: number, zone: string): string {
   const from = new Date(start)
   const to = new Date(from.getTime() + minutes * 60_000)
-  return new Intl.DateTimeFormat(undefined, {
+  return dayFirstFormat({
     weekday: 'short',
     day: 'numeric',
     month: 'short',

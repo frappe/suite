@@ -1,5 +1,6 @@
 import type { ExtendedCellStyle } from '@ironcalc/wasm'
 
+import { cellKey, cellOfKey } from '../utils/cells.js'
 import type { ViewportResult } from './client.js'
 import { dayFirstCode, dayFirstShown, shownInput, toDayFirst } from './date-order.js'
 import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
@@ -68,6 +69,19 @@ function optStr(obj: unknown, key: string): string | undefined {
   if (v === undefined) return undefined
   if (typeof v !== 'string') throw new ProtocolError(`"${key}" must be a string`)
   return v
+}
+
+function placeKey(row: number, col: number): number {
+  return cellKey(row - 1, col - 1)
+}
+
+function placeOf(key: number): [row: number, col: number] {
+  const { row, col } = cellOfKey(key)
+  return [row + 1, col + 1]
+}
+
+function isCellList(v: unknown): v is number[] {
+  return Array.isArray(v) && v.length % 2 === 0 && v.every((n) => Number.isInteger(n) && n >= 1)
 }
 
 export function bytesIn(response: WorkerResponse): ArrayBuffer[] {
@@ -148,6 +162,7 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
     if (locale !== undefined) opts.locale = locale
     if (timezone !== undefined) opts.timezone = timezone
     wb = open(opts)
+    watched = null
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 
@@ -247,7 +262,8 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
 
   function onFindCells(p: unknown) {
     const shown = field(p, 'dayFirst') === true ? toDayFirst : undefined
-    const cells = workbook().findInputs(str(p, 'sheet'), str(p, 'query'), MAX_FIND_RESULTS, shown)
+    const limit = field(p, 'all') === true ? Infinity : MAX_FIND_RESULTS
+    const cells = workbook().findInputs(str(p, 'sheet'), str(p, 'query'), limit, shown)
     return { cells }
   }
 
@@ -257,6 +273,39 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
 
   function onUsedCells(p: unknown) {
     return { cells: workbook().usedCells(str(p, 'sheet')) }
+  }
+
+  function onUsedAndFormulaCells(p: unknown) {
+    return workbook().usedAndFormulaCells(str(p, 'sheet'))
+  }
+
+  let watched: { sheet: string; shown: Map<number, string | null> } | null = null
+  function onChangedDisplays(p: unknown) {
+    const sheet = str(p, 'sheet')
+    const cells = field(p, 'cells')
+    if (cells !== undefined && !isCellList(cells))
+      throw new ProtocolError('"cells" must be a list of row and column numbers')
+    const changed: number[] = []
+    if (watched?.sheet !== sheet) watched = { sheet, shown: new Map() }
+    const { shown } = watched
+    if (cells) {
+      const next = new Map<number, string | null>()
+      for (let i = 0; i < cells.length; i += 2) {
+        const key = placeKey(cells[i]!, cells[i + 1]!)
+        next.set(key, shown.get(key) ?? null)
+      }
+      for (const key of shown.keys()) if (!next.has(key)) changed.push(...placeOf(key))
+      watched.shown = next
+    }
+    const w = workbook()
+    for (const [key, was] of watched.shown) {
+      const [row, col] = placeOf(key)
+      const now = w.getDisplayValue(sheet, row, col)
+      if (now === was) continue
+      watched.shown.set(key, now)
+      changed.push(row, col)
+    }
+    return { cells: changed }
   }
 
   function onRangeStats(p: unknown) {
@@ -303,6 +352,10 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
           return { reqId: id, result: onRestore(payload) }
         case 'usedCells':
           return { reqId: id, result: onUsedCells(payload) }
+        case 'usedAndFormulaCells':
+          return { reqId: id, result: onUsedAndFormulaCells(payload) }
+        case 'changedDisplays':
+          return { reqId: id, result: onChangedDisplays(payload) }
         case 'rangeStats':
           return { reqId: id, result: onRangeStats(payload) }
         case 'numberSpan':

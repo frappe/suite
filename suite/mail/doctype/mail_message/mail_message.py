@@ -991,10 +991,10 @@ def delete_messages(account: str, ids: list[str]) -> None:
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to delete mail(s)"),
+            _("Failed to delete mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to delete mail(s)."))
+        frappe.throw(_("Failed to delete mail."))
 
 
 def empty_mailbox(account: str, mailbox_id: str) -> None:
@@ -1040,10 +1040,10 @@ def move_messages_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> N
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to move mail(s) to folder"),
+            _("Failed to move mail to folder"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to move mail(s) to folder."))
+        frappe.throw(_("Failed to move mail to folder."))
 
 
 def _try_update_emails(
@@ -1066,7 +1066,7 @@ def try_move_messages(account: str, ids: list[str], mailbox_id: str) -> tuple[li
 
     emails = [{"id": id, "mailbox_ids": {mailbox_id: True}} for id in ids]
     moved, complete = _try_update_emails(
-        account, emails, _("Failed to move mail(s) to folder"), replace_mailboxes=True
+        account, emails, _("Failed to move mail to folder"), replace_mailboxes=True
     )
     _remove_cached_messages(account, moved)
     return moved, complete
@@ -1093,10 +1093,10 @@ def set_messages_mailboxes(account: str, mails: list[dict]) -> None:
         _remove_cached_messages(account, [mail["id"] for mail in mails])
     except Exception:
         log_mail_error(
-            _("Failed to restore folders for mail(s)"),
+            _("Failed to restore folders for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to restore folders for mail(s)."))
+        frappe.throw(_("Failed to restore folders for mail."))
 
 
 def restore_messages(account: str, snapshot: list[dict]) -> list[str]:
@@ -1152,10 +1152,10 @@ def add_messages_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> No
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to add mail(s) to folder"),
+            _("Failed to add mail to folder"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to add mail(s) to folder."))
+        frappe.throw(_("Failed to add mail to folder."))
 
 
 def remove_messages_from_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
@@ -1170,10 +1170,10 @@ def remove_messages_from_mailbox(account: str, ids: list[str], mailbox_id: str) 
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to remove mail(s) from folder"),
+            _("Failed to remove mail from folder"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to remove mail(s) from folder."))
+        frappe.throw(_("Failed to remove mail from folder."))
 
 
 def _patch_cached(account: str, ids: list[str], patch: Callable[[dict], None]) -> set[str]:
@@ -1213,18 +1213,96 @@ def try_set_seen(account: str, ids: list[str], seen: bool = True) -> tuple[list[
     emails = [{"id": id, "keywords": {"$seen": seen}} for id in ids]
     _note_written(account, ids)
     changed, complete = _try_update_emails(
-        account, emails, _("Failed to set seen status for mail(s)"), replace_keywords=False
+        account, emails, _("Failed to set seen status for mail"), replace_keywords=False
     )
     _cache_seen(account, changed, seen)
     _note_written(account, changed)
     return changed, complete
 
 
+def own_mail(account: str, messages: list[dict]) -> set[str]:
+    """The ids of the `messages` that are your own mail, which is always read.
+
+    Your own mail is mail you sent: from one of the account's addresses, with a copy in Sent. The copy
+    delivered back to you when you are also a recipient (in Cc, or a group you are in) shares that
+    copy's Message-ID. The address alone is not enough: an account may hold a shared or a group
+    address, whose mail other people and systems send. Messages are as cached (`from_email`,
+    `message_id`, `thread_id`, `draft`); see `as_own_mail_candidate` for one read from the server.
+    """
+
+    own_addresses = set(get_account_emails(account))
+    candidates = [
+        message
+        for message in messages
+        if not message.get("draft")
+        and message.get("message_id")
+        and (message.get("from_email") or "").lower() in own_addresses
+    ]
+    if not candidates:
+        return set()
+    sent = get_mailbox_id_by_role(account, "sent")
+    if not sent:
+        return set()
+
+    client = get_account_client(account)
+    threads = chunked_get(
+        client,
+        lambda b, chunk: b.mail.thread.get(ids=chunk, properties=["emailIds"]),
+        list({message["thread_id"] for message in candidates}),
+    )
+    email_ids = [id for thread in threads for id in thread.to_wire().get("emailIds") or []]
+    emails = chunked_get(
+        client,
+        lambda b, chunk: b.mail.email.get(ids=chunk, properties=["messageId", "mailboxIds"]),
+        email_ids,
+    )
+    sent_message_ids = {
+        message_id
+        for email in (e.to_wire() for e in emails)
+        if (email.get("mailboxIds") or {}).get(sent)
+        for message_id in email.get("messageId") or []
+    }
+    return {message["id"] for message in candidates if message["message_id"] in sent_message_ids}
+
+
+OWN_MAIL_PROPERTIES = ["id", "from", "messageId", "threadId", "keywords"]
+
+
+def as_own_mail_candidate(email: dict) -> dict:
+    """An email read from the server with `OWN_MAIL_PROPERTIES`, in the shape `own_mail` reads."""
+
+    keywords = email.get("keywords") or {}
+    return {
+        "id": email["id"],
+        "from_email": ((email.get("from") or [{}])[0]).get("email"),
+        "message_id": (email.get("messageId") or [None])[0],
+        "thread_id": email.get("threadId"),
+        "draft": keywords.get("$draft"),
+    }
+
+
+def _received_only(account: str, ids: list[str]) -> list[str]:
+    """`ids` less your own mail, read from the server: the ids alone don't say who sent it."""
+
+    emails = chunked_get(
+        get_account_client(account),
+        lambda b, chunk: b.mail.email.get(ids=chunk, properties=OWN_MAIL_PROPERTIES),
+        ids,
+    )
+    own = own_mail(account, [as_own_mail_candidate(e.to_wire()) for e in emails])
+    return [id for id in ids if id not in own]
+
+
 def set_seen_status(account: str, ids: list[str], seen: bool = True) -> None:
-    """Set the seen status for messages."""
+    """Set the seen status for messages. Your own mail stays read: marking it unread passes it by."""
 
     if not account or not ids:
         frappe.throw(_("Account and Mail IDs are required."))
+
+    if not seen:
+        ids = _received_only(account, ids)
+        if not ids:
+            return
 
     _note_written(account, ids)
     try:
@@ -1235,10 +1313,10 @@ def set_seen_status(account: str, ids: list[str], seen: bool = True) -> None:
 
     except Exception:
         log_mail_error(
-            _("Failed to set seen status for mail(s)"),
+            _("Failed to set seen status for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to set seen status for mail(s)."))
+        frappe.throw(_("Failed to set seen status for mail."))
 
 
 def is_unscreened_message(message: dict) -> bool:
@@ -1266,10 +1344,10 @@ def set_unscreened_status(account: str, ids: list[str], unscreened: bool) -> Non
 
     except Exception:
         log_mail_error(
-            _("Failed to change the screening of mail(s)"),
+            _("Failed to change the screening of mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to change the screening of mail(s)."))
+        frappe.throw(_("Failed to change the screening of mail."))
 
 
 def set_flagged_status(account: str, ids: list[str], flagged: bool = True) -> None:
@@ -1288,10 +1366,10 @@ def set_flagged_status(account: str, ids: list[str], flagged: bool = True) -> No
 
     except Exception:
         log_mail_error(
-            _("Failed to set flagged status for mail(s)"),
+            _("Failed to set flagged status for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to set flagged status for mail(s)."))
+        frappe.throw(_("Failed to set flagged status for mail."))
 
 
 def set_pinned_status(
@@ -1324,8 +1402,8 @@ def set_pinned_status(
         value = True if pinned else None
         _update_emails(account, [{"id": id, "keywords": {keyword: value}} for id in ids])
     except Exception:
-        log_mail_error(_("Failed to change the pin of mail(s)"), frappe.get_traceback(with_context=True))
-        frappe.throw(_("Failed to change the pin of mail(s)."))
+        log_mail_error(_("Failed to change the pin of mail"), frappe.get_traceback(with_context=True))
+        frappe.throw(_("Failed to change the pin of mail."))
 
     _remove_cached_messages(account, ids)
     return ids
@@ -1352,10 +1430,10 @@ def set_spam_status(account: str, ids: list[str], spam: bool = True) -> None:
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to set spam status for mail(s)"),
+            _("Failed to set spam status for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to set spam status for mail(s)."))
+        frappe.throw(_("Failed to set spam status for mail."))
 
 
 def fetch_blob(account: str, blob_id: str, name: str | None = None) -> bytes:
@@ -1961,6 +2039,21 @@ def _patch_changed(account: str, updated: list[dict], updated_ids: list[str]) ->
     return [id for id in updated_ids if id not in quiet]
 
 
+def _own_unread(account: str, messages: list[dict]) -> set[str]:
+    """The ids of the new mail that is your own and arrived unread: the copy delivered back to you
+    when you are also a recipient. Marked read as it is picked up, before anything notifies of it
+    or counts it, since nothing marks it at delivery. A failure leaves it as it came."""
+
+    unread = [message for message in messages if not message["seen"]]
+    if not unread:
+        return set()
+    try:
+        return own_mail(account, unread)
+    except Exception:
+        log_mail_error(_("Failed to look for your own mail"), frappe.get_traceback(with_context=True))
+        return set()
+
+
 def fetch_changes(
     user: str, account: str, email_state: str | None = None, ctx: dict | None = None
 ) -> ListChanges:
@@ -2042,11 +2135,14 @@ def fetch_changes(
                     notify_candidates = []
                     mailboxes_to_reload = set()
                     reactions = []
+                    own_unread = _own_unread(account, messages)
 
                     for message in messages:
                         if not message["draft"] and not message["seen"] and read_reactions(message):
                             reactions.append(message["id"])
                             continue
+                        if message["id"] in own_unread:
+                            message["seen"] = 1
 
                         in_subscribed = [
                             m["mailbox_id"]
@@ -2113,6 +2209,12 @@ def fetch_changes(
                     if reactions:
                         logger.info("marking-reactions-read", count=len(reactions))
                         try_set_seen(account, reactions, True)
+                        found["changed"] = True
+                        _announce(user, account, "mail_changed")
+
+                    if own_unread:
+                        logger.info("marking-own-mail-read", count=len(own_unread))
+                        try_set_seen(account, list(own_unread), True)
                         found["changed"] = True
                         _announce(user, account, "mail_changed")
 

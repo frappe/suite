@@ -19,7 +19,7 @@ import type { UndoResult } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
 import { validateCommand } from '../../core/commands'
 import { typedInput } from '../../core/date-order'
-import type { Format, FormatSheet } from '../../engine/formats'
+import type { FormatSheet } from '../../engine/formats'
 import type { NamedRangesSnapshot } from '../../engine/named-ranges'
 import type { CopiedArea, SheetCell, SheetRect, SortRequest } from '../../engine/types'
 import { cellId, parseCellId } from '../../utils/cells'
@@ -30,13 +30,15 @@ import type {
   CellArea,
   EditResult,
   KeptEdits,
+  PeerSelection,
   SessionStatus,
   SheetPresence,
 } from '../session/types'
-import type { CellRange, HeldLine, Style } from '../steps'
+import type { CellRange } from '../steps'
 import { commandEdits, joined, lineEdit } from './commands'
+import { formatsOf } from './formatLayers'
 import { offerKept } from './keptEdits'
-import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
+import type { FromWorker, PageEdit, Shown, ToWorker } from './messages'
 import { idsOf, readSource, rectOf } from './places'
 import { StoreEdits, type EditorStores } from './storeEdits'
 import { writeObjects } from './storeObjects'
@@ -50,6 +52,16 @@ type TabEdit = PageEdit & { op: 'tab' }
 interface Memo {
   sheet: string
   range: CellRange
+}
+
+function memoOfPeer({ sheet, row, col, lastRow, lastCol }: PeerSelection): Memo {
+  return { sheet, range: [row, col, lastRow, lastCol] }
+}
+
+function peerOfMemo(memo: Memo | null): PeerSelection | null {
+  const [row, col, lastRow, lastCol] = memo?.range ?? []
+  if (!memo || !row || !col || !lastRow || !lastCol) return null
+  return { sheet: memo.sheet, row, col, lastRow, lastCol }
 }
 
 export interface EditorSyncOptions {
@@ -88,29 +100,6 @@ function isMemo(value: unknown): value is Memo {
   return isRecord(value) && typeof value.sheet === 'string' && Array.isArray(value.range)
 }
 
-function layerOf(line: Tab['rows'], held: readonly HeldLine[]): FormatSheet['rows'] {
-  const out: FormatSheet['rows'] = {}
-  for (const [id, style] of held) {
-    const at = line.pos(id)
-    if (style && at >= 0) out[at] = lookOf(style)
-  }
-  return out
-}
-
-function lookOf({ num_fmt: _numFmt, ...look }: Style): Format {
-  return { ...look }
-}
-
-function formatsOf(tab: Tab, { rows, cols, looks }: TabShown): FormatSheet {
-  const cells: Record<string, Format> = {}
-  for (const [r, c, style] of looks ?? []) {
-    const [row, col] = [tab.rows.pos(r), tab.cols.pos(c)]
-    const look = lookOf(style)
-    if (row >= 0 && col >= 0 && Object.keys(look).length) cells[cellId(row, col)] = look
-  }
-  return { cells, rows: layerOf(tab.rows, rows), cols: layerOf(tab.cols, cols) }
-}
-
 export class EditorSync implements SheetSync, ServerEdits {
   readonly server = this
   private lists = new Lists([])
@@ -132,8 +121,10 @@ export class EditorSync implements SheetSync, ServerEdits {
   }>()
   private isShowingPivot = false
   private hasMissedValues = false
+  private missedCells: Shown['changedCells'] = []
   private isOffered = false
   isDayFirst = false
+  readonly splitsLargeChanges = true
 
   constructor(private readonly options: EditorSyncOptions) {
     this.session = options.status
@@ -190,6 +181,10 @@ export class EditorSync implements SheetSync, ServerEdits {
     else if (message.kind === 'kept') this.offer(message.edits)
     else if (message.kind === 'contents') this.contents.shift()?.(message.bytes)
     else if (message.kind === 'notice') toast.info(noticeText(message.notice))
+    else if (message.kind === 'dropped')
+      this.events?.refused(
+        this.placesOf(message.cells.map(({ sheet, row, col }) => [sheet, row, col])),
+      )
     else if (message.kind === 'status') {
       const { canUndo, canRedo } = this.session
       this.session = message.status
@@ -241,9 +236,11 @@ export class EditorSync implements SheetSync, ServerEdits {
     return result
   }
 
-  private send(edits: PageEdit[], isTold = true): Promise<EditResult> {
+  private async send(edits: PageEdit[], isTold = true): Promise<EditResult> {
     this.isActing = true
-    return this.act((n) => ({ kind: 'edit', n, edits }), isTold)
+    const result = await this.act((n) => ({ kind: 'edit', n, edits }), isTold)
+    if (result.state === 'refused') this.events?.refused(this.placesOf(writtenIn(edits)))
+    return result
   }
 
   private changedStores(): PageEdit[] {
@@ -407,24 +404,33 @@ export class EditorSync implements SheetSync, ServerEdits {
   }
 
   people(me: string, person: (user: string) => Person): ReturnType<typeof readPresence> {
-    return peopleHere(this.options.presence, me, person, ({ selection: held, typed }) => {
-      if (!held) return null
-      const { sheet, row, col, lastRow, lastCol } = held
-      const selection = this.selectionAt({ sheet, range: [row, col, lastRow, lastCol] })
-      return selection && { selection, moveKey: JSON.stringify([held, typed]) }
-    })
+    return peopleHere(
+      this.options.presence,
+      me,
+      person,
+      ({ selection: held, typed }) => {
+        const selection = held && this.selectionAt(memoOfPeer(held))
+        return selection && { selection, moveKey: JSON.stringify([held, typed]) }
+      },
+      ({ view, following }) => ({ view: view && this.selectionAt(memoOfPeer(view)), following }),
+    )
   }
 
   shareSelection(selection: Selection | null): void {
     this.selected = this.memoOf(selection)
-    const [row, col, lastRow, lastCol] = this.selected?.range ?? []
-    const isWhole = this.selected && row && col && lastRow && lastCol
-    const { sheet = '' } = this.selected ?? {}
-    this.options.presence.select(isWhole ? { sheet, row, col, lastRow, lastCol } : null)
+    this.options.presence.select(peerOfMemo(this.selected))
   }
 
   shareTyping(): void {
     this.options.presence.type()
+  }
+
+  shareView(view: Selection | null): void {
+    this.options.presence.view(peerOfMemo(this.memoOf(view)))
+  }
+
+  shareFollowing(pid: number | null): void {
+    this.options.presence.follow(pid)
   }
 
   sharedSelection(): Selection | null {
@@ -487,8 +493,11 @@ export class EditorSync implements SheetSync, ServerEdits {
     void this.options.client.refresh()
     const isBehind = shown.seen < this.sent
     if (isBehind) this.options.post({ kind: 'show', tabs: shown.tabs.map(({ id }) => id) })
+    const changedCells = this.missedCells &&
+      shown.changedCells && [...this.missedCells, ...shown.changedCells]
     if (isBehind && !shown.isLayout) {
       this.hasMissedValues ||= shown.hasNewValues
+      this.missedCells = changedCells
       return
     }
     const names = this.lists.live().map(({ name }) => name)
@@ -498,8 +507,10 @@ export class EditorSync implements SheetSync, ServerEdits {
       cells: shown.hasNewValues || this.hasMissedValues,
       sheets: names.join('\n') !== now.join('\n'),
       stores: [...STORE_NAMES],
+      ...(changedCells && { changedCells: this.placesOf(changedCells) }),
     }
     this.hasMissedValues = false
+    this.missedCells = []
     this.events?.remote(change)
     if (shown.isArranged) for (const tell of this.arranging.splice(0)) tell(true)
     const live = this.lists.live().map(({ id }) => id)
@@ -507,6 +518,14 @@ export class EditorSync implements SheetSync, ServerEdits {
       const isChanged = live.length !== before.size || live.some((id) => !before.has(id))
       if (isChanged && [...back].every((id) => live.includes(id))) done()
     }
+  }
+
+  private placesOf(changedCells: NonNullable<Shown['changedCells']>): SheetCell[] {
+    return changedCells.flatMap(([id, rowId, colId]) => {
+      const tab = this.lists.tab(id)
+      const [row, col] = [tab?.rows.pos(rowId) ?? -1, tab?.cols.pos(colId) ?? -1]
+      return tab && row >= 0 && col >= 0 ? [{ sheet: tab.name, row, col }] : []
+    })
   }
 
   private apply({ lists, tabs, names, dateOrder, seen, isLayout }: Shown): void {
@@ -562,4 +581,12 @@ function entriesOf(names: Shown['names']): NamedRangesSnapshot['entries'] {
       entries[name.toLowerCase()] = { name, ...source }
   }
   return entries
+}
+
+function writtenIn(edits: readonly PageEdit[]): [string, string, string][] {
+  return edits.flatMap((edit) =>
+    edit.op === 'set'
+      ? edit.cells.map(({ row, col }): [string, string, string] => [edit.sheet, row, col])
+      : [],
+  )
 }

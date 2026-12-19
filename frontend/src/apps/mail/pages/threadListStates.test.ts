@@ -190,13 +190,13 @@ describe.each([
     await vi.waitFor(() => expect(element.querySelector('[role="alert"]')).not.toBeNull())
     expect(element.textContent).toContain('The mail server did not answer.')
     expect(retryButton(element)).toBeDefined()
-    expect(element.textContent).not.toContain('No mails in')
+    expect(element.textContent).not.toContain('No mail in')
     const before = server.asked.filter((asked) => asked === method).length
 
     server.failing = false
     retryButton(element)!.click()
 
-    await vi.waitFor(() => expect(element.textContent).toContain('No mails in Inbox.'))
+    await vi.waitFor(() => expect(element.textContent).toContain('No mail in Inbox.'))
     expect(server.asked.filter((asked) => asked === method).length).toBeGreaterThan(before)
     expect(element.querySelector('[role="alert"]')).toBeNull()
     expect(errors).toEqual([])

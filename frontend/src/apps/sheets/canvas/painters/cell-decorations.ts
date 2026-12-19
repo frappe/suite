@@ -1,9 +1,10 @@
 import { sparkGeometry } from '../../engine/sparkline.js'
+import { prefersLightInk } from '../../utils/contrast.js'
 import { CHECKBOX, checkboxRect } from '../checkbox-geometry.js'
 import { CHIP, chipColor, chipMetrics } from '../chip-geometry.js'
-import { COLORS } from '../constants.js'
+import { COLORS, cssColor } from '../constants.js'
 import type { CellFormat, CondIcon, DataBar, SparkSpec, ValidationRule } from '../types.js'
-import { setCellFont } from './cell-text-style.js'
+import { inkFor, setCellFont } from './cell-text-style.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
 
 export interface CellDecorations {
@@ -113,7 +114,8 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
 
   function drawDiffOverlay(x: number, y: number, w: number, h: number): void {
     ctx.save()
-    ctx.fillStyle = 'rgba(14, 116, 144, 0.18)'
+    ctx.fillStyle = COLORS.diffOverlay
+    ctx.globalAlpha = 0.18
     ctx.fillRect(x, y, w, h)
     ctx.restore()
   }
@@ -121,7 +123,7 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
   function drawCommentTriangle(x: number, y: number, w: number): void {
     const sz = 6
     ctx.save()
-    ctx.fillStyle = '#E8523A'
+    ctx.fillStyle = COLORS.noteMark
     ctx.beginPath()
     ctx.moveTo(x + w - sz, y)
     ctx.lineTo(x + w, y)
@@ -158,8 +160,8 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  function drawChevron(cx: number, cy: number): void {
-    ctx.strokeStyle = COLORS.chipCaret
+  function drawChevron(cx: number, cy: number, colour: string = COLORS.chipCaret): void {
+    ctx.strokeStyle = colour
     ctx.lineWidth = 1.5
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
@@ -175,13 +177,13 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     if (size < CHECKBOX.minSize) return
     const bx = x + ox,
       by = y + oy
-    const grey = '#6b7280'
+    const grey = COLORS.checkbox
     ctx.save()
     roundRectPath(bx, by, size, size, 3)
     if (checked) {
       ctx.fillStyle = grey
       ctx.fill()
-      ctx.strokeStyle = '#ffffff'
+      ctx.strokeStyle = COLORS.checkboxTick
       ctx.lineWidth = Math.max(1.5, size / 8)
       ctx.lineJoin = 'round'
       ctx.lineCap = 'round'
@@ -215,13 +217,17 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     }
     ctx.save()
     setCellFont(ctx, fmt)
-    const textColor = fmt.color || COLORS.cellText
+    const chip = valid ? chipColor(text, rule) : undefined
+    const chipFmt: CellFormat = {}
+    if (fmt.color) chipFmt.color = fmt.color
+    if (chip) chipFmt.backgroundColor = chip
+    const textColor = inkFor(chipFmt)
     const { offsetX, chipW } = chipMetrics(ctx, text, fmt, w)
     const chipX = x + offsetX
     const chipMid = cellMidY(y, h)
     const chipY = chipMid - chipH / 2
     roundRectPath(chipX, chipY, chipW, chipH, chipH / 2)
-    ctx.fillStyle = valid ? chipColor(text, rule) : COLORS.chipFill
+    ctx.fillStyle = chip ? cssColor(chip, COLORS.chipFill) : COLORS.chipFill
     ctx.fill()
     ctx.fillStyle = textColor
     ctx.textAlign = 'left'
@@ -229,7 +235,8 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     const textRoom = chipW - CHIP.innerPad - CHIP.caretW
     const textY = centredBaseline(chipMid, capHeight())
     ctx.fillText(ellipsize(text, textRoom), chipX + CHIP.innerPad, textY)
-    drawChevron(chipX + chipW - CHIP.caretW / 2, chipMid)
+    const picked = chip != null && prefersLightInk(chip) != null
+    drawChevron(chipX + chipW - CHIP.caretW / 2, chipMid, picked ? textColor : COLORS.chipCaret)
     ctx.restore()
     if (!valid) drawInvalidTriangle(x, y)
   }

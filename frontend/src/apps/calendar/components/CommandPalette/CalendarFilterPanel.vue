@@ -3,17 +3,14 @@
     <div class="space-y-4 p-4">
       <div data-field="calendar">
         <Select
-          v-model="filter.calendar"
           v-model:open="calendarOpen"
+          :model-value="filter.calendar"
           :label="__('Look in')"
           :options="calendarSelectOptions"
+          @update:model-value="filter.calendar = typeof $event === 'string' ? $event : ''"
         >
           <template #item-prefix="{ item }">
-            <span
-              v-if="item.color"
-              class="size-2.5 shrink-0 rounded-full"
-              :style="{ background: eventColor(item.color) }"
-            />
+            <CalendarColorDot v-if="item.color" :color="item.color" />
           </template>
         </Select>
       </div>
@@ -58,8 +55,8 @@
 import { DatePicker, Select } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import type { CalendarSearchFilter } from '@/apps/calendar/composables/useCalendarSearchFilters'
-import { eventColor } from '@/apps/calendar/utils/color'
 import ContactCombobox from '@/apps/mail/components/Controls/ContactCombobox.vue'
 
 const props = defineProps<{

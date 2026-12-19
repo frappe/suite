@@ -9,11 +9,15 @@
           :title="page.title"
         >
           <Button variant="ghost" :aria-label="__('Booking page options')">
-            <template #icon><Ellipsis :size="18" class="icon text-ink-gray-5" /></template>
+            <template #icon
+              ><span class="lucide-ellipsis size-[18px] icon text-ink-gray-5" aria-hidden="true"
+            /></template>
           </Button>
         </AdaptiveDropdown>
         <Button variant="ghost" :aria-label="__('Close')" @click="emit('done')">
-          <template #icon><X :size="18" class="icon text-ink-gray-5" /></template>
+          <template #icon
+            ><span class="lucide-x size-[18px] icon text-ink-gray-5" aria-hidden="true"
+          /></template>
         </Button>
       </div>
     </div>
@@ -114,11 +118,7 @@
                           class="lucide-plus text-ink-gray-6 -mx-0.5 size-3.5 shrink-0"
                           aria-hidden="true"
                         />
-                        <span
-                          v-else
-                          class="size-2.5 shrink-0 rounded-full"
-                          :style="{ background: eventColor(item.color) }"
-                        />
+                        <CalendarColorDot v-else :color="item.color" />
                       </template>
                     </Select>
                   </dd>
@@ -197,7 +197,6 @@
 
 <script setup lang="ts">
 import { Button, Combobox, ErrorMessage, FormControl, Select, SettingsRow, Switch } from 'frappe-ui'
-import { Ellipsis, X } from 'lucide-vue-next'
 import { DialogTitle } from 'reka-ui'
 import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue'
 
@@ -205,6 +204,7 @@ import { api, useMutation, useQuery } from '@/api'
 import BookingPagePreview from '@/apps/calendar/components/BookingPages/BookingPagePreview.vue'
 import QuestionsField from '@/apps/calendar/components/BookingPages/QuestionsField.vue'
 import WeeklyHoursField from '@/apps/calendar/components/BookingPages/WeeklyHoursField.vue'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
@@ -226,7 +226,6 @@ import {
   calendarLabel,
   defaultCalendar,
 } from '@/apps/calendar/utils/calendars'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { confirm, failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { userTimeZone } from '@/platform/time-zone'

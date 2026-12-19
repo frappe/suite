@@ -20,7 +20,7 @@
           v-model="email"
           type="text"
           variant="outline"
-          :label="__('Email or domain')"
+          :label="__('Email address or domain')"
           :placeholder="__('john@example.com or @example.com')"
           :error="emailError"
           @keydown.enter="canAdd && screenEmailAddressSubmit()"

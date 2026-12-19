@@ -1,4 +1,4 @@
-import { isDay, type DateOrder } from '../../core/date-order.js'
+import { isDay, monthAt, MONTHS, type DateOrder } from '../../core/date-order.js'
 import type { Detector } from './types.js'
 
 interface ParsedDate {
@@ -8,6 +8,16 @@ interface ParsedDate {
   sep: string
   order: 'dmy' | 'mdy' | 'ymd'
   pad: boolean
+  yy?: boolean
+  name?: MonthName
+}
+
+interface MonthName {
+  full: boolean
+  sept: boolean
+  cased: 'upper' | 'lower' | 'title'
+  dot: string
+  comma: string
 }
 
 interface DateParser {
@@ -24,37 +34,102 @@ function _real(p: ParsedDate): ParsedDate | null {
   return isDay(String(p.d), String(p.m), String(p.y)) ? p : null
 }
 
+const _year = (raw = '') => (raw.length === 2 ? 2000 + Number(raw) : Number(raw))
+const _shownYear = (d: ParsedDate, ctx: ParsedDate) => (ctx.yy ? _PAD2(d.y % 100) : String(d.y))
+
 const DMY: DateParser = {
-  regex: /^(\d{1,2})([\-/.])(\d{1,2})\2(\d{4})$/,
+  regex: /^(\d{1,2})([\-/.])(\d{1,2})\2(\d{4}|\d{2})$/,
   parse(s) {
     const m = s.match(DMY.regex)
     if (!m) return null
     const d = Number(m[1]),
-      mo = Number(m[3]),
-      y = Number(m[4])
-    return _real({ y, m: mo, d, sep: m[2] ?? '', order: 'dmy', pad: (m[1] ?? '').length === 2 })
+      mo = Number(m[3])
+    return _real({
+      y: _year(m[4]),
+      m: mo,
+      d,
+      sep: m[2] ?? '',
+      order: 'dmy',
+      pad: (m[1] ?? '').length === 2,
+      yy: m[4]?.length === 2,
+    })
   },
   format(d, ctx) {
     const day = ctx.pad ? _PAD2(d.d) : String(d.d)
     const month = ctx.pad ? _PAD2(d.m) : String(d.m)
-    return `${day}${ctx.sep}${month}${ctx.sep}${d.y}`
+    return `${day}${ctx.sep}${month}${ctx.sep}${_shownYear(d, ctx)}`
   },
 }
 
 const MDY: DateParser = {
-  regex: /^(\d{1,2})([\-/.])(\d{1,2})\2(\d{4})$/,
+  regex: /^(\d{1,2})([\-/.])(\d{1,2})\2(\d{4}|\d{2})$/,
   parse(s) {
     const m = s.match(MDY.regex)
     if (!m) return null
     const mo = Number(m[1]),
-      d = Number(m[3]),
-      y = Number(m[4])
-    return _real({ y, m: mo, d, sep: m[2] ?? '', order: 'mdy', pad: (m[1] ?? '').length === 2 })
+      d = Number(m[3])
+    return _real({
+      y: _year(m[4]),
+      m: mo,
+      d,
+      sep: m[2] ?? '',
+      order: 'mdy',
+      pad: (m[1] ?? '').length === 2,
+      yy: m[4]?.length === 2,
+    })
   },
   format(d, ctx) {
     const day = ctx.pad ? _PAD2(d.d) : String(d.d)
     const month = ctx.pad ? _PAD2(d.m) : String(d.m)
-    return `${month}${ctx.sep}${day}${ctx.sep}${d.y}`
+    return `${month}${ctx.sep}${day}${ctx.sep}${_shownYear(d, ctx)}`
+  },
+}
+
+function _monthName(typed: string, dot = '', comma = ''): MonthName | null {
+  const t = typed.toLowerCase()
+  if (t.length < 3) return null
+  const cased = typed === typed.toUpperCase() ? 'upper' : typed === t ? 'lower' : 'title'
+  return { full: t.length > 3 && t !== 'sept', sept: t === 'sept', cased, dot, comma }
+}
+
+function _shownMonth(m: number, name: MonthName): string {
+  const full = MONTHS[m - 1] ?? ''
+  const word = name.full ? full : m === 9 && name.sept ? 'sept' : full.slice(0, 3)
+  if (name.cased === 'upper') return word.toUpperCase()
+  if (name.cased === 'lower') return word
+  return word.charAt(0).toUpperCase() + word.slice(1)
+}
+
+const NAMED: DateParser = {
+  regex: /^(?:(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})|([a-z]+)(\.?) (\d{1,2})(,?) (\d{4}|\d{2}))$/i,
+  parse(s) {
+    const m = s.match(NAMED.regex)
+    if (!m) return null
+    const dayFirst = m[1] !== undefined
+    const [day = '', typed = '', year = ''] = dayFirst ? [m[1], m[3], m[4]] : [m[7], m[5], m[9]]
+    const at = monthAt(typed)
+    const name = _monthName(typed, m[6], m[8])
+    if (at < 0 || !name) return null
+    return _real({
+      y: _year(year),
+      m: at + 1,
+      d: Number(day),
+      sep: m[2] ?? ' ',
+      order: dayFirst ? 'dmy' : 'mdy',
+      pad: day.startsWith('0'),
+      yy: year.length === 2,
+      name,
+    })
+  },
+  format(d, ctx) {
+    const day = ctx.pad ? _PAD2(d.d) : String(d.d)
+    const year = _shownYear(d, ctx)
+    const name = ctx.name
+    if (!name) throw new Error('Named date has no month name')
+    const month = _shownMonth(d.m, name)
+    return ctx.order === 'dmy'
+      ? `${day}${ctx.sep}${month}${ctx.sep}${year}`
+      : `${month}${name.dot} ${day}${name.comma} ${year}`
   },
 }
 
@@ -79,9 +154,41 @@ const YMD: DateParser = {
   },
 }
 
+const SLASHED: DateParser = {
+  regex: /^(?:(\d{1,2})\/([a-z]+)|([a-z]+)\/(\d{1,2}))\/(\d{4}|\d{2})$/i,
+  parse(s) {
+    const m = s.match(SLASHED.regex)
+    if (!m) return null
+    const dayFirst = m[1] !== undefined
+    const [day = '', typed = ''] = dayFirst ? [m[1], m[2]] : [m[4], m[3]]
+    const year = m[5] ?? ''
+    const at = monthAt(typed)
+    const name = _monthName(typed)
+    if (at < 0 || !name) return null
+    return _real({
+      y: _year(year),
+      m: at + 1,
+      d: Number(day),
+      sep: '/',
+      order: dayFirst ? 'dmy' : 'mdy',
+      pad: day.startsWith('0'),
+      yy: year.length === 2,
+      name,
+    })
+  },
+  format(d, ctx) {
+    const day = ctx.pad ? _PAD2(d.d) : String(d.d)
+    const name = ctx.name
+    if (!name) throw new Error('Slashed date has no month name')
+    const month = _shownMonth(d.m, name)
+    const year = _shownYear(d, ctx)
+    return ctx.order === 'dmy' ? `${day}/${month}/${year}` : `${month}/${day}/${year}`
+  },
+}
+
 const PARSERS: Record<DateOrder, DateParser[]> = {
-  dmy: [YMD, DMY, MDY],
-  mdy: [YMD, MDY, DMY],
+  dmy: [YMD, DMY, MDY, NAMED, SLASHED],
+  mdy: [YMD, MDY, DMY, NAMED, SLASHED],
 }
 
 function _parseAll(vals: readonly string[], parser: DateParser): ParsedDate[] | null {

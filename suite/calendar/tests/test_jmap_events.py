@@ -155,6 +155,11 @@ class OccurrencesFrom(JMAPEventsTestCase):
             },
         )
 
+    def test_an_occurrence_the_server_lists_twice_is_listed_once(self):
+        self.found(lambda args: [f"{_uid(args)}-1", f"{_uid(args)}-2", f"{_uid(args)}-2"])
+
+        self.assertEqual(self.occurrences()["uid-daily"], ["uid-daily-1", "uid-daily-2"])
+
     def test_a_series_whose_query_the_server_refuses_is_left_out(self):
         self.client = _client(
             self.server,
@@ -201,6 +206,28 @@ class QueryArguments(JMAPEventsTestCase):
             self.assertNotIn("timeZone", call)
             self.assertIs(call["calculateTotal"], False)
             self.assertIs(call["expandRecurrences"], False)
+
+
+class QueryWindow(JMAPEventsTestCase):
+    """A window's ends travel as clock times in the query's zone, the way the server reads them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.found(lambda args: [])
+
+    def test_a_window_in_utc_is_sent_as_the_clock_reads_it_in_the_query_time_zone(self):
+        window = {"after": "2026-12-17T13:00:00Z", "before": "2026-12-17T14:00:00Z"}
+        jmap_events.query_events(
+            self.client,
+            {"operator": "AND", "conditions": [window, {"inCalendar": "cal-1"}]},
+            time_zone="Asia/Kolkata",
+        )
+
+        (call,) = self.sent("CalendarEvent/query")
+        self.assertEqual(
+            call["filter"]["conditions"],
+            [{"after": "2026-12-17T18:30:00", "before": "2026-12-17T19:30:00"}, {"inCalendar": "cal-1"}],
+        )
 
 
 class GetEvents(JMAPEventsTestCase):

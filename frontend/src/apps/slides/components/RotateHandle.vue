@@ -5,7 +5,7 @@
     @mousedown="startRotate"
   >
     <div :style="styles.stem"></div>
-    <LucideRotateCw class="stroke-[1.5]" :style="styles.icon" />
+    <span class="lucide-rotate-cw" :style="styles.icon" aria-hidden="true" />
   </div>
 </template>
 <script setup>

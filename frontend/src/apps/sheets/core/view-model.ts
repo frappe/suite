@@ -75,7 +75,10 @@ export interface ViewModel {
   setZoom(z: number): void
 
   serialize(): ViewSnapshot
-  restore(snap: Partial<ViewSnapshot> | null | undefined): void
+  restore(
+    snap: Partial<ViewSnapshot> | null | undefined,
+    opts?: { keepFits?: boolean; keepFilter?: boolean },
+  ): void
 }
 
 type Sizes = { [i: number]: number }
@@ -273,11 +276,11 @@ export function createViewModel(): ViewModel {
       return snap
     },
 
-    restore(snap) {
+    restore(snap, { keepFits = false, keepFilter = false } = {}) {
       if (!snap) return
       clearSizes(colW)
       clearSizes(rowH)
-      clearSizes(fitRowH)
+      if (!keepFits) clearSizes(fitRowH)
       Object.assign(colW, snap.colW || {})
       Object.assign(rowH, snap.rowH || {})
       replace(
@@ -287,7 +290,10 @@ export function createViewModel(): ViewModel {
       freeze.rows = snap.freezeRows || 0
       freeze.cols = snap.freezeCols || 0
       replace(hiddenRows, snap.hiddenRows || [])
-      filterHiddenRows.clear()
+      if (keepFilter) {
+        for (const r of hiddenRows) filterHiddenRows.delete(r)
+        for (const r of filterHiddenRows) hiddenRows.add(r)
+      } else filterHiddenRows.clear()
       replace(hiddenCols, snap.hiddenCols || [])
       totalRows = clampTotal(
         typeof snap.totalRows === 'number' ? snap.totalRows : DEFAULT_TOTAL_ROWS,

@@ -3,6 +3,7 @@ import { createApp, h, isRef, nextTick, ref } from 'vue'
 
 import { requireTestElement } from '@/platform/testing/dom'
 
+import { cellEditPlace } from './cellEditTools'
 import SheetToolbar from './SheetToolbar.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -253,6 +254,49 @@ describe('SheetToolbar (row 2)', () => {
     expect(document.querySelector('.sn-font-sizes')).toBeNull()
   })
 
+  it('marks no listed size when the selected cells have different sizes', async () => {
+    const { root } = mountRow({ activeFormat: { fontSize: 14 }, fontSizeMixed: true })
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    field.focus()
+    field.click()
+    await settle()
+    const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
+    expect(sizes).toHaveLength(9)
+    expect(sizes.filter((o) => o.getAttribute('aria-current') === 'true')).toEqual([])
+  })
+
+  it.each(['Text wrapping', 'Alignment', 'Number format: General', 'Font: Inter', 'Undo'])(
+    'opens no tooltip on %s when a menu closed by the pointer puts focus back on it',
+    async (label) => {
+      const { root } = mountRow()
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      button(root, label).focus()
+      await settle()
+      expect(document.activeElement).toBe(button(root, label))
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    },
+  )
+
+  it('still opens the tooltip of a button reached from the keyboard', async () => {
+    const { root } = mountRow()
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    button(root, 'Text wrapping').focus()
+    await settle()
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Text wrapping')
+  })
+
+  it('still opens the tooltip of the button under the pointer', async () => {
+    vi.useFakeTimers()
+    try {
+      const { root } = mountRow()
+      button(root, 'Text wrapping').dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Text wrapping')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('applies a typed size once, clamped, and drops it when a listed size is picked', async () => {
     const { root, handlers } = mountRow({ activeFormat: { fontSize: 13 } })
     const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
@@ -295,6 +339,83 @@ describe('SheetToolbar (row 2)', () => {
     expect(field.value).toBe('24')
   })
 
+  it.each(['Bold', 'Italic', 'Underline'])(
+    'keeps focus where it was when %s is pressed, so an open cell edit stays open',
+    (label) => {
+      const { root, handlers } = mountRow()
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      button(root, label).dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(true)
+      button(root, label).click()
+      expect(handlers.onToggleFormat).toHaveBeenCalledWith(label.toLowerCase())
+    },
+  )
+
+  const FORMAT_TOOLS = [
+    'Number format: General',
+    'Currency: ₹',
+    'Percent',
+    'Fewer decimal places',
+    'More decimal places',
+    'Font: Inter',
+    'Decrease font size',
+    'Increase font size',
+    'Strikethrough',
+    'Text colour',
+    'Fill colour',
+    'Borders',
+    'Merge cells',
+    'Alignment',
+    'Text wrapping',
+    'Clear formatting',
+  ]
+
+  it.each(FORMAT_TOOLS)(
+    'keeps focus off %s and marks it as a cell edit tool, so an open cell edit stays open (L-92)',
+    (label) => {
+      const { root } = mountRow()
+      const tool = button(root, label)
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      tool.dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(true)
+      expect(cellEditPlace(tool, false)).toBe('tools')
+    },
+  )
+
+  it.each(['Undo', 'Redo', 'Format painter', 'Link', 'Chart', 'Filter'])(
+    'leaves %s out of the cell edit tools, so it still ends the edit first (L-92)',
+    (label) => {
+      const { root } = mountRow()
+      const tool = button(root, label)
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      tool.dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(false)
+      expect(cellEditPlace(tool, false)).toBeNull()
+    },
+  )
+
+  it('lets the font size field take focus, inside the cell edit tools (L-92)', () => {
+    const { root } = mountRow()
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    field.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(false)
+    expect(cellEditPlace(field, false)).toBe('tools')
+  })
+
+  it('leaves the font size field after a size is picked from the list (L-92)', async () => {
+    const { root, handlers } = mountRow({ activeFormat: { fontSize: 14 } })
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    field.focus()
+    field.click()
+    await settle()
+    const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
+    sizes.find((o) => o.textContent?.trim() === '18')!.click()
+    await settle()
+    expect(handlers.onSetFontSize.mock.calls).toEqual([[18]])
+    await vi.waitFor(() => expect(document.activeElement).not.toBe(field))
+  })
+
   it('shows Underline as pressed on underlined cells', () => {
     const { root } = mountRow({ activeFormat: { underline: true } })
     expect(button(root, 'Underline').getAttribute('aria-pressed')).toBe('true')
@@ -333,6 +454,19 @@ describe('SheetToolbar (row 2)', () => {
     expect(inPanel('Thin').getAttribute('aria-pressed')).toBe('true')
     inPanel('Thick').click()
     expect(handlers['onUpdate:borderStyle']).toHaveBeenCalledWith('thick')
+  })
+
+  it('starts the border colour on Automatic, which saves no colour', async () => {
+    const { root, handlers } = mountRow({ borderColor: '' })
+    button(root, 'Borders').click()
+    await settle()
+    const panel = document.querySelector<HTMLElement>('.sn-borders')!
+    const dots = [...panel.querySelectorAll<HTMLButtonElement>('.sn-borders-colours button')]
+    expect(dots[0]!.getAttribute('aria-label')).toBe('Automatic')
+    expect(dots.filter((d) => d.getAttribute('aria-pressed') === 'true')).toEqual([dots[0]])
+    panel.querySelector<HTMLButtonElement>('button[aria-label="Border colour #dc2626"]')!.click()
+    dots[0]!.click()
+    expect(handlers['onUpdate:borderColor'].mock.calls).toEqual([['#dc2626'], ['']])
   })
 
   it('closes the Borders panel with one Escape and puts focus back on its button', async () => {
@@ -504,6 +638,48 @@ describe('SheetToolbar (row 2)', () => {
 
       expect(document.querySelector('.sn-more')).toBeNull()
       expect(document.activeElement).toBe(trigger)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+    }
+  })
+
+  it('keeps an open cell edit through More tools and its format rows, not its other rows (L-92)', async () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 250 : 0
+    })
+    const mousedown = (el: Element) => {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      el.dispatchEvent(down)
+      return down.defaultPrevented
+    }
+    try {
+      const { root } = mountRow()
+      await settle()
+      const cellEditor = document.createElement('textarea')
+      document.body.append(cellEditor)
+      cellEditor.focus()
+      const more = button(root, 'More tools')
+      expect(mousedown(more)).toBe(true)
+      expect(cellEditPlace(more, false)).toBe('tools')
+      more.click()
+      await settle()
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(document.activeElement).toBe(cellEditor)
+      const panel = document.querySelector('.sn-more')!
+      const fill = panel.querySelector<HTMLElement>('button[aria-label="Fill colour"]')!
+      const link = panel.querySelector<HTMLElement>('button[aria-label="Link"]')!
+      expect(mousedown(fill)).toBe(true)
+      expect(cellEditPlace(fill, true)).toBe('tools')
+      expect(mousedown(link)).toBe(false)
+      expect(cellEditPlace(link, true)).toBeNull()
     } finally {
       widths.mockRestore()
       room.mockRestore()

@@ -1,5 +1,6 @@
 import type { WorkbookClient, WorkerPort } from '../core/client'
 import type { DateOrder } from '../core/date-order'
+import type { NewSyncOpened } from '../sync/editor/open'
 import type { OpenedSync } from './sheet-sync'
 import { openYjsSync, type OpenSyncOptions } from './yjs-sync'
 
@@ -10,10 +11,6 @@ export interface OpenSheetOptions extends OpenSyncOptions {
 }
 
 const movedKey = (node: string) => `sheets:moved:${node}`
-
-function isMoved(error: unknown): boolean {
-  return !!error && typeof error === 'object' && 'reason' in error && error.reason === 'moved'
-}
 
 function remember(node: string): void {
   try {
@@ -33,14 +30,16 @@ function wasMoved(node: string): boolean {
 
 export async function openSheetSync(options: OpenSheetOptions): Promise<OpenedSync> {
   const node = options.session.nodeId
-  if (!wasMoved(node)) {
-    try {
-      return await openYjsSync(options)
-    } catch (error) {
-      if (!isMoved(error)) throw error
-      remember(node)
-    }
-  }
   const { openNewSync } = await import('../sync/editor/start')
-  return openNewSync(options)
+  const isMoved = wasMoved(node)
+  let opened: NewSyncOpened
+  try {
+    opened = await openNewSync(options)
+  } catch (error) {
+    if (isMoved) throw error
+    return openYjsSync(options).catch(() => Promise.reject(error))
+  }
+  if (opened.state === 'old') return openYjsSync(options)
+  if (opened.state === 'live') remember(node)
+  return opened
 }

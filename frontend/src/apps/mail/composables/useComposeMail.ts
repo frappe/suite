@@ -494,7 +494,8 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     if (error) {
       const failure = new Error(error)
       if (!isSending.value) raiseError(failure)
-      else if (sendMode.value === 'undo') toast.error(__('Mail not sent'), { description: error })
+      else if (sendMode.value === 'undo')
+        toast.error(__('Message not sent'), { description: error })
       throw failure
     }
     updateOriginalMail(sent)
@@ -600,7 +601,6 @@ export const useComposeMail = (options: ComposeMailOptions) => {
         const editor = host()?.editor
         if (editor) {
           editor.commands.command(({ tr }) => uploads.inDocument(tr.setMeta('addToHistory', false)))
-          onEditorChange(editor.getHTML())
         } else mail.html_body = uploads.inHtml(mail.html_body)
         mail.quoted_content = uploads.inHtml(mail.quoted_content)
       }
@@ -609,7 +609,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     if (unsent) {
       const image = unsent.name
         ? `“${unsent.name}”`
-        : __('Image {0} in the mail', [unsent.position])
+        : __('Image {0} in the message', [unsent.position])
       const failure = failures.get(unsent.url)
       throw new UnsentImageError(
         failure instanceof OversizedImageError
@@ -618,7 +618,9 @@ export const useComposeMail = (options: ComposeMailOptions) => {
               formatBytes(failure.size),
               formatBytes(failure.limit),
             ])
-          : __('{0} did not upload, so the mail was not sent. Try again, or remove it.', [image]),
+          : __('{0} did not upload, so the message was not sent. Try again, or remove it.', [
+              image,
+            ]),
       )
     }
     return processInlineImages(mail, { sending })

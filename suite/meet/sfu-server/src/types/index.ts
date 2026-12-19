@@ -1,9 +1,4 @@
 import type {
-	ChatReactionRequest,
-	ChatReactionsUpdated,
-	ChatSnapshot,
-} from '../../../types/chatReactions';
-import type {
 	AppData,
 	AudioLevelObserver,
 	Consumer,
@@ -55,6 +50,7 @@ import type {
 	RaiseHandRequest,
 	ReactionMessage,
 	ReactionSendRequest,
+	RecordedContentShare,
 	RecorderStageParticipant,
 	RecorderStageProducer,
 	RecorderStageProjectionEvent,
@@ -78,6 +74,11 @@ import type {
 	UserData,
 } from '../../../types';
 import type { CameraLayerDemand } from '../../../types/cameraLayers';
+import type {
+	ChatReactionRequest,
+	ChatReactionsUpdated,
+	ChatSnapshot,
+} from '../../../types/chatReactions';
 
 export type {
 	AppData,
@@ -97,6 +98,7 @@ export type {
 	ProducerCloseSource,
 	ProducerCloseTrackSettings,
 	ReactionMessage,
+	RecordedContentShare,
 	RecorderStageParticipant,
 	RecorderStageProducer,
 	RecorderStageProjectionPayload,
@@ -135,6 +137,7 @@ export interface ServerToClientEvents {
 	screen_share_stopped: (data: ScreenShareStoppedEvent) => void;
 	'chat:snapshot': (data: ChatSnapshot) => void;
 	'chat:message_evicted': (data: { messageId: string }) => void;
+	'chat:edited': (data: ChatMessage) => void;
 	'chat:message': (data: ChatMessage) => void;
 	'chat:reactions_updated': (data: ChatReactionsUpdated) => void;
 	'chat:restriction_updated': (data: { enabled: boolean }) => void;
@@ -268,6 +271,10 @@ export interface ClientToServerEvents {
 		callback?: (
 			response: SFUResponse & { timestamp?: string; messageId?: string },
 		) => void,
+	) => void;
+	'chat:edit': (
+		data: { messageId: string; message: string },
+		callback?: (response: SFUResponse) => void,
 	) => void;
 	'chat:react': (
 		data: ChatReactionRequest,

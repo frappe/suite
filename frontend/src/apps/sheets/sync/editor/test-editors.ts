@@ -3,6 +3,7 @@ import { makeStores } from '../../collab/test-tabs'
 import { createWorkbookClient, type WorkbookClient } from '../../core/client'
 import { createSheetValues } from '../../engine/sheet-values'
 import type { SortFilterSnapshot } from '../../engine/sortFilter'
+import type { SheetCell } from '../../engine/types'
 import { cellId, parseCellId } from '../../utils/cells'
 import type { PageHost } from '../session/page'
 import { openSession } from '../session/session'
@@ -35,9 +36,12 @@ export class Sheet {
   readonly server: TestServer
   private readonly listeners = new Set<(event: LiveEvent) => void>()
   isOnline = true
+  canWrite = true
   ready: PreparedRestore = { rev: 0 }
   readonly peersSeenBy = new Map<string, SheetPeer[]>()
   readonly selectedBy = new Map<string, PeerSelection | null>()
+  readonly viewedBy = new Map<string, PeerSelection | null>()
+  readonly followingBy = new Map<string, number | null>()
 
   constructor({ maxChars }: { maxChars?: number } = {}) {
     this.server = new TestServer(emptyCopy.head.tabs, { maxChars })
@@ -45,20 +49,22 @@ export class Sheet {
 
   async request({ address, after, body }: SyncRequest): Promise<SyncAnswer> {
     if (!this.isOnline) throw new TypeError('Failed to fetch')
+    const text = body && (await unpacked(body))
     return {
       status: 200,
-      bytes: new TextEncoder().encode(JSON.stringify(this.answer(address, after, body))),
+      bytes: new TextEncoder().encode(JSON.stringify(this.answer(address, after, text))),
     }
   }
 
-  private answer(address: SyncRequest['address'], after = 0, body?: Uint8Array) {
+  private answer(address: SyncRequest['address'], after = 0, body = '') {
     const { server } = this
     const { lineage, epoch, apply, head } = server
     const live = { state: 'live', lineage, epoch, apply, head, rooms: null }
     if (address === 'copy') return { files: 1, ...emptyCopy }
-    if (address === 'open') return { ...live, copy: 0, can_write: true, changes: server.changes(0) }
+    if (address === 'open')
+      return { ...live, copy: 0, can_write: this.canWrite, changes: server.changes(0) }
     if (address === 'pull') return { ...live, changes: server.changes(after) }
-    const sent: unknown = JSON.parse(new TextDecoder().decode(body))
+    const sent: unknown = JSON.parse(body)
     if (address === 'session')
       return { browser: server.session(isRecord(sent) ? String(sent.sid) : '') }
     const answer = server.push(asPush(sent))
@@ -78,7 +84,7 @@ export class Sheet {
   }
 
   hostFor(user: string): PageHost {
-    const { peersSeenBy, selectedBy } = this
+    const { peersSeenBy, selectedBy, viewedBy, followingBy } = this
     return {
       node: 'sheet',
       user,
@@ -92,6 +98,8 @@ export class Sheet {
         ownArrival: 1,
         select: (selection) => void selectedBy.set(user, selection),
         type() {},
+        view: (view) => void viewedBy.set(user, view),
+        follow: (pid) => void followingBy.set(user, pid),
         onChange: () => () => {},
       },
       close() {},
@@ -102,6 +110,13 @@ export class Sheet {
       },
     }
   }
+}
+
+async function unpacked(body: Uint8Array): Promise<string> {
+  const isGzip = body[0] === 0x1f && body[1] === 0x8b
+  if (!isGzip) return new TextDecoder().decode(body)
+  const stream = new Blob([new Uint8Array(body)]).stream()
+  return new Response(stream.pipeThrough(new DecompressionStream('gzip'))).text()
 }
 
 function asPush(value: unknown): Push {
@@ -139,6 +154,7 @@ export interface Editor {
   client: WorkbookClient
   sync: SheetSync
   remote: Parameters<SyncEvents['remote']>[0][]
+  refused: SheetCell[][]
 }
 
 export async function openEditor(
@@ -161,14 +177,16 @@ export async function openEditor(
   })
   if (opened.state !== 'live' || !client) throw new Error('not opened')
   const remote: Editor['remote'] = []
+  const refused: Editor['refused'] = []
   opened.sync.listen({
     status() {},
     remote: (change) => remote.push(change),
     people() {},
     undo() {},
     dateOrder() {},
+    refused: (cells) => refused.push(cells),
   })
-  return { stores, client, sync: opened.sync, remote, delay: link.delay }
+  return { stores, client, sync: opened.sync, remote, refused, delay: link.delay }
 }
 
 let commands = 0

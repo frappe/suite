@@ -42,14 +42,20 @@
       <div v-if="availableFields.length" class="pv-buckets">
         <div class="pv-bucket">
           <p class="pv-bucket-label">
-            <FeatherIcon name="text-align-start" class="pv-bucket-icon" /> {{ __('Rows') }}
+            <span class="lucide-text-align-start pv-bucket-icon" aria-hidden="true" />
+            {{ __('Rows') }}
           </p>
           <div class="pv-bucket-body">
             <div v-for="f in rowFields" :key="f" class="pv-chip">
               <span class="pv-chip-label">{{ f }}</span>
-              <button class="pv-chip-x" @click="removeFrom('rows', f)">
-                <FeatherIcon name="x" class="pv-chip-x-icon" />
-              </button>
+              <Button
+                variant="ghost"
+                size="xs"
+                icon="lucide-x"
+                class="pv-chip-x"
+                :aria-label="__('Remove {0}', [f])"
+                @click="removeFrom('rows', f)"
+              />
             </div>
             <PivotFieldPicker
               :fields="pickableFields('rows')"
@@ -63,6 +69,8 @@
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
                   :label="__('Add field')"
+                  aria-haspopup="listbox"
+                  :aria-expanded="isOpen"
                   class="pv-add-btn"
                 />
               </template>
@@ -72,14 +80,19 @@
 
         <div class="pv-bucket">
           <p class="pv-bucket-label">
-            <FeatherIcon name="columns-2" class="pv-bucket-icon" /> {{ __('Columns') }}
+            <span class="lucide-columns-2 pv-bucket-icon" aria-hidden="true" /> {{ __('Columns') }}
           </p>
           <div class="pv-bucket-body">
             <div v-for="f in colFields" :key="f" class="pv-chip">
               <span class="pv-chip-label">{{ f }}</span>
-              <button class="pv-chip-x" @click="removeFrom('cols', f)">
-                <FeatherIcon name="x" class="pv-chip-x-icon" />
-              </button>
+              <Button
+                variant="ghost"
+                size="xs"
+                icon="lucide-x"
+                class="pv-chip-x"
+                :aria-label="__('Remove {0}', [f])"
+                @click="removeFrom('cols', f)"
+              />
             </div>
             <PivotFieldPicker
               :fields="pickableFields('cols')"
@@ -93,6 +106,8 @@
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
                   :label="__('Add field')"
+                  aria-haspopup="listbox"
+                  :aria-expanded="isOpen"
                   class="pv-add-btn"
                 />
               </template>
@@ -102,22 +117,28 @@
 
         <div class="pv-bucket">
           <p class="pv-bucket-label">
-            <FeatherIcon name="hash" class="pv-bucket-icon" /> {{ __('Values') }}
+            <span class="lucide-hash pv-bucket-icon" aria-hidden="true" /> {{ __('Values') }}
           </p>
           <div class="pv-bucket-body">
             <div v-for="v in valueFields" :key="v.field" class="pv-chip pv-chip--value">
               <Dropdown :options="aggOpts(v)" @update:open="onAggDropdownToggle">
-                <template #default="{ open }">
-                  <button class="pv-agg-btn" :class="{ 'pv-agg-btn--open': open }">
-                    {{ v.agg.toUpperCase() }}
-                    <FeatherIcon name="chevron-down" class="pv-agg-chev" />
-                  </button>
-                </template>
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  icon-right="lucide-chevron-down"
+                  :label="v.agg.toUpperCase()"
+                  class="pv-agg-btn"
+                />
               </Dropdown>
               <span class="pv-chip-label">{{ v.field }}</span>
-              <button class="pv-chip-x" @click="removeFrom('values', v.field)">
-                <FeatherIcon name="x" class="pv-chip-x-icon" />
-              </button>
+              <Button
+                variant="ghost"
+                size="xs"
+                icon="lucide-x"
+                class="pv-chip-x"
+                :aria-label="__('Remove {0}', [v.field])"
+                @click="removeFrom('values', v.field)"
+              />
             </div>
             <PivotFieldPicker
               :fields="pickableFields('values')"
@@ -131,6 +152,8 @@
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
                   :label="__('Add field')"
+                  aria-haspopup="listbox"
+                  :aria-expanded="isOpen"
                   class="pv-add-btn"
                 />
               </template>
@@ -187,7 +210,6 @@
 
 <script setup>
 import { Button, Dialog, Dropdown, FormControl } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
@@ -485,48 +507,9 @@ function onConfirm() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pv-chip-x {
-  @apply rounded-1;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 1px;
-  display: flex;
-  align-items: center;
-  color: var(--ink-gray-4);
-  flex-shrink: 0;
-}
-.pv-chip-x:hover {
-  background: var(--surface-gray-4);
-  color: var(--ink-gray-7);
-}
-.pv-chip-x-icon {
-  width: 11px;
-  height: 11px;
-}
-
+.pv-chip-x,
 .pv-agg-btn {
-  @apply rounded-1 text-2xs;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--surface-gray-4);
-  border: none;
-  padding: 1px 4px 1px 5px;
-  font-weight: 700;
-  color: var(--ink-gray-7);
-  cursor: pointer;
-  white-space: nowrap;
   flex-shrink: 0;
-}
-.pv-agg-btn:hover,
-.pv-agg-btn--open {
-  background: var(--outline-gray-3);
-}
-.pv-agg-chev {
-  width: 10px;
-  height: 10px;
-  opacity: 0.65;
 }
 
 .pv-add-btn {

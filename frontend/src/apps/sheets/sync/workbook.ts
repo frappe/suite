@@ -114,6 +114,10 @@ export class SharedWorkbook {
     this.grid.evaluate()
   }
 
+  get isCalculated(): boolean {
+    return this.grid.engine.isCalculated
+  }
+
   engineBytes(): Uint8Array {
     return this.grid.engine.toBytes()
   }
@@ -176,6 +180,11 @@ export class SharedWorkbook {
     return this.grid.view(tab)?.content.lines.row.size.get(row) ?? {}
   }
 
+  lineSizes(tab: string, axis: Axis): [string, Size][] {
+    const sizes = this.grid.view(tab)?.content.lines[axis].size
+    return sizes ? [...sizes] : []
+  }
+
   cellText(tab: string, r: string, c: string): string | null {
     const place = this.grid.at(tab, r, c)
     return place && this.grid.text(place)
@@ -189,6 +198,11 @@ export class SharedWorkbook {
   shown(tab: string, r: string, c: string): string | null {
     const place = this.grid.at(tab, r, c)
     return place && this.grid.engine.shown(place)
+  }
+
+  spills(tab: string, r: string, c: string): boolean {
+    const place = this.grid.at(tab, r, c)
+    return !!place && this.grid.engine.spills(place)
   }
 
   cellAt(tab: string, row: number, col: number): CellNow | null {
@@ -363,6 +377,18 @@ export class SharedWorkbook {
         return {}
       case 'version':
         return {}
+    }
+  }
+
+  typeNew(tab: string, cells: readonly CellEdit[]): void {
+    this.savedHead = null
+    this.grid.takeBackFilled()
+    const { grid } = this
+    const view = grid.view(tab)
+    for (const [r, c, text, numFmt] of cells) {
+      const place = view && grid.place(view, r, c)
+      if (!place) throw new Error(`The cell ${r},${c} is outside its tab`)
+      grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
     }
   }
 

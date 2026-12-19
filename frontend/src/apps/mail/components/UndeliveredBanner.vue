@@ -1,7 +1,10 @@
 <template>
   <div class="text-ink-gray-6 mb-3 rounded-4 border p-2.5 px-4">
     <div class="flex items-start gap-3">
-      <CircleAlert class="text-ink-red-4 mt-0.5 h-4.5 w-4.5 shrink-0 stroke-1.5" />
+      <span
+        class="lucide-circle-alert text-ink-red-4 mt-0.5 h-4.5 w-4.5 shrink-0 stroke-1.5"
+        aria-hidden="true"
+      />
       <div class="min-w-0 flex-1">
         <span class="text-ink-gray-8 block font-medium">{{ __('Message not delivered') }}</span>
         <div v-for="recipient in failed" :key="recipient.email" class="mt-1.5">
@@ -31,7 +34,6 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { CircleAlert } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 

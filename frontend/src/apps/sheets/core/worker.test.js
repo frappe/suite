@@ -4,7 +4,7 @@ import { initSync } from '@ironcalc/wasm'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { CommandTypes } from './commands.js'
-import { MAX_VIEWPORT_CELLS } from './limits.js'
+import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
 import { createWorkerHost } from './worker.js'
 
 const require = createRequire(import.meta.url)
@@ -218,6 +218,19 @@ describe('worker host — findCells', () => {
     ])
   })
 
+  it('stops at the display limit for Find, and finds every match when asked for all', () => {
+    ok('init', { snapshotBytes: null })
+    const total = MAX_FIND_RESULTS + 1
+    const commands = Array.from({ length: total }, (_, i) => setInput('Sheet1', i + 1, 1, 'North'))
+    ok('apply', { commands: [cmd(CommandTypes.batch, { commands })] })
+    expect(ok('findCells', { sheet: 'Sheet1', query: 'north' }).cells).toHaveLength(
+      MAX_FIND_RESULTS,
+    )
+    const all = ok('findCells', { sheet: 'Sheet1', query: 'north', all: true }).cells
+    expect(all).toHaveLength(total)
+    expect(all.at(-1)).toEqual({ row: total, col: 1, input: 'North' })
+  })
+
   it('finds nothing for an empty query', () => {
     ok('init', { snapshotBytes: null })
     ok('apply', { commands: [setInput('Sheet1', 1, 1, 'x')] })
@@ -277,6 +290,49 @@ describe('worker host — usedCells', () => {
       ],
     })
     expect(ok('usedCells', { sheet: 'Sheet1' }).cells).toEqual([1, 1, 1, 4, 3, 2])
+  })
+
+  it('also lists the formula cells when asked', () => {
+    ok('init', { snapshotBytes: null })
+    ok('apply', {
+      commands: [
+        setInput('Sheet1', 3, 2, '=A1'),
+        setInput('Sheet1', 1, 4, '=1+1'),
+        setInput('Sheet1', 1, 1, 'a'),
+      ],
+    })
+    expect(ok('usedAndFormulaCells', { sheet: 'Sheet1' })).toEqual({
+      cells: [1, 1, 1, 4, 3, 2],
+      formulas: [1, 4, 3, 2],
+    })
+  })
+})
+
+describe('worker host — changed displays', () => {
+  const changed = (payload) => ok('changedDisplays', { sheet: 'Sheet1', ...payload }).cells
+
+  it('reports the watched cells whose shown value changed since the last read', () => {
+    ok('init', { snapshotBytes: null })
+    ok('apply', { commands: [setInput('Sheet1', 1, 2, '=A1'), setInput('Sheet1', 2, 2, '=A2')] })
+    expect(changed({ cells: [1, 2, 2, 2] })).toEqual([1, 2, 2, 2])
+    expect(changed({})).toEqual([])
+    ok('apply', { commands: [setInput('Sheet1', 1, 1, 'longer text')] })
+    expect(changed({})).toEqual([1, 2])
+    expect(changed({})).toEqual([])
+  })
+
+  it('reports a cell that is no longer watched, and starts over on another sheet', () => {
+    ok('init', { snapshotBytes: null })
+    ok('apply', { commands: [setInput('Sheet1', 1, 2, '=1+1'), setInput('Sheet1', 3, 3, '=2+2')] })
+    changed({ cells: [1, 2, 3, 3] })
+    expect(changed({ cells: [3, 3] })).toEqual([1, 2])
+    expect(ok('changedDisplays', { sheet: 'Other', cells: [] }).cells).toEqual([])
+    expect(changed({ cells: [3, 3] })).toEqual([3, 3])
+  })
+
+  it('rejects a cell list that is not row and column pairs', () => {
+    ok('init', { snapshotBytes: null })
+    expect(send('changedDisplays', { sheet: 'Sheet1', cells: [1] }).error?.message).toMatch(/cells/)
   })
 })
 

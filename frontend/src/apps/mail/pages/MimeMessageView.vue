@@ -14,7 +14,7 @@
       </div>
       <div class="rounded-4 border">
         <div class="border-b px-4 py-4 sm:px-6">
-          <h2>{{ __('Message Information') }}</h2>
+          <h2>{{ __('Message information') }}</h2>
         </div>
         <div
           v-for="[key, value] of fields"
@@ -46,7 +46,7 @@
         <Button :label="__('Go to Mail')" @click="$router.push({ name: 'mail-root-shortcut' })" />
       </LoadError>
       <div v-else role="status" :aria-label="__('Loading')">
-        <LoaderCircle class="size-5 animate-spin text-ink-gray-5" />
+        <span class="lucide-loader-circle size-5 animate-spin text-ink-gray-5" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -54,7 +54,6 @@
 
 <script lang="ts" setup>
 import { Button, Tooltip } from 'frappe-ui'
-import { LoaderCircle } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 

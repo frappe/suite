@@ -46,6 +46,22 @@ describe('sharedPresence', () => {
     expect(awareness.getLocalState()!.cursor.anchor).toBe('a')
   })
 
+  it('sends the slide shown, alone or with the selection, and the peer reading keeps it', () => {
+    const { awareness, publishSelection, publishSlide } = open()
+
+    publishSlide('slide-2')
+    expect(slidesAdapter.toPeerPosition(awareness.getLocalState()!.cursor)).toEqual({
+      slide: 'slide-2',
+    })
+
+    publishSelection(['one'])
+    expect(slidesAdapter.toPeerPosition(awareness.getLocalState()!.cursor)).toEqual({
+      elements: ['one'],
+      count: 1,
+      slide: 'slide-2',
+    })
+  })
+
   it('shows the caret code only a caret', () => {
     const { publishSelection, textPresence } = open()
 

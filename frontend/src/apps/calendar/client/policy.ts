@@ -1,12 +1,10 @@
+import { eventReaders } from '@/apps/calendar/client/eventReaders'
+import {
+  optimisticCalendarReads,
+  optimisticEventReads,
+} from '@/apps/calendar/client/optimisticReads'
 import type { Effects, OwnerRegistration } from '@/platform/server-state'
 
-const eventReaders = [
-  'events_get',
-  'calendar.get_calendar_events',
-  'get_calendar_events_with_shared',
-  'get_calendar_event_density_with_shared',
-  'search_calendar_events_with_shared',
-]
 const bookingPageReaders = [
   'booking_pages_list',
   'booking_page_get',
@@ -19,14 +17,30 @@ const effects = new Map<string, Effects>(
     add_invite_to_calendar: { invalidates: [...eventReaders, 'get_invite_details'] },
     rsvp_to_invite: { invalidates: [...eventReaders, 'get_invite_details'] },
     create_calendar: { invalidates: ['get_calendars_with_shared'] },
-    edit_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
+    edit_calendar: {
+      invalidates: ['get_calendars_with_shared', ...eventReaders],
+      optimisticReads: optimisticCalendarReads.edit_calendar,
+    },
     delete_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
     rsvp_calendar_event: { invalidates: [...eventReaders, 'get_invite_details'] },
     add_calendar_event: { invalidates: eventReaders },
-    update_calendar_event: { invalidates: eventReaders },
-    update_calendar_event_instance: { invalidates: eventReaders },
-    delete_calendar_events: { invalidates: eventReaders },
-    delete_calendar_event_instance: { invalidates: eventReaders },
+    update_calendar_event: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.update_calendar_event,
+    },
+    edit_calendar_event: { invalidates: eventReaders },
+    update_calendar_event_instance: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.update_calendar_event_instance,
+    },
+    delete_calendar_events: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.delete_calendar_events,
+    },
+    delete_calendar_event_instance: {
+      invalidates: eventReaders,
+      optimisticReads: optimisticEventReads.delete_calendar_event_instance,
+    },
     split_calendar_event_series: { invalidates: eventReaders },
     delete_calendar_event_series_from: { invalidates: eventReaders },
     booking_page_create: { invalidates: bookingPageReaders },

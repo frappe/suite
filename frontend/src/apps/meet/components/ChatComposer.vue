@@ -66,7 +66,7 @@
           :loading="sending"
         >
           <template #icon>
-            <lucide-send class="size-3.5" />
+            <span class="lucide-send size-3.5" aria-hidden="true" />
           </template>
         </Button>
       </div>

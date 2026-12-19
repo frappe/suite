@@ -92,8 +92,9 @@
                 @click.stop
               >
                 <template #icon>
-                  <Ellipsis
-                    class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                  <span
+                    class="lucide-ellipsis size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                    aria-hidden="true"
                   />
                 </template>
               </Button>
@@ -107,7 +108,6 @@
 
 <script setup lang="ts">
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
-import { Ellipsis } from 'lucide-vue-next'
 import { ref } from 'vue'
 
 import BookingPageDetails from '@/apps/calendar/components/BookingPages/BookingPageDetails.vue'

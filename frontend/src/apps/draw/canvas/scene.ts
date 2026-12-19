@@ -34,6 +34,8 @@ export type DiamondShape = RectangleShape & {
   kind: 'diamond'
 }
 
+export type LineBinding = { id: string }
+
 export type LineShape = {
   id: string
   groupId?: string
@@ -42,6 +44,8 @@ export type LineShape = {
   start: Point
   end: Point
   curve?: Point | number
+  startBinding?: LineBinding
+  endBinding?: LineBinding
   stroke?: string | null
   arrowHeadFill?: string
   strokeWidth?: number
@@ -101,7 +105,7 @@ export function moveFreeDraw(shape: FreeDrawShape, delta: Point): FreeDrawShape 
   }
 }
 
-export function isClosedFreeDraw(shape: FreeDrawShape): boolean {
+export function isClosedFreeDraw(shape: Pick<FreeDrawShape, 'points'>): boolean {
   const first = shape.points[0]
   const last = shape.points.at(-1)
   return Boolean(
@@ -109,7 +113,28 @@ export function isClosedFreeDraw(shape: FreeDrawShape): boolean {
   )
 }
 
-export function freeDrawPath(shape: FreeDrawShape): string {
+export interface StrokeLook {
+  stroke?: string | null
+  strokeWidth?: number
+  strokeStyle?: 'solid' | 'dashed' | 'dotted'
+  opacity?: number
+}
+
+export function strokeStyle(
+  look: StrokeLook,
+  ink: (colour: string | undefined) => string | undefined,
+) {
+  return {
+    stroke: look.stroke === null ? 'none' : (ink(look.stroke) ?? 'var(--draw-ink)'),
+    strokeWidth: `${look.strokeWidth ?? 2}px`,
+    strokeDasharray:
+      look.strokeStyle === 'dashed' ? '8 5' : look.strokeStyle === 'dotted' ? '1 5' : undefined,
+    strokeLinecap: look.strokeStyle === 'dotted' ? ('round' as const) : undefined,
+    opacity: look.opacity ?? 1,
+  }
+}
+
+export function freeDrawPath(shape: Pick<FreeDrawShape, 'points'>): string {
   if (!shape.points.length) return ''
   if (shape.points.length === 1) return `M ${shape.points[0]!.x} ${shape.points[0]!.y} l .01 0`
   let path = `M ${shape.points[0]!.x} ${shape.points[0]!.y}`
@@ -158,7 +183,9 @@ export function diamondFromPoints(
   return { ...rectangleFromPoints(start, end, id, constrainProportions), kind: 'diamond' }
 }
 
-export function diamondPath(shape: RectangleShape): string {
+export type DiamondCorner = { vertex: Point; entry: Point; exit: Point }
+
+export function diamondCorners(shape: RectangleShape): DiamondCorner[] {
   const center = { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 }
   const vertices = [
     { x: center.x, y: shape.y },
@@ -167,12 +194,13 @@ export function diamondPath(shape: RectangleShape): string {
     { x: shape.x, y: center.y },
   ]
   const edgeLength = Math.hypot(shape.width / 2, shape.height / 2)
-  if (!edgeLength) return `M ${center.x} ${center.y}`
+  if (!edgeLength) return []
   const offset = Math.min(Math.max(0, shape.cornerRadius), edgeLength / 2) / edgeLength
-  const rounded = vertices.map((vertex, index) => {
+  return vertices.map((vertex, index) => {
     const previous = vertices[(index + vertices.length - 1) % vertices.length]!
     const next = vertices[(index + 1) % vertices.length]!
     return {
+      vertex,
       entry: {
         x: vertex.x + (previous.x - vertex.x) * offset,
         y: vertex.y + (previous.y - vertex.y) * offset,
@@ -183,12 +211,16 @@ export function diamondPath(shape: RectangleShape): string {
       },
     }
   })
+}
+
+export function diamondPath(shape: RectangleShape): string {
+  const corners = diamondCorners(shape)
+  if (!corners.length) return `M ${shape.x + shape.width / 2} ${shape.y + shape.height / 2}`
   return (
-    rounded
+    corners
       .map((corner, index) => {
-        const vertex = vertices[index]!
-        const next = rounded[(index + 1) % rounded.length]!
-        return `${index === 0 ? 'M' : 'L'} ${corner.entry.x} ${corner.entry.y} Q ${vertex.x} ${vertex.y} ${corner.exit.x} ${corner.exit.y} L ${next.entry.x} ${next.entry.y}`
+        const next = corners[(index + 1) % corners.length]!
+        return `${index === 0 ? 'M' : 'L'} ${corner.entry.x} ${corner.entry.y} Q ${corner.vertex.x} ${corner.vertex.y} ${corner.exit.x} ${corner.exit.y} L ${next.entry.x} ${next.entry.y}`
       })
       .join(' ') + ' Z'
   )
@@ -229,7 +261,7 @@ export function linePointAt(line: LineShape, t: number): Point {
   }
 }
 
-function squareEndPoint(start: Point, end: Point): Point {
+export function squareEndPoint(start: Point, end: Point): Point {
   const deltaX = end.x - start.x
   const deltaY = end.y - start.y
   const size = Math.max(Math.abs(deltaX), Math.abs(deltaY))
@@ -247,6 +279,25 @@ function angleConstrainedEndPoint(start: Point, end: Point): Point {
   const angle = Math.round((Math.atan2(deltaY, deltaX) * 180) / Math.PI / 45) * 45
   const radians = (angle * Math.PI) / 180
   return { x: start.x + length * Math.cos(radians), y: start.y + length * Math.sin(radians) }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function definedKeys(value: Record<string, unknown>): string[] {
+  return Object.keys(value).filter((key) => value[key] !== undefined)
+}
+
+export function isSameValue(one: unknown, other: unknown): boolean {
+  if (Object.is(one, other)) return true
+  if (!isRecord(one) || !isRecord(other)) return false
+  if (Array.isArray(one) !== Array.isArray(other)) return false
+  const keys = definedKeys(one)
+  return (
+    keys.length === definedKeys(other).length &&
+    keys.every((key) => isSameValue(one[key], other[key]))
+  )
 }
 
 export function createId(prefix: string): string {

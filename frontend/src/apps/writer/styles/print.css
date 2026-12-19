@@ -1,19 +1,19 @@
 @media print {
-  * {
+  :where(.writer-text, .writer-text *) {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  .ProseMirror {
+  :where(.writer-text).ProseMirror {
     p:empty::after {
       content: '\00A0';
     }
   }
-  .ProseMirror p {
+  :where(.writer-text).ProseMirror p {
     white-space: pre-wrap;
   }
 
-  .ProseMirror table {
+  :where(.writer-text).ProseMirror table {
     margin-top: 1rem;
     table-layout: fixed;
     width: 100%;
@@ -21,11 +21,11 @@
     text-align: inherit;
   }
 
-  .ProseMirror table p {
+  :where(.writer-text).ProseMirror table p {
     margin: 0;
   }
-  .ProseMirror td,
-  .ProseMirror th {
+  :where(.writer-text).ProseMirror td,
+  :where(.writer-text).ProseMirror th {
     border-style: solid;
     border-width: 0.5px;
     border-color: var(--outline-gray-2);
@@ -34,24 +34,24 @@
     padding: 0.5rem !important;
   }
 
-  .ProseMirror th {
+  :where(.writer-text).ProseMirror th {
     background-color: var(--surface-gray-2);
     font-weight: 600;
   }
 
-  .ProseMirror ul {
+  :where(.writer-text).ProseMirror ul {
     list-style-type: disc;
   }
 
-  .ProseMirror ol {
+  :where(.writer-text).ProseMirror ol {
     list-style-type: decimal;
   }
 
-  .ProseMirror li::marker {
+  :where(.writer-text).ProseMirror li::marker {
     color: var(--ink-gray-3);
   }
 
-  .ProseMirror ul[data-type='taskList'] {
+  :where(.writer-text).ProseMirror ul[data-type='taskList'] {
     list-style: none;
     padding: 0;
 
@@ -92,13 +92,13 @@
     }
   }
 
-  .ProseMirror h1,
-  h2,
-  h3 {
+  :where(.writer-text).ProseMirror h1,
+  :where(.writer-text) h2,
+  :where(.writer-text) h3 {
     font-weight: 600;
   }
 
-  .ProseMirror blockquote {
+  :where(.writer-text).ProseMirror blockquote {
     font-weight: 500;
     font-style: italic;
     border-inline-start-width: 0.25rem;
@@ -108,22 +108,22 @@
     position: relative;
   }
 
-  .ProseMirror blockquote p:first-child::before {
+  :where(.writer-text).ProseMirror blockquote p:first-child::before {
     content: open-quote;
   }
 
-  .ProseMirror blockquote p:last-child::after {
+  :where(.writer-text).ProseMirror blockquote p:last-child::after {
     content: close-quote;
   }
 
-  .ProseMirror span[data-comment-id] {
+  :where(.writer-text).ProseMirror span[data-comment-id] {
     border: none;
     background: transparent;
     cursor: text;
     text-decoration: none;
   }
 
-  .ProseMirror pre {
+  :where(.writer-text).ProseMirror pre {
     background: #0d0d0d;
     color: #fff;
     font-family:
@@ -135,120 +135,120 @@
     caret-color: #fff;
     page-break-inside: avoid;
   }
-  .ProseMirror pre code {
+  :where(.writer-text).ProseMirror pre code {
     color: inherit;
     padding: 0;
     background: none;
     font-size: 12px;
   }
 
-  .ProseMirror pre code .hljs-comment,
-  .ProseMirror pre code .hljs-quote {
+  :where(.writer-text).ProseMirror pre code .hljs-comment,
+  :where(.writer-text).ProseMirror pre code .hljs-quote {
     color: #616161 !important;
   }
 
-  .ProseMirror pre code .hljs-variable,
-  .ProseMirror pre code .hljs-template-variable,
-  .ProseMirror pre code .hljs-attribute,
-  .ProseMirror pre code .hljs-tag,
-  .ProseMirror pre code .hljs-name,
-  .ProseMirror pre code .hljs-regexp,
-  .ProseMirror pre code .hljs-link,
-  .ProseMirror pre code .hljs-selector-id,
-  .ProseMirror pre code .hljs-selector-class {
+  :where(.writer-text).ProseMirror pre code .hljs-variable,
+  :where(.writer-text).ProseMirror pre code .hljs-template-variable,
+  :where(.writer-text).ProseMirror pre code .hljs-attribute,
+  :where(.writer-text).ProseMirror pre code .hljs-tag,
+  :where(.writer-text).ProseMirror pre code .hljs-name,
+  :where(.writer-text).ProseMirror pre code .hljs-regexp,
+  :where(.writer-text).ProseMirror pre code .hljs-link,
+  :where(.writer-text).ProseMirror pre code .hljs-selector-id,
+  :where(.writer-text).ProseMirror pre code .hljs-selector-class {
     color: #f98181 !important;
   }
 
-  .ProseMirror pre code .hljs-number,
-  .ProseMirror pre code .hljs-meta,
-  .ProseMirror pre code .hljs-built_in,
-  .ProseMirror pre code .hljs-builtin-name,
-  .ProseMirror pre code .hljs-literal,
-  .ProseMirror pre code .hljs-type,
-  .ProseMirror pre code .hljs-params {
+  :where(.writer-text).ProseMirror pre code .hljs-number,
+  :where(.writer-text).ProseMirror pre code .hljs-meta,
+  :where(.writer-text).ProseMirror pre code .hljs-built_in,
+  :where(.writer-text).ProseMirror pre code .hljs-builtin-name,
+  :where(.writer-text).ProseMirror pre code .hljs-literal,
+  :where(.writer-text).ProseMirror pre code .hljs-type,
+  :where(.writer-text).ProseMirror pre code .hljs-params {
     color: #fbbc88 !important;
   }
 
-  .ProseMirror pre code .hljs-string,
-  .ProseMirror pre code .hljs-symbol,
-  .ProseMirror pre code .hljs-bullet {
+  :where(.writer-text).ProseMirror pre code .hljs-string,
+  :where(.writer-text).ProseMirror pre code .hljs-symbol,
+  :where(.writer-text).ProseMirror pre code .hljs-bullet {
     color: #b9f18d !important;
   }
 
-  .ProseMirror pre code .hljs-title,
-  .ProseMirror pre code .hljs-section {
+  :where(.writer-text).ProseMirror pre code .hljs-title,
+  :where(.writer-text).ProseMirror pre code .hljs-section {
     color: #faf594 !important;
   }
 
-  .ProseMirror pre code .hljs-keyword,
-  .ProseMirror pre code .hljs-selector-tag {
+  :where(.writer-text).ProseMirror pre code .hljs-keyword,
+  :where(.writer-text).ProseMirror pre code .hljs-selector-tag {
     color: #70cff8 !important;
   }
 
-  .ProseMirror pre code .hljs-emphasis {
+  :where(.writer-text).ProseMirror pre code .hljs-emphasis {
     font-style: italic !important;
   }
 
-  .ProseMirror pre code .hljs-strong {
+  :where(.writer-text).ProseMirror pre code .hljs-strong {
     font-weight: 700 !important;
   }
 
-  #page-break-div {
+  :where(.writer-text) #page-break-div {
     border: none !important;
     margin: none !important;
   }
 
-  img {
+  :where(.writer-text) img {
     box-shadow: none;
     border-radius: 0px;
   }
 
-  img[data-align='left'] {
+  :where(.writer-text) img[data-align='left'] {
     display: block;
     margin-right: auto;
   }
 
-  img[data-align='center'] {
+  :where(.writer-text) img[data-align='center'] {
     display: block;
     margin: 0 auto;
   }
 
-  img[data-align='right'] {
+  :where(.writer-text) img[data-align='right'] {
     display: block;
     margin-left: auto;
   }
 
-  img[datafloat='left'] {
+  :where(.writer-text) img[datafloat='left'] {
     float: left;
     margin-right: 1rem;
   }
 
-  img[datafloat='right'] {
+  :where(.writer-text) img[datafloat='right'] {
     float: right;
     margin-left: 1rem;
   }
 
-  video[data-align='left'] {
+  :where(.writer-text) video[data-align='left'] {
     display: block;
     margin-right: auto;
   }
 
-  video[data-align='center'] {
+  :where(.writer-text) video[data-align='center'] {
     display: block;
     margin: 0 auto;
   }
 
-  video[data-align='right'] {
+  :where(.writer-text) video[data-align='right'] {
     display: block;
     margin-left: auto;
   }
 
-  video[datafloat='left'] {
+  :where(.writer-text) video[datafloat='left'] {
     float: left;
     margin-right: 1rem;
   }
 
-  video[datafloat='right'] {
+  :where(.writer-text) video[datafloat='right'] {
     float: right;
     margin-left: 1rem;
   }

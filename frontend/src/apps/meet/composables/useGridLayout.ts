@@ -4,7 +4,7 @@ import { useCurrentUser } from './useCurrentUser'
 import type { DisplayScreenShare, MediaState } from './useMediaState'
 
 export interface PinnedTile {
-  type: 'screenshare' | 'participant'
+  type: 'screenshare' | 'participant' | 'content'
   id: string
 }
 

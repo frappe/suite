@@ -8,7 +8,7 @@ import { createRenderer } from './renderer.js'
 import type { CellBlock } from './types.js'
 
 type Rect = [number, number, number, number]
-type Stroke = { rect: Rect; colour: string; dash: number[] }
+type Stroke = { rect: Rect; colour: string; dash: number[]; lw: number }
 
 function render(fillPreview: CellBlock | null, marchAnts: CellBlock | null = null) {
   const ctx = createMockCtx()
@@ -18,7 +18,7 @@ function render(fillPreview: CellBlock | null, marchAnts: CellBlock | null = nul
   ctx.setLineDash = (d: number[]) => void (dash = d)
   ctx.restore = () => void (dash = [])
   ctx.strokeRect = (...rect: Rect) =>
-    void strokes.push({ rect, colour: String(ctx.strokeStyle), dash })
+    void strokes.push({ rect, colour: String(ctx.strokeStyle), dash, lw: ctx.lineWidth })
   ctx.fillRect = (...rect: Rect) => void fills.push({ rect, colour: String(ctx.fillStyle) })
   createRenderer(fromPartial(ctx), fromPartial(createMockGeo())).render({
     cssW: 600,
@@ -63,11 +63,12 @@ describe('fill handle preview', () => {
     expect(COLORS.fillPreview).not.toBe(COLORS.white)
   })
 
-  it('outlines the whole target with a dashed line', () => {
+  it('outlines the whole target with a dashed 2px line, outer pixel on the gridlines', () => {
     const preview = render(TARGET).strokes.filter((s) => s.colour === COLORS.fillPreview)
     expect(preview.length).toBeGreaterThan(0)
     for (const s of preview) {
-      expect(s.rect).toEqual([150.5, 48.5, 100, 96])
+      expect(s.rect).toEqual([151, 49, 99, 95])
+      expect(s.lw).toBe(2)
       expect(s.dash.length).toBeGreaterThan(0)
     }
   })
@@ -89,5 +90,17 @@ describe('fill handle preview', () => {
       (s) => s.colour === COLORS.selBorder && s.dash.length > 0,
     )
     expect(ants.length).toBeGreaterThan(0)
+  })
+
+  it('runs the copy marching ants on the active border, not outside it', () => {
+    const ONE: CellBlock = { r0: 1, c0: 1, r1: 1, c1: 1 }
+    const selBorder = render(null, ONE).strokes.filter((s) => s.colour === COLORS.selBorder)
+    const frame = selBorder.filter((s) => s.dash.length === 0)
+    const ants = selBorder.filter((s) => s.dash.length > 0)
+    expect(ants.length).toBeGreaterThan(0)
+    for (const s of ants) {
+      expect(s.rect).toEqual(frame[0].rect)
+      expect(s.lw).toBe(frame[0].lw)
+    }
   })
 })

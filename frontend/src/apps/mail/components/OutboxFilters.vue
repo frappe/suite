@@ -5,7 +5,9 @@
     <Popover side="bottom" align="end">
       <template #trigger>
         <Button :label="__('Filter')">
-          <template #prefix><ListFilter class="h-4 w-4" /></template>
+          <template #prefix
+            ><span class="lucide-list-filter h-4 w-4" aria-hidden="true"
+          /></template>
           <template v-if="activeCount" #suffix>
             <Badge :label="String(activeCount)" theme="gray" />
           </template>
@@ -40,7 +42,6 @@
 
 <script setup lang="ts">
 import { Badge, Button, FormControl, Popover, TabButtons } from 'frappe-ui'
-import { ListFilter } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import { userStore } from '@/apps/mail/stores/user'
@@ -57,7 +58,7 @@ const store = userStore()
 const STATUS_TABS = [
   { label: __('Pending'), value: 'pending' },
   { label: __('Final'), value: 'final' },
-  { label: __('Cancelled'), value: 'canceled' },
+  { label: __('Canceled'), value: 'canceled' },
 ]
 
 const identityOptions = computed(() => [

@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 
 import { importWorkbook, type ImportedWorkbook } from './importWorkbook'
@@ -11,7 +12,9 @@ const file = (sheets: ImportedWorkbook['sheet']['sheets'], source = 'Forecast.xl
   imported_from: source,
 })
 
-const notesOf = (saved: ImportedWorkbook) => importWorkbook(saved).notes()
+const imported = (saved: ImportedWorkbook) =>
+  importWorkbook(gzipSync(JSON.stringify(saved)), () => {})
+const notesOf = (saved: ImportedWorkbook) => imported(saved).notes()
 
 describe('the notes of an import', () => {
   it('name the file, the renamed tabs, the formulas that show #NAME? and the cells left out', () => {
@@ -66,9 +69,21 @@ describe('the notes of an import', () => {
       skipped: 0,
       topLeft: { Sheet: 'A50' },
     })
-    expect(importWorkbook(scrolled).workbook.save(0)).toEqual(
-      importWorkbook(plain).workbook.save(0),
-    )
+    expect(imported(scrolled).workbook.save(0)).toEqual(imported(plain).workbook.save(0))
+  })
+
+  it('name the array formulas that came in as their last value, by the new tab name', () => {
+    const cells = ['A1', 'B1', 'C1', 'D1', 'E1', 'F1']
+    const saved = {
+      ...file({ 'Q1:Q2': { rows: { '0': ['2', '9'] } }, Plan: { rows: { '0': ['West'] } } }),
+      arrayValues: { 'Q1:Q2': ['A1', 'B1'], Plan: cells },
+    }
+
+    expect(notesOf(saved)).toMatchObject({
+      arrays: ['Q1_Q2!A1', 'Q1_Q2!B1', 'Plan!A1', 'Plan!B1', 'Plan!C1'],
+      arrayCount: 8,
+    })
+    expect(notesOf(file({ Sheet: { rows: { '0': ['a'] } } }))).toBeNull()
   })
 
   it('skip the calculation for a file without formulas, and keep the rest when it fails', () => {
@@ -88,7 +103,7 @@ describe('the notes of an import', () => {
 
 describe('the styles of an import', () => {
   it('keep the row and column styles, hidden gridlines and the tab colour', () => {
-    const { workbook } = importWorkbook({
+    const { workbook } = imported({
       ...file({ Sheet: { rows: { '0': ['a'] } }, Plain: { rows: { '0': ['b'] } } }),
       formats: {
         Sheet: {
@@ -110,5 +125,52 @@ describe('the styles of an import', () => {
       ['0.1/tabColor', 'tabColor', { color: '#00b050' }],
     ])
     expect(workbook.objects('0.2')).toEqual([])
+  })
+})
+
+describe('a one-cell array formula (L-59)', () => {
+  const plan = (below: unknown[] = ['2', '5']) => ({
+    ...file({
+      Plan: {
+        rows: {
+          '0': ['1', '4', null, '=SUM(A1:A3*B1:B3)', '=A1:A3*2'],
+          '1': below,
+          '2': ['3', '6'],
+        },
+      },
+    }),
+    arrayFallbacks: { Plan: { D1: '32', E1: '2' } },
+  })
+  const at = (workbook: SharedWorkbook, row: number, col: number) => {
+    workbook.evaluate()
+    return workbook.cellAt('0.1', row, col)
+  }
+
+  it('takes the value Excel saved when its result is a range, so nothing spills below it', () => {
+    const { workbook, notes } = imported(plan())
+
+    expect(at(workbook, 0, 4)).toMatchObject({ content: '2', shown: '2' })
+    expect([at(workbook, 1, 4)?.shown, at(workbook, 2, 4)?.shown]).toEqual(['', ''])
+    expect(notes()).toMatchObject({ arrays: ['Plan!E1'], arrayCount: 1 })
+  })
+
+  it('takes it too when the cells below are not empty', () => {
+    const { workbook } = imported(plan(['2', '5', null, null, 'kept']))
+
+    expect(at(workbook, 0, 4)).toMatchObject({ content: '2', shown: '2' })
+    expect(at(workbook, 1, 4)?.content).toBe('kept')
+  })
+
+  it('stays a formula when its result is one value', () => {
+    const { workbook } = imported(plan())
+
+    expect(at(workbook, 0, 3)).toMatchObject({ content: '=SUM(A1:A3*B1:B3)', shown: '32' })
+  })
+
+  it('skips the calculation when there is no one-cell array formula', () => {
+    const evaluate = vi.spyOn(SharedWorkbook.prototype, 'evaluate')
+    imported(file({ Plan: { rows: { '0': ['a'] } } }))
+    expect(evaluate).not.toHaveBeenCalled()
+    evaluate.mockRestore()
   })
 })

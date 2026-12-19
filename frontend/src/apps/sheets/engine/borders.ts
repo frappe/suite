@@ -8,7 +8,11 @@ export type BorderStyle = (typeof BORDER_STYLES)[number]
 
 export interface Border {
   style: BorderStyle
-  color: string
+  color?: string
+}
+
+export function borderFrom(style: BorderStyle, color: string): Border {
+  return color ? { style, color } : { style }
 }
 
 type Side = 'top' | 'bottom' | 'left' | 'right'

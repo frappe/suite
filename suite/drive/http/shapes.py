@@ -88,6 +88,9 @@ class InboxMessage(TypedDict):
     subject: str
     detail: str | None
     url: str | None
+    names: list[str]
+    actor: Person | None
+    app: Literal["calendar"] | None
 
 
 class MessageNotificationShape(TypedDict):
@@ -293,6 +296,13 @@ class FinishUpload(TypedDict, total=False):
     replaces: str
     checksum: str
     content_modified: str
+
+
+class UploadFromFile(TypedDict):
+    """`POST /uploads/from-file`: a private File the caller uploaded, moved below `parent_node`."""
+
+    parent_node: str
+    file: str
 
 
 class BatchPurge(TypedDict):

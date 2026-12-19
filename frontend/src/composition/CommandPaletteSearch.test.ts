@@ -357,8 +357,8 @@ describe('Suite command palette', () => {
     const router = await mountPalette('/home', [calendarArea])
     const rows = await search(await openPalette(), 'holiday', 'Plan holiday')
     expect(rows.map(rowText)).toEqual([
-      { name: 'Plan review', folder: 'Dec 9, 2026, 7:00 PM' },
-      { name: 'Plan holiday', folder: 'Dec 24, 2026' },
+      { name: 'Plan review', folder: '9 Dec 2026, 7:00 PM' },
+      { name: 'Plan holiday', folder: '24 Dec 2026' },
     ])
     rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() =>

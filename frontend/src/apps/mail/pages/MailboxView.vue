@@ -266,8 +266,18 @@
             </div>
             <div ref="loadMoreSentinel" class="h-px" />
             <div v-if="loadingMore" class="flex justify-center py-4 sm:py-3">
-              <LoaderCircle class="text-ink-gray-5 size-5 animate-spin sm:size-4" />
+              <span
+                class="lucide-loader-circle text-ink-gray-5 size-5 animate-spin sm:size-4"
+                aria-hidden="true"
+              />
             </div>
+            <JunkAndTrashRow
+              v-else-if="
+                mailbox === 'search' && junkAndTrash.leftOut.value?.count && !searchResults.hasNext
+              "
+              :label="junkAndTrash.label.value"
+              @toggle="junkAndTrash.show(!junkAndTrash.shown.value)"
+            />
           </div>
           <div v-else class="flex h-full flex-col">
             <div ref="listTop" />
@@ -297,8 +307,8 @@
                   {{
                     mailbox !== 'search'
                       ? filter
-                        ? __('No mails found for the selected filter.')
-                        : __('No mails in {0}.', [
+                        ? __('No mail matches the selected filter.')
+                        : __('No mail in {0}.', [
                             inboxCategory ? tabName(inboxCategory) : mailboxName,
                           ])
                       : __('Search your mail')
@@ -378,7 +388,7 @@
       />
       <div v-else class="text-ink-gray-5 flex flex-1 flex-col items-center justify-center">
         <NoMails class="text-ink-gray-2 mb-2 h-16 w-16" />
-        <p>{{ __('No mails in {0}.', [mailboxName]) }}</p>
+        <p>{{ __('No mail in {0}.', [mailboxName]) }}</p>
       </div>
     </div>
   </div>
@@ -402,7 +412,6 @@
 </template>
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
-import { FolderInput, Folders, LoaderCircle } from 'lucide-vue-next'
 import {
   computed,
   h,
@@ -421,6 +430,7 @@ import ClearListMenu from '@/apps/mail/components/ClearListMenu.vue'
 import HeaderActions from '@/apps/mail/components/HeaderActions.vue'
 import NoMails from '@/apps/mail/components/Icons/NoMails.vue'
 import InboxHeaderTabs from '@/apps/mail/components/InboxHeaderTabs.vue'
+import JunkAndTrashRow from '@/apps/mail/components/JunkAndTrashRow.vue'
 import ListFilterChips from '@/apps/mail/components/ListFilterChips.vue'
 import MobileSelectionBar from '@/apps/mail/components/ListSelection/MobileSelectionBar.vue'
 import SelectActionButtons from '@/apps/mail/components/ListSelection/SelectActionButtons.vue'
@@ -445,6 +455,7 @@ import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
 import { useConversationPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
+import { useJunkAndTrashMatches } from '@/apps/mail/composables/useJunkAndTrashMatches'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
 import { useListSelection } from '@/apps/mail/composables/useListSelection'
@@ -466,6 +477,7 @@ import {
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
 import {
+  isSearchFilterKey,
   mailSearchEmptyState,
   mailSearchRoute,
   searchedOnlyAccount,
@@ -478,6 +490,7 @@ import {
   useUndo,
 } from '@/apps/mail/utils/composables'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
+import { shownUnread } from '@/apps/mail/utils/folderUnread'
 import { useListFilter } from '@/apps/mail/utils/listFilter'
 import {
   hasCursor,
@@ -632,10 +645,10 @@ const pull = reactive(
 
 const folderSelectionOptions = computed(() => [
   ...(showMoveTo.value
-    ? [{ label: __('Move To'), icon: FolderInput, options: moveToOptions.value ?? [] }]
+    ? [{ label: __('Move to'), icon: 'lucide-folder-input', options: moveToOptions.value ?? [] }]
     : []),
   ...(folderOptions.value.length
-    ? [{ label: __('Folders'), icon: Folders, options: folderOptions.value }]
+    ? [{ label: __('Folders'), icon: 'lucide-folders', options: folderOptions.value }]
     : []),
 ])
 
@@ -854,9 +867,7 @@ const searchCount = computed(() => {
 const searchedText = computed(() =>
   typeof route.query.text === 'string' ? route.query.text.trim() : '',
 )
-const searchFilterCount = computed(
-  () => Object.keys(route.query).filter((key) => !['text', 'all_accounts'].includes(key)).length,
-)
+const searchFilterCount = computed(() => Object.keys(route.query).filter(isSearchFilterKey).length)
 const removeSearchFilters = () =>
   router.replace(
     mailSearchRoute(store.accountId, {
@@ -873,8 +884,10 @@ const searchEmptyState = computed(() =>
     text: searchedText.value,
     filtered: !!searchFilterCount.value,
     account: searchedOnlyAccount(isAllAccountsSearch.value),
+    junkAndTrash: junkAndTrash.shown.value ? null : junkAndTrash.leftOut.value,
     removeFilters: removeSearchFilters,
     searchAllAccounts,
+    showJunkAndTrash: () => junkAndTrash.show(true),
   }),
 )
 const phoneSearch = useTemplateRef<{ remember: () => void }>('phoneSearch')
@@ -888,13 +901,19 @@ watch(
 const searchTotal = ref<number | null>(null)
 
 const searchFilter = () => {
-  const filter = {
-    ...route.query,
-  } satisfies Record<string, any>
+  const filter: Record<string, unknown> = Object.fromEntries(
+    Object.entries(route.query).filter(([key]) => key === 'text' || isSearchFilterKey(key)),
+  )
   if (typeof filter.after === 'string' && filter.after) filter.after = utcDayStart(filter.after)
   if (typeof filter.before === 'string' && filter.before) filter.before = utcDayEnd(filter.before)
   return filter
 }
+const junkAndTrash = useJunkAndTrashMatches({
+  asked: () => mailbox === 'search' && hasSearchQuery.value,
+  account: () => store.accountId,
+  filter: searchFilter,
+  allAccounts: () => isAllAccountsSearch.value,
+})
 
 const pageLength = listPageLength()
 const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
@@ -905,6 +924,7 @@ const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
         limit: pageLength,
         start: 0,
         all_accounts: isAllAccountsSearch.value,
+        junk_and_trash: junkAndTrash.shown.value,
       }
     : false,
 )
@@ -1371,7 +1391,7 @@ const emptyMailboxOptions = computed(() => ({
   actions: [
     { label: __('Cancel'), variant: 'subtle' as const },
     {
-      label: __('Delete Forever'),
+      label: __('Delete forever'),
       variant: 'solid' as const,
       theme: 'red' as const,
       onClick: () => {
@@ -1392,7 +1412,9 @@ const mailboxName = computed(() => {
       return mailboxObj.value?._name ?? ''
   }
 })
-const unreadThreads = computed(() => mailboxObj.value?.unread_threads)
+const unreadThreads = computed(() =>
+  shownUnread(mailboxObj.value?.role, mailboxObj.value?.unread_threads),
+)
 const unreadThreadsPrefix = computed(() => (unreadThreads.value ? `(${unreadThreads.value})` : ''))
 const loadedRow = (id?: string) => threadRows.value?.find((t: Thread) => t.thread_id === id)
 const currentThread = computed(() => loadedRow(threadID))

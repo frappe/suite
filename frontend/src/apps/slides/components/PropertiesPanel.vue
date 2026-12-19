@@ -12,8 +12,8 @@
           :class="lockClasses"
           @click="toggleLock()"
         >
-          <lucide-lock v-if="isSelectionLocked" class="size-3.5" />
-          <lucide-lock-open v-else class="size-3.5" />
+          <span v-if="isSelectionLocked" class="lucide-lock size-3.5" aria-hidden="true" />
+          <span-open v-else class="lucide-lock size-3.5" aria-hidden="true" />
         </button>
       </div>
       <hr class="border-t" />

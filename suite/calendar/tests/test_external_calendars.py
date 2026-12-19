@@ -437,18 +437,6 @@ class IntegrationTestExternalCalendarsInTheApp(IntegrationTestCase):
         with self.set_user(self.stranger):
             self.assertEqual(api.get_calendar_events_with_shared(*self.window), [])
 
-    def test_the_mini_month_ticks_its_days_for_the_reader_alone(self):
-        with self.set_user(self.user):
-            ticks = api.get_calendar_event_density_with_shared(*self.window)
-        self.assertEqual(
-            [(tick["start"], tick["calendars"], tick["is_declined"]) for tick in ticks],
-            [("2026-10-02T00:00:00", [f"external|{self.calendar}"], False)],
-        )
-        TypeAdapter(list[routes.DensityRow]).validate_python(ticks, strict=True)
-
-        with self.set_user(self.stranger):
-            self.assertEqual(api.get_calendar_event_density_with_shared(*self.window), [])
-
     def test_a_suite_user_cannot_read_the_tables_themselves(self):
         """The rows hold names and birth dates. They reach a reader through the calendar, filtered
         by who each calendar is for, and by no other road."""

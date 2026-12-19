@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "suite/**"
+      - "skills/**"
       - "frontend/**"
       - "scripts/**"
       - "tools/oxlint/**"
@@ -93,7 +94,7 @@ jobs:
           changed_files="$(bash .github/scripts/pr-changed-files.sh "$BASE_SHA" "$GITHUB_SHA")"
           backend_paths="$(printf '%s\n' "$changed_files" \
             | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
-            | grep -E '^(suite/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
+            | grep -E '^(suite/|skills/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
           if [ -n "$backend_paths" ]; then
             echo "backend=1" >> "$GITHUB_OUTPUT"
           fi
@@ -123,7 +124,8 @@ jobs:
             run: |
               paths=(frontend frappe-ui 'vite*checker.config.ts' 'tsconfig*.json'
                 package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches
-                'suite/*/content/converter-version.json' .github/scripts/build-backend-content.sh)
+                'suite/*/content/converter-version.json' scripts/build-content.mjs
+                .github/scripts/build-backend-content.sh)
               inputs=$(git ls-files -s -- "${paths[@]}" | sha256sum)
               pnpm_ver=$(jq -r '.devEngines.packageManager.version' package.json)
               echo "key=backend-bundles-${{ runner.os }}-${{ runner.arch }}-$(node --version)-${pnpm_ver}-${inputs%% *}" >> "$GITHUB_OUTPUT"
@@ -202,6 +204,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Cache mypy
             if: steps.changes.outputs.backend == '1'
@@ -230,6 +233,7 @@ jobs:
             /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
             /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
             /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
       - name: Start Pilot
         id: start-pilot
@@ -974,6 +978,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Restore E2E site snapshot cache
             id: e2e-site-cache
@@ -1014,6 +1019,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Save E2E site snapshot cache
             if: steps.e2e-site-cache.outputs.cache-hit != 'true'

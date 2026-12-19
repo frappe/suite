@@ -34,7 +34,7 @@
         @click="sheetOpen = true"
       >
         <template #icon>
-          <SmilePlus class="text-ink-gray-5 icon" />
+          <span class="lucide-smile-plus text-ink-gray-5 icon" aria-hidden="true" />
         </template>
       </Button>
       <ReactionPicker
@@ -58,7 +58,6 @@
 
 <script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
-import { SmilePlus } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import ReactionPicker from '@/apps/mail/components/ReactionPicker.vue'

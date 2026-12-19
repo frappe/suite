@@ -35,19 +35,28 @@ function notesIn(value: unknown): ImportNotes | null {
   if (!isRead) return null
   const topLeft = cellsIn(value.topLeft)
   const activeCell = cellsIn(value.activeCell)
+  const { arrays, arrayCount } = value
+  const hasArrays =
+    Array.isArray(arrays) && arrays.length > 0 && arrays.every(isText) && isCount(arrayCount)
   return {
     source,
     renamed,
     unknown,
     unknownCount,
     skipped,
+    ...(hasArrays && { arrays, arrayCount }),
     ...(topLeft && { topLeft }),
     ...(topLeft && activeCell && { activeCell }),
   }
 }
 
 export function hasImportChanges(notes: ImportNotes): boolean {
-  return notes.renamed.length > 0 || notes.unknownCount > 0 || notes.skipped > 0
+  return (
+    notes.renamed.length > 0 ||
+    notes.unknownCount > 0 ||
+    notes.skipped > 0 ||
+    (notes.arrayCount ?? 0) > 0
+  )
 }
 
 export async function readImportNotes(page: Page): Promise<ImportNotes | null> {

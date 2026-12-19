@@ -1,4 +1,3 @@
-import { Check } from 'lucide-vue-next'
 import { h } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
@@ -32,7 +31,12 @@ export const accountSubmenu = (
   const end =
     (active: boolean, count = 0) =>
     () => {
-      if (active) return h(Check, { class: 'icon size-4 shrink-0 text-ink-gray-7' })
+      if (active) {
+        return h('span', {
+          class: 'lucide-check icon size-4 shrink-0 text-ink-gray-7',
+          'aria-hidden': 'true',
+        })
+      }
       if (count <= 0) return null
       return h('span', { class: 'text-sm tabular-nums text-ink-gray-5' }, [
         accountUnreadLabel(count),

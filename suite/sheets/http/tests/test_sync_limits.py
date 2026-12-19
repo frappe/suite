@@ -4,6 +4,7 @@ from suite.sheets.http import sync_routes
 LIMITS = {
     "sync_get": 300,
     "sync_import_notes_get": 300,
+    "sync_preview_get": 300,
     "sync_changes_get": 300,
     "sync_changes_post": 600,
     "sync_session_post": 120,

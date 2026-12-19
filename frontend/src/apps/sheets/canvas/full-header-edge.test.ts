@@ -211,6 +211,34 @@ describe('a whole column or row selected', () => {
     expect(rows.colour(ROW_HEADER_W / 2, mainY + 3)).toBe(COLORS.fullHeaderMarker)
   })
 
+  it('colours a frozen chevron by the header it sits on, not a selection scrolled under it', () => {
+    const cols = paint(
+      'col',
+      { r: 0, c: 5 },
+      { r: 999, c: 5 },
+      { cols: 3 },
+      { cols: [1] },
+      { x: 300 },
+    )
+    expect(cols.geo.colX(5)).toBe(cols.geo.colX(2))
+    const x = cols.geo.colX(2)
+    expect(cols.colour(x + 3, COL_HEADER_H / 2)).toBe(COLORS.headerText)
+    expect(cols.colour(x - 3, COL_HEADER_H / 2)).toBe(COLORS.headerText)
+    const rh = paint('row', { r: 0, c: 0 }, { r: 0, c: 99 }).geo.rh(0)
+    const rows = paint(
+      'row',
+      { r: 5, c: 0 },
+      { r: 5, c: 99 },
+      { rows: 3 },
+      { rows: [1] },
+      { y: 3 * rh },
+    )
+    expect(rows.geo.rowY(5)).toBe(rows.geo.rowY(2))
+    const y = rows.geo.rowY(2)
+    expect(rows.colour(ROW_HEADER_W / 2, y + 3)).toBe(COLORS.headerText)
+    expect(rows.colour(ROW_HEADER_W / 2, y - 3)).toBe(COLORS.headerText)
+  })
+
   it('keeps the freeze line grey when the selection ends exactly under the frozen pane', () => {
     const cols = paint('col', { r: 0, c: 1 }, { r: 999, c: 4 }, { cols: 1 }, {}, { x: 400 })
     const mainX = cols.geo.colX(5)

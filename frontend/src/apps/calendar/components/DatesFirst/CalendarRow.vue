@@ -6,10 +6,7 @@
       v-if="options.length === 1"
       class="flex min-w-0 shrink items-center gap-2 text-base text-ink-gray-7"
     >
-      <span
-        class="size-2.5 shrink-0 rounded-full"
-        :style="{ background: eventColor(options[0]!.color) }"
-      />
+      <CalendarColorDot :color="options[0]!.color" />
       <span class="truncate">{{ options[0]!.label }}</span>
     </dd>
     <dd v-else class="-me-[9px] flex min-w-0 shrink items-center">
@@ -21,10 +18,7 @@
         class="w-auto min-w-0 max-w-48 [&_.grid]:grid-cols-[minmax(0,1fr)]"
       >
         <template #item-prefix="{ item }">
-          <span
-            class="size-2.5 shrink-0 rounded-full"
-            :style="{ background: eventColor(item.color) }"
-          />
+          <CalendarColorDot :color="item.color" />
         </template>
       </FormSelect>
     </dd>
@@ -32,9 +26,9 @@
 </template>
 
 <script setup lang="ts">
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import type { FormCalendarOption } from '@/apps/calendar/components/DatesFirst/formCalendar'
 import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
-import { eventColor } from '@/apps/calendar/utils/color'
 
 const { options } = defineProps<{ options: FormCalendarOption[] }>()
 const calendar = defineModel<string>({ required: true })

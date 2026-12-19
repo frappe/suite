@@ -66,6 +66,10 @@ suite.sheets.patches.convert_sheets_to_new_sync
 # --- slides ---
 # After Sheets', for the same reason
 suite.slides.patches.turn_collaboration_on
+# --- draw ---
+# After Slides', for the same reason as theirs. The first turn-on pauses the
+# background conversion, so nothing converts before the pictures move below.
+suite.draw.patches.turn_collaboration_on
 # --- content ---
 # After every app's turn-on, which makes its conversion table
 suite.content.patches.retry_over_quota_conversions
@@ -125,7 +129,6 @@ suite.composition.patches.initialize_account_states
 execute:frappe.db.set_single_value("Suite Settings", "is_onboarded", 1) if frappe.is_setup_complete() else None
 suite.suite_core.patches.move_blob_store_out_of_private
 suite.suite_core.patches.align_owner_with_user
-suite.suite_core.patches.remove_desk_access_from_suite_roles
 # Frappe's 25 MB per-file default is too small for Drive. Leaves a site's own value alone.
 suite.suite_core.patches.set_default_max_file_size
 suite.suite_core.patches.rename_suite_cloud_credentials
@@ -149,6 +152,9 @@ suite.drive.patches.migrate_preview_size_unit #2026-10-06
 suite.drive.patches.build
 suite.drive.patches.adopt_drawings
 suite.drive.patches.cleanup
+# Draw: pictures a scene embeds become Drive files, once adoption has bound each
+# drawing to its node, and before any drawing converts.
+suite.draw.patches.store_pictures_in_drive
 # The old Sheets tables go once Build has read them; refused, and tried again, until it has.
 suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
@@ -164,5 +170,11 @@ suite.mail.patches.add_signup_target_rate_limits
 # Push is counted per user and address, and the site's push URL carries a per-user token the endpoint checks.
 suite.mail.patches.add_push_notification_rate_limit
 suite.mail.patches.heal_push_subscriptions_for_url_token
+# Your own mail is always read: mark read the copies delivered back to you that arrived unread.
+suite.mail.patches.mark_own_mail_read
 # Allow Public Links is new and on by default; a Check with no stored value would read as off.
 suite.suite_core.patches.store_public_links_default
+# Sheets: give back the convert tries an out-of-date converter bundle used up, and queue those sheets again.
+suite.sheets.patches.retry_sheets_a_stale_converter_left
+# Runs before the fixture sync, which would otherwise save every Website User who holds a Suite role.
+suite.suite_core.patches.make_suite_users_system_users

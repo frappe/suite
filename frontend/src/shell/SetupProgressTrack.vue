@@ -5,9 +5,10 @@
     aria-hidden="true"
   >
     <span v-for="step in totalSteps" :key="step" :class="segmentClass(step - 1)" />
-    <LucideCheck
+    <span
       v-if="isComplete"
-      class="tick absolute top-0 right-0 size-5 stroke-[1.5] text-black dark:text-white"
+      class="lucide-check tick absolute top-0 right-0 size-5 text-black dark:text-white"
+      aria-hidden="true"
     />
   </div>
 </template>

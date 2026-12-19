@@ -48,6 +48,7 @@ def after_install():
     from suite.calendar.install import after_install as calendar_after_install
     from suite.content import ensure_tables as ensure_content_tables
     from suite.content.editors import editors as content_editors
+    from suite.draw.content import turn_on as turn_draw_on
     from suite.drive.framework import validate_content_registry
     from suite.drive.install import index_group_membership
     from suite.mail.install import after_install as mail_after_install
@@ -67,6 +68,7 @@ def after_install():
     _run("writer.turn_on", turn_writer_on)
     _run("sheets.turn_on", turn_sheets_on)
     _run("slides.turn_on", turn_slides_on)
+    _run("draw.turn_on", turn_draw_on)
     _run("suite_core.set_default_max_file_size", set_default_max_file_size)
     _run("suite_core.store_public_links_default", store_public_links_default)
     _run("drive.index_group_membership", index_group_membership)
@@ -94,12 +96,15 @@ def after_sync() -> None:
 
 
 def before_migrate() -> None:
-    """Rebuild the module map from disk; the map cached from redis before a pull outlives clear_cache, and sync skips modules missing from it."""
+    """Rebuild the module map from disk; the map cached from redis before a pull outlives clear_cache, and sync skips modules missing from it.
+    Then rebuild content bundles a pull left out of date, before patches queue jobs that use them."""
+    from suite.composition import content_bundles
     from suite.content import convert
 
     frappe.cache.delete_value("app_modules")
     frappe.setup_module_map()
     convert.check_before_migrate()
+    content_bundles.heal()
 
 
 def after_migrate():

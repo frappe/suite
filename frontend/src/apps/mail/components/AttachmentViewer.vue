@@ -16,7 +16,13 @@
       >
         <div class="flex w-full justify-between">
           <div class="flex max-w-2xl items-center space-x-2 truncate rounded-4">
-            <component :is="getFileIcon(currentAttachment?.type)" class="h-4 w-4 shrink-0" />
+            <span
+              v-if="typeof currentAttachmentIcon === 'string'"
+              :class="currentAttachmentIcon"
+              class="h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <component :is="currentAttachmentIcon" v-else class="h-4 w-4 shrink-0" />
             <span class="truncate text-base-medium">
               {{ currentAttachment?.filename }}
             </span>
@@ -28,7 +34,7 @@
               :aria-label="__('Print')"
               @click="printAttachment"
             >
-              <Printer class="h-4 w-4" />
+              <span class="lucide-printer h-4 w-4" aria-hidden="true" />
             </button>
             <button
               v-if="previewUrl && !isLoading"
@@ -37,20 +43,24 @@
               :aria-label="__('Download')"
               @click="downloadAttachment"
             >
-              <Download class="h-4 w-4" />
+              <span class="lucide-download h-4 w-4" aria-hidden="true" />
             </button>
             <button
               class="rounded-4 p-1.5 hover:bg-white/20"
               :aria-label="__('Close')"
               @click="closeViewer"
             >
-              <X class="h-4 w-4" />
+              <span class="lucide-x h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         <div class="flex h-full w-full items-center justify-center" @click.self="closeViewer">
-          <LoaderCircle v-if="isLoading" class="h-8 w-8 animate-spin" />
+          <span
+            v-if="isLoading"
+            class="lucide-loader-circle h-8 w-8 animate-spin"
+            aria-hidden="true"
+          />
           <div
             v-else-if="previewUrl"
             class="flex h-full w-full items-center justify-center"
@@ -64,7 +74,11 @@
             />
             <template v-else-if="isPDF && !pdfFailed">
               <div v-if="isMobile" class="relative flex h-[85vh] w-full max-w-6xl justify-center">
-                <LoaderCircle v-if="!pdfLoaded" class="absolute top-1/2 h-8 w-8 animate-spin" />
+                <span
+                  v-if="!pdfLoaded"
+                  class="lucide-loader-circle absolute top-1/2 h-8 w-8 animate-spin"
+                  aria-hidden="true"
+                />
                 <VuePdfEmbed
                   annotation-layer
                   text-layer
@@ -86,19 +100,19 @@
             <video
               v-else-if="isVideo"
               :src="previewUrl"
-              :title="__('Video Preview')"
+              :title="__('Video preview')"
               controls
               class="max-h-[85vh] max-w-full"
             />
             <audio
               v-else-if="isAudio"
               :src="previewUrl"
-              :title="__('Audio Preview')"
+              :title="__('Audio preview')"
               controls
               class="w-full max-w-2xl"
             />
             <div v-else class="flex flex-col items-center justify-center space-y-4">
-              <FileIcon class="h-16 w-16" />
+              <span class="lucide-file h-16 w-16" aria-hidden="true" />
               <p class="text-sm">
                 {{
                   pdfFailed
@@ -108,14 +122,14 @@
               </p>
               <Button
                 :label="__('Download')"
-                :icon-left="Download"
+                icon-left="lucide-download"
                 :disabled="isDownloading"
                 @click="downloadAttachment"
               />
             </div>
           </div>
           <div v-else class="flex flex-col items-center justify-center space-y-4">
-            <FileIcon class="h-16 w-16" />
+            <span class="lucide-file h-16 w-16" aria-hidden="true" />
             <p class="text-sm">{{ __('Failed to load attachment') }}</p>
           </div>
         </div>
@@ -131,7 +145,7 @@
             :aria-label="__('Previous attachment')"
             @click="previousAttachment"
           >
-            <ChevronLeft class="h-4 w-4" />
+            <span class="lucide-chevron-left h-4 w-4" aria-hidden="true" />
           </button>
           <span class="text-sm">
             {{ __('{0} of {1}', [(currentIndex + 1).toString(), attachments.length.toString()]) }}
@@ -143,7 +157,7 @@
             :aria-label="__('Next attachment')"
             @click="nextAttachment"
           >
-            <ChevronRight class="h-4 w-4" />
+            <span class="lucide-chevron-right h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -152,19 +166,11 @@
 </template>
 
 <script setup lang="ts">
+import { Button, usePortalTarget } from 'frappe-ui'
+
 import 'vue-pdf-embed/dist/styles/annotationLayer.css'
 import 'vue-pdf-embed/dist/styles/textLayer.css'
 
-import { Button, usePortalTarget } from 'frappe-ui'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  FileIcon,
-  LoaderCircle,
-  Printer,
-  X,
-} from 'lucide-vue-next'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { getAttachmentUrl } from '@/apps/mail/resources'
@@ -201,6 +207,7 @@ const onPdfError = (error: unknown) => {
 }
 
 const currentAttachment = computed(() => attachments?.[currentIndex.value])
+const currentAttachmentIcon = computed(() => getFileIcon(currentAttachment.value?.type))
 const isImage = computed(() => currentAttachment.value?.type?.startsWith('image/'))
 const isPDF = computed(() => currentAttachment.value?.type === 'application/pdf')
 const isVideo = computed(() => currentAttachment.value?.type?.startsWith('video/'))

@@ -24,6 +24,7 @@ export const slidesDocument: DocumentTypeDefinition = {
   icon: 'slides',
   hasTemplates: true,
   loadSurface: async () => (await import('@/apps/slides/surface/SlidesSurface.vue')).default,
+  focusable: true,
   loadUnsavedWork: async () => (await import('@/apps/slides/recovery/UnsavedWork.vue')).default,
   listUnsavedCopies: async () => (await import('@/apps/slides/recovery/copies')).copyEntries(),
   forgetNode: (nodeId) => void forgetOfflineCopy(nodeId),

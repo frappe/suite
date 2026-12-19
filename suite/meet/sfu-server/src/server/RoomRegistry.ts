@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { Server, Socket } from 'socket.io';
 import {
-	MAX_CHAT_REACTIONS_PER_MESSAGE,
-	MAX_RETAINED_CHAT_MESSAGES,
 	type ChatReactionRequest,
 	type ChatReactionsUpdated,
 	type ChatSnapshot,
+	MAX_CHAT_REACTIONS_PER_MESSAGE,
+	MAX_RETAINED_CHAT_MESSAGES,
 } from '../../../types/chatReactions';
-import type { Server, Socket } from 'socket.io';
 import type {
 	ActivePoll,
 	ChatMessage,
@@ -18,6 +18,7 @@ import type {
 	ProducerCloseReason,
 	ProducerCloseSource,
 	ReactionMessage,
+	RecordedContentShare,
 	RecorderStageParticipant,
 	RecorderStageProducer,
 	RecorderStageProjectionPayload,
@@ -47,6 +48,13 @@ interface RecorderProjectionState {
 	lastObservedAt?: string;
 }
 
+interface KnownContentShare {
+	share: RecordedContentShare | null;
+	sequence: number;
+}
+
+const RECORDER_PROJECTION_VERSION = 2;
+
 const fullRoom = (roomId: string) => `${roomId}:full`;
 const previewRoom = (roomId: string) => `${roomId}:preview`;
 const recorderRoom = (roomId: string) => `${roomId}:recorders`;
@@ -55,13 +63,16 @@ export class RoomRegistry {
 	private io: Server<ClientToServerEvents, ServerToClientEvents>;
 	private raisedHands: Record<string, Record<string, string>> = {};
 	private hostOnlyChat: Record<string, boolean> = {};
-	private readonly chatByRoom = new Map<string, {
-		messages: ChatMessage[];
-		reactions: Map<string, Map<string, Set<string>>>;
-		firstVisibleIndex: Map<string, number>;
-		nextIndex: number;
-		pinned: PinnedChatMessage | null;
-	}>();
+	private readonly chatByRoom = new Map<
+		string,
+		{
+			messages: ChatMessage[];
+			reactions: Map<string, Map<string, Set<string>>>;
+			firstVisibleIndex: Map<string, number>;
+			nextIndex: number;
+			pinned: PinnedChatMessage | null;
+		}
+	>();
 	private participantConnections = new Map<
 		string,
 		Map<
@@ -88,6 +99,7 @@ export class RoomRegistry {
 	private revokedParticipants = new Map<string, Set<string>>();
 	private sharedStages = new Map<string, SharedStage>();
 	private recorderProjection = new Map<string, RecorderProjectionState>();
+	private contentShares = new Map<string, KnownContentShare>();
 
 	constructor(io: Server<ClientToServerEvents, ServerToClientEvents>) {
 		this.io = io;
@@ -340,8 +352,9 @@ export class RoomRegistry {
 	getRecorderStageSnapshot(roomId: string): RecorderStageSnapshot {
 		const state = this.getRecorderProjectionState(roomId);
 		const observedAt = this.observeProjectionAt(state);
-		return {
-			protocol_version: 1,
+		const contentShare = this.contentShares.get(roomId)?.share;
+		const snapshot: RecorderStageSnapshot = {
+			protocol_version: RECORDER_PROJECTION_VERSION,
 			room_id: roomId,
 			cursor: state.cursor,
 			observed_at: observedAt,
@@ -355,6 +368,29 @@ export class RoomRegistry {
 			active_speaker_ids: [...state.activeSpeakerIds],
 			shared_stage: this.getSharedStage(roomId).snapshot,
 		};
+		if (contentShare) snapshot.content_share = { ...contentShare };
+		return snapshot;
+	}
+
+	setContentShare(
+		roomId: string,
+		share: RecordedContentShare | null,
+		sequence: number,
+	): boolean {
+		const recorders = this.getRecorderSockets(roomId).length;
+		if (!this.hasHumanParticipants(roomId) && recorders === 0) return false;
+		const known = this.contentShares.get(roomId);
+		if (known && sequence <= known.sequence) return false;
+		this.contentShares.set(roomId, { share, sequence });
+		const unchanged =
+			JSON.stringify(known?.share ?? null) === JSON.stringify(share);
+		if (unchanged || recorders === 0) return true;
+		const state = this.getRecorderProjectionState(roomId);
+		this.emitProjection(roomId, state, this.observeProjectionAt(state), {
+			type: 'content_share',
+			share,
+		});
+		return true;
 	}
 
 	hasRaisedHand(roomId: string, peerId: string): boolean {
@@ -394,8 +430,43 @@ export class RoomRegistry {
 		return evicted?.messageId;
 	}
 
-	getRecentChatMessage(roomId: string, messageId: string): ChatMessage | undefined {
-		return this.chatByRoom.get(roomId)?.messages.find((message) => message.messageId === messageId);
+	getRecentChatMessage(
+		roomId: string,
+		messageId: string,
+	): ChatMessage | undefined {
+		return this.chatByRoom
+			.get(roomId)
+			?.messages.find((message) => message.messageId === messageId);
+	}
+
+	editChatMessage(
+		roomId: string,
+		participantId: string,
+		messageId: string,
+		text: string,
+	): boolean {
+		const chat = this.chatState(roomId);
+		const index = chat.messages.findIndex(
+			(item) => item.messageId === messageId,
+		);
+		const original = chat.messages[index];
+		if (!original || original.fromUser !== participantId) return false;
+		const message = { ...original, message: text, edited: true };
+		chat.messages[index] = message;
+		const pinned = chat.pinned?.messageId === messageId;
+		if (pinned && chat.pinned) {
+			chat.pinned = { ...chat.pinned, message: text, edited: true };
+			this.emitToFullAccessParticipants(roomId, 'chat:pin_updated', {
+				pinned: chat.pinned,
+			});
+		}
+		const recipients = new Set<string>();
+		for (const [id, owner] of this.participantConnections.get(roomId) ?? []) {
+			if (pinned || index >= this.chatHistoryOffset(chat, id))
+				recipients.add(owner.socket.id);
+		}
+		this.emitToFullAccessSockets(roomId, recipients, 'chat:edited', message);
+		return true;
 	}
 
 	markChatParticipant(roomId: string, participantId: string): void {
@@ -414,31 +485,48 @@ export class RoomRegistry {
 		if (!chat) return;
 		if (chat.pinned?.messageId === messageId) return chat.pinned;
 		const offset = this.chatHistoryOffset(chat, participantId);
-		return chat.messages.find((message, index) => index >= offset && message.messageId === messageId);
+		return chat.messages.find(
+			(message, index) => index >= offset && message.messageId === messageId,
+		);
 	}
 
-	private chatHistoryOffset(chat: ReturnType<RoomRegistry['chatState']>, participantId: string): number {
-		const firstVisibleIndex = chat.firstVisibleIndex.get(participantId) ?? chat.nextIndex;
-		return Math.max(0, firstVisibleIndex - (chat.nextIndex - chat.messages.length));
+	private chatHistoryOffset(
+		chat: ReturnType<RoomRegistry['chatState']>,
+		participantId: string,
+	): number {
+		const firstVisibleIndex =
+			chat.firstVisibleIndex.get(participantId) ?? chat.nextIndex;
+		return Math.max(
+			0,
+			firstVisibleIndex - (chat.nextIndex - chat.messages.length),
+		);
 	}
 
 	chatSnapshot(roomId: string, participantId: string): ChatSnapshot {
 		const chat = this.chatState(roomId);
-		const messages = chat.messages.slice(this.chatHistoryOffset(chat, participantId));
+		const messages = chat.messages.slice(
+			this.chatHistoryOffset(chat, participantId),
+		);
 		const visibleIds = new Set(messages.map(({ messageId }) => messageId));
 		if (chat.pinned) visibleIds.add(chat.pinned.messageId);
 
 		return {
 			messages,
-			reactions: Array.from(visibleIds, (id) => this.chatReactionUpdate(roomId, id))
-				.filter(({ reactions }) => reactions.length > 0),
+			reactions: Array.from(visibleIds, (id) =>
+				this.chatReactionUpdate(roomId, id),
+			).filter(({ reactions }) => reactions.length > 0),
 			pinnedId: chat.pinned?.messageId ?? null,
-			pinnedRetained: Boolean(chat.pinned && this.getRecentChatMessage(roomId, chat.pinned.messageId)),
+			pinnedRetained: Boolean(
+				chat.pinned && this.getRecentChatMessage(roomId, chat.pinned.messageId),
+			),
 			hostOnlyChat: this.isHostOnlyChat(roomId),
 		};
 	}
 
-	private chatReactionUpdate(roomId: string, messageId: string): ChatReactionsUpdated {
+	private chatReactionUpdate(
+		roomId: string,
+		messageId: string,
+	): ChatReactionsUpdated {
 		const reactions = this.chatByRoom.get(roomId)?.reactions.get(messageId);
 		return {
 			messageId,
@@ -456,9 +544,16 @@ export class RoomRegistry {
 	): ChatReactionsUpdated | undefined {
 		if (!this.getRecentChatMessage(roomId, messageId)) return;
 		const chat = this.chatState(roomId);
-		const reactions = chat.reactions.get(messageId) ?? new Map<string, Set<string>>();
-		if (active && !reactions.has(emoji) && reactions.size >= MAX_CHAT_REACTIONS_PER_MESSAGE) {
-			throw new Error('This message has reached the limit for different reactions');
+		const reactions =
+			chat.reactions.get(messageId) ?? new Map<string, Set<string>>();
+		if (
+			active &&
+			!reactions.has(emoji) &&
+			reactions.size >= MAX_CHAT_REACTIONS_PER_MESSAGE
+		) {
+			throw new Error(
+				'This message has reached the limit for different reactions',
+			);
 		}
 		const users = reactions.get(emoji) ?? new Set<string>();
 		if (active) users.add(participantId);
@@ -520,6 +615,7 @@ export class RoomRegistry {
 		this.sharedStages.get(roomId)?.close();
 		this.sharedStages.delete(roomId);
 		this.recorderProjection.delete(roomId);
+		this.contentShares.delete(roomId);
 	}
 
 	emitToScope<Event extends ServerEventName>(
@@ -621,7 +717,7 @@ export class RoomRegistry {
 	): void {
 		state.cursor += 1;
 		this.emitToRecorders(roomId, 'recording:projection', {
-			protocol_version: 1,
+			protocol_version: RECORDER_PROJECTION_VERSION,
 			room_id: roomId,
 			cursor: state.cursor,
 			observed_at: observedAt,

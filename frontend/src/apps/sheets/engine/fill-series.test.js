@@ -111,6 +111,33 @@ describe('planFill', () => {
     expect(writes).toEqual({ A1: 'a', A2: 'b' })
   })
 
+  it('repeats a two-row text source upward', () => {
+    const writes = planFill(
+      { r0: 2, c0: 0, r1: 3, c1: 0 },
+      { r0: 0, c0: 0, r1: 3, c1: 0 },
+      from({ A3: 'red', A4: 'sky' }),
+    )
+    expect(writes).toEqual({ A1: 'red', A2: 'sky' })
+  })
+
+  it('repeats a two-column text source leftward', () => {
+    const writes = planFill(
+      { r0: 0, c0: 2, r1: 0, c1: 3 },
+      { r0: 0, c0: 0, r1: 0, c1: 3 },
+      from({ C1: 'red', D1: 'sky' }),
+    )
+    expect(writes).toEqual({ A1: 'red', B1: 'sky' })
+  })
+
+  it('counts single letters back when filling upward, mirroring the downward series', () => {
+    const writes = planFill(
+      { r0: 2, c0: 0, r1: 3, c1: 0 },
+      { r0: 0, c0: 0, r1: 3, c1: 0 },
+      from({ A3: 'r', A4: 's' }),
+    )
+    expect(writes).toEqual({ A1: 'p', A2: 'q' })
+  })
+
   it('shifts each formula from its own source row when filling upward', () => {
     const writes = planFill(
       { r0: 2, c0: 0, r1: 3, c1: 0 },
@@ -290,12 +317,9 @@ describe('planFill from one text cell (L-24)', () => {
     expect(down(A1, 1, { A1: 'Room 4 seat 9' })).toEqual({ A2: 'Room 4 seat 10' })
   })
 
-  it.each(['hello', 'a', '50%', '$1,000', '¥100', '(500)', '3/4/26', '4 Mar 2026'])(
-    'still copies %s',
-    (text) => {
-      expect(down(A1, 2, { A1: text })).toEqual({ A2: text, A3: text })
-    },
-  )
+  it.each(['hello', 'a', '50%', '$1,000', '¥100', '(500)'])('still copies %s', (text) => {
+    expect(down(A1, 2, { A1: text })).toEqual({ A2: text, A3: text })
+  })
 
   it('copies in copy mode', () => {
     expect(down(A1, 2, { A1: 'Item 1' }, 'copy')).toEqual({ A2: 'Item 1', A3: 'Item 1' })
@@ -327,14 +351,6 @@ describe('planFill with numbers and text mixed', () => {
     })
   })
 
-  it('copies numbers that sit next to each other', () => {
-    expect(right({ r0: 0, c0: 0, r1: 0, c1: 2 }, 5, { A1: '1', B1: '2', C1: 'x' })).toEqual({
-      D1: '1',
-      E1: '2',
-      F1: 'x',
-    })
-  })
-
   it('treats a space-only cell as blank, not as 0', () => {
     expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 2, { A1: 'Name', B1: ' ' })).toEqual({
       A2: 'Name',
@@ -344,10 +360,10 @@ describe('planFill with numbers and text mixed', () => {
     })
   })
 
-  it('copies a shown number or short date next to a number', () => {
-    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 1, { A1: '12', B1: '3/4/26' })).toEqual({
+  it('copies a shown number next to a number', () => {
+    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 1, { A1: '12', B1: '$5' })).toEqual({
       A2: '12',
-      B2: '3/4/26',
+      B2: '$5',
     })
   })
 
@@ -386,5 +402,181 @@ describe('ctrlFillMode', () => {
     expect(ctrl({ ...A1, c1: 1 }, { r0: 0, c0: 0, r1: 2, c1: 1 }, { A1: 'x', B1: '1' })).toBe(
       'copy',
     )
+  })
+})
+
+describe('planFill on rarer sources, as Excel fills them (L-30)', () => {
+  it('1 | 2 | x right gives 3 | 4 | x | 5 | 6 | x', () => {
+    expect(right({ r0: 0, c0: 0, r1: 0, c1: 2 }, 8, { A1: '1', B1: '2', C1: 'x' })).toEqual({
+      D1: '3',
+      E1: '4',
+      F1: 'x',
+      G1: '5',
+      H1: '6',
+      I1: 'x',
+    })
+  })
+
+  it('1 | 2 | x left gives 0 before x', () => {
+    expect(
+      planFill(
+        { r0: 0, c0: 2, r1: 0, c1: 4 },
+        { r0: 0, c0: 0, r1: 0, c1: 4 },
+        from({ C1: '1', D1: '2', E1: 'x' }),
+      ),
+    ).toEqual({ B1: 'x', A1: '0' })
+  })
+
+  it('$12 | sdfas right gives $13 | sdfas | $14 | sdfas', () => {
+    expect(right({ r0: 0, c0: 0, r1: 0, c1: 1 }, 5, { A1: '$12', B1: 'sdfas' })).toEqual({
+      C1: '$13',
+      D1: 'sdfas',
+      E1: '$14',
+      F1: 'sdfas',
+    })
+  })
+
+  it('$1,000.50 | x down gives $1,001.50 | x', () => {
+    expect(down({ r0: 0, c0: 0, r1: 1, c1: 0 }, 3, { A1: '$1,000.50', A2: 'x' })).toEqual({
+      A3: '$1,001.50',
+      A4: 'x',
+    })
+  })
+
+  it('₹1,00,000 | x down gives ₹1,00,001 | x, keeping lakh grouping', () => {
+    expect(down({ r0: 0, c0: 0, r1: 1, c1: 0 }, 3, { A1: '₹1,00,000', A2: 'x' })).toEqual({
+      A3: '₹1,00,001',
+      A4: 'x',
+    })
+  })
+
+  it('50% | x down gives 150% | x, a step of 1 like Excel', () => {
+    expect(down({ r0: 0, c0: 0, r1: 1, c1: 0 }, 3, { A1: '50%', A2: 'x' })).toEqual({
+      A3: '150%',
+      A4: 'x',
+    })
+  })
+
+  it('a lone $12 forced to a series gives $13, $14', () => {
+    expect(down(A1, 2, { A1: '$12' }, 'series')).toEqual({ A2: '$13', A3: '$14' })
+  })
+
+  it('12 | 9:00 down gives 12 | 10:00', () => {
+    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 2, { A1: '12', B1: '9:00' })).toEqual({
+      A2: '12',
+      B2: '10:00',
+      A3: '12',
+      B3: '11:00',
+    })
+  })
+
+  it('12 | TRUE down gives 12 | TRUE', () => {
+    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 1, { A1: '12', B1: 'TRUE' })).toEqual({
+      A2: '12',
+      B2: 'TRUE',
+    })
+    expect(right({ r0: 0, c0: 0, r1: 1, c1: 0 }, 1, { A1: '12', A2: 'false' })).toEqual({
+      B1: '12',
+      B2: 'false',
+    })
+  })
+
+  it('Item 1 up gives Item 0, Item 1, Item 2', () => {
+    expect(
+      planFill(
+        { r0: 3, c0: 0, r1: 3, c1: 0 },
+        { r0: 0, c0: 0, r1: 3, c1: 0 },
+        from({ A4: 'Item 1' }),
+      ),
+    ).toEqual({ A3: 'Item 0', A2: 'Item 1', A1: 'Item 2' })
+  })
+
+  it('Item 1 left gives Item 0, Item 1', () => {
+    expect(
+      planFill(
+        { r0: 0, c0: 2, r1: 0, c1: 2 },
+        { r0: 0, c0: 0, r1: 0, c1: 2 },
+        from({ C1: 'Item 1' }),
+      ),
+    ).toEqual({ B1: 'Item 0', A1: 'Item 1' })
+  })
+
+  it('a lone 3/4/26 down gives 3/5/26, 3/6/26', () => {
+    expect(down(A1, 2, { A1: '3/4/26' })).toEqual({ A2: '3/5/26', A3: '3/6/26' })
+  })
+
+  it('a lone 4 Mar 2026 down gives 5 Mar 2026, 6 Mar 2026', () => {
+    expect(down(A1, 2, { A1: '4 Mar 2026' })).toEqual({ A2: '5 Mar 2026', A3: '6 Mar 2026' })
+  })
+
+  it('a lone Mar 31, 2026 down gives Apr 1, 2026', () => {
+    expect(down(A1, 1, { A1: 'Mar 31, 2026' })).toEqual({ A2: 'Apr 1, 2026' })
+  })
+
+  it('12 | 3/4/26 down gives 12 | 3/5/26', () => {
+    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 1, { A1: '12', B1: '3/4/26' })).toEqual({
+      A2: '12',
+      B2: '3/5/26',
+    })
+  })
+
+  it('Ctrl on 5 | 3/4/2026 down copies both, as Excel flips the whole drag to Copy Cells', () => {
+    const src = { r0: 0, c0: 0, r1: 0, c1: 1 }
+    const total = { ...src, r1: 1 }
+    const cells = { A1: '5', B1: '3/4/2026' }
+    const mode = ctrlFillMode(src, total, from(cells))
+    expect(mode).toBe('copy')
+    expect(planFill(src, total, from(cells), mode)).toEqual({ A2: '5', B2: '3/4/2026' })
+  })
+})
+
+describe('planFill follow-ups (L-58)', () => {
+  it('a lone 4/Mar/2026 down steps the day, not the year', () => {
+    expect(down(A1, 2, { A1: '4/Mar/2026' })).toEqual({ A2: '5/Mar/2026', A3: '6/Mar/2026' })
+  })
+
+  it('a lone Mar/31/2026 down gives Apr/1/2026', () => {
+    expect(down(A1, 1, { A1: 'Mar/31/2026' })).toEqual({ A2: 'Apr/1/2026' })
+  })
+
+  it('4/Mar/2026 | 4/Apr/2026 down steps a month', () => {
+    expect(down({ ...A1, r1: 1 }, 2, { A1: '4/Mar/2026', A2: '4/Apr/2026' })).toEqual({
+      A3: '4/May/2026',
+    })
+  })
+
+  it('reads 4/Mar/2026 the same in a day-first sheet', () => {
+    expect(planFill(A1, { ...A1, r1: 1 }, from({ A1: '4/Mar/2026' }), 'auto', 'dmy')).toEqual({
+      A2: '5/Mar/2026',
+    })
+  })
+
+  it('a lone date serial with a date format steps a day, up or down', () => {
+    const isDate = () => true
+    expect(planFill(A1, { ...A1, r1: 2 }, from({ A1: '46085' }), 'auto', 'mdy', isDate)).toEqual({
+      A2: '46086',
+      A3: '46087',
+    })
+    const A3 = { ...A1, r0: 2, r1: 2 }
+    expect(planFill(A3, { ...A1, r1: 2 }, from({ A3: '46085' }), 'auto', 'mdy', isDate)).toEqual({
+      A2: '46084',
+      A1: '46083',
+    })
+  })
+
+  it('Ctrl on a lone date serial with a date format copies it', () => {
+    const cells = from({ A1: '46085' })
+    const total = { ...A1, r1: 1 }
+    const mode = ctrlFillMode(A1, total, cells, 'mdy', () => true)
+    expect(mode).toBe('copy')
+    expect(planFill(A1, total, cells, mode, 'mdy', () => true)).toEqual({ A2: '46085' })
+  })
+
+  it('5 | a date serial with a date format down copies 5 and steps the date', () => {
+    const src = { ...A1, c1: 1 }
+    const isDate = (_r, c) => c === 1
+    expect(
+      planFill(src, { ...src, r1: 1 }, from({ A1: '5', B1: '46085' }), 'auto', 'mdy', isDate),
+    ).toEqual({ A2: '5', B2: '46086' })
   })
 })

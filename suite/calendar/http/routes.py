@@ -21,7 +21,7 @@ from suite.calendar.api import (
     delete_calendar,
     delete_calendar_event_series_from,
     edit_calendar,
-    get_calendar_event_density_with_shared,
+    edit_calendar_event,
     get_calendar_events,
     get_calendar_events_with_shared,
     get_calendars_with_shared,
@@ -429,6 +429,10 @@ class EventUpdate(EventCreate):
     uid: str | None = None
 
 
+class EventEdit(EventCreate):
+    id: str
+
+
 class InstanceUpdate(BaseModel):
     account: str
     master_id: str
@@ -475,15 +479,6 @@ class PersonAvailability(TypedDict):
     email: str
     busy: bool
     away: bool
-
-
-class DensityRow(TypedDict):
-    start: str
-    duration: str
-    time_zone: str
-    show_without_time: Literal[0, 1]
-    calendars: list[str]
-    is_declined: bool
 
 
 CONTRACT_ROUTES: tuple[Route, ...] = (
@@ -538,21 +533,6 @@ CONTRACT_ROUTES: tuple[Route, ...] = (
         envelope="message",
         body=CalendarWindow,
         output=list[CalendarEvent],
-        errors=(
-            frappe.PermissionError,
-            frappe.ValidationError,
-        ),
-    ),
-    Route(
-        "POST",
-        "/api/method/suite.calendar.api.get_calendar_event_density_with_shared",
-        "get_calendar_event_density_with_shared",
-        id="get_calendar_event_density_with_shared",
-        kind="query",
-        public_name="events.density",
-        envelope="message",
-        body=CalendarWindow,
-        output=list[DensityRow],
         errors=(
             frappe.PermissionError,
             frappe.ValidationError,
@@ -642,6 +622,21 @@ CONTRACT_ROUTES: tuple[Route, ...] = (
         public_name="events.update",
         envelope="message",
         body=EventUpdate,
+        output=type(None),
+        errors=(
+            frappe.PermissionError,
+            frappe.ValidationError,
+        ),
+    ),
+    Route(
+        "POST",
+        "/api/method/suite.calendar.api.edit_calendar_event",
+        "edit_calendar_event",
+        id="edit_calendar_event",
+        kind="mutation",
+        public_name="events.edit",
+        envelope="message",
+        body=EventEdit,
         output=type(None),
         errors=(
             frappe.PermissionError,

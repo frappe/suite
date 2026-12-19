@@ -1,9 +1,10 @@
 import { dateOrderIn, valueFromDayFirst } from '../core/date-order'
 import type { MergeSlice } from '../engine/merge'
 import { colLabel, parseCellId } from '../utils/cells'
-import { planLegacySheet, type LegacyPlan } from '../utils/legacy-sheet'
+import { planLegacySheet, type LegacyFormulaCell } from '../utils/legacy-sheet'
 import type { SavedCopy } from './copy'
 import { NEW_TAB, toRuns, type Run } from './ids'
+import { packedFast, packedFiles, textIn, unpacked } from './nextCopy'
 import type { CellEdit, ObjectType, ObjectValue, Size, Step, Style } from './steps'
 import { SharedWorkbook } from './workbook'
 
@@ -31,6 +32,8 @@ export interface ImportedWorkbook {
   tabColors?: Record<string, string> | null
   openAt?: Record<string, string> | null
   activeAt?: Record<string, string> | null
+  arrayValues?: Record<string, string[]> | null
+  arrayFallbacks?: Record<string, Record<string, string>> | null
   time_zone?: string
   imported_from?: string
 }
@@ -46,6 +49,8 @@ export interface ImportNotes {
   unknown: string[]
   unknownCount: number
   skipped: number
+  arrays?: string[]
+  arrayCount?: number
   topLeft?: Record<string, string>
   activeCell?: Record<string, string>
 }
@@ -150,12 +155,71 @@ function objectSteps(sheet: string, tab: TabContent): Step[] {
   return steps
 }
 
-export function importWorkbook(saved: ImportedWorkbook): Imported {
+interface ImportSource {
+  file: string | undefined
+  tabs: { from: string; name: string }[]
+  openAt: Record<string, string> | null | undefined
+  activeAt: Record<string, string> | null | undefined
+  renamed: [from: string, to: string][]
+  skipped: number
+  formulas: LegacyFormulaCell[]
+  arrays: string[]
+}
+
+interface ArrayFallback {
+  tab: string
+  cell: string
+  at: [r: string, c: string]
+  value: string
+}
+
+interface PlannedImport {
+  tabs: TabContent[]
+  dayFirst: boolean
+  cells: number
+  source: ImportSource
+  fallbacks: ArrayFallback[]
+}
+
+export function importWorkbook(file: Uint8Array, reserve: (cells: number) => void): Imported {
+  const plan = planned(unpacked(file))
+  const { workbook, source: typedSource } = typed(plan, reserve)
+  const kept = keepUnspilled(workbook, plan.fallbacks)
+  const source = { ...typedSource, arrays: [...typedSource.arrays, ...kept] }
+  return { workbook, notes: () => notesOf(source, workbook) }
+}
+
+function keepUnspilled(workbook: SharedWorkbook, fallbacks: ArrayFallback[]): string[] {
+  if (!fallbacks.length) return []
+  try {
+    workbook.evaluate()
+  } catch {
+    return []
+  }
+  const spilled = fallbacks.filter(({ tab, at }) => workbook.spills(tab, ...at))
+  for (const { tab, at, value } of spilled) workbook.typeNew(tab, [[...at, value, null, null]])
+  return spilled.map(({ cell }) => cell)
+}
+
+export function importedCopy(file: Uint8Array, reserve: (cells: number) => void) {
+  const { workbook, notes } = importWorkbook(file, reserve)
+  const copy = workbook.save(0)
+  const answer = { files: packedFiles(copy), html: textIn(workbook, copy), notes: notes() }
+  return { ...answer, fast: packedFast(workbook, copy.head) }
+}
+
+function typed({ tabs, dayFirst, cells, source }: PlannedImport, reserve: (cells: number) => void) {
+  reserve(cells)
+  return { workbook: workbookOf(tabs, dayFirst), source }
+}
+
+function planned(saved: ImportedWorkbook): PlannedImport {
   const order = dateOrderIn(saved.time_zone ?? '')
   const plan = planLegacySheet(saved.sheet, order === 'dmy' ? valueFromDayFirst : undefined)
   if (!plan) throw new Error('The import has no sheets')
-  const names = tabNames(saved, plan)
-  const tabs = Object.keys(saved.sheet.sheets).map((from, i): TabContent => ({
+  const froms = Object.keys(saved.sheet.sheets)
+  const names = froms.map((from) => plan.renamed[from] ?? from)
+  const tabs = froms.map((from, i): TabContent => ({
     name: names[i]!,
     cells: [],
     rows: NEW_TAB.row,
@@ -180,69 +244,79 @@ export function importWorkbook(saved: ImportedWorkbook): Imported {
       tab.cols = Math.max(tab.cols, col)
     }
 
-  const workbook = workbookOf(tabs, order === 'dmy')
-  return { workbook, notes: () => notesOf(saved, workbook, plan, names) }
+  const source: ImportSource = {
+    file: saved.imported_from,
+    tabs: froms.map((from, i) => ({ from, name: names[i]! })),
+    openAt: saved.openAt,
+    activeAt: saved.activeAt,
+    renamed: Object.entries(plan.renamed),
+    skipped: plan.skipped,
+    formulas: plan.formulas,
+    arrays: froms.flatMap((from, i) =>
+      (saved.arrayValues?.[from] ?? []).map((cell) => `${names[i]}!${cell}`),
+    ),
+  }
+  const readDate = order === 'dmy' ? valueFromDayFirst : (text: string) => text
+  const fallbacks = froms.flatMap((from, i) =>
+    Object.entries(saved.arrayFallbacks?.[from] ?? {}).flatMap(([cell, value]): ArrayFallback[] => {
+      const p = parseCellId(cell)
+      if (!p) return []
+      const at: [string, string] = [rowOf(p.row), rowOf(p.col)]
+      return [{ tab: rowOf(i), cell: `${names[i]}!${cell}`, at, value: readDate(value) }]
+    }),
+  )
+  return { tabs, dayFirst: order === 'dmy', cells: plan.cells, source, fallbacks }
 }
 
 const linesOf = (lines: Record<string, Style> | undefined): [number, Style][] =>
   Object.entries(lines ?? {}).map(([at, style]) => [Number(at), style])
 
-function notesOf(
-  saved: ImportedWorkbook,
-  workbook: SharedWorkbook,
-  plan: LegacyPlan,
-  names: string[],
-): ImportNotes | null {
-  const source = saved.imported_from
-  if (!source) return null
-  const unknown = plan.formulas.length ? unknownFormulas(workbook, plan, names) : []
-  const renamed = Object.entries(plan.renamed)
-  const topLeft = cellsOf(saved.openAt, saved, names)
-  const activeCell = cellsOf(saved.activeAt, saved, names, saved.openAt)
-  if (!unknown.length && !renamed.length && !plan.skipped && !topLeft) return null
+function notesOf(source: ImportSource, workbook: SharedWorkbook): ImportNotes | null {
+  const { file, renamed, skipped, arrays } = source
+  if (!file) return null
+  const unknown = source.formulas.length ? unknownFormulas(workbook, source) : []
+  const topLeft = cellsOf(source, source.openAt)
+  const activeCell = cellsOf(source, source.activeAt, source.openAt)
+  if (!unknown.length && !renamed.length && !skipped && !arrays.length && !topLeft) return null
   return {
-    source,
+    source: file,
     renamed,
     unknown: unknown
       .slice(0, LISTED)
       .map(({ sheet, row, col }) => `${sheet}!${colLabel(col - 1)}${row}`),
     unknownCount: unknown.length,
-    skipped: plan.skipped,
+    skipped,
+    ...(arrays.length > 0 && { arrays: arrays.slice(0, LISTED), arrayCount: arrays.length }),
     ...(topLeft && { topLeft }),
     ...(topLeft && activeCell && { activeCell }),
   }
 }
 
 function cellsOf(
+  source: ImportSource,
   cells: Record<string, string> | null | undefined,
-  saved: ImportedWorkbook,
-  names: string[],
   only?: Record<string, string> | null,
 ): Record<string, string> | null {
-  const at = Object.keys(saved.sheet.sheets).flatMap((from, i): [string, string][] => {
+  const at = source.tabs.flatMap(({ from, name }): [string, string][] => {
     const cell = cells?.[from]
     return typeof cell === 'string' && (!only || typeof only[from] === 'string')
-      ? [[names[i]!, cell]]
+      ? [[name, cell]]
       : []
   })
   return at.length ? Object.fromEntries(at) : null
 }
 
-function unknownFormulas(workbook: SharedWorkbook, plan: LegacyPlan, names: string[]) {
-  const ids = new Map(names.map((name, i) => [name, rowOf(i)]))
+function unknownFormulas(workbook: SharedWorkbook, source: ImportSource) {
+  const ids = new Map(source.tabs.map(({ name }, i) => [name, rowOf(i)]))
   try {
     workbook.evaluate()
   } catch {
     return []
   }
-  return plan.formulas.filter(({ sheet, row, col }) => {
+  return source.formulas.filter(({ sheet, row, col }) => {
     const id = ids.get(sheet)
     return id !== undefined && workbook.shown(id, rowOf(row - 1), rowOf(col - 1)) === '#NAME?'
   })
-}
-
-function tabNames(saved: ImportedWorkbook, plan: LegacyPlan): string[] {
-  return Object.keys(saved.sheet.sheets).map((from) => plan.renamed[from] ?? from)
 }
 
 export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): SharedWorkbook {
@@ -271,8 +345,8 @@ export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): Shar
   tabs.forEach((tab, i) => {
     const id = ids[i]!
     const view = tab.view ?? {}
+    workbook.typeNew(id, tab.cells)
     const steps: Step[] = [
-      { op: 'set', sheet: id, cells: tab.cells },
       ...lineSteps(id, 'col', tab.colFormats ?? []),
       ...lineSteps(id, 'row', tab.rowFormats ?? []),
       ...formatSteps(id, tab.formats ?? {}),

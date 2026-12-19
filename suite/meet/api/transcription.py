@@ -248,6 +248,7 @@ def complete(
 
 
 def _publish(doc, segments, gaps, partial):
+    from suite.meet import summary
     from suite.meet.transcription.artifacts import publish
 
     doc.artifact = publish(doc, render_transcript(segments, gaps, partial))
@@ -255,6 +256,16 @@ def _publish(doc, segments, gaps, partial):
     doc.gaps = json.dumps(gaps)
     doc.ready_at = now_datetime()
     doc.save(ignore_permissions=True)
+    try:
+        summary.request(
+            doc.capture,
+            doc.artifact,
+            doc.room_owner,
+            doc.room_title or doc.meet_room,
+            partial=bool(partial),
+        )
+    except Exception:
+        frappe.logger("meet_summary").warning("Could not queue summary for %s", doc.capture)
     return {
         "status": doc.status,
         "artifact": doc.artifact,

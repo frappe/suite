@@ -58,10 +58,7 @@ const showRemoveParticipant = (participant: any) =>
   <div v-for="p in participants" :key="p.email">
     <div
       class="group flex items-center justify-between text-left"
-      :class="
-        compact &&
-        'h-9 rounded-4 px-2 transition-colors [--row-ground:var(--surface-elevation-1)] hover:bg-surface-gray-2 hover:[--row-ground:var(--surface-gray-2)]'
-      "
+      :class="compact && 'h-9 px-2 [--row-ground:var(--surface-elevation-1)]'"
     >
       <div class="flex min-w-0 items-center space-x-2">
         <span class="relative flex shrink-0">
@@ -71,11 +68,12 @@ const showRemoveParticipant = (participant: any) =>
             class="absolute -bottom-0.5 -right-0.5 rounded-full p-px ring-[1.5px] ring-[color:var(--row-ground)] transition-shadow"
             :class="replyMark(p.participation_status)"
             :title="replyLabel(p.participation_status)"
+            :aria-label="replyLabel(p.participation_status)"
           >
-            <component
-              :is="participationStatusDisplay(p.participation_status).icon"
+            <span
+              :class="participationStatusDisplay(p.participation_status).icon"
               class="size-2"
-              :aria-label="replyLabel(p.participation_status)"
+              aria-hidden="true"
             />
           </span>
         </span>
@@ -96,9 +94,10 @@ const showRemoveParticipant = (participant: any) =>
               class="rounded-full p-px"
               :class="participationStatusDisplay(p.participation_status).class"
             >
-              <component
-                :is="participationStatusDisplay(p.participation_status).icon"
+              <span
+                :class="participationStatusDisplay(p.participation_status).icon"
                 class="h-3 w-3"
+                aria-hidden="true"
               />
             </div>
             <Badge v-if="!compact && statusOf(p)" v-bind="STATUS_BADGE[statusOf(p)!]" size="sm" />

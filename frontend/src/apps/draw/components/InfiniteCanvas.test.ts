@@ -1,0 +1,1075 @@
+import { fromPartial } from '@total-typescript/shoehorn'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, provide, ref, type App } from 'vue'
+import * as Y from 'yjs'
+
+import { toast } from '@/platform/feedback'
+
+import { bigDrawing } from '../canvas/bigDrawing.fakes'
+import {
+  DRAWING_DOCUMENT,
+  type CanvasHost,
+  type DrawingDocument,
+  type PeerOnCanvas,
+} from '../canvas/drawingDocument'
+import { freeDrawPath, moveFreeDraw, type FreeDrawShape } from '../canvas/scene'
+import { parseScene, type Scene } from '../canvas/selection'
+import type { DrawingTool } from '../canvas/tools'
+import { openLiveScene, type LiveScene } from '../collab/liveScene'
+import { readScene, writeScene } from '../collab/scene'
+import InfiniteCanvas from './InfiniteCanvas.vue'
+
+const empty = vi.hoisted(() => (name: string) => ({
+  name,
+  inheritAttrs: false,
+  setup: () => () => null,
+}))
+
+vi.mock('frappe-ui', async () => {
+  const { defineComponent, h } = await import('vue')
+  const passthrough = (name: string, tag = 'div') =>
+    defineComponent({
+      name,
+      inheritAttrs: false,
+      props: ['label', 'text', 'name', 'modelValue', 'options', 'open', 'disabled'],
+      emits: ['click', 'update:open', 'update:modelValue'],
+      setup(_props, { attrs, slots }) {
+        return () => h(tag, attrs, slots.default?.())
+      },
+    })
+  return {
+    Button: passthrough('Button', 'button'),
+    Icon: passthrough('Icon'),
+    Select: passthrough('Select'),
+    TextInput: passthrough('TextInput', 'input'),
+    Tooltip: passthrough('Tooltip'),
+    TooltipProvider: passthrough('TooltipProvider'),
+  }
+})
+vi.mock('../canvas/scene', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../canvas/scene')>()
+  return { ...actual, freeDrawPath: vi.fn(actual.freeDrawPath) }
+})
+vi.mock('@/platform/feedback', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}))
+vi.mock('@/platform/theme', async () => {
+  const { ref } = await import('vue')
+  return { useTheme: () => ({ resolvedMode: ref('light') }) }
+})
+vi.mock('./ArrowShape.vue', () => ({ default: empty('ArrowShape') }))
+vi.mock('./CanvasMinimap.vue', () => ({ default: empty('CanvasMinimap') }))
+vi.mock('./LaserTrail.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    default: defineComponent({
+      setup(_props, { expose }) {
+        expose({ add: vi.fn(), clear: vi.fn() })
+        return () => null
+      },
+    }),
+  }
+})
+vi.mock('./PeerPointers.vue', () => ({ default: empty('PeerPointers') }))
+vi.mock('./ShapeColorPicker.vue', () => ({ default: empty('ShapeColorPicker') }))
+vi.mock('./SnapGuides.vue', () => ({ default: empty('SnapGuides') }))
+
+let app: App | null = null
+let host: HTMLElement | null = null
+
+afterEach(() => {
+  app?.unmount()
+  app = null
+  host?.remove()
+  host = null
+  vi.unstubAllGlobals()
+})
+
+function pointerEvent(
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+  id: number,
+  x: number,
+  y: number,
+  pointerType = 'touch',
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+    button: 0,
+  })
+  Object.defineProperty(event, 'pointerId', { value: id })
+  Object.defineProperty(event, 'pointerType', { value: pointerType })
+  Object.defineProperty(event, 'pressure', { value: 0.5 })
+  return event
+}
+
+interface CanvasOptions {
+  editable?: boolean
+  activeTool?: DrawingTool | null
+  liveScene?: boolean
+  initial?: Scene
+  capturesPointer?: boolean
+  phone?: boolean
+}
+
+async function mountCanvas(options: CanvasOptions = {}) {
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+    run(0)
+  })
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  const unfollow = vi.fn()
+  const doc = new Y.Doc()
+  const editable = ref(options.editable ?? false)
+  const peers = ref<PeerOnCanvas[]>([])
+  let live: LiveScene | null = null
+  const settle = vi.fn(() => live?.settle())
+  const drawing = fromPartial<DrawingDocument>({
+    loading: ref(false),
+    editable,
+    canUndo: ref(false),
+    canRedo: ref(false),
+    peers,
+    followedView: ref(null),
+    attach: (canvasHost: CanvasHost) => {
+      if (!options.liveScene) return () => {}
+      if (options.initial) writeScene(doc, options.initial)
+      live = openLiveScene(doc, {
+        scene: () => canvasHost.scene(),
+        show: (stored) => canvasHost.show(parseScene(stored)),
+        isBusy: () => canvasHost.isBusy(),
+        canWrite: () => editable.value,
+      })
+      canvasHost.show(parseScene(readScene(doc)))
+      return () => {
+        live?.stop()
+        live = null
+      }
+    },
+    flush: vi.fn(async () => {}),
+    commit: vi.fn(() => {
+      live?.push()
+    }),
+    settle,
+    undo: () => false,
+    redo: () => false,
+    storePicture: vi.fn(async () => ''),
+    pictureUrl: () => '',
+    pointAt: vi.fn(),
+    select: vi.fn(),
+    preview: vi.fn(),
+    laser: vi.fn(),
+    showView: vi.fn(),
+    unfollow,
+    ownsKeyboard: () => true,
+  })
+  host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    setup() {
+      provide(DRAWING_DOCUMENT, drawing)
+      return () =>
+        h(InfiniteCanvas, { activeTool: options.activeTool ?? null, phone: options.phone })
+    },
+  })
+  app.mount(host)
+  await nextTick()
+  await nextTick()
+  const canvas = host.querySelector('section')
+  if (!canvas) throw new Error('The canvas is missing')
+  const captured = new Set<number>()
+  Object.assign(
+    canvas,
+    options.capturesPointer
+      ? {
+          setPointerCapture: vi.fn((id: number) => captured.add(id)),
+          hasPointerCapture: vi.fn((id: number) => captured.has(id)),
+          releasePointerCapture: vi.fn((id: number) => {
+            if (!captured.delete(id)) return
+            const event = new MouseEvent('lostpointercapture', { bubbles: true })
+            Object.defineProperty(event, 'pointerId', { value: id })
+            canvas.dispatchEvent(event)
+          }),
+        }
+      : {
+          setPointerCapture: vi.fn(),
+          releasePointerCapture: vi.fn(),
+          hasPointerCapture: vi.fn(() => false),
+        },
+  )
+  return { canvas, unfollow, doc, settle, editable, drawing, peers }
+}
+
+describe('showing a pen stroke and the laser to others while they happen', () => {
+  it('keeps the shared pointer under the mouse while the view scrolls beneath it, until it leaves', async () => {
+    const { canvas, drawing } = await mountCanvas()
+    mouse(canvas, 'pointermove', 140, 120)
+    const scroll = async () => {
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }),
+      )
+      await nextTick()
+    }
+    const shared = () => vi.mocked(drawing.pointAt).mock.calls.at(-1)?.[0]
+    const before = shared()!
+
+    await scroll()
+    expect(shared()).toEqual({ x: before.x, y: before.y + 100 })
+
+    canvas.dispatchEvent(new MouseEvent('pointerleave'))
+    await scroll()
+    expect(shared()).toBeNull()
+  })
+
+  it('hands each laser move to the room and lets go when the button lifts', async () => {
+    const { canvas, drawing } = await mountCanvas({ editable: true, activeTool: 'laser' })
+    mouse(canvas, 'pointerdown', 100, 100)
+    mouse(canvas, 'pointermove', 140, 120)
+    mouse(canvas, 'pointerup', 180, 120)
+
+    const calls = vi.mocked(drawing.laser).mock.calls
+    expect(calls.map(([point]) => point && Math.round(point.x))).toEqual([100, 140, 180, null])
+    expect(calls[0]?.[1]).toBe(true)
+  })
+
+  it('names the stroke preview with the id the finished stroke is saved under', async () => {
+    const { canvas, drawing, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'draw',
+      liveScene: true,
+    })
+    mouse(canvas, 'pointerdown', 20, 20)
+    mouse(canvas, 'pointermove', 60, 60)
+    mouse(canvas, 'pointermove', 90, 40)
+    await nextTick()
+    mouse(canvas, 'pointerup', 120, 80)
+    await nextTick()
+
+    const previewed = vi
+      .mocked(drawing.preview)
+      .mock.calls.flatMap(([draft]) => (draft?.kind === 'freedraw' ? [draft] : []))
+    expect(previewed.at(-1)?.points.length).toBeGreaterThan(1)
+    const ids = readScene(doc).rectangles.map((shape) => shape.id)
+    expect(previewed[0]?.id).toMatch(/^draw-/)
+    expect(ids).toContain(previewed[0]?.id)
+  })
+})
+
+describe('pinching the drawing canvas', () => {
+  it('stops following a shared view when two fingers zoom or pan', async () => {
+    const { canvas, unfollow } = await mountCanvas()
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 100, 100))
+    await nextTick()
+    unfollow.mockClear()
+
+    canvas.dispatchEvent(pointerEvent('pointerdown', 2, 200, 100))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 80, 100))
+
+    expect(unfollow).toHaveBeenCalledOnce()
+  })
+})
+
+describe('looking at a drawing that cannot be edited here, by touch', () => {
+  const wide: Scene = {
+    rectangles: [
+      { id: 'wide', x: 0, y: 0, width: 2000, height: 1000, rotation: 0, cornerRadius: 0 },
+    ],
+    lines: [],
+  }
+
+  async function mountPhoneCanvas(phone = true) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, initial: wide, phone })
+    const zoom = () => mounted.canvas.querySelector('.zoom-label')?.textContent
+    const tap = (x: number, y: number) => {
+      mounted.canvas.dispatchEvent(pointerEvent('pointerdown', 1, x, y))
+      mounted.canvas.dispatchEvent(pointerEvent('pointerup', 1, x, y))
+    }
+    return { ...mounted, zoom, tap }
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('opens fitted to the whole drawing on a phone, and only on a phone', async () => {
+    const { zoom, canvas } = await mountPhoneCanvas(true)
+    expect(zoom()).toBe('16%')
+    expect(canvas.querySelector('.history-controls')).toBeNull()
+    app?.unmount()
+    host?.remove()
+
+    const larger = await mountPhoneCanvas(false)
+    larger.tap(200, 300)
+    larger.tap(204, 302)
+    await nextTick()
+    expect(larger.zoom()).toBe('100%')
+    expect(larger.canvas.querySelector('.history-controls')).not.toBeNull()
+  })
+
+  it('fits the whole drawing on screen after a double tap', async () => {
+    const { canvas, zoom, tap } = await mountPhoneCanvas()
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 100, 300))
+    canvas.dispatchEvent(pointerEvent('pointerdown', 2, 200, 300))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 0, 300))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 0, 300))
+    canvas.dispatchEvent(pointerEvent('pointerup', 2, 200, 300))
+    await nextTick()
+    expect(zoom()).toBe('33%')
+
+    tap(200, 300)
+    await nextTick()
+    expect(zoom()).toBe('33%')
+    tap(204, 302)
+    await nextTick()
+
+    expect(zoom()).toBe('16%')
+  })
+
+  it('leaves the view alone for taps far apart or after a drag', async () => {
+    const { canvas, tap } = await mountPhoneCanvas()
+    const view = () => canvas.querySelector('svg g[transform]')?.getAttribute('transform')
+
+    tap(50, 50)
+    tap(300, 600)
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 300, 600))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 360, 600))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 360, 600))
+    await nextTick()
+    const dragged = view()
+    tap(300, 600)
+    await nextTick()
+
+    expect(view()).toBe(dragged)
+  })
+
+  it('never selects or changes a shape when it is tapped or dragged', async () => {
+    const { canvas, doc, tap } = await mountPhoneCanvas()
+    const before = JSON.stringify(readScene(doc))
+
+    tap(100, 100)
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 100, 100))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 200, 150))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 200, 150))
+    await nextTick()
+
+    expect(canvas.querySelector('.selection-handle')).toBeNull()
+    expect(JSON.stringify(readScene(doc))).toBe(before)
+  })
+})
+
+describe('text typed when edit access goes', () => {
+  it('can still be copied, since it could not be added to the drawing', async () => {
+    const { canvas, editable } = await mountCanvas({ editable: true, activeTool: 'text' })
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 20, 20, 'mouse'))
+    await nextTick()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')!
+    editor.value = 'Ship it on Friday'
+    editor.dispatchEvent(new Event('input'))
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.mocked(toast.warning).mockClear()
+    editable.value = false
+    await nextTick()
+    const action = vi.mocked(toast.warning).mock.lastCall?.[1]?.action
+    if (!action || typeof action !== 'object' || !('onClick' in action))
+      throw new Error('The copy action is missing')
+    action.onClick(new MouseEvent('click'))
+    expect(writeText).toHaveBeenCalledWith('Ship it on Friday')
+  })
+
+  it('says nothing when only spaces were typed', async () => {
+    const { canvas, editable } = await mountCanvas({ editable: true, activeTool: 'text' })
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 20, 20, 'mouse'))
+    await nextTick()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')!
+    editor.value = '   '
+    editor.dispatchEvent(new Event('input'))
+    vi.mocked(toast.warning).mockClear()
+    editable.value = false
+    await nextTick()
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+})
+
+const remoteShape = () => ({
+  id: 'remote',
+  x: 60,
+  y: 60,
+  width: 20,
+  height: 20,
+  rotation: 0,
+  cornerRadius: 0,
+})
+const hasRemote = (canvas: Element) => canvas.querySelector('[data-shape-id="remote"]') !== null
+const pushRemote = async (doc: Y.Doc, extra: Scene['rectangles'] = []) => {
+  writeScene(doc, { rectangles: [...extra, remoteShape()], lines: [] })
+  await nextTick()
+}
+const mouse = (
+  canvas: Element,
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+  x: number,
+  y: number,
+) => canvas.dispatchEvent(pointerEvent(type, 1, x, y, 'mouse'))
+
+const MOUSE_GESTURES: ReadonlyArray<readonly [string, DrawingTool]> = [
+  ['rectangle', 'rectangle'],
+  ['line', 'line'],
+  ['pen', 'draw'],
+  ['eraser', 'eraser'],
+  ['marquee', 'select'],
+  ['lasso', 'lasso'],
+]
+
+describe('a remote change while a mouse gesture is in progress', () => {
+  it.each(MOUSE_GESTURES)(
+    'waits for a %s drag to end before replacing the canvas',
+    async (_name, activeTool) => {
+      const { canvas, doc } = await mountCanvas({ editable: true, activeTool, liveScene: true })
+      mouse(canvas, 'pointerdown', 20, 20)
+      await nextTick()
+      await pushRemote(doc)
+      expect(hasRemote(canvas)).toBe(false)
+
+      mouse(canvas, 'pointerup', 40, 40)
+      await nextTick()
+      await nextTick()
+      expect(hasRemote(canvas)).toBe(true)
+    },
+  )
+
+  it('shows the remote change once a mouse text gesture is cancelled', async () => {
+    const { canvas, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'text',
+      liveScene: true,
+    })
+    mouse(canvas, 'pointerdown', 20, 20)
+    await nextTick()
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
+
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(hasRemote(canvas)).toBe(true)
+  })
+
+  it('settles immediately when an empty new text box is closed, revealing the remote change', async () => {
+    const { canvas, doc, settle } = await mountCanvas({
+      editable: true,
+      activeTool: 'text',
+      liveScene: true,
+    })
+    mouse(canvas, 'pointerdown', 20, 20)
+    mouse(canvas, 'pointerup', 20, 20)
+    await nextTick()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')!
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
+    settle.mockClear()
+
+    editor.dispatchEvent(new FocusEvent('blur'))
+    expect(settle).toHaveBeenCalled()
+    await nextTick()
+    expect(hasRemote(canvas)).toBe(true)
+  })
+
+  it('keeps a pen stroke committed before releasing capture when a remote change waits', async () => {
+    const { canvas, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'draw',
+      liveScene: true,
+      capturesPointer: true,
+    })
+    mouse(canvas, 'pointerdown', 20, 20)
+    mouse(canvas, 'pointermove', 60, 60)
+    await nextTick()
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
+
+    mouse(canvas, 'pointerup', 80, 80)
+    await nextTick()
+    await nextTick()
+
+    const ids = readScene(doc).rectangles.map((shape) => shape.id)
+    expect(ids).toContain('remote')
+    expect(ids.some((id) => id.startsWith('draw'))).toBe(true)
+  })
+
+  it('keeps a moved shape committed before releasing capture when a remote change waits', async () => {
+    const initial = {
+      id: 'local',
+      x: 20,
+      y: 20,
+      width: 60,
+      height: 60,
+      rotation: 0,
+      cornerRadius: 0,
+    }
+    const { canvas, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'select',
+      liveScene: true,
+      capturesPointer: true,
+      initial: { rectangles: [initial], lines: [] },
+    })
+    await nextTick()
+    mouse(canvas, 'pointerdown', 40, 40)
+    mouse(canvas, 'pointermove', 80, 80)
+    await nextTick()
+    await pushRemote(doc, [initial])
+    expect(hasRemote(canvas)).toBe(false)
+
+    mouse(canvas, 'pointerup', 80, 80)
+    await nextTick()
+    await nextTick()
+
+    expect(readScene(doc).rectangles.find((s) => s.id === 'local')).toMatchObject({ x: 60, y: 60 })
+    expect(readScene(doc).rectangles.map((s) => s.id)).toContain('remote')
+  })
+
+  it.each(['rectangle', 'lasso'] as const)(
+    'shows the remote change when a %s drag is cancelled by pointercancel',
+    async (activeTool) => {
+      const { canvas, doc } = await mountCanvas({ editable: true, activeTool, liveScene: true })
+      mouse(canvas, 'pointerdown', 20, 20)
+      await nextTick()
+      await pushRemote(doc)
+      expect(hasRemote(canvas)).toBe(false)
+
+      mouse(canvas, 'pointercancel', 20, 20)
+      await nextTick()
+      expect(hasRemote(canvas)).toBe(true)
+    },
+  )
+
+  it('shows the remote change once a crop gesture is cancelled', async () => {
+    const image = {
+      id: 'img',
+      kind: 'image' as const,
+      src: 'data:image/png;base64,AAAA',
+      naturalWidth: 100,
+      naturalHeight: 100,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      rotation: 0,
+      cornerRadius: 0,
+    }
+    const { canvas, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'select',
+      liveScene: true,
+      initial: { rectangles: [image], lines: [] },
+    })
+    await nextTick()
+    canvas.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 50, clientY: 50 }))
+    await nextTick()
+    mouse(canvas, 'pointerdown', 20, 20)
+    await nextTick()
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
+
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(hasRemote(canvas)).toBe(true)
+  })
+})
+
+describe('snapping while drawing and moving', () => {
+  const VIEW = { width: 800, height: 600 }
+  const box = (id: string, x: number, y: number, width: number, height: number) => ({
+    id,
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+    cornerRadius: 0,
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function mountView(activeTool: DrawingTool, rectangles: Scene['rectangles']) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, ...VIEW }),
+    )
+    const mounted = await mountCanvas({
+      editable: true,
+      activeTool,
+      liveScene: true,
+      initial: { rectangles, lines: [] },
+    })
+    await nextTick()
+    let zoom = 1
+    const at = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      world: { x: number; y: number },
+      init: MouseEventInit = {},
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: world.x * zoom + VIEW.width / 2,
+        clientY: world.y * zoom + VIEW.height / 2,
+        button: 0,
+        ...init,
+      })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      Object.defineProperty(event, 'pressure', { value: 0.5 })
+      mounted.canvas.dispatchEvent(event)
+    }
+    const click = async (world: { x: number; y: number }, init: MouseEventInit = {}) => {
+      at('pointerdown', world, init)
+      at('pointerup', world, init)
+      await nextTick()
+    }
+    const drag = async (
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+      init: MouseEventInit = {},
+    ) => {
+      at('pointerdown', from)
+      at('pointermove', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, init)
+      at('pointermove', to, init)
+      at('pointerup', to, init)
+      await nextTick()
+      await nextTick()
+    }
+    const shape = (id: string) => readScene(mounted.doc).rectangles.find((s) => s.id === id)
+    const zoomTo = async (scale: number) => {
+      mounted.canvas.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+          clientX: VIEW.width / 2,
+          clientY: VIEW.height / 2,
+          deltaY: -Math.log(scale) / 0.002,
+        }),
+      )
+      zoom = scale
+      await nextTick()
+    }
+    return { ...mounted, click, drag, shape, zoomTo }
+  }
+
+  it('lines up the corner of a new rectangle with the edge of a shape nearby', async () => {
+    const { drag, doc } = await mountView('rectangle', [box('ref', 200, 0, 100, 50)])
+
+    await drag({ x: 0, y: 100 }, { x: 197, y: 160 })
+
+    const created = readScene(doc).rectangles.find((s) => s.id !== 'ref')
+    expect(created).toMatchObject({ x: 0, y: 100, width: 200, height: 60 })
+  })
+
+  it('lines up the real edges of a multi-selection, not its padded frame', async () => {
+    const { click, drag, shape } = await mountView('select', [
+      box('a', 0, 0, 40, 40),
+      box('b', 60, 0, 40, 40),
+      box('ref', 200, 200, 100, 50),
+    ])
+    await click({ x: 10, y: 10 })
+    await click({ x: 80, y: 20 }, { shiftKey: true })
+
+    await drag({ x: 20, y: 20 }, { x: 217, y: 20 })
+
+    expect(shape('a')).toMatchObject({ x: 200, y: 0 })
+    expect(shape('b')).toMatchObject({ x: 260, y: 0 })
+  })
+
+  it('lines up the real edges of a multi-selection at 200% zoom', async () => {
+    const { click, drag, shape, zoomTo } = await mountView('select', [
+      box('a', 0, 0, 40, 40),
+      box('b', 60, 0, 40, 40),
+      box('ref', 150, 100, 100, 40),
+    ])
+    await zoomTo(2)
+    await click({ x: 10, y: 10 })
+    await click({ x: 80, y: 20 }, { shiftKey: true })
+
+    await drag({ x: 20, y: 20 }, { x: 168.5, y: 20 })
+
+    expect(shape('a')!.x).toBeCloseTo(150)
+    expect(shape('b')!.x).toBeCloseTo(210)
+  })
+
+  it('does not snap a new rectangle while Ctrl is held', async () => {
+    const { drag, doc } = await mountView('rectangle', [box('ref', 200, 0, 100, 50)])
+
+    await drag({ x: 0, y: 100 }, { x: 197, y: 160 }, { ctrlKey: true })
+
+    const created = readScene(doc).rectangles.find((s) => s.id !== 'ref')
+    expect(created).toMatchObject({ x: 0, y: 100, width: 197, height: 60 })
+  })
+
+  it('keeps snapping along the free direction while Shift locks the other', async () => {
+    const { drag, shape } = await mountView('select', [
+      box('a', 0, 0, 40, 40),
+      box('ref', 200, 100, 40, 40),
+    ])
+
+    await drag({ x: 20, y: 20 }, { x: 217, y: 25 }, { shiftKey: true })
+
+    expect(shape('a')).toMatchObject({ x: 200, y: 0 })
+  })
+
+  it('ignores shapes that are off screen', async () => {
+    const { drag, shape } = await mountView('select', [
+      box('a', 0, 0, 40, 40),
+      box('ref', 200, 1000, 100, 50),
+    ])
+    await drag({ x: 20, y: 20 }, { x: 217, y: 20 })
+
+    expect(shape('a')).toMatchObject({ x: 197, y: 0 })
+  })
+
+  it('snaps a corner resize of a selection that includes text', async () => {
+    const text = {
+      ...box('t', 60, 0, 40, 40),
+      kind: 'text' as const,
+      text: 'Hi',
+      fontSize: 20,
+      wrap: false,
+    }
+    const { click, drag, shape } = await mountView('select', [
+      box('a', 0, 0, 40, 40),
+      text,
+      box('ref', 200, 0, 100, 100),
+    ])
+    await click({ x: 10, y: 10 })
+    await click({ x: 80, y: 20 }, { shiftKey: true })
+
+    await drag({ x: 103, y: 43 }, { x: 200, y: 81.8 })
+
+    const resized = shape('a')!
+    expect(resized.x).toBeCloseTo(0)
+    expect(resized.y).toBeCloseTo(0)
+    expect(resized.width).toBeCloseTo(80)
+    expect(resized.height).toBeCloseTo(80)
+  })
+})
+
+describe('arrows attached to shapes', () => {
+  const VIEW = { width: 800, height: 600 }
+  const box = (id: string, x: number, y: number) => ({
+    id,
+    x,
+    y,
+    width: 100,
+    height: 50,
+    rotation: 0,
+    cornerRadius: 0,
+  })
+  const tied = {
+    id: 'arrow-1',
+    kind: 'arrow' as const,
+    start: { x: 100, y: 25 },
+    end: { x: 300, y: 25 },
+    startBinding: { id: 'a' },
+    endBinding: { id: 'b' },
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function mountView(activeTool: DrawingTool, initial: Scene) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, ...VIEW }),
+    )
+    const mounted = await mountCanvas({ editable: true, activeTool, liveScene: true, initial })
+    await nextTick()
+    const at = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      world: { x: number; y: number },
+      init: MouseEventInit = {},
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: world.x + VIEW.width / 2,
+        clientY: world.y + VIEW.height / 2,
+        button: 0,
+        ...init,
+      })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      Object.defineProperty(event, 'pressure', { value: 0.5 })
+      mounted.canvas.dispatchEvent(event)
+    }
+    const drag = async (
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+      init: MouseEventInit = {},
+    ) => {
+      at('pointerdown', from, init)
+      at('pointermove', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, init)
+      at('pointermove', to, init)
+      await nextTick()
+      const highlighted = [...mounted.canvas.querySelectorAll('[data-testid="attach-highlight"]')]
+        .length
+      at('pointerup', to, init)
+      await nextTick()
+      await nextTick()
+      return highlighted
+    }
+    const click = async (world: { x: number; y: number }) => {
+      at('pointerdown', world)
+      at('pointerup', world)
+      await nextTick()
+    }
+    const key = async (key: string, init: KeyboardEventInit = {}) => {
+      mounted.canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }))
+      await nextTick()
+    }
+    const lines = () => readScene(mounted.doc).lines
+    const shape = (id: string) => readScene(mounted.doc).rectangles.find((s) => s.id === id)
+    return { ...mounted, drag, click, key, lines, shape }
+  }
+
+  it('attaches both ends of a new arrow to the shapes it joins, lighting them up', async () => {
+    const { drag, lines } = await mountView('arrow', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [],
+    })
+
+    const highlighted = await drag({ x: 50, y: 25 }, { x: 350, y: 25 })
+
+    expect(highlighted).toBe(2)
+    expect(lines()).toMatchObject([
+      {
+        start: { x: 100, y: 25 },
+        end: { x: 300, y: 25 },
+        startBinding: { id: 'a' },
+        endBinding: { id: 'b' },
+      },
+    ])
+  })
+
+  it('attaches an end dropped within 8 pixels of a shape, and never while Ctrl is held', async () => {
+    const { drag, lines } = await mountView('arrow', {
+      rectangles: [box('b', 300, 0)],
+      lines: [],
+    })
+
+    await drag({ x: 0, y: 25 }, { x: 293, y: 25 })
+    await drag({ x: 0, y: 125 }, { x: 350, y: 25 }, { ctrlKey: true })
+
+    const [near, bypassed] = lines()
+    expect(near).toMatchObject({ end: { x: 300, y: 25 }, endBinding: { id: 'b' } })
+    expect(bypassed).toMatchObject({ end: { x: 350, y: 25 } })
+    expect(bypassed).not.toHaveProperty('endBinding')
+    expect(bypassed).not.toHaveProperty('startBinding')
+  })
+
+  it('carries the arrow along with a moved shape, in one step that undo reverts together', async () => {
+    const { drag, doc, lines, shape } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    const steps = new Y.UndoManager([doc.getMap('rectangles'), doc.getMap('lines')], {
+      trackedOrigins: new Set(['draw-live-scene']),
+      captureTimeout: 0,
+    })
+
+    await drag({ x: 350, y: 25 }, { x: 350, y: 225 })
+
+    expect(shape('b')).toMatchObject({ x: 300, y: 200 })
+    const [moved] = lines()
+    expect(moved!.end.y).toBeCloseTo(200)
+    expect(moved!.start.y).toBeCloseTo(50)
+    expect(moved).toMatchObject({ startBinding: { id: 'a' }, endBinding: { id: 'b' } })
+
+    steps.undo()
+    expect(shape('b')).toMatchObject({ x: 300, y: 0 })
+    expect(lines()).toEqual([tied])
+  })
+
+  it('detaches an attached end dragged away from its shape', async () => {
+    const { drag, click, lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    await click({ x: 200, y: 25 })
+
+    await drag({ x: 300, y: 25 }, { x: 300, y: 200 })
+
+    expect(lines()[0]).toMatchObject({ end: { x: 300, y: 200 }, startBinding: { id: 'a' } })
+    expect(lines()[0]).not.toHaveProperty('endBinding')
+  })
+
+  it('leaves the arrows of a deleted shape where they were, unattached', async () => {
+    const { click, key, lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    await click({ x: 350, y: 25 })
+
+    await key('Delete')
+
+    const { endBinding: _gone, ...left } = tied
+    expect(lines()).toEqual([{ ...left, order: expect.any(Number) }])
+  })
+
+  it('keeps copies of shapes and their arrow attached to each other', async () => {
+    const { key, lines, doc } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+
+    await key('a', { ctrlKey: true })
+    await key('d', { ctrlKey: true })
+
+    const copyOf = (x: number) => readScene(doc).rectangles.find((s) => s.x === x + 10)!.id
+    expect(lines().find((line) => line.id !== 'arrow-1')).toMatchObject({
+      start: { x: 110, y: 35 },
+      end: { x: 310, y: 35 },
+      startBinding: { id: copyOf(0) },
+      endBinding: { id: copyOf(300) },
+    })
+    expect(lines().find((line) => line.id === 'arrow-1')).toEqual({
+      ...tied,
+      order: expect.any(Number),
+    })
+  })
+
+  it('gives a free arrow when only the arrow is copied', async () => {
+    const { click, key, lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [tied],
+    })
+    await click({ x: 200, y: 25 })
+
+    await key('d', { ctrlKey: true })
+
+    const copy = lines().find((line) => line.id !== 'arrow-1')
+    expect(copy).toMatchObject({ start: { x: 110, y: 35 }, end: { x: 310, y: 35 } })
+    expect(copy).not.toHaveProperty('startBinding')
+    expect(copy).not.toHaveProperty('endBinding')
+  })
+
+  it('opens an older drawing exactly as it was saved', async () => {
+    const free = {
+      id: 'free',
+      kind: 'arrow' as const,
+      start: { x: 0, y: 0 },
+      end: { x: 300, y: 25 },
+    }
+    const stale = { ...tied, start: { x: 1, y: 2 }, end: { x: 3, y: 4 } }
+    const { lines } = await mountView('select', {
+      rectangles: [box('a', 0, 0), box('b', 300, 0)],
+      lines: [free, stale],
+    })
+
+    expect(lines()).toEqual([stale, free])
+  })
+})
+
+describe('a big drawing', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function strokes(count: number): Scene {
+    const drawn = bigDrawing(count * 5).rectangles.filter(
+      (shape): shape is FreeDrawShape => 'points' in shape,
+    )
+    return {
+      rectangles: drawn.map((stroke, index) =>
+        moveFreeDraw(stroke, { x: index * 150 - stroke.x, y: -stroke.y }),
+      ),
+      lines: [],
+    }
+  }
+
+  async function mountBig(initial: Scene) {
+    vi.stubGlobal(
+      'FormData',
+      class {
+        constructor(private form: HTMLFormElement) {}
+        get() {
+          return this.form.querySelector('textarea')?.value ?? ''
+        }
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 800 }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, initial, editable: true })
+    await nextTick()
+    vi.mocked(freeDrawPath).mockClear()
+    return mounted
+  }
+
+  const drawn = (canvas: HTMLElement) => canvas.querySelectorAll('[data-shape-id]')
+
+  it('draws only the shapes near the screen, and still lists every shape', async () => {
+    const { canvas } = await mountBig(bigDrawing(200))
+
+    expect(drawn(canvas).length).toBeGreaterThan(0)
+    expect(drawn(canvas).length).toBeLessThan(60)
+    expect(canvas.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toMatch(/of 200/)
+    expect(canvas.querySelector('[data-shape-id="big-0"]')).not.toBeNull()
+    expect(canvas.querySelector('[data-shape-id="big-199"]')).toBeNull()
+  })
+
+  it("doesn't redraw any shape when someone else's pointer moves", async () => {
+    const { peers } = await mountBig(strokes(5))
+
+    peers.value = [
+      {
+        pid: 2,
+        user: 'other@example.com',
+        name: 'Other',
+        colour: undefined,
+        pointer: { x: 40, y: 40 },
+        selection: [],
+        draft: null,
+        view: null,
+      },
+    ]
+    await nextTick()
+
+    expect(freeDrawPath).not.toHaveBeenCalled()
+  })
+
+  it('redraws only the shape someone else changed', async () => {
+    const initial = strokes(5)
+    const { doc, canvas } = await mountBig(initial)
+    const [moved, ...rest] = initial.rectangles.filter(
+      (shape): shape is FreeDrawShape => 'points' in shape,
+    )
+    const shifted = {
+      ...moved!,
+      points: moved!.points.map((point) => ({ x: point.x + 30, y: point.y })),
+    }
+
+    writeScene(doc, { rectangles: [shifted, ...rest], lines: [] })
+    await nextTick()
+
+    expect(freeDrawPath).toHaveBeenCalledTimes(1)
+    expect(canvas.querySelector(`[data-shape-id="${moved!.id}"] path`)?.getAttribute('d')).toBe(
+      freeDrawPath(shifted),
+    )
+  })
+
+  it('draws only the new shape when someone else adds one under the others', async () => {
+    const initial = strokes(5)
+    const { doc, canvas } = await mountBig(initial)
+    const [first] = initial.rectangles.filter((shape): shape is FreeDrawShape => 'points' in shape)
+    const added = { ...moveFreeDraw(first!, { x: 20, y: 200 }), id: 'added', order: -1 }
+
+    writeScene(doc, { rectangles: [added, ...initial.rectangles], lines: [] })
+    await nextTick()
+
+    expect(freeDrawPath).toHaveBeenCalledTimes(1)
+    expect(drawn(canvas)[0]?.getAttribute('data-shape-id')).toBe('added')
+  })
+})

@@ -22,7 +22,7 @@
     <template #badges>
       <Badge size="sm" :aria-label="__('{0} conversations', [threads.length])">
         <span class="flex items-center gap-1">
-          <Layers2 class="h-3 w-3 stroke-[1.5]" />
+          <span class="lucide-layers-2 h-3 w-3" aria-hidden="true" />
           {{ threads.length }}
         </span>
       </Badge>
@@ -44,14 +44,17 @@
         @trash="emit('trashThreads')"
         @delete="emit('deleteThreads')"
       />
-      <component :is="expanded ? ChevronDown : ChevronRight" class="icon text-ink-gray-5" />
+      <span
+        class="icon text-ink-gray-5"
+        :class="expanded ? 'lucide-chevron-down' : 'lucide-chevron-right'"
+        aria-hidden="true"
+      />
     </template>
   </MailRow>
 </template>
 
 <script setup lang="ts">
 import { Badge } from 'frappe-ui'
-import { ChevronDown, ChevronRight, Layers2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import MailRow from '@/apps/mail/components/MailRow.vue'

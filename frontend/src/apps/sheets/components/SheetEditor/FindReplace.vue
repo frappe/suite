@@ -60,6 +60,10 @@
 import { Button, FormControl } from 'frappe-ui'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
+import { cellId } from '../../utils/cells'
+
 const props = defineProps({
   sheet: { type: String, required: true },
   find: { type: Function, required: true },
@@ -67,6 +71,7 @@ const props = defineProps({
   write: { type: Function, required: true },
   isProtected: { type: Function, default: null },
   canReplace: { type: Boolean, default: true },
+  refused: { type: Object, default: null },
 })
 const emit = defineEmits(['close', 'navigateTo'])
 
@@ -102,6 +107,23 @@ defineExpose({
 
 let _search = 0
 onBeforeUnmount(() => _search++)
+
+let _lastReplace = null
+const NOT_SAVED = () => __("The replacements weren't saved")
+
+watch(
+  () => props.refused,
+  (refused) => {
+    const replaced = _lastReplace
+    if (!refused || !replaced) return
+    const isHit = refused.cells.some(
+      ({ sheet, row, col }) => sheet === replaced.sheet && replaced.ids.has(cellId(row, col)),
+    )
+    if (!isHit) return
+    replaced.isRefused = true
+    if (replaced.shown !== null && status.value === replaced.shown) status.value = NOT_SAVED()
+  },
+)
 
 async function _buildMatches() {
   const q = findQuery.value
@@ -162,11 +184,12 @@ async function replaceCurrent() {
 }
 
 async function replaceAll() {
-  if (!findQuery.value) return
-  if (!(await _buildMatches())) return
+  const q = findQuery.value
+  if (!q) return
   const sheet = props.sheet
-  const mine = _search
-  const found = matches.value
+  const mine = ++_search
+  const found = await props.find(q, sheet, { all: true })
+  if (mine !== _search) return
   const inputs = await props.read(
     found.map((m) => m.id),
     sheet,
@@ -186,11 +209,18 @@ async function replaceAll() {
     after[m.id] = _replaced(input)
   }
   const count = Object.keys(after).length
+  const replaced = { sheet, ids: new Set(Object.keys(after)), isRefused: false, shown: null }
+  _lastReplace = count ? replaced : null
   if (count) await props.write(before, after, sheet)
   if (!(await _buildMatches())) return
+  if (replaced.isRefused) {
+    status.value = NOT_SAVED()
+    return
+  }
   status.value = skipped
     ? `Replaced ${count} cell(s), skipped ${skipped} protected`
     : `Replaced ${count} cell(s)`
+  replaced.shown = status.value
 }
 </script>
 

@@ -133,6 +133,8 @@ import type {
   UploadCreateOutput,
   UploadFinishInput,
   UploadFinishOutput,
+  UploadFromFileInput,
+  UploadFromFileOutput,
   ViewClearRecentsInput,
   ViewClearRecentsOutput,
   ViewListInput,
@@ -2684,6 +2686,154 @@ export const operationUploadFinish: Validators<UploadFinishInput, UploadFinishOu
   },
 }
 
+export const operationUploadFromFile: Validators<UploadFromFileInput, UploadFromFileOutput> = {
+  validateInput(value: unknown): asserts value is UploadFromFileInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          parent_node: { title: 'Parent Node', type: 'string' },
+          file: { title: 'File', type: 'string' },
+        },
+        required: ['parent_node', 'file'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'upload_from_file input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is UploadFromFileOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          AccessShape: {
+            properties: {
+              role: { title: 'Role', type: 'integer' },
+              via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
+              source_principal: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Source Principal',
+              },
+              can_manage: { title: 'Can Manage', type: 'boolean' },
+            },
+            title: 'AccessShape',
+            type: 'object',
+          },
+          AudienceShape: {
+            description: 'How widely a node is shared. It names nobody, so any reader may see it.',
+            properties: {
+              kind: {
+                enum: ['public', 'organization', 'link', 'people'],
+                title: 'Kind',
+                type: 'string',
+              },
+              people: { title: 'People', type: 'integer' },
+            },
+            required: ['kind', 'people'],
+            title: 'AudienceShape',
+            type: 'object',
+          },
+          BreadcrumbShape: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              title: { title: 'Title', type: 'string' },
+              kind: { title: 'Kind', type: 'string' },
+              role: { title: 'Role', type: 'integer' },
+            },
+            required: ['name', 'title', 'kind', 'role'],
+            title: 'BreadcrumbShape',
+            type: 'object',
+          },
+          Person: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              full_name: { title: 'Full Name', type: 'string' },
+              user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Email' },
+            },
+            required: ['id', 'full_name', 'user_image', 'email'],
+            title: 'Person',
+            type: 'object',
+          },
+          PreviewShape: {
+            properties: {
+              url: { title: 'Url', type: 'string' },
+              expires: { title: 'Expires', type: 'integer' },
+            },
+            required: ['url', 'expires'],
+            title: 'PreviewShape',
+            type: 'object',
+          },
+        },
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          title: { title: 'Title', type: 'string' },
+          kind: { title: 'Kind', type: 'string' },
+          parent_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Parent Node' },
+          root: { title: 'Root', type: 'string' },
+          state: { title: 'State', type: 'string' },
+          trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          size: { title: 'Size', type: 'integer' },
+          mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
+          url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
+          content_doctype: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Content Doctype',
+          },
+          content_docname: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Content Docname',
+          },
+          is_template: { title: 'Is Template', type: 'integer' },
+          owner: { $ref: '#/$defs/Person' },
+          creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
+          modified: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Modified' },
+          content_modified: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Content Modified',
+          },
+          access: { $ref: '#/$defs/AccessShape' },
+          audience: { $ref: '#/$defs/AudienceShape' },
+          breadcrumbs: {
+            items: { $ref: '#/$defs/BreadcrumbShape' },
+            title: 'Breadcrumbs',
+            type: 'array',
+          },
+          contents_size: { title: 'Contents Size', type: 'integer' },
+          preview: { anyOf: [{ $ref: '#/$defs/PreviewShape' }, { type: 'null' }] },
+          opened_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Opened At' },
+          favourite: { title: 'Favourite', type: 'boolean' },
+        },
+        required: [
+          'name',
+          'title',
+          'kind',
+          'parent_node',
+          'root',
+          'state',
+          'trash_root',
+          'size',
+          'mime',
+          'url',
+          'content_doctype',
+          'content_docname',
+          'is_template',
+          'owner',
+          'creation',
+          'modified',
+          'content_modified',
+        ],
+        title: 'NodeShape',
+        type: 'object',
+      },
+      'upload_from_file output',
+    )
+  },
+}
+
 export const operationNodeActivity: Validators<NodeActivityInput, NodeActivityOutput> = {
   validateInput(value: unknown): asserts value is NodeActivityInput {
     assertSchema(
@@ -4639,8 +4789,14 @@ export const operationNotificationsList: Validators<
               subject: { title: 'Subject', type: 'string' },
               detail: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Detail' },
               url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
+              names: { items: { type: 'string' }, title: 'Names', type: 'array' },
+              actor: { anyOf: [{ $ref: '#/$defs/Person' }, { type: 'null' }] },
+              app: {
+                anyOf: [{ const: 'calendar', type: 'string' }, { type: 'null' }],
+                title: 'App',
+              },
             },
-            required: ['subject', 'detail', 'url'],
+            required: ['subject', 'detail', 'url', 'names', 'actor', 'app'],
             title: 'InboxMessage',
             type: 'object',
           },

@@ -7,13 +7,15 @@ import pycrdt
 from frappe.utils.logging import connection_for
 
 from suite import content
-from suite.content import copies, jobs, log, logged, scheduling, tables
+from suite.content import compaction, copies, jobs, log, logged, scheduling
 from suite.content.http import routes
 from suite.drive._core.nodes import _trash, purge
 from suite.drive._core.principals import Principals
 from suite.writer import content as writer_content
 from suite.writer.content.tests.drive_callback_case import DriveCallbackCase
 from suite.writer.content.tests.support import WRITER, answer, call_route, push_body, read_open
+
+PREFIX = "__writer_content_"
 
 
 class TestWriterPurges(DriveCallbackCase):
@@ -29,15 +31,16 @@ class TestWriterPurges(DriveCallbackCase):
         self.assertEqual(enqueue.call_args.kwargs["enqueue_after_commit"], True)
         return doc_id
 
-    def row_counts(self, doc_id: str) -> dict:
+    def row_counts(self, doc_id: str, node: str) -> dict:
+        keys = {"doc_id": doc_id, "node": node}
         counts: dict[str, int] = {}
-        for kind in ("doc", *tables.LOG_KINDS):
-            doc_column = "id" if kind == "doc" else "doc_id"
-            [[count]] = frappe.db.sql(
-                f"SELECT COUNT(*) FROM `__writer_content_{kind}` WHERE `{doc_column}` = %s",
-                doc_id,
-            )
-            counts[kind] = count
+        for name in frappe.db.get_tables(cached=False):
+            if not name.startswith(PREFIX):
+                continue
+
+            column = "doc_id" if "doc_id" in frappe.db.get_db_table_columns(name) else "node"
+            [[count]] = frappe.db.sql(f"SELECT COUNT(*) FROM `{name}` WHERE `{column}` = %s", keys[column])
+            counts[name.removeprefix(PREFIX)] = count
 
         return counts
 
@@ -46,12 +49,26 @@ class TestWriterPurges(DriveCallbackCase):
         self.type_into(node, ["one ", "two ", "three"])
         self.compact(node)
         self.type_into(node, [" four"])
+        snapshot = content.read(writer_content.APP, self.doc_row(node).id, integrated=True)
+        rows = snapshot.payloads()
+        fallback = compaction.Compacted(pycrdt.merge_updates(snapshot.checkpoint, *rows), integrated=False)
+        self.assertTrue(self.compaction_job(self.doc_row(node).id).keep_fallback(snapshot, fallback))
         frappe.db.sql(
             """INSERT INTO `__writer_content_stage` (`doc_id`, `stage_id`, `idx`, `purpose`, `sid`, `total_len`,
             `sha_total`, `bytes`, `created`) VALUES (%s, %s, 0, 'save', %s, 1, UNHEX(%s), 'x', NOW())""",
             (self.doc_row(node).id, "a" * 32, "b" * 32, "00" * 32),
         )
         doc = self.doc_row(node)
+        frappe.db.sql(
+            """INSERT INTO `__writer_content_recovery` (`id`, `doc_id`, `node`, `owner`, `reason`, `lineage`,
+            `sha256`, `nbytes`, `payload`, `created`) VALUES (%s, %s, %s, %s, 'test', %s, UNHEX(%s), 1, 'x', NOW())""",
+            (uuid.uuid4().hex[:20], doc.id, node, WRITER, doc.lineage, "00" * 32),
+        )
+        frappe.db.sql(
+            """INSERT INTO `__writer_content_conversion` (`node`, `fingerprint`, `converter_version`, `started`)
+            VALUES (%s, %s, '2', NOW())""",
+            (node, "c" * 64),
+        )
         copy = "<p>one two three four</p>"
         installed = copies.install(
             writer_content.APP,
@@ -64,6 +81,9 @@ class TestWriterPurges(DriveCallbackCase):
         )
         self.assertEqual(installed, "installed")
 
+        empty = [kind for kind, count in self.row_counts(doc.id, node).items() if not count]
+        self.assertEqual(empty, [], "the log holds a row in every table before the purge")
+
         doc_id = self.purge_through_drive(node)
 
         self.assertEqual(frappe.db.get_value("Drive Node", node, "name"), None, "Drive purged the node")
@@ -72,7 +92,7 @@ class TestWriterPurges(DriveCallbackCase):
         with patch.object(log, "PURGE_BATCH", 2):
             jobs.delete_purged(writer_content.APP, doc_id)
 
-        self.assertEqual(set(self.row_counts(doc_id).values()), {0})
+        self.assertEqual(set(self.row_counts(doc_id, node).values()), {0})
 
     def test_the_sweeper_finishes_a_purge_whose_job_never_ran(self):
         node = self.new_document()
@@ -89,7 +109,7 @@ class TestWriterPurges(DriveCallbackCase):
         enqueued = [(queued.args, queued.kwargs) for queued in enqueue.call_args_list]
         self.assertIn(purge_job, enqueued)
         jobs.delete_purged(writer_content.APP, doc_id)
-        self.assertEqual(self.row_counts(doc_id)["update"], 0)
+        self.assertEqual(self.row_counts(doc_id, node)["update"], 0)
 
     def test_a_compaction_never_stores_a_checkpoint_for_a_purged_log(self):
         node = self.new_document()
@@ -100,7 +120,7 @@ class TestWriterPurges(DriveCallbackCase):
 
         jobs.compact(writer_content.APP, doc_id)
 
-        self.assertEqual(self.row_counts(doc_id)["checkpoint"], 0)
+        self.assertEqual(self.row_counts(doc_id, node)["checkpoint"], 0)
         jobs.delete_purged(writer_content.APP, doc_id)
 
     def test_a_compaction_during_a_purge_raises_no_alert(self):
@@ -137,8 +157,8 @@ class TestWriterPurges(DriveCallbackCase):
         ):
             self.assertEqual(answer(call_route(handler, node, body=body)), {"collab": "unconverted"})
 
-        self.assertEqual(self.row_counts(doc_id)["update"], 1)
-        self.assertEqual(self.row_counts(doc_id)["session"], 1)
+        self.assertEqual(self.row_counts(doc_id, node)["update"], 1)
+        self.assertEqual(self.row_counts(doc_id, node)["session"], 1)
 
     def test_a_push_that_meets_a_purge_is_refused_and_writes_nothing(self):
         node = self.new_document()
@@ -161,7 +181,7 @@ class TestWriterPurges(DriveCallbackCase):
             content.push(writer_content.APP, doc_id, row.head_rev, header, payload, WRITER)
 
         self.assertEqual((refused.exception.status, refused.exception.body), (404, {"collab": "not_found"}))
-        self.assertEqual(self.row_counts(doc_id)["update"], 1)
+        self.assertEqual(self.row_counts(doc_id, node)["update"], 1)
 
     def purging_on_find(self):
         real_find = log.find

@@ -290,8 +290,10 @@ onBeforeUnmount(() => {
 
 <style>
 @import url('@/apps/writer/styles/editor.css');
+</style>
 
-iframe {
+<style scoped>
+:deep(.ProseMirror iframe) {
   border: 1px solid var(--surface-gray-4) !important;
 }
 </style>

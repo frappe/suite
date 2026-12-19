@@ -1,5 +1,6 @@
-import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { cellId, cellKey, cellOfKey, colLabel, firstKeyAt, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
+import { isWrapText } from '../utils/text-wrap.js'
 import { remapCellKeys, remapIndexKeys } from './ref-remap.js'
 import type { CellPos, IndexMap } from './types.js'
 
@@ -45,6 +46,25 @@ function isFormatMap(value: unknown): value is Record<string, Format> {
 
 const MAX_COPIED_CELLS = 50000
 
+function wraps(fmt: Format | undefined): boolean {
+  if (!fmt) return false
+  const { textWrap, wrapText } = fmt
+  return isWrapText({
+    textWrap: typeof textWrap === 'string' ? textWrap : undefined,
+    wrapText: wrapText === true,
+  })
+}
+
+function hasKey(keys: Float64Array, key: number): boolean {
+  return keys[firstKeyAt(keys, key)] === key
+}
+
+interface WrapIndex {
+  cells: { id: string; key: number }[]
+  cols: Set<number>
+  rows: Set<number>
+}
+
 function _plain(keys: readonly string[]): Format {
   return Object.fromEntries(keys.map((key) => [key, null]))
 }
@@ -67,7 +87,7 @@ export function createFormatsEngine() {
     const id = `${layer}|${key}|${sheet}`
     if (written && !written.has(id))
       written.set(id, { sheet, layer, key, was: _held(sheet, layer, key) })
-    const held = ensure(sheet)[layer]
+    const held = _writable(sheet)[layer]
     if (format) Object.assign(held, { [key]: format })
     else Reflect.deleteProperty(held, key)
   }
@@ -84,7 +104,9 @@ export function createFormatsEngine() {
     }
   }
 
-  function ensure(sheet: string): FormatSheet {
+  let revision = 0
+  function _writable(sheet: string): FormatSheet {
+    revision++
     if (!store[sheet]) store[sheet] = { cells: {}, cols: {}, rows: {} }
     return store[sheet]
   }
@@ -122,6 +144,10 @@ export function createFormatsEngine() {
 
   function set(id: string, format: Format, sheet = 'Sheet1') {
     _write(sheet, 'cells', id, { ..._cell(id, sheet), ...format })
+  }
+
+  function replace(id: string, format: Format | null | undefined, sheet = 'Sheet1') {
+    _write(sheet, 'cells', id, format && !_empty(format) ? { ...format } : undefined)
   }
 
   function toggle(id: string, key: string, sheet = 'Sheet1') {
@@ -249,7 +275,7 @@ export function createFormatsEngine() {
     newIdFn: (p: CellPos) => string,
     descending: boolean,
   ) {
-    const cells = ensure(sheet).cells
+    const cells = _writable(sheet).cells
     const entries = _entries(cells, pred)
     entries.sort((a, b) =>
       descending ? b.p.row - a.p.row || b.p.col - a.p.col : a.p.row - b.p.row || a.p.col - b.p.col,
@@ -281,11 +307,11 @@ export function createFormatsEngine() {
       (p) => colLabel(p.col) + (p.row + 2),
       true,
     )
-    _shiftAxis(ensure(sheet).rows, atRow, +1)
+    _shiftAxis(_writable(sheet).rows, atRow, +1)
   }
 
   function deleteRow(atRow: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     for (const id of Object.keys(s.cells)) {
       const p = parseCellId(id)
       if (p && p.row === atRow) delete s.cells[id]
@@ -301,7 +327,7 @@ export function createFormatsEngine() {
   }
 
   function insertCol(atCol: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     const entries = _entries(s.cells, (p) => p.col >= atCol)
     entries.sort((a, b) => b.p.col - a.p.col)
     for (const { id, p, fmt } of entries) {
@@ -312,7 +338,7 @@ export function createFormatsEngine() {
   }
 
   function deleteCol(atCol: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     for (const id of Object.keys(s.cells)) {
       const p = parseCellId(id)
       if (p && p.col === atCol) delete s.cells[id]
@@ -328,19 +354,19 @@ export function createFormatsEngine() {
   }
 
   function remapCols(mapCol: IndexMap, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     s.cells = remapCellKeys(s.cells, mapCol, null)
     s.cols = remapIndexKeys(s.cols, mapCol)
   }
 
   function remapRows(mapRow: IndexMap, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     s.cells = remapCellKeys(s.cells, null, mapRow)
     s.rows = remapIndexKeys(s.rows, mapRow)
   }
 
   function copyRow(from: number, to: number, count: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     const cells = _entries(s.cells, (p) => p.row === from)
     const perCell = cells.length * count <= MAX_COPIED_CELLS
     for (let r = to; r < to + count; r++) {
@@ -350,7 +376,7 @@ export function createFormatsEngine() {
   }
 
   function copyCol(from: number, to: number, count: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     const cells = _entries(s.cells, (p) => p.col === from)
     const perCell = cells.length * count <= MAX_COPIED_CELLS
     for (let c = to; c < to + count; c++) {
@@ -429,10 +455,49 @@ export function createFormatsEngine() {
     for (const [k, v] of Object.entries(next)) store[k] = v
   }
 
+  let wrapIndex: { revision: number; layers: unknown[]; index: WrapIndex } | null = null
+  function _wrapIndex(sheet: string): WrapIndex {
+    const s = store[sheet]
+    const layers = [sheet, s, s?.cells, s?.cols, s?.rows]
+    const isSame =
+      wrapIndex?.revision === revision && layers.every((x, i) => x === wrapIndex?.layers[i])
+    if (wrapIndex && isSame) return wrapIndex.index
+    const index: WrapIndex = { cells: [], cols: new Set(), rows: new Set() }
+    if (s) {
+      for (const [id, fmt] of Object.entries(s.cells)) {
+        const p = wraps(fmt) && parseCellId(id)
+        if (p) index.cells.push({ id, key: cellKey(p.row, p.col) })
+      }
+      for (const [c, fmt] of Object.entries(s.cols)) if (wraps(fmt)) index.cols.add(Number(c))
+      for (const [r, fmt] of Object.entries(s.rows)) if (wraps(fmt)) index.rows.add(Number(r))
+    }
+    wrapIndex = { revision, layers, index }
+    return index
+  }
+
+  let wrapped: { index: WrapIndex; keys: Float64Array; ids: readonly string[] } | null = null
+  function wrappedCells(sheet: string, keys: Float64Array): readonly string[] {
+    const index = _wrapIndex(sheet)
+    if (wrapped?.index === index && wrapped.keys === keys) return wrapped.ids
+    const ids: string[] = []
+    for (const { id, key } of index.cells) if (hasKey(keys, key)) ids.push(id)
+    if (index.cols.size || index.rows.size) {
+      for (const key of keys) {
+        const { row, col } = cellOfKey(key)
+        if (!index.cols.has(col) && !index.rows.has(row)) continue
+        const id = cellId(row, col)
+        if (!wraps(store[sheet]?.cells[id]) && wraps(get(id, sheet))) ids.push(id)
+      }
+    }
+    wrapped = { index, keys, ids }
+    return ids
+  }
+
   return {
     get,
     getCellFormat,
     set,
+    replace,
     toggle,
     clear,
     applyToRange,
@@ -469,5 +534,6 @@ export function createFormatsEngine() {
     load,
     trackWrites,
     restore,
+    wrappedCells,
   }
 }

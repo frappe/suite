@@ -1,4 +1,10 @@
-export const eventRowId = (event: { name: string }) => event.name
+export const eventRowId = (event: {
+  name: string
+  account?: string
+  master_id?: string
+  recurrence_id?: string | null
+}) =>
+  event.master_id ? `${event.account}|${event.master_id}|${event.recurrence_id ?? ''}` : event.name
 
 export const serverEventId = (event: { event_id?: string; master_id?: string }) =>
   event.master_id || event.event_id

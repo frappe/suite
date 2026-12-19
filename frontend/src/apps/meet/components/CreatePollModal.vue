@@ -27,7 +27,7 @@
               class="text-ink-gray-4 hover:text-ink-gray-7 shrink-0"
               @click="removeOption(index)"
             >
-              <lucide-x class="w-4 h-4" />
+              <span class="lucide-x w-4 h-4" aria-hidden="true" />
             </Button>
           </div>
           <div class="flex justify-start">
@@ -45,7 +45,7 @@
         <div
           class="rounded-4 border border-outline-gray-2 bg-surface-gray-1 p-4 text-sm flex gap-4"
         >
-          <lucide-alert-triangle class="h-5 w-5 text-ink-gray-6" />
+          <span class="lucide-alert-triangle h-5 w-5 text-ink-gray-6" aria-hidden="true" />
           <span class="text-ink-gray-8">
             {{ __('Polls are temporary and will be deleted once everyone leaves the meeting.') }}
           </span>

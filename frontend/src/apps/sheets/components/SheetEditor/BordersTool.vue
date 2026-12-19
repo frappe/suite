@@ -28,6 +28,16 @@
         <div class="sn-borders-rule" />
         <div class="sn-borders-label">{{ __('Border colour') }}</div>
         <div class="sn-borders-colours">
+          <Tooltip :text="__('Automatic')">
+            <button
+              type="button"
+              class="sn-borders-dot sn-borders-auto"
+              :class="{ sel: !colour }"
+              :aria-label="__('Automatic')"
+              :aria-pressed="!colour"
+              @click="emit('update:color', '')"
+            />
+          </Tooltip>
           <button
             v-for="c in COLOURS"
             :key="c"
@@ -49,7 +59,7 @@
               <input
                 type="color"
                 :aria-label="__('Custom border colour')"
-                :value="color"
+                :value="color || '#000000'"
                 @input="emit('update:color', ($event.target as HTMLInputElement).value)"
               />
             </label>
@@ -99,7 +109,7 @@ const COLOURS = ['#000000', '#6b7280', '#dc2626', '#ea580c', '#16a34a', '#2563eb
 const presets = borderPresets()
 const styleLabels = borderStyleLabels()
 const colour = computed(() => props.color.toLowerCase())
-const isCustom = computed(() => !COLOURS.includes(colour.value))
+const isCustom = computed(() => !!colour.value && !COLOURS.includes(colour.value))
 
 function closeOnEscape(event: KeyboardEvent, close: () => void) {
   if (!(event.target instanceof HTMLInputElement)) close()
@@ -110,8 +120,8 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 .sn-borders {
   display: flex;
   flex-direction: column;
-  width: 156px;
-  padding: 2px;
+  width: 168px;
+  padding: 8px;
 }
 .sn-borders-grid {
   display: grid;
@@ -130,7 +140,7 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 }
 .sn-borders-colours {
   display: grid;
-  grid-template-columns: repeat(4, 20px);
+  grid-template-columns: repeat(5, 20px);
   justify-content: space-between;
   gap: 6px;
   padding: 0 4px 2px;
@@ -159,6 +169,16 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 }
 .sn-borders-custom {
   box-shadow: inset 0 0 0 1px var(--outline-gray-3);
+}
+.sn-borders-auto {
+  background: linear-gradient(135deg, var(--ink-gray-9) 50%, var(--surface-base) 50%);
+  box-shadow: inset 0 0 0 1px var(--outline-gray-3);
+}
+.sn-borders-auto.sel {
+  box-shadow:
+    inset 0 0 0 1px var(--outline-gray-3),
+    0 0 0 2px var(--surface-base),
+    0 0 0 3px var(--outline-gray-4);
 }
 .sn-borders-custom input {
   position: absolute;

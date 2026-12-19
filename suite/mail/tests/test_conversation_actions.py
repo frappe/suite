@@ -99,9 +99,21 @@ class ConversationActions(ActionTestCase):
         self.act("read")
         self.assertTrue(all("$seen" in self.keywords(id) for id in self.server.emails))
 
-    def test_marking_unread_marks_every_copy_unread(self):
+    def test_marking_unread_marks_every_copy_unread_but_your_own(self):
         self.act("unread")
-        self.assertFalse(any("$seen" in self.keywords(id) for id in self.server.emails))
+
+        unread = {id for id in self.server.emails if "$seen" not in self.keywords(id)}
+        self.assertEqual(
+            unread, {"ana1", "ana2", "draft"}, "your own mail stays read, the copy delivered to you too"
+        )
+
+    def test_marked_unread_its_row_is_unread_though_the_newest_in_the_folder_is_your_own(self):
+        self.server.emails["ana2"].mailbox_ids = {"archive": True}
+
+        self.act("unread")
+
+        (row,) = mail_api.get_threads(ACCOUNT, "inbox", limit=20)["rows"]
+        self.assertEqual(row["seen"], 0)
 
     def test_starring_marks_the_message_the_row_stands_for_alone(self):
         self.act("star")

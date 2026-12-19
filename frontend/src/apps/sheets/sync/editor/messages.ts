@@ -46,6 +46,7 @@ export interface Shown {
   isLayout: boolean
   isArranged: boolean
   hasNewValues: boolean
+  changedCells: [tab: string, row: string, col: string][] | null
   lists: TabLines[]
   tabs: TabShown[]
   names: { name: string; formula: string }[]
@@ -80,6 +81,7 @@ export type FromWorker =
   | { kind: 'recalculated' }
   | { kind: 'status'; status: SessionStatus }
   | { kind: 'notice'; notice: Notice }
+  | { kind: 'dropped'; cells: CellPlace[] }
   | { kind: 'copied'; n: number; copied: CopiedCells | null }
   | { kind: 'kept'; edits: KeptEdits[] }
   | { kind: 'contents'; bytes: Uint8Array<ArrayBuffer> }

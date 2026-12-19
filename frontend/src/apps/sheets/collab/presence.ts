@@ -6,13 +6,24 @@ import { personIdleSince } from '@/platform/collab/peers'
 
 import { readSavedSelection, selectionFromIds, selectionToIds, type Selection } from './selection'
 
+export interface PeerView {
+  sheet: string
+  row: number
+  col: number
+  lastRow: number
+  lastCol: number
+}
+
 export interface PresentUser {
   user: string
+  pid: number
   full_name: string
   first_name: string
   colour: PeerColour
   idleSince: number | null
   sub_sheet: string | null
+  cell: { row: number; col: number } | null
+  view: PeerView | null
 }
 
 export interface RemoteCursor {
@@ -52,6 +63,7 @@ function labelText(names: string[]): string {
 interface ReadPresenceResult {
   users: PresentUser[]
   cursors: Map<string, RemoteCursor>
+  followers: number
 }
 
 export function readPresence(
@@ -60,13 +72,32 @@ export function readPresence(
   me: string,
   person: (user: string) => Person,
 ): ReadPresenceResult {
-  const states: Map<number, { cursor?: unknown; typed?: unknown }> = presence.awareness.getStates()
-  return peopleHere(presence, me, person, ({ pid }) => {
-    const state = states.get(pid)
-    const saved = readSavedSelection(state?.cursor)
-    const selection = selectionFromIds(doc, saved)
-    return selection && { selection, moveKey: JSON.stringify([saved, state?.typed ?? null]) }
-  })
+  const states: Map<
+    number,
+    { cursor?: unknown; typed?: unknown; view?: unknown; following?: unknown }
+  > = presence.awareness.getStates()
+  return peopleHere(
+    presence,
+    me,
+    person,
+    ({ pid }) => {
+      const state = states.get(pid)
+      const saved = readSavedSelection(state?.cursor)
+      const selection = selectionFromIds(doc, saved)
+      return selection && { selection, moveKey: JSON.stringify([saved, state?.typed ?? null]) }
+    },
+    ({ pid }) => {
+      const state = states.get(pid)
+      return {
+        view: selectionFromIds(doc, readSavedSelection(state?.view)),
+        following: readFollowing(state?.following),
+      }
+    },
+  )
+}
+
+function readFollowing(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isSafeInteger(raw) ? raw : null
 }
 
 interface PeerPlace {
@@ -74,11 +105,17 @@ interface PeerPlace {
   moveKey: string
 }
 
+interface PeerFollow {
+  view: Selection | null
+  following: number | null
+}
+
 export function peopleHere<Here extends Peer>(
   presence: { readonly peers: readonly Here[]; ownPid: number; ownArrival: number | null },
   me: string,
   person: (user: string) => Person,
   placeOf: (peer: Here) => PeerPlace | null,
+  followOf: (peer: Here) => PeerFollow,
 ): ReadPresenceResult {
   const own: Peer = {
     pid: presence.ownPid,
@@ -95,7 +132,10 @@ export function peopleHere<Here extends Peer>(
     { labelled: RemoteCursor; names: Map<string, string>; peers: string[] }
   >()
   const seen = new Set<string>()
+  let followers = 0
   for (const peer of peers) {
+    const { view, following } = followOf(peer)
+    if (following === presence.ownPid && peer.pid !== presence.ownPid) followers++
     if (peer.user === me && me !== GUEST_USER) continue
     const { fullName } = nameOf(peer.user, peer.pid, person)
     const first = fullName.trim().split(/\s+/)[0] || fullName
@@ -132,18 +172,27 @@ export function peopleHere<Here extends Peer>(
     seen.add(key)
     users.push({
       user: key,
+      pid: peer.pid,
       full_name: fullName,
       first_name: first,
       colour,
       idleSince,
       sub_sheet: sel?.sheet ?? null,
+      cell: sel ? { row: sel.r0, col: sel.c0 } : null,
+      view: view && {
+        sheet: view.sheet,
+        row: view.r0,
+        col: view.c0,
+        lastRow: view.r1,
+        lastCol: view.c1,
+      },
     })
   }
   for (const { labelled, names, peers } of cells.values()) {
     labelled.label = labelText([...names.values()])
     labelled.labelPeers = peers
   }
-  return { users, cursors }
+  return { users, cursors, followers }
 }
 
 export function sendTyping(presence: Pick<RoomPresence, 'awareness'>): void {
@@ -157,4 +206,16 @@ export function sendSelection(
   sel: Selection | null,
 ): void {
   presence.awareness.setLocalStateField('cursor', selectionToIds(doc, sel))
+}
+
+export function sendView(
+  presence: Pick<RoomPresence, 'awareness'>,
+  doc: Y.Doc,
+  view: Selection | null,
+): void {
+  presence.awareness.setLocalStateField('view', selectionToIds(doc, view))
+}
+
+export function sendFollowing(presence: Pick<RoomPresence, 'awareness'>, pid: number | null): void {
+  presence.awareness.setLocalStateField('following', pid)
 }

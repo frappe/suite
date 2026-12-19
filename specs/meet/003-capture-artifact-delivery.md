@@ -21,7 +21,7 @@ Use the definitions in [Meet context](../../suite/meet/CONTEXT.md). Processing f
 - Preserve overlapping speakers as separately attributed speech. Use captured speech timing rather than response-arrival times; segment timing is not precise word alignment.
 - The transcript must not contain invented speech: silently filter non-speech and hallucinated segments without inline uncertainty markers. Explicitly identify partial results and known missing intervals. Do not imply that all recognition errors are detectable. Do not translate or rewrite unclear speech into a plausible sentence.
 - Offer plain-text downloads. The generated Original Transcript is read-only; users may download a copy to edit outside the feature. It remains an owner-controlled Drive artifact when temporary processing inputs are deleted.
-- Do not add English translation/rendering, correction tools, version history, summaries, action items or live transcript delivery in v1. Selectable playback subtitles remain v2; preserve output pairing and timing for that work.
+- Do not add English translation/rendering, correction tools, version history or live transcript delivery in v1; downstream summaries are specified in [004-meeting-summaries.md](004-meeting-summaries.md). Selectable playback subtitles remain v2; preserve output pairing and timing for that work.
 
 ## Availability and notifications
 

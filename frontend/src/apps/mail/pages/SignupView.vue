@@ -21,7 +21,7 @@
         :type="signupDomains?.data?.length === 1 ? 'text' : 'select'"
         :readonly="signupDomains?.data?.length === 1"
         :options="signupDomains?.data"
-        :label="__('Domain Name')"
+        :label="__('Domain name')"
         class="w-full"
         required
         @update:model-value="usernameVerified = false"
@@ -32,7 +32,7 @@
       v-else-if="route.query.step === '2'"
       v-model="user.email"
       type="email"
-      :label="__('Backup Email')"
+      :label="__('Backup email address')"
       :placeholder="__('johndoe@personal.com')"
       autocomplete="email"
       class="w-full"
@@ -53,7 +53,7 @@
     <template v-else-if="route.query.step === '4'">
       <FormControl
         v-model="otp"
-        :label="__('Verification Code')"
+        :label="__('Verification code')"
         :description="__('Enter the code sent to {0}.', [user.email])"
         placeholder="123456"
         autocomplete="one-time-code"
@@ -73,7 +73,7 @@
     <template v-else>
       <FormControl
         v-model="user.first_name"
-        :label="__('First Name')"
+        :label="__('First name')"
         :placeholder="__('John')"
         autocomplete="given-name"
         class="w-full"
@@ -81,7 +81,7 @@
       />
       <FormControl
         v-model="user.last_name"
-        :label="__('Last Name')"
+        :label="__('Last name')"
         :placeholder="__('Doe')"
         autocomplete="family-name"
         class="w-full"
@@ -95,7 +95,7 @@
         route.query.step === '4'
           ? __('Verify')
           : route.query.step === '3'
-            ? __('Sign Up')
+            ? __('Sign up')
             : __('Next')
       "
       :loading="

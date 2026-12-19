@@ -154,8 +154,7 @@ def refuse_plain_mcp_write(doc: Document, method: str | None = None) -> None:
     raise DriveForbidden(
         _(
             "MCP cannot write a {0} as a plain document. "
-            "Use Suite's HTTP API with an API key, which works for every user. "
-            "A System User can also use the call_method tool with a Suite method. "
+            "Use the call_method tool with a Suite method, or Suite's HTTP API. "
             "Suite's skills name the call for each task."
         ).format(_(doc.doctype))
     )

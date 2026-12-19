@@ -58,6 +58,12 @@ describe('styleToXlsx / styleFromXlsx', () => {
     expect(styleToXlsx({ valign: 'bottom' })).toEqual({ alignment: { vertical: 'bottom' } })
   })
 
+  it('writes an automatic border, which has no colour, as black', () => {
+    expect(styleToXlsx({ borderTop: { style: 'thin' } }).border).toEqual({
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+    })
+  })
+
   it('spells out the default font around a partial one', () => {
     expect(styleToXlsx({ bold: true }).font).toEqual({ name: 'Calibri', size: 11, bold: true })
   })

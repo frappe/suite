@@ -6,7 +6,6 @@ export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
 export const OUTLINE_W = 1
 export const ACTIVE_W = 2
-export const HEADER_ACCENT_W = OUTLINE_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
 export const MOVE_ALPHA = 0.1
@@ -42,6 +41,13 @@ function _token(name: string, fallback: string): string {
   return val || fallback
 }
 
+const CSS_VAR = /^var\((--[\w-]+)\)$/
+
+export function cssColor(colour: string, fallback: string): string {
+  const name = CSS_VAR.exec(colour)?.[1]
+  return name ? _token(name, fallback) : colour
+}
+
 export const COLORS = {
   get white() {
     return _token('--surface-base', '#FFFFFF')
@@ -57,6 +63,9 @@ export const COLORS = {
   },
   get cellText() {
     return _token('--ink-gray-8', '#262626')
+  },
+  get autoBorder() {
+    return _token('--ink-gray-9', '#171717')
   },
   get activeHeaderText() {
     return _token('--ink-gray-9', '#171717')
@@ -104,7 +113,7 @@ export const COLORS = {
     return _token('--surface-gray-5', '#C7C7C7')
   },
   get freezeLine() {
-    return _token('--ink-gray-7', '#525252')
+    return _token('--surface-gray-5', '#C7C7C7')
   },
   get pickerFill() {
     return _token('--surface-gray-2', 'rgba(23, 23, 23, 0.05)')
@@ -120,5 +129,20 @@ export const COLORS = {
   },
   get invalidMark() {
     return _token('--ink-red-5', '#D93025')
+  },
+  get noteMark() {
+    return _token('--ink-red-5', '#E8523A')
+  },
+  get hyperlink() {
+    return _token('--ink-blue-link', '#007BE0')
+  },
+  get diffOverlay() {
+    return _token('--ink-cyan-7', '#0E7490')
+  },
+  get checkbox() {
+    return _token('--ink-gray-5', '#6B7280')
+  },
+  get checkboxTick() {
+    return _token('--ink-base', '#FFFFFF')
   },
 }

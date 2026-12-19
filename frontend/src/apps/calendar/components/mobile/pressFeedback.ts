@@ -39,7 +39,7 @@ export function createPressFeedback() {
 
 function markFor(target: EventTarget | null, y: number) {
   if (!(target instanceof Element)) return null
-  const own = target.closest('button, .cursor-pointer')
+  const own = target.closest('button, .cursor-pointer, .event')
   const row = target.closest<HTMLElement>(HOUR_ROW)
   const cell = row ?? target.closest<HTMLElement>(DAY_CELL)
   if (!cell || (own && cell.contains(own))) return null
@@ -47,7 +47,7 @@ function markFor(target: EventTarget | null, y: number) {
 }
 
 const HOUR_ROW = '[data-time-attr]'
-const DAY_CELL = '[data-week-row] > div, [data-date-attr]:not([data-time-grid])'
+const DAY_CELL = '[data-week-row] > div'
 const SLOP = 8
 const SHOW_AFTER_MS = 100
 const FADE_MS = 200

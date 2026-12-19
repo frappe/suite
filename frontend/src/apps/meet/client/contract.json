@@ -1433,6 +1433,561 @@
       "bytes": false
     },
     {
+      "id": "content_share_start",
+      "kind": "mutation",
+      "publicName": "contentShares.start",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "content-shares",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "node": {
+            "title": "Node",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "view",
+              "edit"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "replace": {
+            "title": "Replace",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "node",
+          "role"
+        ],
+        "title": "ContentShareStart",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "sharer": {
+            "title": "Sharer",
+            "type": "string"
+          },
+          "sharer_name": {
+            "title": "Sharer Name",
+            "type": "string"
+          },
+          "node": {
+            "title": "Node",
+            "type": "string"
+          },
+          "content_doctype": {
+            "title": "Content Doctype",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "view",
+              "edit"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "sharer",
+          "sharer_name",
+          "node",
+          "content_doctype",
+          "title",
+          "role",
+          "granted"
+        ],
+        "title": "ContentShare",
+        "type": "object"
+      },
+      "errors": [
+        "ContentShareActive",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "content_share_start_new",
+      "kind": "mutation",
+      "publicName": "contentShares.startNew",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "content-shares/new",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "content_doctype": {
+            "enum": [
+              "Writer Document",
+              "Sheet",
+              "Presentation",
+              "Drawing"
+            ],
+            "title": "Content Doctype",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "view",
+              "edit"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "replace": {
+            "title": "Replace",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "content_doctype",
+          "role"
+        ],
+        "title": "ContentShareNew",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "sharer": {
+            "title": "Sharer",
+            "type": "string"
+          },
+          "sharer_name": {
+            "title": "Sharer Name",
+            "type": "string"
+          },
+          "node": {
+            "title": "Node",
+            "type": "string"
+          },
+          "content_doctype": {
+            "title": "Content Doctype",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "view",
+              "edit"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "sharer",
+          "sharer_name",
+          "node",
+          "content_doctype",
+          "title",
+          "role",
+          "granted"
+        ],
+        "title": "ContentShare",
+        "type": "object"
+      },
+      "errors": [
+        "ContentShareActive",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "content_share_role",
+      "kind": "mutation",
+      "publicName": "contentShares.setRole",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "content-shares/role",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "share": {
+            "title": "Share",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "view",
+              "edit"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "share",
+          "role"
+        ],
+        "title": "ContentShareRole",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "sharer": {
+            "title": "Sharer",
+            "type": "string"
+          },
+          "sharer_name": {
+            "title": "Sharer Name",
+            "type": "string"
+          },
+          "node": {
+            "title": "Node",
+            "type": "string"
+          },
+          "content_doctype": {
+            "title": "Content Doctype",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "view",
+              "edit"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "sharer",
+          "sharer_name",
+          "node",
+          "content_doctype",
+          "title",
+          "role",
+          "granted"
+        ],
+        "title": "ContentShare",
+        "type": "object"
+      },
+      "errors": [
+        "LinkStuck",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "content_share_stop",
+      "kind": "mutation",
+      "publicName": "contentShares.stop",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "content-shares/stop",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "share": {
+            "title": "Share",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "share"
+        ],
+        "title": "ContentShareRef",
+        "type": "object"
+      },
+      "output": {
+        "type": "null"
+      },
+      "errors": [
+        "PermissionError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "content_share_keep_alive",
+      "kind": "mutation",
+      "publicName": "contentShares.keepAlive",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "content-shares/keep-alive",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "share": {
+            "title": "Share",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "share"
+        ],
+        "title": "ContentShareRef",
+        "type": "object"
+      },
+      "output": {
+        "type": "boolean"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "content_share_current",
+      "kind": "mutation",
+      "publicName": "contentShares.current",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "content-shares/current",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id"
+        ],
+        "title": "ContentShareCurrent",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "ContentShare": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "sharer": {
+                "title": "Sharer",
+                "type": "string"
+              },
+              "sharer_name": {
+                "title": "Sharer Name",
+                "type": "string"
+              },
+              "node": {
+                "title": "Node",
+                "type": "string"
+              },
+              "content_doctype": {
+                "title": "Content Doctype",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "view",
+                  "edit"
+                ],
+                "title": "Role",
+                "type": "string"
+              },
+              "granted": {
+                "title": "Granted",
+                "type": "boolean"
+              },
+              "token": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Token"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "sharer",
+              "sharer_name",
+              "node",
+              "content_doctype",
+              "title",
+              "role",
+              "granted"
+            ],
+            "title": "ContentShare",
+            "type": "object"
+          }
+        },
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ContentShare"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": [
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "default_invite_room",
       "kind": "query",
       "publicName": "rooms.defaultInvite",
@@ -2161,6 +2716,10 @@
                 "title": "Timestamp",
                 "type": "string"
               },
+              "edited": {
+                "title": "Edited",
+                "type": "boolean"
+              },
               "replyTo": {
                 "$ref": "#/$defs/Quote"
               },
@@ -2204,6 +2763,10 @@
               "timestamp": {
                 "title": "Timestamp",
                 "type": "string"
+              },
+              "edited": {
+                "title": "Edited",
+                "type": "boolean"
               },
               "replyTo": {
                 "$ref": "#/$defs/Quote"
@@ -2522,6 +3085,76 @@
           "success"
         ],
         "title": "SentMessage",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "chat_edit",
+      "kind": "mutation",
+      "publicName": "chat.edit",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.chat.edit",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "message_id",
+          "message"
+        ],
+        "title": "ChatEdit",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
         "type": "object"
       },
       "errors": [],

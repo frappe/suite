@@ -97,6 +97,7 @@ export const mutationEffects = new Map<string, Effects | 'none'>(
     upload_create: { invalidates: ['root_usage'] },
     upload_chunk: 'none',
     upload_finish: { invalidates: STORAGE },
+    upload_from_file: { invalidates: STORAGE },
     node_visit: { invalidates: ['view_list'] },
     node_put_favourite: {
       touches: node,

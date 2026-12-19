@@ -1,9 +1,14 @@
 import { createPinia } from 'pinia'
-import { computed, createApp, h, nextTick, onUnmounted, ref } from 'vue'
+import { computed, createApp, h, nextTick, onUnmounted, ref, shallowRef } from 'vue'
 
 import '../src/index.css'
 
+import type { RecordedContentShare } from '../../suite/meet/types'
 import { useChatStore } from '../src/apps/meet/composables/useChatStore'
+import {
+  provideRecordedContentShare,
+  RECORDED_SHARE_TILE,
+} from '../src/apps/meet/composables/useContentShare'
 import { useGridLayout } from '../src/apps/meet/composables/useGridLayout'
 import { useLobbyStore } from '../src/apps/meet/composables/useLobbyStore'
 import { useMediaState } from '../src/apps/meet/composables/useMediaState'
@@ -29,6 +34,8 @@ const app = createApp({
     const raiseHandStore = useRaiseHandStore()
     const lobbyStore = useLobbyStore()
     const gridLayout = useGridLayout(mediaState)
+    const recordedShare = shallowRef<RecordedContentShare | null>(null)
+    provideRecordedContentShare(recordedShare)
     const messages = ref<
       Array<{
         id: string
@@ -48,6 +55,11 @@ const app = createApp({
       participantRemoved: (id) => participantStore.removeParticipant(id),
       participantUpdated: (id, updates) => participantStore.updateParticipant(id, { ...updates }),
       sharedStageChanged: (state, snapshot) => participantStore.applySharedStage(state, snapshot),
+      contentShareChanged: (share) => {
+        recordedShare.value = share
+        if (share) gridLayout.pinTile('content', RECORDED_SHARE_TILE)
+        else gridLayout.unpinTile('content', RECORDED_SHARE_TILE)
+      },
       activeSpeakersChanged: (ids) => {
         if (!participantStore.sharedStage) participantStore.activeSpeakerIds = ids
         participantStore.stableSpeakerIds = ids

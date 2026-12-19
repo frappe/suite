@@ -81,7 +81,7 @@ def connect_mailroom(stalwart_url: str, stalwart_user: str, stalwart_password: s
                 "email": MAILROOM_CLIENT,
                 "first_name": "Suite Cloud",
                 "send_welcome_email": 0,
-                "roles": [{"role": "Mailroom Client"}],
+                "roles": [{"role": "Mailroom Client"}, {"role": "Mailroom Trusted Client"}],
             }
         )
         .insert()

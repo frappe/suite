@@ -1,27 +1,53 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, type App, type Ref } from 'vue'
+import { createApp, nextTick, ref, type App, type Ref } from 'vue'
 
 import type { DocumentSession } from '@/apps/drive'
 import { railHidden } from '@/platform/rail'
 
+import type { Scene } from '../canvas/selection'
 import DrawSurface from './DrawSurface.vue'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 interface Opened {
+  mode: Ref<string>
   readable: Ref<boolean>
-  loadError: Ref<boolean>
   editable: Ref<boolean>
-  conflict: Ref<boolean>
-  dirty: Ref<boolean>
-  unfinished: Ref<boolean>
-  saveRecoveryCopy: ReturnType<typeof vi.fn>
+  writable: Ref<boolean>
+  isPaused: Ref<boolean>
+  hasUnsent: Ref<boolean>
+  room: Ref<unknown>
+  open: ReturnType<typeof vi.fn>
+  reopen: ReturnType<typeof vi.fn>
+  close: ReturnType<typeof vi.fn>
+  restoreVersion: ReturnType<typeof vi.fn>
+}
+interface Options {
+  follow: () => string | null
+  onUnfollow: () => void
+  ownsKeyboard: () => boolean
+  onVersionRestored: (restored: unknown) => void
+  mayEdit: () => boolean
 }
 const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
-  route: vi.fn(),
-  navigationFailure: Symbol('navigation failure'),
+  options: fromPartial<Options | null>(null),
   header: fromPartial<Record<string, unknown> | null>(null),
+  menu: fromPartial<Record<string, unknown> | null>(null),
+  side: fromPartial<Record<string, unknown> | null>(null),
+  preview: fromPartial<Record<string, unknown> | null>(null),
+  shownBar: fromPartial<Record<string, unknown> | null>(null),
+}))
+const sideCalls = vi.hoisted(() => ({
+  reloadVersions: vi.fn(),
+  tellRestoredByOther: vi.fn(),
+}))
+const ui = vi.hoisted(() => ({
+  confirm: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  fetched: vi.fn(async () => new Uint8Array([1, 2, 3])),
 }))
 
 vi.mock('frappe-ui', async () => {
@@ -32,92 +58,304 @@ vi.mock('frappe-ui', async () => {
         return h('button', this.$attrs.label)
       },
     },
+    dialog: { confirm: ui.confirm },
+    toast: { success: ui.success, error: ui.error, warning: ui.warning },
   }
 })
 vi.mock('@/apps/drive', () => ({
-  useDriveDocumentCreation: () => ({}),
-  driveNodeRoute: (node: string) => ({ path: '/d/' + node }),
   DriveDocumentHeader: {
     inheritAttrs: false,
-    render(this: { $attrs: Record<string, unknown> }) {
+    render(this: { $attrs: Record<string, unknown>; $slots: { menu?: () => unknown } }) {
       drawing.header = { ...this.$attrs }
-      return null
+      return this.$slots.menu?.()
     },
     unmounted() {
       drawing.header = null
     },
   },
+  DriveDocumentMenu: {
+    inheritAttrs: false,
+    render(this: { $attrs: Record<string, unknown> }) {
+      drawing.menu = { ...this.$attrs }
+      return null
+    },
+  },
+  DriveDocumentSidePanel: {
+    inheritAttrs: false,
+    setup(_props: unknown, { expose }: { expose: (value: unknown) => void }) {
+      expose(sideCalls)
+    },
+    render(this: { $attrs: Record<string, unknown> }) {
+      drawing.side = { ...this.$attrs }
+      return null
+    },
+  },
+  DriveVersionShownBar: {
+    inheritAttrs: false,
+    render(this: { $attrs: Record<string, unknown> }) {
+      drawing.shownBar = { ...this.$attrs }
+      return null
+    },
+    unmounted() {
+      drawing.shownBar = null
+    },
+  },
+  fetchVersion: ui.fetched,
+  useDocumentComments: () => ({}),
+}))
+const exporting = vi.hoisted(() => ({
+  run: vi.fn(),
+  save: vi.fn(),
+}))
+vi.mock('./exportDrawing', async (original) => ({
+  ...(await original<typeof import('./exportDrawing')>()),
+  exportDrawing: exporting.run,
+  saveFile: exporting.save,
+}))
+vi.mock('./DrawVersionPreview.vue', () => ({
+  default: {
+    inheritAttrs: false,
+    render(this: { $attrs: Record<string, unknown> }) {
+      drawing.preview = { ...this.$attrs }
+      return null
+    },
+    unmounted() {
+      drawing.preview = null
+    },
+  },
 }))
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
 vi.mock('vue-router', () => ({
-  isNavigationFailure: (value: unknown) => value === drawing.navigationFailure,
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: vi.fn(),
-  useRouter: () => ({ push: drawing.route }),
 }))
-vi.mock('../App.vue', () => ({ default: { render: () => null } }))
-vi.mock('../canvas/persistence', async () => {
+const committed = vi.hoisted(() => ({
+  order: new Array<string>(),
+  inert: fromPartial<unknown>(null),
+  phone: fromPartial<unknown>(null),
+}))
+const screen = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return { isPhone: ref(false) }
+})
+vi.mock('./usePhone', () => ({ usePhone: () => screen.isPhone }))
+vi.mock('../App.vue', () => ({
+  default: {
+    inheritAttrs: false,
+    setup(
+      _props: unknown,
+      { expose, attrs }: { expose: (value: unknown) => void; attrs: Record<string, unknown> },
+    ) {
+      expose({ commitNow: () => committed.order.push('commit'), flush: async () => {} })
+      return () => {
+        committed.inert = attrs.inert
+        committed.phone = attrs.phone
+        return null
+      }
+    },
+  },
+}))
+vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: { render: () => null } }))
+vi.mock('./liveDrawing', async () => {
   const { ref } = await import('vue')
   return {
-    DRAWING_PERSISTENCE: Symbol('persistence'),
-    DrawingPersistence: class {
-      dirty = ref(false)
-      saving = ref(false)
-      error = ref('')
-      conflict = ref(false)
-      unfinished = ref(false)
-      loadError = ref(false)
-      editable = ref(true)
-      recoveryAvailable = ref(true)
-      recoveryAllowed = ref(true)
-      drawingLoading = ref(false)
-      readable = ref(true)
-      saveDrawing = vi.fn()
-      retainRecovery = vi.fn()
-      saveRecoveryCopy = vi.fn()
-      dispose = vi.fn()
-      constructor() {
-        drawing.opened = this
+    createLiveDrawing: (_session: unknown, options: typeof drawing.options) => {
+      drawing.options = options
+      const opened = {
+        mode: ref('live'),
+        readable: ref(true),
+        editable: ref(true),
+        writable: ref(true),
+        isPaused: ref(false),
+        isUnreadable: ref(false),
+        hasUnsent: ref(false),
+        saveState: ref('clean'),
+        collaborators: ref([]),
+        room: ref({}),
+        open: vi.fn(),
+        reopen: vi.fn(),
+        close: vi.fn(() => committed.order.push('close')),
+        currentView: () => ({ x: 4, y: 5, scale: 2 }),
+        currentScene: () => scene.value,
+        currentSelection: () => scene.selection,
+        loadPicture: async (source: string) => source,
+        pictureName: async (source: string) => `${source}.png`,
+        pictureUrl: (source: string) => source,
+        saveFirst: vi.fn(async () => {}),
+        restoreVersion: vi.fn(async () => ({ isRestored: true, message: 'Version restored' })),
       }
+      drawing.opened = opened
+      return opened
     },
   }
 })
 
+const scene = vi.hoisted(() => {
+  const value: Scene = { rectangles: [], lines: [] }
+  const selection: string[] = []
+  return { value, selection }
+})
+const BOX = { id: 'box', x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+
 let app: App | null = null
 const host = document.createElement('div')
 
-function openDrawing() {
-  app = createApp(DrawSurface, { session: fromPartial<DocumentSession>({}) })
+const session = fromPartial<DocumentSession>({
+  panels: ref(['comments', 'versions']),
+  canShare: ref(false),
+  title: ref('Plan'),
+  credentials: { fetch: vi.fn() },
+})
+
+function openDrawing(props: Record<string, unknown> = {}) {
+  app = createApp(DrawSurface, { session, ...props })
   app.mount(host)
   return drawing.opened!
 }
 
 afterEach(() => {
+  screen.isPhone.value = false
+  scene.value = { rectangles: [], lines: [] }
+  scene.selection = []
   app?.unmount()
   app = null
-  drawing.route.mockReset()
+  vi.clearAllMocks()
 })
 
-it('reopens a saved recovery copy after navigation fails without saving again', async () => {
-  const opened = openDrawing()
-  opened.dirty.value = true
-  opened.unfinished.value = true
-  opened.saveRecoveryCopy.mockResolvedValue('recovery-node')
-  drawing.route.mockResolvedValueOnce(drawing.navigationFailure)
+const VERSION = { seq: 7, label: 'Before the move', creation: '2026-12-01 10:00:00' }
 
+function call(attrs: Record<string, unknown> | null, name: string, ...args: unknown[]): unknown {
+  const listener = attrs?.[name]
+  if (typeof listener !== 'function') throw new Error(`Nothing listens to ${name}`)
+  return listener(...args)
+}
+
+async function preview(version: unknown = VERSION) {
+  call(drawing.side, 'onUpdate:previewedVersion', version)
   await nextTick()
-  const buttons = () => [...host.querySelectorAll('button')]
-  buttons()
-    .find((button) => button.textContent === 'Save recovered copy')!
-    .click()
-  await vi.waitFor(() => expect(host.textContent).toContain('Open it to continue'))
-  buttons()
-    .find((button) => button.textContent === 'Open recovered drawing')!
-    .click()
+}
 
-  await vi.waitFor(() => expect(drawing.route).toHaveBeenCalledTimes(2))
-  expect(drawing.route).toHaveBeenNthCalledWith(2, { path: '/d/recovery-node' })
-  expect(opened.saveRecoveryCopy).toHaveBeenCalledOnce()
+async function confirmRestoreOf(version: unknown = VERSION) {
+  call(drawing.side, 'onRestoreVersion', version)
+  await call(ui.confirm.mock.lastCall?.[0], 'onConfirm')
+  await nextTick()
+}
+
+it('offers Versions, and only Versions, in the drawing menu, and opens the panel from it', async () => {
+  openDrawing()
+  await nextTick()
+
+  expect(drawing.menu).toMatchObject({ panels: ['versions'], panel: null })
+  call(drawing.menu, 'onTogglePanel', 'versions')
+  await nextTick()
+
+  expect(drawing.side).toMatchObject({ panel: 'versions', 'can-restore-version': true })
+  expect(drawing.menu).toMatchObject({ panel: 'versions' })
+})
+
+it('shows a picked version over the live drawing, which stays as it is, until going back', async () => {
+  openDrawing()
+  await nextTick()
+  expect(drawing.options?.ownsKeyboard()).toBe(true)
+
+  await preview()
+
+  expect(drawing.preview).toMatchObject({ seq: 7, view: { x: 4, y: 5, scale: 2 } })
+  expect(drawing.shownBar).toMatchObject({ version: VERSION, 'can-restore': true })
+  expect(committed.inert).toBe(true)
+  expect(drawing.options?.ownsKeyboard()).toBe(false)
+  expect(drawing.opened?.restoreVersion).not.toHaveBeenCalled()
+
+  call(drawing.shownBar, 'onBack')
+  await nextTick()
+
+  expect(drawing.preview).toBeNull()
+  expect(committed.inert).toBeUndefined()
+  expect(drawing.options?.ownsKeyboard()).toBe(true)
+})
+
+it('goes back to the live drawing on Esc, unless a dialog or menu is open', async () => {
+  const canvas = document.body.appendChild(document.createElement('div'))
+  canvas.setAttribute('role', 'listbox')
+  openDrawing()
+  await nextTick()
+  await preview()
+
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.setAttribute('role', 'dialog')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(drawing.preview).toMatchObject({ seq: 7 })
+
+  dialog.remove()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(drawing.preview).toBeNull()
+  canvas.remove()
+})
+
+it('restores a version after asking, then goes back to the live drawing and reloads the list', async () => {
+  const opened = openDrawing()
+  await nextTick()
+  await preview()
+
+  await confirmRestoreOf()
+
+  expect(ui.confirm).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'Restore this version?', confirmLabel: 'Restore' }),
+  )
+  expect(ui.fetched).toHaveBeenCalledWith(session, 7)
+  expect(opened.restoreVersion).toHaveBeenCalledWith(7, new Uint8Array([1, 2, 3]))
+  expect(ui.success).toHaveBeenCalledWith('Version restored')
+  expect(sideCalls.reloadVersions).toHaveBeenCalledOnce()
+  expect(drawing.preview).toBeNull()
+})
+
+it('says why a restore failed, and keeps showing the version', async () => {
+  const opened = openDrawing()
+  await nextTick()
+  await preview()
+  opened.restoreVersion.mockResolvedValueOnce({
+    isRestored: false,
+    message: 'This version is too large to restore',
+  })
+
+  await confirmRestoreOf()
+
+  expect(ui.error).toHaveBeenCalledWith('This version is too large to restore', {})
+  expect(ui.success).not.toHaveBeenCalled()
+  expect(drawing.preview).toMatchObject({ seq: 7 })
+})
+
+it('says so when the version cannot be fetched, and restores nothing', async () => {
+  const opened = openDrawing()
+  await nextTick()
+  ui.fetched.mockRejectedValueOnce(new Error('offline'))
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+
+  await confirmRestoreOf()
+
+  expect(ui.error).toHaveBeenCalledWith('Could not restore the version')
+  expect(opened.restoreVersion).not.toHaveBeenCalled()
+})
+
+it('lets a reader see versions but not restore them', async () => {
+  const opened = openDrawing()
+  opened.editable.value = false
+  await nextTick()
+  await preview()
+
+  expect(drawing.side).toMatchObject({ 'can-restore-version': false, 'can-save-version': false })
+  expect(drawing.shownBar).toMatchObject({ 'can-restore': false })
+})
+
+it('tells the panel when someone else restores a version', () => {
+  openDrawing()
+  const restored = { by: 'ana@example.com', version: null }
+
+  drawing.options?.onVersionRestored(restored)
+
+  expect(sideCalls.tellRestoredByOther).toHaveBeenCalledWith(restored)
 })
 
 it('hides the rail while the drawing is open, and gives it back on leaving', () => {
@@ -129,14 +367,15 @@ it('hides the rail while the drawing is open, and gives it back on leaving', () 
   expect(railHidden.value).toBe(false)
 })
 
-it('brings the rail back when the drawing fails to load', async () => {
+it('brings the rail back when the drawing fails to open', async () => {
   const opened = openDrawing()
   expect(railHidden.value).toBe(true)
 
-  opened.loadError.value = true
+  opened.mode.value = 'failed'
   await nextTick()
 
   expect(railHidden.value).toBe(false)
+  expect(host.textContent).toContain('Could not open this drawing.')
 })
 
 it('brings the rail back and hides the header when read access goes', async () => {
@@ -151,7 +390,7 @@ it('brings the rail back and hides the header when read access goes', async () =
   expect(drawing.header).toBeNull()
 })
 
-it('says view only for a reader, and editing paused once the saved drawing changed', async () => {
+it('says view only for a reader, and editing paused once the room stops', async () => {
   const opened = openDrawing()
 
   expect(drawing.header).toMatchObject({ 'title-label': 'Drawing title', 'view-only': false })
@@ -159,7 +398,194 @@ it('says view only for a reader, and editing paused once the saved drawing chang
   await nextTick()
   expect(drawing.header).toMatchObject({ 'view-only': true, 'state-badge': '' })
 
-  opened.conflict.value = true
+  opened.isPaused.value = true
+  opened.hasUnsent.value = true
   await nextTick()
-  expect(drawing.header).toMatchObject({ 'state-badge': 'Editing paused' })
+  expect(drawing.header).toMatchObject({ 'view-only': false, 'state-badge': 'Editing paused' })
+  expect(host.textContent).toContain('Your latest changes are kept on this device.')
+})
+
+it('shows an old drawing read only while it is upgraded for live editing', async () => {
+  const opened = openDrawing()
+  opened.mode.value = 'converting'
+  opened.editable.value = false
+  await nextTick()
+
+  expect(drawing.header).toMatchObject({ 'view-only': false })
+  expect(host.textContent).toContain('being upgraded for live editing')
+})
+
+it('opens the room on mount, and on leaving writes the open text and stroke before closing it', () => {
+  committed.order.length = 0
+  const opened = openDrawing()
+  expect(opened.open).toHaveBeenCalledOnce()
+
+  app?.unmount()
+  app = null
+  expect(committed.order).toEqual(['commit', 'close'])
+})
+
+it('reopens a failed drawing in place from its notice when it is in a call', async () => {
+  const opened = openDrawing({ focused: true })
+  opened.mode.value = 'failed'
+  await nextTick()
+
+  const reload = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Reload',
+  )
+  expect(reload).toBeDefined()
+  reload!.click()
+  await nextTick()
+
+  expect(opened.reopen).toHaveBeenCalledOnce()
+})
+
+it('shows only the whiteboard in a call, leaving the rail and navigation alone, and follows who it is told', async () => {
+  const { onBeforeRouteLeave } = await import('vue-router')
+  const unfollowed = vi.fn()
+  openDrawing({ focused: true, follow: 'ana@example.com', 'onUpdate:follow': unfollowed })
+
+  expect(drawing.header).toBeNull()
+  expect(railHidden.value).toBe(false)
+  expect(onBeforeRouteLeave).not.toHaveBeenCalled()
+  expect(drawing.options?.follow()).toBe('ana@example.com')
+
+  drawing.options?.onUnfollow()
+  expect(unfollowed).toHaveBeenCalledWith(null)
+})
+
+type MenuOption = {
+  label: string
+  disabled?: boolean
+  submenu?: MenuOption[]
+  onClick?: () => void
+}
+
+function exportEntries(): MenuOption[] {
+  const transfer: unknown = drawing.menu?.transfer
+  if (!Array.isArray(transfer)) throw new Error('No transfer options')
+  return transfer.filter((option) => String(option.label).startsWith('Export'))
+}
+
+async function openMenu() {
+  call(drawing.menu, 'onOpen', true)
+  await nextTick()
+}
+
+it('offers Export as PNG or SVG, also to readers, and only when there is something to export', async () => {
+  const opened = openDrawing()
+  opened.editable.value = false
+  await openMenu()
+
+  expect(exportEntries().map((option) => [option.label, option.disabled])).toEqual([
+    ['Export as PNG', true],
+    ['Export as SVG', true],
+  ])
+  expect(exportEntries()[0]!.submenu?.map((option) => option.label)).toEqual([
+    'White background',
+    'Transparent background',
+  ])
+
+  scene.value = { rectangles: [BOX], lines: [] }
+  await openMenu()
+  expect(exportEntries().every((option) => !option.disabled)).toBe(true)
+
+  scene.selection = ['gone']
+  await openMenu()
+  expect(exportEntries().every((option) => option.disabled)).toBe(true)
+})
+
+it('exports the selection after finishing typing, and saves it under the drawing title', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  scene.selection = ['box']
+  const file = new Blob(['png'])
+  exporting.run.mockResolvedValue({ file, missing: [] })
+  committed.order.length = 0
+  await openMenu()
+
+  exportEntries()[0]!.submenu![1]!.onClick!()
+  await vi.waitFor(() => expect(exporting.save).toHaveBeenCalled())
+
+  expect(committed.order).toEqual(['commit'])
+  expect(exporting.run).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scene: { rectangles: [BOX], lines: [] },
+      selection: ['box'],
+      format: 'png',
+      transparent: true,
+      fetch: session.credentials.fetch,
+    }),
+  )
+  expect(exporting.save).toHaveBeenCalledWith(file, 'Plan.png')
+  expect(ui.warning).not.toHaveBeenCalled()
+})
+
+it('still saves the file when pictures are left out, and names them', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  exporting.run.mockResolvedValue({ file: new Blob(['svg']), missing: ['beach', 'dog'] })
+  await openMenu()
+
+  exportEntries()[1]!.onClick!()
+  await vi.waitFor(() => expect(ui.warning).toHaveBeenCalled())
+
+  expect(exporting.save).toHaveBeenCalledWith(expect.any(Blob), 'Plan.svg')
+  expect(ui.warning).toHaveBeenCalledWith(
+    'Some pictures could not be loaded, so they were left out',
+    { description: 'beach.png, dog.png' },
+  )
+})
+
+it('names the pictures when none could be loaded and there is no file', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  exporting.run.mockResolvedValue({ file: null, missing: ['beach'] })
+  await openMenu()
+
+  exportEntries()[1]!.onClick!()
+  await vi.waitFor(() => expect(ui.warning).toHaveBeenCalled())
+
+  expect(exporting.save).not.toHaveBeenCalled()
+  expect(ui.error).not.toHaveBeenCalled()
+  expect(ui.warning).toHaveBeenCalledWith(
+    'The pictures could not be loaded, so nothing was exported',
+    { description: 'beach.png' },
+  )
+})
+
+it('opens view only on a phone: no editing, a note that says why, and Versions, Export and Share still offered', async () => {
+  screen.isPhone.value = true
+  const opened = openDrawing()
+  opened.editable.value = false
+  await nextTick()
+
+  expect(drawing.options?.mayEdit()).toBe(false)
+  expect(committed.phone).toBe(true)
+  expect(drawing.header).toMatchObject({ 'state-badge': 'View only on phone' })
+  expect(drawing.menu).toMatchObject({ panels: ['versions'] })
+  expect(drawing.menu?.transfer).toHaveLength(2)
+  expect(drawing.side).toMatchObject({
+    'can-restore-version': false,
+    'can-save-version': false,
+  })
+})
+
+it('keeps editing and says nothing about phones on a larger screen', async () => {
+  openDrawing()
+  await nextTick()
+
+  expect(drawing.options?.mayEdit()).toBe(true)
+  expect(committed.phone).toBe(false)
+  expect(drawing.header).toMatchObject({ 'state-badge': '' })
+})
+
+it('says only View only on a phone to someone who could not edit anyway', async () => {
+  screen.isPhone.value = true
+  const opened = openDrawing()
+  opened.editable.value = false
+  opened.writable.value = false
+  await nextTick()
+
+  expect(drawing.header).toMatchObject({ 'state-badge': '', 'view-only': true })
 })

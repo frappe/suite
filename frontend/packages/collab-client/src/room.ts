@@ -18,6 +18,7 @@ import { Sender } from './sender'
 import type { StoredEntry, StoredSession } from './store'
 import {
   isRecoverable,
+  type Answer,
   type Blocked,
   type CollabRoom,
   type Held,
@@ -61,6 +62,8 @@ export class Room implements CollabRoom {
   stopReason: string | null = null
   private recovering: Promise<boolean> | null = null
   private losingAccess: Promise<void> | null = null
+  private hasSession: boolean
+  private acquiring: Promise<boolean> | null = null
   copiesKept = 0
   copyFailed = false
   private lateTypingKeptNowhere = 0
@@ -96,6 +99,7 @@ export class Room implements CollabRoom {
     this.lineage = init.lineage
     this.epoch = init.epoch
     this.writable = init.canWrite
+    this.hasSession = init.canWrite
     this.bound = init.bound
     this.committed = yjs.decodeStateVector(yjs.encodeStateVector(init.doc))
     this.device = null
@@ -381,17 +385,105 @@ export class Room implements CollabRoom {
   }
 
   async regainAccess(mayEdit: () => boolean) {
-    if (!this.losingAccess) return
+    if (this.losingAccess) {
+      await this.losingAccess
+    }
 
-    await this.losingAccess
     if (!mayEdit() || this.stopReason || this.closed || this.newerSchema) return
 
     if (this.blocked && !isRecoverable(this.blocked)) return
 
+    if (!this.hasSession) {
+      if (this.options.signedIn() === 'Guest') return
+      if (!(await this.acquireSession())) return
+      if (!mayEdit() || this.stopReason || this.closed || this.newerSchema) return
+      if (this.blocked && !isRecoverable(this.blocked)) return
+    }
+
     this.losingAccess = null
-    this.writable = true
-    this.notifyListeners()
-    this.refreshDevice()
+    if (!this.writable) {
+      this.writable = true
+      this.notifyListeners()
+      this.refreshDevice()
+    }
+  }
+
+  async refreshAccess(mayEdit: () => boolean) {
+    if (this.closed || this.needsRebuild || this.newerSchema) return
+
+    if (this.puller.inFlight) {
+      await this.pull()
+      if (this.closed || this.needsRebuild || this.newerSchema) return
+    }
+
+    const wasCleanLostRead =
+      this.blocked === 'lost_read' &&
+      this.stopReason === 'lost_access' &&
+      !this.unsent &&
+      !this.copiesKept &&
+      !this.failed
+    if (wasCleanLostRead) {
+      this.blocked = null
+      this.stopReason = null
+      this.notifyListeners()
+      await this.recovering
+      if (this.closed || this.unsent || this.copiesKept || this.failed) return
+      if (this.device && this.hasSession && this.bound) {
+        await this.saveOwnSession(this.device)
+      }
+    }
+
+    if (this.readBlocked || this.closed) return
+
+    await this.pull()
+    if (wasCleanLostRead && mayEdit()) {
+      await this.regainAccess(mayEdit)
+    }
+  }
+
+  private acquireSession(): Promise<boolean> {
+    if (this.hasSession) return Promise.resolve(true)
+
+    this.acquiring ??= this.bindNewSession().finally(() => {
+      this.acquiring = null
+    })
+    return this.acquiring
+  }
+
+  private async bindNewSession(): Promise<boolean> {
+    let answer: Answer
+    try {
+      answer = await this.options.endpoints.session(this.ownOutbox.sid)
+    } catch {
+      return false
+    }
+
+    if (this.closed || this.stopReason) return false
+
+    const { client_id } = readReply(answer)
+    if (
+      answer.status !== HTTP_OK ||
+      typeof client_id !== 'number' ||
+      !Number.isInteger(client_id) ||
+      client_id <= 0
+    ) {
+      return false
+    }
+
+    this.ownClients.delete(this.ownOutbox.cid)
+    Object.defineProperty(this.doc, 'clientID', {
+      value: client_id,
+      writable: true,
+      configurable: true,
+    })
+    this.ownOutbox.cid = client_id
+    this.ownClients.add(client_id)
+    this.hasSession = true
+    if (this.device && this.bound) {
+      await this.saveOwnSession(this.device)
+    }
+
+    return true
   }
 
   private async boundedFlush() {

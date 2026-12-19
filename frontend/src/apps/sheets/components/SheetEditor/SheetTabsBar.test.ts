@@ -35,6 +35,7 @@ function mountBar(overrides: Partial<BarProps> = {}) {
     dragStart: vi.fn(),
     drop: vi.fn(),
     renameEnd: vi.fn(),
+    peerClick: vi.fn(),
   }
   const renameSheet = vi.fn((_from: string, to: string) => to !== 'Taken')
   const props = reactive({
@@ -61,6 +62,7 @@ function mountBar(overrides: Partial<BarProps> = {}) {
         onDragStart: events.dragStart,
         onTabDrop: events.drop,
         onRenameEnd: events.renameEnd,
+        onPeerClick: events.peerClick,
       }),
   })
   app.mount(root)
@@ -123,7 +125,17 @@ describe('SheetTabsBar', () => {
     await settle()
     expect(events.tabClick).not.toHaveBeenCalled()
     tab(root, 'Sheet2').click()
-    expect(events.tabClick).toHaveBeenCalledWith('Sheet2')
+    expect(events.tabClick).toHaveBeenCalledWith('Sheet2', expect.any(MouseEvent))
+  })
+
+  it('jumps to a peer when their dot on a tab is clicked, without switching to the tab first', async () => {
+    const ann = { user: 'ann@x', full_name: 'Ann Lee', colour: PALETTE[0]! }
+    const { root, events } = mountBar({ peersBySubSheet: new Map([['Sheet2', [ann]]]) })
+    await settle()
+    const dot = tab(root, 'Sheet2').querySelector<HTMLElement>('.sn-tab-peer-dot')!
+    dot.click()
+    expect(events.peerClick).toHaveBeenCalledWith('ann@x')
+    expect(events.tabClick).not.toHaveBeenCalled()
   })
 
   it('does not switch when the tab you are on is clicked', async () => {

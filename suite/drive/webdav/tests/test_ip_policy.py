@@ -20,8 +20,7 @@ from suite.drive.webdav import auth, dispatch
 class TestWebDAVIPPolicy(unittest.TestCase):
     def setUp(self) -> None:
         self.user = "dav-policy@example.com"
-        self.user_doc = Mock(bypass_restrict_ip_check_if_2fa_enabled=0)
-        self.user_doc.get_restricted_ip_list.return_value = ["192.0.2."]
+        self.user_doc = frappe.get_doc({"doctype": "User", "restrict_ip": "192.0.2.10"})
         self.tracker = Mock()
         self.tracker.is_user_allowed.return_value = True
         self.db = Mock()

@@ -16,7 +16,7 @@
     "paths": {
       "@/*": ["./frontend/src/*"]
     },
-    "types": ["unplugin-icons/types/vue", "vite/client"]
+    "types": ["vite/client"]
   },
   "include": [
     "frontend/src/**/*.ts",

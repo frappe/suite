@@ -277,6 +277,18 @@ def load_changes(doc: frappe._dict, after_rev: int) -> bytes:
     return b"[" + b",".join(entries) + b"]"
 
 
+def load_change(doc_id: str, rev: int) -> tuple[str, dict] | None:
+    """Answer the user who saved the change at `rev` and the change as it was sent, or None when the sheet keeps none."""
+    change = Table(CHANGE_TABLE)
+    query = frappe.qb.from_(change).select(change.user, change.gz).where(change.doc_id == doc_id)
+    found = query.where(change.rev == rev).run()
+    if not found:
+        return None
+
+    [(user, packed)] = found
+    return user, orjson.loads(gzip.decompress(packed))
+
+
 def entry_json(rev: int, browser: int | None, seq: int | None, change: bytes) -> bytes:
     """Answer one change, stored as the JSON `change`, as every browser gets it."""
     head = orjson.dumps({"rev": int(rev), "session": int(browser or 0), "seq": int(seq or 0)})

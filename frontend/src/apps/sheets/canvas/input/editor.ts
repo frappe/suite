@@ -1,7 +1,9 @@
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
+import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
+import { isTextField } from '../../utils/text-field.js'
 import type { CellBox } from '../painters/cell-text-box.js'
 import type { Cell } from '../selection.js'
-import type { CellFormat } from '../types.js'
+import type { CellEditPlace, CellFormat } from '../types.js'
 import type { Autocomplete } from './autocomplete.js'
 import { canInsertRef, isPickToggle, type RangePicker } from './range-picker.js'
 
@@ -39,6 +41,7 @@ export interface EditorOptions {
   canEdit(): boolean
   isCellEditable(r: number, c: number): boolean
   onBlockedEdit(): void
+  cellEditPlace?(next: Element, held: boolean): CellEditPlace
   collapseSelection(): void
   ensureVisible(r: number, c: number): void
   onInput(value: string): void
@@ -59,6 +62,7 @@ export interface Editor {
   reposition(): void
   afterRender(): void
   releaseOverlay(): void
+  dispose(): void
 }
 
 const HOLD_LIMIT_MS = 200
@@ -80,6 +84,8 @@ export function createEditor(o: EditorOptions): Editor {
   let isTypedOver = false
   let shown: EditorFormat = {}
   let held: { cell: Cell; timer: ReturnType<typeof setTimeout> } | null = null
+  let toolsHeld = false
+  let parked = false
 
   function reposition(): void {
     const cell = open ? o.activeCell() : held?.cell
@@ -131,6 +137,7 @@ export function createEditor(o: EditorOptions): Editor {
     o.ensureVisible(r, c)
     dropHold()
     open = true
+    unpark()
     reposition()
     o.overlay.show(value)
     o.onInput(value)
@@ -139,6 +146,7 @@ export function createEditor(o: EditorOptions): Editor {
 
   function commit(keepShown = true): void {
     if (!open) return
+    unpark()
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
@@ -185,6 +193,14 @@ export function createEditor(o: EditorOptions): Editor {
       setMode(mode === 'enter' ? 'edit' : 'enter')
       return
     }
+    if (isRefToggle(e)) {
+      if (o.picker.isKeyPicking()) o.picker.keyCommit()
+      const toggled = toggleRefAt(el.value, el.selectionEnd)
+      if (!toggled) return
+      e.preventDefault()
+      setText(toggled.value, toggled.caret)
+      return
+    }
     if (o.picker.isKeyPicking() && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
       o.picker.keyCommit()
     }
@@ -228,6 +244,7 @@ export function createEditor(o: EditorOptions): Editor {
         return
       }
       open = false
+      unpark()
       o.overlay.hide()
       o.picker.clear()
       o.render()
@@ -248,15 +265,74 @@ export function createEditor(o: EditorOptions): Editor {
     if (open) setMode('edit')
   })
 
-  el.addEventListener('blur', () => {
+  function commitOnLeave(): void {
     if (!open) return
+    unpark()
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
     holdOverlay()
     o.onCommit(value, isTypedOver)
     o.render()
+  }
+
+  function placeOf(next: EventTarget | null): CellEditPlace {
+    return next instanceof Element ? (o.cellEditPlace?.(next, toolsHeld) ?? null) : null
+  }
+
+  function unpark(): void {
+    toolsHeld = false
+    parked = false
+  }
+
+  function resume(): void {
+    parked = false
+    el.focus({ preventScroll: true })
+  }
+
+  function onPointerDown(e: Event): void {
+    if (!open || e.target === el || !(e.target instanceof Element)) return
+    toolsHeld = placeOf(e.target) !== null
+  }
+
+  function onFocusIn(e: FocusEvent): void {
+    if (!parked || !(e.target instanceof Element)) return
+    if (e.target === el) {
+      parked = false
+      return
+    }
+    const place = placeOf(e.target)
+    if (!place) commitOnLeave()
+    else if (place === 'tools' && !isTextField(e.target)) resume()
+  }
+
+  function onFocusOut(e: FocusEvent): void {
+    if (!parked || e.relatedTarget) return
+    setTimeout(() => {
+      const now = document.activeElement
+      if (parked && (!now || now === document.body)) resume()
+    })
+  }
+
+  el.addEventListener('blur', (e) => {
+    if (!open) return
+    if (placeOf(e.relatedTarget)) {
+      parked = true
+      return
+    }
+    commitOnLeave()
   })
+
+  const doc = el.ownerDocument
+  doc.addEventListener('pointerdown', onPointerDown, true)
+  doc.addEventListener('focusin', onFocusIn)
+  doc.addEventListener('focusout', onFocusOut)
+
+  function dispose(): void {
+    doc.removeEventListener('pointerdown', onPointerDown, true)
+    doc.removeEventListener('focusin', onFocusIn)
+    doc.removeEventListener('focusout', onFocusOut)
+  }
 
   return {
     open: openEditor,
@@ -267,5 +343,6 @@ export function createEditor(o: EditorOptions): Editor {
     reposition,
     afterRender,
     releaseOverlay,
+    dispose,
   }
 }

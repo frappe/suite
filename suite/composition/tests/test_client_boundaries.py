@@ -46,7 +46,7 @@ class TestClientBoundaries(TestCase):
 
     def test_single_account_search_returns_explicit_rows_and_total(self):
         with (
-            patch.object(mail, "normalize_filter", return_value={"text": "hello"}),
+            patch.object(mail, "searched_filter", return_value={"text": "hello"}),
             patch.object(mail, "search_threads", return_value=([{"id": "a"}], 42)),
             patch.object(mail, "_tag_search_results"),
             patch.object(mail, "_mark_acting"),

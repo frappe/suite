@@ -19,6 +19,7 @@ export interface RenderOptions {
   selEnd: Cell
   selMode: SelMode
   editing: boolean
+  canEdit?: boolean
   dragging?: boolean
   freeze: { readonly rows: number; readonly cols: number }
   getDiffFor: ((id: string) => boolean) | null
@@ -74,6 +75,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     selEnd,
     selMode,
     editing,
+    canEdit = true,
     dragging = false,
     freeze: frz,
     getDiffFor,
@@ -145,8 +147,17 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     ctx.restore()
 
     if (!editing && selMode === 'cell')
-      selPainter.drawSelectionBorder(sel, range, fc, fr, mainX, mainY, cssW, cssH, (id) =>
-        cells.getMergeInfo?.(id),
+      selPainter.drawSelectionBorder(
+        sel,
+        range,
+        fc,
+        fr,
+        mainX,
+        mainY,
+        cssW,
+        cssH,
+        (id) => cells.getMergeInfo?.(id),
+        canEdit,
       )
 
     if (frozW_ > 0 || frozH_ > 0) gridPainter.drawFreezeSeparators(frozW_, frozH_, edgeX, edgeY)

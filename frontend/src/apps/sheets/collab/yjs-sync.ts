@@ -9,7 +9,7 @@ import {
   saveStateOf,
   undoneChangeNotice,
 } from './messages'
-import { readPresence, sendSelection, sendTyping } from './presence'
+import { readPresence, sendFollowing, sendSelection, sendTyping, sendView } from './presence'
 import { restoreVersion } from './restore'
 import { openSheetRoom, type OpenSheetOptions, type SheetRoom } from './room'
 import { isDocDayFirst, roots, setDateOrder } from './schema'
@@ -65,6 +65,7 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
     get isDayFirst() {
       return isDocDayFirst(doc)
     },
+    splitsLargeChanges: false,
     listen(events) {
       meta.observe(events.dateOrder)
       const offs = [
@@ -84,7 +85,7 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
     redo: undo.redo,
     setDayFirst: (isDayFirst) => setDateOrder(doc, isDayFirst ? 'dmy' : 'mdy', glue.localOrigin),
     people(me, person) {
-      if (!room.presence) return { users: [], cursors: new Map() }
+      if (!room.presence) return { users: [], cursors: new Map(), followers: 0 }
       return readPresence(room.presence, doc, me, person)
     },
     shareSelection(selection) {
@@ -93,6 +94,12 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
     },
     shareTyping() {
       if (room.presence) sendTyping(room.presence)
+    },
+    shareView(view) {
+      if (room.presence) sendView(room.presence, doc, view)
+    },
+    shareFollowing(pid) {
+      if (room.presence) sendFollowing(room.presence, pid)
     },
     sharedSelection: () => selectionFromIds(doc, selected),
     typedInputs: (name) => typedInputs(doc, name),

@@ -57,7 +57,7 @@ import json
 import math
 import re
 import zipfile
-from typing import IO
+from typing import IO, NamedTuple
 
 import frappe
 from frappe import _
@@ -76,6 +76,14 @@ from suite.sheets.sync.systems import new_sync_setting
 from suite.sheets.time_zone import date_order, user_time_zone
 
 DOCTYPE = "Sheet"
+
+
+class ArrayAnchor(NamedTuple):
+    row: int
+    column: int
+    waits: bool
+
+
 MIME = "frappe/sheet"
 NODE_FIELD = "node"
 
@@ -557,12 +565,16 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
+        kept: dict[str, list[ArrayAnchor]] = {}
         seen = 0
         slots = 0
         order = date_order(user_time_zone())
         for name in names:
-            rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots, order)
+            later: list[ArrayAnchor] = []
+            rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots, order, later)
             packed[name] = {"rows": rows}
+            if later:
+                kept[name] = later
             if cell_formats:
                 formats[name] = {"cells": cell_formats, "cols": {}, "rows": {}}
             slice_ = _merge_slice(merges.get(name) or ())
@@ -571,9 +583,14 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     finally:
         book.close()
 
+    array_values, array_fallbacks = _saved_values(raw, kept, packed, order) if kept else ({}, {})
     with zipfile.ZipFile(io.BytesIO(raw)) as package:
         book_styles = xlsx_style.read_book_styles(package)
     styled, settings = _styled_formats(names, formats, merges, sheet_styles, book_styles)
+    if array_values:
+        settings["arrayValues"] = array_values
+    if array_fallbacks:
+        settings["arrayFallbacks"] = array_fallbacks
     return _workbook_json(
         packed,
         styled,
@@ -740,8 +757,18 @@ def _workbook_json(
     return plain
 
 
-def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tuple[dict, dict, int, int]:
+def _read_worksheet(
+    worksheet, seen: int, slots: int, order: str = "mdy", kept: list[ArrayAnchor] | None = None
+) -> tuple[dict, dict, int, int]:
     """Pack one worksheet into row arrays plus its per-cell number formats.
+
+    An array formula that fills one cell keeps its formula, which the engine
+    works out. One that fills a range, and a data table, can't be worked out
+    the same way: its anchor is added to `kept` with `waits` set, 0-based,
+    for `_saved_values` to replace with the value Excel saved. Until then an
+    array formula holds its formula and a data table holds nothing. A one-cell
+    array formula is added with `waits` unset: its saved value goes to the
+    import as a fallback, for a result that would spill.
 
     `seen` counts cells that carry a value; `slots` counts what the packing
     actually allocates. They are not the same number, and only the second one
@@ -763,13 +790,19 @@ def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tup
                     ),
                     frappe.ValidationError,
                 )
-            value = _cell_value(cell.value)
-            if value == "":
+            row_index = int(cell.row) - 1
+            column_index = int(cell.column) - 1
+            value = cell.value
+            waits = False
+            if cell.data_type == "f" and not isinstance(value, str):
+                value, waits = _formula_input(value, cell.coordinate)
+                if kept is not None and (waits or value):
+                    kept.append(ArrayAnchor(row_index, column_index, waits))
+            value = _cell_value(value)
+            if value == "" and not waits:
                 continue
             if cell.data_type == "s":
                 value = _text_input(value, order)
-            row_index = int(cell.row) - 1
-            column_index = int(cell.column) - 1
             packed = rows.setdefault(str(row_index), [])
             slots += max(0, column_index + 1 - len(packed))
             if slots > MAX_IMPORT_SLOTS:
@@ -781,13 +814,68 @@ def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tup
                 )
             while len(packed) <= column_index:
                 packed.append(None)
-            packed[column_index] = value
+            packed[column_index] = value or None
             number_format = xlsx_style.number_format(getattr(cell, "number_format", None))
             if number_format:
                 formats[f"{xlsx_style.column_label(column_index)}{row_index + 1}"] = {
                     "numberFormat": number_format
                 }
     return rows, formats, seen, slots
+
+
+def _formula_input(formula, coordinate: str) -> tuple[str, bool]:
+    """The input for an openpyxl array or data table formula, and whether it waits for the value Excel saved."""
+    from openpyxl.worksheet.formula import ArrayFormula
+
+    text = (formula.text or "") if isinstance(formula, ArrayFormula) else ""
+    if text and (formula.ref or coordinate).replace("$", "") in (coordinate, f"{coordinate}:{coordinate}"):
+        return text, False
+    return text, True
+
+
+def _saved_values(
+    raw: bytes, kept: dict[str, list[ArrayAnchor]], packed: dict[str, dict], order: str
+) -> tuple[dict[str, list[str]], dict[str, dict[str, str]]]:
+    """Put the value Excel saved into each `kept` cell of `packed` that waits for it.
+
+    Answers the cells it put a value in, by sheet, and the saved values of the
+    other `kept` cells, by sheet and cell label.
+
+    openpyxl reads a formula or its saved value, never both, so the saved values
+    are read in a second pass over the sheets that need them, up to the last
+    row that does. A cell with no saved value keeps what `_read_worksheet` gave it.
+    """
+    from openpyxl import load_workbook
+
+    changed: dict[str, list[str]] = {}
+    fallbacks: dict[str, dict[str, str]] = {}
+    book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    try:
+        for name, cells in kept.items():
+            wanted = {(a.row, a.column): a.waits for a in cells}
+            rows = packed[name]["rows"]
+            last = max(a.row for a in cells) + 1
+            for line in book[name].iter_rows(min_row=1, max_row=last):
+                for cell in line:
+                    if cell.value is None:
+                        continue
+                    at = (int(cell.row) - 1, int(cell.column) - 1)
+                    if at not in wanted:
+                        continue
+                    value = _cell_value(cell.value)
+                    if value == "":
+                        continue
+                    if cell.data_type == "s":
+                        value = _text_input(value, order)
+                    label = f"{xlsx_style.column_label(at[1])}{at[0] + 1}"
+                    if wanted[at]:
+                        rows[str(at[0])][at[1]] = value
+                        changed.setdefault(name, []).append(label)
+                    else:
+                        fallbacks.setdefault(name, {})[label] = value
+    finally:
+        book.close()
+    return changed, fallbacks
 
 
 def _text_input(text: str, order: str) -> str:

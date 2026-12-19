@@ -1,9 +1,10 @@
 <template>
   <Popover>
     <template #trigger>
-      <ChevronDown
-        class="text-ink-gray-5 hover:bg-surface-gray-2 mt-px h-3.5 w-3.5 cursor-pointer rounded-1"
+      <span
+        class="lucide-chevron-down text-ink-gray-5 hover:bg-surface-gray-2 mt-px h-3.5 w-3.5 cursor-pointer rounded-1"
         @click.stop
+        aria-hidden="true"
       />
     </template>
     <template #default>
@@ -14,7 +15,6 @@
 
 <script lang="ts" setup>
 import { Popover } from 'frappe-ui'
-import { ChevronDown } from 'lucide-vue-next'
 
 import MailDetails from '@/apps/mail/components/MailDetails.vue'
 import type { Mail } from '@/apps/mail/types'

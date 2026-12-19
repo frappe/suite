@@ -4,7 +4,12 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
-      <TitleField v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
+      <TitleField
+        v-model="title"
+        :label="__('Title')"
+        :placeholder="__('Time off')"
+        :autofocus="active && !touch"
+      />
     </Teleport>
     <SectionCard
       v-if="calendarOptions.length"
@@ -21,7 +26,7 @@
       class="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center"
     >
       <span class="flex size-10 items-center justify-center rounded-full bg-surface-gray-2">
-        <CalendarOff class="size-5 text-ink-gray-5" :stroke-width="1.5" />
+        <span class="lucide-calendar-off size-5 text-ink-gray-5" aria-hidden="true" />
       </span>
       <p class="max-w-64 text-p-sm text-ink-gray-5">{{ EXPLAINER }}</p>
     </div>
@@ -39,7 +44,6 @@
 
 <script setup lang="ts">
 import { toast } from 'frappe-ui'
-import { CalendarOff } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'

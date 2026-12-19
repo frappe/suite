@@ -30,7 +30,10 @@ export function useWorkbook({
   syncNames,
   onVersion,
   onUsedExtent,
+  onUsedCells,
+  onWritten,
   onCrash,
+  onCellsShown,
   numberFormatOf,
   setNumberFormat,
   isDayFirst = () => false,
@@ -52,7 +55,10 @@ export function useWorkbook({
     const provider = createCellProvider({
       client,
       cache,
-      requestRender: () => getGrid()?.render?.(),
+      requestRender: () => {
+        getGrid()?.scheduleRender?.()
+        onCellsShown?.()
+      },
       isDayFirst,
     })
     const offSheets = client.onSheets(() => {
@@ -135,6 +141,7 @@ export function useWorkbook({
     const toEngine = imported ? importedInput : typedInput
     if (commands.length === 1) dispatch(commands[0], toEngine)
     else if (commands.length > 1) dispatch(command('batch', { commands }), toEngine)
+    if (commands.length) onWritten?.(sn, Object.keys(map))
   }
 
   let typing = null
@@ -251,9 +258,9 @@ export function useWorkbook({
     return engine ? engine.client.readCells({ ...args, dayFirst: isDayFirst() }) : { cells: [] }
   }
 
-  async function findCells(sheet, query) {
+  async function findCells(sheet, query, { all = false } = {}) {
     if (!engine) return []
-    const { cells } = await engine.client.findCells({ sheet, query, dayFirst: isDayFirst() })
+    const { cells } = await engine.client.findCells({ sheet, query, all, dayFirst: isDayFirst() })
     return cells
   }
 
@@ -414,8 +421,12 @@ export function useWorkbook({
     return !typing && engine.provider.hasFinalValue(sn, p.row + 1, p.col + 1)
   }
 
+  let usedRaw = null
+  let formulaRaw = null
+  let usedSheet = null
   let usedIds = []
   let usedKeys = new Float64Array(0)
+  let formulaKeys = new Float64Array(0)
   let usedMax = null
   let usedReading = false
   let usedStale = false
@@ -428,30 +439,17 @@ export function useWorkbook({
     usedReading = true
     const sn = currentSheet.value
     engine.client
-      .usedCells({ sheet: sn })
-      .then(({ cells }) => {
+      .usedAndFormulaCells({ sheet: sn })
+      .then(({ cells, formulas }) => {
         if (currentSheet.value !== sn) return
-        const ids = []
-        const keys = new Float64Array(cells.length >> 1)
-        let sorted = true
-        let maxRow = -1,
-          maxCol = -1
-        for (let i = 0; i < cells.length; i += 2) {
-          const r = cells[i] - 1,
-            c = cells[i + 1] - 1
-          ids.push(cellId(r, c))
-          const key = cellKey(r, c)
-          if (i && keys[(i >> 1) - 1] > key) sorted = false
-          keys[i >> 1] = key
-          if (r > maxRow) maxRow = r
-          if (c > maxCol) maxCol = c
+        if (usedSheet !== sn || !sameCells(usedRaw, cells)) storeUsedCells(sn, cells)
+        if (!sameCells(formulaRaw, formulas)) {
+          formulaRaw = formulas
+          formulaKeys = keysOf(formulas)
         }
-        if (!sorted) keys.sort()
-        usedIds = ids
-        usedKeys = keys
-        usedMax = ids.length ? { maxRow, maxCol } : null
         if (usedMax) onUsedExtent(usedMax)
-        getGrid()?.render?.()
+        getGrid()?.scheduleRender?.()
+        onUsedCells?.()
       })
       .catch((e) => {
         if (engine && currentSheet.value === sn)
@@ -466,12 +464,75 @@ export function useWorkbook({
       })
   }
 
+  function sameCells(a, b) {
+    if (!a || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+    return true
+  }
+
+  function keysOf(cells) {
+    const keys = new Float64Array(cells.length >> 1)
+    let sorted = true
+    for (let i = 0; i < cells.length; i += 2) {
+      const key = cellKey(cells[i] - 1, cells[i + 1] - 1)
+      if (i && keys[(i >> 1) - 1] > key) sorted = false
+      keys[i >> 1] = key
+    }
+    if (!sorted) keys.sort()
+    return keys
+  }
+
+  function storeUsedCells(sn, cells) {
+    let maxRow = -1,
+      maxCol = -1
+    for (let i = 0; i < cells.length; i += 2) {
+      if (cells[i] - 1 > maxRow) maxRow = cells[i] - 1
+      if (cells[i + 1] - 1 > maxCol) maxCol = cells[i + 1] - 1
+    }
+    const keys = keysOf(cells)
+    usedRaw = cells
+    usedSheet = sn
+    usedIds = null
+    usedKeys = keys
+    usedMax = keys.length ? { maxRow, maxCol } : null
+  }
+
   function usedCellIds() {
-    return usedIds
+    if (usedIds) return usedIds
+    const ids = []
+    const cells = usedRaw ?? []
+    for (let i = 0; i < cells.length; i += 2) ids.push(cellId(cells[i] - 1, cells[i + 1] - 1))
+    usedIds = ids
+    return ids
   }
 
   function usedCellKeys() {
     return usedKeys
+  }
+
+  function formulaCellKeys() {
+    return formulaKeys
+  }
+
+  let watched = null
+  async function changedDisplays(sn, ids) {
+    if (!engine) return []
+    const { client } = engine
+    const was = watched?.client === client && watched.sheet === sn ? watched.ids : null
+    watched = { client, sheet: sn, ids }
+    if (!ids.length && !was?.length) return []
+    const cells =
+      ids === was
+        ? undefined
+        : ids.flatMap((id) => {
+            const p = parseCellId(id)
+            return p ? [p.row + 1, p.col + 1] : []
+          })
+    const res = await client.changedDisplays({ sheet: sn, ...(cells && { cells }) })
+    const out = []
+    for (let i = 0; i < res.cells.length; i += 2)
+      out.push({ sheet: sn, row: res.cells[i] - 1, col: res.cells[i + 1] - 1 })
+    return out
   }
 
   function usedExtent() {
@@ -581,6 +642,8 @@ export function useWorkbook({
     refreshUsedCells,
     usedCellIds,
     usedCellKeys,
+    formulaCellKeys,
+    changedDisplays,
     usedExtent,
     sheetExtent,
     usedCells,

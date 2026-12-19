@@ -65,7 +65,9 @@
 import { Button, Skeleton } from 'frappe-ui'
 import { computed } from 'vue'
 
+import { dayFirstFormat } from '@/apps/calendar/booking/internal/labels'
 import type { Month } from '@/apps/calendar/booking/internal/slotDays'
+import { weekStart } from '@/apps/calendar/utils/weekStart'
 import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
@@ -89,7 +91,7 @@ const title = computed(() =>
 )
 
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' })
-const labelFormat = new Intl.DateTimeFormat(undefined, {
+const labelFormat = dayFirstFormat({
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -97,11 +99,12 @@ const labelFormat = new Intl.DateTimeFormat(undefined, {
 })
 
 const weekdays = Array.from({ length: 7 }, (_, index) =>
-  weekdayFormat.format(new Date(Date.UTC(2023, 0, 2 + index))),
+  weekdayFormat.format(new Date(Date.UTC(2023, 0, 1 + weekStart + index))),
 )
 
 const lead = computed(
-  () => (new Date(Date.UTC(props.month.year, props.month.month, 1)).getUTCDay() + 6) % 7,
+  () =>
+    (new Date(Date.UTC(props.month.year, props.month.month, 1)).getUTCDay() - weekStart + 7) % 7,
 )
 
 const describe = (key: string) => ({

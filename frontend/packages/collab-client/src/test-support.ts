@@ -21,6 +21,9 @@ interface PublishedRow {
   restore?: boolean
 }
 
+const KEY_EPOCH_MS = 150_000
+const START_OF_A_KEY_EPOCH = KEY_EPOCH_MS * 12_000_000
+
 export function reply(status: number, body: unknown): Answer {
   return {
     status,
@@ -162,6 +165,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
       tail_bound: rows
         .filter((row) => row.rev > checkpoint.base)
         .reduce((sum, row) => sum + row.bytes.byteLength, 0),
+      accepts_gzip: true,
     }
   }
 
@@ -179,10 +183,11 @@ export function fakeServer(state = 'live', lineage = 'L') {
   const realtime: RealtimeFixture = { answers: true, publishing: true, sockets: [] }
   function roomKeys() {
     const now = Date.now() / 1000
-    const at = Math.floor(now / 150)
+    const epochSeconds = KEY_EPOCH_MS / 1000
+    const at = Math.floor(now / epochSeconds)
     const nextAt = at + 1
     const keys = [`sc:${lineage}:${at}`, `sc:${lineage}:${nextAt}`]
-    return { epoch: at, keys, epoch_seconds: 150, server_time: now }
+    return { epoch: at, keys, epoch_seconds: epochSeconds, server_time: now }
   }
 
   function publish(event: string, message: unknown) {
@@ -788,6 +793,7 @@ export async function device() {
 
 export function fakeTime() {
   return vi.useFakeTimers({
+    now: START_OF_A_KEY_EPOCH,
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
   })
 }

@@ -7,4 +7,5 @@ export const sheetsDocument: DocumentTypeDefinition = {
   newLabel: () => __('Spreadsheet'),
   icon: 'sheets',
   loadSurface: async () => (await import('@/apps/sheets/surface/SheetsSurface.vue')).default,
+  focusable: true,
 }

@@ -24,10 +24,7 @@
           :options="colorOptions"
         >
           <template #item-prefix="{ item }">
-            <span
-              class="size-2.5 shrink-0 rounded-full"
-              :style="{ background: eventColor(item.value) }"
-            />
+            <CalendarColorDot :color="item.value" />
           </template>
         </FormControl>
         <FormControl
@@ -46,6 +43,7 @@ import { FormControl, type DialogAction } from 'frappe-ui'
 import { computed, reactive, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import { userStore } from '@/apps/calendar/stores/user'
 import { raiseToast } from '@/apps/calendar/utils'
 import {
@@ -53,12 +51,11 @@ import {
   isDeletableCalendar,
   type CalendarRow,
 } from '@/apps/calendar/utils/calendars'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { failureLine } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 
 const { calendar } = defineProps<{ calendar?: CalendarRow }>()
 const emit = defineEmits<{

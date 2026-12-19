@@ -28,10 +28,10 @@
     >
       <span class="relative mt-0.5 shrink-0">
         <Avatar
-          v-if="'activity' in notification"
+          v-if="actorOf(notification)"
           size="lg"
-          :label="notification.actor.full_name"
-          :image="notification.actor.user_image ?? undefined"
+          :label="actorOf(notification)?.full_name"
+          :image="actorOf(notification)?.user_image ?? undefined"
         />
         <span v-else class="flex size-8 items-center justify-center rounded-full bg-surface-gray-2">
           <span
@@ -41,11 +41,12 @@
           />
         </span>
         <span
-          v-if="'activity' in notification"
+          v-if="'activity' in notification || appIcon(notification)"
           class="absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full bg-surface-base ring-1 ring-outline-gray-1"
           aria-hidden="true"
         >
-          <span class="size-3" :class="itemIcon(notification)" />
+          <span v-if="'activity' in notification" class="size-3" :class="itemIcon(notification)" />
+          <component :is="appIcon(notification)" v-else class="size-3 text-ink-blue-6" />
         </span>
       </span>
       <span class="min-w-0 flex-1">
@@ -91,6 +92,7 @@ import { Avatar, Button, ScrollArea, Skeleton } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 
 import { api, useInfiniteQuery, useMutation } from '@/api'
+import { calendarArea } from '@/apps/calendar'
 import {
   driveNodeIcon,
   driveNodeIconTint,
@@ -166,6 +168,19 @@ async function openNotification(notification: DriveNotification) {
     ...destination,
     state: { ...destination.state, ...mentionedByState(mentionedBy) },
   })
+}
+
+function actorOf(notification: DriveNotification) {
+  if ('activity' in notification) return notification.actor
+  return 'message' in notification ? notification.message.actor : null
+}
+
+const APP_ICONS = { calendar: calendarArea.icon }
+
+function appIcon(notification: DriveNotification) {
+  return 'message' in notification && notification.message.app
+    ? APP_ICONS[notification.message.app]
+    : undefined
 }
 
 function itemIcon(notification: Extract<DriveNotification, { activity: unknown }>) {

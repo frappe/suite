@@ -6,7 +6,7 @@ import { createApp, defineComponent, h } from 'vue'
 
 import { withOverride } from '@/platform/theme'
 
-import { APP_ICON_NAMES, appIconSvg, ESPRESSO, ESPRESSO_DARK } from './glyphs'
+import { APP_ICON_NAMES, appIconSvg, ESPRESSO, ESPRESSO_DARK, type IconTheme } from './glyphs'
 import { appFaviconHref, AppIcon, type AppIconName } from './index'
 
 const cleanups: Array<() => void> = []
@@ -14,9 +14,8 @@ afterEach(() => {
   while (cleanups.length) cleanups.pop()?.()
 })
 
-function render(name: AppIconName, { dark = false } = {}) {
-  if (dark) cleanups.push(withOverride('dark'))
-  const Host = defineComponent({ setup: () => () => h(AppIcon, { name }) })
+function render(name: AppIconName, theme?: IconTheme) {
+  const Host = defineComponent({ setup: () => () => h(AppIcon, { name, theme }) })
   const root = document.createElement('div')
   const app = createApp(Host)
   app.mount(root)
@@ -38,11 +37,12 @@ describe('content app icons', () => {
     }
   })
 
-  it('switch to the Espresso dark ramp when Suite is dark', () => {
+  it('uses dark colors for a dark surface or a dark Suite theme', () => {
     const blue = colors.dark.blue
-    expect(render('writer', { dark: true })).toEqual(
-      new Set([blue[900], blue[800], blue[500], blue[200]]),
-    )
+    const dark = new Set([blue[900], blue[800], blue[500], blue[200]])
+    expect(render('writer', 'dark')).toEqual(dark)
+    cleanups.push(withOverride('dark'))
+    expect(render('writer')).toEqual(dark)
   })
 
   it('use the Espresso tokens for every hue in both themes', () => {

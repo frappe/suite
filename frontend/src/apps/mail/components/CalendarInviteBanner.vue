@@ -11,7 +11,11 @@
     >
       <div class="flex shrink-0 items-center gap-1.5">
         <template v-for="(chip, index) in chips" :key="index">
-          <ArrowRight v-if="index" class="text-ink-gray-4 size-3 shrink-0 stroke-1.5" />
+          <span
+            v-if="index"
+            class="lucide-arrow-right text-ink-gray-4 size-3 shrink-0 stroke-1.5"
+            aria-hidden="true"
+          />
           <DateChip :month="chip.month" :day="chip.day" />
         </template>
       </div>
@@ -28,19 +32,19 @@
       </div>
     </component>
     <div class="flex shrink-0 items-center justify-end sm:ml-auto">
-      <TabButtons
-        v-if="invite.participant"
-        class="max-sm:w-full max-sm:[&>div>[data-slot=tab-button]]:flex-1 max-sm:[&>div]:w-full max-sm:[&>div]:p-0.5 max-sm:[&_[data-slot=tab-button]>span]:h-10 max-sm:[&_[data-slot=tab-button]>span]:w-full"
-        :options="RSVP_OPTIONS"
-        :model-value="selectedResponse"
-        @update:model-value="handleRsvp"
-      />
       <Button
-        v-else-if="!invite.exists"
+        v-if="!invite.exists"
         class="max-sm:!h-10 max-sm:w-full"
         :label="__('Add to Calendar')"
         :loading="addInvite.isPending"
         @click="addInviteSubmit()"
+      />
+      <TabButtons
+        v-else-if="invite.participant"
+        class="max-sm:w-full max-sm:[&>div>[data-slot=tab-button]]:flex-1 max-sm:[&>div]:w-full max-sm:[&>div]:p-0.5 max-sm:[&_[data-slot=tab-button]>span]:h-10 max-sm:[&_[data-slot=tab-button]>span]:w-full"
+        :options="RSVP_OPTIONS"
+        :model-value="selectedResponse"
+        @update:model-value="handleRsvp"
       />
       <Button
         v-else
@@ -55,7 +59,6 @@
 
 <script setup lang="ts">
 import { Button, TabButtons } from 'frappe-ui'
-import { ArrowRight } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 

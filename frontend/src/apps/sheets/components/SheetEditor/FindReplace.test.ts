@@ -3,6 +3,7 @@ import { createApp, h, nextTick, ref } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
 
+import { MAX_FIND_RESULTS } from '../../core/limits'
 import FindReplace from './FindReplace.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -15,6 +16,7 @@ afterEach(() => cleanup?.())
 
 function mountPanel(extra: Record<string, unknown> = {}) {
   const active = ref('Sheet1')
+  const refused = ref<{ cells: { sheet: string; row: number; col: number }[] } | null>(null)
   const cells = {
     Sheet1: { A1: 'apple from first tab' },
     Sheet2: { A1: 'second tab must survive', B2: 'apple from second tab' },
@@ -32,12 +34,13 @@ function mountPanel(extra: Record<string, unknown> = {}) {
     setup: () => () =>
       h(FindReplace, {
         sheet: active.value,
-        find: async (query: string, sheet = active.value) => {
+        refused: refused.value,
+        find: async (query: string, sheet = active.value, { all = false } = {}) => {
           const found = Object.entries(cells[sheet]!)
             .filter(([, input]) => input.toLowerCase().includes(query.toLowerCase()))
             .map(([id, input]) => ({ id, input }))
           await delaySearch
-          return found
+          return all ? found : found.slice(0, MAX_FIND_RESULTS)
         },
         read: async (ids: string[], sheet: string) => {
           await delayRead
@@ -76,6 +79,7 @@ function mountPanel(extra: Record<string, unknown> = {}) {
   return {
     root,
     active,
+    refused,
     cells,
     edits,
     type,
@@ -167,6 +171,25 @@ describe('Find and replace across tabs', () => {
   })
 })
 
+describe('Replace all on a big sheet', () => {
+  it('replaces every match past the Find limit and shows the real count', async () => {
+    const panel = mountPanel()
+    const total = MAX_FIND_RESULTS + 1
+    Object.assign(
+      panel.cells.Sheet1,
+      Object.fromEntries(Array.from({ length: total }, (_, i) => [`A${i + 2}`, 'North'])),
+    )
+    await panel.type('Find', 'North')
+    await panel.type('Replace with', 'Nord')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain(`1 of ${MAX_FIND_RESULTS}`))
+    panel.click('Replace all')
+    await vi.waitFor(() => expect(panel.edits).toHaveLength(1))
+    expect(Object.keys(panel.edits[0]!.after)).toHaveLength(total)
+    expect(Object.values(panel.cells.Sheet1).filter((text) => text === 'North')).toEqual([])
+    await vi.waitFor(() => expect(panel.root.textContent).toContain(`Replaced ${total} cell(s)`))
+  })
+})
+
 describe('Find for someone who cannot edit', () => {
   const controls = (root: HTMLElement) => ({
     title: root.querySelector('.fr-title')?.textContent?.trim(),
@@ -192,5 +215,57 @@ describe('Find for someone who cannot edit', () => {
       inputs: ['Find', 'Replace with'],
       buttons: ['Find next', 'Replace', 'Replace all'],
     })
+  })
+})
+
+describe('Replace all that the sync refuses', () => {
+  async function replacedAll() {
+    const panel = mountPanel()
+    await panel.type('Find', 'apple')
+    await panel.type('Replace with', 'pear')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
+    panel.click('Replace all')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain('Replaced 1 cell(s)'))
+    return panel
+  }
+
+  it('no longer says it replaced the cells', async () => {
+    const panel = await replacedAll()
+    panel.refused.value = { cells: [{ sheet: 'Sheet1', row: 0, col: 0 }] }
+    await vi.waitFor(() =>
+      expect(panel.root.textContent).toContain("The replacements weren't saved"),
+    )
+    expect(panel.root.textContent).not.toContain('Replaced')
+  })
+
+  it.each([
+    ['other cells', [{ sheet: 'Sheet2', row: 0, col: 0 }]],
+    ['no cells, as an offline row insert is', []],
+  ])('keeps the count when a later change to %s is refused', async (_, cells) => {
+    const panel = await replacedAll()
+    panel.refused.value = { cells }
+    await nextTick()
+    expect(panel.root.textContent).toContain('Replaced 1 cell(s)')
+  })
+
+  it('never shows the count when the change is refused while it is being written', async () => {
+    let onWrite = () => {}
+    const panel = mountPanel({ write: () => onWrite() })
+    await panel.type('Find', 'apple')
+    await panel.type('Replace with', 'pear')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
+    let release = () => {}
+    onWrite = () => {
+      panel.refused.value = { cells: [{ sheet: 'Sheet1', row: 0, col: 0 }] }
+      panel.delaySearch(new Promise<void>((resolve) => (release = resolve)))
+    }
+    panel.click('Replace all')
+    await vi.waitFor(() => expect(panel.refused.value).not.toBeNull())
+    await nextTick()
+    release()
+    await vi.waitFor(() =>
+      expect(panel.root.textContent).toContain("The replacements weren't saved"),
+    )
+    expect(panel.root.textContent).not.toContain('Replaced')
   })
 })

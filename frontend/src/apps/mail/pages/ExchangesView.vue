@@ -73,10 +73,10 @@ const STATUS_OPTIONS = [
   { label: __('All'), value: 'All' },
   { label: __('Draft'), value: 'Draft' },
   { label: __('Queued'), value: 'Queued' },
-  { label: __('In Progress'), value: 'In Progress' },
+  { label: __('In progress'), value: 'In Progress' },
   { label: __('Completed'), value: 'Completed' },
   { label: __('Failed'), value: 'Failed' },
-  { label: __('Cancelled'), value: 'Cancelled' },
+  { label: __('Canceled'), value: 'Cancelled' },
 ]
 
 const exchanges = useInfiniteQuery(api.mail.exchanges.list, () => ({
@@ -99,7 +99,7 @@ const columns = computed(() => {
     { label: __('Status'), key: 'status' },
     { label: __('Format'), key: isExport.value ? 'export_format' : 'import_format' },
   ]
-  if (isExport.value) list.push({ label: __('Archive Type'), key: 'export_archive_type' })
+  if (isExport.value) list.push({ label: __('Archive type'), key: 'export_archive_type' })
   return list
 })
 

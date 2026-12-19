@@ -4,7 +4,7 @@ set -euo pipefail
 # The differential test also imports Yjs directly from node_modules.
 bundles_present() {
   local bundle
-  for bundle in suite/{writer,sheets,slides}/content/dist/{checker,converter}.cjs; do
+  for bundle in suite/{writer,sheets,slides,draw}/content/dist/{checker,converter}.cjs; do
     [[ -s "$bundle" ]] || return 1
   done
 }
@@ -18,9 +18,4 @@ if [[ ${BUNDLES_CACHED:-} == true ]] && bundles_present; then
 fi
 
 pnpm install --frozen-lockfile
-pnpm exec vite build --config vite.checker.config.ts
-pnpm exec vite build --config vite.checker.config.ts --mode converter
-pnpm exec vite build --config vite.sheets-checker.config.ts
-pnpm exec vite build --config vite.sheets-checker.config.ts --mode converter
-pnpm exec vite build --config vite.slides-checker.config.ts
-pnpm exec vite build --config vite.slides-checker.config.ts --mode converter
+pnpm run build:content

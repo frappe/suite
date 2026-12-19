@@ -43,7 +43,7 @@
                 class="sn-tab-trigger"
                 :class="{ 'sn-tab-trigger--renaming': isRenaming(name) }"
                 @mousedown="emit('tab-mousedown', $event, name)"
-                @click="name !== currentSheet && emit('tab-click', name)"
+                @click="name !== currentSheet && emit('tab-click', name, $event)"
                 @dblclick="!readOnly && startRenaming(name)"
                 @contextmenu.prevent="emit('tab-menu', $event, name)"
               >
@@ -55,6 +55,7 @@
                       class="sn-tab-peer-dot sn-peer"
                       :style="colourStyle(p.colour)"
                       :title="p.full_name"
+                      @click.stop="emit('peer-click', p.user)"
                     />
                     <span
                       v-if="peersBySubSheet.get(name)!.length > 3"
@@ -131,9 +132,10 @@ const emit = defineEmits<{
   'drag-over': [e: DragEvent, name: string]
   'tab-drop': [e: DragEvent, name: string]
   'tab-mousedown': [e: MouseEvent, name: string]
-  'tab-click': [name: string]
+  'tab-click': [name: string, e: MouseEvent]
   'rename-end': []
   'tab-menu': [e: MouseEvent, name: string]
+  'peer-click': [user: string]
 }>()
 
 const orderVersion = ref(0)
@@ -294,6 +296,7 @@ function formatStat(n: number) {
   height: 7px;
   background: var(--rc-tint);
   box-shadow: inset 0 0 0 1px var(--rc-ink);
+  cursor: pointer;
 }
 .sn-tab-peer-more {
   @apply text-2xs;

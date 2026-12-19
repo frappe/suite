@@ -1,0 +1,205 @@
+import base64
+import hashlib
+import json
+import struct
+import uuid
+from collections.abc import Callable
+from unittest.mock import patch
+
+import frappe
+import pycrdt
+from frappe.tests import IntegrationTestCase
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
+
+from suite import content, drive
+from suite.content import conversions, logged, tables
+from suite.content.http import routes
+from suite.draw import drive as draw_drive
+from suite.draw.content import APP, CONVERTER_BUILD, SCHEMA, turn_on
+from suite.draw.content.seed import fill
+from suite.draw.patches.store_pictures_in_drive import store_pictures
+from suite.tests.utils import ensure_user
+
+OWNER = "draw-collab-owner@example.com"
+BOX = {"id": "box-1", "x": 10, "y": 20, "width": 30, "height": 40, "rotation": 0, "cornerRadius": 8}
+ARROW = {"id": "arrow-1", "kind": "arrow", "start": {"x": 0, "y": 0}, "end": {"x": 5, "y": 5}, "stroke": None}
+PIXEL = base64.b64encode(
+    bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+        "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+    )
+).decode()
+
+
+def call_route(handler: Callable, node: str, body: bytes = b""):
+    headers = {routes.EXPECTED_USER_HEADER: frappe.session.user}
+    frappe.local.request = Request(EnvironBuilder(method="POST", data=body, headers=headers).get_environ())
+    frappe.local.form_dict = frappe._dict()
+    try:
+        return handler(node)
+    finally:
+        frappe.local.request = None
+
+
+def opened(node: str) -> tuple[dict, pycrdt.Doc]:
+    frame = call_route(routes.document_get, node).get_data()
+    (length,) = struct.unpack(">I", frame[:4])
+    header = json.loads(frame[4 : 4 + length])
+    at = 4 + length
+    (size,) = struct.unpack(">I", frame[at : at + 4])
+    doc: pycrdt.Doc = pycrdt.Doc()
+    if size:
+        doc.apply_update(frame[at + 4 : at + 4 + size])
+    at += 4 + size
+    (count,) = struct.unpack(">I", frame[at : at + 4])
+    at += 4
+    for _ in range(count):
+        _rev, size = struct.unpack(">QI", frame[at : at + 12])
+        doc.apply_update(frame[at + 12 : at + 12 + size])
+        at += 12 + size
+    return header, doc
+
+
+def shapes(doc: pycrdt.Doc, root: str) -> dict[str, dict]:
+    return {key: dict(value.to_py()) for key, value in doc.get(root, type=pycrdt.Map).items()}
+
+
+def drop_log(node: str) -> None:
+    found = content.find(APP, node)
+    if found:
+        for kind in tables.LOG_KINDS:
+            frappe.db.sql(f"DELETE FROM `{tables.table(APP, kind)}` WHERE `doc_id` = %s", found.id)
+        frappe.db.sql(f"DELETE FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", found.id)
+    frappe.db.sql(f"DELETE FROM `{tables.table(APP, 'conversion')}` WHERE `node` = %s", node)
+
+
+class LiveDrawingCase(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        ensure_user(OWNER)
+        logged.ensure_tables()
+        frappe.db.commit()
+
+    def setUp(self):
+        super().setUp()
+        frappe.set_user("Administrator")
+        turn_on()
+        frappe.db.commit()
+        frappe.set_user(OWNER)
+        self.addCleanup(frappe.set_user, "Administrator")
+
+    def new_drawing(self) -> str:
+        root = frappe.db.get_value("Drive Root", drive.ensure_personal_root(OWNER), "node")
+        node = drive.create_document(root, f"Board {uuid.uuid4().hex[:8]}", content_doctype="Drawing")
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(drop_log, node)
+        return node
+
+    def old_drawing(self, scene: dict) -> str:
+        node = self.new_drawing()
+        drop_log(node)
+        docname = frappe.db.get_value("Drawing", {"node": node})
+        frappe.db.set_value("Drawing", docname, "content", json.dumps(scene))
+        frappe.db.commit()
+        return node
+
+    def push(self, node: str, change: Callable[[pycrdt.Doc], None]) -> int:
+        sid = uuid.uuid4().hex
+        session = call_route(routes.sessions_post, node, json.dumps({"sid": sid}).encode())
+        client_id = json.loads(session.get_data())["client_id"]
+        header, state = opened(node)
+        doc: pycrdt.Doc = pycrdt.Doc(client_id=client_id)
+        doc.apply_update(state.get_update())
+        seen = doc.get_state()
+        change(doc)
+        payload = doc.get_update(seen)
+        fields = {
+            "lineage": header["lineage"],
+            "expected_user": frappe.session.user,
+            "sid": sid,
+            "from": 1,
+            "to": 1,
+            "cid": client_id,
+            "seen_rev": 0,
+            "schema": SCHEMA.version,
+            "shas": [hashlib.sha256(payload).hexdigest()],
+        }
+        encoded = json.dumps(fields).encode()
+        response = call_route(routes.updates_post, node, struct.pack(">I", len(encoded)) + encoded + payload)
+        return response.status_code
+
+
+class TestLiveDrawings(LiveDrawingCase):
+    def test_a_starter_scene_opens_with_each_shape_under_its_id(self):
+        node = self.new_drawing()
+
+        fill(node, {"rectangles": [BOX], "lines": [ARROW]})
+        frappe.db.commit()
+
+        _header, doc = opened(node)
+        self.assertEqual(shapes(doc, "rectangles"), {"box-1": {k: v for k, v in BOX.items() if k != "id"}})
+        self.assertEqual(shapes(doc, "lines")["arrow-1"]["stroke"], None)
+
+    def test_a_shape_with_a_field_the_canvas_does_not_draw_is_refused(self):
+        node = self.new_drawing()
+
+        def add(fields: dict) -> Callable[[pycrdt.Doc], None]:
+            return lambda doc: doc.get("rectangles", type=pycrdt.Map).__setitem__(
+                f"box-{uuid.uuid4().hex[:6]}", pycrdt.Map(fields)
+            )
+
+        self.assertEqual(self.push(node, add({"x": 1, "y": 2})), 200)
+        self.assertNotEqual(self.push(node, add({"x": 1, "script": "alert(1)"})), 200)
+
+
+class TestConvertingOldDrawings(LiveDrawingCase):
+    def setUp(self):
+        super().setUp()
+        if not CONVERTER_BUILD.is_file():
+            self.skipTest("needs the built converter bundle")
+        job = patch.object(frappe.local, "job", frappe._dict(job_name="test_draw_content"), create=True)
+        job.start()
+        self.addCleanup(job.stop)
+
+    def test_an_old_drawing_converts_keeping_every_shape(self):
+        node = self.old_drawing({"rectangles": [BOX], "lines": [ARROW]})
+        self.assertEqual(frappe.get_attr("suite.draw.get_drawing")(node)["conversion"]["state"], "pending")
+
+        frappe.set_user("Administrator")
+        self.assertEqual(conversions.convert_document(APP, node), "converted")
+        frappe.set_user(OWNER)
+
+        _header, doc = opened(node)
+        self.assertEqual(shapes(doc, "rectangles")["box-1"]["width"], 30)
+        self.assertEqual(shapes(doc, "lines")["arrow-1"]["end"], {"x": 5, "y": 5})
+
+    def test_an_unreadable_old_scene_is_refused_and_stays_readable(self):
+        node = self.old_drawing({"rectangles": [{"id": "bad", "x": "left"}], "lines": []})
+
+        frappe.set_user("Administrator")
+        self.assertEqual(conversions.convert_document(APP, node), "check")
+        frappe.set_user(OWNER)
+
+        self.assertIsNone(content.find(APP, node))
+        self.assertEqual(frappe.get_attr("suite.draw.get_drawing")(node)["conversion"]["state"], "refused")
+
+
+class TestPicturesMoveIntoDrive(LiveDrawingCase):
+    def test_an_embedded_picture_becomes_a_file_below_the_drawing(self):
+        wrapped = f"{PIXEL[:20]}\n{PIXEL[20:]}"
+        picture = {**BOX, "id": "pic", "kind": "image", "src": f"data:image/png;base64,{wrapped}"}
+        node = self.old_drawing({"rectangles": [picture, {**picture, "id": "copy"}], "lines": []})
+        docname = frappe.db.get_value("Drawing", {"node": node})
+
+        frappe.set_user("Administrator")
+        self.assertEqual(store_pictures(docname, node), 1)
+
+        scene = json.loads(frappe.db.get_value("Drawing", docname, "content"))
+        sources = {shape["src"] for shape in scene["rectangles"]}
+        self.assertEqual(len(sources), 1)
+        [media] = sources
+        self.assertEqual(frappe.db.get_value("Drive Node", media, "parent_node"), node)
+        self.assertEqual(draw_drive.used_nodes(docname), {media})

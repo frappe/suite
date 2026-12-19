@@ -1,7 +1,7 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { createPinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 
 import ChatPanel from './ChatPanel.vue'
 
@@ -10,6 +10,20 @@ vi.mock('./CreatePollModal.vue', () => ({ default: { render: () => null } }))
 vi.mock('./PollMessageCard.vue', () => ({ default: { render: () => null } }))
 vi.mock('./MeetAvatar.vue', () => ({ default: { render: () => null } }))
 vi.mock('frappe-ui', () => ({
+  Textarea: defineComponent({
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup(props, { emit, expose }) {
+      const field = ref<HTMLTextAreaElement>()
+      expose({ focus: () => field.value?.focus() })
+      return () =>
+        h('textarea', {
+          ref: field,
+          value: props.modelValue,
+          onInput: () => emit('update:modelValue', field.value?.value),
+        })
+    },
+  }),
   Button: defineComponent({
     props: ['label'],
     setup:
@@ -83,8 +97,63 @@ it.each([false, true])(
   },
 )
 
+it('follows the bottom through toolbar resizes unless reading earlier messages', async () => {
+  let resize = () => {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const root = document.createElement('div')
+  const app = createApp({
+    render: () =>
+      h(ChatPanel, {
+        open: true,
+        sendMessage: vi.fn(),
+        setReaction: vi.fn(),
+        reactionsByMessage: {},
+      }),
+  })
+  app.use(createPinia()).mount(root)
+  cleanup = () => {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+  await nextTick()
+  await nextTick()
+  const list = root.querySelector<HTMLElement>('.overflow-y-auto')
+  if (!list) throw new Error('Missing chat timeline')
+  let height = 400
+  let top = 600
+  Object.defineProperties(list, {
+    clientHeight: { get: () => height },
+    scrollHeight: { value: 1000 },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(1000 - height, value)
+      },
+    },
+  })
+  list.dispatchEvent(new Event('scroll'))
+  height = 340
+  resize()
+  expect(list.scrollTop).toBe(660)
+  list.scrollTop = 220
+  list.dispatchEvent(new Event('scroll'))
+  height = 400
+  resize()
+  expect(list.scrollTop).toBe(220)
+})
+
 it('sends a reply to the selected message and jumps from its quote to the original bubble', async () => {
   const sendMessage = vi.fn().mockResolvedValue(true)
+  const editMessage = vi.fn().mockResolvedValue(true)
   const original = {
     id: 'original',
     messageId: 'original',
@@ -112,6 +181,8 @@ it('sends a reply to the selected message and jumps from its quote to the origin
             replyTo: { messageId: 'original', fromName: 'Beth', message: original.message },
           },
         ],
+        isHost: true,
+        editMessage,
         sendMessage,
         setReaction: vi.fn(),
         reactionsByMessage: {},
@@ -139,6 +210,26 @@ it('sends a reply to the selected message and jumps from its quote to the origin
   await nextTick()
   await nextTick()
   expect(root.textContent).not.toContain('Replying to Beth')
+
+  expect(root.querySelector('[data-message-id="original"] [aria-label="Edit message"]')).toBeNull()
+  const reply = root.querySelector('[data-message-id="reply"]')
+  const actions = Array.from(reply?.querySelectorAll('.chat-message-actions button') ?? [])
+  expect(actions.slice(-3).map((button) => button.getAttribute('aria-label'))).toEqual([
+    'Reply',
+    'Edit message',
+    'Pin message',
+  ])
+  reply?.querySelector<HTMLButtonElement>('[aria-label="Edit message"]')?.click()
+  await nextTick()
+  const editor = reply?.querySelector('textarea')
+  expect(editor?.value).toBe('Yes, 2 pm works.')
+  if (!editor) throw new Error('Missing editor')
+  editor.value = '3 pm works.'
+  editor.dispatchEvent(new Event('input'))
+  await nextTick()
+  reply?.querySelector<HTMLButtonElement>('[aria-label="Save"]')?.click()
+  expect(editMessage).toHaveBeenCalledWith('reply', '3 pm works.')
+  expect(sendMessage).toHaveBeenCalledTimes(1)
 
   vi.stubGlobal('CSS', { escape: (id: string) => id })
   vi.stubGlobal('matchMedia', () => ({ matches: false }))

@@ -231,6 +231,123 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	expect(seen.errors).toEqual([]);
 });
 
+test("keyboard copy, cut and paste work straight after a click on a sheet tab or a toolbar button", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const seen = watchPage(page);
+	await openSheet(page);
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+	const goTo = async (cell: string) => {
+		await nameBox.fill(cell);
+		await nameBox.press("Enter");
+	};
+
+	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+	await page.keyboard.type("north");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("south");
+	await page.keyboard.press("Enter");
+	await page.getByRole("button", { name: "Add sheet" }).click();
+	await expect(tab("Sheet2")).toBeVisible();
+	const open = async (name: string) => {
+		await tab(name).click();
+		await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+	};
+
+	await open("Sheet1");
+	await expect(nameBox).toHaveValue("A1");
+	await page.keyboard.press("Control+c");
+	await open("Sheet2");
+	await expect(nameBox).toHaveValue("A1");
+	await page.keyboard.press("Control+v");
+	await expect(formulaBar).toHaveValue("north");
+
+	await open("Sheet1");
+	await goTo("A2");
+	await page.keyboard.press("Control+x");
+	await open("Sheet2");
+	await page.keyboard.press("Control+v");
+	await expect(formulaBar).toHaveValue("south");
+	await open("Sheet1");
+	await goTo("A2");
+	await expect(formulaBar).toHaveValue("");
+
+	await goTo("A1");
+	await page.getByRole("button", { name: "Bold" }).click();
+	await expect(page.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+	await page.keyboard.press("Control+c");
+	await goTo("B1");
+	await page.keyboard.press("Control+v");
+	await expect(formulaBar).toHaveValue("north");
+	expect(seen.errors).toEqual([]);
+});
+
+test("after a click on a sheet tab the keys move, type, clear and select all in the grid", async ({ page }) => {
+	const seen = watchPage(page);
+	await openSheet(page);
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+	const open = async (name: string) => {
+		await tab(name).click();
+		await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+	};
+
+	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+	await page.keyboard.type("north");
+	await page.keyboard.press("Enter");
+	await page.getByRole("button", { name: "Add sheet" }).click();
+	await expect(tab("Sheet2")).toHaveAttribute("aria-selected", "true");
+
+	await open("Sheet1");
+	await expect(formulaBar).toHaveValue("north");
+	await page.keyboard.press("Delete");
+	await expect(formulaBar).toHaveValue("");
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("ArrowDown");
+	await expect(nameBox).toHaveValue("A3");
+	await page.keyboard.type("zz");
+	await page.keyboard.press("Enter");
+	await expect(nameBox).toHaveValue("A4");
+	await nameBox.fill("A3");
+	await nameBox.press("Enter");
+	await expect(formulaBar).toHaveValue("zz");
+
+	await open("Sheet2");
+	await page.keyboard.press("ControlOrMeta+a");
+	await expect(nameBox).toHaveValue(/^A1:/);
+	expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+	expect(seen.errors).toEqual([]);
+});
+
+test("Add sheet right after typing opens the new sheet", async ({ page }) => {
+	const seen = watchPage(page);
+	await openSheet(page);
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+
+	for (const added of ["Sheet2", "Sheet3", "Sheet4"]) {
+		await tab("Sheet1").click();
+		await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+		await page.keyboard.type(`before ${added}`);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.getByRole("button", { name: "Add sheet" }).click();
+		await expect(tab(added)).toHaveAttribute("aria-selected", "true");
+		await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+		await page.keyboard.type(`in ${added}`);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("ArrowUp");
+		await expect(formulaBar).toHaveValue(`in ${added}`);
+		await expect(tab(added)).toHaveAttribute("aria-selected", "true");
+	}
+	expect(seen.errors).toEqual([]);
+});
+
 test("a click on another cell while the cell menu is open selects that cell", async ({ page }) => {
 	await openSheet(page);
 	const nameBox = page.getByRole("textbox", { name: "Name box" });
@@ -297,10 +414,11 @@ test("a sheet whose room can't open keeps the rail", async ({ page }) => {
 	await expect(page.getByRole("navigation", { name: "Areas" })).toBeVisible();
 });
 
-test("a phone opens a sheet the person may edit as view only, and a laptop edits it", async ({ page }) => {
+test("a phone opens a sheet the person may edit as view only, and a laptop edits it", async ({ browser, baseURL }) => {
+	const phone = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+	const page = await phone.newPage();
 	const seen = watchPage(page);
 	await page.clock.install();
-	await page.setViewportSize({ width: 390, height: 844 });
 	await openSheet(page);
 	const pushes = () => seen.requests.filter((line) => PUSH.test(line)).length;
 	const formula = page.locator(".sn-formula-input");
@@ -354,6 +472,27 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	await page.clock.runFor(30_000);
 	await expect.poll(pushes).toBeGreaterThan(0);
 	expect(seen.errors).toEqual([]);
+	await phone.close();
+});
+
+test("a narrow desktop window keeps editing, with the compact toolbar and no phone bar", async ({ page }) => {
+	await openSheet(page);
+	const formula = page.locator(".sn-formula-input");
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	for (const width of [700, 500]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(page.locator(".sn-toolbar").getByRole("button", { name: "More tools" })).toBeVisible();
+		await expect(page.getByText("View only", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("Editing is available on desktop")).toHaveCount(0);
+		await expect(page.locator('[data-slot="mobile-nav"]')).toHaveCount(0);
+		await nameBox.fill("B2");
+		await nameBox.press("Enter");
+		await page.keyboard.type(String(width));
+		await page.keyboard.press("Enter");
+		await nameBox.fill("B2");
+		await nameBox.press("Enter");
+		await expect(formula).toHaveValue(String(width));
+	}
 });
 
 test("a phone turned sideways also opens the sheet view only", async ({ browser, baseURL }) => {

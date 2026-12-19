@@ -1,5 +1,6 @@
 import base64
 import gzip
+import io
 import json
 import os
 import re
@@ -17,6 +18,7 @@ from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client, now_datetime
 from frappe.utils.logging import connection_for
 from frappe.utils.synchronization import filelock
+from PIL import Image
 
 from suite import content, drive
 from suite.api.test_people import token_for
@@ -35,6 +37,12 @@ from suite.writer.content.tests.drive_callback_case import (
 )
 from suite.writer.content.tests.support import OUTSIDER, READER, WRITER, call_route, read_open
 from suite.writer.http import routes as writer_routes
+
+
+def png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "teal").save(out, "PNG")
+    return out.getvalue()
 
 
 class TestDocumentWrites(DriveCallbackCase):
@@ -842,6 +850,46 @@ class TestDocumentWrites(DriveCallbackCase):
         node = self.create("![A chart](https://example.com/chart.png)")
 
         self.assertRegex(self.blocks_of(node), r'<image [^>]*src="https://example\.com/chart\.png"')
+
+    def uploaded(self, file_name: str, data: bytes) -> str:
+        file = frappe.get_doc(
+            {"doctype": "File", "file_name": file_name, "content": data, "is_private": 1}
+        ).insert()
+        frappe.db.commit()
+        self.addCleanup(frappe.delete_doc_if_exists, "File", file.name, ignore_permissions=True)
+        return file.name
+
+    def test_a_picture_naming_an_uploaded_file_becomes_the_documents_own(self):
+        upload = self.uploaded("chart.png", png())
+
+        node = self.create(f"![A chart]({upload})\n\n![Again]({upload})")
+
+        self.assertFalse(frappe.db.exists("File", upload))
+        (picture,) = writer_drive.SPEC.used_nodes(self.docname_of(node))
+        self.assertEqual(frappe.db.get_value("Drive Node", picture, "parent_node"), node)
+        src = embed(picture)
+        self.assertEqual(self.body_of(node).count(f'src="{src}"'), 2)
+
+    def test_a_refused_replace_keeps_the_uploaded_file(self):
+        node = self.create_uncompacted("First.")
+        upload = self.uploaded("chart.png", png())
+        self.set_doc(node, state_bytes=capacity.STATE_MAX)
+
+        with self.assertRaisesRegex(WriteRefused, "doc_full"):
+            writer_routes.document_write(node, f"![A chart]({upload})", "replace")
+
+        frappe.db.rollback()
+        self.assertTrue(frappe.db.exists("File", upload))
+
+    def test_a_picture_naming_another_members_file_takes_nothing(self):
+        frappe.set_user(OUTSIDER)
+        upload = self.uploaded("chart.png", png())
+        frappe.set_user(WRITER)
+
+        node = self.create(f"![A chart]({upload})")
+
+        self.assertEqual(frappe.db.get_value("File", upload, "owner"), OUTSIDER)
+        self.assertIn(f'src="{upload}"', self.body_of(node))
 
     def test_fenced_code_keeps_its_language(self):
         node = self.create("```python\nx = 1\n```")

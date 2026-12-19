@@ -129,6 +129,16 @@ export function readsOf(source: () => ReadSource): Workbook {
       for (const [row, col] of tab ? filled(tab) : []) out.push(row + 1, col + 1)
       return out
     },
+    usedAndFormulaCells(name) {
+      const tab = tabOf(name)
+      const cells: number[] = []
+      const formulas: number[] = []
+      if (!tab) return { cells, formulas }
+      for (const [row, col] of filled(tab)) cells.push(row + 1, col + 1)
+      for (const { tab: id, r, c } of source().workbook.formulas())
+        if (id === tab.id) formulas.push(tab.rows.pos(r) + 1, tab.cols.pos(c) + 1)
+      return { cells, formulas }
+    },
     rangeStats(name, ...box) {
       const stats = { count: 0, numCount: 0, sum: 0 }
       eachFilled(name, box, ({ shown, isNumber, numFmt }) => {
