@@ -190,6 +190,26 @@ async function mountCanvas(options: CanvasOptions = {}) {
 }
 
 describe('showing a pen stroke and the laser to others while they happen', () => {
+  it('keeps the shared pointer under the mouse while the view scrolls beneath it, until it leaves', async () => {
+    const { canvas, drawing } = await mountCanvas()
+    mouse(canvas, 'pointermove', 140, 120)
+    const scroll = async () => {
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }),
+      )
+      await nextTick()
+    }
+    const shared = () => vi.mocked(drawing.pointAt).mock.calls.at(-1)?.[0]
+    const before = shared()!
+
+    await scroll()
+    expect(shared()).toEqual({ x: before.x, y: before.y + 100 })
+
+    canvas.dispatchEvent(new MouseEvent('pointerleave'))
+    await scroll()
+    expect(shared()).toBeNull()
+  })
+
   it('hands each laser move to the room and lets go when the button lifts', async () => {
     const { canvas, drawing } = await mountCanvas({ editable: true, activeTool: 'laser' })
     mouse(canvas, 'pointerdown', 100, 100)
