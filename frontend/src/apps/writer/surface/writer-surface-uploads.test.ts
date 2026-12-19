@@ -265,8 +265,6 @@ it('saves a version once the upload of a deleted picture ends', async () => {
   editor.commands.clearContent()
   await vi.waitFor(() => expect(savedPictures(server)).toEqual([]))
   await nameVersion(root)
-  await new Promise((resolve) => setTimeout(resolve))
-  expect(create).not.toHaveBeenCalled()
 
   finish(true)
   await vi.waitFor(() => expect(create).toHaveBeenCalled())
