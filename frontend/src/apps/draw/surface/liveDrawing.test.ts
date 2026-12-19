@@ -5,6 +5,7 @@ import * as Y from 'yjs'
 
 import type { DocumentSession } from '@/apps/drive'
 
+import type { Scene } from '../canvas/selection'
 import { createLiveDrawing } from './liveDrawing'
 
 const shared: {
@@ -42,23 +43,33 @@ vi.mock('@/platform/collab/peers', () => ({
   peopleOf: () => [],
   presenceColours: () => new Map(),
 }))
-vi.mock('@/platform/collab', () => ({
-  isRecoverable: () => true,
+vi.mock('@/platform/realtime', () => ({ getRealtimeSocket: () => null }))
+vi.mock('@/platform/collab', async (actual) => ({
+  ...(await actual<typeof import('@/platform/collab')>()),
   watchConversion: () => ({ stop() {} }),
-  openCollabRoom: async (options: Record<string, unknown>) => {
+  openCollabRoom: async (
+    args: Parameters<typeof import('@/platform/collab').openCollabRoom>[0],
+  ) => {
+    if (!shared.doc)
+      return (await actual<typeof import('@/platform/collab')>()).openCollabRoom(args)
     shared.opens += 1
-    shared.opened = options
+    shared.opened = { ...args }
+    const listeners = new Set<() => void>()
+    const status = (shared.status = {
+      canWrite: true,
+      saveState: 'clean',
+      blockReason: null,
+      isReopenNeeded: false,
+      unsentCount: 0,
+    })
+    const notify = () => {
+      for (const listener of listeners) listener()
+    }
     return {
       state: 'live',
       room: {
         doc: shared.doc,
-        status: (shared.status = {
-          canWrite: true,
-          saveState: 'clean',
-          blockReason: null,
-          isReopenNeeded: false,
-          unsentCount: 0,
-        }),
+        status,
         presence: {
           peers: [],
           ownPid: 1,
@@ -72,9 +83,21 @@ vi.mock('@/platform/collab', () => ({
           },
         },
         onChange: (listener: () => void) => {
-          shared.statusChanged = listener
+          listeners.add(listener)
+          shared.statusChanged = notify
           return () => {
+            listeners.delete(listener)
             shared.statusChanged = () => {}
+          }
+        },
+        loseAccess: async () => {
+          status.canWrite = false
+          notify()
+        },
+        regainAccess: async (mayEdit: () => boolean) => {
+          if (mayEdit()) {
+            status.canWrite = true
+            notify()
           }
         },
         close: async () => {
@@ -93,11 +116,13 @@ vi.mock('@/platform/collab', () => ({
   },
 }))
 
-function session() {
+function session(overrides: Partial<DocumentSession> = {}) {
   return fromPartial<DocumentSession>({
     nodeId: 'node-1',
+    title: ref('Board'),
     state: ref('Active'),
     access: ref({ role: 40 }),
+    ...overrides,
   })
 }
 
@@ -257,6 +282,77 @@ describe('a whiteboard joining a call', () => {
       true,
       2,
     ])
+    drawing.close()
+  })
+
+  it('keeps readability and committed shapes across edit -> view -> edit with a real room', async () => {
+    shared.doc = null
+    document.cookie = 'user_id=member%40example.com; path=/'
+    const doc = new Y.Doc()
+    const g = { x: 10, y: 20, width: 40, height: 30, rotation: 0, cornerRadius: 0 }
+    doc.getMap('rectangles').set(...box('rect-1', { id: 'rect-1', ...g }))
+    const frame = (header: unknown, cp: Uint8Array = new Uint8Array()) => {
+      const h = new TextEncoder().encode(JSON.stringify(header))
+      const out = new Uint8Array(12 + h.length + cp.length)
+      const view = new DataView(out.buffer)
+      view.setUint32(0, h.length)
+      view.setUint32(4 + h.length, cp.length)
+      out.set(h, 4)
+      out.set(cp, 8 + h.length)
+      return new Response(out)
+    }
+    let [rev, refuse] = [0, false]
+    const open = { proto: 1, state: 'live', lineage: 'L', can_write: true, client_id: 2 }
+    const fetch = async (url: string, init?: RequestInit) => {
+      if (refuse) return new Response(JSON.stringify({ collab: 'not_found' }), { status: 404 })
+      if (url.endsWith('/document')) return frame(open, Y.encodeStateAsUpdate(doc))
+      if (init?.method !== 'POST') return frame({ proto: 1, state: 'live' })
+      const body = new Uint8Array(await new Response(init.body).arrayBuffer())
+      const len = new DataView(body.buffer).getUint32(0)
+      const { to } = JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + len)))
+      Y.applyUpdate(doc, body.subarray(4 + len))
+      return new Response(JSON.stringify({ rev: ++rev, head: rev, acked: to }))
+    }
+    const access = ref({ role: 40 })
+    let onRefresh = (_fresh: { state: 'Active'; role: number }) => {}
+    const drawing = createLiveDrawing(
+      session({
+        access,
+        credentials: fromPartial({ fetch }),
+        onAccessRefresh: (fn) => ((onRefresh = fn), () => {}),
+      }),
+    )
+    let shown: Scene = { rectangles: [], lines: [] }
+    const host = { scene: () => shown, show: (s: Scene) => (shown = s), isBusy: () => false }
+    let detach = drawing.attach(host)
+    await drawing.open()
+
+    shown = {
+      rectangles: [...shown.rectangles, { id: 'ellipse-1', kind: 'ellipse', ...g }],
+      lines: [],
+    }
+    drawing.commit()
+    await drawing.flush()
+    const rotate = async (role: number) => {
+      refuse = true
+      await drawing.room.value!.pull()
+      expect(drawing.readable.value).toBe(true)
+      refuse = false
+      onRefresh({ state: 'Active', role })
+      access.value = { role }
+    }
+    await rotate(10)
+    await vi.waitFor(() => expect(drawing.room.value!.status.blockReason).toBeNull())
+    expect(drawing.editable.value).toBe(false)
+    detach()
+    detach = drawing.attach(host)
+    expect(shown.rectangles.map((s) => s.id).sort()).toEqual(['ellipse-1', 'rect-1'])
+
+    await rotate(40)
+    await vi.waitFor(() => expect(drawing.editable.value).toBe(true))
+    await drawing.flush()
+    expect([...doc.getMap('rectangles').keys()].sort()).toEqual(['ellipse-1', 'rect-1'])
+    detach()
     drawing.close()
   })
 })

@@ -221,9 +221,18 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     await a.glue.settled()
     await typeIn(a, 5, 1, 'after restore')
     expect(a.doc.clientID).toBe(id)
-    const writers = server.rooms[0]!.outbox.flatMap((u) =>
-      Y.decodeUpdate(u).structs.map((st) => st.id.client),
-    )
-    expect(new Set(writers)).toEqual(new Set([id]))
+    const writers = () =>
+      server.rooms[0]!.outbox.flatMap((u) => Y.decodeUpdate(u).structs.map((st) => st.id.client))
+    expect(new Set(writers())).toEqual(new Set([id]))
+
+    Object.defineProperty(a.room.doc, 'clientID', {
+      value: 777,
+      writable: true,
+      configurable: true,
+    })
+    server.rooms[0]!.setStatus({ canWrite: true })
+    server.rooms[0]!.outbox.splice(0)
+    await typeIn(a, 6, 1, 'after upgrade')
+    expect([a.doc.clientID, [...new Set(writers())]]).toEqual([777, [777]])
   })
 })

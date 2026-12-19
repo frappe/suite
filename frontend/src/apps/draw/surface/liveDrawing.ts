@@ -112,12 +112,7 @@ export function createLiveDrawing(
   const people = shallowRef<readonly PeerOnCanvas[]>([])
   const collaborators = shallowRef<ReturnType<typeof peopleOf>>([])
   const role = computed(() => session.access.value.role ?? 0)
-  const readable = computed(
-    () =>
-      session.state.value !== 'Refused' &&
-      role.value >= READ_ROLE &&
-      status.value?.blockReason !== 'lost_read',
-  )
+  const readable = computed(() => session.state.value !== 'Refused' && role.value >= READ_ROLE)
   const writable = computed(
     () =>
       mode.value === 'live' &&
@@ -416,21 +411,22 @@ export function createLiveDrawing(
     canRedo: computed(() => editable.value && steps.value.redo),
     attach(next) {
       host = next
-      next.show(shown)
+      if (live) showLive(readScene(live.doc))
+      else next.show(shown)
       return () => {
         if (host === next) host = null
       }
     },
     commit() {
-      live?.push()
+      if (host) live?.push()
     },
     settle() {
       live?.settle()
     },
-    undo: () => !!live?.undo(),
-    redo: () => !!live?.redo(),
+    undo: () => !!host && !!live?.undo(),
+    redo: () => !!host && !!live?.redo(),
     async flush() {
-      live?.push()
+      if (host) live?.push()
       await room.value?.flush()
     },
     storePicture,

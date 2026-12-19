@@ -330,10 +330,20 @@ watch(
   [() => props.share.node, () => props.share.role, () => props.share.token],
   ([node, role, token], previous) => {
     if (token) rememberDriveLink(token, node)
-    const rotated = Boolean(token && previous?.[2] && token !== previous[2])
-    const refused = failure.value || session.value?.state.value === 'Refused'
-    const moved = node !== previous?.[0] || role !== previous?.[1]
-    if (moved || rotated || (token && refused)) void openShared()
+    const nodeChanged = node !== previous?.[0]
+    const roleChanged = role !== previous?.[1]
+    const tokenChanged = token !== previous?.[2]
+    const refused = Boolean(failure.value) || session.value?.state.value === 'Refused'
+    if (nodeChanged) {
+      void openShared()
+      return
+    }
+    if (!roleChanged && !tokenChanged) return
+    if (!session.value || !surface.value || refused) {
+      if (roleChanged || token) void openShared()
+      return
+    }
+    void session.value.refreshAccess(token ?? undefined)
   },
   { immediate: true },
 )

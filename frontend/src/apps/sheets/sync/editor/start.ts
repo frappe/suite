@@ -31,5 +31,15 @@ export async function openNewSync({
   const host = pageHost(session)
   const prepareRestore = async (version: number) =>
     (await import('./versions')).prepareRestore(session, version)
-  return openEditorSync({ ...options, stores, host, link: spawn(), prepareRestore })
+  const opened = await openEditorSync({ ...options, stores, host, link: spawn(), prepareRestore })
+  if (opened.state === 'live' && session.onAccessRefresh) {
+    const { sync } = opened
+    const stop = session.onAccessRefresh(() => void sync.regainAccess(() => true))
+    const close = sync.close.bind(sync)
+    sync.close = async () => {
+      stop()
+      await close()
+    }
+  }
+  return opened
 }

@@ -15,8 +15,10 @@ const drive = vi.hoisted(() => ({
   opened: new Array<string>(),
   disposed: 0,
   remembered: new Array<string>(),
+  refreshed: new Array<string | undefined>(),
   refuse: false,
   states: new Array<{ value: string }>(),
+  mounts: 0,
 }))
 
 vi.mock('@/apps/drive', async () => {
@@ -34,6 +36,9 @@ vi.mock('@/apps/drive', async () => {
       return fromPartial<DocumentSession>({
         nodeId: node,
         state,
+        refreshAccess: async (nextToken?: string | null) => {
+          drive.refreshed.push(nextToken ?? undefined)
+        },
         dispose: () => (drive.disposed += 1),
       })
     },
@@ -94,12 +99,15 @@ const focus = vi.hoisted(() => ({
 
 let app: App | null = null
 
-afterEach(() => {
+afterEach(async () => {
   app?.unmount()
   app = null
   focus.controller.isSharer.value = false
+  await nextTick()
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
   Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
+  drive.refreshed = []
+  drive.mounts = 0
 })
 
 function mounted(
@@ -137,10 +145,13 @@ function mounted(
       contentDoctype: 'Writer Document',
       focusable: true,
       loadSurface: async () => ({
+        mounted() {
+          drive.mounts += 1
+        },
         props: ['follow'],
-        setup: (surfaceProps: { follow?: string | null }) => () => {
-          followed.push(surfaceProps.follow ?? null)
-          return h('div', { 'data-surface': '', 'data-follow': surfaceProps.follow ?? '' })
+        render(this: { follow: string | null }) {
+          followed.push(this.follow ?? null)
+          return h('div', { 'data-surface': '', 'data-follow': this.follow ?? '' })
         },
       }),
     }),
@@ -170,26 +181,24 @@ function shared(changes: Partial<ContentShare> = {}): ContentShare {
 }
 
 describe('a shared document on the stage', () => {
-  it('reopens the document when the link rotates or the role changes without rotation', async () => {
+  it('switches view and edit in place without remounting, and reopens when the node changes', async () => {
     const { props } = mounted(shared())
     await settle()
-    expect(drive.opened).toEqual(['node-1'])
 
-    props.share = shared({ version: 2, token: 'token-2' })
+    props.share = shared({ version: 2, role: 'view', token: 'token-2' })
     await settle()
-    expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
-      ['node-1', 'node-1'],
-      'token-2',
+    props.share = shared({ version: 3, role: 'edit', token: 'token-3' })
+    await settle()
+    expect([drive.opened, drive.disposed, drive.mounts, drive.refreshed]).toEqual([
+      ['node-1'],
+      0,
       1,
+      ['token-2', 'token-3'],
     ])
 
-    props.share = shared({ version: 3, token: 'token-2', role: 'view' })
+    props.share = shared({ name: 'share-2', node: 'node-2', token: 'token-4' })
     await settle()
-    expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
-      ['node-1', 'node-1', 'node-1'],
-      'token-2',
-      2,
-    ])
+    expect([drive.opened, drive.disposed, drive.mounts]).toEqual([['node-1', 'node-2'], 1, 2])
   })
 
   it('tries again once a link arrives for a document it could not open', async () => {

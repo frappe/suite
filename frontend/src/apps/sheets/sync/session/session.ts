@@ -937,8 +937,12 @@ export class Session implements SheetSession {
       this.setTrouble(troubleOf(refusalOf(reply), 'lost-read') ?? this.trouble)
     else if (!canWrite && this.place.canWrite) this.setTrouble('lost-edit')
     else if (canWrite) {
+      const changed = !this.place.canWrite
       this.place = { ...this.place, canWrite }
       if (this.trouble === 'lost-edit' || this.trouble === 'lost-read') this.setTrouble(null)
+      else if (changed) this.tellStatus()
+    } else if (this.trouble === 'lost-read') {
+      this.setTrouble(null)
     }
     this.pull()
   }

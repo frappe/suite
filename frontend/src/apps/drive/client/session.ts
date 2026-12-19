@@ -102,7 +102,8 @@ export interface DocumentSession {
   }
   media(id: string): MediaHandle
   readonly credentials: CredentialGrouper
-  refreshAccess(): Promise<void>
+  refreshAccess(token?: string | null): Promise<void>
+  onAccessRefresh?(listener: (fresh: { state: SessionState; role: number }) => void): () => void
   dispose(): void
 }
 
@@ -168,8 +169,12 @@ export async function openDriveDocumentSession(
     controller.signal,
   )
   let disposed = false
-  const refreshAccess = async () => {
+  let refreshes = 0
+  const refreshListeners = new Set<(fresh: { state: SessionState; role: number }) => void>()
+  const refreshAccess = async (token?: string | null) => {
     if (disposed) return
+    if (token) driveLinks.seed(token, nodeId)
+    const read = ++refreshes
     try {
       const fresh = await requester.query(
         api.drive.nodes.get,
@@ -181,11 +186,20 @@ export async function openDriveDocumentSession(
           signal: controller.signal,
         },
       )
+      if (disposed || read !== refreshes) return
+      const nextState = toSessionState(fresh)
+      const nextAccess = fresh.access ?? {}
+      if (nextState !== 'Refused') {
+        for (const listener of [...refreshListeners]) {
+          listener({ state: nextState, role: nextAccess.role ?? 0 })
+        }
+      }
       title.value = fresh.title
-      state.value = toSessionState(fresh)
-      access.value = fresh.access ?? {}
+      state.value = nextState
+      access.value = nextAccess
       star.isStarred.value = fresh.favourite ?? false
     } catch (error) {
+      if (disposed || read !== refreshes) return
       if (!isRefusal(error)) return
 
       if (!signedIn()) return
@@ -413,9 +427,14 @@ export async function openDriveDocumentSession(
     media: mediaReader.media,
     credentials: documentCredentials(nodeId),
     refreshAccess,
+    onAccessRefresh(listener) {
+      refreshListeners.add(listener)
+      return () => refreshListeners.delete(listener)
+    },
     dispose() {
       if (disposed) return
       disposed = true
+      refreshListeners.clear()
       controller.abort()
       clearEvery(accessTimer)
       mediaReader.dispose()

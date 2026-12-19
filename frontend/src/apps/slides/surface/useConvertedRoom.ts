@@ -80,7 +80,7 @@ interface RoomHost {
   retainStickyOrOffer: () => boolean
   onThreadsChanged: () => void
   onVersionRestored: (restored: VersionRestored) => void
-  onAccessRefused: () => void
+  onAccessRefused: (reason: LostAccess) => void
   onCopyKept: () => void
 }
 
@@ -392,8 +392,8 @@ export function useConvertedRoom({
     const isRefused = hasLostAccess(liveStatus) && !hasLostAccess(status.value)
     const isCopyKept = liveStatus.keptCopyCount > (status.value?.keptCopyCount ?? 0)
     status.value = liveStatus
-    if (isRefused) {
-      onAccessRefused()
+    if (isRefused && (blockReason === 'lost_edit' || blockReason === 'lost_read')) {
+      onAccessRefused(blockReason)
     }
 
     if (isCopyKept) {
@@ -452,6 +452,10 @@ export function useConvertedRoom({
     const liveRoom = room.value
     if (!liveRoom) {
       return 'reload'
+    }
+
+    if (!mayEdit()) {
+      return 'held'
     }
 
     await liveRoom.regainAccess(mayEdit)
