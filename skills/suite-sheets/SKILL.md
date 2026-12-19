@@ -50,7 +50,7 @@ Call a method from the table in [Calls](#calls) like this:
 frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C1 -F 'rows:=[["Paid"],[true],[false],[null]]'
 ```
 
-- Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
+- Keep the `-X` that a row shows before its method. A row with no `-X` is a POST, and needs none.
 - A wrong verb answers "Not permitted". That is not an access problem.
 - `-f key=value` sends text. `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
 - frappectl prints the result as JSON.
@@ -61,21 +61,21 @@ frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_wr
 
 Every method in this table starts with `suite.sheets.http.routes.`, except those that show a full name.
 
-| Task | Method | Verb | Fields |
-| --- | --- | --- | --- |
-| Find home | `suite.drive.http.routes.roots_discover` | GET | None |
-| Create | `spreadsheet_create` | POST | `parent`, `title`, `sheets` |
-| Read as typed | `spreadsheet_read` | GET | `node` |
-| Read as shown | `spreadsheet_values` | GET | `node` |
-| See the layout, no cells | `spreadsheet_describe` | GET | `node` |
-| Write a block | `spreadsheet_cells_write` | POST | `node`, `sheet`, `start`, `rows` |
-| Add rows at the end | `spreadsheet_rows_append` | POST | `node`, `sheet`, `rows` |
-| Add a sheet | `spreadsheet_sheet_add` | POST | `node`, `name`, `rows` |
-| Apply steps: looks, rows and columns, merges, freeze, sheets, sort, filter | `spreadsheet_steps_apply` | POST | `node`, `steps` |
-| Set row heights | `spreadsheet_row_heights_set` | POST | `node`, `sheet`, `start`, `heights` |
-| Keep an .xlsx copy in Drive | `spreadsheet_xlsx_save` | POST | `node`, `parent` |
-| Find a person | `suite.api.routes.people_get` | GET | `q` |
-| Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
+| Task | Call | Fields |
+| --- | --- | --- |
+| Find home | `-X GET suite.drive.http.routes.roots_discover` | None |
+| Create | `spreadsheet_create` | `parent`, `title`, `sheets` |
+| Read as typed | `-X GET spreadsheet_read` | `node` |
+| Read as shown | `-X GET spreadsheet_values` | `node` |
+| See the layout, no cells | `-X GET spreadsheet_describe` | `node` |
+| Write a block | `spreadsheet_cells_write` | `node`, `sheet`, `start`, `rows` |
+| Add rows at the end | `spreadsheet_rows_append` | `node`, `sheet`, `rows` |
+| Add a sheet | `spreadsheet_sheet_add` | `node`, `name`, `rows` |
+| Apply steps: looks, rows and columns, merges, freeze, sheets, sort, filter | `spreadsheet_steps_apply` | `node`, `steps` |
+| Set row heights | `spreadsheet_row_heights_set` | `node`, `sheet`, `start`, `heights` |
+| Keep an .xlsx copy in Drive | `spreadsheet_xlsx_save` | `node`, `parent` |
+| Find a person | `-X GET suite.api.routes.people_get` | `q` |
+| Share | `-X PUT suite.drive.http.routes.node_put_grant` | `node`, `principal`, `role` |
 
 - `parent` is a folder's node. Home answers the user's own Drive as `personal.node`.
 - `sheets` is a list like `[{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 1200]]}]`.
@@ -87,7 +87,7 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - Both reads take `range`, such as `Costs!A1:D20`, and `include`, such as `formats,merges`.
 - Send a read's `rev` as `base_rev` in a cell write or a row height set. It is a number: `-F base_rev:=<rev>`.
 - Send a `key` of your own in any write that you may send again. See the guide's [Write from a read](agent-guide.md#write-from-a-read).
-- An .xlsx copy goes in the spreadsheet's folder unless you send `parent`. `frappectl file download` gets the file itself, and [download.md](download.md) shows the call.
+- An .xlsx copy goes in the spreadsheet's folder in Drive unless you send `parent`. `frappectl file download` puts the file on the user's computer, and [download.md](download.md) shows the call. "My current folder" is the folder you work in on their computer, so download there.
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
 - The suite-drive skill also lists, searches, moves, copies, renames and trashes.
@@ -165,7 +165,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. The import of a file already in Drive is a POST, so it works there.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<method>` is the method's full name, without `-X` and its verb. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file. The import of a file already in Drive is a POST, so it works there.
 
 ## Report
 

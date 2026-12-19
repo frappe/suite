@@ -27,7 +27,7 @@ Call a method from the table in [Calls](#calls) like this:
 frappectl -s <profile> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=append -F 'slides:=[{"layout": 2, "texts": ["Thank you"]}]'
 ```
 
-- Pass `-X` with the verb in the Verb column. A POST row needs no `-X`.
+- Keep the `-X` that a row shows before its method. A row with no `-X` is a POST, and needs none.
 - A wrong verb answers "Not permitted". That is not an access problem.
 - `-f key=value` sends text. `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
 - frappectl prints the result as JSON.
@@ -38,16 +38,16 @@ frappectl -s <profile> method call suite.slides.http.routes.presentation_write -
 
 Every method in this table starts with `suite.slides.http.routes.`, except those that show a full name.
 
-| Task | Method | Verb | Fields |
-| --- | --- | --- | --- |
-| Find home | `suite.drive.http.routes.roots_discover` | GET | None |
-| Create | `presentation_create` | POST | `parent`, `title`, `slides`, `template` |
-| Read | `presentation_read` | GET | `node` |
-| Add or replace slides | `presentation_write` | POST | `node`, `mode`, `slides` |
-| Change one slide | `presentation_slide_write` | POST | `node`, `slide_id`, `slide` |
-| List templates | `suite.slides.doctype.presentation.presentation.get_templates` | GET | None |
-| Find a person | `suite.api.routes.people_get` | GET | `q` |
-| Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
+| Task | Call | Fields |
+| --- | --- | --- |
+| Find home | `-X GET suite.drive.http.routes.roots_discover` | None |
+| Create | `presentation_create` | `parent`, `title`, `slides`, `template` |
+| Read | `-X GET presentation_read` | `node` |
+| Add or replace slides | `presentation_write` | `node`, `mode`, `slides` |
+| Change one slide | `presentation_slide_write` | `node`, `slide_id`, `slide` |
+| List templates | `-X GET suite.slides.doctype.presentation.presentation.get_templates` | None |
+| Find a person | `-X GET suite.api.routes.people_get` | `q` |
+| Share | `-X PUT suite.drive.http.routes.node_put_grant` | `node`, `principal`, `role` |
 
 - `parent` is a folder's node. Home answers the user's own Drive as `personal.node`.
 - `slides` is a list of one or more slides, in the order that they show.
@@ -137,7 +137,7 @@ The call moves the file into the presentation. A raw picture names it as `src`. 
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<method>` is the method's full name, without `-X` and its verb. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
 
 The guide's [agent mark](agent-guide.md#the-agent-mark) section says how an MCP call is named.
 

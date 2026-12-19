@@ -132,7 +132,7 @@ frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_row_heig
 - A row is never taller than 400, so more lines than fit in 400 still take 400.
 - A row sized here keeps its height, as a row that a user drags does. A tab fits it to its text again only when a user picks "Auto-fit height".
 - A hidden row stays hidden. A protected sheet takes heights, as a tab's drag does.
-- No call reads row heights or sizes columns.
+- To read row heights, use `include=sizes`, as [Read part of a sheet, and how it looks](#read-part-of-a-sheet-and-how-it-looks) says. To size columns, [apply a `width` step](steps-rows-columns.md#height-width).
 
 Create and each write answer the spreadsheet as its row in step 2, and `rev`, the revision that the write made. The row is shown here with the fields an agent needs:
 
