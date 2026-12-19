@@ -280,6 +280,7 @@ class SttStream implements ISttStream {
 	private pendingWaiters = new Set<() => void>();
 	private readyResolve: (() => void) | null = null;
 	private readyReject: ((error: Error) => void) | null = null;
+	private sessionUpdateSent = false;
 	private ready = false;
 	private closeRequested = false;
 	private unexpectedlyClosed = false;
@@ -292,6 +293,11 @@ class SttStream implements ISttStream {
 		private onTranscript: (event: SttTranscriptEvent) => void,
 		private model: string,
 	) {
+		this.socket.on('open', () => {
+			if (!this.closeRequested && !this.sessionUpdateSent) {
+				this.sendInitialSessionUpdate();
+			}
+		});
 		this.socket.on('message', (data) => this.handleMessage(data.toString()));
 		this.socket.on('error', (error) => this.readyReject?.(error));
 		this.socket.on('close', (code, reason) => {
@@ -428,9 +434,9 @@ class SttStream implements ISttStream {
 		}
 
 		if (message.type === 'session.created') {
-			const names = this.metadata.getNames?.() ?? [];
-			this.lastNames = JSON.stringify(names);
-			this.sendSessionUpdate(names);
+			if (!this.sessionUpdateSent) {
+				this.sendInitialSessionUpdate();
+			}
 			return;
 		}
 		if (message.type === 'session.updated') {
@@ -484,7 +490,15 @@ class SttStream implements ISttStream {
 		}
 	}
 
-	private sendSessionUpdate(names: string[]): void {
+	private sendInitialSessionUpdate(): void {
+		const names = this.metadata.getNames?.() ?? [];
+		this.lastNames = JSON.stringify(names);
+		if (this.sendSessionUpdate(names)) {
+			this.sessionUpdateSent = true;
+		}
+	}
+
+	private sendSessionUpdate(names: string[]): boolean {
 		const language = this.metadata.language;
 		const transcription: RealtimeTranscriptionConfig = {
 			names,
@@ -494,27 +508,27 @@ class SttStream implements ISttStream {
 			}),
 		};
 		if (language) transcription.language = language;
-		if (
-			this.sendEvent({
-				type: 'session.update',
-				session: {
-					type: 'transcription',
-					audio: {
-						input: {
-							format: { type: 'audio/pcm', rate: this.metadata.sampleRate },
-							transcription,
-							turn_detection: null,
-						},
+		const sent = this.sendEvent({
+			type: 'session.update',
+			session: {
+				type: 'transcription',
+				audio: {
+					input: {
+						format: { type: 'audio/pcm', rate: this.metadata.sampleRate },
+						transcription,
+						turn_detection: null,
 					},
 				},
-			})
-		)
+			},
+		});
+		if (sent)
 			this.metadata.diagnostics?.event('stt.session.update.sent', {
 				model: this.model,
 				language,
 				sampleRate: this.metadata.sampleRate,
 				names,
 			});
+		return sent;
 	}
 
 	private emitTranscript(

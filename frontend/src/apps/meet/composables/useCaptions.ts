@@ -47,7 +47,7 @@ export function useCaptions(deps: { sfuClient: SFUClient }) {
     if (!text) return
 
     const line: CaptionLine = {
-      id: `caption-${nextCaptionId++}`,
+      id: draftIndex >= 0 ? captionLines.value[draftIndex].id : `caption-${nextCaptionId++}`,
       participantId: segment.participantId,
       participantName: segment.participantName || segment.participantId,
       text,

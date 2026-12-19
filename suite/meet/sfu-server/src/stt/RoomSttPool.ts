@@ -313,8 +313,9 @@ class PooledSttStream implements ISttStream {
 		this.pendingFrames = [];
 		this.pendingBytes = 0;
 		this.pendingFinalMs = null;
-		for (const frame of frames) {
-			if (!slot.stream.sendAudio(frame)) {
+		if (frames.length > 0) {
+			const combined = frames.length === 1 ? frames[0] : Buffer.concat(frames);
+			if (!slot.stream.sendAudio(combined)) {
 				this.hasUncommittedAudio = false;
 				this.slot = null;
 				this.pool.release(slot, true);
