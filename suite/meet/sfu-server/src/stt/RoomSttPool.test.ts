@@ -166,4 +166,36 @@ describe('RoomSttPool', () => {
 
 		await pool.close();
 	});
+
+	it('evicts a stuck slot and flushes queued audio if final never arrives', async () => {
+		vi.useFakeTimers();
+		const upstream = createFakeUpstream();
+		const pool = new RoomSttPool(upstream.client, 30_000);
+		const aliceEvents: SttTranscriptEvent[] = [];
+		const alice = await pool.createStream(
+			{ sessionId: 'alice', sampleRate: 16000 },
+			(ev) => aliceEvents.push(ev),
+		);
+
+		alice.sendAudio(Buffer.from([1, 2]));
+		alice.markFinal(200);
+		await vi.waitFor(() => expect(upstream.created[0]?.commits).toEqual([200]));
+
+		alice.sendAudio(Buffer.from([3, 4]));
+		alice.markFinal(300);
+
+		await vi.advanceTimersByTimeAsync(15_000);
+		await vi.waitFor(() => expect(upstream.created[1]?.commits).toEqual([300]));
+		expect(upstream.created[0]?.closed).toBe(true);
+
+		upstream.created[1]?.emit({
+			text: 'recovered',
+			isFinal: true,
+			durationMs: 300,
+			sequence: 1,
+		});
+		expect(aliceEvents.map((e) => e.text)).toEqual(['recovered']);
+
+		await pool.close();
+	});
 });

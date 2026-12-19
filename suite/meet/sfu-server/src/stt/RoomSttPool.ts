@@ -10,6 +10,7 @@ import {
 const DEFAULT_IDLE_TIMEOUT_MS = 30_000;
 const MAX_WARM_IDLE_SLOTS = 1;
 const FINAL_WAIT_TIMEOUT_MS = 5_000;
+const FINAL_RESPONSE_TIMEOUT_MS = 15_000;
 
 interface PoolSlot {
 	stream: ISttStream;
@@ -164,6 +165,7 @@ class PooledSttStream implements ISttStream {
 	private pendingFinalMs: number | null = null;
 	private hasUncommittedAudio = false;
 	private awaitingFinal = false;
+	private finalTimer: NodeJS.Timeout | null = null;
 	private closed = false;
 	private finalWaiters = new Set<() => void>();
 	private unexpectedCloseListener: (() => void) | null = null;
@@ -213,6 +215,7 @@ class PooledSttStream implements ISttStream {
 		) {
 			this.hasUncommittedAudio = false;
 			this.awaitingFinal = true;
+			this.armFinalTimeout(this.slot);
 			this.slot.stream.markFinal(durationMs);
 			return;
 		}
@@ -229,6 +232,7 @@ class PooledSttStream implements ISttStream {
 		if (this.slot !== slot) return;
 		this.onTranscript(event);
 		if (!event.isFinal) return;
+		this.clearFinalTimeout();
 		this.awaitingFinal = false;
 		this.resolveFinalWaiters();
 		if (!this.closed && this.pendingFrames.length > 0) {
@@ -241,6 +245,7 @@ class PooledSttStream implements ISttStream {
 
 	handleSlotLost(slot: PoolSlot): void {
 		if (this.slot !== slot) return;
+		this.clearFinalTimeout();
 		this.slot = null;
 		this.hasUncommittedAudio = false;
 		this.awaitingFinal = false;
@@ -260,6 +265,7 @@ class PooledSttStream implements ISttStream {
 		if (this.slot && this.awaitingFinal) {
 			await this.waitForFinal();
 		}
+		this.clearFinalTimeout();
 		if (this.slot) {
 			const slot = this.slot;
 			this.slot = null;
@@ -319,8 +325,36 @@ class PooledSttStream implements ISttStream {
 		if (finalMs !== null && this.hasUncommittedAudio) {
 			this.hasUncommittedAudio = false;
 			this.awaitingFinal = true;
+			this.armFinalTimeout(slot);
 			slot.stream.markFinal(finalMs);
 		}
+	}
+
+	private armFinalTimeout(slot: PoolSlot): void {
+		this.clearFinalTimeout();
+		this.finalTimer = setTimeout(() => {
+			this.finalTimer = null;
+			if (this.slot !== slot || !this.awaitingFinal) return;
+			this.awaitingFinal = false;
+			this.slot = null;
+			this.resolveFinalWaiters();
+			this.pool.release(slot, true);
+			if (this.closed || this.pendingFrames.length === 0) return;
+			const warm = this.pool.takeIdle(this);
+			if (warm) {
+				this.slot = warm;
+				this.flushPendingToSlot(warm);
+			} else if (!this.acquiring) {
+				this.startAcquire();
+			}
+		}, FINAL_RESPONSE_TIMEOUT_MS);
+		this.finalTimer.unref();
+	}
+
+	private clearFinalTimeout(): void {
+		if (!this.finalTimer) return;
+		clearTimeout(this.finalTimer);
+		this.finalTimer = null;
 	}
 
 	private waitForFinal(): Promise<void> {
