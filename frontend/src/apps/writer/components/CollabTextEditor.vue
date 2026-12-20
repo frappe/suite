@@ -32,6 +32,7 @@ import {
   type ThreadPlaces,
 } from '@/apps/writer/collab/highlights'
 import { anchorSelection } from '@/apps/writer/collab/places'
+import { withUploads } from '@/apps/writer/collab/saving'
 import { withinTenSeconds } from '@/apps/writer/collab/timeout'
 import { ThreadsAfterUndo } from '@/apps/writer/collab/undone-anchors'
 import { PasteSizeGuard } from '@/apps/writer/extensions/paste-size-guard'
@@ -83,7 +84,9 @@ const peers = computed(() => {
 })
 const places = shallowRef<ThreadPlaces>(new Map())
 const isFrozen = ref(false)
-defineExpose({ editor, peers, places, isFrozen })
+const uploading = computed(() => textEditor.value?.uploading ?? 0)
+
+defineExpose({ editor, peers, places, isFrozen, uploading })
 
 function handleFrozen() {
   isFrozen.value = true
@@ -145,8 +148,9 @@ function commentOnSelection() {
 }
 
 async function handleSave(_manual: boolean, _html: string | null, done?: () => void) {
-  await withinTenSeconds(props.room.flush())
-  if (props.room.status.saveState === 'clean') {
+  const room = withUploads(props.room, uploading)
+  await withinTenSeconds(room.flush())
+  if (room.status.saveState === 'clean') {
     done?.()
   } else if (done) {
     toast.warning(__('Not saved yet. Your changes are kept in this tab.'))
