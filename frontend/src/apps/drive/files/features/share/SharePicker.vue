@@ -141,7 +141,6 @@ const loading = ref(false)
 const role = ref<number>(DRIVE_ROLES.read)
 const notify = ref(true)
 const staged = ref<PickedPerson[]>([])
-const guests = new Set<string>()
 let request = 0
 watch(
   () => staged.value.length,
@@ -153,7 +152,7 @@ onUnmounted(() => {
 })
 
 const inviting = computed(() => staged.value.some((person) => person.kind === 'email'))
-const addingGuest = computed(() => staged.value.some((person) => guests.has(person.principal)))
+const addingGuest = computed(() => staged.value.some((person) => person.isGuest))
 const roleChoices = computed(() => [
   roleMenu(
     inviting.value ? 'link' : addingGuest.value ? 'guest' : 'user',
@@ -271,9 +270,9 @@ function pick(value: string | number | null | undefined) {
           kind: 'user',
           label: person?.kind === 'user' ? person.full_name || person.email : id,
           name: person?.kind === 'user' ? person.full_name : null,
+          isGuest: person?.kind === 'user' && person.is_guest,
         }
       : { principal: groupPrincipal(id), kind: 'group', label: id, name: null }
-  if (person?.kind === 'user' && person.is_guest) guests.add(picked.principal)
   if (!staged.value.some((entry) => entry.principal === picked.principal)) {
     staged.value = [...staged.value, picked]
   }
