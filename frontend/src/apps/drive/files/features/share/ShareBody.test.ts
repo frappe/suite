@@ -58,13 +58,31 @@ vi.mock('frappe-ui', async () => ({
         ]),
   }),
 }))
+const viewer = vi.hoisted(() => ({ member: true }))
+vi.mock('@/platform/session', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/platform/session')>()
+  const { computed } = await import('vue')
+  return {
+    ...original,
+    useSession: () => {
+      const session = original.useSession()
+      return {
+        ...session,
+        capabilities: computed(() => ({ ...session.capabilities.value, member: viewer.member })),
+      }
+    },
+  }
+})
 vi.mock('@/platform/feedback', () => ({
   confirm: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 let cleanup: (() => void) | undefined
-afterEach(() => cleanup?.())
+afterEach(() => {
+  cleanup?.()
+  viewer.member = true
+})
 
 const grant = (principal: string, role: number, extra: Partial<DriveGrant> = {}): DriveGrant => ({
   name: `g-${principal}`,
@@ -228,6 +246,21 @@ it('tags a Guest and offers them Edit at most, while a member can be given Manag
   expect(items('zoe@partner.test')).not.toContain('Manage')
   expect(row('leo@northwind.test').textContent).not.toContain('Guest')
   expect(items('leo@northwind.test')).toContain('Manage')
+})
+
+it('tells a Guest they cannot share, without offering a Retry that cannot succeed', async () => {
+  viewer.member = false
+  const { transport } = server()
+  const refusing: Transport = {
+    request: async (operation, input) => {
+      if (operation.id !== 'node_get') throw new Error('Guests cannot share items')
+      return transport.request(operation, input)
+    },
+  }
+  const { root } = await mount(refusing)
+
+  expect(root.textContent).toContain('Guests cannot share items.')
+  expect(root.textContent).not.toContain('Could not load who has access')
 })
 
 it('asks before deleting a live link, and deletes an expired link at once', async () => {

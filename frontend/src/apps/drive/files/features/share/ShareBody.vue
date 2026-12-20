@@ -1,13 +1,13 @@
 <template>
   <div class="flex flex-col gap-5 text-base text-ink-gray-8">
+    <p v-if="isGuest" class="text-p-base text-ink-gray-7">
+      {{ __('Guests cannot share items.') }}
+    </p>
     <LoadFailed
-      v-if="state.loadError.value"
+      v-else-if="state.loadError.value"
       :title="__('Could not load who has access')"
       :retry="() => state.load()"
     />
-    <p v-else-if="node && isGuest" class="text-p-base text-ink-gray-7">
-      {{ __('Guests cannot share items.') }}
-    </p>
     <p v-else-if="node && !state.canManage.value" class="text-p-base text-ink-gray-7">
       {{
         __('You can no longer share this item. Only people who can manage it see who has access.')
