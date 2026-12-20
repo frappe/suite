@@ -5,7 +5,7 @@ import { patchAccount } from "../../helpers/shell";
 
 const MAIL_ACCOUNT = {
 	is_jmap_configured: true,
-	roles: { system_manager: true, suite_admin: true },
+	roles: { system_manager: true, suite_admin: true, suite_guest: false },
 	capabilities: { jmap: true, systemManager: true },
 };
 const LINK = "#link=AbCdEfGhIjKlMnOpQrStUv";
