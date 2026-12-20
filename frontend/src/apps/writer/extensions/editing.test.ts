@@ -274,12 +274,14 @@ function lines(editor: Editor) {
 
 describe('the end of a tab', () => {
   const nextTab = '<div data-tab-id="b"><p>bee</p></div>'
-  const embedUrl = { 'text/plain': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
+  const embedCode = {
+    'text/plain': '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>',
+  }
 
   it('types below an embed pasted on the last line, not in the next tab', () => {
     const editor = writerEditor(`<div data-tab-id="a"><p>x</p></div>${nextTab}`)
     editor.commands.setTextSelection(3)
-    paste(editor, embedUrl)
+    paste(editor, embedCode)
     editor.commands.insertContent('T')
 
     expect(lines(editor)).toEqual([
@@ -295,7 +297,7 @@ describe('the end of a tab', () => {
   it('types below an embed and a divider that end the first tab, and keeps the next tab', () => {
     const editor = writerEditor(`<p>x</p>${nextTab}`)
     editor.commands.setTextSelection(2)
-    paste(editor, embedUrl)
+    paste(editor, embedCode)
     editor.commands.insertContent('T')
     editor.commands.setHorizontalRule()
     editor.commands.insertContent('U')
