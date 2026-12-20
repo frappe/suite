@@ -94,7 +94,9 @@ def set_guest(user: str, guest: bool) -> list[dict]:
     theirs, and Drive caps what is shared with them at Edit while they are a
     Guest, so switching back restores what they had, and their storage limit
     stays as it was. A Guest without a My Drive who becomes a Member gets what
-    every Member has: a My Drive with the default limit.
+    every Member has: a My Drive with the default limit. Someone with a Role
+    Profile is refused either way, because saving them would reset their roles
+    to the profile's.
     """
     from suite.suite_core.administration import guard_user_change, list_users
 
@@ -102,6 +104,8 @@ def set_guest(user: str, guest: bool) -> list[dict]:
     doc = frappe.get_doc("User", user)
     if guest == is_guest_doc(doc):
         return list_users()
+    if doc.role_profile_name or doc.get("role_profiles"):
+        frappe.throw(_("Remove this person's role profile in Desk first."))
     if guest:
         if any(row.role in ADMIN_ROLES for row in doc.roles):
             frappe.throw(_("Demote this Admin to Member before changing them to Guest"))

@@ -191,7 +191,7 @@ class TestGuests(IntegrationTestCase):
         self.assertIn("Suite User", frappe.get_roles(other))
         self.assertEqual(effective_role(folder, principals_for(other)), READ)
 
-    def test_admins_and_people_with_a_mailbox_cannot_become_guests(self):
+    def test_admins_people_with_a_mailbox_and_role_profiles_block_a_guest_change(self):
         admin = f"admin-{self.member}"
         ensure_user(admin)
         frappe.get_doc("User", admin).add_roles("Suite Admin")
@@ -206,6 +206,20 @@ class TestGuests(IntegrationTestCase):
         with self.assertRaisesRegex(BadRequest, "A Guest cannot be an Admin"):
             users_patch(self.guest, is_admin=True)
         self.assertNotIn("Suite Admin", frappe.get_roles(self.guest))
+
+        for user, role, is_guest in ((self.guest, "Suite Guest", False), (self.member, "Suite User", True)):
+            profile = frappe.get_doc(
+                {"doctype": "Role Profile", "role_profile": f"{role} {user}", "roles": [{"role": role}]}
+            ).insert(ignore_permissions=True)
+            user_doc = frappe.get_doc("User", user)
+            user_doc.append("role_profiles", {"role_profile": profile.name})
+            user_doc.save(ignore_permissions=True)
+            with self.assertRaisesRegex(BadRequest, "role profile"):
+                users_patch(user, is_guest=is_guest)
+            self.assertIn(role, frappe.get_roles(user))
+            user_doc.reload()
+            user_doc.set("role_profiles", [])
+            user_doc.save(ignore_permissions=True)
 
         frappe.db.set_value("User Settings", {"user": self.member}, "username", self.member)
         with self.assertRaisesRegex(BadRequest, "business mailbox"):
