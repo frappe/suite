@@ -12,9 +12,10 @@ from frappe.tests import IntegrationTestCase
 from suite.api import people
 from suite.api.routes import account_get, invitations_get, invitations_post, users_get, users_patch
 from suite.composition.http import BadRequest
-from suite.drive._core.access import effective_role, grant
+from suite.drive._core.access import effective_role, grant, grants_for, revoke, revoke_below
+from suite.drive._core.comments import create_thread
 from suite.drive._core.errors import DriveForbidden
-from suite.drive._core.nodes import _node, create_folder
+from suite.drive._core.nodes import _node, create_document, create_folder
 from suite.drive._core.roles import EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive._core.roots import discover, personal_root_for
 from suite.drive.framework import principals_for
@@ -127,10 +128,30 @@ class TestGuests(IntegrationTestCase):
         guest = principals_for(self.guest)
         home = frappe.db.get_value("Drive Root", personal_root_for(self.guest), "node")
         folder = _node(create_folder(guest, home, "Agency drafts"))
+        inner = _node(create_folder(guest, folder.name, "Run by the agency"))
+        group = frappe.get_doc(
+            {
+                "doctype": "User Group",
+                "__newname": f"Agency {self.guest}",
+                "user_group_members": [{"user": self.guest}],
+            }
+        ).insert(ignore_permissions=True)
+        grant(inner.name, f"$GROUP:{group.name}", MANAGE, principals_for("Administrator"))
 
         self.assertEqual(effective_role(folder, guest), MANAGE)
-        with self.assertRaisesRegex(DriveForbidden, "cannot share"):
-            grant(folder.name, self.member, READ, guest)
+        self.assertEqual(effective_role(inner, guest), MANAGE)
+        for share in (
+            lambda: grant(folder.name, self.member, READ, guest),
+            lambda: revoke(folder.name, self.member, guest),
+            lambda: revoke_below(folder.name, self.member, guest),
+            lambda: grants_for(folder.name, guest, resolve_subject=lambda: principals_for(self.member)),
+        ):
+            with self.subTest(share=share), self.assertRaisesRegex(DriveForbidden, "cannot share"):
+                share()
+
+        document = create_document(guest, home, "Brief", content_doctype="Writer Document")
+        create_thread(guest, document, "anchor", f"Over to @[{self.member}]")
+        self.assertEqual(effective_role(_node(document), principals_for(self.member)), NONE)
 
     def test_members_find_guests_and_guests_cannot_search_people(self):
         self.invite_and_accept(self.guest)

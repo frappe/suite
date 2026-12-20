@@ -69,15 +69,16 @@ class Principals:
     is_guest: bool = False
     home: str | None = None
 
-    def limit(self, node: str, role: int) -> int:
-        """Cap what a grant on `node` gives a Guest at Edit, outside their own Personal root.
+    def limit(self, root: str | None, role: int) -> int:
+        """Cap what a grant in the tree under `root` gives a Guest at Edit, outside their own Personal root.
 
         A Guest is a person from outside the company. They never hold Manage on
-        what is shared with them, whatever the grant says, so they cannot share
-        it onward. `home` is the root node of their own Personal root, if they
-        have one: what they keep there is theirs.
+        what is shared with them, whatever the grant says. `home` is the root
+        node of their own Personal root, if they have one: what they keep
+        anywhere in it is theirs. They still share nothing, even there
+        (`access.can_share`).
         """
-        if not self.is_guest or node == self.home:
+        if not self.is_guest or (root is not None and root == self.home):
             return role
         return min(role, EDIT)
 

@@ -824,7 +824,7 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
     import frappe
     from frappe import _
 
-    from suite.drive._core.access import _node_or_not_found, _point_state, _require_manage, grant
+    from suite.drive._core.access import _node_or_not_found, _point_state, grant, require_share
     from suite.drive._core.roles import NONE
     from suite.drive.framework import principals_for
 
@@ -833,7 +833,7 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
 
     caller = _principals()
     node_row = _node_or_not_found(node)
-    _require_manage(node_row, caller)
+    require_share(node_row, caller)
 
     me = frappe.session.user
     changed: list[str] = []
