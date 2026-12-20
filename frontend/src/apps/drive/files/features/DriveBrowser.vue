@@ -31,7 +31,7 @@
           icon="lucide-folder-plus"
           :tooltip="__('New folder')"
           :aria-label="__('New folder')"
-          :disabled="newFolderTitle !== null"
+          :disabled="newFolderTitle !== null || noRoot"
           @click="startNewFolder"
         />
       </div>
@@ -39,7 +39,7 @@
         ref="listElement"
         tabindex="-1"
         class="h-72 overflow-y-auto overscroll-contain p-1.5 focus-visible:outline-none"
-        :aria-busy="rows.status === 'pending'"
+        :aria-busy="rows.status === 'pending' && !noRoot"
       >
         <form
           v-if="newFolderTitle !== null"
@@ -62,7 +62,13 @@
           class="px-2 pb-1.5"
           :message="createFolderMutation.error.message"
         />
-        <div v-if="rows.status === 'pending'" aria-hidden="true">
+        <p
+          v-if="noRoot"
+          class="flex h-full items-center justify-center px-4 text-center text-p-sm text-ink-gray-5"
+        >
+          {{ __('You have no folders to choose from') }}
+        </p>
+        <div v-else-if="rows.status === 'pending'" aria-hidden="true">
           <div
             v-for="width in SKELETON_WIDTHS"
             :key="width"
@@ -177,6 +183,7 @@ watch(
   { immediate: true },
 )
 const selectedRoot = computed(() => discovered.data?.[rootKind.value] ?? null)
+const noRoot = computed(() => !!discovered.data && !rootOptions.value.length)
 
 const start = useQuery(api.drive.nodes.get, () =>
   props.active && props.startFolder

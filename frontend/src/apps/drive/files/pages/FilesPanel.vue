@@ -28,6 +28,7 @@
       <SidebarItem :label="__('Recent')" icon="lucide-clock-3" route="/drive/recent" />
       <SidebarItem :label="__('Starred')" icon="lucide-star" route="/drive/starred" />
       <SidebarItem
+        v-if="hasLocations"
         :label="__('Trash')"
         icon="lucide-trash-2"
         route="/drive/trash"

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
-import type { NodeMovePreviewOutput } from '@/apps/drive/client/generated'
+import type { NodeMovePreviewOutput, RootsDiscoverOutput } from '@/apps/drive/client/generated'
 import { DRIVE_ROLES } from '@/apps/drive/client/types'
+import { engine } from '@/composition/api'
 import { requireTestElement } from '@/platform/testing/dom'
 
 import FilePicker from './FilePicker.vue'
@@ -178,6 +179,11 @@ const net = vi.hoisted(() => {
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(status === 200 ? { data } : data), { status })
   const created: Array<{ kind: string; parent_node: string; title: string }> = []
+  const ownRoots: RootsDiscoverOutput = {
+    personal: { node: 'mine', title: 'Aanya' },
+    organization: null,
+  }
+  const roots = { current: ownRoots }
   globalThis.fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(String(url), 'http://drive.test')
     const path = pathname.replace('/api/suite/drive/', '')
@@ -193,8 +199,7 @@ const net = vi.hoisted(() => {
       previews.set(name, { gains: [], role_now: 50, role_after: 50 })
       return json(nodes.get(name))
     }
-    if (path === 'roots')
-      return json({ personal: { node: 'mine', title: 'Aanya' }, organization: null })
+    if (path === 'roots') return json(roots.current)
     const into = new URL(String(url), 'http://drive.test').searchParams.get('parent_node')
     const moving = path.match(/^nodes\/([^/]+)\/move-preview$/)?.[1]
     const preview =
@@ -228,7 +233,7 @@ const net = vi.hoisted(() => {
       })
     return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
   }
-  return { nodes, previews, created, paging, searches }
+  return { nodes, previews, created, paging, searches, roots }
 })
 
 const report = { name: 'report', parent_node: 'root', root: 'root' }
@@ -353,6 +358,27 @@ describe('Folder picker', () => {
   it('does not open inside a folder that is being moved', async () => {
     openPicker({ mode: 'move', items: [projects, notes], folder: 'launch' })
     await vi.waitFor(() => expect(shownFolder()).toBe('My files'))
+  })
+
+  it('tells a Guest without My files there is no folder to choose, instead of loading forever', async () => {
+    const before = net.roots.current
+    net.roots.current = { personal: null, organization: null }
+    engine.resetIdentity()
+    try {
+      openPicker({
+        mode: 'copy',
+        items: [{ name: 'brief', parent_node: 'theirs', root: 'theirs' }],
+      })
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain('You have no folders to choose from'),
+      )
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+    } finally {
+      cleanup?.()
+      cleanup = undefined
+      net.roots.current = before
+      engine.resetIdentity()
+    }
   })
 })
 

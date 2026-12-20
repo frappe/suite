@@ -2,7 +2,13 @@ import type { RouteMeta, RouteRecordRaw } from 'vue-router'
 
 import { bootRoots } from '@/apps/drive/client/roots'
 
+import { missingRootRedirect, type RootedDestination } from './missingRoot'
 import { RECOVERY_COPIES_TITLE } from './recoveryCopies'
+
+function enter(destination: RootedDestination) {
+  return (to: { query: Record<string, unknown> }) =>
+    missingRootRedirect(destination, bootRoots(), to.query.root) ?? true
+}
 
 function meta(title: string, allowGuest = false): RouteMeta {
   return { area: 'files', frame: 'shell', scroll: 'shell', allowGuest, title }
@@ -15,7 +21,7 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'personal' },
     meta: meta('My files'),
-    beforeEnter: () => (bootRoots()?.personal === null ? { name: 'files-shared-with-me' } : true),
+    beforeEnter: enter('personal'),
   },
   {
     path: 'organization',
@@ -23,7 +29,7 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'organization' },
     meta: meta('Organization files'),
-    beforeEnter: () => (bootRoots()?.organization === null ? { name: 'files' } : true),
+    beforeEnter: enter('organization'),
   },
   {
     path: 'f/:node/:slug?',
@@ -59,6 +65,7 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'trash' },
     meta: meta('Trash'),
+    beforeEnter: enter('trash'),
   },
   {
     path: 'recovery',

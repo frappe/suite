@@ -400,6 +400,7 @@ import {
 } from '../internal/locations'
 import { slugify } from '../internal/slugify'
 import FilesPanel from './FilesPanel.vue'
+import { missingRootRedirect } from './missingRoot'
 
 type Destination = FilesDestination
 
@@ -849,6 +850,16 @@ watch(
     }
     clearSelected()
   },
+)
+watch(
+  () => [props.destination, discovered.data, route.query.root] as const,
+  ([destination, roots, trashTab]) => {
+    if (destination !== 'personal' && destination !== 'organization' && destination !== 'trash')
+      return
+    const to = missingRootRedirect(destination, roots ?? null, trashTab)
+    if (to) void router.replace(to)
+  },
+  { immediate: true },
 )
 watch(
   () => [props.destination, String(route.params.node ?? ''), discovered.data] as const,
