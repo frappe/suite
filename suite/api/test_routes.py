@@ -35,6 +35,18 @@ class TestHandlers(UnitTestCase):
         )
         self.assertTrue(result["is_jmap_configured"])
 
+    @patch.object(routes.account, "get_logged_in_user")
+    def test_administrator_holding_every_role_is_not_a_guest(self, get_user):
+        get_user.return_value = {
+            "name": "Administrator",
+            "email": "admin@example.com",
+            "roles": ["System Manager", "Suite User", "Suite Guest", "Suite Admin"],
+        }
+        result = routes.account_get()
+        self.assertEqual(
+            result["roles"], {"system_manager": True, "suite_admin": True, "suite_guest": False}
+        )
+
     @patch.object(
         routes.account,
         "get_workspace",
