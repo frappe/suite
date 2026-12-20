@@ -5,11 +5,12 @@ import type { RootsDiscoverOutput } from '@/apps/drive/client/generated'
 export type RootedDestination = 'personal' | 'organization' | 'trash'
 
 /**
- * Where to send someone who opens a place whose root they do not have, or null to stay.
- *
- * A Suite Guest has no Organization files, and My files only when an Admin gave
- * them one. With no root at all, Trash has nothing to list either, so they land
- * on Shared with me. Unknown roots (`null`) never redirect.
+ * @param roots The caller's discovered roots. A Suite Guest has no Organization
+ *   files, and My files only when an Admin gave them one. Unknown roots (`null`)
+ *   never redirect.
+ * @returns Where to send someone who opens a place whose root they do not have,
+ *   or null to stay. With no root at all, Trash has nothing to list either, so
+ *   they land on Shared with me.
  */
 export function missingRootRedirect(
   destination: RootedDestination,
