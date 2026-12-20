@@ -169,6 +169,11 @@ class Acc:
     open_depth: int = -1
     root: str | None = None
 
+    @classmethod
+    def for_chain(cls, depth: Mapping[str, int]) -> Acc:
+        """Start the state for the chain `depth` describes, capped by its root."""
+        return cls(root=chain_root(depth))
+
     def copy(self) -> Acc:
         return dataclasses.replace(self)
 
@@ -321,7 +326,7 @@ def _resolve_rows(
 ) -> int:
     principals = _allow_open(rows, principals)
     ticket_results = ticket_results if ticket_results is not None else {}
-    acc = Acc(root=chain_root(depth))
+    acc = Acc.for_chain(depth)
     for row in rows:
         if not unlock and not _grant_is_unlocked(row, principals, ticket_results):
             continue
@@ -435,7 +440,7 @@ def _authorizing_link(
     ticket_results: dict,
 ) -> str | None:
     """Return a deterministic deciding link when own principals are insufficient."""
-    acc = Acc(root=chain_root(depth))
+    acc = Acc.for_chain(depth)
     for row in rows:
         if _grant_is_unlocked(row, principals, ticket_results):
             acc.offer(row.principal, row.role, depth[row.node], principals)
@@ -587,7 +592,7 @@ def _describe_rows(
 ) -> dict:
     principals = _allow_open(rows, principals)
     unlocked = [row for row in rows if _grant_is_unlocked(row, principals, ticket_results)]
-    acc = Acc(root=chain_root(depth))
+    acc = Acc.for_chain(depth)
     for row in unlocked:
         acc.offer(row.principal, row.role, depth[row.node], principals)
     role = acc.answer()
@@ -689,7 +694,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
         as_dict=True,
     )
     subject = _allow_open(rows, subject)
-    acc = Acc(root=chain_root(depth))
+    acc = Acc.for_chain(depth)
     ticket_results = {}
     for row in rows:
         if row.principal in subject.all() and _grant_is_unlocked(row, subject, ticket_results):
@@ -769,7 +774,7 @@ def is_blocked(node: Mapping, principals: Principals) -> bool:
     out also finds a person's own deny on a folder above a node that `$GENERAL` denies nearer.
     """
     role, rows, depth, _tickets = _point_state(node, reaching(node, principals))
-    acc = Acc(root=chain_root(depth))
+    acc = Acc.for_chain(depth)
     for row in rows:
         if own_tier(row.principal, principals.user) < SITE_TIER:
             acc.offer(row.principal, row.role, depth[row.node], principals)
