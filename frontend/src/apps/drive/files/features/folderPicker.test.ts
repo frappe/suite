@@ -9,6 +9,7 @@ import FilePicker from './FilePicker.vue'
 import {
   canOpenFolder,
   destination,
+  hasFolderToPick,
   itemsRoot,
   previewMoveAccess,
   type PickedItem,
@@ -303,6 +304,13 @@ describe('folder picker starting root', () => {
     expect(itemsRoot([{ name: 'shared', parent_node: 'theirs', root: 'theirs' }], roots)).toBeNull()
     expect(itemsRoot([plan], { ...roots, organization: null })).toBeNull()
     expect(itemsRoot([], roots)).toBeNull()
+  })
+
+  it('offers the picker only to someone with a root to pick from, once their roots are known', () => {
+    expect(hasFolderToPick(roots)).toBe(true)
+    expect(hasFolderToPick({ personal: null, organization: roots.organization })).toBe(true)
+    expect(hasFolderToPick({ personal: null, organization: null })).toBe(false)
+    expect(hasFolderToPick(undefined)).toBe(true)
   })
 })
 

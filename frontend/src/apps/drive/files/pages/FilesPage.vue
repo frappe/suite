@@ -340,6 +340,7 @@ import { downloadItems } from '../features/downloads'
 import type { DraggedItems } from '../features/dragMove'
 import { emptyState, type FilesDestination } from '../features/emptyState'
 import FilesListing from '../features/FilesListing.vue'
+import { hasFolderToPick } from '../features/folderPicker'
 import FolderPicker from '../features/FolderPicker.vue'
 import { folderTrail, type FolderTrail } from '../features/folderTrail'
 import { heldWhileRearranging, withCreatedRows } from '../features/heldRows'
@@ -414,6 +415,7 @@ const session = useSession()
 const { workspaceName } = useWorkspace()
 const signedIn = computed(() => session.status.value === 'authenticated')
 const discovered = useQuery(api.drive.roots.list, () => (signedIn.value ? {} : false))
+const canPickFolder = computed(() => hasFolderToPick(discovered.data ?? bootRoots()))
 const presentationVersion = ref(0)
 const picked = useListingSelection(() => listing.rows.map((row) => row.name))
 const searchText = ref(String(route.query.q ?? ''))
@@ -1045,7 +1047,7 @@ const bulkActions = computed(() => {
         },
       ]
     : [
-        ...(offered('move')
+        ...(offered('move') && canPickFolder.value
           ? [
               {
                 key: 'move',
@@ -1539,7 +1541,7 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
               },
             ]
           : []),
-        ...(can.move
+        ...(can.move && canPickFolder.value
           ? [
               {
                 label: 'Move',
@@ -1548,7 +1550,7 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
               },
             ]
           : []),
-        ...(can.copy
+        ...(can.copy && canPickFolder.value
           ? [{ label: 'Make a copy', icon: 'lucide-copy', onClick: () => beginPicker(row, 'copy') }]
           : []),
         ...(can.star
