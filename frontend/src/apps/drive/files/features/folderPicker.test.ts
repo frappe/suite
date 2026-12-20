@@ -3,7 +3,6 @@ import { createApp, h, nextTick } from 'vue'
 
 import type { NodeMovePreviewOutput, RootsDiscoverOutput } from '@/apps/drive/client/generated'
 import { DRIVE_ROLES } from '@/apps/drive/client/types'
-import { engine } from '@/composition/api'
 import { requireTestElement } from '@/platform/testing/dom'
 
 import FilePicker from './FilePicker.vue'
@@ -315,6 +314,7 @@ describe('Folder picker', () => {
     mode: PickerMode
     items: PickedItem[]
     folder?: string
+    root?: string
     onChoose?: (node: string, title: string) => void
   }) {
     const root = document.createElement('div')
@@ -360,25 +360,16 @@ describe('Folder picker', () => {
     await vi.waitFor(() => expect(shownFolder()).toBe('My files'))
   })
 
-  it('tells a Guest without My files there is no folder to choose, instead of loading forever', async () => {
-    const before = net.roots.current
-    net.roots.current = { personal: null, organization: null }
-    engine.resetIdentity()
-    try {
-      openPicker({
-        mode: 'copy',
-        items: [{ name: 'brief', parent_node: 'theirs', root: 'theirs' }],
-      })
-      await vi.waitFor(() =>
-        expect(document.body.textContent).toContain('You have no folders to choose from'),
-      )
-      expect(document.querySelector('[aria-busy="true"]')).toBeNull()
-    } finally {
-      cleanup?.()
-      cleanup = undefined
-      net.roots.current = before
-      engine.resetIdentity()
-    }
+  it('says there is no folder to choose when none of the person’s roots can hold the items, instead of loading forever', async () => {
+    openPicker({
+      mode: 'copy',
+      root: 'theirs',
+      items: [{ name: 'brief', parent_node: 'theirs', root: 'theirs' }],
+    })
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('You have no folders to choose from'),
+    )
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
   })
 })
 
