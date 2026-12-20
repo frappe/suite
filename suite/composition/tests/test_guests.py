@@ -69,7 +69,7 @@ class TestGuests(IntegrationTestCase):
             with self.assertRaisesRegex(frappe.ValidationError, "Drive folder is required"):
                 create_sheet("Their own sheet")
             self.assertEqual(webdav_settings.webdav_access(), {})
-            with self.assertRaisesRegex(DriveForbidden, "WebDAV needs a My Drive"):
+            with self.assertRaisesRegex(DriveForbidden, "WebDAV needs My files"):
                 webdav_settings.set_user_webdav_enabled(self.guest, True)
         self.assertIsNone(personal_root_for(self.guest), "only an Admin gives a Guest a My Drive")
 

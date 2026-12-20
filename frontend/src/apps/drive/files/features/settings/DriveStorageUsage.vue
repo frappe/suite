@@ -7,7 +7,7 @@
       :retry="retry"
     />
     <p v-else-if="noStorage" class="text-p-sm text-ink-gray-5">
-      {{ __('You have no My Drive. Files shared with you count towards their owner’s storage.') }}
+      {{ __('You have no My files. Files shared with you count towards their owner’s storage.') }}
     </p>
     <div v-else class="flex flex-col gap-6">
       <div class="flex flex-col gap-2">

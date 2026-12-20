@@ -52,7 +52,7 @@ def set_user_webdav_enabled(user: str, enabled: bool) -> None:
     WebDAV mounts the caller's My Drive, so a Suite Guest without one cannot turn it on.
     """
     if enabled and not has_mount(user):
-        raise DriveForbidden(_("WebDAV needs a My Drive to mount"))
+        raise DriveForbidden(_("WebDAV needs My files to mount"))
     if not frappe.db.exists("Drive Settings", user):
         frappe.db.savepoint("drive_settings_first_write")
         try:
