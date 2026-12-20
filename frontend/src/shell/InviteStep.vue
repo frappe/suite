@@ -27,7 +27,7 @@
         </p>
         <Switch
           v-model="withDrive"
-          :label="__('My Drive')"
+          :label="__('My files')"
           :description="__('Give them their own storage')"
           :disabled="invite.isPending"
         />
@@ -36,9 +36,11 @@
           v-model="driveGb"
           type="number"
           :label="__('Storage limit (GB)')"
+          min="0"
           required
           :disabled="invite.isPending"
         />
+        <ErrorMessage v-if="withDrive" :message="limitError" />
       </template>
     </template>
     <ErrorMessage :message="displayError" />
@@ -98,6 +100,10 @@ const driveBytes = computed(() => {
   const gb = Number(driveGb.value)
   return driveGb.value !== '' && gb > 0 ? Math.round(gb * GB) : undefined
 })
+
+const limitError = computed(() =>
+  driveGb.value !== '' && driveBytes.value === undefined ? __('Enter a storage limit above 0') : '',
+)
 
 const canSubmit = computed(
   () => splitEmails(emails.value).some(isEmail) && driveBytes.value !== undefined,
