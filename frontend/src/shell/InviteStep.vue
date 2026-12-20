@@ -56,7 +56,6 @@ const props = defineProps<{
   prefill?: string
   autofocus?: boolean
   description?: string
-  /** Offer the Member / Guest choice. Only admins inviting from the Users page get it. */
   allowGuest?: boolean
 }>()
 const emit = defineEmits<{ sent: [summary: string] }>()
@@ -94,7 +93,6 @@ const kind = ref<'member' | 'guest'>('member')
 const withDrive = ref(false)
 const driveGb = ref('')
 const GB = 1024 ** 3
-// A Guest's My Drive needs a positive storage limit; without My Drive they get none.
 const driveBytes = computed(() => {
   if (kind.value !== 'guest' || !withDrive.value) return null
   const gb = Number(driveGb.value)

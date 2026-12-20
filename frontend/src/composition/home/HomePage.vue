@@ -221,7 +221,6 @@ import { translate as __ } from '@/platform/translation'
 
 const router = useRouter()
 const session = useSession()
-// A Suite Guest has no calendar and cannot start meetings.
 const isMember = computed(() => session.capabilities.value.member !== false)
 const scrollArea = useTemplateRef<InstanceType<typeof ScrollArea>>('home-scroll')
 useRestoredScroll(() => scrollArea.value?.viewportElement)

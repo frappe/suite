@@ -183,7 +183,6 @@ def get_invite_roles() -> list[str]:
     for role, granted in allowed_roles.items():
         if role in user_roles:
             roles.update(granted)
-    # A Guest is invited on purpose, through `suite.composition.guests.invite`.
     roles.discard("Suite Guest")
     return list(roles)
 

@@ -156,7 +156,6 @@ useShortcutsKey()
 const unavailable = computed(() => {
   const area = activeArea.value
   if (!area || session.status.value !== 'authenticated') return null
-  // A page open to anyone with the link, such as joining a meeting, needs no capability.
   if (route.meta.allowGuest === true) return null
   const missing = missingCapabilities(area.requires, session)
   return missing.length

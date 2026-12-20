@@ -64,7 +64,6 @@ const props = defineProps<{
 const route = useRoute()
 const discovered = useQuery(api.drive.roots.list, {})
 const booted = bootRoots()
-// The boot roots stand in until the query answers. A Suite Guest may have no My files.
 const roots = computed(() => discovered.data ?? booted)
 const hasLocations = computed(() => roots.value?.personal !== null || !!roots.value.organization)
 const folderId = computed(() =>

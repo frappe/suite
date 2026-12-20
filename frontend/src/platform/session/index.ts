@@ -19,7 +19,6 @@ export interface SessionCapabilities {
   systemManager: boolean
   suiteAdmin?: boolean
   frappeAccount?: boolean
-  /** Someone in the company. A Suite Guest, invited from outside it, is not. */
   member?: boolean
 }
 

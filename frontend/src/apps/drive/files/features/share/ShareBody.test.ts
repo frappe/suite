@@ -209,6 +209,7 @@ it('tags a Guest and offers them Edit at most, while a member can be given Manag
     id,
     full_name,
     user_image: null,
+    email: id,
     is_guest,
   })
   const { local, transport } = server()

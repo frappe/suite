@@ -141,7 +141,6 @@ const loading = ref(false)
 const role = ref<number>(DRIVE_ROLES.read)
 const notify = ref(true)
 const staged = ref<PickedPerson[]>([])
-// Suite Guests picked from the directory; a Guest can be given Edit at most.
 const guests = new Set<string>()
 let request = 0
 watch(

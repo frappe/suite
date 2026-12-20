@@ -103,7 +103,6 @@ function holdsChildren(nodeKind: string): boolean {
   return nodeKind === 'folder' || nodeKind === 'root'
 }
 
-/** Who a role is for: a principal kind, or a Suite Guest, who can be given Edit at most. */
 export type RoleHolder = PrincipalKind | 'guest'
 
 export function rolesFor(holder: RoleHolder, nodeKind: string): Role[] {

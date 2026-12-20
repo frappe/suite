@@ -68,6 +68,7 @@ async function driveRequest<T>(request: APIRequestContext, method: Method, path:
 
 async function personalRoot(request: APIRequestContext): Promise<string> {
 	const roots = await driveRequest<RootsDiscoverOutput>(request, "get", "roots");
+	if (!roots.personal) throw new Error("GET roots: the signed-in user has no My files");
 	return roots.personal.node;
 }
 

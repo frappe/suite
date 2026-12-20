@@ -5,7 +5,6 @@ def after_insert(doc, method: str | None = None) -> None:
     from suite.composition.guests import is_guest_doc
 
     if is_guest_doc(doc):
-        # A Guest has no Mail, and a My Drive only once their invitation is accepted.
         return
     from suite.drive.install import after_user_insert
     from suite.mail.events import create_user_settings
@@ -26,7 +25,6 @@ def before_insert(doc, method: str | None = None) -> None:
     from suite.composition.guests import GUEST_ROLE, MEMBER_ROLE, invited_as_guest, is_guest_doc
 
     if is_guest_doc(doc) or invited_as_guest(doc.email):
-        # Accepting an invitation inserts the User before it adds the invited roles.
         doc.set("roles", [row for row in doc.get("roles") or [] if row.role != MEMBER_ROLE])
         from suite.utils.user import assign_role
 

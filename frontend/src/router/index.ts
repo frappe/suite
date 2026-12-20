@@ -296,7 +296,6 @@ function isMailGuestPath(path: string): boolean {
   return /^\/mail\/(?:login|signup(?:\/|$)|reset-password(?:\/|$)|mime-message\/)/.test(path)
 }
 
-/** Pages anyone with the link may open, even without the area's capabilities. */
 function opensWithoutCapability(path: string): boolean {
   return isMailPathWithoutAccount(path) || isMeetingPath(path)
 }

@@ -74,7 +74,13 @@ function version(seq: number, label: string | null, takenAt: Date) {
     kind,
     label,
     actor: 'ana@example.com',
-    person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null, email: null, is_guest: false },
+    person: {
+      id: 'ana@example.com',
+      full_name: 'Ana Silva',
+      user_image: null,
+      email: null,
+      is_guest: false,
+    },
     deleted_author: null,
     creation: takenAt.toISOString(),
   }

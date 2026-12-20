@@ -31,6 +31,7 @@ export type SpreadsheetCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetCreateOutputPreviewShape = { url: string; expires: number }
@@ -137,6 +138,7 @@ export type SpreadsheetCellsWriteOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetCellsWriteOutputPreviewShape = { url: string; expires: number }
@@ -243,6 +245,7 @@ export type SpreadsheetRowsAppendOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetRowsAppendOutputPreviewShape = { url: string; expires: number }
@@ -347,6 +350,7 @@ export type SpreadsheetSheetAddOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetSheetAddOutputPreviewShape = { url: string; expires: number }
@@ -451,6 +455,7 @@ export type SpreadsheetRowHeightsSetOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetRowHeightsSetOutputPreviewShape = { url: string; expires: number }
@@ -557,6 +562,7 @@ export type SpreadsheetStepsApplyOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetStepsApplyOutputPreviewShape = { url: string; expires: number }
@@ -900,6 +906,7 @@ export type SpreadsheetXlsxSaveOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetXlsxSaveOutputPreviewShape = { url: string; expires: number }

@@ -15,7 +15,6 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'personal' },
     meta: meta('My files'),
-    // A Suite Guest invited without My files starts in Shared with me.
     beforeEnter: () => (bootRoots()?.personal === null ? { name: 'files-shared-with-me' } : true),
   },
   {
@@ -24,7 +23,6 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'organization' },
     meta: meta('Organization files'),
-    // A Suite Guest has no company files.
     beforeEnter: () => (bootRoots()?.organization === null ? { name: 'files' } : true),
   },
   {

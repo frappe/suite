@@ -26,6 +26,7 @@ export type PresentationCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type PresentationCreateOutputPreviewShape = { url: string; expires: number }
@@ -136,6 +137,7 @@ export type PresentationWriteOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type PresentationWriteOutputPreviewShape = { url: string; expires: number }
@@ -243,6 +245,7 @@ export type PresentationSlideWriteOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type PresentationSlideWriteOutputPreviewShape = { url: string; expires: number }

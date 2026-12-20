@@ -199,7 +199,6 @@ export function useDriveDocumentCreation(): DriveDocumentCreation {
       return resolving.value || creating.value
     },
     get canCreate() {
-      // A Suite Guest invited without My files has nowhere to create a document.
       if (discovered.data?.personal === null) return false
       const refusal = discovered.error
       return !(refusal instanceof TransportError && refusal.type === 'DriveNotFound')

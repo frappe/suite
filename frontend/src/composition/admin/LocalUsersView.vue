@@ -1103,7 +1103,6 @@ function userActions(user: User) {
     {
       label: user.is_guest ? __('Change to Member') : __('Change to Guest'),
       icon: 'lucide-user-round-cog',
-      // A Guest has no Mail, so only a Member without a business mailbox can become one.
       condition: () => user.is_guest || (!user.is_admin && !user.account),
       onClick: () => confirmGuestChange(user),
     },
