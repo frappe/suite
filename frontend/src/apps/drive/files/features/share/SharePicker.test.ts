@@ -307,7 +307,13 @@ describe('Share picker', () => {
       expect(share).toHaveBeenCalledWith(
         [
           expect.objectContaining({ principal: 'u-maya', kind: 'user' }),
-          { principal: 'guest@acme.com', kind: 'email', label: 'guest@acme.com', name: null },
+          {
+            principal: 'guest@acme.com',
+            kind: 'email',
+            label: 'guest@acme.com',
+            name: null,
+            isGuest: false,
+          },
         ],
         20,
         true,

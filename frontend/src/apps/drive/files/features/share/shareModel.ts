@@ -38,7 +38,7 @@ export interface PickedPerson {
   kind: 'user' | 'group' | 'email'
   label: string
   name: string | null
-  isGuest?: boolean
+  isGuest: boolean
 }
 
 export type GeneralAccess =

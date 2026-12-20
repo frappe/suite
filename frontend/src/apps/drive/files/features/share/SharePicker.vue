@@ -217,7 +217,7 @@ const options = computed(() => [
       if (!staged.value.some((person) => person.principal === email))
         staged.value = [
           ...staged.value,
-          { principal: email, kind: 'email', label: email, name: null },
+          { principal: email, kind: 'email', label: email, name: null, isGuest: false },
         ]
       void nextTick(() => {
         query.value = ''
@@ -272,7 +272,7 @@ function pick(value: string | number | null | undefined) {
           name: person?.kind === 'user' ? person.full_name : null,
           isGuest: person?.kind === 'user' && person.is_guest,
         }
-      : { principal: groupPrincipal(id), kind: 'group', label: id, name: null }
+      : { principal: groupPrincipal(id), kind: 'group', label: id, name: null, isGuest: false }
   if (!staged.value.some((entry) => entry.principal === picked.principal)) {
     staged.value = [...staged.value, picked]
   }
