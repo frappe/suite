@@ -134,8 +134,6 @@ class Invitation(TypedDict):
     creation: str
     invited_by: str
     invited_by_name: str | None
-    is_guest: bool
-    drive_bytes: int | None
 
 
 class InviteUsers(TypedDict):

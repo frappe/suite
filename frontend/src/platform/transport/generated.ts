@@ -951,8 +951,6 @@ export type InvitationsGetOutputInvitation = {
   creation: string
   invited_by: string
   invited_by_name: string | null
-  is_guest: boolean
-  drive_bytes: number | null
 }
 
 export type InvitationsGetInput = Record<string, never>

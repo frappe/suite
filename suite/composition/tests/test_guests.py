@@ -76,7 +76,6 @@ class TestGuests(IntegrationTestCase):
     def test_a_guest_invited_with_a_my_drive_gets_one_with_the_chosen_limit(self):
         invitations_post(self.guest, guest=True, drive_bytes=2 * GB)
         pending = next(invite for invite in invitations_get() if invite["email"] == self.guest)
-        self.assertEqual((pending["is_guest"], pending["drive_bytes"]), (True, 2 * GB))
 
         frappe.get_doc("User Invitation", pending["name"]).accept(ignore_permissions=True)
 

@@ -2911,21 +2911,6 @@
                   }
                 ],
                 "title": "Invited By Name"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              },
-              "drive_bytes": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Drive Bytes"
               }
             },
             "required": [
@@ -2933,9 +2918,7 @@
               "email",
               "creation",
               "invited_by",
-              "invited_by_name",
-              "is_guest",
-              "drive_bytes"
+              "invited_by_name"
             ],
             "title": "Invitation",
             "type": "object"
