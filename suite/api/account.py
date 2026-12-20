@@ -221,7 +221,8 @@ def get_pending_invites() -> list[dict]:
     for invite in invites:
         invite["invited_by_name"] = frappe.db.get_value("User", invite["invited_by"], "full_name")
         invite["is_guest"] = invite.name in guests
-        invite["drive_bytes"] = (invite.pop("suite_drive_bytes") or None) if invite["is_guest"] else None
+        drive_bytes = invite.pop("suite_drive_bytes")
+        invite["drive_bytes"] = (drive_bytes or None) if invite["is_guest"] else None
     return invites
 
 
