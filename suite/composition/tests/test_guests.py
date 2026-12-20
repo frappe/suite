@@ -9,6 +9,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from suite import drive
 from suite.api import people
 from suite.api.routes import account_get, invitations_get, invitations_post, users_get, users_patch
 from suite.composition.http import BadRequest
@@ -19,6 +20,8 @@ from suite.drive._core.nodes import _node, create_document, create_folder
 from suite.drive._core.roles import EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive._core.roots import discover, personal_root_for
 from suite.drive.framework import principals_for
+from suite.drive.webdav import settings as webdav_settings
+from suite.sheets.api import create_sheet
 from suite.suite_core.storage import state
 from suite.tests.utils import ensure_user
 
@@ -63,6 +66,12 @@ class TestGuests(IntegrationTestCase):
             self.assertEqual(discover(principals_for(self.guest)), {"personal": None, "organization": None})
             self.assertTrue(account_get()["roles"]["suite_guest"])
             self.assertFalse(account_get()["setup_required"])
+            with self.assertRaisesRegex(frappe.ValidationError, "Drive folder is required"):
+                create_sheet("Their own sheet")
+            self.assertEqual(webdav_settings.webdav_access(), {})
+            with self.assertRaisesRegex(DriveForbidden, "WebDAV needs a My Drive"):
+                webdav_settings.set_user_webdav_enabled(self.guest, True)
+        self.assertIsNone(personal_root_for(self.guest), "only an Admin gives a Guest a My Drive")
 
     def test_a_guest_invited_with_a_my_drive_gets_one_with_the_chosen_limit(self):
         invitations_post(self.guest, guest=True, drive_bytes=2 * GB)
@@ -71,11 +80,15 @@ class TestGuests(IntegrationTestCase):
 
         frappe.get_doc("User Invitation", pending["name"]).accept(ignore_permissions=True)
 
-        self.assertIsNotNone(personal_root_for(self.guest))
+        root = personal_root_for(self.guest)
+        self.assertIsNotNone(root)
         _doc, policy, _measurements = state()
         self.assertEqual(policy["users"][self.guest], {"cap": 2 * GB})
+        self.assertEqual(drive.get_storage_usage(root)["effective_quota"], 2 * GB)
         with self.set_user(self.guest):
             self.assertIsNotNone(discover(principals_for(self.guest))["personal"])
+            webdav_settings.set_user_webdav_enabled(self.guest, True)
+        self.assertTrue(webdav_settings.user_webdav_enabled(self.guest))
 
     def test_a_guest_invitation_refuses_a_bad_limit_and_existing_people(self):
         for drive_bytes in (0, -1):
@@ -184,9 +197,35 @@ class TestGuests(IntegrationTestCase):
         frappe.get_doc("User", admin).add_roles("Suite Admin")
         with self.assertRaisesRegex(BadRequest, "Demote this Admin"):
             users_patch(admin, is_guest=True)
+        manager = f"manager-{self.member}"
+        ensure_user(manager)
+        frappe.get_doc("User", manager).add_roles("System Manager")
+        with self.assertRaisesRegex(BadRequest, "Demote this Admin"):
+            users_patch(manager, is_guest=True)
+        self.invite_and_accept(self.guest)
+        with self.assertRaisesRegex(BadRequest, "A Guest cannot be an Admin"):
+            users_patch(self.guest, is_admin=True)
+        self.assertNotIn("Suite Admin", frappe.get_roles(self.guest))
 
         frappe.db.set_value("User Settings", {"user": self.member}, "username", self.member)
         with self.assertRaisesRegex(BadRequest, "business mailbox"):
             users_patch(self.member, is_guest=True)
         with self.assertRaises(BadRequest):
             users_patch(self.member, is_guest=True, enabled=False)
+
+    def test_an_admin_disables_and_re_enables_a_guest(self):
+        self.invite_and_accept(self.guest)
+        users_patch(self.guest, enabled=False)
+        with patch("suite.mail.is_directory_configured", return_value=True):
+            users_patch(self.guest, enabled=True)
+        self.assertTrue(frappe.db.get_value("User", self.guest, "enabled"))
+        self.assertIsNone(personal_root_for(self.guest))
+
+        other = f"other-{self.member}"
+        ensure_user(other)
+        users_patch(other, is_guest=True)
+        users_patch(other, enabled=False)
+        users_patch(other, is_guest=False)
+        users_patch(other, enabled=True)
+        self.assertEqual(frappe.db.count("Drive Root", {"kind": "Personal", "user": other}), 1)
+        self.assertIsNotNone(personal_root_for(other))

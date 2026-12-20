@@ -162,7 +162,9 @@ header, then run the same point check every other Drive workflow runs. A caller 
 principals itself and never composes partial steps.
 
 `ensure_personal_root` refuses `Guest` and `Administrator` by returning `None`
-rather than raising, and returns `None` for any user it will not provision.
+rather than raising, and returns `None` for any user it will not provision:
+a Suite Guest gets a My Drive only when `quota_bytes` gives the storage limit
+an Admin chose for them.
 `personal_root_for` returns `None` when the user has no Active Personal Root,
 which is what an offboarded user looks like.
 
@@ -208,11 +210,12 @@ def administration_usage() -> list[dict]:
     return read()
 
 
-def set_user_active(user: str, *, active: bool) -> str:
+def set_user_active(user: str, *, active: bool) -> str | None:
     """Archive or restore the same personal root during Suite's authorized User lifecycle.
 
     Takes the User identity lock before root-node/root metadata locks. Explicit grants,
     retained versions and trash remain unchanged. No new root is substituted on reactivation.
+    A Suite Guest without a My Drive has none to change, and the answer is None.
     """
     from suite.suite_core.administration import require_admin
 

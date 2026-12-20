@@ -18,6 +18,7 @@ from suite.suite_core.storage import validate_cap
 from suite.utils.user import GUEST_ROLE
 
 MEMBER_ROLE = "Suite User"
+ADMIN_ROLES = ("Suite Admin", "System Manager")
 
 
 def invite(emails: str, drive_bytes: int | None) -> dict[str, list[str]]:
@@ -64,15 +65,25 @@ def is_guest_doc(doc) -> bool:
     return any(row.role == GUEST_ROLE for row in doc.get("roles") or [])
 
 
+def refuse_guest_admin(doc) -> None:
+    """Refuse a User document that holds Suite Guest beside Suite Admin or System Manager."""
+    if is_guest_doc(doc) and any(row.role in ADMIN_ROLES for row in doc.get("roles") or []):
+        frappe.throw(_("A Guest cannot be an Admin or a System Manager"))
+
+
 def after_accept(invitation, user, user_inserted: bool) -> None:
-    """Give an accepting Guest the My Drive their invitation chose, with its storage limit."""
+    """Give an accepting Guest the My Drive their invitation chose, with its storage limit.
+
+    The limit is kept both where Suite Cloud reads it and on the Drive root, which every site reads.
+    """
     if not is_guest_doc(invitation) or not invitation.get("suite_drive_bytes"):
         return
     from suite import drive
     from suite.suite_core.storage import initialize_user_limit
 
-    initialize_user_limit(user.name, cap=invitation.suite_drive_bytes, use_default=False)
-    drive.ensure_personal_root(user.name)
+    cap = invitation.suite_drive_bytes
+    initialize_user_limit(user.name, cap=cap, use_default=False)
+    drive.ensure_personal_root(user.name, quota_bytes=cap)
 
 
 def set_guest(user: str, guest: bool) -> list[dict]:
@@ -81,8 +92,9 @@ def set_guest(user: str, guest: bool) -> list[dict]:
     Only a Member with no business mailbox becomes a Guest, because a Guest has
     no Mail. Nothing they own changes: a My Drive they already have stays
     theirs, and Drive caps what is shared with them at Edit while they are a
-    Guest, so switching back restores what they had. A Guest who becomes a
-    Member gets what every Member has: a My Drive with the default limit.
+    Guest, so switching back restores what they had, and their storage limit
+    stays as it was. A Guest without a My Drive who becomes a Member gets what
+    every Member has: a My Drive with the default limit.
     """
     from suite.suite_core.administration import guard_user_change, list_users
 
@@ -91,7 +103,7 @@ def set_guest(user: str, guest: bool) -> list[dict]:
     if guest == is_guest_doc(doc):
         return list_users()
     if guest:
-        if any(row.role == "Suite Admin" for row in doc.roles):
+        if any(row.role in ADMIN_ROLES for row in doc.roles):
             frappe.throw(_("Demote this Admin to Member before changing them to Guest"))
         if has_mailbox(user):
             frappe.throw(_("Someone with a business mailbox cannot be a Guest"))
@@ -106,7 +118,8 @@ def set_guest(user: str, guest: bool) -> list[dict]:
         from suite.suite_core.storage import initialize_user_limit
 
         initialize_user_limit(user)
-        drive.ensure_personal_root(user)
+        if drive.ensure_personal_root(user) and not doc.enabled:
+            drive.set_user_active(user, active=False)
 
     from suite.api.account import forget_logged_in_users
     from suite.suite_core.audit import record

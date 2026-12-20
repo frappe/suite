@@ -42,8 +42,16 @@ def on_trash(doc, method: str | None = None) -> None:
 
 
 def before_save(doc, method: str | None = None) -> None:
-    """Readiness comes before enabling User or unlocking external Mail access."""
-    if doc.flags.in_insert or doc.name in ("Guest", "Administrator"):
+    """Readiness comes before enabling User or unlocking external Mail access.
+
+    A Guest is never an Admin, and has no mailbox to be ready.
+    """
+    if doc.name in ("Guest", "Administrator"):
+        return
+    from suite.composition.guests import is_guest_doc, refuse_guest_admin
+
+    refuse_guest_admin(doc)
+    if doc.flags.in_insert:
         return
     from suite import drive, mail
     from suite.suite_core.administration import guard_user_change
@@ -62,7 +70,7 @@ def before_save(doc, method: str | None = None) -> None:
         import frappe
 
         frappe.db.delete("OAuth Bearer Token", {"user": doc.name})
-    if doc.enabled and mail.is_directory_configured():
+    if doc.enabled and not is_guest_doc(doc) and mail.is_directory_configured():
         from suite.suite_core.account_state import read
 
         if read(doc.name).get("status") in ("Setup failed", "Deleted", "Deletion failed"):
