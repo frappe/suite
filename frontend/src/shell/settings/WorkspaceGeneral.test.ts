@@ -63,8 +63,10 @@ vi.mock('frappe-ui', async () => ({
           'select',
           {
             value: props.modelValue,
-            onChange: (event: Event) =>
-              emit('update:modelValue', (event.target as HTMLSelectElement).value),
+            onChange: (event: Event) => {
+              if (event.target instanceof HTMLSelectElement)
+                emit('update:modelValue', event.target.value)
+            },
           },
           props.options.map((option) => h('option', { value: option.value }, option.label)),
         ),
