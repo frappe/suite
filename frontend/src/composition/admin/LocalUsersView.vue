@@ -1195,7 +1195,7 @@ function confirmGuestChange(user: User) {
           'They will see only what is shared with them, at most with Edit access, and cannot share. Their own files are kept.',
         )
       : __(
-          'They get company access back, and a My Drive with the default storage limit if they have none.',
+          'They get company access back, and My files with the default storage limit if they have none.',
         ),
     confirmLabel: toGuest ? __('Change to Guest') : __('Change to Member'),
     onConfirm: async () => {
