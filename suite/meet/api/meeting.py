@@ -295,12 +295,23 @@ def join_meeting(meeting_id: str) -> dict:
 
         if isinstance(result, dict):
             if result.get("status") == "waiting_for_approval":
-                sfu_config = get_sfu_config()
-
                 user_fullname, user_avatar = frappe.db.get_value(
                     "User", frappe.session.user, ["full_name", "user_image"]
                 ) or (frappe.session.user, None)
 
+                waiting = {
+                    "status": "waiting_for_approval",
+                    "meeting_id": meeting_id,
+                    "message": result.get("message", "Waiting for host approval"),
+                    "user_data": {
+                        "name": user_fullname,
+                        "avatar": user_avatar,
+                    },
+                }
+                if is_suite_guest(frappe.session.user):
+                    return waiting
+
+                sfu_config = get_sfu_config()
                 lobby_token = _generate_sfu_token(
                     user_id=frappe.session.user,
                     meeting_id=meeting_id,
@@ -310,18 +321,11 @@ def join_meeting(meeting_id: str) -> dict:
                     is_host=False,
                     is_guest=False,
                 )
-
                 return {
-                    "status": "waiting_for_approval",
-                    "meeting_id": meeting_id,
-                    "message": result.get("message", "Waiting for host approval"),
+                    **waiting,
                     "lobby_token": lobby_token,
                     "sfu_url": sfu_config["sfu_server_url"],
                     "sfu_port": sfu_config["sfu_server_port"],
-                    "user_data": {
-                        "name": user_fullname,
-                        "avatar": user_avatar,
-                    },
                 }
             elif result.get("status") == "joined":
                 user = frappe.session.user

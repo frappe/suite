@@ -763,6 +763,13 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
         self.meeting.db_set("allow_guest", 1)
         self.assertEqual(get_sfu_presence_preview_token(self.meeting.name), {"restricted_preview": True})
+
+        self.meeting.db_set("meeting_type", "restricted")
+        waiting = join_meeting(self.meeting.name)
+        self.assertEqual(waiting["status"], "waiting_for_approval")
+        self.assertNotIn("lobby_token", waiting)
+
+        self.meeting.db_set("meeting_type", "open")
         self.assertEqual(join_meeting(self.meeting.name)["status"], "joined")
 
     def test_approved_guest_rechecks_current_guest_policy(self):
