@@ -17,6 +17,7 @@ from suite.meet.media_route import subject
 from suite.meet.speech_context import make_hints
 from suite.meet.utils.user import get_user_info, validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
+from suite.utils.user import is_suite_guest
 
 
 def room_doc(meeting_id, *, lock=False):
@@ -27,6 +28,7 @@ def _preview_participants(room, call):
     user = frappe.session.user
     if (
         user == "Guest"
+        or is_suite_guest(user)
         or not call
         or call.get("state") != "active"
         or (room.meeting_type == "restricted" and not room.is_user_approved(user))

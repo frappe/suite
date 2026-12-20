@@ -18,6 +18,7 @@ from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.utils.sfu_config import get_sfu_config
 from suite.meet.utils.user import validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
+from suite.utils.user import is_suite_guest
 
 _GUEST_PROOF_FIELD = "guest_session_token"
 _REDACTED_PROOF = "[REDACTED]"
@@ -396,7 +397,9 @@ def get_sfu_presence_preview_token(meeting_id: str) -> dict:
     if not meeting.can_join(frappe.session.user):
         frappe.throw(_("Access denied"), frappe.PermissionError)
 
-    if meeting.meeting_type == "restricted" and not meeting.is_user_approved(frappe.session.user):
+    if is_suite_guest(frappe.session.user) or (
+        meeting.meeting_type == "restricted" and not meeting.is_user_approved(frappe.session.user)
+    ):
         return {"restricted_preview": True}
 
     sfu_config = get_sfu_config()

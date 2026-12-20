@@ -7,6 +7,7 @@ from frappe.tests import IntegrationTestCase
 from suite.meet import flock, media_route
 from suite.meet.api.media import route
 from suite.meet.api.meeting import create, get_sfu_connection_details
+from suite.tests.utils import ensure_user
 
 PLATFORM = {"meet_sfu_url": "https://sfu.example.test"}
 
@@ -249,7 +250,14 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         }
         with patch("suite.meet.media_route.platform", return_value=observed):
             self.assertEqual([p["user_id"] for p in route(meeting_id)["participants"]], ["Administrator"])
-            for user in ("Guest", "outsider@example.com"):
+            suite_guest = "suite-guest-route@agency.example"
+            ensure_user(suite_guest)
+            frappe.get_doc("User", suite_guest).remove_roles("Suite User")
+            frappe.get_doc("User", suite_guest).add_roles("Suite Guest")
+            frappe.get_doc("Meet Room", meeting_id).add_user_to_table(
+                "members", suite_guest, save=True, ignore_permissions=True
+            )
+            for user in ("Guest", "outsider@example.com", suite_guest):
                 with patch("suite.meet.api.media.frappe.session", frappe._dict(user=user)):
                     self.assertEqual(route(meeting_id)["participants"], [])
             with (
