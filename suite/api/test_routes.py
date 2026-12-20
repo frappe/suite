@@ -43,9 +43,7 @@ class TestHandlers(UnitTestCase):
             "roles": ["System Manager", "Suite User", "Suite Guest", "Suite Admin"],
         }
         result = routes.account_get()
-        self.assertEqual(
-            result["roles"], {"system_manager": True, "suite_admin": True, "suite_guest": False}
-        )
+        self.assertEqual(result["roles"], {"system_manager": True, "suite_admin": True, "suite_guest": False})
 
     @patch.object(
         routes.account,
