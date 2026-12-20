@@ -107,14 +107,6 @@ class Principals:
         return replace(self, open=kept, link_tickets=())
 
 
-def is_guest(user: str) -> bool:
-    """A Guest is a person from outside the company: no `$GENERAL`, and never more than Edit.
-
-    Frappe's anonymous `Guest` user is a different thing: a visitor who is not signed in.
-    """
-    return user not in ("Guest", "Administrator") and "Suite Guest" in frappe.get_roles(user)
-
-
 def parse_link_header(header: str | None) -> tuple[LinkCredential, ...]:
     """Parse valid link items after enforcing the supplied-item limit."""
     if not header:

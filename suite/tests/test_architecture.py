@@ -718,7 +718,6 @@ class TestArchitecture(unittest.TestCase):
                 "get_storage_usage",
                 "get_version",
                 "grow_storage_reservation",
-                "guests",
                 "has_blank_old_comment",
                 "import_document",
                 "install_threads",

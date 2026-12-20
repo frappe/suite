@@ -3,6 +3,8 @@
 
 import frappe
 
+from suite.utils.user import GUEST_ROLE
+
 SUITE_USER_ROLE = "Suite User"
 
 
@@ -29,7 +31,7 @@ def assign_suite_role_to_all_users() -> None:
 
     for user_name in users:
         user = frappe.get_doc("User", user_name)
-        if any(r.role in (SUITE_USER_ROLE, "Suite Guest") for r in user.roles):
+        if any(r.role in (SUITE_USER_ROLE, GUEST_ROLE) for r in user.roles):
             continue
 
         user.append("roles", {"role": SUITE_USER_ROLE})

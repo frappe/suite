@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 import frappe
 from frappe import _
 from frappe.core.doctype.user.user import User, generate_keys
@@ -6,6 +8,7 @@ from frappe.utils.caching import request_cache
 from suite.utils import user_context
 
 RESERVED_USERS = ("Guest", "Administrator")
+GUEST_ROLE = "Suite Guest"
 
 
 def is_administrator(user: str) -> bool:
@@ -48,6 +51,30 @@ def is_suite_user(user: str) -> bool:
     """Returns True if the user is a Suite User else False."""
 
     return has_role(user, "Suite User")
+
+
+def is_suite_guest(user: str) -> bool:
+    """Returns True if the user is a Suite Guest, a person from outside the company, else False.
+
+    Frappe's anonymous `Guest` user is a different thing, a visitor who is not
+    signed in, and Administrator is never a Suite Guest. The answer is read
+    fresh each time, so a role change earlier in the same request counts.
+    """
+    return user not in RESERVED_USERS and GUEST_ROLE in frappe.get_roles(user)
+
+
+def suite_guests(users: Iterable[str]) -> set[str]:
+    """Answer which of `users` are Suite Guests, in one query."""
+    wanted = sorted({user for user in users if user and user not in RESERVED_USERS})
+    if not wanted:
+        return set()
+    return set(
+        frappe.get_all(
+            "Has Role",
+            filters={"parenttype": "User", "role": GUEST_ROLE, "parent": ["in", wanted]},
+            pluck="parent",
+        )
+    )
 
 
 def is_user_enabled(user: str) -> bool:

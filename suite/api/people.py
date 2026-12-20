@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 
 from suite import drive
+from suite.utils.user import suite_guests
 
 PAGE_SIZE = 20
 
@@ -181,7 +182,7 @@ def _users(names: list[str]) -> dict[str, PersonUser]:
         filters={"name": ["in", names]},
         fields=["name", "email", "full_name", "user_image"],
     )
-    outside = drive.guests(row.name for row in rows)
+    outside = suite_guests(row.name for row in rows)
     return {
         row.name: {
             "kind": "user",

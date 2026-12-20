@@ -50,7 +50,7 @@ from suite.composition.welcome import complete_welcome, get_started_hidden, hide
 from suite.suite_core import frappe_account
 from suite.suite_core.push import PushResult, subscribe, unsubscribe
 from suite.suite_core.utils import public_links_allowed
-from suite.utils.user import generate_user_keys
+from suite.utils.user import GUEST_ROLE, generate_user_keys
 
 Given = str | int | float | bool | list | dict | None
 
@@ -471,7 +471,7 @@ def account_get() -> Account | None:
     from suite.suite_core.account_state import read
 
     lifecycle = read(row["name"])
-    suite_guest = row["name"] != "Administrator" and "Suite Guest" in row.get("roles", [])
+    suite_guest = row["name"] != "Administrator" and GUEST_ROLE in row.get("roles", [])
     configured = mail.is_directory_configured() and row["name"] != "Administrator" and not suite_guest
     return {
         **row,

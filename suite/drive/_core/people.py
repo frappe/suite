@@ -14,13 +14,15 @@ from typing import NotRequired, TypedDict
 import frappe
 from frappe import _
 
+from suite.utils.user import GUEST_ROLE, RESERVED_USERS
+
 MAX_MENTIONS = 50
 
-IN_DIRECTORY_SQL = """
+IN_DIRECTORY_SQL = f"""
     enabled = 1
     AND EXISTS (
         SELECT 1 FROM `tabHas Role`
-        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role IN ('Suite User', 'Suite Guest')
+        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role IN ('Suite User', '{GUEST_ROLE}')
     )
     AND name NOT IN ('Administrator', 'Guest')
 """
@@ -32,10 +34,10 @@ _ENABLED_PEOPLE = f"""
 """
 
 
-_PEOPLE = """
+_PEOPLE = f"""
     SELECT name, full_name, user_image, email, EXISTS (
         SELECT 1 FROM `tabHas Role`
-        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role = 'Suite Guest'
+        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role = '{GUEST_ROLE}'
     ) AS is_guest
     FROM `tabUser`
     WHERE name IN %(ids)s
@@ -73,7 +75,7 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
             row.full_name,
             row.user_image,
             None if row.name in frappe.STANDARD_USERS else row.email,
-            bool(row.is_guest),
+            bool(row.is_guest) and row.name not in RESERVED_USERS,
         )
         for row in rows
     }
@@ -102,17 +104,3 @@ def person(
         "email": email or None,
         "is_guest": is_guest,
     }
-
-
-def guests(ids: Iterable[str]) -> set[str]:
-    """Answer which of `ids` are Guests, people from outside the company, in one query."""
-    wanted = list(set(ids))
-    if not wanted:
-        return set()
-    return set(
-        frappe.get_all(
-            "Has Role",
-            filters={"parenttype": "User", "role": "Suite Guest", "parent": ["in", wanted]},
-            pluck="parent",
-        )
-    )

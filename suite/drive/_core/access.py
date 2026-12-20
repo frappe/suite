@@ -24,11 +24,12 @@ from suite.drive._core.errors import (
     rollback_savepoint,
 )
 from suite.drive._core.people import PersonOnNode, enabled_people
-from suite.drive._core.principals import TICKET_TTL, Principals, is_guest, make_ticket, ticket_ok
+from suite.drive._core.principals import TICKET_TTL, Principals, make_ticket, ticket_ok
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
 from suite.suite_core.utils import public_links_allowed
+from suite.utils.user import is_suite_guest
 
 POINT_SQL = """
 SELECT node, principal, role, password_hash
@@ -970,9 +971,7 @@ def grant(
     if _opens_to_public(principal, principal_kind, role) and not public_links_allowed():
         raise DriveForbidden(_("Public links are disabled for this workspace"))
 
-    if principals.is_guest:
-        raise DriveForbidden(_("A Guest cannot share Drive items"))
-    if principal_kind == "user" and role > EDIT and is_guest(principal):
+    if principal_kind == "user" and role > EDIT and is_suite_guest(principal):
         raise DriveForbidden(_("A Guest can be given Edit access at most"))
     if principal == "$PUBLIC" and role > READ:
         raise DriveForbidden(_("Public Drive access cannot exceed Read"))

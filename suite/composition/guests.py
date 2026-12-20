@@ -15,8 +15,8 @@ from frappe import _
 
 from suite.suite_core.administration import require_admin
 from suite.suite_core.storage import validate_cap
+from suite.utils.user import GUEST_ROLE
 
-GUEST_ROLE = "Suite Guest"
 MEMBER_ROLE = "Suite User"
 
 
