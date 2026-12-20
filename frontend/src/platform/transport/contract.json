@@ -2568,6 +2568,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "required": [
@@ -2575,7 +2588,8 @@
           "can_onboard",
           "workspace_name",
           "workspace_logo",
-          "allow_public_links"
+          "allow_public_links",
+          "first_day_of_the_week"
         ],
         "title": "Site",
         "type": "object"
@@ -2670,6 +2684,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "required": [
@@ -2677,7 +2704,8 @@
           "can_onboard",
           "workspace_name",
           "workspace_logo",
-          "allow_public_links"
+          "allow_public_links",
+          "first_day_of_the_week"
         ],
         "title": "Site",
         "type": "object"
@@ -2714,6 +2742,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "title": "UpdateSiteSettings",
@@ -2740,6 +2781,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "required": [
@@ -2747,7 +2801,8 @@
           "can_onboard",
           "workspace_name",
           "workspace_logo",
-          "allow_public_links"
+          "allow_public_links",
+          "first_day_of_the_week"
         ],
         "title": "Site",
         "type": "object"

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, type Slots } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
+import { firstDayOfWeek } from '@/platform/workspace'
 
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 
@@ -29,6 +30,7 @@ const server = vi.hoisted(() => {
             workspace_name: 'Northwind',
             workspace_logo: '/files/northwind.png',
             allow_public_links: true,
+            first_day_of_the_week: 'Sunday',
             ...body,
           },
         }),
@@ -47,6 +49,25 @@ vi.mock('frappe-ui', async () => ({
       (props: { title: string }, { slots }: { slots: Slots }) =>
       () =>
         h('div', [props.title, slots.default?.()]),
+  },
+  Select: {
+    props: ['modelValue', 'options'],
+    emits: ['update:modelValue'],
+    setup:
+      (
+        props: { modelValue: string; options: { label: string; value: string }[] },
+        { emit }: { emit: (event: 'update:modelValue', value: string) => void },
+      ) =>
+      () =>
+        h(
+          'select',
+          {
+            value: props.modelValue,
+            onChange: (event: Event) =>
+              emit('update:modelValue', (event.target as HTMLSelectElement).value),
+          },
+          props.options.map((option) => h('option', { value: option.value }, option.label)),
+        ),
   },
   toast: { success: vi.fn(), error: vi.fn() },
   FileUploader: {
@@ -110,4 +131,16 @@ it('turns public links off and back on, and keeps the switch where it was when s
   toggle().click()
   await vi.waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
   expect(server.writes.at(-1)).toEqual({ allow_public_links: true })
+})
+
+it('saves the first day of the week for the whole workspace', async () => {
+  const root = mount()
+  const select = root.querySelector('select')!
+  expect(select.value).toBe('Sunday')
+
+  select.value = 'Monday'
+  select.dispatchEvent(new Event('change'))
+
+  await vi.waitFor(() => expect(firstDayOfWeek.value).toBe('Monday'))
+  expect(server.writes).toEqual([{ first_day_of_the_week: 'Monday' }])
 })

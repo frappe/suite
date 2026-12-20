@@ -1295,6 +1295,11 @@ export const operationSiteGet: Validators<SiteGetInput, SiteGetOutput> = {
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [
           'is_onboarded',
@@ -1302,6 +1307,7 @@ export const operationSiteGet: Validators<SiteGetInput, SiteGetOutput> = {
           'workspace_name',
           'workspace_logo',
           'allow_public_links',
+          'first_day_of_the_week',
         ],
         title: 'Site',
         type: 'object',
@@ -1366,6 +1372,11 @@ export const operationSitePatchCompleteOnboarding: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [
           'is_onboarded',
@@ -1373,6 +1384,7 @@ export const operationSitePatchCompleteOnboarding: Validators<
           'workspace_name',
           'workspace_logo',
           'allow_public_links',
+          'first_day_of_the_week',
         ],
         title: 'Site',
         type: 'object',
@@ -1395,6 +1407,11 @@ export const operationSitePatchUpdateSiteSettings: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [],
         additionalProperties: false,
@@ -1413,6 +1430,11 @@ export const operationSitePatchUpdateSiteSettings: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [
           'is_onboarded',
@@ -1420,6 +1442,7 @@ export const operationSitePatchUpdateSiteSettings: Validators<
           'workspace_name',
           'workspace_logo',
           'allow_public_links',
+          'first_day_of_the_week',
         ],
         title: 'Site',
         type: 'object',

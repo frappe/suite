@@ -44,11 +44,24 @@
         />
       </SettingsRow>
     </SettingsSection>
+    <SettingsSection :title="__('Calendar')">
+      <SettingsRow
+        :title="__('Week starts on')"
+        :description="__('The first day of the week in everyone\'s calendar.')"
+      >
+        <Select
+          :model-value="firstDayOfWeek"
+          :options="WEEKDAY_OPTIONS"
+          :disabled="saveWeekStart.isPending"
+          @update:model-value="setWeekStart"
+        />
+      </SettingsRow>
+    </SettingsSection>
   </div>
 </template>
 
 <script setup lang="ts">
-import { SettingsRow, Switch, toast } from 'frappe-ui'
+import { Select, SettingsRow, Switch, toast } from 'frappe-ui'
 import { ref, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
@@ -59,7 +72,20 @@ import WorkspaceLogoUploader from '@/shell/WorkspaceLogoUploader.vue'
 
 const AUTOSAVE_TOAST_ID = 'suite-workspace-autosave'
 
-const { workspaceName, workspaceLogo, allowPublicLinks, setWorkspace } = useWorkspace()
+type Weekday = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
+
+const WEEKDAY_OPTIONS: { label: string; value: Weekday }[] = [
+  { label: __('Sunday'), value: 'Sunday' },
+  { label: __('Monday'), value: 'Monday' },
+  { label: __('Tuesday'), value: 'Tuesday' },
+  { label: __('Wednesday'), value: 'Wednesday' },
+  { label: __('Thursday'), value: 'Thursday' },
+  { label: __('Friday'), value: 'Friday' },
+  { label: __('Saturday'), value: 'Saturday' },
+]
+
+const { workspaceName, workspaceLogo, allowPublicLinks, firstDayOfWeek, setWorkspace } =
+  useWorkspace()
 
 const name = ref(workspaceName.value)
 const logo = ref(workspaceLogo.value)
@@ -67,6 +93,7 @@ const host = window.location.host
 
 const saveWorkspace = useMutation(api.suite.site.updateSettings, { silent: true })
 const savePublicLinks = useMutation(api.suite.site.updateSettings, { silent: true })
+const saveWeekStart = useMutation(api.suite.site.updateSettings, { silent: true })
 
 async function save(message: string) {
   const nextName = name.value.trim()
@@ -86,6 +113,17 @@ async function setPublicLinks(enabled: boolean) {
     toast.success(enabled ? __('Public links turned on') : __('Public links turned off'))
   } catch {
     toast.error(__('Could not change public links'))
+  }
+}
+
+async function setWeekStart(value?: string | number | null) {
+  const option = WEEKDAY_OPTIONS.find((candidate) => candidate.value === value)
+  if (!option || option.value === firstDayOfWeek.value) return
+  try {
+    setWorkspace(await saveWeekStart.run({ first_day_of_the_week: option.value }))
+    toast.success(__('Week now starts on {0}', [option.label]))
+  } catch {
+    toast.error(__('Could not change the first day of the week'))
   }
 }
 
