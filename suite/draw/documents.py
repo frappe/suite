@@ -6,8 +6,8 @@ import frappe
 from frappe import _
 
 from suite import content, drive
-from suite.content.conversions import conversion_status
-from suite.draw import DrawingBody, DrawingNotFound
+from suite.content import conversions
+from suite.draw import DrawingBody, DrawingNotFound, pictures
 from suite.draw.content import APP
 
 
@@ -16,8 +16,20 @@ def read(node: str) -> DrawingBody:
     document.drive_check(drive.READ)
     body = _body(document)
     if not content.find(APP, node):
-        body["conversion"] = conversion_status(APP, node)
+        body["conversion"] = _conversion(document.name, node, document.content)
     return body
+
+
+def _conversion(docname: str, node: str, scene: object) -> conversions.ConversionStatus:
+    """How the conversion stands: pending while embedded pictures move, and "too_large" told to everyone."""
+    if pictures.queue_move(docname, node, scene):
+        return conversions.status_of(APP, node, None)
+
+    refused = conversions.refused_attempt(APP, node)
+    status = conversions.status_of(APP, node, refused)
+    if refused is not None and refused.outcome == "too_large":
+        status["reason"] = "too_large"
+    return status
 
 
 def _drawing_name(node: str) -> str:

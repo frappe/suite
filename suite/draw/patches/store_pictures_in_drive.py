@@ -12,19 +12,11 @@ has a log is skipped: its log is the drawing now. So is one whose node is not Ac
 refuses to store below; it converts with its data URLs if they fit.
 """
 
-import base64
-import binascii
-import io
-import json
-import re
-
 import frappe
 
-from suite import drive
 from suite.content import log, tables
 from suite.draw.content import APP
-
-DATA_URL = re.compile(r"data:image/(png|jpe?g|gif|webp);base64,(.*)", re.I | re.S)
+from suite.draw.pictures import store_pictures
 
 
 def execute() -> None:
@@ -54,35 +46,3 @@ def execute() -> None:
         print(
             f"Draw: could not move the pictures of {names} to Drive. See the Error Log. Retry with: {retry}"
         )
-
-
-def store_pictures(docname: str, node: str) -> int:
-    """Give each data URL the drawing's scene embeds its own media node, and repoint the scene; answer how many."""
-    raw = frappe.db.get_value("Drawing", docname, "content")
-    scene = json.loads(raw) if isinstance(raw, str) else raw
-    if not isinstance(scene, dict):
-        return 0
-
-    stored: dict[str, str] = {}
-    for shape in scene.get("rectangles") or ():
-        source = shape.get("src") if isinstance(shape, dict) else None
-        found = DATA_URL.fullmatch(source) if isinstance(source, str) else None
-        if not found:
-            continue
-
-        if source not in stored:
-            try:
-                picture = base64.b64decode("".join(found.group(2).split()), validate=True)
-            except (binascii.Error, ValueError):
-                continue
-
-            extension = found.group(1).lower().replace("jpeg", "jpg")
-            stored[source] = drive.store_file(node, f"Picture.{extension}", io.BytesIO(picture))
-
-        shape["src"] = stored[source]
-
-    if stored:
-        content = json.dumps(scene, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        frappe.db.set_value("Drawing", docname, "content", content, update_modified=False)
-
-    return len(stored)
