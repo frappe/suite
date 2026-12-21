@@ -153,7 +153,7 @@ suite.drive.patches.cleanup
 suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
 suite.drive.patches.grant_admin_creators_edit
-# It once added that Edit row where a grant on the node already gave more; removes those rows on sites it ran on.
+# It once added that Edit row where the admin already had Manage, lowering them; removes those rows on sites it ran on.
 suite.drive.patches.drop_admin_creator_edit_under_wider_grants
 # A notification may point at a download instead of an activity.
 suite.drive.patches.optional_notification_activity

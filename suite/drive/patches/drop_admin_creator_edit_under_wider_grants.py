@@ -15,21 +15,25 @@ WHERE g.principal IN %(admins)s
   AND g.owner = 'Administrator'
   AND g.expires_on IS NULL
   AND n.kind <> 'root'
-ORDER BY g.creation
+-- A parent before what it holds: removing its row can raise what an item inside would inherit
+ORDER BY CHAR_LENGTH(n.path), n.name
 """
 
 
 def execute() -> None:
-    """Remove the creator Edit rows `grant_admin_creators_edit` added where the admin needed none.
+    """Remove the creator Edit rows that lower a Suite Admin who holds Manage without them.
 
-    That patch once looked only at the parent. Where a group or `$GENERAL`
-    grant on the node itself gave the admin Edit or Manage, it still added an
-    Edit row of their own, and a person's own row decides before a group's on
-    the same node, so an admin with Manage there was left at Edit.
+    A person's own row decides before a group's or `$GENERAL`'s on the same
+    node, and before any row further up. So an Edit row of the admin's own
+    leaves them at Edit where a wider grant gives them Manage. The migration
+    wrote such rows: Build did, and `grant_admin_creators_edit` once did,
+    because it looked only at the parent.
 
-    A row goes only when the admin keeps Edit or more without it, so no one
-    loses access. Only rows the patch could have written are read: an Edit
-    row Administrator created for an admin on a node that admin created.
+    A row goes only when the admin's role without it is higher than Edit. One
+    that repeats an Edit they also hold elsewhere stays: it lowers nothing,
+    and it keeps their access if that other grant is taken away. Only rows
+    the migration could have written are read: an Edit row Administrator
+    created for an admin on a node that admin created.
     """
     admins = suite_admins()
     if not admins:
@@ -41,5 +45,5 @@ def execute() -> None:
         held = principals[row.principal]
         _role, rows, depth, _tickets = _point_state(_node(row.node), held)
         others = [r for r in rows if not (r.node == row.node and r.principal == row.principal)]
-        if _resolve_rows(others, depth, held) >= EDIT:
+        if _resolve_rows(others, depth, held) > EDIT:
             frappe.db.delete("Drive Grant", {"name": row.name})

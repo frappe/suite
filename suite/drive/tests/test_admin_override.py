@@ -9,7 +9,7 @@ from frappe.tests import IntegrationTestCase
 from suite import drive
 from suite.drive._core import comments
 from suite.drive._core.access import describe, grant
-from suite.drive._core.nodes import _node, child_path, get, purge, store_file, update
+from suite.drive._core.nodes import _node, child_path, create_folder, get, purge, store_file, update
 from suite.drive._core.roots import usage_for
 from suite.drive.framework import principals_for
 from suite.drive.patches import drop_admin_creator_edit_under_wider_grants, grant_admin_creators_edit
@@ -123,26 +123,52 @@ class TestSuiteAdminOverride(IntegrationTestCase):
         grant_admin_creators_edit.execute()
         self.assertEqual(frappe.db.count("Drive Grant", creator_grant), 1)
 
-    def test_the_patches_leave_an_admin_with_the_manage_a_wider_grant_on_the_node_gives(self):
+    def test_the_patches_remove_only_the_edit_rows_that_hide_an_admins_manage(self):
         owner = self._as(self.owner)
-        grant(self.owner_root, self.admin, drive.UPLOAD, owner)
+        outer = create_folder(owner, self.owner_root, "Outer")
+        for node in (self.owner_root, outer):
+            grant(node, self.admin, drive.UPLOAD, owner)
         admin = self._as(self.admin)
         unmigrated = store_file(admin, self.owner_root, "unmigrated.txt", BytesIO(b"mine"))
         migrated = store_file(admin, self.owner_root, "migrated.txt", BytesIO(b"mine"))
+        repeated = store_file(admin, self.owner_root, "repeated.txt", BytesIO(b"mine"))
+        folder = create_folder(admin, outer, "Nested")
+        inside = store_file(admin, folder, "inside.txt", BytesIO(b"mine"))
+
         owner = self._as(self.owner)
-        for node in (unmigrated, migrated):
-            grant(node, "$GENERAL", drive.MANAGE, owner)
+        grant(unmigrated, "$GENERAL", drive.MANAGE, owner)
+        grant(migrated, "$GENERAL", drive.MANAGE, owner)
+        grant(repeated, "$GENERAL", drive.EDIT, owner)
+        grant(outer, self.admin, drive.MANAGE, owner)
+        grant(inside, self.admin, drive.EDIT, owner)
         frappe.db.delete("Drive Grant", {"node": unmigrated, "principal": self.admin})
-        frappe.db.set_value(
-            "Drive Grant", {"node": migrated, "principal": self.admin}, "owner", "Administrator"
-        )
+        # The file's row is older than its folder's, so only the tree gives the right order.
+        for node, creation in (
+            (inside, "2026-01-01"),
+            (folder, "2026-01-02"),
+            (migrated, "2026-01-03"),
+            (repeated, "2026-01-04"),
+        ):
+            frappe.db.set_value(
+                "Drive Grant",
+                {"node": node, "principal": self.admin, "role": drive.EDIT},
+                {"owner": "Administrator", "creation": creation},
+            )
 
         frappe.set_user("Administrator")
-        for _ in range(2):
+        nodes = (unmigrated, migrated, repeated, folder, inside)
+        for run in ("first", "second"):
             grant_admin_creators_edit.execute()
             drop_admin_creator_edit_under_wider_grants.execute()
-        for node in (unmigrated, migrated):
-            self.assertEqual(describe(_node(node), principals_for(self.admin))["role"], drive.MANAGE)
+            with self.subTest(run=run):
+                self.assertEqual(
+                    frappe.get_all(
+                        "Drive Grant", {"node": ("in", nodes), "principal": self.admin}, pluck="node"
+                    ),
+                    [repeated],
+                )
+                roles = {node: describe(_node(node), principals_for(self.admin))["role"] for node in nodes}
+                self.assertEqual(roles, {**dict.fromkeys(nodes, drive.MANAGE), repeated: drive.EDIT})
 
     def test_the_patch_leaves_an_admins_picture_to_the_presentation(self):
         other = self._as(self.other)
