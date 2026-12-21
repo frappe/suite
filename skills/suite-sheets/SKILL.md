@@ -89,7 +89,8 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - Create and each write answer the spreadsheet's row and `rev`. The row's `name` is the spreadsheet's node.
 - Both reads answer `{"sheets": [{"name", "rows"}], "rev"}`.
 - Both reads take `range`, such as `Costs!A1:D20`, and `include`, such as `formats,merges`.
-- Send a read's `rev` as `base_rev` in a cell write or a row height set. It is a number: `-F base_rev:=<rev>`.
+- Send a read's `rev` as `base_rev` in a cell write, a steps call or a row height set. It is a number: `-F base_rev:=<rev>`. The step pages show steps without it, but a steps call from a read takes it too. An `undo` step is the one that goes without it.
+- After a steps call, read the range back with `include=formats` or `include=objects` to check that the change is where you meant it.
 - Send a `key` of your own in any write that you may send again. See the guide's [Write from a read](agent-guide.md#write-from-a-read).
 - An .xlsx copy goes in the spreadsheet's folder in Drive unless you send `parent`. `frappectl file download` puts the file on the user's computer, and [download.md](download.md) shows the call. "My current folder" is the folder you work in on their computer, so download there.
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
@@ -151,6 +152,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 ## Traps
 
 - A read and a write back of the whole sheet loses what a person types in between.
+- A steps call without `base_rev` works on the rows as they are when it arrives. When a person inserted a row after your read, your format, chart, dropdown or sort lands one row off.
 - Write from what the typed read gives, never from the values. A result written back replaces its formula.
 - A refusal about a cell, a sheet or a value gets the same answer every time. Change the call.
 - A refusal that says the spreadsheet is busy asks for the same call again in a moment.
