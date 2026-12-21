@@ -417,8 +417,8 @@ export function createLiveDrawing(
         if (host === next) host = null
       }
     },
-    commit() {
-      if (host) live?.push()
+    commit(continueStep) {
+      if (host) live?.push(continueStep)
     },
     settle() {
       live?.settle()

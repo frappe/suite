@@ -148,12 +148,12 @@ async function mountCanvas(options: CanvasOptions = {}) {
       }
     },
     flush: vi.fn(async () => {}),
-    commit: vi.fn(() => {
-      live?.push()
+    commit: vi.fn((continueStep?: boolean) => {
+      live?.push(continueStep)
     }),
     settle,
-    undo: () => false,
-    redo: () => false,
+    undo: () => live?.undo() ?? false,
+    redo: () => live?.redo() ?? false,
     storePicture: vi.fn(async () => ''),
     pictureUrl: () => '',
     pointAt: vi.fn(),
@@ -1071,5 +1071,105 @@ describe('a big drawing', () => {
 
     expect(freeDrawPath).toHaveBeenCalledTimes(1)
     expect(drawn(canvas)[0]?.getAttribute('data-shape-id')).toBe('added')
+  })
+})
+
+describe('small keyboard and clipboard fixes', () => {
+  const VIEW = { width: 800, height: 600 }
+  const box = (id: string): Scene['rectangles'][number] => ({
+    id,
+    x: 0,
+    y: 0,
+    width: 50,
+    height: 50,
+    rotation: 0,
+    cornerRadius: 0,
+  })
+  async function mountScene() {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, ...VIEW }),
+    )
+    const mounted = await mountCanvas({
+      editable: true,
+      activeTool: 'select',
+      liveScene: true,
+      initial: { rectangles: [box('a')], lines: [] },
+    })
+    await nextTick()
+    return mounted
+  }
+  const press = async (key: string, init: KeyboardEventInit = {}) => {
+    host!
+      .querySelector('section')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+      )
+    await nextTick()
+  }
+  const paste = (data: Record<string, string>) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { items: [], getData: (type: string) => data[type] ?? '' },
+    })
+    document.dispatchEvent(event)
+    return event
+  }
+
+  it('turns pasted plain text into a text box, without an error message', async () => {
+    const { doc } = await mountScene()
+    const event = paste({ 'text/plain': 'Ship it on Friday' })
+    await nextTick()
+
+    expect(event.defaultPrevented).toBe(true)
+    const added = readScene(doc).rectangles.filter((shape) => shape.id !== 'a')
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ kind: 'text', text: 'Ship it on Friday' })
+    expect(document.body.textContent).not.toContain('valid Draw drawing')
+  })
+
+  it('shows a visible message when a picture is too big or the wrong type', async () => {
+    await mountScene()
+    vi.mocked(toast.error).mockClear()
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const big = new File(['x'], 'big.png', { type: 'image/png' })
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+    Object.defineProperty(input, 'files', { value: [big], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(toast.error).toHaveBeenCalledWith('Use a PNG, JPEG, GIF, or WebP image up to 10 MB.')
+  })
+
+  it('shows a visible message when a picture cannot be stored', async () => {
+    const { drawing } = await mountScene()
+    vi.mocked(drawing.storePicture).mockRejectedValueOnce(new Error('upload failed'))
+    vi.mocked(toast.error).mockClear()
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 10
+        naturalHeight = 10
+        onload: (() => void) | null = null
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File(['x'], 'photo.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not add photo.png.'))
+  })
+
+  it('undoes a run of arrow-key nudges as one step', async () => {
+    const { doc, drawing } = await mountScene()
+    await press('a', { ctrlKey: true })
+    await press('ArrowRight')
+    await press('ArrowRight')
+    await press('ArrowDown', { shiftKey: true })
+    expect(readScene(doc).rectangles[0]).toMatchObject({ x: 2, y: 10 })
+
+    drawing.undo()
+    expect(readScene(doc).rectangles[0]).toMatchObject({ x: 0, y: 0 })
   })
 })

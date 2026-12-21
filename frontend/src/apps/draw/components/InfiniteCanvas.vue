@@ -872,11 +872,18 @@ function copyScene(
   }
 }
 
-function commitScene() {
+let nudgeRun: { key: string; timer: number } | undefined
+function endNudgeRun() {
+  if (nudgeRun) window.clearTimeout(nudgeRun.timer)
+  nudgeRun = undefined
+}
+
+function commitScene(continueStep = false) {
+  if (!continueStep) endNudgeRun()
   followBindings()
   let order = Math.max(0, ...allShapes.value.map((s) => s.order ?? 0))
   for (const shape of allShapes.value) if (shape.order === undefined) shape.order = ++order
-  drawing.commit()
+  drawing.commit(continueStep)
   drawing.settle()
 }
 
@@ -927,11 +934,13 @@ function showScene(scene: SceneSnapshot) {
 }
 
 function undoScene() {
+  endNudgeRun()
   cancelGesture()
   drawing.undo()
 }
 
 function redoScene() {
+  endNudgeRun()
   cancelGesture()
   drawing.redo()
 }
@@ -1178,7 +1187,9 @@ async function insertImages(files: Iterable<File>, point = center()) {
     (file) => IMAGE_TYPES.has(file.type) && file.size <= MAX_IMAGE_BYTES,
   )
   if (!imageFiles.length) {
-    liveMessage.value = __('Use a PNG, JPEG, GIF, or WebP image up to 10 MB.')
+    const message = __('Use a PNG, JPEG, GIF, or WebP image up to 10 MB.')
+    liveMessage.value = message
+    toast.error(message)
     return
   }
   const start = screenToWorld(point, latestViewport())
@@ -1204,7 +1215,9 @@ async function insertImages(files: Iterable<File>, point = center()) {
         stroke: null,
       })
     } catch {
-      liveMessage.value = __('Could not add {0}.', [file.name])
+      const message = __('Could not add {0}.', [file.name])
+      liveMessage.value = message
+      toast.error(message)
     }
   }
   if (!added.length || !editable.value) return
@@ -1230,7 +1243,7 @@ function commitNow() {
   finishTextEditor()
   cancelGesture()
 }
-defineExpose({ openImagePicker, flush, commitNow })
+defineExpose({ openImagePicker, flush, commitNow, stepZoom, resetZoom })
 function onImageInput(event: Event) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof HTMLInputElement)) return
@@ -1262,19 +1275,52 @@ function onClipboard(event: ClipboardEvent) {
       void insertImages(imageFiles)
       return
     }
+    const text = event.clipboardData?.getData('text/plain') ?? ''
+    let data: { format?: unknown; scene?: unknown } | null = null
     try {
-      const data = JSON.parse(event.clipboardData?.getData('text/plain') ?? '')
-      if (data.format !== 'draw') return
-      insertScene(parseScene(data.scene))
-      event.preventDefault()
+      data = JSON.parse(text)
     } catch {
-      liveMessage.value = __('Clipboard does not contain a valid Draw drawing.')
+      data = null
+    }
+    if (data?.format === 'draw') {
+      try {
+        insertScene(parseScene(data.scene))
+        event.preventDefault()
+      } catch {
+        liveMessage.value = __('Clipboard does not contain a valid Draw drawing.')
+      }
+      return
+    }
+    if (text.trim()) {
+      event.preventDefault()
+      insertPlainText(text)
     }
   } else if (copySelectedShape()) {
     event.clipboardData?.setData('text/plain', JSON.stringify({ format: 'draw', scene: clipboard }))
     event.preventDefault()
     if (event.type === 'cut' && event.clipboardData) deleteSelectedShape()
   }
+}
+function insertPlainText(text: string) {
+  const at = screenToWorld(pointerOnScreen ?? center(), latestViewport())
+  const shape = textEditorShape({
+    kind: 'text',
+    shapeId: createId('text'),
+    text,
+    x: at.x,
+    y: at.y - 10,
+    width: 16,
+    height: 20,
+    fill: armedTextStyle.fill,
+    backgroundColor: armedTextStyle.backgroundColor,
+    fontSize: armedTextStyle.fontSize,
+    fontFamily: armedTextStyle.fontFamily,
+    wrap: false,
+  })
+  rectangles.value.push(shape)
+  setSelection([shape.id])
+  commitScene()
+  liveMessage.value = __('Text added')
 }
 function ungroupSelection() {
   for (const shape of selectedShapes.value) delete shape.groupId
@@ -1315,8 +1361,12 @@ function movedShapesBounds(gesture: { original: RectangleShape; originalScene: S
 
 function moveSelectedShape(x: number, y: number): boolean {
   if (!selectedShapeIds.value.length) return false
+  const key = selectedShapeIds.value.join(',')
+  const continuing = nudgeRun?.key === key
   moveSelectedShapes(copyScene(), { x, y })
-  commitScene()
+  commitScene(continuing)
+  endNudgeRun()
+  nudgeRun = { key, timer: window.setTimeout(endNudgeRun, 1000) }
   return true
 }
 
@@ -4131,6 +4181,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pagehide', recoverBeforeExit)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.clearTimeout(announceTimer)
+  endNudgeRun()
   if (viewportFrame !== undefined) window.cancelAnimationFrame(viewportFrame)
 })
 </script>

@@ -39,7 +39,7 @@ export interface DrawingDocument {
   readonly peers: Readonly<Ref<readonly PeerOnCanvas[]>>
   readonly followedView: Readonly<Ref<CanvasView | null>>
   attach: (host: CanvasHost) => () => void
-  commit: () => void
+  commit: (continueStep?: boolean) => void
   settle: () => void
   undo: () => boolean
   redo: () => boolean
