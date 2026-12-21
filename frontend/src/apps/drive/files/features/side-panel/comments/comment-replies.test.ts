@@ -69,7 +69,7 @@ describe('replying in an open thread', () => {
     return event.defaultPrevented
   }
 
-  it('puts the cursor on All comments in a thread opened from the list, and back on its row', async () => {
+  it('puts the cursor on All comments in a thread opened from the list, and back on its row on leaving or Esc', async () => {
     const { host } = showList()
 
     await click(rowButton(host, 'Is this right?'))
@@ -77,11 +77,19 @@ describe('replying in an open thread', () => {
     const inThread = document.activeElement?.textContent
     await click(buttonNamed(host, 'All comments'))
     await nextTick()
+    const isBackOnRow = document.activeElement === rowButton(host, 'Is this right?')
+    await click(rowButton(host, 'Is this right?'))
+    await nextTick()
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    await settled()
 
-    expect([inThread, document.activeElement === rowButton(host, 'Is this right?')]).toEqual([
-      'All comments',
-      true,
-    ])
+    expect([
+      inThread,
+      isBackOnRow,
+      document.activeElement === rowButton(host, 'Is this right?'),
+    ]).toEqual(['All comments', true, true])
   })
 
   it('leaves the cursor where it was when the thread is opened from its text', async () => {

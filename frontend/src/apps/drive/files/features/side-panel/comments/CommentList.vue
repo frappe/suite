@@ -60,6 +60,7 @@ const litThread = defineModel<string | null>('litThread', { default: null })
 const emit = defineEmits<{ sent: []; close: [] }>()
 
 const filter = ref<Filter>('open')
+const panel = ref<HTMLElement | null>(null)
 const rowItems = ref<HTMLElement[]>([])
 const backButton = ref<{ $el: HTMLElement } | null>(null)
 const documentBox = ref<Focusable>(null)
@@ -204,11 +205,21 @@ function goBack() {
 
 async function leaveThread() {
   const left = openThread.value
+  const isFocusInside = !!panel.value?.contains(document.activeElement)
   closeThread()
   await nextTick()
   const item = rowItems.value.find((element) => element.dataset.thread === left)
   item?.scrollIntoView({ block: 'nearest' })
-  item?.querySelector('button')?.focus()
+  if (isFocusInside) {
+    const shown = item ?? rowItems.value[0]
+    shown?.querySelector('button')?.focus()
+  }
+}
+
+function leaveOpenThread() {
+  if (openThread.value) {
+    void leaveThread()
+  }
 }
 
 function closeThread() {
@@ -271,7 +282,7 @@ function hasThread(shown: ThreadRow[], name: string | null) {
 
 watch(shownRows, (shown, before) => {
   if (hasThread(before, openThread.value) && !hasThread(shown, openThread.value)) {
-    closeThread()
+    void leaveThread()
   }
 })
 
@@ -624,7 +635,7 @@ defineExpose({ startDocumentComment })
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col md:w-80" @keydown.esc="closeThread">
+  <div ref="panel" class="flex h-full w-full flex-col md:w-80" @keydown.esc="leaveOpenThread">
     <template v-if="isAside">
       <div
         class="flex min-h-12 items-center gap-1 border-b pl-5 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-2 md:pt-4"
