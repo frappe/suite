@@ -199,8 +199,7 @@ const primitives = {
   @apply px-1.5;
 }
 .sn-menubar-wide .sn-menubar-trigger {
-  @apply text-sm;
-  @apply px-2;
+  @apply text-sm px-2;
   font-weight: 400;
   color: var(--ink-gray-8);
 }

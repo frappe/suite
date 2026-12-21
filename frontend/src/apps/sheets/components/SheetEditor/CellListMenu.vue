@@ -71,9 +71,7 @@ const items = computed(() => [
   @apply max-h-70;
 }
 .sn-list-chip {
-  @apply rounded-full;
-  @apply max-w-50;
-  @apply py-0.5 px-2.5;
+  @apply rounded-full max-w-50 py-0.5 px-2.5;
   color: var(--ink-gray-9);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -292,9 +292,7 @@ function contrast(hex) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  @apply w-7;
-  @apply h-7;
-  @apply border border-outline-gray-2;
+  @apply border border-outline-gray-2 size-7;
   background: var(--surface-base);
   cursor: pointer;
   padding: 0;
@@ -304,16 +302,11 @@ function contrast(hex) {
   background: var(--surface-gray-2);
 }
 .sn-cp-trigger-sw {
-  @apply rounded-1;
-  @apply w-4;
-  @apply h-4;
-  @apply border border-outline-gray-2;
+  @apply rounded-1 border border-outline-gray-2 size-4;
 }
 
 .sn-cp-pop {
-  @apply rounded-5 shadow-2xl;
-  @apply p-3;
-  @apply w-63;
+  @apply rounded-5 shadow-2xl p-3 w-63;
   background: var(--surface-elevation-2);
   @apply border border-outline-elevation-2;
 }
@@ -325,10 +318,7 @@ function contrast(hex) {
   justify-content: space-between;
 }
 .sn-cp-sw {
-  @apply rounded-full;
-  @apply w-5;
-  @apply h-5;
-  @apply border border-outline-gray-3;
+  @apply rounded-full border border-outline-gray-3 size-5;
   cursor: pointer;
   padding: 0;
   display: flex;
@@ -364,8 +354,7 @@ function contrast(hex) {
 .sn-cp-foot {
   display: flex;
   align-items: center;
-  @apply gap-1.5;
-  @apply mt-3;
+  @apply gap-1.5 mt-3;
 }
 .sn-cp-hash {
   @apply text-sm;
@@ -385,9 +374,7 @@ function contrast(hex) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  @apply w-7.5;
-  @apply h-7.5;
-  @apply border border-outline-gray-2;
+  @apply border border-outline-gray-2 size-7.5;
   cursor: pointer;
   color: var(--ink-gray-7);
   background: var(--surface-base);

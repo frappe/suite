@@ -156,9 +156,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPressOu
 .sn-comment-panel {
   display: flex;
   flex-direction: column;
-  @apply gap-2;
-  @apply w-65;
-  @apply p-3;
+  @apply gap-2 w-65 p-3;
 }
 .sn-comment-header {
   display: flex;
@@ -180,8 +178,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPressOu
 .sn-comment-thread {
   display: flex;
   flex-direction: column;
-  @apply gap-2.5;
-  @apply max-h-60;
+  @apply gap-2.5 max-h-60;
   overflow-y: auto;
 }
 .sn-comment-reply {

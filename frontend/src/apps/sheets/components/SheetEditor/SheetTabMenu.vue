@@ -115,9 +115,7 @@ const options = computed(() => {
 
 <style scoped>
 .sn-ctx-menu :deep(.sn-tab-dot) {
-  @apply rounded-full;
-  @apply w-3.5;
-  @apply h-3.5;
+  @apply rounded-full size-3.5;
   flex-shrink: 0;
   @apply border border-outline-gray-2;
 }

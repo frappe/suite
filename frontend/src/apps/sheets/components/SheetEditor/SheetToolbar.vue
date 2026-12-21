@@ -550,9 +550,7 @@ const currencyIcon = computed(
   container: sn-pill / inline-size;
   display: flex;
   align-items: center;
-  @apply gap-0.5;
-  @apply h-9;
-  @apply py-0 px-2;
+  @apply gap-0.5 h-9 py-0 px-2;
   background: var(--sn-bar-bg);
   border-bottom: 1px solid var(--sn-bar-line);
   flex-shrink: 0;
@@ -573,12 +571,10 @@ const currencyIcon = computed(
   --sn-bar-on-edge: transparent;
   display: flex;
   flex-direction: column;
-  @apply gap-0.5;
-  @apply p-0.5;
+  @apply gap-0.5 p-0.5;
 }
 .sn-more-row + .sn-more-row {
-  @apply pt-0.5;
-  @apply border-t border-t-outline-gray-1;
+  @apply pt-0.5 border-t border-t-outline-gray-1;
 }
 .sn-more-slot {
   display: flex;
@@ -602,8 +598,7 @@ const currencyIcon = computed(
   @apply gap-1;
 }
 :is(.sn-toolbar, .sn-more) :deep(button > .lucide-chevron-down) {
-  @apply w-3.5;
-  @apply h-3.5;
+  @apply size-3.5;
 }
 :is(.sn-toolbar, .sn-more) :deep(button[aria-pressed='true']) {
   box-shadow: inset 0 0 0 1px var(--sn-bar-on-edge);
@@ -627,9 +622,7 @@ const currencyIcon = computed(
   pointer-events: none;
 }
 .sn-vr {
-  @apply w-px;
-  @apply h-5;
-  @apply my-0 mx-1;
+  @apply w-px h-5 my-0 mx-1;
   background: var(--outline-gray-2);
   flex-shrink: 0;
 }
@@ -689,13 +682,11 @@ const currencyIcon = computed(
   outline-offset: 0;
 }
 .sn-swatch-glyph {
-  @apply w-3.5;
-  @apply h-3.5;
+  @apply size-3.5;
   pointer-events: none;
 }
 .sn-swatch-underline {
-  @apply rounded-none;
-  @apply w-4;
+  @apply rounded-none w-4;
   height: 3px;
   pointer-events: none;
 }

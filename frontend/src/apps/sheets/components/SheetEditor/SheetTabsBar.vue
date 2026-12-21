@@ -233,8 +233,7 @@ function formatStat(n: number) {
 .sn-bottom {
   display: flex;
   align-items: stretch;
-  @apply h-9;
-  @apply border-t border-t-outline-gray-1;
+  @apply h-9 border-t border-t-outline-gray-1;
   background: var(--surface-base);
   flex-shrink: 0;
   overflow: hidden;
@@ -257,8 +256,7 @@ function formatStat(n: number) {
 .sn-tab-cell {
   display: grid;
   flex-shrink: 0;
-  @apply min-w-10;
-  @apply max-w-60;
+  @apply min-w-10 max-w-60;
 }
 .sn-tab-cell > * {
   grid-area: 1 / 1;
@@ -336,8 +334,7 @@ function formatStat(n: number) {
 
 .sn-tab-drop-mark {
   flex-shrink: 0;
-  @apply w-0.5;
-  @apply h-4;
+  @apply w-0.5 h-4;
   margin: 0 -3px;
   background: var(--ink-gray-9);
 }
@@ -346,8 +343,7 @@ function formatStat(n: number) {
   @apply text-2xs;
   display: flex;
   align-items: center;
-  @apply gap-3.5;
-  @apply py-0 px-3.5;
+  @apply gap-3.5 py-0 px-3.5;
   color: var(--ink-gray-6);
   flex-shrink: 0;
   white-space: nowrap;

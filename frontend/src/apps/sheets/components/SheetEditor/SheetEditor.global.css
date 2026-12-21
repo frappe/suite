@@ -60,13 +60,11 @@ body:has(.dialog-overlay) .sn-filter-overlay {
 }
 .sn-sb-v .sn-sb-thumb {
   top: 0;
-  @apply right-0.5;
-  @apply w-1.5;
+  @apply right-0.5 w-1.5;
 }
 .sn-sb-h .sn-sb-thumb {
   left: 0;
-  @apply bottom-0.5;
-  @apply h-1.5;
+  @apply bottom-0.5 h-1.5;
 }
 .sn-sb-thumb:hover {
   background: var(--ink-gray-5);

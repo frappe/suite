@@ -101,8 +101,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   color: var(--ink-gray-5);
 }
 .sn-notes-toolbar {
-  @apply px-3 py-2;
-  @apply border-b border-b-outline-gray-2;
+  @apply px-3 py-2 border-b border-b-outline-gray-2;
 }
 .sn-notes-empty {
   @apply px-4 py-6;
@@ -134,8 +133,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   text-transform: uppercase;
 }
 .sn-notes-row {
-  @apply rounded-3 px-3 py-2;
-  @apply my-px mx-1.5;
+  @apply rounded-3 px-3 py-2 my-px mx-1.5;
   cursor: pointer;
   transition: background-color 0.12s;
 }

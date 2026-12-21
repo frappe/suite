@@ -142,8 +142,7 @@ function applyTypedSize() {
 .sn-font-sizes {
   display: flex;
   flex-direction: column;
-  @apply min-w-14;
-  @apply p-1;
+  @apply min-w-14 p-1;
 }
 .sn-font-size :deep(input::-webkit-outer-spin-button),
 .sn-font-size :deep(input::-webkit-inner-spin-button) {

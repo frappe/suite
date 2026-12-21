@@ -140,8 +140,7 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 .sn-borders {
   display: flex;
   flex-direction: column;
-  @apply w-42;
-  @apply p-2;
+  @apply w-42 p-2;
 }
 .sn-borders-grid {
   display: grid;
@@ -150,20 +149,17 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
   @apply gap-0.5;
 }
 .sn-borders-rule {
-  @apply my-1.5 mx-0;
-  @apply border-t border-t-outline-gray-1;
+  @apply my-1.5 mx-0 border-t border-t-outline-gray-1;
 }
 .sn-borders-label {
-  @apply text-xs;
-  @apply mt-0 mx-1 mb-1.5;
+  @apply text-xs mt-0 mx-1 mb-1.5;
   color: var(--ink-gray-5);
 }
 .sn-borders-colours {
   display: grid;
   grid-template-columns: repeat(5, 20px);
   justify-content: space-between;
-  @apply gap-1.5;
-  @apply pt-0 px-1 pb-0.5;
+  @apply gap-1.5 pt-0 px-1 pb-0.5;
 }
 .sn-borders-dot {
   @apply rounded-full;
@@ -171,8 +167,7 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  @apply w-5;
-  @apply h-5;
+  @apply size-5;
   border: 0;
   cursor: pointer;
   color: var(--ink-gray-6);

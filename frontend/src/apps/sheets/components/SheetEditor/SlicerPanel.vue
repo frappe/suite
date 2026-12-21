@@ -84,8 +84,7 @@ const slicerColMenu = computed(() =>
 
 <style scoped>
 .sn-slicer {
-  @apply p-2.5 gap-2;
-  @apply w-55;
+  @apply p-2.5 gap-2 w-55;
   display: flex;
   flex-direction: column;
 }
@@ -114,8 +113,7 @@ const slicerColMenu = computed(() =>
   @apply -my-0.5;
 }
 .sn-slicer-values {
-  @apply rounded-4 py-1;
-  @apply max-h-55;
+  @apply rounded-4 py-1 max-h-55;
   overflow-y: auto;
   @apply border border-outline-gray-2;
   background: var(--surface-base);

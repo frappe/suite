@@ -193,18 +193,14 @@ function _onLayerMousedown(e) {
   @apply -top-9;
   right: 0;
   display: flex;
-  @apply gap-1;
-  @apply p-1;
+  @apply gap-1 p-1;
   background: var(--surface-base);
   @apply border border-outline-gray-2;
 }
 .co-resize {
   @apply rounded-full;
   position: absolute;
-  @apply -bottom-1;
-  @apply -right-1;
-  @apply w-3;
-  @apply h-3;
+  @apply -bottom-1 -right-1 size-3;
   background: var(--ink-cyan-6);
   border: 2px solid var(--surface-base);
   cursor: nwse-resize;
