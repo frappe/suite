@@ -9,7 +9,7 @@ import {
 } from 'vue-router'
 
 import { driveLinks } from '@/apps/drive/client/links'
-import type { DriveNode } from '@/apps/drive/client/types'
+import { DRIVE_ROLES, type DriveNode } from '@/apps/drive/client/types'
 import {
   DOCUMENT_TYPES_KEY,
   GUEST_FRAME_KEY,
@@ -369,6 +369,7 @@ function node(name: string, title: string, extra: Partial<DriveNode> = {}): Driv
     root: 'root',
     state: 'Active',
     trash_root: null,
+    trashed_at: null,
     size: 10,
     mime: 'image/png',
     url: null,
@@ -876,6 +877,25 @@ describe('Listing expansions', () => {
   })
 })
 
+describe('A row menu in Trash', () => {
+  it('starts with Restore and ends with Delete forever', async () => {
+    await mount('/drive/trash')
+    await vi.waitFor(() => expect(listing.menu).not.toBeNull())
+    const trashed = node('t', 'Old.png', {
+      state: 'Trashed',
+      trash_root: 't',
+      trashed_at: '2026-01-02T03:04:05Z',
+      access: { role: DRIVE_ROLES.manage },
+    })
+
+    const labels = (listing.menu?.(trashed) ?? []).flatMap((group) =>
+      group.options.map((option) => option.label),
+    )
+    expect(labels[0]).toBe('Restore')
+    expect(labels.at(-1)).toBe('Delete forever')
+  })
+})
+
 describe('Details', () => {
   it('opens from a row menu', async () => {
     await mount('/drive/f/folder-1/talks')
@@ -1187,7 +1207,7 @@ describe('A selection', () => {
 
       await vi.waitFor(() => expect(trashed()).toEqual(['b']))
       expect(feedback.confirm).not.toHaveBeenCalled()
-      expect(feedback.toasts.at(-1)?.message).toBe('Moved “b.png” to Trash')
+      expect(feedback.toasts.at(-1)?.message).toBe('Moved “<b>b.png</b>” to Trash')
     })
   })
 })
@@ -1388,7 +1408,7 @@ describe('Trash and move before Drive answers', () => {
     await nextTick()
 
     expect(picker.attrs).toMatchObject({ open: true, mode: 'copy' })
-    expect(feedback.toasts.at(-1)?.message).toBe('Moved “a.png” to Archive')
+    expect(feedback.toasts.at(-1)?.message).toBe('Moved “<b>a.png</b>” to <b>Archive</b>')
   })
 
   it('takes a selection out at once, and brings back only the items that failed', async () => {
@@ -1421,7 +1441,7 @@ describe('Keys', () => {
 
     press('Delete')
     await vi.waitFor(() => expect(server.nodes.get('b')?.state).toBe('Trashed'))
-    expect(feedback.toasts.at(-1)?.message).toBe('Moved “b.png” to Trash')
+    expect(feedback.toasts.at(-1)?.message).toBe('Moved “<b>b.png</b>” to Trash')
 
     expect(press('Mod+Z').defaultPrevented).toBe(true)
     await vi.waitFor(() => expect(server.nodes.get('b')?.state).toBe('Active'))

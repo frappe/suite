@@ -133,6 +133,7 @@ export const operationDocumentCreate: Validators<DocumentCreateInput, DocumentCr
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -199,6 +200,7 @@ export const operationDocumentCreate: Validators<DocumentCreateInput, DocumentCr
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -239,6 +241,7 @@ export const operationDocumentCreate: Validators<DocumentCreateInput, DocumentCr
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -286,6 +289,7 @@ export const operationDocumentWrite: Validators<DocumentWriteInput, DocumentWrit
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -352,6 +356,7 @@ export const operationDocumentWrite: Validators<DocumentWriteInput, DocumentWrit
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -392,6 +397,7 @@ export const operationDocumentWrite: Validators<DocumentWriteInput, DocumentWrit
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
