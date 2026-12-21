@@ -94,6 +94,23 @@ describe('a drawing two people edit live', () => {
     ).toEqual(['mine', 'theirs'])
   })
 
+  it('undoes a continued run of pushes as one step', () => {
+    const { one } = linked()
+    one.tab.scene = { rectangles: [box('a')], lines: [] }
+    one.live.push()
+    one.tab.scene = { rectangles: [box('a', { x: 1 })], lines: [] }
+    one.live.push()
+    one.tab.scene = { rectangles: [box('a', { x: 2 })], lines: [] }
+    one.live.push(true)
+    one.tab.scene = { rectangles: [box('a', { x: 3 })], lines: [] }
+    one.live.push(true)
+
+    expect(one.live.undo()).toBe(true)
+    expect(readScene(one.tab.doc).rectangles).toEqual([box('a')])
+    expect(one.live.undo()).toBe(true)
+    expect(readScene(one.tab.doc).rectangles).toEqual([])
+  })
+
   it('writes nothing from a tab that may not edit', () => {
     const { one } = linked()
     one.tab.writable = false

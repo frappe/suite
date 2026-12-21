@@ -43,6 +43,7 @@ function onToolShortcut(event: KeyboardEvent) {
   if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
   const shortcuts = new Map<string, DrawingTool>(
     Object.entries({
+      v: 'select',
       r: 'rectangle',
       d: 'diamond',
       c: 'ellipse',
@@ -54,7 +55,6 @@ function onToolShortcut(event: KeyboardEvent) {
       k: 'laser',
       p: 'draw',
       e: 'eraser',
-      '0': 'eraser',
     } satisfies Record<string, DrawingTool>),
   )
   const tool = shortcuts.get(event.key.toLowerCase())
@@ -69,13 +69,23 @@ function isPageZoomShortcut(event: KeyboardEvent): boolean {
   return ['+', '-', '=', '0', 'Add', 'Subtract'].includes(event.key)
 }
 
+function zoomShortcut(event: KeyboardEvent) {
+  if (event.isComposing || event.altKey) return
+  const target = event.target instanceof HTMLElement ? event.target : null
+  if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+  if (event.key === '0') canvas.value?.resetZoom()
+  else canvas.value?.stepZoom(['-', 'Subtract'].includes(event.key) ? -1 : 1)
+}
+
 function preventPageZoom(event: WheelEvent | KeyboardEvent) {
   if (!ownsKeyboard()) return
   if (event instanceof WheelEvent) {
     if (event.ctrlKey || event.metaKey) event.preventDefault()
     return
   }
-  if (isPageZoomShortcut(event)) event.preventDefault()
+  if (!isPageZoomShortcut(event)) return
+  event.preventDefault()
+  zoomShortcut(event)
 }
 
 function preventPagePinch(event: Event) {
