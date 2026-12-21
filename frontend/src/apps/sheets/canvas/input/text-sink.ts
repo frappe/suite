@@ -65,6 +65,7 @@ export function createTextSink(o: TextSinkOptions): TextSink {
       shiftKey: e.shiftKey,
       altKey: e.altKey,
       metaKey: e.metaKey,
+      modifierAltGraph: e.getModifierState('AltGraph'),
       bubbles: true,
       cancelable: true,
     })

@@ -9,6 +9,7 @@ export interface KeyboardHost {
   onCommit?(id: string, value: string): void
   onBatchCommit?(cells: { id: string; value: string }[]): void
   onBlockedEdit?(): void
+  onHyperlinkClick?(url: string): void
 }
 
 export interface KeyboardOptions {
@@ -33,6 +34,7 @@ export interface KeyboardOptions {
   jumpEdge(r: number, c: number, dr: number, dc: number): Cell
   lastUsedCell(): Cell
   hasValue(r: number, c: number): boolean
+  hyperlinkAt?(r: number, c: number): string | undefined
   skipHiddenRow(r: number, dr: number): number
   skipHiddenCol(c: number, dc: number): number
   pageRows(): number
@@ -256,6 +258,13 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
 
     if (e.key === 'Enter') {
       e.preventDefault()
+      if (e.altKey && !e.getModifierState('AltGraph')) {
+        const url = o.hyperlinkAt?.(r, c)
+        if (url) {
+          host.onHyperlinkClick?.(url)
+          return
+        }
+      }
       const { r0, c0, r1, c1 } = S.range()
       if (r0 === r1 && c0 === c1 && !e.shiftKey && !mod && !e.altKey && o.canEdit()) {
         o.editor.open(o.editValue(r, c), 'edit')

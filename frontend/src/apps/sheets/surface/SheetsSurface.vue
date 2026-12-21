@@ -178,6 +178,9 @@ const versionHistory = computed(() =>
       ]
     : [],
 )
+function openVersions() {
+  if (props.session.panels.value.includes('versions')) showPanel('versions')
+}
 const fileActions = computed(() => ({
   copy: documentActions.value.file,
   document: [
@@ -446,6 +449,7 @@ useDocumentLeaveGuard(
         @unfollow="emit('update:follow', null)"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
+        @open-versions="openVersions"
       >
         <template #header="{ viewOnly, phoneMenu, status: EditorStatus, actions: EditorActions }">
           <div v-if="focused" class="hidden">

@@ -881,7 +881,7 @@ const props = defineProps({
     default: false,
   },
 })
-const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
+const emit = defineEmits(['close', 'notes-opened', 'open-versions', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
@@ -2087,6 +2087,7 @@ const {
   contextMenu,
   tabMenu,
   openCanvasContextMenu: onCanvasContextMenu,
+  openContextMenuAtActiveCell,
   openTabMenu,
 } = useContextMenu({
   getGrid: () => grid,
@@ -2096,6 +2097,11 @@ const {
 function _onCanvasContextMenu(e) {
   if (readOnly.value) return
   onCanvasContextMenu(e)
+}
+
+function _openContextMenuAtCell() {
+  if (readOnly.value) return
+  openContextMenuAtActiveCell(canvasRef.value)
 }
 
 function _onTabMenu(e, name) {
@@ -3296,6 +3302,8 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   addSheet,
   print: (kind) => print(kind),
   insertChart: () => openChartDialog(),
+  openVersionHistory: () => emit('open-versions'),
+  openContextMenuAtCell: _openContextMenuAtCell,
   readOnly: () => readOnly.value,
 })
 
