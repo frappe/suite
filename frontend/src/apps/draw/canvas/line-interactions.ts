@@ -1,6 +1,6 @@
 import type { Point } from './geometry'
 import { constrainRotationAngle, normalizeAngle } from './rotation'
-import type { LineShape } from './scene'
+import { ANGLE_STEP, type LineShape } from './scene'
 
 export type LineEndpoint = 'start' | 'end'
 export type LineHandle = LineEndpoint | 'curve'
@@ -33,7 +33,9 @@ export function rotateLineEndpoint(
   if (length === 0) return { ...line, [endpoint]: { ...pointer } }
 
   const rawAngle = (Math.atan2(offset.y, offset.x) * 180) / Math.PI
-  const angle = constrainAngle ? constrainRotationAngle(rawAngle, 45) : normalizeAngle(rawAngle)
+  const angle = constrainAngle
+    ? constrainRotationAngle(rawAngle, ANGLE_STEP)
+    : normalizeAngle(rawAngle)
   if (angle === normalizeAngle(rawAngle)) return { ...line, [endpoint]: { ...pointer } }
 
   const radians = (angle * Math.PI) / 180

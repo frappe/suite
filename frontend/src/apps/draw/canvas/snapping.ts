@@ -9,7 +9,7 @@ import {
   type Corner,
 } from './rectangle-interactions'
 import { diamondCorners, squareEndPoint, type RectangleShape } from './scene'
-import { isDiamond } from './selection'
+import { isDiamond, isLine, shapeBounds, type Shape } from './selection'
 
 const ALIGNMENT_SNAP_SCREEN_DISTANCE = 6
 const MATCH_EPSILON = 1e-6
@@ -155,9 +155,27 @@ export function boundsFrom(left: number, top: number, right: number, bottom: num
   return { left, top, right, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2 }
 }
 
-export function snapReferences(shapes: RectangleShape[], view: Bounds): Bounds[] {
+export function shapeSnapBounds(shape: Shape): Bounds | undefined {
+  if (!isLine(shape)) return visualBounds(shape)
+  const box = shapeBounds(shape)
+  return box && boundsFrom(box.x, box.y, box.x + box.width, box.y + box.height)
+}
+
+export function unionSnapBounds(shapes: readonly Shape[], delta: Point = { x: 0, y: 0 }) {
+  const all = shapes.flatMap((shape) => shapeSnapBounds(shape) ?? [])
+  if (!all.length) return undefined
+  return boundsFrom(
+    Math.min(...all.map((bounds) => bounds.left)) + delta.x,
+    Math.min(...all.map((bounds) => bounds.top)) + delta.y,
+    Math.max(...all.map((bounds) => bounds.right)) + delta.x,
+    Math.max(...all.map((bounds) => bounds.bottom)) + delta.y,
+  )
+}
+
+export function snapReferences(shapes: readonly Shape[], view: Bounds): Bounds[] {
   return shapes.flatMap((shape) => {
-    const bounds = visualBounds(shape)
+    const bounds = shapeSnapBounds(shape)
+    if (!bounds) return []
     const visible =
       bounds.right >= view.left &&
       bounds.left <= view.right &&
