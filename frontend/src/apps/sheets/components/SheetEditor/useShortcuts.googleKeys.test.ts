@@ -164,6 +164,38 @@ describe.each(PLATFORMS)('Google Sheets keys on $name', ({ platform, userAgent, 
   })
 })
 
+describe('Firefox on a Mac, which reports AltGraph for Option', () => {
+  it('still hides rows with Cmd+Option+9', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Macintosh' })
+    resetComboCache()
+    const hideRows = vi.fn()
+    let handlers: Handlers
+    const app = createApp(
+      defineComponent({
+        setup() {
+          handlers = useShortcuts({ hideRows, shortcutsOpen: ref(false), readOnly: () => false })
+          return () => h('div')
+        },
+      }),
+    )
+    app.mount(document.createElement('div'))
+    const event = new KeyboardEvent('keydown', {
+      key: '9',
+      code: 'Digit9',
+      metaKey: true,
+      altKey: true,
+      modifierAltGraph: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    document.body.dispatchEvent(event)
+    handlers!.onGlobalKey(event)
+    expect(hideRows).toHaveBeenCalledTimes(1)
+    app.unmount()
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('AltGr typing on a Windows layout', () => {
   let actions: Record<string, Mock>
   let handlers: Handlers

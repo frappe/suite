@@ -73,7 +73,10 @@ export function useContextMenu({
     contextMenu.targetCol = sel.c0
     contextMenu.mode = sel.mode === 'col' ? 'colHeader' : sel.mode === 'row' ? 'rowHeader' : 'cell'
     contextMenu.x = Math.min((canvasBox?.left ?? 0) + (rect?.x ?? 0), vp.width - 260)
-    contextMenu.y = (canvasBox?.top ?? 0) + (rect ? rect.y + rect.height : 0)
+    contextMenu.y = Math.min(
+      (canvasBox?.top ?? 0) + (rect ? rect.y + rect.height : 0),
+      vp.height - 260,
+    )
     contextMenu.open = true
   }
 

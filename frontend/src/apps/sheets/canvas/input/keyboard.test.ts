@@ -542,6 +542,14 @@ describe('opening a link from the keyboard', () => {
     expect(h.editor.open).toHaveBeenCalled()
   })
 
+  it('opens the link on a Mac even when the browser reports AltGraph for Option', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link, onMac: () => true }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter', { altKey: true, modifierAltGraph: true })
+    expect(onHyperlinkClick).toHaveBeenCalledWith(url)
+  })
+
   it('ignores AltGr+Enter', () => {
     const onHyperlinkClick = vi.fn()
     const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })

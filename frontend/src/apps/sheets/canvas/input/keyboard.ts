@@ -258,7 +258,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
 
     if (e.key === 'Enter') {
       e.preventDefault()
-      if (e.altKey && !e.getModifierState('AltGraph')) {
+      if (e.altKey && (o.onMac() || !e.getModifierState('AltGraph'))) {
         const url = o.hyperlinkAt?.(r, c)
         if (url) {
           host.onHyperlinkClick?.(url)

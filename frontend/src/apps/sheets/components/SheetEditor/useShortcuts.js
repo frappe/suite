@@ -74,7 +74,7 @@ function isMod(e) {
 }
 
 function isAltGr(e) {
-  return !!e.getModifierState?.('AltGraph')
+  return !onMac() && !!e.getModifierState?.('AltGraph')
 }
 
 function isLetter(e, letter) {
