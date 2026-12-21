@@ -2,7 +2,13 @@ import { cellId, colLabel } from '../../utils/cells.js'
 import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { Editor, LeaveMove } from './editor.js'
-import { isPickToggle, isRefInput, type PickInput, type RangePicker } from './range-picker.js'
+import {
+  isFormulaBar,
+  isPickToggle,
+  isRefInput,
+  type PickInput,
+  type RangePicker,
+} from './range-picker.js'
 
 export interface KeyboardHost {
   onSelect?(label: string): void
@@ -296,7 +302,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       barPicking = barPicking === t ? null : t
       return
     }
-    if (isRefToggle(e) && isRefInput(t) && !t.readOnly) {
+    if (isRefToggle(e) && isFormulaBar(t) && !t.readOnly) {
       if (picker.isKeyPicking(t)) picker.keyCommit()
       const toggled = toggleRefAt(t.value, t.selectionEnd ?? t.value.length)
       if (!toggled) return

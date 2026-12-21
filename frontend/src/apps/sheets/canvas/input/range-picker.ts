@@ -16,6 +16,10 @@ export function isRefInput(el: unknown): el is PickInput {
   )
 }
 
+export function isFormulaBar(el: unknown): el is HTMLTextAreaElement {
+  return el instanceof HTMLTextAreaElement && el.dataset.refPick !== undefined
+}
+
 export interface RangePickerOptions {
   activeElement(): Element | null
   editorElement: HTMLTextAreaElement

@@ -465,7 +465,8 @@ describe('formula bar picking', () => {
 
   it('F4 in the formula bar toggles $ on the reference at the caret', () => {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     bar.value = '=SUM(A1:B2)'
     document.body.appendChild(bar)
     bar.setSelectionRange(10, 10)
@@ -477,9 +478,24 @@ describe('formula bar picking', () => {
     h.keys.destroy()
   })
 
+  it('F4 in another input holding a formula (rule or validation box) does nothing', () => {
+    const h = setup()
+    for (const box of [document.createElement('input'), document.createElement('textarea')]) {
+      box.value = '=A1>5'
+      document.body.appendChild(box)
+      box.setSelectionRange(3, 3)
+      const ev = new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true })
+      box.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(false)
+      expect(box.value).toBe('=A1>5')
+    }
+    h.keys.destroy()
+  })
+
   it('F4 in a read-only bar or outside a formula does nothing', () => {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     document.body.appendChild(bar)
     for (const [value, readOnly] of [
       ['=A1', true],
