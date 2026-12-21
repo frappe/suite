@@ -4,53 +4,152 @@
       <DialogDescription class="sr-only">{{
         __('Choose the data range and the type of the chart.')
       }}</DialogDescription>
-      <div class="-m-1 flex max-h-[calc(100dvh-18rem)] min-h-48 flex-col gap-4 overflow-y-auto p-1">
-        <div class="flex flex-col gap-1.5">
-          <div class="flex items-end gap-2.5">
-            <FormControl
-              v-model="rangeInput"
-              type="text"
-              :label="__('Source range')"
-              :placeholder="__('e.g. A1:D20')"
-              class="flex-1"
-              @blur="detect"
-              @keydown.enter.prevent="detect"
+      <div
+        class="flex flex-col gap-5 md:grid md:h-112 md:max-h-[calc(100dvh-18rem)] md:min-h-64 md:grid-cols-[minmax(0,1fr)_16rem]"
+      >
+        <div class="flex min-w-0 flex-col gap-3 md:min-h-0">
+          <TabButtons
+            v-model="chartType"
+            :options="chartTypeOptions"
+            :aria-label="__('Chart type')"
+          />
+          <div
+            class="h-72 shrink-0 overflow-hidden rounded-4 border border-outline-gray-2 bg-surface-base p-1 md:h-auto md:min-h-0 md:flex-1"
+          >
+            <ChartView
+              v-if="previewConfig"
+              :config="previewConfig"
+              :matrix="matrix"
+              :num-fmts="numFmts"
+              width="auto"
+              height="auto"
             />
-            <Button size="sm" variant="outline" :label="__('Detect')" @click="detect" />
-            <div class="flex h-7 shrink-0 items-center">
-              <FormControl
-                type="checkbox"
-                v-model="hasHeader"
-                :label="__('First row is header')"
-                @change="onHeaderToggle"
-              />
+            <div
+              v-else
+              class="flex h-full items-center justify-center p-4 text-center text-sm text-ink-gray-5"
+            >
+              {{ previewHint }}
             </div>
           </div>
-          <ErrorMessage :message="rangeError" />
         </div>
 
-        <div class="flex flex-col gap-1.5">
-          <FormLabel :label="__('Chart type')" />
-          <div class="grid grid-cols-5 gap-2">
-            <button
-              v-for="t in CHART_TYPES"
-              :key="t"
-              class="flex cursor-pointer flex-col items-center gap-1.5 rounded-4 border px-2 py-3 transition-colors"
-              :class="
-                chartType === t
-                  ? 'border-outline-gray-4 bg-surface-gray-3 text-ink-gray-9 text-xs-medium'
-                  : 'border-outline-gray-2 bg-surface-base text-ink-gray-7 hover:border-outline-gray-3 hover:bg-surface-gray-2 text-xs'
-              "
-              @click="chartType = t"
-            >
-              <span :class="[CHART_ICONS[t], 'size-4.5']" aria-hidden="true" />
-              <span>{{ _label(t) }}</span>
-            </button>
-          </div>
-        </div>
+        <Tabs v-model="settingsTab" class="flex min-w-0 flex-col gap-3 md:min-h-0">
+          <TabList variant="subtle" :aria-label="__('Chart settings')">
+            <TabTrigger value="setup" :label="__('Setup')" />
+            <TabTrigger value="customize" :label="__('Customize')" />
+          </TabList>
 
-        <div v-if="columns.length" class="flex min-h-95 shrink-0 gap-4.5">
-          <div class="flex w-75 shrink-0 flex-col gap-4">
+          <TabPanel
+            value="setup"
+            class="-m-1 flex-col gap-4 p-1 data-[state=active]:flex md:min-h-0 md:flex-1 md:overflow-y-auto"
+          >
+            <div class="flex flex-col gap-2">
+              <div class="flex items-end gap-2">
+                <FormControl
+                  v-model="rangeInput"
+                  type="text"
+                  :label="__('Data range')"
+                  :placeholder="__('e.g. A1:D20')"
+                  class="min-w-0 flex-1"
+                  @blur="detect"
+                  @keydown.enter.prevent="detect"
+                />
+                <Button size="sm" variant="outline" :label="__('Detect')" @click="detect" />
+              </div>
+              <ErrorMessage :message="rangeError" />
+              <Checkbox
+                :model-value="hasHeader"
+                :label="__('First row is header')"
+                @update:model-value="onHeaderToggle"
+              />
+            </div>
+
+            <template v-if="columns.length">
+              <Combobox
+                :model-value="String(xCol)"
+                :options="columnOptions"
+                trigger="button"
+                :label="chartType === 'pie' ? __('Labels') : __('X axis')"
+                :placeholder="__('Pick a column')"
+                @update:model-value="onXAxisChange"
+              />
+
+              <div
+                class="flex flex-col gap-2"
+                role="group"
+                :aria-label="chartType === 'pie' ? __('Values') : __('Series')"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-baseline gap-1.5">
+                    <FormLabel :label="chartType === 'pie' ? __('Values') : __('Series')" />
+                    <span class="text-sm text-ink-gray-5"
+                      >{{ yCols.length }} / {{ columns.length - 1 }}</span
+                    >
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    :label="__('Numeric only')"
+                    @click="selectNumericSeries"
+                  />
+                </div>
+                <FormControl
+                  v-model="seriesFilter"
+                  type="text"
+                  :placeholder="__('Filter columns…')"
+                  :aria-label="__('Filter columns')"
+                />
+                <template v-if="filteredColumns.length">
+                  <Checkbox
+                    :model-value="masterCheckState === 'all'"
+                    :indeterminate="masterCheckState === 'some'"
+                    :label="seriesFilter ? __('Select visible') : __('Select all')"
+                    @update:model-value="toggleMasterSelection"
+                  />
+                  <div
+                    v-for="col in filteredColumns"
+                    :key="col.idx"
+                    class="flex items-center justify-between gap-2"
+                  >
+                    <Checkbox
+                      class="min-w-0 [overflow-wrap:anywhere]"
+                      :model-value="yCols.includes(col.idx)"
+                      :label="col.label"
+                      @update:model-value="_toggleY(col.idx)"
+                    />
+                    <span
+                      v-if="col.isNumeric"
+                      class="rounded-1 bg-surface-gray-2 px-1.5 text-2xs-semibold text-ink-gray-6"
+                      :title="__('Numbers')"
+                      >#</span
+                    >
+                  </div>
+                </template>
+                <div v-else class="py-3 text-center text-xs text-ink-gray-5">
+                  {{ __('No columns match "{0}"', [seriesFilter]) }}
+                </div>
+              </div>
+
+              <FormControl
+                v-model="opts.aggregate"
+                type="select"
+                :label="__('Combine rows')"
+                :options="CHART_AGGREGATIONS"
+                :description="
+                  opts.aggregate === 'none'
+                    ? undefined
+                    : chartType === 'pie'
+                      ? __('Rows sharing the same label are grouped and summarised.')
+                      : __('Rows sharing the same X value are grouped and summarised.')
+                "
+              />
+            </template>
+          </TabPanel>
+
+          <TabPanel
+            value="customize"
+            class="-m-1 flex-col gap-4 p-1 data-[state=active]:flex md:min-h-0 md:flex-1 md:overflow-y-auto"
+          >
             <FormControl
               v-model="title"
               type="text"
@@ -58,133 +157,30 @@
               :placeholder="__('(optional)')"
             />
 
-            <Combobox
-              :model-value="String(xCol)"
-              :options="columnOptions"
-              trigger="button"
-              :label="chartType === 'pie' ? __('Labels') : __('X axis')"
-              :placeholder="__('Pick a column')"
-              @update:model-value="onXAxisChange"
-            />
-
-            <FormControl
-              type="select"
-              v-model="opts.aggregate"
-              :label="chartType === 'pie' ? __('Aggregate slices') : __('Aggregate')"
-              :options="CHART_AGGREGATIONS"
-              :description="
-                opts.aggregate === 'none'
-                  ? undefined
-                  : chartType === 'pie'
-                    ? __('Rows sharing the same label are grouped and summarised.')
-                    : __('Rows sharing the same X value are grouped and summarised.')
-              "
-            />
-
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-baseline gap-1.5">
-                  <FormLabel :label="chartType === 'pie' ? __('Values') : __('Series')" />
-                  <span class="text-sm text-ink-gray-5"
-                    >{{ yCols.length }} / {{ columns.length - 1 }}</span
-                  >
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :label="__('Numeric only')"
-                  @click="selectNumericSeries"
-                />
-              </div>
-              <FormControl
-                v-model="seriesFilter"
-                type="text"
-                :placeholder="__('Filter columns…')"
-                :aria-label="__('Filter columns')"
+            <div class="flex flex-col gap-1" role="group" :aria-label="__('Display')">
+              <FormLabel :label="__('Display')" />
+              <Switch v-if="chartType !== 'pie'" v-model="opts.showLegend" :label="__('Legend')" />
+              <Switch v-model="opts.dataLabels" :label="__('Data labels')" />
+              <Switch
+                v-if="chartType !== 'pie'"
+                v-model="opts.gridLines"
+                :label="__('Grid lines')"
               />
-              <div
-                class="flex max-h-55 flex-col gap-0.5 overflow-y-auto rounded-4 border border-outline-gray-2 p-1.5"
-                ref="seriesListRef"
-              >
-                <div class="cd-series-row cd-series-row--master" @click="toggleMasterSelection">
-                  <FormControl
-                    type="checkbox"
-                    :model-value="masterCheckState === 'all'"
-                    @update:model-value="toggleMasterSelection"
-                    @click.stop
-                  />
-                  <span class="flex-1 truncate text-sm-medium text-ink-gray-7">
-                    {{ masterCheckLabel }}
-                  </span>
-                </div>
-                <div
-                  v-for="col in filteredColumns"
-                  :key="col.idx"
-                  class="cd-series-row"
-                  :class="{ 'cd-series-row--disabled': col.idx === xCol }"
-                  @click="col.idx !== xCol && _toggleY(col.idx)"
-                >
-                  <FormControl
-                    type="checkbox"
-                    :model-value="yCols.includes(col.idx)"
-                    :disabled="col.idx === xCol"
-                    @update:model-value="_toggleY(col.idx)"
-                    @click.stop
-                  />
-                  <span class="flex-1 truncate">{{ col.label }}</span>
-                  <span
-                    v-if="col.isNumeric"
-                    class="rounded-1 bg-surface-gray-2 px-1.5 text-2xs-semibold text-ink-gray-6"
-                    >#</span
-                  >
-                </div>
-                <div
-                  v-if="!filteredColumns.length"
-                  class="px-1.5 py-3 text-center text-xs text-ink-gray-5"
-                >
-                  {{ __('No columns match "{0}"', [seriesFilter]) }}
-                </div>
-              </div>
+              <Switch
+                v-if="chartType === 'line' || chartType === 'area'"
+                v-model="opts.smooth"
+                :label="__('Smooth curves')"
+              />
+              <Switch
+                v-if="chartType === 'bar' || chartType === 'area'"
+                v-model="opts.stacked"
+                :label="__('Stacked')"
+              />
             </div>
 
-            <div class="flex flex-col gap-1.5">
-              <FormLabel :label="__('Options')" />
-              <div class="flex flex-col gap-1">
-                <FormControl
-                  v-if="chartType !== 'pie'"
-                  type="checkbox"
-                  v-model="opts.showLegend"
-                  :label="__('Show legend')"
-                />
-                <FormControl
-                  type="checkbox"
-                  v-model="opts.dataLabels"
-                  :label="__('Show data labels')"
-                />
-                <FormControl
-                  v-if="chartType !== 'pie'"
-                  type="checkbox"
-                  v-model="opts.gridLines"
-                  :label="__('Show grid lines')"
-                />
-                <FormControl
-                  v-if="chartType === 'line' || chartType === 'area'"
-                  type="checkbox"
-                  v-model="opts.smooth"
-                  :label="__('Smooth curves')"
-                />
-                <FormControl
-                  v-if="chartType === 'bar' || chartType === 'area'"
-                  type="checkbox"
-                  v-model="opts.stacked"
-                  :label="__('Stacked')"
-                />
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-1.5">
+            <div class="flex flex-col gap-1.5" role="group" :aria-label="__('Colours')">
               <div class="flex min-h-7 items-center justify-between gap-2">
-                <FormLabel :label="__('Colors')" />
+                <FormLabel :label="__('Colours')" />
                 <Button
                   v-if="hasCustomColors"
                   size="sm"
@@ -195,27 +191,19 @@
               </div>
               <div class="flex flex-wrap gap-1.5">
                 <button
-                  type="button"
-                  class="cd-palette"
-                  :class="{ 'cd-palette--active': !hasCustomColors }"
-                  :title="__('Default')"
-                  @click="resetColors"
-                >
-                  <span
-                    v-for="(c, i) in defaultColors.slice(0, 5)"
-                    :key="i"
-                    class="flex-1"
-                    :style="{ background: c }"
-                  />
-                </button>
-                <button
-                  v-for="p in CHART_PALETTES"
+                  v-for="p in paletteChoices"
                   :key="p.name"
                   type="button"
-                  class="cd-palette"
-                  :class="{ 'cd-palette--active': activePaletteName === p.name }"
+                  class="flex h-6 w-12 overflow-hidden rounded-1 border"
+                  :class="
+                    p.active
+                      ? 'border-outline-gray-5 ring-2 ring-outline-gray-2'
+                      : 'border-outline-gray-2 hover:border-outline-gray-3'
+                  "
                   :title="p.name"
-                  @click="applyPalette(p)"
+                  :aria-label="p.name"
+                  :aria-pressed="p.active"
+                  @click="opts.colorScheme = p.scheme"
                 >
                   <span
                     v-for="(c, i) in p.colors.slice(0, 5)"
@@ -227,12 +215,12 @@
               </div>
               <div
                 v-if="chartType !== 'pie' && selectedSeries.length && effectiveColors.length"
-                class="mt-0.5 flex flex-col gap-1"
+                class="mt-1 flex flex-col gap-1"
               >
                 <div
                   v-for="s in selectedSeries"
                   :key="s.idx"
-                  class="cd-series-color flex min-w-0 items-center gap-2 text-sm text-ink-gray-8"
+                  class="flex min-w-0 items-center gap-2 text-sm text-ink-gray-8"
                 >
                   <ColorPicker
                     :model-value="s.color"
@@ -244,27 +232,8 @@
                 </div>
               </div>
             </div>
-          </div>
-
-          <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
-            <FormLabel :label="__('Preview')" />
-            <div
-              class="cd-preview-frame flex min-h-80 flex-1 items-stretch overflow-hidden rounded-4 border border-outline-gray-2 bg-surface-gray-1 p-2"
-            >
-              <ChartView
-                v-if="previewConfig"
-                :config="previewConfig"
-                :matrix="previewMatrix"
-                :num-fmts="numFmts"
-                width="auto"
-                height="auto"
-              />
-              <div v-else class="text-xs text-ink-gray-5">
-                {{ __('Pick a series to see a preview') }}
-              </div>
-            </div>
-          </div>
-        </div>
+          </TabPanel>
+        </Tabs>
       </div>
     </template>
 
@@ -283,7 +252,21 @@
 </template>
 
 <script setup>
-import { Button, Combobox, Dialog, ErrorMessage, FormControl, FormLabel } from 'frappe-ui'
+import {
+  Button,
+  Checkbox,
+  Combobox,
+  Dialog,
+  ErrorMessage,
+  FormControl,
+  FormLabel,
+  Switch,
+  TabButtons,
+  TabList,
+  TabPanel,
+  Tabs,
+  TabTrigger,
+} from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import {
   computed,
@@ -296,6 +279,8 @@ import {
   watch,
 } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { CHART_AGGREGATIONS, CHART_PALETTES, CHART_TYPES } from '../../engine/charts.js'
 import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
 import { parseCellId } from '../../utils/cells.js'
@@ -303,13 +288,16 @@ import ColorPicker from './ColorPicker.vue'
 
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
-const CHART_ICONS = {
-  line: 'lucide-trending-up',
-  bar: 'lucide-chart-column',
-  area: 'lucide-activity',
-  pie: 'lucide-chart-pie',
-  scatter: 'lucide-git-commit-horizontal',
+const CHART_TYPE_LABELS = {
+  line: () => __('Line'),
+  bar: () => __('Bar'),
+  pie: () => __('Pie'),
+  area: () => __('Area'),
+  scatter: () => __('Scatter'),
 }
+const chartTypeOptions = computed(() =>
+  CHART_TYPES.map((value) => ({ value, label: CHART_TYPE_LABELS[value]() })),
+)
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -327,6 +315,7 @@ const show = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
+const settingsTab = ref('setup')
 const rangeInput = ref('')
 const rangeError = ref('')
 const chartType = ref('bar')
@@ -358,6 +347,11 @@ watch(show, (open) => {
   headerSetByHand = false
   encodingSetByHand = false
   detectedRange = ''
+  settingsTab.value = 'setup'
+  seriesFilter.value = ''
+  rangeError.value = ''
+  matrix.value = []
+  columns.value = []
   if (props.existingConfig) {
     const c = props.existingConfig
     rangeInput.value = c.sourceRange || ''
@@ -453,7 +447,8 @@ async function detect() {
   }
 }
 
-function onHeaderToggle() {
+function onHeaderToggle(on) {
+  hasHeader.value = on
   headerSetByHand = true
   detect()
 }
@@ -473,8 +468,7 @@ function onXAxisChange(opt) {
 
 const filteredColumns = computed(() => {
   const q = seriesFilter.value.trim().toLowerCase()
-  if (!q) return columns.value
-  return columns.value.filter((c) => c.label.toLowerCase().includes(q))
+  return columns.value.filter((c) => c.idx !== xCol.value && c.label.toLowerCase().includes(q))
 })
 
 function _toggleY(idx) {
@@ -527,9 +521,20 @@ const selectedSeries = computed(() =>
   })),
 )
 
-function applyPalette(p) {
-  opts.colorScheme = [...p.colors]
-}
+const paletteChoices = computed(() => [
+  {
+    name: __('Default'),
+    colors: defaultColors.value,
+    scheme: undefined,
+    active: !hasCustomColors.value,
+  },
+  ...CHART_PALETTES.map((p) => ({
+    name: p.name,
+    colors: p.colors,
+    scheme: [...p.colors],
+    active: activePaletteName.value === p.name,
+  })),
+])
 
 function setSeriesColor(colIdx, hex) {
   const pos = yCols.value.indexOf(colIdx)
@@ -545,25 +550,17 @@ function resetColors() {
   opts.colorScheme = undefined
 }
 
-const _selectableVisible = computed(() => filteredColumns.value.filter((c) => c.idx !== xCol.value))
 const masterCheckState = computed(() => {
-  const sel = _selectableVisible.value
+  const sel = filteredColumns.value
   if (!sel.length) return 'none'
   const selectedHere = sel.filter((c) => yCols.value.includes(c.idx)).length
   if (selectedHere === 0) return 'none'
   if (selectedHere === sel.length) return 'all'
   return 'some'
 })
-const masterCheckLabel = computed(() => {
-  if (masterCheckState.value === 'all')
-    return seriesFilter.value ? 'Deselect visible' : 'Deselect all'
-  if (masterCheckState.value === 'some') return 'Deselect visible'
-  return seriesFilter.value ? 'Select visible' : 'Select all'
-})
-
 function toggleMasterSelection() {
   encodingSetByHand = true
-  const visibleIdx = _selectableVisible.value.map((c) => c.idx)
+  const visibleIdx = filteredColumns.value.map((c) => c.idx)
   if (masterCheckState.value === 'all') {
     yCols.value = yCols.value.filter((idx) => !visibleIdx.includes(idx))
   } else {
@@ -583,7 +580,11 @@ const previewConfig = computed(() => {
     options: { ...opts },
   }
 })
-const previewMatrix = computed(() => matrix.value)
+const previewHint = computed(() => {
+  if (columns.value.length) return __('Pick a series to see the chart')
+  if (rangeError.value || !rangeInput.value.trim()) return __('Enter a data range to see the chart')
+  return ''
+})
 
 const canCommit = computed(
   () => !!previewConfig.value && !rangeError.value && rangeInput.value.trim().length > 0,
@@ -604,9 +605,6 @@ function onConfirm() {
   show.value = false
 }
 
-function _label(t) {
-  return t.charAt(0).toUpperCase() + t.slice(1)
-}
 function _colLetter(idx) {
   let n = idx + 1,
     s = ''
@@ -624,35 +622,3 @@ function _autoDetectRange() {
   return `A1:${_colLetter(ext.maxCol)}${ext.maxRow + 1}`
 }
 </script>
-
-<style scoped>
-.cd-series-row {
-  @apply flex cursor-pointer items-center gap-2 rounded-1 px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2;
-}
-.cd-series-row--master {
-  @apply sticky -top-1.5 -mx-1.5 -mt-1.5 mb-1 rounded-t-4 border-b border-outline-gray-2 px-3 py-2 shadow-sm;
-  z-index: var(--sn-z-raised);
-  background: var(--surface-elevation-2);
-}
-.cd-series-row--master:hover {
-  background: var(--surface-gray-1);
-}
-.cd-series-row--disabled {
-  @apply cursor-not-allowed opacity-50 hover:bg-transparent;
-}
-
-.cd-palette {
-  @apply flex h-6 w-14 cursor-pointer overflow-hidden rounded-3 border border-outline-gray-2 p-0 hover:border-outline-gray-3;
-  transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
-}
-.cd-palette--active {
-  @apply border-outline-gray-4 hover:border-outline-gray-4;
-  box-shadow: 0 0 0 2px var(--surface-gray-3);
-}
-
-.cd-preview-frame > * {
-  @apply min-h-0 min-w-0 flex-1;
-}
-</style>

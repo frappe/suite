@@ -5,7 +5,7 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { translationPlugin } from '@/platform/translation'
 
 import { chartProps } from '../../engine/chart-data'
-import { CHART_PALETTES } from '../../engine/charts'
+import { CHART_PALETTES, type ChartConfig, type ChartType } from '../../engine/charts'
 import ChartDialog from './ChartDialog.vue'
 
 vi.mock('reka-ui', async (original) => ({
@@ -13,15 +13,15 @@ vi.mock('reka-ui', async (original) => ({
   DialogDescription: { render: () => null },
 }))
 
-vi.mock('frappe-ui', () => ({
-  FormLabel: defineComponent({
-    props: { label: String },
-    setup: (props) => () => h('label', props.label),
-  }),
-  ErrorMessage: defineComponent({
-    props: { message: null },
-    setup: (props) => () => (props.message ? h('p', { role: 'alert' }, props.message) : null),
-  }),
+vi.mock('frappe-ui', async () => ({
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Checkbox')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormLabel')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tabs')),
   Dialog: defineComponent({
     props: { open: Boolean },
     setup:
@@ -29,37 +29,30 @@ vi.mock('frappe-ui', () => ({
       () =>
         props.open ? h('div', [slots.default?.(), slots.actions?.()]) : null,
   }),
-  Button: defineComponent({
-    props: { label: String },
-    setup:
-      (props, { slots }) =>
-      () =>
-        h('button', [props.label ?? slots.default?.()]),
-  }),
   Combobox: defineComponent({
-    props: { modelValue: String },
-    setup: (props) => () => h('span', { 'data-combobox': props.modelValue }),
-  }),
-  FormControl: defineComponent({
-    props: { modelValue: null, type: String, label: String, options: Array },
+    props: { modelValue: String, label: String },
     emits: ['update:modelValue'],
     setup:
       (props, { emit }) =>
       () =>
-        props.type === 'checkbox'
-          ? h('input', {
-              type: 'checkbox',
-              'data-label': props.label,
-              checked: !!props.modelValue,
-              onChange: (e: Event) => {
-                if (e.target instanceof HTMLInputElement)
-                  emit('update:modelValue', e.target.checked)
-              },
-            })
-          : h('input', { value: props.modelValue }),
+        h('label', [
+          props.label,
+          h('input', {
+            'data-combobox': props.modelValue,
+            onInput: (e: Event) => {
+              if (e.target instanceof HTMLInputElement) emit('update:modelValue', e.target.value)
+            },
+          }),
+        ]),
   }),
 }))
-vi.mock('./ChartView.vue', () => ({ __esModule: true, default: { render: () => null } }))
+vi.mock('./ChartView.vue', () => ({
+  __esModule: true,
+  default: defineComponent({
+    props: { config: Object, matrix: Array },
+    setup: (props) => () => h('output', JSON.stringify(props.config)),
+  }),
+}))
 vi.mock('./ColorPicker.vue', () => ({
   default: defineComponent({
     props: { modelValue: String, title: String },
@@ -76,13 +69,21 @@ vi.mock('./ColorPicker.vue', () => ({
 }))
 
 let cleanup: (() => void) | undefined
-afterEach(() => cleanup?.())
+afterEach(async () => {
+  await vi.dynamicImportSettled()
+  cleanup?.()
+})
 
 const FRUIT = ['Apple', 'Banana', 'Cherry', 'Date', 'Elder']
 const HEADERLESS = FRUIT.map((f, i) => [String((i + 1) * 10), f])
 const WITH_HEADER = [['Score', 'Fruit'], ...HEADERLESS]
+const SALES = [
+  ['Month', 'Region', 'Revenue', 'Cost'],
+  ['Jan', 'North', '120', '80'],
+  ['Feb', 'South', '150', '90'],
+]
 
-async function openDialog(displays: string[][]) {
+async function openDialog(displays: string[][], existingConfig: ChartConfig | null = null) {
   const open = ref(false)
   const confirmed: Array<Record<string, unknown>> = []
   const root = document.createElement('div')
@@ -96,6 +97,8 @@ async function openDialog(displays: string[][]) {
         usedExtent: () => null,
         currentSheet: 'Sheet1',
         initialRange: `A1:B${displays.length}`,
+        chartId: existingConfig?.id ?? '',
+        existingConfig,
         onConfirm: (c: Record<string, unknown>) => confirmed.push(c),
       }),
   })
@@ -105,24 +108,67 @@ async function openDialog(displays: string[][]) {
     app.unmount()
     root.remove()
   }
-  open.value = true
   const settle = async () => {
+    await vi.dynamicImportSettled()
     for (let i = 0; i < 5; i++) await nextTick()
   }
-  await settle()
-  const headerBox = () =>
-    root.querySelector<HTMLInputElement>('input[data-label="First row is header"]')!
+  const reopen = async () => {
+    open.value = false
+    await settle()
+    open.value = true
+    await settle()
+  }
+  await reopen()
+
+  const button = (name: string) => {
+    const found = [...root.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+    )
+    if (!found) throw new Error(`no "${name}" button`)
+    return found
+  }
+  const field = (label: string) => {
+    const l = [...root.querySelectorAll('label')].find((el) => el.textContent?.trim() === label)
+    return l ? (l.control ?? root.querySelector<HTMLElement>(`#${l.htmlFor}`)) : null
+  }
+  const press = async (el: HTMLElement | null) => {
+    if (!el) throw new Error('nothing to press')
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    el.click()
+    await settle()
+  }
   return {
     root,
     settle,
-    headerBox,
-    xAxis: () => root.querySelector('[data-combobox]')?.getAttribute('data-combobox'),
-    async toggleHeader() {
-      headerBox().click()
+    reopen,
+    button,
+    press: (name: string) => press(button(name)),
+    toggle: (label: string) => press(field(label)),
+    has: (label: string) => !!field(label),
+    isOn: (label: string) => {
+      const el = field(label)
+      return el instanceof HTMLInputElement
+        ? el.checked
+        : el?.getAttribute('aria-checked') === 'true'
+    },
+    async type(label: string, value: string) {
+      const el = field(label) ?? root.querySelector(`[aria-label="${label}"]`)
+      if (!(el instanceof HTMLInputElement)) throw new Error(`no "${label}" text field`)
+      el.value = value
+      el.dispatchEvent(new Event('input', { bubbles: true }))
       await settle()
     },
-    insert() {
-      ;[...root.querySelectorAll('button')].find((b) => b.textContent === 'Insert chart')!.click()
+    text: (label: string) => {
+      const el = field(label)
+      return el instanceof HTMLInputElement ? el.value : undefined
+    },
+    tab: () => root.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim(),
+    chartType: () =>
+      root.querySelector('[aria-label="Chart type"] [aria-checked="true"]')?.textContent?.trim(),
+    xAxis: () => root.querySelector('[data-combobox]')?.getAttribute('data-combobox'),
+    preview: () => JSON.parse(root.querySelector('output')?.textContent || 'null'),
+    confirm(name = 'Insert chart') {
+      button(name).click()
       return confirmed.at(-1)!
     },
   }
@@ -131,9 +177,9 @@ async function openDialog(displays: string[][]) {
 describe('a new chart guesses the shape of its data', () => {
   it('reads data without a header row as data, with the text column on X', async () => {
     const d = await openDialog(HEADERLESS)
-    expect(d.headerBox().checked).toBe(false)
+    expect(d.isOn('First row is header')).toBe(false)
     expect(d.xAxis()).toBe('1')
-    const config = d.insert()
+    const config = d.confirm()
     expect(config).toMatchObject({ hasHeader: false, encoding: { x: 1, y: [0] } })
     const chart = chartProps(config, HEADERLESS)
     if (chart.kind !== 'bar') throw new Error(`drew ${chart.kind}`)
@@ -144,58 +190,197 @@ describe('a new chart guesses the shape of its data', () => {
 
   it('reads a text first row over numbers as the header', async () => {
     const d = await openDialog(WITH_HEADER)
-    expect(d.headerBox().checked).toBe(true)
-    expect(d.insert()).toMatchObject({ hasHeader: true, encoding: { x: 1, y: [0] } })
+    expect(d.isOn('First row is header')).toBe(true)
+    expect(d.confirm()).toMatchObject({ hasHeader: true, encoding: { x: 1, y: [0] } })
   })
 
   it('keeps the header box as the user sets it', async () => {
     const d = await openDialog(HEADERLESS)
-    await d.toggleHeader()
-    expect(d.headerBox().checked).toBe(true)
-    expect(d.insert()).toMatchObject({ hasHeader: true })
+    await d.toggle('First row is header')
+    expect(d.isOn('First row is header')).toBe(true)
+    expect(d.confirm()).toMatchObject({ hasHeader: true })
+  })
+})
+
+describe('Setup and Customize', () => {
+  it('split the settings: the data in Setup, the look in Customize', async () => {
+    const d = await openDialog(SALES)
+    const setup = ['Data range', 'First row is header', 'X axis', 'Select all', 'Combine rows']
+    const customize = ['Title', 'Legend', 'Data labels', 'Grid lines', 'Stacked']
+    const shown = () => [...setup, ...customize].filter((label) => d.has(label))
+
+    expect(d.tab()).toBe('Setup')
+    expect(shown()).toEqual(setup)
+    await d.press('Customize')
+    expect(d.tab()).toBe('Customize')
+    expect(shown()).toEqual(customize)
+  })
+
+  it.each<[ChartType, string, string[]]>([
+    ['line', 'Line', ['Legend', 'Data labels', 'Grid lines', 'Smooth curves']],
+    ['bar', 'Bar', ['Legend', 'Data labels', 'Grid lines', 'Stacked']],
+    ['pie', 'Pie', ['Data labels']],
+    ['area', 'Area', ['Legend', 'Data labels', 'Grid lines', 'Smooth curves', 'Stacked']],
+    ['scatter', 'Scatter', ['Legend', 'Data labels', 'Grid lines']],
+  ])('offer a %s chart its own display settings', async (type, name, expected) => {
+    const d = await openDialog(SALES)
+    await d.press(name)
+    await d.press('Customize')
+    const all = ['Legend', 'Data labels', 'Grid lines', 'Smooth curves', 'Stacked']
+    expect(all.filter((label) => d.has(label))).toEqual(expected)
+    expect(d.confirm()).toMatchObject({ chartType: type })
+  })
+
+  it('show every change in the preview, and save what the preview shows', async () => {
+    const d = await openDialog(SALES)
+    expect(d.preview()).toMatchObject({ chartType: 'bar', encoding: { x: 0, y: [2, 3] } })
+
+    await d.press('Area')
+    expect(d.preview()).toMatchObject({ chartType: 'area' })
+    await d.toggle('Cost')
+    expect(d.preview()).toMatchObject({ encoding: { x: 0, y: [2] } })
+    await d.type('X axis', '1')
+    expect(d.preview()).toMatchObject({ encoding: { x: 1, y: [2] } })
+    await d.toggle('First row is header')
+    expect(d.preview()).toMatchObject({ hasHeader: false })
+
+    await d.press('Customize')
+    await d.type('Title', 'Sales')
+    expect(d.preview()).toMatchObject({ title: 'Sales' })
+    for (const [label, option, value] of [
+      ['Legend', 'showLegend', false],
+      ['Data labels', 'dataLabels', false],
+      ['Grid lines', 'gridLines', false],
+      ['Smooth curves', 'smooth', true],
+      ['Stacked', 'stacked', true],
+    ] as const) {
+      await d.toggle(label)
+      expect(d.preview().options).toHaveProperty(option, value)
+    }
+    await d.press('Ocean')
+    expect(d.preview().options.colorScheme).toEqual(CHART_PALETTES[1]!.colors)
+
+    expect(d.confirm()).toEqual({
+      id: undefined,
+      sourceSheet: 'Sheet1',
+      sourceRange: 'A1:B3',
+      chartType: 'area',
+      title: 'Sales',
+      hasHeader: false,
+      encoding: { x: 1, y: [2] },
+      options: {
+        showLegend: false,
+        dataLabels: false,
+        gridLines: false,
+        smooth: true,
+        stacked: true,
+        aggregate: 'none',
+        colorScheme: CHART_PALETTES[1]!.colors,
+      },
+    })
+  })
+
+  it('pick series by hand, by filter, all at once or numbers only', async () => {
+    const d = await openDialog(SALES)
+    const series = () => d.preview()?.encoding.y ?? []
+    await d.toggle('Select all')
+    expect(series()).toEqual([1, 2, 3])
+    await d.toggle('Select all')
+    expect(series()).toEqual([])
+    expect(d.root.textContent).toContain('Pick a series to see the chart')
+    await d.press('Numeric only')
+    expect(series()).toEqual([2, 3])
+    await d.type('Filter columns', 'reg')
+    expect(d.has('Revenue')).toBe(false)
+    await d.toggle('Select visible')
+    expect(series()).toEqual([1, 2, 3])
+  })
+
+  it('open on Setup with nothing left over from the last chart', async () => {
+    const d = await openDialog(SALES)
+    await d.type('Filter columns', 'cost')
+    await d.press('Customize')
+    await d.type('Title', 'Old')
+    await d.reopen()
+    expect(d.tab()).toBe('Setup')
+    expect(d.has('Revenue')).toBe(true)
+    expect(d.confirm()).toMatchObject({ title: '' })
+  })
+})
+
+describe('editing a chart', () => {
+  const SAVED: ChartConfig = {
+    id: 'chart_1',
+    sourceSheet: 'Sheet1',
+    sourceRange: 'A1:D3',
+    chartType: 'line',
+    title: 'Sales',
+    hasHeader: true,
+    encoding: { x: 0, y: [3] },
+    options: {
+      showLegend: false,
+      dataLabels: false,
+      gridLines: false,
+      smooth: true,
+      stacked: false,
+      aggregate: 'sum',
+      colorScheme: CHART_PALETTES[2]!.colors,
+    },
+  }
+
+  it('shows its settings in both tabs and saves them unchanged', async () => {
+    const d = await openDialog(SALES, SAVED)
+    expect(d.chartType()).toBe('Line')
+    expect(d.text('Data range')).toBe('A1:D3')
+    expect([d.isOn('Revenue'), d.isOn('Cost')]).toEqual([false, true])
+    await d.press('Customize')
+    expect(d.text('Title')).toBe('Sales')
+    expect([d.isOn('Legend'), d.isOn('Smooth curves')]).toEqual([false, true])
+    expect(d.button('Forest').getAttribute('aria-pressed')).toBe('true')
+    expect(d.confirm('Update chart')).toEqual(SAVED)
   })
 })
 
 describe('series colours', () => {
-  const swatch = (d) =>
-    d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!.dataset.value
-  const chips = (d) => [...d.root.querySelectorAll<HTMLButtonElement>('.cd-palette')]
-  const pick = async (d, i: number) => {
-    chips(d)[i]!.click()
-    await d.settle()
+  type Opened = Awaited<ReturnType<typeof openDialog>>
+  const picker = (d: Opened) => d.root.querySelector<HTMLButtonElement>('[data-picker]')!
+  const isPicked = (d: Opened, name: string) => d.button(name).getAttribute('aria-pressed')
+  const openColours = async () => {
+    const d = await openDialog(WITH_HEADER)
+    await d.press('Customize')
+    return d
   }
 
   it("show frappe-ui's colours until a scheme is picked", async () => {
-    const d = await openDialog(WITH_HEADER)
+    const d = await openColours()
     const { tokens } = useChartTokens(ref())
-    await vi.waitFor(() => expect(swatch(d)).toBe(tokens.value.categorical[0]))
-    expect(chips(d)[0]!.classList).toContain('cd-palette--active')
-    expect(d.insert().options).not.toHaveProperty('colorScheme', expect.anything())
+    await vi.waitFor(() => expect(picker(d).dataset.value).toBe(tokens.value.categorical[0]))
+    expect(isPicked(d, 'Default')).toBe('true')
+    expect(d.confirm().options).not.toHaveProperty('colorScheme', expect.anything())
   })
 
   it('keep a picked scheme', async () => {
-    const d = await openDialog(WITH_HEADER)
-    await pick(d, 2)
-    expect(swatch(d)).toBe(CHART_PALETTES[1]!.colors[0])
-    expect(chips(d)[0]!.classList).not.toContain('cd-palette--active')
-    expect(d.insert()).toHaveProperty(['options', 'colorScheme'], CHART_PALETTES[1]!.colors)
+    const d = await openColours()
+    await d.press('Ocean')
+    expect(picker(d).dataset.value).toBe(CHART_PALETTES[1]!.colors[0])
+    expect([isPicked(d, 'Default'), isPicked(d, 'Ocean')]).toEqual(['false', 'true'])
+    expect(d.confirm()).toHaveProperty(['options', 'colorScheme'], CHART_PALETTES[1]!.colors)
   })
 
-  it('go back to the default from the first swatch', async () => {
-    const d = await openDialog(WITH_HEADER)
-    await pick(d, 2)
-    await pick(d, 0)
-    expect(d.insert().options).not.toHaveProperty('colorScheme', expect.anything())
+  it.each(['Default', 'Reset'])('go back to the default with %s', async (name) => {
+    const d = await openColours()
+    await d.press('Ocean')
+    await d.press(name)
+    expect(d.confirm().options).not.toHaveProperty('colorScheme', expect.anything())
   })
 
   it('are picked with the Sheets ColorPicker and land in the chart colours', async () => {
-    const d = await openDialog(WITH_HEADER)
+    const d = await openColours()
     expect(d.root.querySelector('input[type="color"]')).toBeNull()
-    await vi.waitFor(() => expect(swatch(d)).toMatch(/^#[0-9a-f]{6}$/i))
-    const picker = d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!
-    expect(picker.dataset.picker).toBe('Score colour')
-    picker.click()
+    await vi.waitFor(() => expect(picker(d).dataset.value).toMatch(/^#[0-9a-f]{6}$/i))
+    expect(picker(d).dataset.picker).toBe('Score colour')
+    picker(d).click()
     await d.settle()
-    expect(d.insert()).toHaveProperty(['options', 'colorScheme', 0], '#123456')
+    expect(d.confirm()).toHaveProperty(['options', 'colorScheme', 0], '#123456')
   })
 })
