@@ -1,5 +1,5 @@
 <template>
-  <div ref="panelRef" class="fr-panel">
+  <FloatingPanel ref="panelRef" class="fr-panel">
     <div class="fr-header">
       <span class="fr-title">{{ canReplace ? __('Find & Replace') : __('Find') }}</span>
       <Button
@@ -53,7 +53,7 @@
       />
     </div>
     <div v-if="status" class="fr-status">{{ status }}</div>
-  </div>
+  </FloatingPanel>
 </template>
 
 <script setup>
@@ -63,6 +63,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { cellId } from '../../utils/cells'
+import FloatingPanel from './FloatingPanel.vue'
 
 const props = defineProps({
   sheet: { type: String, required: true },
@@ -84,7 +85,7 @@ const panelRef = ref(null)
 
 function focusInput() {
   const doFocus = () => {
-    const input = panelRef.value?.querySelector('input')
+    const input = panelRef.value?.$el?.querySelector('input')
     if (input && typeof input.focus === 'function') {
       input.focus()
       if (typeof input.select === 'function') {
@@ -226,18 +227,11 @@ async function replaceAll() {
 
 <style scoped>
 .fr-panel {
-  @apply rounded-5 shadow-2xl;
-  position: fixed;
+  @apply right-4 p-3 gap-2;
   top: 60px;
-  right: 16px;
-  z-index: 200;
-  background: var(--surface-elevation-2);
-  border: 1px solid var(--outline-elevation-2);
-  padding: 12px;
   width: 280px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 .fr-header {
   display: flex;
@@ -251,18 +245,16 @@ async function replaceAll() {
   color: var(--ink-gray-9);
 }
 .fr-actions {
+  @apply gap-1 pt-0.5;
   display: flex;
-  gap: 4px;
-  padding-top: 2px;
 }
 .fr-grow {
   flex: 1;
 }
 .fr-status {
-  @apply text-2xs;
+  @apply text-2xs pt-0.5;
   letter-spacing: 0.02em;
   color: var(--ink-gray-5);
   text-align: center;
-  padding-top: 2px;
 }
 </style>

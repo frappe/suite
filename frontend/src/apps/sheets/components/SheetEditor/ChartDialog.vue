@@ -733,7 +733,7 @@ function _autoDetectRange() {
   border-bottom: 1px solid var(--outline-gray-2);
   margin: -6px -6px 4px;
   padding: 8px 12px;
-  z-index: 2;
+  z-index: var(--sn-z-raised);
 }
 .cd-series-row--master strong {
   color: var(--ink-gray-7);

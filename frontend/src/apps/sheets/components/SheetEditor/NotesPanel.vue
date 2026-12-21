@@ -1,5 +1,5 @@
 <template>
-  <aside class="sn-notes-panel" @click.stop>
+  <FloatingPanel as="aside" kind="side" class="sn-notes-panel" @click.stop>
     <header class="sn-notes-header">
       <div class="sn-notes-title">
         {{ __('Notes') }}
@@ -45,11 +45,13 @@
         </div>
       </div>
     </div>
-  </aside>
+  </FloatingPanel>
 </template>
 
 <script setup lang="ts">
 import { Button, KeyboardShortcut } from 'frappe-ui'
+
+import FloatingPanel from './FloatingPanel.vue'
 
 type Note = { sheet: string; id: string; text: string; resolved: boolean }
 
@@ -64,17 +66,9 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
 
 <style scoped>
 .sn-notes-panel {
-  @apply shadow-sm;
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
   width: 300px;
-  background: var(--surface-base);
-  border-left: 1px solid var(--outline-gray-2);
   display: flex;
   flex-direction: column;
-  z-index: 30;
   animation: sn-notes-slide-in 160ms cubic-bezier(0.2, 0.8, 0.25, 1);
 }
 @keyframes sn-notes-slide-in {
@@ -88,19 +82,18 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   }
 }
 .sn-notes-header {
+  @apply px-3 py-2.5;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
   border-bottom: 1px solid var(--outline-gray-2);
 }
 .sn-notes-title {
-  @apply text-sm;
+  @apply text-sm gap-1.5;
   font-weight: 600;
   color: var(--ink-gray-8);
   display: flex;
   align-items: center;
-  gap: 6px;
 }
 .sn-notes-count {
   @apply text-xs;
@@ -108,43 +101,40 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   color: var(--ink-gray-5);
 }
 .sn-notes-toolbar {
-  padding: 8px 12px;
+  @apply px-3 py-2;
   border-bottom: 1px solid var(--outline-gray-2);
 }
 .sn-notes-empty {
-  padding: 24px 16px;
+  @apply px-4 py-6;
   text-align: center;
   color: var(--ink-gray-5);
 }
 .sn-notes-empty-title {
-  @apply text-sm;
+  @apply text-sm mb-1.5;
   font-weight: 500;
   color: var(--ink-gray-7);
-  margin-bottom: 6px;
 }
 .sn-notes-empty-hint {
   @apply text-xs;
   line-height: 1.5;
 }
 .sn-notes-list {
+  @apply pb-3 pt-1;
   flex: 1;
   overflow-y: auto;
-  padding: 4px 0 12px;
 }
 .sn-notes-group {
-  padding: 4px 0;
+  @apply py-1;
 }
 .sn-notes-group-h {
-  @apply text-2xs;
+  @apply text-2xs px-4 pb-1 pt-2;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-gray-5);
-  padding: 8px 16px 4px;
   text-transform: uppercase;
 }
 .sn-notes-row {
-  @apply rounded-3;
-  padding: 8px 12px;
+  @apply rounded-3 px-3 py-2;
   margin: 1px 6px;
   cursor: pointer;
   transition: background-color 0.12s;
@@ -163,9 +153,8 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   font-variant-numeric: tabular-nums;
 }
 .sn-notes-row-text {
-  @apply text-xs;
+  @apply text-xs mt-0.5;
   color: var(--ink-gray-6);
-  margin-top: 2px;
   line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;

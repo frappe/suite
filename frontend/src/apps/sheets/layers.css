@@ -1,0 +1,17 @@
+:root {
+  --sn-z-behind: -1;
+  --sn-z-raised: 2;
+  --sn-z-grid-status: 5;
+  --sn-z-grid-editor: 10;
+  --sn-z-grid-highlight: 15;
+  --sn-z-grid-scrollbar: 16;
+  --sn-z-grid-button: 20;
+  --sn-z-grid-charts: 25;
+  --sn-z-grid-follow: 26;
+  --sn-z-topbar: 10;
+  --sn-z-overlay: 30;
+  --sn-z-overlay-card: 40;
+  --sn-z-overlay-list: 45;
+  --sn-z-panel: 48;
+  --sn-z-menu: 100;
+}

@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .sn-ctx-menu {
   position: fixed;
-  z-index: 9000;
+  z-index: var(--sn-z-menu);
   width: 0;
   height: 0;
 }

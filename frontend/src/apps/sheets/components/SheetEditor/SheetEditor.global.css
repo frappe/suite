@@ -23,11 +23,6 @@ body:has(.sn-root) .menu-content::-webkit-scrollbar-thumb {
   @apply rounded-1;
   background: var(--surface-gray-4);
 }
-body:has(.sn-slicer) .dropdown-content.dropdown-content,
-body:has(.sn-slicer) .menu-content.menu-content {
-  z-index: 9500;
-}
-
 body:has(.dialog-overlay) .sn-pivot-highlight,
 body:has(.dialog-overlay) .sn-pivot-fab,
 body:has(.dialog-overlay) .sn-remote-cursor,
@@ -37,7 +32,7 @@ body:has(.dialog-overlay) .sn-filter-overlay {
 
 .sn-sb {
   position: absolute;
-  z-index: 16;
+  z-index: var(--sn-z-grid-scrollbar);
   opacity: 1;
   transition: opacity 0.15s ease;
 }

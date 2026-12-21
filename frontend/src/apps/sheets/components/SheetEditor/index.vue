@@ -536,19 +536,6 @@
 
       <AISettingsDialog v-model="aiSettingsOpen" @saved="onAiSettingsSaved" />
 
-      <AskBar
-        v-if="askOpen"
-        :busy="askBusy"
-        :selection-label="askSelectionLabel"
-        :error="askError"
-        :answer="askAnswer"
-        :pending="aiPending"
-        @submit="onAskSubmit"
-        @keep="onAskKeep"
-        @undo="onAskUndo"
-        @close="closeAskBar"
-      />
-
       <FindReplace
         v-if="showFindReplace"
         ref="findReplaceRef"
@@ -561,6 +548,19 @@
         :refused="collab.refused.value"
         @close="closeFindReplace"
         @navigate-to="onNavigateTo"
+      />
+
+      <AskBar
+        v-if="askOpen"
+        :busy="askBusy"
+        :selection-label="askSelectionLabel"
+        :error="askError"
+        :answer="askAnswer"
+        :pending="aiPending"
+        @submit="onAskSubmit"
+        @keep="onAskKeep"
+        @undo="onAskUndo"
+        @close="closeAskBar"
       />
 
       <SortDialog ref="sortDialogRef" @apply="applySort" />

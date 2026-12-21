@@ -163,7 +163,7 @@ function _onLayerMousedown(e) {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 25;
+  z-index: var(--sn-z-grid-charts);
 }
 .co-host {
   @apply rounded-5 shadow-sm;
