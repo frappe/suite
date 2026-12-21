@@ -32,6 +32,7 @@ type Reason =
   | 'sort_too_large'
   | 'undo_changed'
   | 'undo_looks'
+  | 'undo_size'
   | 'undo_gone'
   | 'undo_nothing'
   | 'cant_undo'

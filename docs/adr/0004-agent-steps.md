@@ -51,7 +51,7 @@ Rejected: one endpoint for each operation. That gives more calls to document and
 - rename, delete, move and duplicate tabs
 - sort and filter
 - conditional formats, dropdowns (validation) and charts
-- undo a change the agent made, named by the `rev` its write answered. The undo is refused if someone changed those cells since, as a tab's undo is. An undo of an undo redoes the change.
+- undo a change the agent made, named by the `rev` its write answered. The undo is refused if someone changed those cells, their looks, or the sizes of the rows and columns it set since, as a tab's undo is for cells. The refusal names the cell, or the row or column for a size. An undo of an undo redoes the change.
 
 A helper that can format must also be able to read formats, or it overwrites what is already there.
 

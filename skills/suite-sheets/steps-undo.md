@@ -21,7 +21,7 @@ It is refused, and nothing is written, when the change can't be taken back whole
 
 | Code | Why |
 | --- | --- |
-| `CHANGED` | Someone changed a cell the change wrote, or a look it set, after it. The message names the cell, or the sheet for a look. Read it, and write it yourself if you still want it changed |
+| `CHANGED` | Someone changed a cell the change wrote, a look it set, or the height or width of a row or column it sized, after it. The message names the cell, the row or column, or the sheet for a look. Read it, and write it yourself if you still want it changed |
 | `GONE` | A row, column or sheet the change wrote was deleted after it |
 | `CANT_UNDO` | Someone typed in the rows, columns or sheet the change added, sorted its rows again, or restored a version, after it |
 | `NOTHING` | Everything the change did is undone already, by you or by a person |
