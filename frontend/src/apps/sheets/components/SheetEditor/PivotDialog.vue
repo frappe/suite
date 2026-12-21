@@ -172,7 +172,7 @@
         <div v-if="previewTable.length" class="flex flex-col gap-1.5">
           <div class="flex items-baseline gap-1.5">
             <FormLabel :label="__('Preview')" />
-            <span class="text-sm text-ink-gray-4">{{ __('(first 6 rows)') }}</span>
+            <span class="text-sm text-ink-gray-5">{{ __('(first 6 rows)') }}</span>
           </div>
           <div class="max-h-50 overflow-auto rounded-4 border border-outline-gray-2">
             <table class="w-full border-collapse text-xs">

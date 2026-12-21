@@ -38,23 +38,22 @@
             @update:model-value="apiKey = $event"
           />
 
-          <div class="flex flex-col gap-1.5">
-            <FormControl
-              type="text"
-              :label="__('Model')"
-              :model-value="model"
-              :placeholder="DEFAULT_MODEL"
-              @update:model-value="model = $event"
-            />
-            <p class="text-p-sm text-ink-gray-6">
+          <FormControl
+            type="text"
+            :label="__('Model')"
+            :model-value="model"
+            :placeholder="DEFAULT_MODEL"
+            @update:model-value="model = $event"
+          >
+            <template #description>
               {{ __('Tip: set this to') }} <code>{{ DEMO_MODEL }}</code>
               {{
                 __(
                   'for a keyless local demo — sums, averages, counts, min/max/median, running totals, % of total, and text transforms (uppercase, trim, first/last name, email domain) over a selection. No API key, no spend.',
                 )
               }}
-            </p>
-          </div>
+            </template>
+          </FormControl>
         </template>
       </div>
     </template>

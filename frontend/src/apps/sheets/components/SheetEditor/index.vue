@@ -642,7 +642,7 @@
               {{ __('Preview:') }}
               <span class="font-medium text-ink-gray-9">{{ customFormatPreview || '—' }}</span>
             </div>
-            <div class="text-xs text-ink-gray-5 leading-relaxed">
+            <div class="text-p-sm text-ink-gray-6">
               <code>0</code> {{ __('padded digit ·') }} <code>#</code> {{ __('optional digit ·') }}
               <code>,</code> {{ __('thousands ·') }} <code>.</code> {{ __('decimal ·') }}
               <code>%</code> {{ __('percent ·') }} <code>{{ __('"text"') }}</code>

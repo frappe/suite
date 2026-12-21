@@ -35,11 +35,11 @@
             <button
               v-for="t in CHART_TYPES"
               :key="t"
-              class="flex cursor-pointer flex-col items-center gap-1.5 rounded-4 border px-2 py-3 text-xs transition-colors"
+              class="flex cursor-pointer flex-col items-center gap-1.5 rounded-4 border px-2 py-3 transition-colors"
               :class="
                 chartType === t
                   ? 'border-outline-gray-4 bg-surface-gray-3 text-ink-gray-9 text-xs-medium'
-                  : 'border-outline-gray-2 bg-surface-base text-ink-gray-7 hover:border-outline-gray-3 hover:bg-surface-gray-2'
+                  : 'border-outline-gray-2 bg-surface-base text-ink-gray-7 hover:border-outline-gray-3 hover:bg-surface-gray-2 text-xs'
               "
               @click="chartType = t"
             >
@@ -49,7 +49,7 @@
           </div>
         </div>
 
-        <div v-if="columns.length" class="flex min-h-95 gap-4.5">
+        <div v-if="columns.length" class="flex min-h-95 shrink-0 gap-4.5">
           <div class="flex w-75 shrink-0 flex-col gap-4">
             <FormControl
               v-model="title"
