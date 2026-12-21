@@ -24,15 +24,16 @@
       </span>
 
       <div class="min-w-0 flex-1">
-        <a
-          class="block truncate text-sm font-medium text-ink-gray-8 hover:underline"
-          :href="url"
-          target="_blank"
-          rel="noopener noreferrer"
-          :title="url"
-          @click.prevent="$emit('open')"
-          >{{ titleText }}</a
-        >
+        <Tooltip :text="url">
+          <a
+            class="block truncate text-sm font-medium text-ink-gray-8 hover:underline"
+            :href="url"
+            target="_blank"
+            rel="noopener noreferrer"
+            @click.prevent="$emit('open')"
+            >{{ titleText }}</a
+          >
+        </Tooltip>
         <div class="truncate text-xs text-ink-gray-5">{{ hostText }}</div>
       </div>
 
@@ -84,7 +85,7 @@
 </template>
 
 <script setup>
-import { Button, Spinner } from 'frappe-ui'
+import { Button, Spinner, Tooltip } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

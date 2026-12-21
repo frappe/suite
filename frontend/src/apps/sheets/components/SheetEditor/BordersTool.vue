@@ -1,5 +1,5 @@
 <template>
-  <Popover side="bottom" align="start">
+  <Popover :open="open" side="bottom" align="start" @update:open="setOpen">
     <template #trigger="{ open }">
       <Button
         :aria-label="__('Borders')"
@@ -49,21 +49,31 @@
             :aria-pressed="c === colour"
             @click="emit('update:color', c)"
           />
-          <Tooltip :text="__('Custom colour')">
-            <label
-              class="sn-borders-dot sn-borders-custom"
-              :class="{ sel: isCustom }"
-              :style="isCustom ? { background: color } : undefined"
-            >
-              <span v-if="!isCustom" class="lucide-plus size-3" aria-hidden="true" />
-              <input
-                type="color"
-                :aria-label="__('Custom border colour')"
-                :value="color || '#000000'"
-                @input="emit('update:color', ($event.target as HTMLInputElement).value)"
-              />
-            </label>
-          </Tooltip>
+          <ColorPicker
+            :model-value="color"
+            :title="__('Custom border colour')"
+            fallback="#000000"
+            @open="picking = true"
+            @close="picking = false"
+            @update:model-value="emit('update:color', $event)"
+          >
+            <template #trigger="{ toggle, open }">
+              <Tooltip :text="__('Custom colour')">
+                <button
+                  type="button"
+                  class="sn-borders-dot sn-borders-custom"
+                  :class="{ sel: isCustom }"
+                  :style="isCustom ? { background: color } : undefined"
+                  :aria-label="__('Custom border colour')"
+                  aria-haspopup="dialog"
+                  :aria-expanded="open"
+                  @click="toggle"
+                >
+                  <span v-if="!isCustom" class="lucide-plus size-3" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </template>
+          </ColorPicker>
         </div>
         <div class="sn-borders-rule" />
         <div class="sn-borders-label">{{ __('Line') }}</div>
@@ -88,11 +98,12 @@
 
 <script setup lang="ts">
 import { Button, Popover, Tooltip } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
 import { BORDER_STYLES, type BorderPreset, type BorderStyle } from '../../engine/borders'
+import ColorPicker from './ColorPicker.vue'
 import { borderPresets, borderStyleLabels } from './toolbar.config.js'
 
 const props = defineProps<{
@@ -110,6 +121,13 @@ const presets = borderPresets()
 const styleLabels = borderStyleLabels()
 const colour = computed(() => props.color.toLowerCase())
 const isCustom = computed(() => !!colour.value && !COLOURS.includes(colour.value))
+
+const open = ref(false)
+const picking = ref(false)
+function setOpen(value: boolean) {
+  if (!value && picking.value) return
+  open.value = value
+}
 
 function closeOnEscape(event: KeyboardEvent, close: () => void) {
   if (!(event.target instanceof HTMLInputElement)) close()
@@ -179,12 +197,6 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
     inset 0 0 0 1px var(--outline-gray-3),
     0 0 0 2px var(--surface-base),
     0 0 0 3px var(--outline-gray-4);
-}
-.sn-borders-custom input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
 }
 .sn-borders-lines {
   display: flex;
