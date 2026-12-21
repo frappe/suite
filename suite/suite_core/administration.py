@@ -9,7 +9,7 @@ from frappe.utils import add_to_date, get_user_by_email, now_datetime, validate_
 from frappe.utils.password import remove_encrypted_password, update_password
 
 from suite.suite_core import account_state
-from suite.utils.user import is_suite_admin, is_user_enabled
+from suite.utils.user import is_suite_admin, is_user_enabled, suite_guests
 
 ADMIN_ROLES_SQL = """
 SELECT parent FROM `tabHas Role`
@@ -37,10 +37,12 @@ def list_users() -> list[dict]:
     admins = set(
         frappe.get_all("Has Role", filters={"role": "Suite Admin", "parenttype": "User"}, pluck="parent")
     )
+    guests = suite_guests(row["name"] for row in rows)
     lifecycle_by_user = account_state.read_all()
     for row in rows:
         row["full_name"] = row["full_name"] or row["name"]
         row["is_admin"] = row["name"] in admins
+        row["is_guest"] = row["name"] in guests
         row["enabled"] = bool(row["enabled"])
         lifecycle = lifecycle_by_user.get(row["name"], {})
         row["account"] = lifecycle.get("account")

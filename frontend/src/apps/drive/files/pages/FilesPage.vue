@@ -340,6 +340,7 @@ import { downloadItems } from '../features/downloads'
 import type { DraggedItems } from '../features/dragMove'
 import { emptyState, type FilesDestination } from '../features/emptyState'
 import FilesListing from '../features/FilesListing.vue'
+import { hasFolderToPick } from '../features/folderPicker'
 import FolderPicker from '../features/FolderPicker.vue'
 import { folderTrail, type FolderTrail } from '../features/folderTrail'
 import { heldWhileRearranging, withCreatedRows } from '../features/heldRows'
@@ -400,6 +401,7 @@ import {
 } from '../internal/locations'
 import { slugify } from '../internal/slugify'
 import FilesPanel from './FilesPanel.vue'
+import { missingRootRedirect } from './missingRoot'
 
 type Destination = FilesDestination
 
@@ -413,6 +415,7 @@ const session = useSession()
 const { workspaceName } = useWorkspace()
 const signedIn = computed(() => session.status.value === 'authenticated')
 const discovered = useQuery(api.drive.roots.list, () => (signedIn.value ? {} : false))
+const canPickFolder = computed(() => hasFolderToPick(discovered.data ?? bootRoots()))
 const presentationVersion = ref(0)
 const picked = useListingSelection(() => listing.rows.map((row) => row.name))
 const searchText = ref(String(route.query.q ?? ''))
@@ -459,7 +462,7 @@ const inOwnSpace = computed(() => {
   if (props.destination === 'personal') return true
   if (props.destination !== 'folder') return false
   const root = trail.value?.[0]?.name
-  return !root || root === discovered.data?.personal.node
+  return !root || root === discovered.data?.personal?.node
 })
 const listedSort = computed<FilesSort>(() => {
   const { sort } = userPresentation.value
@@ -633,7 +636,7 @@ const trashRoot = computed(() => {
   return (
     (route.query.root === 'organization'
       ? knownRoots.value?.organization?.node
-      : knownRoots.value?.personal.node) ?? null
+      : knownRoots.value?.personal?.node) ?? null
   )
 })
 const childListing = useInfiniteQuery(api.drive.nodes.children, () =>
@@ -851,6 +854,16 @@ watch(
   },
 )
 watch(
+  () => [props.destination, discovered.data, route.query.root] as const,
+  ([destination, roots, trashTab]) => {
+    if (destination !== 'personal' && destination !== 'organization' && destination !== 'trash')
+      return
+    const to = missingRootRedirect(destination, roots ?? null, trashTab)
+    if (to) void router.replace(to)
+  },
+  { immediate: true },
+)
+watch(
   () => [props.destination, String(route.params.node ?? ''), discovered.data] as const,
   ([destination, id]) => {
     const root = destination === 'folder' ? rootPath(id, discovered.data) : null
@@ -1034,7 +1047,7 @@ const bulkActions = computed(() => {
         },
       ]
     : [
-        ...(offered('move')
+        ...(offered('move') && canPickFolder.value
           ? [
               {
                 key: 'move',
@@ -1528,7 +1541,7 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
               },
             ]
           : []),
-        ...(can.move
+        ...(can.move && canPickFolder.value
           ? [
               {
                 label: 'Move',
@@ -1537,7 +1550,7 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
               },
             ]
           : []),
-        ...(can.copy
+        ...(can.copy && canPickFolder.value
           ? [{ label: 'Make a copy', icon: 'lucide-copy', onClick: () => beginPicker(row, 'copy') }]
           : []),
         ...(can.star

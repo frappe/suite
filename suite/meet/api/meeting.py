@@ -18,6 +18,7 @@ from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.utils.sfu_config import get_sfu_config
 from suite.meet.utils.user import validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
+from suite.utils.user import is_suite_guest
 
 _GUEST_PROOF_FIELD = "guest_session_token"
 _REDACTED_PROOF = "[REDACTED]"
@@ -294,12 +295,23 @@ def join_meeting(meeting_id: str) -> dict:
 
         if isinstance(result, dict):
             if result.get("status") == "waiting_for_approval":
-                sfu_config = get_sfu_config()
-
                 user_fullname, user_avatar = frappe.db.get_value(
                     "User", frappe.session.user, ["full_name", "user_image"]
                 ) or (frappe.session.user, None)
 
+                waiting = {
+                    "status": "waiting_for_approval",
+                    "meeting_id": meeting_id,
+                    "message": result.get("message", "Waiting for host approval"),
+                    "user_data": {
+                        "name": user_fullname,
+                        "avatar": user_avatar,
+                    },
+                }
+                if is_suite_guest(frappe.session.user):
+                    return waiting
+
+                sfu_config = get_sfu_config()
                 lobby_token = _generate_sfu_token(
                     user_id=frappe.session.user,
                     meeting_id=meeting_id,
@@ -309,18 +321,11 @@ def join_meeting(meeting_id: str) -> dict:
                     is_host=False,
                     is_guest=False,
                 )
-
                 return {
-                    "status": "waiting_for_approval",
-                    "meeting_id": meeting_id,
-                    "message": result.get("message", "Waiting for host approval"),
+                    **waiting,
                     "lobby_token": lobby_token,
                     "sfu_url": sfu_config["sfu_server_url"],
                     "sfu_port": sfu_config["sfu_server_port"],
-                    "user_data": {
-                        "name": user_fullname,
-                        "avatar": user_avatar,
-                    },
                 }
             elif result.get("status") == "joined":
                 user = frappe.session.user
@@ -396,7 +401,9 @@ def get_sfu_presence_preview_token(meeting_id: str) -> dict:
     if not meeting.can_join(frappe.session.user):
         frappe.throw(_("Access denied"), frappe.PermissionError)
 
-    if meeting.meeting_type == "restricted" and not meeting.is_user_approved(frappe.session.user):
+    if is_suite_guest(frappe.session.user) or (
+        meeting.meeting_type == "restricted" and not meeting.is_user_approved(frappe.session.user)
+    ):
         return {"restricted_preview": True}
 
     sfu_config = get_sfu_config()

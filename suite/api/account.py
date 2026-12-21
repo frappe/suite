@@ -9,6 +9,7 @@ from suite.mail.utils.user import can_use_mail
 from suite.suite_core.administration import require_admin
 from suite.suite_core.setup import build_setup_args, uses_suite_setup_wizard
 from suite.utils import user_context
+from suite.utils.user import GUEST_ROLE
 
 ALLOWED_LOGO_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
 SIGNUP_ROLES = ["Suite User"]
@@ -183,6 +184,7 @@ def get_invite_roles() -> list[str]:
     for role, granted in allowed_roles.items():
         if role in user_roles:
             roles.update(granted)
+    roles.discard(GUEST_ROLE)
     return list(roles)
 
 

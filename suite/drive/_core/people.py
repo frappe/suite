@@ -2,9 +2,10 @@
 
 A Drive row names a user by their `User` id: `owner`, a grant `principal`, an
 activity `actor`. A page shows the person, not the id, so wherever a user is
-published they are published as a `Person`: the id, the full name, the email
-and the avatar. One lookup answers a whole response: a children page, a view, or a
-grant list collects the ids it names and calls `people` once.
+published they are published as a `Person`: the id, the full name, the email,
+the avatar, and whether they are a Guest. One lookup answers a whole response:
+a children page, a view, or a grant list collects the ids it names and calls
+`people` once.
 """
 
 from collections.abc import Iterable
@@ -13,13 +14,15 @@ from typing import NotRequired, TypedDict
 import frappe
 from frappe import _
 
+from suite.utils.user import GUEST_ROLE, RESERVED_USERS
+
 MAX_MENTIONS = 50
 
-IN_DIRECTORY_SQL = """
+IN_DIRECTORY_SQL = f"""
     enabled = 1
     AND EXISTS (
         SELECT 1 FROM `tabHas Role`
-        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role = 'Suite User'
+        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role IN ('Suite User', '{GUEST_ROLE}')
     )
     AND name NOT IN ('Administrator', 'Guest')
 """
@@ -31,11 +34,22 @@ _ENABLED_PEOPLE = f"""
 """
 
 
+_PEOPLE = f"""
+    SELECT name, full_name, user_image, email, EXISTS (
+        SELECT 1 FROM `tabHas Role`
+        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role = '{GUEST_ROLE}'
+    ) AS is_guest
+    FROM `tabUser`
+    WHERE name IN %(ids)s
+"""
+
+
 class Person(TypedDict):
     id: str
     full_name: str
     user_image: str | None
     email: str | None
+    is_guest: bool
 
 
 class PersonOnNode(TypedDict):
@@ -54,17 +68,14 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
     wanted = sorted({user for user in ids if user})
     if not wanted:
         return {}
-    rows = frappe.get_all(
-        "User",
-        filters={"name": ["in", wanted]},
-        fields=["name", "full_name", "user_image", "email"],
-    )
+    rows = frappe.db.sql(_PEOPLE, {"ids": wanted}, as_dict=True)
     found = {
         row.name: person(
             row.name,
             row.full_name,
             row.user_image,
             None if row.name in frappe.STANDARD_USERS else row.email,
+            bool(row.is_guest) and row.name not in RESERVED_USERS,
         )
         for row in rows
     }
@@ -83,10 +94,13 @@ def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
     return {row.name: bool(row.in_directory) for row in rows}
 
 
-def person(user: str, full_name: str | None, user_image: str | None, email: str | None) -> Person:
+def person(
+    user: str, full_name: str | None, user_image: str | None, email: str | None, is_guest: bool = False
+) -> Person:
     return {
         "id": user,
         "full_name": full_name or email or user,
         "user_image": user_image or None,
         "email": email or None,
+        "is_guest": is_guest,
     }

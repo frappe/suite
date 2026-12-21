@@ -727,7 +727,11 @@ export type AccountGetOutputAccount = {
   frappe_account: boolean
 }
 
-export type AccountGetOutputAccountRoles = { system_manager: boolean; suite_admin: boolean }
+export type AccountGetOutputAccountRoles = {
+  system_manager: boolean
+  suite_admin: boolean
+  suite_guest: boolean
+}
 
 export type AccountGetInput = Record<string, never>
 
@@ -750,7 +754,11 @@ const operationAccountGet: QueryRef<AccountGetInput, AccountGetOutput, AccountGe
   loadValidators: async () => (await import('./validators')).operationAccountGet,
 }
 
-export type AccountPatchOutputAccountRoles = { system_manager: boolean; suite_admin: boolean }
+export type AccountPatchOutputAccountRoles = {
+  system_manager: boolean
+  suite_admin: boolean
+  suite_guest: boolean
+}
 
 export type AccountPatchInput = { welcomed?: true; get_started_hidden?: boolean }
 
@@ -909,6 +917,7 @@ export type UsersGetOutputUser = {
   full_name: string
   user_image: string | null
   is_admin: boolean
+  is_guest: boolean
   enabled: boolean
   account: string | null
   setup_status: string
@@ -975,6 +984,7 @@ export type UsersPatchOutputUser = {
   full_name: string
   user_image: string | null
   is_admin: boolean
+  is_guest: boolean
   enabled: boolean
   account: string | null
   setup_status: string
@@ -984,6 +994,7 @@ export type UsersPatchOutputUser = {
 export type UsersPatchInput = {
   user: string
   is_admin?: boolean
+  is_guest?: boolean
   enabled?: boolean
   full_name?: string
 }
@@ -1007,7 +1018,7 @@ const operationUsersPatch: MutationRef<UsersPatchInput, UsersPatchOutput, UsersP
   loadValidators: async () => (await import('./validators')).operationUsersPatch,
 }
 
-export type InvitationsPostInput = { emails: string }
+export type InvitationsPostInput = { emails: string; guest?: boolean; drive_bytes?: number | null }
 
 export type InvitationsPostOutput = {
   disabled_user_emails: Array<string>
@@ -1067,6 +1078,7 @@ export type PeopleGetOutputPersonUser = {
   email: string
   full_name: string | null
   user_image: string | null
+  is_guest: boolean
   has_access?: boolean
   is_blocked?: boolean
 }
@@ -1108,6 +1120,7 @@ export type PeopleLookupOutputPersonUser = {
   email: string
   full_name: string | null
   user_image: string | null
+  is_guest: boolean
   has_access?: boolean
   is_blocked?: boolean
 }

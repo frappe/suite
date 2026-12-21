@@ -12,7 +12,8 @@ vi.mock('frappe-ui', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/platform/session', async () => {
   const { computed } = await import('vue')
   const user = computed(() => ({ id: 'asha@x.com', fullName: 'Asha Rao', avatar: null }))
-  return { useSession: () => ({ user }) }
+  const capabilities = computed(() => ({ member: true }))
+  return { useSession: () => ({ user, capabilities }) }
 })
 
 function thread(name: string, ...comments: [string, string][]) {

@@ -15,7 +15,9 @@ from frappe import _
 from frappe.utils import cint, get_user_display_id
 
 from suite.drive._core.errors import DriveForbidden, rollback_savepoint
+from suite.drive._core.roots import personal_root_for
 from suite.drive.webdav import ALLOWED_METHODS, parse_webdav_methods
+from suite.utils.user import is_suite_guest
 
 ADMIN_SITE_FIELDS = ("webdav_enabled", "webdav_allowed_methods", "default_personal_quota", "shared_quota")
 
@@ -46,7 +48,11 @@ def set_user_webdav_enabled(user: str, enabled: bool) -> None:
     Two first writes can both find no row. The row is named by `user`, so the
     second insert fails on the name. That insert runs in a savepoint, and the
     loser then updates the row the winner made.
+
+    WebDAV mounts the caller's My Drive, so a Suite Guest without one cannot turn it on.
     """
+    if enabled and not has_mount(user):
+        raise DriveForbidden(_("WebDAV needs My files to mount"))
     if not frappe.db.exists("Drive Settings", user):
         frappe.db.savepoint("drive_settings_first_write")
         try:
@@ -99,8 +105,9 @@ def set_global_webdav_enabled(enabled: bool) -> None:
 def webdav_access() -> dict:
     """What the WebDAV settings panel shows the session user.
 
-    Empty when the site switch is off and the caller is no admin: the client
-    hides the whole panel then. An admin sees the switch while it is off.
+    Empty when the site switch is off and the caller is no admin, or when the
+    caller is a Suite Guest without a My Drive to mount: the client hides the
+    whole panel then. An admin sees the switch while it is off.
     While it is on, everyone also gets the connection details. The API secret
     is never read here.
     """
@@ -109,7 +116,7 @@ def webdav_access() -> dict:
     user = frappe.session.user
     admin = is_drive_admin()
     enabled = global_webdav_enabled()
-    if not enabled and not admin:
+    if (not enabled and not admin) or not has_mount(user):
         return {}
 
     access = {"globally_enabled": enabled, "is_admin": admin}
@@ -169,6 +176,11 @@ def dav_compliance(methods: tuple[str, ...]) -> str:
     if "PROPFIND" not in methods:
         return ""
     return "1, 2, 3" if "LOCK" in methods and "UNLOCK" in methods else "1, 3"
+
+
+def has_mount(user: str) -> bool:
+    """Whether `user` has a My Drive for WebDAV to mount; only a Suite Guest may lack one."""
+    return not is_suite_guest(user) or bool(personal_root_for(user))
 
 
 def user_webdav_enabled(user: str) -> bool:

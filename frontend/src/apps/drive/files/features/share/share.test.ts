@@ -47,7 +47,13 @@ const node = (kind: string, role = 50) => ({
   content_doctype: kind === 'document' ? 'Writer Document' : null,
   content_docname: kind === 'document' ? 'w1' : null,
   is_template: 0,
-  owner: { id: 'asha@example.com', full_name: 'Asha', user_image: null, email: null },
+  owner: {
+    id: 'asha@example.com',
+    full_name: 'Asha',
+    user_image: null,
+    email: null,
+    is_guest: false,
+  },
   creation: null,
   modified: null,
   content_modified: null,
@@ -201,7 +207,13 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
   })
 
   it('lists the owner once, first, with nothing to deny or remove', () => {
-    const owner = { id: 'faris@example.com', full_name: 'Faris', user_image: null, email: null }
+    const owner = {
+      id: 'faris@example.com',
+      full_name: 'Faris',
+      user_image: null,
+      email: null,
+      is_guest: false,
+    }
     const ownGrant = (node: string) => grant(owner.id, 50, { node })
     const inFolder = shareSections(
       {
@@ -378,6 +390,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       full_name: 'Asha Rao',
       user_image: '/files/asha.png',
       email: null,
+      is_guest: false,
     }
     const server = fakeServer((call) =>
       call.id === 'node_get'
@@ -390,6 +403,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
               full_name: 'Faris Ansari',
               user_image: null,
               email: null,
+              is_guest: false,
             },
           },
     )

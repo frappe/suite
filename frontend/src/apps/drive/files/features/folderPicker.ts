@@ -8,6 +8,14 @@ import { organizationLabel } from './share/shareModel'
 
 export type PickerMode = 'move' | 'copy' | 'restore'
 
+/**
+ * @param roots The person's discovered roots, or nothing while discovery is pending.
+ * @returns Whether the folder picker has a root to show; unknown roots count as yes.
+ */
+export function hasFolderToPick(roots: DriveRoots | null | undefined): boolean {
+  return !roots || !!(roots.personal || roots.organization)
+}
+
 export type PickedItem = Pick<DriveNode, 'name' | 'parent_node' | 'root'>
 
 export type Destination =
@@ -19,7 +27,7 @@ export function itemsRoot(
 ): keyof DriveRoots | null {
   const root = items[0]?.root
   if (!root || items.some((item) => item.root !== root)) return null
-  if (roots.personal.node === root) return 'personal'
+  if (roots.personal?.node === root) return 'personal'
   if (roots.organization?.node === root) return 'organization'
   return null
 }

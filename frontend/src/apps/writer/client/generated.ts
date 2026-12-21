@@ -96,6 +96,7 @@ export type DocumentCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type DocumentCreateOutputPreviewShape = { url: string; expires: number }
@@ -197,6 +198,7 @@ export type DocumentWriteOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type DocumentWriteOutputPreviewShape = { url: string; expires: number }

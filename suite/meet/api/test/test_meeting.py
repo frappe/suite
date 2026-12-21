@@ -747,6 +747,31 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "Guests are not allowed"):
             join_meeting_as_guest(self.meeting.name, "Policy Guest")
 
+    def test_a_signed_in_suite_guest_joins_only_where_outside_guests_may(self):
+        guest = self._ensure_user("suite-guest-meet@agency.example", "Suite Guest")
+        guest.remove_roles("Suite User")
+        guest.add_roles("Suite Guest")
+        self.meeting.db_set({"meeting_type": "open", "allow_guest": 0})
+
+        frappe.set_user(self.member_email)
+        self.assertEqual(join_meeting(self.meeting.name)["status"], "joined")
+        frappe.set_user(guest.name)
+        with self.assertRaisesRegex(frappe.ValidationError, "Access denied"):
+            join_meeting(self.meeting.name)
+        with self.assertRaises(frappe.PermissionError):
+            get_sfu_presence_preview_token(self.meeting.name)
+
+        self.meeting.db_set("allow_guest", 1)
+        self.assertEqual(get_sfu_presence_preview_token(self.meeting.name), {"restricted_preview": True})
+
+        self.meeting.db_set("meeting_type", "restricted")
+        waiting = join_meeting(self.meeting.name)
+        self.assertEqual(waiting["status"], "waiting_for_approval")
+        self.assertNotIn("lobby_token", waiting)
+
+        self.meeting.db_set("meeting_type", "open")
+        self.assertEqual(join_meeting(self.meeting.name)["status"], "joined")
+
     def test_approved_guest_rechecks_current_guest_policy(self):
         frappe.set_user("Guest")
         waiting = join_meeting_as_guest(self.meeting.name, "Policy Guest")

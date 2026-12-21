@@ -26,6 +26,7 @@ export type NodeCreateCreateFolderOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateFolderOutputPreviewShape = { url: string; expires: number }
@@ -105,6 +106,7 @@ export type NodeCreateCreateFileOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateFileOutputPreviewShape = { url: string; expires: number }
@@ -192,6 +194,7 @@ export type NodeCreateCreateLinkOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateLinkOutputPreviewShape = { url: string; expires: number }
@@ -276,6 +279,7 @@ export type NodeCreateCreateDocumentOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateDocumentOutputPreviewShape = { url: string; expires: number }
@@ -424,6 +428,7 @@ export type NodeGetOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeGetOutputPreviewShape = { url: string; expires: number }
@@ -499,6 +504,7 @@ export type NodePatchRenameOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchRenameOutputPreviewShape = { url: string; expires: number }
@@ -595,6 +601,7 @@ export type NodePatchMoveOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchMoveOutputPreviewShape = { url: string; expires: number }
@@ -691,6 +698,7 @@ export type NodePatchTrashOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchTrashOutputPreviewShape = { url: string; expires: number }
@@ -787,6 +795,7 @@ export type NodePatchRestoreOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchRestoreOutputPreviewShape = { url: string; expires: number }
@@ -883,6 +892,7 @@ export type NodePatchStampOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchStampOutputPreviewShape = { url: string; expires: number }
@@ -965,6 +975,7 @@ export type NodeMovePreviewOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeMovePreviewInput = { parent_node: string; node: string }
@@ -1071,6 +1082,7 @@ export type NodeChildrenOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeChildrenOutputPreviewShape = { url: string; expires: number }
@@ -1139,6 +1151,7 @@ export type NodeCopyOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCopyOutputPreviewShape = { url: string; expires: number }
@@ -1227,6 +1240,7 @@ export type NodePutContentOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePutContentOutputPreviewShape = { url: string; expires: number }
@@ -1502,6 +1516,7 @@ export type UploadFinishOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type UploadFinishOutputPreviewShape = { url: string; expires: number }
@@ -1592,6 +1607,7 @@ export type UploadFromFileOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type UploadFromFileOutputPreviewShape = { url: string; expires: number }
@@ -1816,6 +1832,7 @@ export type NodeGrantsOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeGrantsOutputRedactedGrantShape = {
@@ -1858,6 +1875,7 @@ export type NodePutGrantOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePutGrantInput = {
@@ -1932,6 +1950,7 @@ export type GrantPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type GrantPatchInput = {
@@ -1996,6 +2015,7 @@ export type GrantRotateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type GrantRotateInput = { grant: string }
@@ -2141,6 +2161,7 @@ export type ViewListOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type ViewListOutputPreviewShape = { url: string; expires: number }
@@ -2191,6 +2212,7 @@ export type NodeVersionsOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionsOutputVersionShape = {
@@ -2246,6 +2268,7 @@ export type NodeVersionCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionCreateInput = {
@@ -2298,6 +2321,7 @@ export type NodeVersionPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionPatchInput = { label?: string; pinned?: boolean; node: string; seq: string }
@@ -2399,6 +2423,7 @@ export type NodeVersionRestoreOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionRestoreOutputVersionShape = {
@@ -2463,6 +2488,7 @@ export type NodeThreadsOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeThreadsOutputThreadShape = {
@@ -2519,6 +2545,7 @@ export type NodeThreadCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeThreadCreateInput = {
@@ -2583,6 +2610,7 @@ export type NodeThreadsReanchorOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeThreadsReanchorOutputThreadShape = {
@@ -2643,6 +2671,7 @@ export type ThreadPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type ThreadPatchInput = { resolved: boolean; thread: string }
@@ -2682,6 +2711,7 @@ export type ThreadCommentCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type ThreadCommentCreateInput = {
@@ -2733,6 +2763,7 @@ export type CommentPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type CommentPatchInput = { text: string; comment: string }
@@ -2870,6 +2901,7 @@ export type NotificationsListOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NotificationsListInput = { limit?: number; cursor?: string; unread?: boolean }
@@ -3081,7 +3113,7 @@ export type RootsDiscoverOutputRootLocation = { node: string; title: string }
 export type RootsDiscoverInput = Record<string, never>
 
 export type RootsDiscoverOutput = {
-  personal: RootsDiscoverOutputRootLocation
+  personal: RootsDiscoverOutputRootLocation | null
   organization: RootsDiscoverOutputRootLocation | null
 }
 

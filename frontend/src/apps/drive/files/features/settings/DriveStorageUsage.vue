@@ -6,6 +6,9 @@
       :title="__('Could not load storage usage')"
       :retry="retry"
     />
+    <p v-else-if="noStorage" class="text-p-sm text-ink-gray-5">
+      {{ __('You have no My files. Files shared with you count towards their owner’s storage.') }}
+    </p>
     <div v-else class="flex flex-col gap-6">
       <div class="flex flex-col gap-2">
         <Progress :value="percent" size="md" :aria-label="__('Storage used')" />
@@ -89,7 +92,7 @@ import { storageTypeIcon, storageTypeTint } from './storageTypes'
 
 const discovered = useQuery(api.drive.roots.list, {})
 const usage = useQuery(api.drive.roots.usage, () => {
-  const personal = discovered.data?.personal.node
+  const personal = discovered.data?.personal?.node
   return personal ? { root: personal, expand: 'breakdown' } : false
 })
 
@@ -99,6 +102,7 @@ async function retry() {
 }
 
 const failed = computed(() => discovered.status === 'error' || usage.status === 'error')
+const noStorage = computed(() => discovered.data?.personal === null)
 const data = computed(() => usage.data)
 const byType = computed(() => data.value?.by_type ?? [])
 const largest = computed(() => data.value?.largest ?? [])

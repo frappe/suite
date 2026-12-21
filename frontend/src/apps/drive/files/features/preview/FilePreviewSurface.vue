@@ -17,6 +17,7 @@ import { announceTrash } from '../changeToast'
 import DocumentHeader from '../document/DocumentHeader.vue'
 import DocumentMenu from '../document/DocumentMenu.vue'
 import { starAction } from '../document/header'
+import { hasFolderToPick } from '../folderPicker'
 import { nodeActions } from '../nodeActions'
 import { readPresentationPreference, resolvePresentation } from '../presentation'
 import { copyLink } from '../share/shareFormat'
@@ -119,6 +120,7 @@ const inTrashedFolder = computed(
 )
 const trash = useTrashActions(() => (trashed.value ? file.value.root : null))
 const discovered = useQuery(api.drive.roots.list, () => (signedIn.value ? {} : false))
+const canPickFolder = computed(() => hasFolderToPick(discovered.data))
 const trashMutation = useMutation(api.drive.nodes.trash)
 
 const header = ref<{ focusTitle(): void } | null>(null)
@@ -249,8 +251,10 @@ const menu = computed(() => ({
     ...(can.value.rename
       ? [{ label: 'Rename', icon: 'lucide-pencil', onClick: () => header.value?.focusTitle() }]
       : []),
-    ...(can.value.move ? [{ label: 'Move', icon: 'lucide-folder-input', onClick: move }] : []),
-    ...(can.value.copy
+    ...(can.value.move && canPickFolder.value
+      ? [{ label: 'Move', icon: 'lucide-folder-input', onClick: move }]
+      : []),
+    ...(can.value.copy && canPickFolder.value
       ? [
           {
             label: 'Make a copy',

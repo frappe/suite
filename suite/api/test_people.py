@@ -112,6 +112,7 @@ class TestPeople(IntegrationTestCase):
                     "email": ASHA,
                     "full_name": f"{MARK} Asha",
                     "user_image": None,
+                    "is_guest": False,
                 },
                 {
                     "kind": "user",
@@ -119,6 +120,7 @@ class TestPeople(IntegrationTestCase):
                     "email": CALLER,
                     "full_name": f"{MARK} Caller",
                     "user_image": None,
+                    "is_guest": False,
                 },
                 {"kind": "group", "name": GROUP, "member_count": 2},
                 {"kind": "group", "name": SOLO_GROUP, "member_count": 1},

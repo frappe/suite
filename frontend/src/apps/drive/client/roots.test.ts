@@ -22,7 +22,12 @@ describe('bootRoots', () => {
     expect(bootRoots()).toEqual({ personal: mine, organization: null })
   })
 
-  it('answers nothing for a guest, a caller with no My files, or a malformed value', () => {
+  it('answers no My files for a Suite Guest invited without one', () => {
+    vi.stubGlobal('drive_roots', { personal: null, organization: null })
+    expect(bootRoots()).toEqual({ personal: null, organization: null })
+  })
+
+  it('answers nothing for a signed-out visitor, a caller Drive refused, or a malformed value', () => {
     expect(bootRoots()).toBeNull()
     vi.stubGlobal('drive_roots', null)
     expect(bootRoots()).toBeNull()

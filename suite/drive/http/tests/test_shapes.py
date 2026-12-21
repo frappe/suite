@@ -199,6 +199,7 @@ class TestNodeShape(UnitTestCase):
                 "full_name": "Ada Lovelace",
                 "user_image": "/files/ada.png",
                 "email": None,
+                "is_guest": False,
             },
         )
 

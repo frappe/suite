@@ -354,13 +354,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -770,13 +775,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"

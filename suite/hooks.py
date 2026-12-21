@@ -221,9 +221,11 @@ doc_events = {
 
 user_invitation = {
     "allowed_roles": {
-        "Suite Admin": ["Suite User"],
-        "System Manager": ["Suite User"],
+        "Suite Admin": ["Suite User", "Suite Guest"],
+        "System Manager": ["Suite User", "Suite Guest"],
     },
+    "extra_invite_params": ["suite_drive_bytes"],
+    "after_accept": ["suite.composition.guests.after_accept"],
 }
 
 suite_email_provider = "suite.mail"

@@ -199,6 +199,7 @@ export function useDriveDocumentCreation(): DriveDocumentCreation {
       return resolving.value || creating.value
     },
     get canCreate() {
+      if (discovered.data?.personal === null) return false
       const refusal = discovered.error
       return !(refusal instanceof TransportError && refusal.type === 'DriveNotFound')
     },
@@ -209,7 +210,7 @@ export function useDriveDocumentCreation(): DriveDocumentCreation {
       resolving.value = true
       let parent: string | undefined
       try {
-        parent = (discovered.data ?? (await discovered.refetch()))?.personal.node
+        parent = (discovered.data ?? (await discovered.refetch()))?.personal?.node
       } finally {
         resolving.value = false
       }
