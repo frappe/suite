@@ -38,14 +38,40 @@ function mountDemandStage(
   })
   const app = createApp({
     components: { Stage },
-    template: '<Stage />',
     setup() {
       usePlatformStage(snapshot, ref({ user_id: 'local' }), () => () => {}, client)
     },
+    template: '<Stage />',
   })
   app.mount(document.createElement('div'))
   return { snapshot, setReceiverDemand, unmount: () => app.unmount() }
 }
+
+it.each([
+  [360, 0],
+  [480, 1],
+  [720, 1],
+  [960, 2],
+])('selects the gallery layer for a %i px tile', async (width, spatialLayer) => {
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    (stage) => {
+      const tile = document.createElement('video')
+      Object.defineProperty(tile, 'clientWidth', { value: width })
+      stage.video.remote('remote', tile)
+      stage.setVisibleParticipants(['remote'])
+    },
+  )
+  try {
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [{ producerId: 'camera', spatialLayer, temporalLayer: 2 }],
+      pins: [],
+    })
+  } finally {
+    unmount()
+  }
+})
 
 it('requests full quality for a pinned camera within the automatic camera budget', async () => {
   const { setReceiverDemand, unmount } = mountDemandStage(
