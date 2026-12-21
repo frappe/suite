@@ -180,7 +180,7 @@ describe('an empty list and a reader who can’t comment', () => {
     const { host } = showList({ threads: [DONE] })
 
     expect(host.textContent).toContain(
-      'No open comments. Select text and press Comment, or add one above.',
+      'No open comments. Select text and press Comment, or add one below.',
     )
   })
 
@@ -205,11 +205,11 @@ describe('an empty list and a reader who can’t comment', () => {
     ])
   })
 
-  it('says only to add one above when the comments can’t be on text', () => {
+  it('says only to add one below when the comments can’t be on text', () => {
     const drafts = { ...fakeDrafts().list, isWholeDocumentOnly: true }
     const { host } = showList({ threads: [DONE], drafts })
 
-    expect(host.textContent).toContain('No open comments. Add one above.')
+    expect(host.textContent).toContain('No open comments. Add one below.')
   })
 
   it('says when nothing is under For you or Resolved', async () => {

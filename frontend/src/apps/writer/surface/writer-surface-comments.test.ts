@@ -180,7 +180,7 @@ describe('commenting from the editor', () => {
     ])
   })
 
-  it('goes back to every thread on starting a comment on the text', async () => {
+  it('leaves the open thread for the new box on starting a comment on the text', async () => {
     const { root, editor } = await openedOnText((doc) => [threadOnWorld(doc), PLAN])
     await clickWorld(editor)
 
@@ -188,11 +188,7 @@ describe('commenting from the editor', () => {
     pressCommentKeys(editor)
     await settled()
 
-    expect([draftCount(root), openThread(root), listedThreads(root).sort()]).toEqual([
-      1,
-      null,
-      ['plan', 'world'],
-    ])
+    expect([draftCount(root), openThread(root), listedThreads(root)]).toEqual([1, null, []])
   })
 })
 

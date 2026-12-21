@@ -107,7 +107,13 @@ export function fakeDrafts(
     },
     post: async (draft: ShownDraft) => {
       posted.push(draft.clientId)
-      return answers.shift() ?? null
+      draft.isSent = true
+      const thread = answers.shift() ?? null
+      if (thread) {
+        list.discard(draft)
+      }
+
+      return thread
     },
     quoteOf: (anchor: string) => quotes[anchor] ?? '',
     isWholeDocumentOnly: false,

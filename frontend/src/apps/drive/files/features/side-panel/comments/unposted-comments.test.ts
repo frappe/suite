@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-import { requireTestElement } from '@/platform/testing/dom'
-
 import { confirmed } from './comment-list-fakes'
 import {
   buttonNamed,
@@ -56,32 +54,26 @@ describe('comments not yet posted', () => {
     return host.querySelectorAll('button[aria-label="More comment actions"]').length
   }
 
-  it('shows a comment being written above the list, and sent ones as the first rows', () => {
+  it('shows a comment on text on its own while written, then sent ones as the first rows', async () => {
     const { list } = fakeDrafts([
-      { text: 'Still writing' },
+      { text: '' },
       { text: 'On its way', isSent: true, isPosting: true },
       { text: 'Refused', isSent: true },
     ])
     const { host } = showList({ threads: [WHOLE], drafts: list })
+    await settled()
     const box = host.querySelector('textarea[aria-label="Add a comment on the text"]')!
-    const isBoxFirst = !!(
-      box.compareDocumentPosition(host.querySelector('ul')!) & Node.DOCUMENT_POSITION_FOLLOWING
-    )
-    const boxes = host.querySelectorAll('textarea').length
-
-    const isFocused = document.activeElement === box
-
-    expect([
-      requireTestElement(box, HTMLTextAreaElement).value,
-      boxes,
-      isFocused,
-      isBoxFirst,
+    const whileWriting = [
+      host.querySelectorAll('textarea').length,
+      document.activeElement === box,
       rows(host),
-    ]).toEqual([
-      'Still writing',
-      1,
-      true,
-      true,
+    ]
+
+    await click(buttonNamed(host, 'All comments'))
+    await settled()
+
+    expect([whileWriting, rows(host)]).toEqual([
+      [1, true, []],
       [
         expect.stringMatching(/^Asha Rao \S.* On its way$/),
         'Asha Rao Not posted · Retry Refused',
@@ -99,7 +91,10 @@ describe('comments not yet posted', () => {
 
     host.querySelector('form')!.requestSubmit()
     await settled()
-    await click(buttonNamed(host, 'Retry'))
+    const refused = [...host.querySelectorAll('li')].find((row) =>
+      row.textContent?.includes('Refused'),
+    )
+    await click(buttonNamed(refused!, 'Retry'))
     await settled()
 
     expect([posted, opened]).toEqual([['draft-0', 'draft-1'], ['thread-9']])
@@ -185,7 +180,10 @@ describe('comments not yet posted', () => {
   })
 
   it('keeps unposted comments at the top of Open, and off Resolved', async () => {
-    const { list } = fakeDrafts([{ text: 'Still writing' }, { text: 'Refused', isSent: true }])
+    const { list } = fakeDrafts([
+      { anchor: 'document', text: 'Still writing' },
+      { text: 'Refused', isSent: true },
+    ])
     const { host } = showList({ drafts: list })
     const underOpen = rows(host)
 

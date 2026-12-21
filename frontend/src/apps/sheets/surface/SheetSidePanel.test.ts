@@ -372,7 +372,7 @@ describe('commenting on a cell', () => {
     })
     const box = root.querySelector(`textarea[aria-label="${CELL_BOX}"]`)
     expect(document.activeElement).toBe(box)
-    expect(box!.closest('form')!.textContent).toContain('Sheet1 · B2')
+    expect(root.textContent).toContain('Sheet1 · B2')
 
     type(root, CELL_BOX, 'Check this total')
     await submit(root, CELL_BOX)
@@ -438,12 +438,8 @@ describe('commenting on a cell', () => {
   it('posts on the whole spreadsheet from Add a comment', async () => {
     const { root, create } = await mountComments()
     expect(root.textContent).toContain(
-      'No open comments. Select a cell and press Comment, or add one above.',
+      'No open comments. Select a cell and press Comment, or add one below.',
     )
-    ;[...root.querySelectorAll('button')]
-      .find((button) => button.textContent?.trim() === WHOLE_BOX)!
-      .click()
-    await nextTick()
     type(root, WHOLE_BOX, 'Looks good overall')
     await submit(root, WHOLE_BOX)
 

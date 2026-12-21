@@ -36,7 +36,13 @@ vi.mock('frappe-ui', async () => {
           ]),
     }),
     TabButtons: emptyComponent,
-    Textarea: emptyComponent,
+    Textarea: define({
+      setup(_, { expose }) {
+        const box = state<HTMLTextAreaElement | null>(null)
+        expose({ focus: () => box.value?.focus() })
+        return () => render('textarea', { ref: box })
+      },
+    }),
     Tooltip: emptyComponent,
     Button: define({
       props: { label: String },
@@ -490,7 +496,6 @@ describe('renaming a version in the Versions panel', () => {
 })
 
 function panelWhileVersionsLoad(kind: DocumentPanel) {
-  const started: string[] = []
   const shown = ref<DocumentPanel | null>(kind)
   const panel = ref<{ startDocumentComment(): Promise<void>; reloadVersions(): void } | null>(null)
   const session = fromPartial<DocumentSession>({
@@ -498,10 +503,7 @@ function panelWhileVersionsLoad(kind: DocumentPanel) {
     comments: {},
     versions: { list: () => new Promise(() => {}) },
   })
-  const drafts = fromPartial<ReturnType<typeof useCommentDrafts>>({
-    drafts: ref([]),
-    start: (anchor: string) => started.push(anchor),
-  })
+  const drafts = fromPartial<ReturnType<typeof useCommentDrafts>>({ drafts: ref([]) })
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(() =>
@@ -526,17 +528,21 @@ function panelWhileVersionsLoad(kind: DocumentPanel) {
   )
   app.use(translationPlugin).mount(host)
   mounted = app
-  return { panel, host, started }
+  return { panel, host }
+}
+
+function commentBox(host: Element) {
+  return host.querySelector('textarea[aria-label="Add a comment"]')
 }
 
 describe('the Comments panel while versions load', () => {
   it('starts a whole-document comment from the Versions panel before its versions arrive', async () => {
-    const { panel, started } = panelWhileVersionsLoad('versions')
+    const { panel, host } = panelWhileVersionsLoad('versions')
     await nextTick()
 
     await panel.value!.startDocumentComment()
 
-    expect(started).toHaveLength(1)
+    expect(document.activeElement).toBe(commentBox(host))
   })
 
   it('keeps the comments shown while versions reload behind them', async () => {
@@ -546,10 +552,7 @@ describe('the Comments panel while versions load', () => {
     panel.value!.reloadVersions()
     await nextTick()
 
-    expect([
-      host.textContent?.includes('Loading…'),
-      host.textContent?.includes('Add a comment'),
-    ]).toEqual([false, true])
+    expect([host.textContent?.includes('Loading…'), !!commentBox(host)]).toEqual([false, true])
   })
 })
 

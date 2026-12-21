@@ -12,7 +12,6 @@ import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import { commentExcerpt, isEdited, QUOTE_BAR } from './commentDetails'
-import CommentDraftCard from './CommentDraftCard.vue'
 import CommentDraftRow from './CommentDraftRow.vue'
 import { submitOnEnter } from './commentMentions'
 import CommentText from './CommentText.vue'
@@ -29,6 +28,7 @@ import { fullName } from './useUsers'
 
 type ThreadComment = DocumentThread['comments'][number]
 type Filter = 'open' | 'mine' | 'resolved'
+type Focusable = { focus(): void } | null
 
 const RESOLVED_MESSAGE_MS = 5000
 const MAX_COMMENT_BYTES = 65_535
@@ -55,7 +55,9 @@ const emit = defineEmits<{ sent: []; close: [] }>()
 const filter = ref<Filter>('open')
 const rowItems = ref<HTMLElement[]>([])
 const backButton = ref<{ $el: HTMLElement } | null>(null)
-const documentCard = ref<{ focus(): void } | null>(null)
+const documentBox = ref<Focusable>(null)
+const draftBox = ref<Focusable>(null)
+const isDocumentBoxFocused = ref(false)
 const isReplyBoxFocused = ref(false)
 const replyTexts = ref<Record<string, string>>({})
 const changingThreads = new Set<string>()
@@ -107,7 +109,7 @@ const openPosition = computed(() => {
 })
 const boxDrafts = computed(() => props.drafts.drafts.value.filter((draft) => !draft.isSent))
 const documentDraft = computed(() => boxDrafts.value.find(isOnDocument))
-const textDrafts = computed(() => boxDrafts.value.filter((draft) => !isOnDocument(draft)))
+const textDraft = computed(() => boxDrafts.value.findLast((draft) => !isOnDocument(draft)))
 const sentDrafts = computed(() => props.drafts.drafts.value.filter((draft) => draft.isSent))
 const listedDrafts = computed(() => (filter.value === 'open' ? sentDrafts.value : []))
 const isEmpty = computed(() => !shownRows.value.length && !listedDrafts.value.length)
@@ -121,19 +123,31 @@ const emptyText = computed(() => {
   }
 
   if (!props.canComment) {
-    return 'No open comments.'
+    return __('No open comments.')
   }
 
   if (props.drafts.isWholeDocumentOnly) {
-    return 'No open comments. Add one above.'
+    return __('No open comments. Add one below.')
   }
 
   if (props.noun === 'spreadsheet') {
-    return __('No open comments. Select a cell and press Comment, or add one above.')
+    return __('No open comments. Select a cell and press Comment, or add one below.')
   }
 
-  return 'No open comments. Select text and press Comment, or add one above.'
+  return __('No open comments. Select text and press Comment, or add one below.')
 })
+const documentText = computed({
+  get: () => documentDraft.value?.text ?? '',
+  set: (text: string) => {
+    if (!documentDraft.value) {
+      props.drafts.start(DOCUMENT_ANCHOR)
+    }
+
+    props.drafts.write(documentDraft.value!, text)
+  },
+})
+const isAddingComment = computed(() => isDocumentBoxFocused.value || !!documentText.value.trim())
+const draftBoxLabel = computed(() => props.draftLabel ?? __('Add a comment on the text'))
 const replyText = computed({
   get: () => replyTexts.value[openThread.value ?? ''] ?? '',
   set: (text: string) => {
@@ -147,10 +161,10 @@ const isReplying = computed(() => isReplyBoxFocused.value || hasReplyText.value)
 const isEditBlank = computed(() => !editText.value.trim())
 const guestNameHint = computed(() => {
   if (guestNameAtLimit.value) {
-    return `Names can have up to ${GUEST_NAME_LIMIT} characters.`
+    return __('Names can have up to {0} characters.', [GUEST_NAME_LIMIT])
   }
 
-  return 'Optional. Shown with your comments.'
+  return __('Optional. Shown with your comments.')
 })
 
 function isForMe(thread: DocumentThread) {
@@ -218,12 +232,16 @@ watch(openThread, (name) => {
 })
 
 watch(
-  () => textDrafts.value.at(-1)?.clientId,
-  (started, before) => {
+  () => textDraft.value?.clientId,
+  async (started, before) => {
     const isOpenedOnThread = !isMounted && !!openThread.value
-    if (started && started !== before && !isOpenedOnThread) {
-      closeThread()
+    if (!started || started === before || isOpenedOnThread) {
+      return
     }
+
+    closeThread()
+    await nextTick()
+    draftBox.value?.focus()
   },
   { immediate: true },
 )
@@ -266,12 +284,8 @@ function isOnDocument(draft: ShownDraft) {
 
 async function startDocumentComment() {
   closeThread()
-  if (!documentDraft.value) {
-    props.drafts.start(DOCUMENT_ANCHOR)
-  }
-
   await nextTick()
-  documentCard.value?.focus()
+  documentBox.value?.focus()
 }
 
 function writeDraft(draft: ShownDraft, text: string) {
@@ -288,17 +302,25 @@ function fitsInComment(text: string) {
 }
 
 async function sendDraft(draft: ShownDraft, announce: () => void, afterSend = () => {}) {
+  const isOnText = !isOnDocument(draft)
   const posting = props.drafts.post(draft, takeGuestName())
   afterSend()
   const thread = await posting
   if (thread) {
-    openThread.value ??= thread
+    if (isOnText) {
+      openThread.value ??= thread
+    }
+
     announce()
   }
 }
 
-async function postDraft(draft: ShownDraft) {
-  const text = draft.text.trim()
+async function postDraft(draft: ShownDraft | undefined) {
+  const text = draft?.text.trim()
+  if (!draft || !text) {
+    return
+  }
+
   const announce = fitsInComment(text) ? await mayMention(text) : null
   if (announce) {
     await sendDraft(draft, announce, () => emit('sent'))
@@ -312,8 +334,8 @@ async function retryDraft(draft: ShownDraft) {
   }
 }
 
-async function discardDraft(draft: ShownDraft) {
-  if (await canDiscard(draft.text)) {
+async function discardDraft(draft: ShownDraft | undefined) {
+  if (draft && (await canDiscard(draft.text))) {
     props.drafts.discard(draft)
   }
 }
@@ -334,6 +356,15 @@ function blurActive() {
   if (document.activeElement instanceof HTMLElement) {
     document.activeElement.blur()
   }
+}
+
+async function discardDocumentDraft() {
+  await discardDraft(documentDraft.value)
+  blurActive()
+}
+
+async function leaveDraft() {
+  await discardDraft(textDraft.value)
 }
 
 function mayMention(text: string, mentionedBefore?: string[]) {
@@ -770,6 +801,78 @@ defineExpose({ startDocumentComment })
       </form>
     </template>
 
+    <template v-else-if="textDraft && canComment">
+      <div
+        class="flex min-h-12 items-center gap-1 border-b pl-5 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-2 md:pt-4"
+      >
+        <Button
+          variant="ghost"
+          icon-left="lucide-chevron-left"
+          :label="__('All comments')"
+          class="-ms-2 !gap-0.5 !text-sm !text-ink-gray-6"
+          @click="leaveDraft"
+        />
+        <span class="flex-1" />
+        <Button
+          variant="ghost"
+          icon="lucide-x"
+          :aria-label="__('Close panel')"
+          class="-me-2"
+          @click="emit('close')"
+        />
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <p
+          v-if="drafts.quoteOf(textDraft.anchor)"
+          class="mt-1 line-clamp-3 text-p-sm text-ink-gray-7"
+          :style="QUOTE_BAR"
+        >
+          {{ drafts.quoteOf(textDraft.anchor) }}
+        </p>
+      </div>
+      <form
+        :key="textDraft.clientId"
+        class="border-t border-outline-gray-1 px-4 pb-3 pt-3"
+        @submit.prevent="postDraft(textDraft)"
+      >
+        <TextInput
+          v-if="showGuestName"
+          v-model="guestName"
+          class="pb-3"
+          :label="__('Your name')"
+          :placeholder="__('Guest')"
+          autocomplete="name"
+          :maxlength="guestNameMaxLength"
+          :description="guestNameHint"
+        />
+        <div class="flex gap-2">
+          <PersonAvatar v-bind="me" class="shrink-0" :style="BOX_TOP" />
+          <div class="min-w-0 flex-1 space-y-2">
+            <MentionTextarea
+              ref="draftBox"
+              :model-value="textDraft.text"
+              :rows="2"
+              :placeholder="__('Add a comment')"
+              :aria-label="draftBoxLabel"
+              @update:model-value="writeDraft(textDraft, $event)"
+              @keydown.esc.stop.prevent="discardDraft(textDraft)"
+              @keydown.enter="submitOnEnter($event, () => postDraft(textDraft))"
+            />
+            <div class="flex justify-end gap-2">
+              <Button size="sm" :label="__('Discard')" @click="discardDraft(textDraft)" />
+              <Button
+                type="submit"
+                size="sm"
+                variant="solid"
+                :disabled="!textDraft.text.trim()"
+                :label="__('Comment')"
+              />
+            </div>
+          </div>
+        </div>
+      </form>
+    </template>
+
     <template v-else>
       <div
         class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-3 md:pt-4"
@@ -789,45 +892,6 @@ defineExpose({ startDocumentComment })
         <TabButtons v-model="filter" :options="filters" fluid :aria-label="__('Show')" />
       </div>
       <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
-        <template v-if="canComment">
-          <TextInput
-            v-if="showGuestName"
-            v-model="guestName"
-            :label="__('Your name')"
-            :placeholder="__('Guest')"
-            autocomplete="name"
-            :maxlength="guestNameMaxLength"
-            :description="guestNameHint"
-          />
-          <CommentDraftCard
-            v-if="documentDraft"
-            ref="documentCard"
-            :key="documentDraft.clientId"
-            :draft="documentDraft"
-            :quote="drafts.quoteOf(documentDraft.anchor)"
-            @write="writeDraft(documentDraft, $event)"
-            @post="postDraft(documentDraft)"
-            @discard="discardDraft(documentDraft)"
-          />
-          <button
-            v-else
-            type="button"
-            class="block w-full rounded-4 border border-[--surface-gray-2] bg-surface-gray-2 px-[7px] py-[5px] text-left text-sm text-ink-gray-4 hover:border-outline-elevation-2 hover:bg-surface-gray-3"
-            @click="startDocumentComment"
-          >
-            {{ __('Add a comment') }}
-          </button>
-        </template>
-        <CommentDraftCard
-          v-for="draft in textDrafts"
-          :key="draft.clientId"
-          :draft
-          :quote="drafts.quoteOf(draft.anchor)"
-          :label="draftLabel"
-          @write="writeDraft(draft, $event)"
-          @post="postDraft(draft)"
-          @discard="discardDraft(draft)"
-        />
         <p v-if="isEmpty" class="px-2 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
         <ul class="space-y-1.5">
           <CommentDraftRow
@@ -925,6 +989,49 @@ defineExpose({ startDocumentComment })
           </li>
         </ul>
       </div>
+      <form
+        v-if="canComment"
+        class="border-t border-outline-gray-1 pt-3"
+        @submit.prevent="postDraft(documentDraft)"
+      >
+        <TextInput
+          v-if="showGuestName"
+          v-model="guestName"
+          class="px-4 pb-3"
+          :label="__('Your name')"
+          :placeholder="__('Guest')"
+          autocomplete="name"
+          :maxlength="guestNameMaxLength"
+          :description="guestNameHint"
+        />
+        <div class="flex gap-2 px-4 pb-3">
+          <PersonAvatar v-bind="me" class="shrink-0" :style="BOX_TOP" />
+          <div class="min-w-0 flex-1 space-y-2">
+            <MentionTextarea
+              ref="documentBox"
+              v-model="documentText"
+              :rows="isAddingComment ? 2 : 1"
+              :style="isAddingComment ? undefined : FLAT_BOX"
+              :placeholder="__('Add a comment')"
+              :aria-label="__('Add a comment')"
+              @focus="isDocumentBoxFocused = true"
+              @blur="isDocumentBoxFocused = false"
+              @keydown.esc.stop.prevent="discardDocumentDraft"
+              @keydown.enter="submitOnEnter($event, () => postDraft(documentDraft))"
+            />
+            <div v-if="isAddingComment" class="flex justify-end gap-2">
+              <Button size="sm" :label="__('Discard')" @click="discardDocumentDraft" />
+              <Button
+                type="submit"
+                size="sm"
+                variant="solid"
+                :disabled="!documentText.trim()"
+                :label="__('Comment')"
+              />
+            </div>
+          </div>
+        </div>
+      </form>
     </template>
   </div>
 </template>

@@ -12,6 +12,7 @@ import {
   fakeDrafts,
   letHandlersAttach,
   LONGEST,
+  openRows,
   PLACES,
   rowButton,
   rows,
@@ -91,31 +92,35 @@ describe('commenting on the whole document', () => {
     return { host, start: () => list.value!.startDocumentComment() }
   }
 
-  it('turns the line into a focused box in its place, and posts what is typed', async () => {
-    const { list, posted } = fakeDrafts()
-    const { host } = showList({ drafts: list })
+  it('grows the box below the list on focus, and posts what is typed there without opening it', async () => {
+    const { list, posted } = fakeDrafts([], ['thread-9'])
+    const { host, opened } = showList({ drafts: list })
+    const isBelow = !!(
+      host.querySelector('ul')!.compareDocumentPosition(documentBox()!) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+    const atFirst = [documentBox()!.rows, !!buttonNamed(host, 'Comment')]
 
-    await click(buttonNamed(host, 'Add a comment'))
+    documentBox()!.focus()
     await nextTick()
-    const isFocused = document.activeElement === documentBox()
-    const hasLine = !!buttonNamed(host, 'Add a comment')
+    const onFocus = [documentBox()!.rows, !!buttonNamed(host, 'Comment')]
     await type('Ship it')
     documentBox()!.closest('form')!.requestSubmit()
     await settled()
-    const kept = list.drafts.value.map(({ anchor, text }) => `${anchor} "${text}"`)
 
-    expect([isFocused, hasLine, posted, kept]).toEqual([
+    expect([isBelow, atFirst, onFocus, posted, opened]).toEqual([
       true,
-      false,
+      [1, false],
+      [2, true],
       ['draft-0'],
-      ['document "Ship it"'],
+      [],
     ])
   })
 
   it('posts on Enter as a reply does, and keeps a new line on Shift+Enter or with an empty box', async () => {
     const { list, posted } = fakeDrafts()
-    const { host } = showList({ drafts: list })
-    await click(buttonNamed(host, 'Add a comment'))
+    showList({ drafts: list })
+    documentBox()!.focus()
     await nextTick()
     function press(options: KeyboardEventInit) {
       const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...options })
@@ -141,9 +146,7 @@ describe('commenting on the whole document', () => {
 
   it('posts no comment over the limit, keeping its box and words and saying why, but posts one at it', async () => {
     const { list, posted } = fakeDrafts()
-    const { host } = showList({ drafts: list })
-    await click(buttonNamed(host, 'Add a comment'))
-    await nextTick()
+    showList({ drafts: list })
 
     await type(TOO_LONG)
     documentBox()!.closest('form')!.requestSubmit()
@@ -162,13 +165,14 @@ describe('commenting on the whole document', () => {
     ])
   })
 
-  it('opens the box at the top when asked from elsewhere, with Resolved shown', async () => {
+  it('puts the cursor in the box when asked from elsewhere, leaving an open thread', async () => {
     const { host, start } = showStartableList()
     await click(buttonNamed(host, 'Resolved 1'))
+    await click(rowButton(host, 'Fixed the title'))
 
     await start()
 
-    expect(document.activeElement === documentBox()).toBe(true)
+    expect([document.activeElement === documentBox(), openRows(host)]).toEqual([true, []])
   })
 
   it('keeps one box, putting the cursor back in it with its words when asked again', async () => {
@@ -190,31 +194,42 @@ describe('commenting on the whole document', () => {
     ])
   })
 
-  it('keeps a comment on text in its own box beside the whole-document one', () => {
-    const { list } = fakeDrafts([{ anchor: 'document' }, { text: 'On the text' }])
-    const { host } = showList({ drafts: list })
-
-    const boxes = [...host.querySelectorAll('textarea')].map((box) => [
-      box.getAttribute('aria-label'),
-      box.placeholder,
+  it('shows only the box of a comment on text while it is written, keeping the whole-document words', async () => {
+    const { list } = fakeDrafts([
+      { anchor: 'document', text: 'For everyone' },
+      { text: 'On the text' },
     ])
-    expect(boxes).toEqual([
-      ['Add a comment', 'Add a comment'],
-      ['Add a comment on the text', 'Add a comment'],
+    const { host } = showList({ drafts: list })
+    function boxes() {
+      return [...host.querySelectorAll('textarea')].map((box) => [
+        box.getAttribute('aria-label'),
+        box.value,
+      ])
+    }
+
+    const whileWriting = boxes()
+    await click(buttonNamed(host, 'All comments'))
+    await settled()
+
+    expect([whileWriting, boxes()]).toEqual([
+      [['Add a comment on the text', 'On the text']],
+      [['Add a comment', 'For everyone']],
     ])
   })
 
-  it('closes an empty box without asking, and asks before dropping typed words, on Cancel or Esc', async () => {
-    const { host } = showList()
+  it('empties the box without asking, and asks before dropping typed words, on Discard or Esc', async () => {
+    const { list } = fakeDrafts()
+    const { host } = showList({ drafts: list })
 
-    await click(buttonNamed(host, 'Add a comment'))
-    await click(buttonNamed(host, 'Cancel'))
+    documentBox()!.focus()
+    await nextTick()
+    await click(buttonNamed(host, 'Discard'))
     await settled()
-    const afterEmpty = [documentBox(), confirmed.asked.length]
-    await click(buttonNamed(host, 'Add a comment'))
+    const afterEmpty = [document.activeElement === documentBox(), confirmed.asked.length]
+    documentBox()!.focus()
     await type('Half a thought')
     confirmed.answer = false
-    await click(buttonNamed(host, 'Cancel'))
+    await click(buttonNamed(host, 'Discard'))
     await settled()
     await letHandlersAttach()
     documentBox()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -224,33 +239,31 @@ describe('commenting on the whole document', () => {
     documentBox()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await settled()
 
-    expect([afterEmpty, afterNo, confirmed.asked, documentBox()]).toEqual([
-      [null, 0],
-      'Half a thought',
-      ['Discard comment?', 'Discard comment?', 'Discard comment?'],
-      null,
-    ])
+    expect([afterEmpty, afterNo, confirmed.asked, documentBox()?.value, list.drafts.value]).toEqual(
+      [
+        [false, 0],
+        'Half a thought',
+        ['Discard comment?', 'Discard comment?', 'Discard comment?'],
+        '',
+        [],
+      ],
+    )
   })
 
-  it('closes a box holding only spaces when another comment opens, bringing the line back', async () => {
-    const { host } = showList()
-    await click(buttonNamed(host, 'Add a comment'))
+  it('drops a box holding only spaces when a thread opens', async () => {
+    const { list } = fakeDrafts()
+    const { host } = showList({ drafts: list })
     await type('   ')
 
     await click(rowButton(host, 'Is this right?'))
     await click(buttonNamed(host, 'All comments'))
     await settled()
 
-    expect([documentBox(), !!buttonNamed(host, 'Add a comment'), confirmed.asked]).toEqual([
-      null,
-      true,
-      [],
-    ])
+    expect([documentBox()?.value, list.drafts.value, confirmed.asked]).toEqual(['', [], []])
   })
 
-  it('keeps a box with typed words open when another comment opens', async () => {
+  it('keeps a box with typed words when a thread opens', async () => {
     const { host } = showList()
-    await click(buttonNamed(host, 'Add a comment'))
     await type('Half a thought')
 
     await click(rowButton(host, 'Is this right?'))
