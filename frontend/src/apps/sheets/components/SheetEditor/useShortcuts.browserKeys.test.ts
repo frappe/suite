@@ -39,6 +39,7 @@ const names = [
   'addSheet',
   'print',
   'insertChart',
+  'switchSheetBy',
 ]
 
 type Init = KeyboardEventInit & { key: string }
@@ -108,6 +109,7 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
     ['Mod+5 (tab 5)', { key: '5', code: 'Digit5', ...mod }],
     ['Mod+9 (last tab)', { key: '9', code: 'Digit9', ...mod }],
     ['Mod+0 (reset zoom)', { key: '0', code: 'Digit0', ...mod }],
+    ['Mod+G (find next)', { key: 'g', code: 'KeyG', ...mod }],
     [
       'Ctrl+Shift+PageDown (move tab)',
       { key: 'PageDown', code: 'PageDown', ctrlKey: true, shiftKey: true },
@@ -130,13 +132,27 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
     ['Mod+R', { key: 'r', code: 'KeyR', ...mod }, 'fillRight'],
     ['Mod+S', { key: 's', code: 'KeyS', ...mod }, 'onSave'],
     ['Mod+P', { key: 'p', code: 'KeyP', ...mod }, 'print'],
-    ['Mod+G', { key: 'g', code: 'KeyG', ...mod }, 'focusNameBox'],
+    ['Mod+J', { key: 'j', code: 'KeyJ', ...mod }, 'focusNameBox'],
     ['Mod+B', { key: 'b', code: 'KeyB', ...mod }, 'toggleFmt'],
   ]
 
   it.each(keptBrowserKeys)('still takes %s, which Google Sheets takes too', (_l, init, action) => {
     const event = press(init)
     expect(actions[action]).toHaveBeenCalledTimes(1)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  const sheetKeys: [string, Init, number][] = [
+    ['Alt+Down', { key: 'ArrowDown', code: 'ArrowDown', altKey: true }, 1],
+    ['Alt+Up', { key: 'ArrowUp', code: 'ArrowUp', altKey: true }, -1],
+    ['Mod+Alt+]', { key: ']', code: 'BracketRight', altKey: true, ...mod }, 1],
+    ['Mod+Alt+[', { key: '[', code: 'BracketLeft', altKey: true, ...mod }, -1],
+  ]
+
+  it.each(sheetKeys)('%s switches sheet, as in Google Sheets', (_label, init, step) => {
+    const event = press(init)
+    expect(actions.switchSheetBy).toHaveBeenCalledWith(step)
+    expect(actions.openQuickFilterForActive).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(true)
   })
 
@@ -153,6 +169,27 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
   })
 
   if (mac) {
+    it('strikes through with Cmd+Shift+X, and Option+Shift+5 types its character', () => {
+      press({ key: 'x', code: 'KeyX', metaKey: true, shiftKey: true })
+      expect(actions.toggleFmt).toHaveBeenCalledWith('strikethrough')
+      actions.toggleFmt.mockClear()
+      expectUntouched(press({ key: 'ﬁ', code: 'Digit5', altKey: true, shiftKey: true }))
+    })
+
+    it.each([
+      ['Cmd+Shift+PageDown', 'PageDown', 1],
+      ['Cmd+Shift+PageUp', 'PageUp', -1],
+    ] as const)('%s switches sheet', (_label, key, step) => {
+      press({ key, code: key, metaKey: true, shiftKey: true })
+      expect(actions.switchSheetBy).toHaveBeenCalledWith(step)
+    })
+
+    it('goes to a cell or range with Ctrl+G, Google Sheets’ Mac key', () => {
+      const event = press({ key: 'g', code: 'KeyG', ctrlKey: true })
+      expect(actions.focusNameBox).toHaveBeenCalledTimes(1)
+      expect(event.defaultPrevented).toBe(true)
+    })
+
     const leftToSystem: [string, Init][] = [
       ['Cmd+H (hide app)', { key: 'h', code: 'KeyH', metaKey: true }],
       ['Cmd+` (switch window)', { key: '`', code: 'Backquote', metaKey: true }],
@@ -204,6 +241,13 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
       editor.remove()
     })
   } else {
+    it('strikes through with Alt+Shift+5, and leaves Ctrl+Shift+X (context menu) alone', () => {
+      press({ key: '%', code: 'Digit5', altKey: true, shiftKey: true })
+      expect(actions.toggleFmt).toHaveBeenCalledWith('strikethrough')
+      actions.toggleFmt.mockClear()
+      expectUntouched(press({ key: 'x', code: 'KeyX', ctrlKey: true, shiftKey: true }))
+    })
+
     it('keeps the Windows key from acting as Ctrl', () => {
       expectUntouched(press({ key: 'b', code: 'KeyB', metaKey: true }))
       expectUntouched(pressGrid({ key: 'k', code: 'KeyK', metaKey: true }))

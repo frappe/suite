@@ -2242,6 +2242,11 @@ function _isEditingFormulaInCell() {
 function _isEditingFormula() {
   return _isEditingFormulaInBar() || _isEditingFormulaInCell()
 }
+function _switchSheetBy(step) {
+  const names = sheetNames.value
+  const next = names[names.indexOf(currentSheet.value) + step]
+  if (next) onTabClick(next)
+}
 function onTabMousedown(e, _name) {
   if (_isEditingFormula()) e.preventDefault()
 }
@@ -3287,6 +3292,7 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   unhideRows: doUnhideAllRows,
   unhideCols: doUnhideAllCols,
   pasteFormats: () => doPasteSpecial('formats'),
+  switchSheetBy: _switchSheetBy,
   addSheet,
   print: (kind) => print(kind),
   insertChart: () => openChartDialog(),

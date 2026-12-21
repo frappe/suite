@@ -147,12 +147,6 @@ describe('registered shortcuts', () => {
     fire({ key: 's', ctrl: true })
     expect(a.onSave).toHaveBeenCalled()
   })
-  it('Mod+G goes to the Name box', () => {
-    const a = makeActions()
-    useShortcuts(a)
-    fire({ key: 'g', ctrl: true })
-    expect(a.focusNameBox).toHaveBeenCalled()
-  })
   it('Mod+F opens find/replace', () => {
     const a = makeActions()
     useShortcuts(a)
@@ -174,13 +168,13 @@ describe('registered shortcuts', () => {
       expect(find({ key, ctrl: true, shift: true }), key).toBeUndefined()
     }
   })
-  it('Shift+F2 / Alt+ArrowDown register nav-edits', () => {
+  it('Shift+F2 / Alt+ArrowDown register the note and next sheet', () => {
     const a = makeActions()
     useShortcuts(a)
     fire({ key: 'F2', shift: true })
     expect(a.openCommentPanel).toHaveBeenCalled()
     fire({ key: 'ArrowDown', alt: true })
-    expect(a.openQuickFilterForActive).toHaveBeenCalled()
+    expect(a.switchSheetBy).toHaveBeenCalledWith(1)
   })
   it('Mod+D / Mod+R register fill down and right', () => {
     const a = makeActions()

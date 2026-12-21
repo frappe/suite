@@ -153,6 +153,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const { r: er, c: ec } = S.head
     const mod = e.ctrlKey || e.metaKey
     const arrow = ARROWS.get(e.key)
+    if (arrow && e.altKey && !e.shiftKey) return
 
     if (mod && (e.key === 'a' || e.key === 'A')) {
       e.preventDefault()

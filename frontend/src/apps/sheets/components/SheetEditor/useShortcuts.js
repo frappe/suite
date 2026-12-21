@@ -152,6 +152,7 @@ export function useShortcuts(actions) {
     setAlign,
     applyBorder,
     pasteFormats,
+    switchSheetBy,
     addSheet,
     print,
     insertChart,
@@ -244,9 +245,10 @@ export function useShortcuts(actions) {
       handler: openFind,
     },
     {
-      combo: 'Mod+G',
+      combo: 'Ctrl+G',
       description: __('Go to a cell or range'),
       group: 'Navigation',
+      enabled: onMac,
       handler: () => focusNameBox?.(),
     },
     {
@@ -338,10 +340,41 @@ export function useShortcuts(actions) {
     },
     {
       combo: 'Alt+ArrowDown',
-      description: 'Quick filter on column',
-      group: 'Editing',
-      enabled: notReadOnly,
-      handler: openQuickFilterForActive,
+      description: __('Next sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(1),
+    },
+    {
+      combo: 'Alt+ArrowUp',
+      description: __('Previous sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(-1),
+    },
+    {
+      combo: 'Mod+Alt+BracketRight',
+      description: __('Next sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(1),
+    },
+    {
+      combo: 'Mod+Alt+BracketLeft',
+      description: __('Previous sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(-1),
+    },
+    {
+      combo: 'Mod+Shift+PageDown',
+      description: __('Next sheet'),
+      group: 'Navigation',
+      enabled: onMac,
+      handler: () => switchSheetBy?.(1),
+    },
+    {
+      combo: 'Mod+Shift+PageUp',
+      description: __('Previous sheet'),
+      group: 'Navigation',
+      enabled: onMac,
+      handler: () => switchSheetBy?.(-1),
     },
     {
       combo: 'Mod+Semicolon',
@@ -409,7 +442,7 @@ export function useShortcuts(actions) {
       combo: 'Mod+Shift+X',
       description: 'Strikethrough',
       group: 'Formatting',
-      enabled: notReadOnly,
+      enabled: () => notReadOnly() && onMac(),
       ...cellStyle('strikethrough'),
     },
     {
@@ -423,7 +456,7 @@ export function useShortcuts(actions) {
       combo: 'Alt+Shift+Digit5',
       description: 'Strikethrough',
       group: 'Formatting',
-      enabled: notReadOnly,
+      enabled: () => notReadOnly() && !onMac(),
       ...whileEditing(() => toggleFmt('strikethrough'), { typesOnMac: true }),
     },
     ...[

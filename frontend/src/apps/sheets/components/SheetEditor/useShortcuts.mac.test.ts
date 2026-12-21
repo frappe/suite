@@ -81,18 +81,12 @@ const cases: [string, Init, string, unknown[]][] = [
   ['⌘I', cmd('i', { code: 'KeyI' }), 'toggleFmt', ['italic']],
   ['⌘U', cmd('u', { code: 'KeyU' }), 'toggleFmt', ['underline']],
   ['⌘⇧X', cmd('x', { code: 'KeyX', shiftKey: true }), 'toggleFmt', ['strikethrough']],
-  [
-    '⌥⇧5',
-    { key: 'ﬁ', code: 'Digit5', altKey: true, shiftKey: true },
-    'toggleFmt',
-    ['strikethrough'],
-  ],
   ['⌘D', cmd('d', { code: 'KeyD' }), 'fillDown', []],
   ['⌘R', cmd('r', { code: 'KeyR' }), 'fillRight', []],
   ['⌘⇧V', cmd('v', { code: 'KeyV', shiftKey: true }), 'pasteValues', []],
   ['⌘F', cmd('f', { code: 'KeyF' }), 'openFindReplace', []],
   ['⌘⇧H', cmd('h', { code: 'KeyH', shiftKey: true }), 'openFindReplace', []],
-  ['⌘G', cmd('g', { code: 'KeyG' }), 'focusNameBox', []],
+  ['⌃G', { key: 'g', code: 'KeyG', ctrlKey: true }, 'focusNameBox', []],
   ['⌘J', cmd('j', { code: 'KeyJ' }), 'focusNameBox', []],
   ['⌘S', cmd('s', { code: 'KeyS' }), 'onSave', []],
   ['⌘P', cmd('p', { code: 'KeyP' }), 'print', ['sheet']],
@@ -117,7 +111,7 @@ const cases: [string, Init, string, unknown[]][] = [
   ['⇧F11', { key: 'F11', code: 'F11', shiftKey: true }, 'addSheet', []],
   ['⌥F1', { key: 'F1', code: 'F1', altKey: true }, 'insertChart', []],
   ['⇧F2', { key: 'F2', code: 'F2', shiftKey: true }, 'openCommentPanel', []],
-  ['⌥↓', { key: 'ArrowDown', code: 'ArrowDown', altKey: true }, 'openQuickFilterForActive', []],
+  ['⌥↓', { key: 'ArrowDown', code: 'ArrowDown', altKey: true }, 'switchSheetBy', [1]],
   ['F4', { key: 'F4', code: 'F4' }, 'repeatLast', []],
 ]
 

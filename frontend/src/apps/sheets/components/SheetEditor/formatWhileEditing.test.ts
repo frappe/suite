@@ -214,7 +214,6 @@ function keepsTheEdit(act: () => void) {
 
 describe('other formatting keys while typing in a cell (L-92)', () => {
   it.each([
-    ['Ctrl+Shift+X', { key: 'X', code: 'KeyX', ctrlKey: true, shiftKey: true }, 'strikethrough'],
     ['Alt+Shift+5', { key: '%', code: 'Digit5', altKey: true, shiftKey: true }, 'strikethrough'],
   ] as const)('%s styles the whole cell and keeps the typed text', (_, init, style) => {
     let event: KeyboardEvent | undefined

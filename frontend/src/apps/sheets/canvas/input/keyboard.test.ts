@@ -83,6 +83,12 @@ describe('moving', () => {
     expect(h.sel.anchor).toEqual({ r: 1, c: 1 })
   })
 
+  it('Alt+arrow leaves the selection alone, so it can switch sheets', () => {
+    const h = setup()
+    h.press('ArrowDown', { altKey: true })
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+  })
+
   it('arrows step over hidden rows', () => {
     const h = setup({ skipHiddenRow: (r, dr) => (r === 1 ? r + dr : r) })
     h.press('ArrowDown')
