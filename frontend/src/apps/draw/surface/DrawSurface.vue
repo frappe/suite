@@ -251,11 +251,15 @@ async function downloadVersion(version: DocumentVersion) {
 
 let isOfferingDrafts = false
 let isDraftLater = false
-watch(editable, (now) => {
-  if (!now || isOfferingDrafts || isDraftLater) return
-  isOfferingDrafts = true
-  void offerOldDrafts().finally(() => (isOfferingDrafts = false))
-})
+watch(
+  editable,
+  (now) => {
+    if (!now || isOfferingDrafts || isDraftLater) return
+    isOfferingDrafts = true
+    void offerOldDrafts().finally(() => (isOfferingDrafts = false))
+  },
+  { immediate: true },
+)
 
 async function offerOldDrafts() {
   const user = useSession().user.value?.id ?? ''
