@@ -46,8 +46,11 @@ people who can already open it does, and only upwards.
 ## Consequences
 
 - A lower share no longer holds anyone back. To let a person only view one file
-  in a folder they can edit, deny the folder's access on that file and share it
-  with them as View.
+  in a folder they can edit through a group or everyone, deny that group or
+  everyone on the file and share it with them as View. The others in that group
+  then need their own shares. When the folder names the person, a deny and a
+  View share for them cannot sit on the same file, so the file has to move out
+  of the folder.
 - The Share dialog shows the role a person really has. When it is higher than
   the share on this item, the row says what is shared here and where the higher
   access comes from. "Deny access here" is offered on that row, because lowering
