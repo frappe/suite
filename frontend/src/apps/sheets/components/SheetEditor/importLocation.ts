@@ -10,6 +10,14 @@ export function isOneSheetOnly(where: ImportLocation): boolean {
   return ONE_SHEET_ONLY.has(where)
 }
 
+export function replaces(where: ImportLocation): boolean {
+  return where === 'replaceBook' || where === 'replaceTab'
+}
+
+export function pastes(where: ImportLocation): boolean {
+  return where === 'append' || where === 'atCell'
+}
+
 export function importLocations(sheets: number) {
   const choices: { value: ImportLocation; label: string }[] = [
     { value: 'insert', label: __('Insert new sheet(s)') },

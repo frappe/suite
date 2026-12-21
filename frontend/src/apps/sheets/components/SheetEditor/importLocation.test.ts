@@ -267,6 +267,35 @@ describe('import location choices', { timeout: 30_000 }, () => {
     expect(await shownIn(ben, 'Q4 costs')).toEqual({ A1: 'a' })
   })
 
+  it('replaces the spreadsheet with a CSV whose name matches no sheet, leaving only the new sheet', async () => {
+    const { ann, ben } = await twoPeople()
+    const io = importer(ann, 'replaceBook')
+    await io.importCSV(picked('a\n', 'Q4.csv'))
+    await settle()
+    expect(ben.client.sheets).toEqual(['Q4'])
+    expect(await shownIn(ben, 'Q4')).toEqual({ A1: 'a' })
+
+    await undone(ann)
+    expect(ben.client.sheets).toEqual(['Main', 'Data'])
+  })
+
+  it('names a CSV sheet so the engine takes it when the file name is long or has : or /', async () => {
+    const { ann, ben } = await twoPeople()
+    const io = importer(ann, 'insert')
+    const file = 'Q1: costs / customer list export December 2026.csv'
+    await io.importCSV(picked('a\n', file))
+    await io.importCSV(picked('b\n', file))
+    await settle()
+    expect(ben.client.sheets).toEqual([
+      'Main',
+      'Data',
+      'Q1_ costs _ customer list expor',
+      'Q1_ costs _ customer list e (2)',
+    ])
+    expect(await shownIn(ben, 'Q1_ costs _ customer list expor')).toEqual({ A1: 'a' })
+    expect(await shownIn(ben, 'Q1_ costs _ customer list e (2)')).toEqual({ A1: 'b' })
+  })
+
   it('replaces the spreadsheet with a file over 1 MiB in grouped parts, and one undo takes it all back', async () => {
     const { sheet, ann, ben } = await twoPeople()
     const rows = Array.from({ length: 1000 }, (_, r) =>

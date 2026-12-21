@@ -1583,17 +1583,10 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   openAt: (at, active) => _openAt(at, active),
   holdSaves: (run) => collab.holdCommits(run),
   askLocation: (file) => importLocationRef.value?.ask(file) ?? Promise.resolve(null),
-  deleteSheet: (name) => {
-    if (!_deleteSheet(name)) return false
-    namedRanges.deleteSheet(name)
-    _syncDefinedNames()
-    return true
-  },
+  deleteSheet: (name) => deleteSheetAndNames(name),
   clearLooks: (name, { names = false } = {}) => {
     _sheetTabs.clearLooks(name)
-    if (!names) return
-    namedRanges.deleteSheet(name)
-    _syncDefinedNames()
+    if (names) dropSheetNames(name)
   },
   getActiveCell: () => parseCellId(grid?.getActiveCell?.() || 'A1'),
   flush: async () => {
@@ -3832,11 +3825,18 @@ function setTabColor(name, color) {
   tabColors.set(name, color || null)
   markEdited()
 }
+function dropSheetNames(name) {
+  namedRanges.deleteSheet(name)
+  _syncDefinedNames()
+}
+function deleteSheetAndNames(name) {
+  if (!_deleteSheet(name)) return false
+  dropSheetNames(name)
+  return true
+}
 function doDeleteSheet(name) {
   tabMenu.open = false
-  if (_deleteSheet(name)) {
-    namedRanges.deleteSheet(name)
-    _syncDefinedNames()
+  if (deleteSheetAndNames(name)) {
     history.push()
     isDirty.value = true
   }

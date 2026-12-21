@@ -31,8 +31,9 @@ import {
   themePalette,
 } from '../../engine/xlsx-style.js'
 import { cellId } from '../../utils/cells.js'
+import { ironcalcSheetName, MAX_NAME } from '../../utils/legacy-sheet'
 import { holdingPage, withProgress } from './feedback'
-import { DEFAULT_LOCATION, isOneSheetOnly } from './importLocation'
+import { DEFAULT_LOCATION, pastes, replaces } from './importLocation'
 import { indexRuns, isPrintable, printedGrid, printHtml } from './printView'
 
 const EXCEL_SHORT_DATE = 'mm-dd-yy'
@@ -334,17 +335,13 @@ export function useExportImport({
     return new Promise((r) => setTimeout(r, 0))
   }
 
-  let _written = new Map()
-
-  function _writer(sn) {
+  function _writer(sn, wrote = null) {
     let map = {}
     let n = 0
-    if (!_written.has(sn)) _written.set(sn, new Set())
-    const wrote = _written.get(sn)
     return {
       add(id, value) {
         map[id] = value
-        wrote.add(id)
+        wrote?.add(id)
         if (++n % WRITE_CHUNK === 0) this.flush()
       },
       flush() {
@@ -373,7 +370,6 @@ export function useExportImport({
         working,
         () =>
           holdingPage(async () => {
-            _written = new Map()
             const count = await holdSaves(() => ingest(book, where))
             await flush?.()
             return count
@@ -402,56 +398,69 @@ export function useExportImport({
   }
 
   async function _ingestBook({ wb, buf }, where) {
-    const zip = await _zip(buf)
-    const sn = currentSheet.value
-    if (where === 'replaceBook' || where === 'replaceTab') {
-      const plan = await _replacing(
-        wb.worksheets.map((ws) => ws.name),
-        where,
-      )
-      await _ingestWorkbook(wb, zip, plan)
-      return plan.targets.length
-    }
-    if (isOneSheetOnly(where)) {
-      const ws = wb.worksheets[0]
-      const at = await _pasteAt(sn, where)
-      await _ingestWorksheet(ws, _stores(wb), sn, { [ws.name]: sn }, null, at)
+    if (pastes(where)) {
+      const sn = currentSheet.value
+      await _pasteWorksheet(wb.worksheets[0], _stores(wb), sn, await _pasteAt(sn, where))
       await cells.idle().catch(() => {})
       _finish(sn)
       return 1
     }
-    await _ingestWorkbook(wb, zip)
-    return wb.worksheets.length
+    const names = wb.worksheets.map((ws) => ws.name)
+    const { targets, gone } = replaces(where)
+      ? await _replacing(names, where)
+      : await _inserting(names)
+    await _ingestWorkbook(wb, await _zip(buf), targets, gone)
+    return targets.length
+  }
+
+  async function _inserting(names) {
+    const blank = await _blankSheet()
+    const taken = new Set(
+      sheetNames()
+        .filter((n) => n !== blank)
+        .map((n) => n.toLowerCase()),
+    )
+    const targets = names.map((name, i) => {
+      let unique = _uniqueSheetName(name, taken)
+      if (i === 0 && blank?.toLowerCase() === unique.toLowerCase()) unique = blank
+      taken.add(unique.toLowerCase())
+      return { name: unique, from: i === 0 ? blank : null }
+    })
+    return { targets, gone: [] }
   }
 
   async function _replacing(names, where) {
+    if (where === 'replaceTab')
+      return { targets: [await _reuse(currentSheet.value, false)], gone: [] }
     const old = sheetNames()
-    const reused = new Map()
-    if (where === 'replaceTab') {
-      const sn = currentSheet.value
-      reused.set(sn, await _reuse(sn, false))
-      return { targets: [sn], reused, gone: [] }
-    }
     const byName = new Map(old.map((n) => [n.toLowerCase(), n]))
     const taken = new Set()
-    const targets = names.map((name) => {
+    const targets = []
+    for (const name of names) {
       const unique = _uniqueSheetName(name, taken)
       taken.add(unique.toLowerCase())
-      return byName.get(unique.toLowerCase()) ?? unique
-    })
-    for (const name of targets) if (old.includes(name)) reused.set(name, await _reuse(name, true))
-    return { targets, reused, gone: old.filter((n) => !reused.has(n)) }
+      const existing = byName.get(unique.toLowerCase())
+      targets.push(existing ? await _reuse(existing, true) : { name: unique })
+    }
+    const kept = new Set(targets.map((t) => t.name))
+    return { targets, gone: old.filter((n) => !kept.has(n)) }
   }
 
-  async function _reuse(sn, withNames) {
-    const had = (await cells.usedCells?.(sn)) ?? []
-    clearLooks?.(sn, { names: withNames })
-    return had
+  async function _reuse(name, withNames) {
+    const had = (await cells.usedCells?.(name)) ?? []
+    clearLooks?.(name, { names: withNames })
+    return { name, had, wrote: new Set() }
   }
 
-  function _blankLeftovers(sn, had) {
-    const wrote = new Set(_written.get(sn))
-    const out = _writer(sn)
+  function _placeSheet({ name, had, from }) {
+    if (had) return
+    if (from && (from === name || renameSheet(from, name))) return
+    cells.addSheet(name)
+  }
+
+  function _blankLeftovers({ name, had, wrote }) {
+    if (!had) return
+    const out = _writer(name)
     for (const { row, col } of had) {
       const id = cellId(row, col)
       if (!wrote.has(id)) out.add(id, '')
@@ -459,7 +468,9 @@ export function useExportImport({
     out.flush()
   }
 
-  function _replaced({ gone }) {
+  async function _dropSheets(gone) {
+    if (!gone.length) return
+    await cells.idle().catch(() => {})
     syncNames?.()
     for (const name of gone) deleteSheet?.(name)
   }
@@ -488,42 +499,36 @@ export function useExportImport({
     }
   }
 
-  async function _ingestWorkbook(wb, zip, plan = null) {
+  async function _ingestWorkbook(wb, zip, targets, gone) {
     const stores = _stores(wb)
     const heights = zip && (await _customHeights(zip))
-    const sheets = plan ? wb.worksheets.slice(0, plan.targets.length) : wb.worksheets
-    let blank = !plan && sheets.length ? await _blankSheet() : null
-    const existing = new Set(
-      sheetNames()
-        .filter((n) => n !== blank)
-        .map((n) => n.toLowerCase()),
-    )
-    const renames = {}
-    sheets.forEach((ws, i) => {
-      renames[ws.name] = plan ? plan.targets[i] : _uniqueSheetName(ws.name, existing)
-      if (!plan && i === 0 && blank?.toLowerCase() === renames[ws.name].toLowerCase())
-        renames[ws.name] = blank
-      existing.add(renames[ws.name].toLowerCase())
-    })
+    const sheets = wb.worksheets.slice(0, targets.length)
+    const renames = Object.fromEntries(sheets.map((ws, i) => [ws.name, targets[i].name]))
     const views = {}
     const savedAt = {}
     const savedActive = {}
     let firstAdded = null
     try {
-      for (const ws of sheets) {
-        const name = renames[ws.name]
-        const had = plan?.reused.get(name)
-        if (!had && (!blank || !renameSheet(blank, name))) cells.addSheet(name)
-        blank = null
+      for (const [i, ws] of sheets.entries()) {
+        const target = targets[i]
+        const name = target.name
+        _placeSheet(target)
         if (!firstAdded) firstAdded = name
-        views[name] = await _ingestWorksheet(ws, stores, name, renames, heights?.get(ws.name))
-        if (had) _blankLeftovers(name, had)
+        views[name] = await _ingestWorksheet(
+          ws,
+          stores,
+          name,
+          renames,
+          heights?.get(ws.name),
+          target.wrote,
+        )
+        _blankLeftovers(target)
         const saved = heights?.get(ws.name)
         if (saved?.topLeft) savedAt[name] = saved.topLeft
         if (saved?.topLeft && saved.active) savedActive[name] = saved.active
       }
       if (zip) await _ingestCharts(zip, renames, views)
-      if (plan) _replaced(plan)
+      await _dropSheets(gone)
     } finally {
       await cells.idle().catch(() => {})
       syncNames?.()
@@ -596,15 +601,55 @@ export function useExportImport({
     }
   }
 
+  function _masterCells(ws) {
+    const all = []
+    ws.eachRow({ includeEmpty: true }, (row) =>
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        if (!cell.isMerged || cell.master === cell) all.push(cell)
+      }),
+    )
+    return all
+  }
+
+  async function _writeCells(ws, name, { renames, theme, at = { row: 0, col: 0 }, wrote = null }) {
+    const all = _masterCells(ws)
+    const opts = { theme, font: commonFont(all.map((c) => c.style)) }
+    const out = _writer(name, wrote)
+    const fmts = []
+    let n = 0
+    for (const cell of all) {
+      const id = cellId(cell.row - 1 + at.row, cell.col - 1 + at.col)
+      const read = _cellIn(cell)
+      const { value, fmt } = fromXlsxCell({ ...read, z: _shortDate(cell.numFmt) })
+      if (read.t === 's' && !read.f && value)
+        out.add(id, importedText(value, isDayFirst?.() ? 'dmy' : 'mdy'))
+      else if (value !== '' && value != null)
+        out.add(id, adjustFormula(renameSheetsInFormula(value, renames), at.row, at.col))
+      const f = _withNumFmt(styleFromXlsx(cell.style, opts), fmt)
+      if (f) fmts.push([id, f])
+      if (++n % CHUNK_ROWS === 0) await _yield()
+    }
+    out.flush()
+    return { fmts, opts }
+  }
+
+  async function _pasteWorksheet(ws, { formats, merge, theme }, name, at) {
+    const { fmts } = await _writeCells(ws, name, { renames: { [ws.name]: name }, theme, at })
+    if (formats) for (const [id, f] of fmts) formats.set(id, f, name)
+    if (merge)
+      for (const m of Object.values(ws._merges || {}))
+        for (const { r0, c0, r1, c1 } of refToRects(m.range))
+          merge.merge(r0 + at.row, c0 + at.col, r1 + at.row, c1 + at.col, name)
+  }
+
   async function _ingestWorksheet(
     ws,
     { formats, merge, condFormat, theme },
     name,
     renames,
     custom,
-    at = null,
+    wrote = null,
   ) {
-    const [dr, dc] = at ? [at.row, at.col] : [0, 0]
     const view = {
       colW: {},
       rowH: {},
@@ -619,7 +664,6 @@ export function useExportImport({
     if (defaults.colW) view.defaultColW = defaults.colW
     const defaultH = defaults.rowH ?? DEFAULT_ROW_H
     const defaultW = defaults.colW ?? DEFAULT_COL_W
-    const all = []
     ws.eachRow({ includeEmpty: true }, (row) => {
       const r = row.number - 1
       const h = row.height && rowHeightFromXlsx(row.height)
@@ -628,42 +672,13 @@ export function useExportImport({
         if (!custom || custom.rows.has(r)) view.manualRows.push(r)
       }
       if (row.hidden && !custom?.byDefault) view.hiddenRows.push(r)
-      row.eachCell({ includeEmpty: true }, (cell) => {
-        if (!cell.isMerged || cell.master === cell) all.push(cell)
-      })
     })
     if (custom?.byDefault) {
       const { shown, listed } = custom.byDefault
       for (let r = 0; r < Math.max(DEFAULT_TOTAL_ROWS, listed); r++)
         if (!shown.has(r)) view.hiddenRows.push(r)
     }
-    const opts = { theme, font: commonFont(all.map((c) => c.style)) }
-
-    const out = _writer(name)
-    const fmts = []
-    let n = 0
-    for (const cell of all) {
-      const id = cellId(cell.row - 1 + dr, cell.col - 1 + dc)
-      const read = _cellIn(cell)
-      const { value, fmt } = fromXlsxCell({ ...read, z: _shortDate(cell.numFmt) })
-      if (read.t === 's' && !read.f && value)
-        out.add(id, importedText(value, isDayFirst?.() ? 'dmy' : 'mdy'))
-      else if (value !== '' && value != null)
-        out.add(id, adjustFormula(renameSheetsInFormula(value, renames), dr, dc))
-      const f = _withNumFmt(styleFromXlsx(cell.style, opts), fmt)
-      if (f) fmts.push([id, f])
-      if (++n % CHUNK_ROWS === 0) await _yield()
-    }
-    out.flush()
-
-    if (at) {
-      if (formats) for (const [id, f] of fmts) formats.set(id, f, name)
-      if (merge)
-        for (const m of Object.values(ws._merges || {}))
-          for (const { r0, c0, r1, c1 } of refToRects(m.range))
-            merge.merge(r0 + dr, c0 + dc, r1 + dr, c1 + dc, name)
-      return null
-    }
+    const { fmts, opts } = await _writeCells(ws, name, { renames, theme, wrote })
 
     const cols = ws.columns || []
     const colCount = Math.max(cols.length, ws.columnCount)
@@ -721,7 +736,10 @@ export function useExportImport({
     const base = String(name || 'Sheet').trim() || 'Sheet'
     let out = base,
       n = 1
-    while (existing.has(out.toLowerCase())) out = `${base} (${++n})`
+    while (existing.has(out.toLowerCase())) {
+      const suffix = ` (${++n})`
+      out = base.slice(0, MAX_NAME - suffix.length) + suffix
+    }
     return out
   }
 
@@ -736,50 +754,31 @@ export function useExportImport({
   }
 
   async function _ingestCsv({ rows, name }, where) {
-    const title = name.replace(/\.[^.]*$/, '') || 'Sheet'
-    if (where === 'replaceBook' || where === 'replaceTab') {
-      const plan = await _replacing([title], where)
-      const [sn] = plan.targets
-      const had = plan.reused.get(sn)
-      if (!had) cells.addSheet(sn)
-      await _writeRows(rows, sn, { row: 0, col: 0 })
-      if (had) _blankLeftovers(sn, had)
-      _replaced(plan)
-      return _rowsIn(rows, sn)
+    if (pastes(where)) {
+      const sn = currentSheet.value
+      await _writeRows(rows, sn, await _pasteAt(sn, where))
+      return _finishRows(rows, sn)
     }
-    const sn = where === 'insert' ? await _newSheet(title) : currentSheet.value
-    const at = where === 'insert' ? { row: 0, col: 0 } : await _pasteAt(sn, where)
-    await _writeRows(rows, sn, at)
-    return _rowsIn(rows, sn)
+    const title = ironcalcSheetName(name.replace(/\.[^.]*$/, '').trim())
+    const {
+      targets: [target],
+      gone,
+    } = replaces(where) ? await _replacing([title], where) : await _inserting([title])
+    _placeSheet(target)
+    await _writeRows(rows, target.name, { row: 0, col: 0 }, target.wrote)
+    _blankLeftovers(target)
+    await _dropSheets(gone)
+    return _finishRows(rows, target.name)
   }
 
-  async function _rowsIn(rows, sn) {
+  async function _finishRows(rows, sn) {
     await cells.idle().catch(() => {})
     _finish(sn)
     return rows.length
   }
 
-  async function _newSheet(title) {
-    const blank = await _blankSheet()
-    const name = _uniqueSheetName(
-      title,
-      new Set(
-        sheetNames()
-          .filter((n) => n !== blank)
-          .map((n) => n.toLowerCase()),
-      ),
-    )
-    if (!blank || !renameSheet(blank, name)) cells.addSheet(name)
-    return name
-  }
-
-  function _named(sheet, title) {
-    const name = _uniqueSheetName(title, new Set())
-    return renameSheet(sheet, name) ? name : sheet
-  }
-
-  async function _writeRows(rows, sn, { row: dr, col: dc }) {
-    const out = _writer(sn)
+  async function _writeRows(rows, sn, { row: dr, col: dc }, wrote = null) {
+    const out = _writer(sn, wrote)
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r]
       if (!row) continue
