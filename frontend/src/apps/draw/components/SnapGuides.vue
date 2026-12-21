@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import type { EndSnap } from '../canvas/end-snapping'
 import type { AlignmentGuide, SpacingMarker } from '../canvas/snapping'
 
 const props = defineProps<{
   alignmentGuides: AlignmentGuide[]
   spacingMarkers: SpacingMarker[]
+  endSnap?: EndSnap
   scale: number
 }>()
 
 const tickSize = computed(() => 5 / props.scale)
 const markSize = computed(() => 3 / props.scale)
+const spotRadius = computed(() => 4 / props.scale)
 
 function markPath(guide: AlignmentGuide, mark: number): string {
   const x = guide.axis === 'x' ? guide.position : mark
@@ -61,6 +64,16 @@ function markPath(guide: AlignmentGuide, mark: number): string {
         class="snap-guide-line"
       />
     </g>
+
+    <circle
+      v-if="endSnap"
+      :cx="endSnap.point.x"
+      :cy="endSnap.point.y"
+      :r="spotRadius"
+      class="snap-spot"
+      data-testid="snap-spot"
+      :data-kind="endSnap.kind"
+    />
   </g>
 </template>
 
@@ -74,6 +87,13 @@ function markPath(guide: AlignmentGuide, mark: number): string {
   stroke: var(--ink-pink-6);
   stroke-width: 1px;
   stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.snap-spot {
+  fill: var(--surface-white);
+  stroke: var(--ink-pink-6);
+  stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
 </style>

@@ -6,7 +6,7 @@ import type { Point } from './geometry'
 import { rectangleCenter, rectangleCorners, rotatePoint } from './rectangle-interactions'
 import {
   DEFAULT_FREE_DRAW_PRESSURE,
-  lineControlPoint,
+  lineExtremes,
   type DiamondShape,
   type EllipseShape,
   type FreeDrawShape,
@@ -55,9 +55,7 @@ export function bounds(shapes: Shape[]): RectangleShape | undefined {
     (function* () {
       for (const shape of shapes) {
         if (isLine(shape)) {
-          yield shape.start
-          yield shape.end
-          yield lineControlPoint(shape)
+          yield* lineExtremes(shape)
         } else if (isFreeDraw(shape) && shape.points.length) {
           yield* shape.points
         } else {

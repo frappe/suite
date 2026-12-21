@@ -101,7 +101,7 @@ describe('routing an attached line', () => {
   ])
   const shapeOf = (id: string) => shapes.get(id)
 
-  it('points both attached ends toward each other centres, on the outlines', () => {
+  it('points both attached ends toward each other centres, just outside the outlines', () => {
     const routed = routeLine(
       {
         ...arrow({ x: 0, y: 0 }, { x: 0, y: 0 }),
@@ -110,8 +110,8 @@ describe('routing an attached line', () => {
       },
       shapeOf,
     )
-    close(routed.start, 100, 25)
-    close(routed.end, 300, 25)
+    close(routed.start, 105, 25)
+    close(routed.end, 295, 25)
   })
 
   it('aims an attached end at a free other end', () => {
@@ -120,7 +120,7 @@ describe('routing an attached line', () => {
       shapeOf,
     )
     close(routed.start, 50, 400)
-    close(routed.end, 50, 50)
+    close(routed.end, 50, 55)
   })
 
   it('leaves a free line, and an end whose shape is gone, where they are', () => {
@@ -140,12 +140,17 @@ describe('routing an attached line', () => {
       },
       (id) => (id === 'b' ? box('b', 300, 100) : shapes.get(id)),
     )
-    close(routed.start, 100, 25 + 100 / 6)
-    close(routed.end, 300, 125 - 100 / 6)
+    const gap = 5 / Math.hypot(300, 100)
+    close(routed.start, 100 + 300 * gap, 25 + 100 / 6 + 100 * gap)
+    close(routed.end, 300 - 300 * gap, 125 - 100 / 6 - 100 * gap)
     const curve = routed.curve
     if (typeof curve !== 'object') throw new Error('The bend should stay a control point')
-    expect(Math.hypot(curve.x - 200, curve.y - (25 + 100 / 2))).toBeCloseTo(
-      Math.hypot(200, 200 / 3) / 4,
+    const middle = {
+      x: (routed.start.x + routed.end.x) / 2,
+      y: (routed.start.y + routed.end.y) / 2,
+    }
+    expect(Math.hypot(curve.x - middle.x, curve.y - middle.y)).toBeCloseTo(
+      Math.hypot(routed.end.x - routed.start.x, routed.end.y - routed.start.y) / 4,
       6,
     )
   })
@@ -170,8 +175,9 @@ describe('moving shapes that arrows are attached to', () => {
     const loose = { ...arrow({ x: 0, y: 0 }, { x: 9, y: 9 }), id: 'loose' }
     const moved = follower().follow([tied, loose], [a, box('b', 300, 200)])
     expect(moved?.[1]).toBe(loose)
-    close(moved![0]!.start, 87.5, 50)
-    close(moved![0]!.end, 312.5, 200)
+    const gap = 5 / Math.hypot(300, 200)
+    close(moved![0]!.start, 87.5 + 300 * gap, 50 + 200 * gap)
+    close(moved![0]!.end, 312.5 - 300 * gap, 200 - 200 * gap)
     expect(moved![0]!.startBinding).toEqual({ id: 'a' })
   })
 

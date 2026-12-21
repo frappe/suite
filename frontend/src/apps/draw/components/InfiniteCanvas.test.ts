@@ -73,7 +73,6 @@ vi.mock('./LaserTrail.vue', async () => {
 })
 vi.mock('./PeerPointers.vue', () => ({ default: empty('PeerPointers') }))
 vi.mock('./ShapeColorPicker.vue', () => ({ default: empty('ShapeColorPicker') }))
-vi.mock('./SnapGuides.vue', () => ({ default: empty('SnapGuides') }))
 
 let app: App | null = null
 let host: HTMLElement | null = null
@@ -898,7 +897,7 @@ describe('arrows attached to shapes', () => {
     }
     const lines = () => readScene(mounted.doc).lines
     const shape = (id: string) => readScene(mounted.doc).rectangles.find((s) => s.id === id)
-    return { ...mounted, drag, click, key, lines, shape }
+    return { ...mounted, at, drag, click, key, lines, shape }
   }
 
   it('attaches both ends of a new arrow to the shapes it joins, lighting them up', async () => {
@@ -907,17 +906,40 @@ describe('arrows attached to shapes', () => {
       lines: [],
     })
 
-    const highlighted = await drag({ x: 50, y: 25 }, { x: 350, y: 25 })
+    const highlighted = await drag({ x: 53, y: 27 }, { x: 347, y: 22 })
 
     expect(highlighted).toBe(2)
     expect(lines()).toMatchObject([
       {
-        start: { x: 100, y: 25 },
-        end: { x: 300, y: 25 },
-        startBinding: { id: 'a' },
-        endBinding: { id: 'b' },
+        start: { x: 50, y: 25 },
+        end: { x: 350, y: 25 },
+        startBinding: { id: 'a', at: [0.5, 0.5] },
+        endBinding: { id: 'b', at: [0.5, 0.5] },
       },
     ])
+  })
+
+  it('shows the spot an end will snap to, and lands the arrowhead just outside the border', async () => {
+    const { canvas, lines, at } = await mountView('arrow', {
+      rectangles: [box('b', 300, 0)],
+      lines: [],
+    })
+    const spot = () => canvas.querySelector('[data-testid="snap-spot"]')
+
+    at('pointerdown', { x: 100, y: 60 })
+    at('pointermove', { x: 200, y: 40 })
+    at('pointermove', { x: 296, y: 28 })
+    await nextTick()
+    expect(spot()?.getAttribute('data-kind')).toBe('middle')
+    expect([spot()?.getAttribute('cx'), spot()?.getAttribute('cy')]).toEqual(['300', '25'])
+    at('pointerup', { x: 296, y: 28 })
+    await nextTick()
+
+    expect(spot()).toBeNull()
+    expect(lines()[0]).toMatchObject({
+      end: { x: 295, y: 25 },
+      endBinding: { id: 'b', at: [0, 0.5] },
+    })
   })
 
   it('attaches an end dropped within 8 pixels of a shape, and never while Ctrl is held', async () => {
@@ -926,11 +948,15 @@ describe('arrows attached to shapes', () => {
       lines: [],
     })
 
-    await drag({ x: 0, y: 25 }, { x: 293, y: 25 })
+    await drag({ x: 0, y: 25 }, { x: 293, y: 10 })
     await drag({ x: 0, y: 125 }, { x: 350, y: 25 }, { ctrlKey: true })
 
     const [near, bypassed] = lines()
-    expect(near).toMatchObject({ end: { x: 300, y: 25 }, endBinding: { id: 'b' } })
+    const crossing = 25 - (15 * 50) / 57
+    const gap = 5 / Math.hypot(57, 15)
+    expect(near!.endBinding).toEqual({ id: 'b', at: [0, crossing / 50] })
+    expect(near!.end.x).toBeCloseTo(300 - 57 * gap)
+    expect(near!.end.y).toBeCloseTo(crossing - 15 * gap)
     expect(bypassed).toMatchObject({ end: { x: 350, y: 25 } })
     expect(bypassed).not.toHaveProperty('endBinding')
     expect(bypassed).not.toHaveProperty('startBinding')
@@ -950,8 +976,9 @@ describe('arrows attached to shapes', () => {
 
     expect(shape('b')).toMatchObject({ x: 300, y: 200 })
     const [moved] = lines()
-    expect(moved!.end.y).toBeCloseTo(200)
-    expect(moved!.start.y).toBeCloseTo(50)
+    const gap = (5 * 200) / Math.hypot(300, 200)
+    expect(moved!.end.y).toBeCloseTo(200 - gap)
+    expect(moved!.start.y).toBeCloseTo(50 + gap)
     expect(moved).toMatchObject({ startBinding: { id: 'a' }, endBinding: { id: 'b' } })
 
     steps.undo()
@@ -996,8 +1023,8 @@ describe('arrows attached to shapes', () => {
 
     const copyOf = (x: number) => readScene(doc).rectangles.find((s) => s.x === x + 10)!.id
     expect(lines().find((line) => line.id !== 'arrow-1')).toMatchObject({
-      start: { x: 110, y: 35 },
-      end: { x: 310, y: 35 },
+      start: { x: 115, y: 35 },
+      end: { x: 305, y: 35 },
       startBinding: { id: copyOf(0) },
       endBinding: { id: copyOf(300) },
     })
