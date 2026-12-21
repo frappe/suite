@@ -23,7 +23,16 @@ const NOTICES: Record<NoticeKind, () => string> = {
   'read-only': () => __("You can't edit this spreadsheet"),
 }
 
-export const noticeText = ({ kind }: Pick<Notice, 'kind'>): string => NOTICES[kind]()
+export function noticeText({
+  kind,
+  actions = [],
+}: Pick<Notice, 'kind'> & Partial<Pick<Notice, 'actions'>>): string {
+  if (kind === 'changed' && actions.length > 1)
+    return __("{0} of your changes weren't added because someone else changed those cells", [
+      actions.length,
+    ])
+  return NOTICES[kind]()
+}
 
 const TROUBLES: Record<Trouble, () => string> = {
   offline: () => __("You're offline. Your changes are sent when you're back online."),

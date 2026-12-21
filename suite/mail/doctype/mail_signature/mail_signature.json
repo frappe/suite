@@ -51,6 +51,7 @@
   }
  ],
  "grid_page_length": 50,
+ "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
  "modified": "2026-11-20 15:00:00.000000",
@@ -87,6 +88,7 @@
    "write": 1
   }
  ],
+ "read_only": 1,
  "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",

@@ -1,10 +1,18 @@
 import { Extension } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
-import { NodeSelection, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  type EditorState,
+  type Transaction,
+} from '@tiptap/pm/state'
 import { ReplaceStep } from '@tiptap/pm/transform'
 
 import { selectEmptyLineAfter } from '@/apps/writer/extensions/empty-line-after'
+import { rangesChangedBy } from '@/apps/writer/extensions/ranges'
 import { isReceived } from '@/apps/writer/extensions/received-content-guard'
+import { tabIdAt } from '@/apps/writer/extensions/tabs'
 
 const MEDIA = new Set(['image', 'video'])
 
@@ -19,7 +27,9 @@ export const MediaInsert = Extension.create({
           if (isUploadWriteBack(tr)) tr.setMeta('addToHistory', false)
           return true
         },
-        appendTransaction: (transactions, _before, state) => {
+        appendTransaction: (transactions, before, state) => {
+          const insertEnd = strandedInsertEnd(transactions, before, state)
+          if (insertEnd !== null) return selectEmptyLineAfter(state.tr, insertEnd)
           const { selection } = state
           if (!(selection instanceof NodeSelection) || !selection.node.isBlock) return null
           if (!transactions.some((tr) => insertsNode(tr, selection.node))) return null
@@ -29,6 +39,24 @@ export const MediaInsert = Extension.create({
     ]
   },
 })
+
+function strandedInsertEnd(
+  [edit, ...followUps]: readonly Transaction[],
+  before: EditorState,
+  state: EditorState,
+): number | null {
+  if (!isOwnEdit(edit)) return null
+
+  const tab = tabIdAt(before.doc, before.selection.to - 1)
+  if (tabIdAt(state.doc, state.selection.to - 1) === tab) return null
+
+  const insert = rangesChangedBy(edit).findLast(
+    ([from, to]) => from < to && tabIdAt(edit.doc, to - 1) === tab,
+  )
+  if (!insert) return null
+
+  return followUps.reduce((end, tr) => tr.mapping.map(end, -1), insert[1])
+}
 
 function isUploadWriteBack(tr: Transaction): boolean {
   return (
@@ -48,9 +76,13 @@ function isUploadWriteBack(tr: Transaction): boolean {
   )
 }
 
-function insertsNode(tr: Transaction, node: Node): boolean {
+function isOwnEdit(tr: Transaction): boolean {
   const isUndo = tr.getMeta('history$') !== undefined
-  if (!tr.docChanged || isReceived(tr) || isUndo || isUploadWriteBack(tr)) return false
+  return tr.docChanged && !isReceived(tr) && !isUndo && !isUploadWriteBack(tr)
+}
+
+function insertsNode(tr: Transaction, node: Node): boolean {
+  if (!isOwnEdit(tr)) return false
   return tr.steps.some((step) => {
     if (!(step instanceof ReplaceStep)) return false
     let isFound = false

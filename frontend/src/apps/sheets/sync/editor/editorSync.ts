@@ -124,6 +124,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private missedCells: Shown['changedCells'] = []
   private isOffered = false
   isDayFirst = false
+  readonly splitsLargeChanges = true
 
   constructor(private readonly options: EditorSyncOptions) {
     this.session = options.status
@@ -180,6 +181,10 @@ export class EditorSync implements SheetSync, ServerEdits {
     else if (message.kind === 'kept') this.offer(message.edits)
     else if (message.kind === 'contents') this.contents.shift()?.(message.bytes)
     else if (message.kind === 'notice') toast.info(noticeText(message.notice))
+    else if (message.kind === 'dropped')
+      this.events?.refused(
+        this.placesOf(message.cells.map(({ sheet, row, col }) => [sheet, row, col])),
+      )
     else if (message.kind === 'status') {
       const { canUndo, canRedo } = this.session
       this.session = message.status
@@ -231,9 +236,11 @@ export class EditorSync implements SheetSync, ServerEdits {
     return result
   }
 
-  private send(edits: PageEdit[], isTold = true): Promise<EditResult> {
+  private async send(edits: PageEdit[], isTold = true): Promise<EditResult> {
     this.isActing = true
-    return this.act((n) => ({ kind: 'edit', n, edits }), isTold)
+    const result = await this.act((n) => ({ kind: 'edit', n, edits }), isTold)
+    if (result.state === 'refused') this.events?.refused(this.placesOf(writtenIn(edits)))
+    return result
   }
 
   private changedStores(): PageEdit[] {
@@ -574,4 +581,12 @@ function entriesOf(names: Shown['names']): NamedRangesSnapshot['entries'] {
       entries[name.toLowerCase()] = { name, ...source }
   }
   return entries
+}
+
+function writtenIn(edits: readonly PageEdit[]): [string, string, string][] {
+  return edits.flatMap((edit) =>
+    edit.op === 'set'
+      ? edit.cells.map(({ row, col }): [string, string, string] => [edit.sheet, row, col])
+      : [],
+  )
 }

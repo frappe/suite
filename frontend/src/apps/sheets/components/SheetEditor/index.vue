@@ -2,11 +2,7 @@
   <div ref="sheetRoot" class="sn-root">
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
-        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5" />
-          <path d="M12 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          <circle cx="12" cy="16.5" r="1" fill="currentColor" />
-        </svg>
+        <span class="lucide-file-warning size-14 text-ink-gray-4" aria-hidden="true" />
       </div>
       <h2 class="sn-load-error-title">
         <template v-if="loadError.kind === 'denied'">{{
@@ -262,7 +258,7 @@
             @mouseleave="remoteCursorNames.clearPointer"
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
-            <FollowFrame v-if="followedPerson" :colour="followedPerson.colour" />
+            <FollowFrame v-if="followedPerson && !focused" :colour="followedPerson.colour" />
 
             <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -562,6 +558,7 @@
         :write="(before, after, sn) => phone || _replaceCells(before, after, sn)"
         :can-replace="writable"
         :is-protected="(id) => _cellSilentlyProtected(id)"
+        :refused="collab.refused.value"
         @close="closeFindReplace"
         @navigate-to="onNavigateTo"
       />
@@ -685,6 +682,7 @@
         :rule="dropdownPanel.rule"
         :value="dropdownPanel.value"
         @pick="pickDropdownOption"
+        @edit="editDropdownOptions"
         @close="dropdownPanel.open = false"
       />
 
@@ -819,7 +817,6 @@ import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { useFollowPerson } from './useFollowPerson'
-import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useHiddenRows } from './useHiddenRows.js'
 import { useImportPreview } from './useImportPreview'
@@ -1582,6 +1579,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   isDirty,
   isDayFirst: () => isDayFirst.value,
   openAt: (at, active) => _openAt(at, active),
+  holdSaves: (run) => collab.holdCommits(run),
   flush: async () => {
     await flushSave()
     const reason = unsavedReason({
@@ -2189,14 +2187,6 @@ const peopleHere = computed(() =>
   })),
 )
 const remoteCursors = collab.cursors
-useFollowSheet({
-  followUser: () => props.followUser,
-  users: presentUsers,
-  sheetNames,
-  currentSheet,
-  switchSheet,
-  unfollow: () => emit('unfollow'),
-})
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
@@ -2281,6 +2271,7 @@ function onTabClick(name, e) {
   }
 }
 
+const sheetRoot = ref(null)
 const following = useFollowPerson({
   users: presentUsers,
   sheetNames,
@@ -2290,8 +2281,25 @@ const following = useFollowPerson({
   area: () => gridWrapRef.value,
   keeps: '[data-follow-picker], .sn-tab-peer-dot, [data-following]',
   shareFollowing: collab.shareFollowing,
+  within: () => (props.focused ? sheetRoot.value : null),
 })
 const followedPerson = following.person
+const askedToFollow = computed(() =>
+  props.followUser && presentUsers.value.some((u) => u.user === props.followUser)
+    ? props.followUser
+    : null,
+)
+watch(
+  askedToFollow,
+  (user) => {
+    if (!user) following.stop()
+    else if (following.followed.value !== user) following.follow(user)
+  },
+  { immediate: true },
+)
+watch(following.followed, (user) => {
+  if (props.followUser && user !== props.followUser) emit('unfollow')
+})
 useShareView({
   followers: collab.followers,
   currentSheet,
@@ -3231,7 +3239,6 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
-const sheetRoot = ref(null)
 const interactedWithin = useInteractionWithin(
   (target) => !!sheetRoot.value && sheetRoot.value.contains(target),
 )
@@ -3662,6 +3669,10 @@ watch([activeCell, currentSheet], ([id], [, sheetBefore]) => {
   if (dropdownPanel.open && (id !== dropdownPanel.id || currentSheet.value !== sheetBefore))
     dropdownPanel.open = false
 })
+function editDropdownOptions() {
+  dropdownPanel.open = false
+  openValidationDialog()
+}
 async function pickDropdownOption(opt) {
   const id = dropdownPanel.id
   const sn = currentSheet.value
@@ -3808,7 +3819,7 @@ function doDeleteSheet(name) {
   }
 }
 function _onDocMouseDown(e) {
-  const menus = document.querySelectorAll('.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel, .sn-sp-pop')
+  const menus = document.querySelectorAll('.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel')
   let inside = false
   for (const el of menus)
     if (el.contains(e.target)) {

@@ -145,6 +145,7 @@ export interface CollabRoom {
   restoreVersion(version: number, edit: () => void): Promise<RestoreResult>
   loseAccess(lostAccess: LostAccess): Promise<void>
   regainAccess(mayEdit: () => boolean): Promise<void>
+  refreshAccess(mayEdit: () => boolean): Promise<void>
   isCommitted(items: readonly yjs.ID[]): boolean
 }
 

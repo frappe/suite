@@ -5,6 +5,7 @@ import * as Y from 'yjs'
 
 import type { DocumentSession } from '@/apps/drive'
 
+import type { Scene } from '../canvas/selection'
 import { createLiveDrawing } from './liveDrawing'
 
 const shared: {
@@ -31,29 +32,44 @@ const shared: {
   onClose: null,
 }))
 
-vi.mock('@/api', () => ({ api: {}, client: {}, useUpload: () => ({}) }))
+const nodes = vi.hoisted(() => ({ query: vi.fn() }))
+vi.mock('@/api', () => ({
+  api: { drive: { nodes: { get: 'drive.nodes.get' } } },
+  client: { query: nodes.query },
+  useUpload: () => ({}),
+}))
 vi.mock('@/platform/collab/peers', () => ({
   peerName: () => 'Ana',
   peopleOf: () => [],
   presenceColours: () => new Map(),
 }))
-vi.mock('@/platform/collab', () => ({
-  isRecoverable: () => true,
+vi.mock('@/platform/realtime', () => ({ getRealtimeSocket: () => null }))
+vi.mock('@/platform/collab', async (actual) => ({
+  ...(await actual<typeof import('@/platform/collab')>()),
   watchConversion: () => ({ stop() {} }),
-  openCollabRoom: async (options: Record<string, unknown>) => {
+  openCollabRoom: async (
+    args: Parameters<typeof import('@/platform/collab').openCollabRoom>[0],
+  ) => {
+    if (!shared.doc)
+      return (await actual<typeof import('@/platform/collab')>()).openCollabRoom(args)
     shared.opens += 1
-    shared.opened = options
+    shared.opened = { ...args }
+    const listeners = new Set<() => void>()
+    const status = (shared.status = {
+      canWrite: true,
+      saveState: 'clean',
+      blockReason: null,
+      isReopenNeeded: false,
+      unsentCount: 0,
+    })
+    const notify = () => {
+      for (const listener of listeners) listener()
+    }
     return {
       state: 'live',
       room: {
         doc: shared.doc,
-        status: (shared.status = {
-          canWrite: true,
-          saveState: 'clean',
-          blockReason: null,
-          isReopenNeeded: false,
-          unsentCount: 0,
-        }),
+        status,
         presence: {
           peers: [],
           ownPid: 1,
@@ -67,9 +83,21 @@ vi.mock('@/platform/collab', () => ({
           },
         },
         onChange: (listener: () => void) => {
-          shared.statusChanged = listener
+          listeners.add(listener)
+          shared.statusChanged = notify
           return () => {
+            listeners.delete(listener)
             shared.statusChanged = () => {}
+          }
+        },
+        loseAccess: async () => {
+          status.canWrite = false
+          notify()
+        },
+        regainAccess: async (mayEdit: () => boolean) => {
+          if (mayEdit()) {
+            status.canWrite = true
+            notify()
           }
         },
         close: async () => {
@@ -88,11 +116,13 @@ vi.mock('@/platform/collab', () => ({
   },
 }))
 
-function session() {
+function session(overrides: Partial<DocumentSession> = {}) {
   return fromPartial<DocumentSession>({
     nodeId: 'node-1',
+    title: ref('Board'),
     state: ref('Active'),
     access: ref({ role: 40 }),
+    ...overrides,
   })
 }
 
@@ -101,6 +131,57 @@ function box(id: string, fields: Record<string, unknown>) {
   for (const [key, value] of Object.entries(fields)) shape.set(key, value)
   return [id, shape] as const
 }
+
+describe('a pen stroke and the laser shown to others', () => {
+  async function opened() {
+    shared.doc = new Y.Doc()
+    shared.cursors.length = 0
+    const drawing = createLiveDrawing(session())
+    await drawing.open()
+    return drawing
+  }
+
+  it('sends the last points of a finished stroke marked done, then clears it', async () => {
+    const drawing = await opened()
+    const points = [
+      { x: 0, y: 0 },
+      { x: 5, y: 5 },
+    ]
+    drawing.preview({ kind: 'freedraw', id: 'draw-1', points })
+    points.push({ x: 9, y: 3 })
+    drawing.preview(null, true)
+
+    expect(shared.cursors.at(-1)).toMatchObject({
+      draft: { kind: 'freedraw', id: 'draw-1', from: 0, tail: [0, 0, 5, 5, 9, 3], done: 1 },
+    })
+    await vi.waitFor(() => expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('draft'))
+    drawing.close()
+  })
+
+  it('clears a cancelled stroke without marking it done', async () => {
+    const drawing = await opened()
+    drawing.preview({ kind: 'freedraw', id: 'draw-1', points: [{ x: 0, y: 0 }] })
+    drawing.preview(null)
+
+    expect(shared.cursors.some((cursor) => JSON.stringify(cursor).includes('"done"'))).toBe(false)
+    expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('draft')
+    drawing.close()
+  })
+
+  it('sends the laser with its last points and keeps one id until it lifts', async () => {
+    const drawing = await opened()
+    drawing.laser({ x: 1, y: 1 }, true)
+    drawing.laser({ x: 2, y: 2 })
+    drawing.laser({ x: 3, y: 4 })
+    drawing.laser(null)
+
+    expect(shared.cursors.at(-1)).toMatchObject({
+      laser: { from: 0, tail: [1, 1, 2, 2, 3, 4] },
+    })
+    await vi.waitFor(() => expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('laser'))
+    drawing.close()
+  })
+})
 
 describe('a whiteboard joining a call', () => {
   it('shares the view the canvas showed before the room opened, so followers land on it', async () => {
@@ -203,6 +284,103 @@ describe('a whiteboard joining a call', () => {
     ])
     drawing.close()
   })
+
+  it('keeps readability and committed shapes across edit -> view -> edit with a real room', async () => {
+    shared.doc = null
+    document.cookie = 'user_id=member%40example.com; path=/'
+    const doc = new Y.Doc()
+    const g = { x: 10, y: 20, width: 40, height: 30, rotation: 0, cornerRadius: 0 }
+    doc.getMap('rectangles').set(...box('rect-1', { id: 'rect-1', ...g }))
+    const frame = (header: unknown, cp: Uint8Array = new Uint8Array()) => {
+      const h = new TextEncoder().encode(JSON.stringify(header))
+      const out = new Uint8Array(12 + h.length + cp.length)
+      const view = new DataView(out.buffer)
+      view.setUint32(0, h.length)
+      view.setUint32(4 + h.length, cp.length)
+      out.set(h, 4)
+      out.set(cp, 8 + h.length)
+      return new Response(out)
+    }
+    let [rev, refuse] = [0, false]
+    const open = { proto: 1, state: 'live', lineage: 'L', can_write: true, client_id: 2 }
+    const fetch = async (url: string, init?: RequestInit) => {
+      if (refuse) return new Response(JSON.stringify({ collab: 'not_found' }), { status: 404 })
+      if (url.endsWith('/document')) return frame(open, Y.encodeStateAsUpdate(doc))
+      if (init?.method !== 'POST') return frame({ proto: 1, state: 'live' })
+      const body = new Uint8Array(await new Response(init.body).arrayBuffer())
+      const len = new DataView(body.buffer).getUint32(0)
+      const { to } = JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + len)))
+      Y.applyUpdate(doc, body.subarray(4 + len))
+      return new Response(JSON.stringify({ rev: ++rev, head: rev, acked: to }))
+    }
+    const access = ref({ role: 40 })
+    let onRefresh = (_fresh: { state: 'Active'; role: number }) => {}
+    const drawing = createLiveDrawing(
+      session({
+        access,
+        credentials: fromPartial({ fetch }),
+        onAccessRefresh: (fn) => ((onRefresh = fn), () => {}),
+      }),
+    )
+    let shown: Scene = { rectangles: [], lines: [] }
+    const host = { scene: () => shown, show: (s: Scene) => (shown = s), isBusy: () => false }
+    let detach = drawing.attach(host)
+    await drawing.open()
+
+    shown = {
+      rectangles: [...shown.rectangles, { id: 'ellipse-1', kind: 'ellipse', ...g }],
+      lines: [],
+    }
+    drawing.commit()
+    await drawing.flush()
+    const rotate = async (role: number) => {
+      refuse = true
+      await drawing.room.value!.pull()
+      expect(drawing.readable.value).toBe(true)
+      refuse = false
+      onRefresh({ state: 'Active', role })
+      access.value = { role }
+    }
+    await rotate(10)
+    await vi.waitFor(() => expect(drawing.room.value!.status.blockReason).toBeNull())
+    expect(drawing.editable.value).toBe(false)
+    detach()
+    detach = drawing.attach(host)
+    expect(shown.rectangles.map((s) => s.id).sort()).toEqual(['ellipse-1', 'rect-1'])
+
+    await rotate(40)
+    await vi.waitFor(() => expect(drawing.editable.value).toBe(true))
+    await drawing.flush()
+    expect([...doc.getMap('rectangles').keys()].sort()).toEqual(['ellipse-1', 'rect-1'])
+    detach()
+    drawing.close()
+  })
+})
+
+describe('a drawing opened where editing is not offered, such as a phone', () => {
+  it('shows the drawing and live edits from others but saves nothing from this screen', async () => {
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    const drawing = createLiveDrawing(session(), { mayEdit: () => false })
+    const shown: { rectangles: { id: string }[] }[] = []
+    drawing.attach({
+      scene: () => ({ rectangles: [{ id: 'local', ...geometry }], lines: [] }),
+      show: (scene) => shown.push(scene),
+      isBusy: () => false,
+    })
+    await drawing.open()
+
+    drawing.commit()
+    const remote = new Y.Doc()
+    remote.getMap('rectangles').set(...box('theirs', geometry))
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(remote), 'remote')
+
+    expect([drawing.writable.value, drawing.editable.value]).toEqual([true, false])
+    expect([...doc.getMap('rectangles').keys()]).toEqual(['theirs'])
+    expect(shown.at(-1)?.rectangles.map((shape) => shape.id)).toEqual(['theirs'])
+    drawing.close()
+  })
 })
 
 describe('restoring a version', () => {
@@ -296,5 +474,59 @@ describe('restoring a version', () => {
 
     expect(shared.opened?.onVersionRestored).toBe(told)
     drawing.close()
+  })
+})
+
+describe('pictures for an export', () => {
+  function pictureSession(status: string, src: string | null) {
+    const handle = { status: ref(status), src: ref(src) }
+    const drawing = createLiveDrawing(
+      fromPartial<DocumentSession>({
+        nodeId: 'node-1',
+        state: ref('Active'),
+        access: ref({ role: 40 }),
+        media: () => handle,
+        credentials: { context: { scope: 'link' } },
+      }),
+    )
+    return { drawing, handle }
+  }
+
+  it('waits for a loading picture, and gives up on a refused one at once', async () => {
+    const { drawing, handle } = pictureSession('loading', null)
+    const loading = drawing.loadPicture('pic1')
+    handle.src.value = '/files/pic1.png'
+    handle.status.value = 'ready'
+
+    expect(await loading).toBe('/files/pic1.png')
+    expect(await pictureSession('refused', null).drawing.loadPicture('pic2')).toBe('')
+    expect(await drawing.loadPicture('https://example.com/a.png')).toBe('https://example.com/a.png')
+  })
+
+  it('gives up on a picture that never loads', async () => {
+    vi.useFakeTimers()
+    try {
+      const loading = pictureSession('unanswered', null).drawing.loadPicture('pic3')
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await loading).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('names a picture by its Drive title without the upload prefix', async () => {
+    const { drawing } = pictureSession('ready', '/x')
+    nodes.query.mockResolvedValueOnce({ title: '0a1b2c3d beach.png' })
+    nodes.query.mockResolvedValueOnce({ title: 'Business plan.png' })
+    nodes.query.mockRejectedValueOnce(new Error('refused'))
+
+    expect(await drawing.pictureName('pic1')).toBe('beach.png')
+    expect(await drawing.pictureName('pic2')).toBe('Business plan.png')
+    expect(await drawing.pictureName('pic3')).toBe('Untitled picture')
+    expect(nodes.query).toHaveBeenCalledWith(
+      'drive.nodes.get',
+      { node: 'pic1' },
+      { context: { scope: 'link' } },
+    )
   })
 })

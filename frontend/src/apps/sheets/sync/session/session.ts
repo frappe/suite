@@ -168,6 +168,7 @@ export class Session implements SheetSession {
   private readonly listeners = new Set<SessionEvents>()
   private readonly awaited = new Set<string>()
   private readonly unheard: Notice[] = []
+  private readonly clashes: Notice[] = []
   private readonly locks: HeldLock[] = []
   private readonly closing = new AbortController()
   private readonly stored = new Map<string, Pick<Unsent, 'from' | 'seq'>>()
@@ -324,7 +325,7 @@ export class Session implements SheetSession {
     const { canEdit, canChangeLayout } = this.status
     if (canEdit && (!isLayout || canChangeLayout)) return null
     const kind = canEdit ? 'needs-internet' : 'read-only'
-    return { state: 'refused', notice: { kind, action: '', cells: [] } }
+    return { state: 'refused', notice: { kind, actions: [], cells: [] } }
   }
 
   private act(work: () => Made, again?: 'undo' | 'redo'): EditResult {
@@ -334,7 +335,7 @@ export class Session implements SheetSession {
     if (this.replica.isStale) this.recalculate()
     this.afterChange()
     if (made.state === 'nothing') return made
-    const { memo } = made.unsent
+    const { memo } = made
     const result: EditResult =
       memo === undefined ? { state: made.state } : { state: made.state, memo }
     return again ? { ...result, tabs: tabsBack(again, made) } : result
@@ -345,6 +346,7 @@ export class Session implements SheetSession {
     this.storeUnsent()
     this.recalculateSoon()
     this.send()
+    this.tellClashes()
     this.tellStatus()
   }
 
@@ -369,10 +371,27 @@ export class Session implements SheetSession {
     this.each((events) => events.statusChanged?.(status))
   }
 
-  private tell({ kind, action, cells, unsent }: Told): void {
+  private tell({ kind, action, cells, unsent, rest = [] }: Told): void {
     const reason = KEPT[kind]
-    if (unsent && reason) this.setAside([unsent], reason)
-    const notice: Notice = { kind, action, cells }
+    if (unsent && reason) this.setAside([unsent, ...rest], reason)
+    const notice: Notice = { kind, actions: action ? [action] : [], cells }
+    if (kind !== 'changed') {
+      this.announce(notice)
+      return
+    }
+    this.clashes.push(notice)
+  }
+
+  private tellClashes(): void {
+    if (this.pushing) return
+    const clashes = this.clashes.splice(0)
+    if (!clashes.length) return
+    const actions = clashes.flatMap((clash) => clash.actions)
+    const cells = clashes.flatMap((clash) => clash.cells)
+    this.announce({ kind: 'changed', actions, cells })
+  }
+
+  private announce(notice: Notice): void {
     if (!this.listeners.size) this.unheard.push(notice)
     this.each((events) => events.noticed?.(notice))
   }
@@ -918,8 +937,12 @@ export class Session implements SheetSession {
       this.setTrouble(troubleOf(refusalOf(reply), 'lost-read') ?? this.trouble)
     else if (!canWrite && this.place.canWrite) this.setTrouble('lost-edit')
     else if (canWrite) {
+      const changed = !this.place.canWrite
       this.place = { ...this.place, canWrite }
       if (this.trouble === 'lost-edit' || this.trouble === 'lost-read') this.setTrouble(null)
+      else if (changed) this.tellStatus()
+    } else if (this.trouble === 'lost-read') {
+      this.setTrouble(null)
     }
     this.pull()
   }
@@ -954,9 +977,10 @@ export class Session implements SheetSession {
   }
 }
 
-function tabsBack(kind: 'undo' | 'redo', { unsent }: Extract<Made, { unsent: Unsent }>): string[] {
-  const isWaiting = unsent.kind !== kind
-  return unsent.form.flatMap((step) => {
+function tabsBack(kind: 'undo' | 'redo', made: Exclude<Made, { state: 'nothing' }>): string[] {
+  const isWaiting = made.kind !== kind
+  const { form } = made
+  return form.flatMap((step) => {
     if (step.op === 'restore') return isWaiting || 'axis' in step ? [] : [step.sheet]
     if (step.op !== 'tab') return []
     const isBack = isWaiting ? step.do === 'delete' : step.do === 'add' || step.do === 'duplicate'

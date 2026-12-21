@@ -8,14 +8,18 @@ import { cellKey, movedBack, movesIn, stillOwn, toForm, type Moved } from './edi
 import {
   changesLists,
   follow,
+  isFollowed,
   isWrite,
   listsAfter,
   movesForms,
+  namedTabs,
+  piecesOf,
   sheetsOf,
-  touch,
+  touchedBy,
   touchLooks,
   undoForm,
   waitsForServer,
+  walkOf,
   type FormCell,
   type FormStep,
   type SavedChange,
@@ -39,6 +43,7 @@ export interface Unsent {
   undoes?: number
   after?: number
   memo?: unknown
+  group?: string
 }
 
 export interface StoredUnsent {
@@ -60,12 +65,14 @@ export interface PushedChange {
   change: Change
 }
 
-export interface Told extends Notice {
+export interface Told extends Omit<Notice, 'actions'> {
+  action: string
   unsent?: Unsent
+  rest?: Unsent[]
 }
 
 interface Done {
-  unsent: Unsent | null
+  parts: Unsent[]
   form: FormStep[]
   rev: number
   memo: unknown
@@ -90,11 +97,14 @@ export interface ReplicaOptions {
   updated(update: SheetUpdate): void
 }
 
-export type Made = { state: 'shown' | 'pending'; unsent: Unsent } | { state: 'nothing' }
+export type Made =
+  | { state: 'shown' | 'pending'; kind: Unsent['kind']; memo: unknown; form: FormStep[] }
+  | { state: 'nothing' }
 
 const PUSHED_CHANGES = 48
 const PUSHED_CELLS = 20_000
 const TRIES_MAX = 30
+const PART_CHARS = 2 ** 20
 const NOTHING: Made = { state: 'nothing' }
 
 export const actionOf = ({ from, seq }: Pick<Unsent, 'from' | 'seq'>) => `${from.sid}:${seq}`
@@ -191,8 +201,9 @@ export class Replica {
       return NOTHING
     }
     open.memo = memo
-    this.remember(open)
-    return this.stateOf(open)
+    const parts = this.split(open)
+    this.remember(parts)
+    return this.stateOf(parts)
   }
 
   cancel(): Made {
@@ -206,27 +217,55 @@ export class Replica {
     const form = toForm(edits, this.workbook)
     if (!form.length) return NOTHING
     if (!this.open) {
-      const unsent = this.add('edit', form)
-      unsent.memo = memo
-      this.remember(unsent)
-      this.tellShown(unsent)
-      return this.stateOf(unsent)
+      const parts = this.addParts('edit', form)
+      for (const part of parts) part.memo = memo
+      this.remember(parts)
+      this.tellShown(parts)
+      return this.stateOf(parts)
     }
     this.open.form.push(...structuredClone(form))
     this.show(this.open, form)
     const steps = this.shown.get(this.open)?.at(-1)?.steps
     if (steps) this.options.updated(updateOf(steps, 'self'))
-    return this.stateOf(this.open)
+    return this.stateOf([this.open])
   }
 
-  private stateOf(unsent: Unsent): Made {
-    if (!this.unsent.includes(unsent)) return NOTHING
-    return { state: this.shown.has(unsent) ? 'shown' : 'pending', unsent }
+  private stateOf(parts: readonly Unsent[]): Made {
+    const alive = parts.filter((part) => this.unsent.includes(part))
+    const [first] = alive
+    if (!first) return NOTHING
+    const isShown = alive.every((part) => this.shown.has(part))
+    const form = alive.flatMap((part) => part.form)
+    return { state: isShown ? 'shown' : 'pending', kind: first.kind, memo: first.memo, form }
   }
 
-  private tellShown(unsent: Unsent): void {
-    const steps = (this.shown.get(unsent) ?? []).flatMap((part) => part.steps)
+  private tellShown(parts: readonly Unsent[]): void {
+    const steps = parts.flatMap((unsent) =>
+      (this.shown.get(unsent) ?? []).flatMap((part) => part.steps),
+    )
     if (steps.length) this.options.updated(updateOf(steps, 'self'))
+  }
+
+  private addParts(kind: Unsent['kind'], form: FormStep[], undoes?: number): Unsent[] {
+    return grouped(piecesOf(form, PART_CHARS).map((piece) => this.add(kind, piece, undoes)))
+  }
+
+  private split(unsent: Unsent): Unsent[] {
+    const [first, ...rest] = piecesOf(unsent.form, PART_CHARS)
+    const at = this.unsent.indexOf(unsent)
+    if (!first || !rest.length || at < 0 || unsent.seq !== this.lastSeq) return [unsent]
+    this.takeBackFrom(at)
+    unsent.form = first
+    const later = rest.map((form): Unsent => ({ ...unsent, seq: ++this.lastSeq, form }))
+    this.unsent.splice(at + 1, 0, ...later)
+    this.showFrom(at)
+    return grouped([unsent, ...later])
+  }
+
+  private laterParts(unsent: Unsent): Unsent[] {
+    const { group, from, seq } = unsent
+    if (group === undefined) return []
+    return this.unsent.filter((one) => one.group === group && one.from === from && one.seq > seq)
   }
 
   private add(kind: Unsent['kind'], form: FormStep[], undoes?: number): Unsent {
@@ -238,16 +277,24 @@ export class Replica {
     return unsent
   }
 
-  private remember(unsent: Unsent, moves = movesIn(unsent.form, this.workbook)): void {
-    if (!this.unsent.includes(unsent)) return
-    if (unsent.kind === 'edit') this.undone = []
-    const stack = unsent.kind === 'undo' ? this.undone : this.done
-    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo, moves })
+  private remember(
+    parts: readonly Unsent[],
+    moves = movesIn(
+      parts.flatMap((part) => part.form),
+      this.workbook,
+    ),
+  ): void {
+    const alive = parts.filter((part) => this.unsent.includes(part))
+    const [first] = alive
+    if (!first) return
+    if (first.kind === 'edit') this.undone = []
+    const stack = first.kind === 'undo' ? this.undone : this.done
+    stack.push({ parts: alive, form: [], rev: 0, memo: first.memo, moves })
   }
 
   next(kind: 'undo' | 'redo'): FormStep[] {
     const last = (kind === 'undo' ? this.done : this.undone).at(-1)
-    return last?.unsent?.form ?? last?.form ?? []
+    return last ? [...last.parts.flatMap((part) => part.form), ...last.form] : []
   }
 
   get sender(): Sender {
@@ -277,16 +324,22 @@ export class Replica {
     const stack = kind === 'undo' ? this.done : this.undone
     const last = wanted ?? stack.findLast((done) => !this.wanted.has(done))
     if (!last || !stack.includes(last)) return NOTHING
-    const { unsent } = last
-    const shown = unsent && this.shown.get(unsent)
-    if (unsent && !shown) {
+    const { parts } = last
+    const waiting = parts.find((part) => !this.shown.has(part))
+    if (waiting) {
       this.wanted.set(last, kind)
-      return { state: 'pending', unsent }
+      const form = parts.flatMap((part) => part.form)
+      return { state: 'pending', kind: waiting.kind, memo: waiting.memo, form }
     }
     stack.splice(stack.indexOf(last), 1)
-    const undo = unsent
-      ? (shown ?? []).toReversed().flatMap(({ steps, results }) => this.undoOf(steps, results))
-      : last.form
+    const shownUndo = parts
+      .toReversed()
+      .flatMap((part) =>
+        (this.shown.get(part) ?? [])
+          .toReversed()
+          .flatMap(({ steps, results }) => this.undoOf(steps, results)),
+      )
+    const undo = [...shownUndo, ...last.form]
     const { moves } = last
     const back = kind === 'undo' && moves.length ? movedBack(moves, undo, this.workbook) : undo
     if (!back) {
@@ -296,8 +349,8 @@ export class Replica {
     const { form, isCut } = stillOwn(back, this.workbook)
     if (isCut) this.options.tell({ kind: 'cant-undo', action: '', cells: [] })
     if (!form.length) return wanted || isCut ? NOTHING : this.again(kind)
-    const made = this.add(kind, form, unsent ? undefined : last.rev)
-    made.memo = last.memo
+    const made = this.addParts(kind, form, parts.length ? undefined : last.rev)
+    for (const part of made) part.memo = last.memo
     this.remember(made, moves)
     this.tellShown(made)
     return this.stateOf(made)
@@ -370,23 +423,33 @@ export class Replica {
     if (!this.isApplying) this.takeBackFrom(at)
     this.unsent.splice(at, 1)
     if (!this.isApplying) this.showFrom(at)
-    const isOther = (done: Done) => done.unsent !== unsent
-    this.done = this.done.filter(isOther)
-    this.undone = this.undone.filter(isOther)
+    for (const done of [...this.done, ...this.undone])
+      done.parts = done.parts.filter((part) => part !== unsent)
+    const isKept = (done: Done) => done.parts.length > 0 || done.form.length > 0
+    this.done = this.done.filter(isKept)
+    this.undone = this.undone.filter(isKept)
   }
 
   private drop(unsent: Unsent, kind: NoticeKind | null): void {
-    const cells = cellsOf(unsent.form)
-    const dropped = droppedCells(unsent.form)
-    const rewritten = this.unwrite(unsent, dropped)
-    this.remove(unsent)
+    if (!this.unsent.includes(unsent)) return
+    const rest = this.laterParts(unsent)
+    const parts = [unsent, ...rest]
+    const cells = parts.flatMap((part) => cellsOf(part.form))
+    const dropped = parts.flatMap((part) => droppedCells(part.form))
+    const rewritten = this.unwrite(unsent, dropped, parts)
+    for (const part of parts.toReversed()) this.remove(part)
     this.options.dropped(dropped, rewritten)
-    if (kind) this.options.tell({ kind, action: actionOf(unsent), cells, unsent })
+    if (kind) this.options.tell({ kind, action: actionOf(unsent), cells, unsent, rest })
   }
 
-  private unwrite(unsent: Unsent, dropped: readonly DroppedCell[]): Unsent[] {
+  private unwrite(
+    unsent: Unsent,
+    dropped: readonly DroppedCell[],
+    parts: readonly Unsent[],
+  ): Unsent[] {
     const later = new Map<string, { cell: FormCell; owner: Unsent }>()
-    for (const owner of this.unsent.slice(this.unsent.indexOf(unsent) + 1))
+    const owners = this.unsent.slice(this.unsent.indexOf(unsent) + 1)
+    for (const owner of owners.filter((one) => !parts.includes(one)))
       for (const { sheet, cell } of writtenCells(owner.form)) {
         const key = cellKey(sheet, cell.r, cell.c)
         if (!later.has(key)) later.set(key, { cell, owner })
@@ -512,14 +575,9 @@ export class Replica {
   }
 
   private walk(steps: readonly Step[]) {
-    let lists = this.workbook.lists
-    if (steps.some(changesLists)) lists = lists.clone()
-    this.listsThen = lists
-    return steps.map((step) => {
-      const before = lists
-      lists = listsAfter(before, step, this.oldTabs)
-      return { step, before, after: lists }
-    })
+    const walk = walkOf(this.workbook.lists, steps, this.oldTabs)
+    this.listsThen = walk[0]?.before ?? this.workbook.lists
+    return walk
   }
 
   private forgetUndo(): void {
@@ -542,9 +600,7 @@ export class Replica {
     const forms = this.formsBefore(rev)
     if (!isOwn) {
       for (const sheet of namedTabs(step)) this.touchedAt.set(sheet, rev)
-      const wrote = (result.cells ?? []).filter(({ status }) => status === 'write')
-      if (wrote.length && 'sheet' in step && step.sheet !== null)
-        for (const form of forms) touch(form, step.sheet, wrote)
+      const wrote = touchedBy(forms, step, result)
       for (const unsent of this.unsent)
         if (
           unsent.kind !== 'edit' &&
@@ -553,7 +609,7 @@ export class Replica {
         )
           this.options.tell({ kind: 'cant-undo', action: actionOf(unsent), cells: [] })
     }
-    if (!movesForms(step) || result.status === 'skip' || result.status === 'stopped') return
+    if (!isFollowed(step, result)) return
     this.landed.follow(step)
     for (const form of forms) follow(form, step, before, after)
   }
@@ -568,12 +624,12 @@ export class Replica {
       const kind = unsent.kind === 'edit' ? 'changed' : 'cant-undo'
       this.options.tell({ kind, action, cells: skipped })
     }
-    const done = [...this.done, ...this.undone].find((one) => one.unsent === unsent)
+    const done = [...this.done, ...this.undone].find((one) => one.parts.includes(unsent))
     if (!done) return isWhole
-    done.unsent = null
+    done.parts = done.parts.filter((part) => part !== unsent)
     done.rev = rev
-    done.form = this.undoOf(change.ops, results)
-    if (done.form.length) return isWhole
+    done.form = [...this.undoOf(change.ops, results), ...done.form]
+    if (done.form.length || done.parts.length) return isWhole
     this.done = this.done.filter((one) => one !== done)
     this.undone = this.undone.filter((one) => one !== done)
     return isWhole
@@ -720,15 +776,6 @@ function skippedCells(steps: readonly Step[], results: readonly StepResult[]): C
   })
 }
 
-function namedTabs(step: Step): string[] {
-  const named = [
-    'sheet' in step ? step.sheet : null,
-    'from' in step ? step.from : null,
-    'cut' in step ? step.cut?.sheet : null,
-  ]
-  return named.flatMap((sheet) => (sheet ? [sheet] : []))
-}
-
 export function updateOf(steps: readonly Step[], from: SheetUpdate['from']): SheetUpdate {
   return { from, steps, tabs: tabsOf(steps), isLayout: steps.some(changesLists) }
 }
@@ -739,4 +786,10 @@ function tabsOf(steps: readonly Step[]): string[] | 'all' {
       step.op === 'load' || step.op === 'name' || (step.op === 'put' && step.sheet === null),
   )
   return isWhole ? 'all' : [...new Set(steps.flatMap(namedTabs))]
+}
+
+function grouped(parts: Unsent[]): Unsent[] {
+  const [first, ...rest] = parts
+  if (first && rest.length) for (const part of parts) part.group = actionOf(first)
+  return parts
 }

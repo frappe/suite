@@ -29,7 +29,7 @@ class TestAgentGuide(IntegrationTestCase):
 
         self.assertEqual(answer.status_code, 200)
         self.assertEqual(answer.mimetype, "text/markdown")
-        self.assertIn("SITE=https://agents.example.test\n", answer.get_data(as_text=True))
+        self.assertIn("frappectl auth login https://agents.example.test`", answer.get_data(as_text=True))
 
     def test_the_guide_and_the_skill_name_the_api_version_the_site_answers(self):
         answer = routes.agent_guide()

@@ -667,6 +667,19 @@ def upload_finish(
     return shapes.node_shape(node_core.stored(node))
 
 
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=300, seconds=60, user_based=True)
+@_route
+def upload_from_file(parent_node: Given = None, file: Given = None) -> dict:
+    """Move one private File the caller uploaded into a new file below `parent_node`."""
+    node = upload_core.from_file(
+        _principals(),
+        shapes.required_text(parent_node, "parent_node"),
+        shapes.required_text(file, "file"),
+    )
+    return shapes.node_shape(node_core.stored(node))
+
+
 def _chunk_bytes() -> bytes:
     """Read one chunk body without buffering more than Drive allows.
 

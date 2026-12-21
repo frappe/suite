@@ -1,5 +1,8 @@
 import 'fake-indexeddb/auto'
 
+import { createHash } from 'node:crypto'
+import { setTimeout as realWait } from 'node:timers/promises'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import formatUndo from '../__fixtures__/format-undo.json'
@@ -10,8 +13,9 @@ import { openDevice } from './device'
 import { openSession, openSheet, Session } from './session'
 import { MemoryDevice } from './simulation/device'
 import { answerRequest, jsonAnswer } from './simulation/http'
-import { TestServer } from './simulation/server'
+import { TestServer, type EditMax } from './simulation/server'
 import type {
+  CellArea,
   Edit,
   Notice,
   SessionEvents,
@@ -27,21 +31,28 @@ const ADA = 'ada@example.com'
 let lastNode = 0
 
 class Net {
-  readonly server = new TestServer(emptyCopy.head.tabs)
+  readonly server: TestServer
+
+  constructor({ editMax }: { editMax?: EditMax } = {}) {
+    this.server = new TestServer(emptyCopy.head.tabs, { editMax })
+  }
+
   readonly copies = new Map([[0, emptyCopy]])
   readonly node = `sheet-${++lastNode}`
   isOnline = true
+  readonly away = new Set<string>()
   answer: Answering = () => undefined
   private device?: MemoryDevice
-  private readonly sessions = new Set<SheetSession>()
+  private readonly sessions = new Map<SheetSession, string>()
 
   host(user = ADA): SessionHost {
     return {
       node: this.node,
       user,
       joinRooms: () => {},
-      request: async (request) => {
-        if (!this.isOnline) throw new TypeError('Failed to fetch')
+      request: async (sent) => {
+        if (!this.isOnline || this.away.has(user)) throw new TypeError('Failed to fetch')
+        const request = sent.body ? { ...sent, body: unzipped(sent.body) } : sent
         const before = this.server.head
         const answer = this.answer(request) ?? answerRequest(request, this.server, this.copies)
         if (this.server.head > before) this.announce(before)
@@ -54,8 +65,9 @@ class Net {
     const { lineage, epoch, head } = this.server
     const message = { lineage, epoch, head, changes: this.server.changes(after) }
     queueMicrotask(() => {
-      for (const session of this.sessions)
-        if (this.isOnline) session.heard({ kind: 'changes', message: structuredClone(message) })
+      for (const [session, user] of this.sessions)
+        if (this.isOnline && !this.away.has(user))
+          session.heard({ kind: 'changes', message: structuredClone(message) })
     })
   }
 
@@ -64,7 +76,7 @@ class Net {
     this.device = device
     const opened = await (device ? openSession(host, device) : openSheet(host))
     if (opened.state !== 'open') throw new Error('The sheet is on the old system')
-    this.sessions.add(opened.session)
+    this.sessions.set(opened.session, host.user)
     if (this.isOnline) opened.session.heard({ kind: 'joined' })
     const tab = new Tab(opened.session)
     opened.session.listen(events)
@@ -91,16 +103,31 @@ class Net {
   async go(isOnline: boolean): Promise<void> {
     if (!isOnline) await this.stored()
     this.isOnline = isOnline
-    for (const session of this.sessions) session.heard({ kind: isOnline ? 'online' : 'offline' })
+    for (const session of this.sessions.keys())
+      session.heard({ kind: isOnline ? 'online' : 'offline' })
+    await settle()
+  }
+
+  async goAway(user: string, isAway: boolean): Promise<void> {
+    if (isAway) this.away.add(user)
+    else this.away.delete(user)
+    for (const [session, of] of this.sessions)
+      if (of === user) session.heard({ kind: isAway ? 'offline' : 'online' })
     await settle()
   }
 }
 
 class Tab {
   readonly notices: Notice['kind'][] = []
+  readonly told: Notice[] = []
 
   constructor(readonly session: SheetSession) {
-    session.listen({ noticed: ({ kind }) => this.notices.push(kind) })
+    session.listen({
+      noticed: (notice) => {
+        this.notices.push(notice.kind)
+        this.told.push(notice)
+      },
+    })
   }
 
   type(cell: string, text: string) {
@@ -114,6 +141,11 @@ class Tab {
   shown(cell: string): string | null {
     return this.session.workbook.shown(MAIN, ...placeOf(cell))
   }
+}
+
+function unzipped(body: Uint8Array): Uint8Array<ArrayBuffer> {
+  const isGzip = body[0] === 0x1f && body[1] === 0x8b
+  return new Uint8Array(isGzip ? gunzipSync(body) : body)
 }
 
 function placeOf(cell: string): [string, string] {
@@ -261,6 +293,48 @@ describe('a sheet on the new sync', () => {
     expect(tab.session.status).toMatchObject({ unsent: 0, trouble: null, canChangeLayout: true })
   })
 
+  it('back online, tells one count for all the changes someone else wrote over meanwhile', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+    await net.goAway(ADA, true)
+    const cells = Array.from({ length: 12 }, (_, i) => `A${i + 1}`)
+    for (const cell of cells) ada.type(cell, 'mine')
+    for (const cell of cells) ben.type(cell, 'theirs')
+    await settle(2000)
+
+    await net.goAway(ADA, false)
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(2000)
+    expect(ada.text('A12')).toBe('theirs')
+    expect(ada.told).toEqual([
+      expect.objectContaining({
+        kind: 'changed',
+        actions: expect.any(Array),
+        cells: expect.any(Array),
+      }),
+    ])
+    expect(ada.told[0]?.cells).toHaveLength(12)
+    expect(ada.told[0]?.actions).toHaveLength(12)
+  })
+
+  it('tells a single change someone else wrote over as before, without a count', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+    await net.goAway(ADA, true)
+    ada.type('A1', 'mine')
+    ben.type('A1', 'theirs')
+    await settle(2000)
+
+    await net.goAway(ADA, false)
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(2000)
+    expect(ada.told).toEqual([
+      { kind: 'changed', actions: [expect.any(String)], cells: [expect.anything()] },
+    ])
+  })
+
   it('catches up in batches without recalculating for each one', async () => {
     const net = new Net()
     const recalculated = vi.fn()
@@ -293,6 +367,153 @@ describe('a sheet on the new sync', () => {
 
     expect(tab.session.status).toMatchObject({ canEdit: false, trouble: 'too-many-cells' })
     expect(tab.type('A1', 'x')).toMatchObject({ state: 'refused', notice: { kind: 'read-only' } })
+  })
+})
+
+describe('an edit too large for one change', () => {
+  const zipped = (value: unknown) => gzipSync(JSON.stringify(value)).length
+  const editMax: EditMax = { bytes: 2 ** 20, sizeOf: zipped }
+  const sent = async (tab: Tab) => {
+    for (let i = 0; i < 400 && (tab.session.status.unsent || !i); i++) {
+      await settle(100)
+      await realWait(5)
+    }
+    await settle(100)
+  }
+  const long = (mark: string, length = 900) => {
+    let text = mark
+    for (let i = 0; text.length < length; i++)
+      text += createHash('sha256').update(`${mark}:${i}`).digest('base64url')
+    return text.slice(0, length)
+  }
+  const textOf = (mark: string, row: number, col: number) => long(`${mark}${row}.${col}`)
+  const wide = (mark: string): Edit => {
+    const cells = []
+    for (let r = 1; r <= 1000; r++)
+      for (const c of [1, 2]) cells.push({ row: `0.${r}`, col: `0.${c}`, text: textOf(mark, r, c) })
+    return { op: 'set', sheet: MAIN, cells }
+  }
+
+  it('lands whole in pieces, other tabs get all of it, and one undo takes it all back', async () => {
+    const net = new Net({ editMax })
+    const ada = await net.open()
+    const ben = await net.open()
+    expect(zipped(wide('x'))).toBeGreaterThan(editMax.bytes)
+
+    expect(ada.session.edit(wide('x')).state).toBe('shown')
+    await sent(ada)
+    const pieces = net.server.head
+    expect(pieces).toBeGreaterThan(1)
+    expect([ada.notices, ben.text('A1'), ben.text('B1000')]).toEqual([
+      [],
+      textOf('x', 1, 1),
+      textOf('x', 1000, 2),
+    ])
+
+    ada.type('C1', 'small')
+    await sent(ada)
+    expect(net.server.head).toBe(pieces + 1)
+
+    ada.session.undo()
+    ada.session.undo()
+    await sent(ada)
+    expect([ada.notices, ben.text('A1'), ben.text('B1000'), ben.text('C1')]).toEqual([
+      [],
+      '',
+      '',
+      '',
+    ])
+    expect(ada.session.status.canUndo).toBe(false)
+
+    ada.session.redo()
+    await sent(ada)
+    expect([ada.notices, ben.text('A1'), ben.text('B1000')]).toEqual([
+      [],
+      textOf('x', 1, 1),
+      textOf('x', 1000, 2),
+    ])
+  })
+
+  it('splits an action made of many edits, as an import is, and one undo takes it all back', async () => {
+    const net = new Net({ editMax })
+    const ada = await net.open()
+    const ben = await net.open()
+    ada.session.begin()
+    ada.session.edit(wide('i'))
+    ada.session.edit(typed('C1', 'last'))
+    expect(ada.session.finish().state).toBe('shown')
+    await sent(ada)
+    expect(net.server.head).toBeGreaterThan(1)
+    expect([ben.text('A1'), ben.text('B1000'), ben.text('C1')]).toEqual([
+      textOf('i', 1, 1),
+      textOf('i', 1000, 2),
+      'last',
+    ])
+
+    ada.session.undo()
+    await sent(ada)
+    expect([ada.notices, ben.text('A1'), ben.text('B1000'), ben.text('C1')]).toEqual([
+      [],
+      '',
+      '',
+      '',
+    ])
+  })
+
+  it('drops the rest of an action when one of its pieces is refused, and undo takes back what landed', async () => {
+    const net = new Net({ editMax })
+    const ada = await net.open()
+    let isRefused = false
+    net.answer = (request) => {
+      if (request.address !== 'push' || isRefused) return undefined
+      const push = JSON.parse(new TextDecoder().decode(request.body))
+      if (push.changes.length < 2) return undefined
+      isRefused = true
+      const landed = net.server.push({ ...push, changes: push.changes.slice(0, 1) })
+      const rest = push.changes
+        .slice(1)
+        .map(({ seq }: { seq: number }) => ({ seq, refused: 'old' }))
+      return jsonAnswer(200, { ...landed, answers: [...landed.answers, ...rest] })
+    }
+    ada.session.edit(wide('p'))
+    await sent(ada)
+    expect([net.server.head, ada.notices]).toEqual([1, ['too-old']])
+    expect([ada.text('A1'), ada.text('B1000')]).toEqual([textOf('p', 1, 1), ''])
+
+    ada.session.undo()
+    await sent(ada)
+    const ben = await net.open()
+    expect([ada.notices, ada.text('A1'), ben.text('A1'), ben.text('A500')]).toEqual([
+      ['too-old'],
+      '',
+      '',
+      '',
+    ])
+  })
+
+  it('keeps a cut and paste one move, refused whole when it is too large', async () => {
+    const net = new Net({ editMax })
+    const ada = await net.open()
+    ada.session.edit(wide('m'))
+    await sent(ada)
+    const head = net.server.head
+    const from = { sheet: MAIN, rows: [[0, 1, 1000]], cols: [[0, 1, 2]] } satisfies CellArea
+    ada.session.edit({ op: 'moveCells', from, to: { sheet: MAIN, row: '0.1', col: '0.4' } })
+    await sent(ada)
+    expect([net.server.head, ada.notices, ada.text('A1'), ada.text('D1') ?? '']).toEqual([
+      head,
+      ['too-large'],
+      textOf('m', 1, 1),
+      '',
+    ])
+  })
+
+  it('still refuses one cell that alone is too large, with the same notice', async () => {
+    const net = new Net({ editMax })
+    const ada = await net.open()
+    ada.type('A1', long('y', 2_000_000))
+    await sent(ada)
+    expect([ada.text('A1') ?? '', net.server.head, ada.notices]).toEqual(['', 0, ['too-large']])
   })
 })
 

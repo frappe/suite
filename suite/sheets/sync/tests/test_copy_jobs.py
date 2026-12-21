@@ -9,6 +9,7 @@ import orjson
 from frappe import storage
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
+from frappe.utils.logging import connection_for
 
 import suite
 from suite.content import checker, convert
@@ -215,6 +216,23 @@ class TestCopyJobs(SheetCase):
 
             copy_jobs.make_copy(self.doc_id)
             self.assertEqual(self.open()["copy"], 0, "the built code is of the old version")
+
+    def test_a_converter_bundle_of_another_version_is_logged_once_an_hour_not_once_per_copy(self):
+        frappe.cache.delete_value("suite_sheets_converter_out_of_date")
+        self.addCleanup(frappe.cache.delete_value, "suite_sheets_converter_out_of_date")
+        self.save(typed(A1="one"))
+        started = now_datetime()
+
+        with patch.object(upgrades, "APPLY_VERSION", upgrades.APPLY_VERSION + 1):
+            for _ in range(2):
+                frappe.cache.delete_value(copy_jobs.TRIED_KEY.format(self.doc_id))
+                copy_jobs.make_copy(self.doc_id)
+
+        self.assertEqual(self.doc.copy_rev, 0)
+        logged = connection_for("Error Log").get_all(
+            "Error Log", filters={"creation": [">", started], "method": ["like", "Sheets:%"]}, pluck="method"
+        )
+        self.assertEqual(logged, ["Sheets: the converter bundle is out of date, rebuild it"])
 
 
 class TestCopySchedule(SheetCase):

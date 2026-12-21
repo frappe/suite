@@ -129,7 +129,6 @@ suite.composition.patches.initialize_account_states
 execute:frappe.db.set_single_value("Suite Settings", "is_onboarded", 1) if frappe.is_setup_complete() else None
 suite.suite_core.patches.move_blob_store_out_of_private
 suite.suite_core.patches.align_owner_with_user
-suite.suite_core.patches.remove_desk_access_from_suite_roles
 # Frappe's 25 MB per-file default is too small for Drive. Leaves a site's own value alone.
 suite.suite_core.patches.set_default_max_file_size
 suite.suite_core.patches.rename_suite_cloud_credentials
@@ -177,3 +176,7 @@ suite.mail.patches.mark_own_mail_read
 suite.mail.patches.screen_subdomains_of_screened_domains
 # Allow Public Links is new and on by default; a Check with no stored value would read as off.
 suite.suite_core.patches.store_public_links_default
+# Sheets: give back the convert tries an out-of-date converter bundle used up, and queue those sheets again.
+suite.sheets.patches.retry_sheets_a_stale_converter_left
+# Runs before the fixture sync, which would otherwise save every Website User who holds a Suite role.
+suite.suite_core.patches.make_suite_users_system_users

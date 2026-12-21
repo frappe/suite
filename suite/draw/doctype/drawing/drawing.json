@@ -34,6 +34,7 @@
       "description": "The collaborative scene's latest checked state, base64, which the content layer writes."
     }
   ],
+  "in_create": 1,
   "module": "Draw",
   "name": "Drawing",
   "permissions": [
@@ -45,6 +46,7 @@
       "delete": 1
     }
   ],
+  "read_only": 1,
   "sort_field": "modified",
   "sort_order": "DESC",
   "title_field": "title",

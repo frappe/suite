@@ -4,16 +4,18 @@ import { eventRowId, sameEvent, serverEventId } from './eventIdentity'
 
 describe('eventRowId', () => {
   it('tells apart two accounts that named an event the same thing', () => {
-    const mine = { name: 'ih|eaaaalw', event_id: 'eaaaalw', master_id: 'lw' }
-    const shared = { name: 'te|eaaaalw', event_id: 'eaaaalw', master_id: 'lw' }
+    const mine = { name: 'ih|eaaaalw', account: 'ih', event_id: 'eaaaalw', master_id: 'lw' }
+    const shared = { name: 'te|eaaaalw', account: 'te', event_id: 'eaaaalw', master_id: 'lw' }
 
     expect(eventRowId(mine)).not.toBe(eventRowId(shared))
   })
 
-  it('names a row the same way on every redraw', () => {
-    const event = { name: 'te|eaaaalw', event_id: 'eaaaalw', master_id: 'lw' }
+  it('names a row the same way on every redraw, even after a save renumbers the event', () => {
+    const event = { name: 'te|eaaaalw', account: 'te', event_id: 'eaaaalw', master_id: 'lw' }
+    const saved = { ...event, name: 'te|h1xs1eaaalw', event_id: 'h1xs1eaaalw' }
 
     expect(eventRowId(event)).toBe(eventRowId({ ...event }))
+    expect(eventRowId(saved)).toBe(eventRowId(event))
   })
 })
 

@@ -299,10 +299,7 @@ const {
   NOTIFY_DELETE_OPTIONS,
 } = useEventDelete(
   () => calendarEvent,
-  () => {
-    emit('reloadEvents')
-    emit('close')
-  },
+  () => emit('close'),
 )
 
 const {
@@ -447,7 +444,7 @@ const openInDesk = () =>
           <div class="flex flex-col" :class="variant === 'sheet' ? 'pt-2' : 'py-2'">
             <template v-if="meetUrl">
               <div class="flex items-center gap-2.5 px-4.5 py-2">
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
+                <MeetIcon class="size-6 shrink-0 text-meet" />
                 <div class="min-w-0 flex-1">
                   <div class="text-ink-gray-8 text-sm font-medium">
                     {{ __('Frappe Meet') }}

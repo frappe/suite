@@ -31,6 +31,25 @@ SET used_bytes = GREATEST(used_bytes - %(delta)s, 0)
 WHERE name = %(root)s
 """
 
+RECOMPUTE_USAGE_SQL = {
+    "nodes": """
+        SELECT COALESCE(SUM(size), 0) FROM `tabDrive Node`
+        WHERE root = %(root)s
+        FOR UPDATE
+    """,
+    "versions": """
+        SELECT COALESCE(SUM(v.size), 0) FROM `tabDrive Node Version` v
+        JOIN `tabDrive Node` n ON n.name = v.node
+        WHERE n.root = %(root)s
+        FOR UPDATE
+    """,
+    "reserved": """
+        SELECT COALESCE(SUM(reserved_bytes), 0) FROM `tabDrive Storage Reservation`
+        WHERE root = %(root)s
+        FOR UPDATE
+    """,
+}
+
 
 _INTEGER_TEXT = re.compile(r"[+-]?[0-9]+\Z")
 
@@ -330,24 +349,21 @@ def consume_storage_reservation(root: str, key: str, charged_bytes: int) -> None
 
 
 def recompute_usage(root: str) -> frappe._dict:
-    """Repair one Active or Archived root counter from all charged records."""
+    """Repair one Active or Archived root counter from all charged records.
+
+    The sums are locking reads, taken under the root lock. A plain read would
+    use the transaction's snapshot, which the daily job opens before this lock
+    when it lists the roots, and would miss bytes committed in between (#1025).
+    """
     pair = validate_root_pair(root, for_update=True)
-    totals = frappe.db.sql(
-        """
-        SELECT
-          (SELECT COALESCE(SUM(size), 0) FROM `tabDrive Node`
-            WHERE root = %(root)s) AS nodes,
-          (SELECT COALESCE(SUM(v.size), 0) FROM `tabDrive Node Version` v
-             JOIN `tabDrive Node` n ON n.name = v.node
-            WHERE n.root = %(root)s) AS versions,
-          (SELECT COALESCE(SUM(reserved_bytes), 0)
-             FROM `tabDrive Storage Reservation` WHERE root = %(root)s) AS reserved
-        """,
-        {"root": root},
-        as_dict=True,
-    )[0]
+    totals = frappe._dict(
+        {
+            field: int(frappe.db.sql(query, {"root": root})[0][0] or 0)
+            for field, query in RECOMPUTE_USAGE_SQL.items()
+        }
+    )
     before = int(pair.root.used_bytes or 0)
-    after = sum(int(totals.get(field) or 0) for field in ("nodes", "versions", "reserved"))
+    after = totals.nodes + totals.versions + totals.reserved
     if before != after:
         frappe.db.set_value("Drive Root", root, "used_bytes", after, update_modified=False)
     return frappe._dict(root=root, before=before, after=after, drift=after - before, **totals)

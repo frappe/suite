@@ -49,20 +49,25 @@
               >
                 <template v-if="peersBySubSheet.get(name)?.length" #suffix>
                   <span class="sn-tab-peers">
-                    <span
+                    <Tooltip
                       v-for="p in peersBySubSheet.get(name)!.slice(0, 3)"
                       :key="p.user"
-                      class="sn-tab-peer-dot sn-peer"
-                      :style="colourStyle(p.colour)"
-                      :title="p.full_name"
-                      @click.stop="emit('peer-click', p.user)"
-                    />
-                    <span
-                      v-if="peersBySubSheet.get(name)!.length > 3"
-                      class="sn-tab-peer-more"
-                      :title="__('{0} more', [String(peersBySubSheet.get(name)!.length - 3)])"
-                      >+{{ peersBySubSheet.get(name)!.length - 3 }}</span
+                      :text="p.full_name"
                     >
+                      <span
+                        class="sn-tab-peer-dot sn-peer"
+                        :style="colourStyle(p.colour)"
+                        @click.stop="emit('peer-click', p.user)"
+                      />
+                    </Tooltip>
+                    <Tooltip
+                      v-if="peersBySubSheet.get(name)!.length > 3"
+                      :text="__('{0} more', [String(peersBySubSheet.get(name)!.length - 3)])"
+                    >
+                      <span class="sn-tab-peer-more"
+                        >+{{ peersBySubSheet.get(name)!.length - 3 }}</span
+                      >
+                    </Tooltip>
                   </span>
                 </template>
               </TabTrigger>
@@ -104,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, TabList, Tabs, TabTrigger, toast, vOnOutsideClick } from 'frappe-ui'
+import { Button, TabList, Tabs, TabTrigger, toast, Tooltip, vOnOutsideClick } from 'frappe-ui'
 import { nextTick, ref, watch } from 'vue'
 
 import { colourStyle, type PeerColour } from '@/platform/collab/colours'

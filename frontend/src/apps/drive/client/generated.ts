@@ -1567,6 +1567,86 @@ const operationUploadFinish: MutationRef<UploadFinishInput, UploadFinishOutput, 
     loadValidators: async () => (await import('./validators')).operationUploadFinish,
   }
 
+export type UploadFromFileOutputAccessShape = {
+  role?: number
+  via_link?: string | null
+  source_node?: string | null
+  source_principal?: string | null
+  can_manage?: boolean
+}
+
+export type UploadFromFileOutputAudienceShape = {
+  kind: 'public' | 'organization' | 'link' | 'people'
+  people: number
+}
+
+export type UploadFromFileOutputBreadcrumbShape = {
+  name: string
+  title: string
+  kind: string
+  role: number
+}
+
+export type UploadFromFileOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
+
+export type UploadFromFileOutputPreviewShape = { url: string; expires: number }
+
+export type UploadFromFileInput = { parent_node: string; file: string }
+
+export type UploadFromFileOutput = {
+  name: string
+  title: string
+  kind: string
+  parent_node: string | null
+  root: string
+  state: string
+  trash_root: string | null
+  size: number
+  mime: string | null
+  url: string | null
+  content_doctype: string | null
+  content_docname: string | null
+  is_template: number
+  owner: UploadFromFileOutputPerson
+  creation: string | null
+  modified: string | null
+  content_modified: string | null
+  access?: UploadFromFileOutputAccessShape
+  audience?: UploadFromFileOutputAudienceShape
+  breadcrumbs?: Array<UploadFromFileOutputBreadcrumbShape>
+  contents_size?: number
+  preview?: UploadFromFileOutputPreviewShape | null
+  opened_at?: string | null
+  favourite?: boolean
+}
+
+export type UploadFromFileError =
+  'DriveNotFound' | 'DriveForbidden' | 'DriveConflict' | 'DriveOverQuota'
+
+const operationUploadFromFile: MutationRef<
+  UploadFromFileInput,
+  UploadFromFileOutput,
+  UploadFromFileError
+> = {
+  id: 'upload_from_file',
+  owner: 'drive',
+  kind: 'mutation',
+  publicName: 'uploads.fromFile',
+  method: 'POST',
+  path: 'uploads/from-file',
+  prefix: '/api/suite/drive/',
+  pathParams: [],
+  nodeParams: [],
+  entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict', 'DriveOverQuota'],
+  loadValidators: async () => (await import('./validators')).operationUploadFromFile,
+}
+
 export type NodeActivityOutputActivityShape = {
   name: string
   node: string
@@ -3368,6 +3448,7 @@ export const api = {
     create: operationUploadCreate,
     chunk: operationUploadChunk,
     finish: operationUploadFinish,
+    fromFile: operationUploadFromFile,
   },
   grants: {
     list: operationNodeGrants,

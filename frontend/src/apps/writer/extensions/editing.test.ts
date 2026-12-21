@@ -1,4 +1,5 @@
 import { Editor } from '@tiptap/core'
+import type { Node } from '@tiptap/pm/model'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { writerEditorExtensions } from '../editor-extensions'
@@ -258,5 +259,78 @@ describe('link and highlight look', () => {
     expect(editor.isActive('namedHighlight')).toBe(true)
     highlight()
     expect(editor.isActive('namedHighlight')).toBe(false)
+  })
+})
+
+function describeLine(block: Node) {
+  return `${block.type.name}:${block.textContent}`
+}
+
+function lines(editor: Editor) {
+  return editor.state.doc.children.flatMap((node) => {
+    if (node.type.name !== 'tab') return describeLine(node)
+
+    return [`tab ${node.attrs.id}`, ...node.children.map(describeLine)]
+  })
+}
+
+describe('the end of a tab', () => {
+  const nextTab = '<div data-tab-id="b"><p>bee</p></div>'
+  const embedCode = {
+    'text/plain': '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>',
+  }
+
+  it('types below an embed pasted on the last line, not in the next tab', () => {
+    const editor = writerEditor(`<div data-tab-id="a"><p>x</p></div>${nextTab}`)
+    editor.commands.setTextSelection(3)
+    paste(editor, embedCode)
+    editor.commands.insertContent('T')
+
+    expect(lines(editor)).toEqual([
+      'tab a',
+      'paragraph:x',
+      'iframe:',
+      'paragraph:T',
+      'tab b',
+      'paragraph:bee',
+    ])
+  })
+
+  it('types below an embed and a divider that end the first tab, and keeps the next tab', () => {
+    const editor = writerEditor(`<p>x</p>${nextTab}`)
+    editor.commands.setTextSelection(2)
+    paste(editor, embedCode)
+    editor.commands.insertContent('T')
+    editor.commands.setHorizontalRule()
+    editor.commands.insertContent('U')
+
+    expect(lines(editor)).toEqual([
+      'paragraph:x',
+      'iframe:',
+      'paragraph:T',
+      'horizontalRule:',
+      'paragraph:U',
+      'tab b',
+      'paragraph:bee',
+    ])
+  })
+
+  it('keeps a line below a video when Backspace removes the last one', () => {
+    const video = '<video src="/files/clip.mp4"></video><p></p>'
+    const editor = writerEditor(`${video}<div data-tab-id="a">${video}</div>${nextTab}`)
+    for (const lastLine of [6, 2]) {
+      editor.commands.setTextSelection(lastLine)
+      press(editor, 'Backspace')
+    }
+
+    expect(lines(editor)).toEqual([
+      'video:',
+      'paragraph:',
+      'tab a',
+      'video:',
+      'paragraph:',
+      'tab b',
+      'paragraph:bee',
+    ])
   })
 })

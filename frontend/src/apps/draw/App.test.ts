@@ -78,3 +78,24 @@ it('routes tool shortcuts through one activation owner and ignores text inputs, 
   await nextTick()
   expect(host.querySelector('[data-tool]')?.getAttribute('data-tool')).toBe('image')
 })
+
+it('hides the tool bar on a phone, where the drawing is only looked at', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(App, { phone: true })
+  app.provide(
+    DRAWING_DOCUMENT,
+    fromPartial<DrawingDocument>({
+      editable: ref(false),
+      loading: ref(false),
+      ownsKeyboard: () => true,
+    }),
+  )
+  app.mount(host)
+  cleanup = () => {
+    app.unmount()
+    host.remove()
+  }
+
+  expect(host.querySelector('[data-tool]')).toBeNull()
+})

@@ -189,7 +189,7 @@ const note = computed(() => ({
     'relative top-[0.5px] whitespace-nowrap text-sm text-ink-gray-5',
     props.saveNote ? '' : 'max-md:hidden',
   ],
-  'aria-live': props.saveNote ? 'polite' : 'off',
+  'aria-live': props.saveNote ? ('polite' as const) : ('off' as const),
   text: shownNote.value,
   details: noteDetails.value,
 }))

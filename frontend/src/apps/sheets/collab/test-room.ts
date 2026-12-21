@@ -70,6 +70,7 @@ export function fakeServer(start?: Y.Doc) {
       }),
       loseAccess: vi.fn(async () => {}),
       regainAccess: vi.fn(async () => {}),
+      refreshAccess: vi.fn(async () => {}),
       isCommitted: () => true,
     }
     return room

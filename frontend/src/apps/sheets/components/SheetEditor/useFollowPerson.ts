@@ -14,6 +14,7 @@ export interface FollowPersonOptions<Person extends FollowedPerson> {
   area: () => Element | null | undefined
   keeps: string
   shareFollowing: (pid: number | null) => void
+  within?: () => Element | null | undefined
 }
 
 const GRID_MOVES = ['wheel', 'touchmove'] as const
@@ -103,14 +104,19 @@ export function useFollowPerson<Person extends FollowedPerson>(
     return event.target instanceof Element && !!event.target.closest(options.keeps)
   }
 
+  function isElsewhere(event: Event) {
+    const root = options.within?.()
+    return !!root && event.target instanceof Node && !root.contains(event.target)
+  }
+
   function onOwnClick(event: Event) {
-    if (!isKept(event)) stop()
+    if (!isKept(event) && !isElsewhere(event)) stop()
   }
 
   function onOwnKey(event: KeyboardEvent) {
     const onButton = event.target instanceof Element && event.target.closest('button')
     const pressesButton = onButton && BUTTON_KEYS.has(event.key)
-    if (!MODIFIER_KEYS.has(event.key) && !pressesButton) stop()
+    if (!MODIFIER_KEYS.has(event.key) && !pressesButton && !isElsewhere(event)) stop()
   }
 
   function listen() {

@@ -6,6 +6,8 @@ const collab = await vi.hoisted(async () => {
   const { ref } = await import('vue')
   return {
     banner: ref<{ text: string; canReload: boolean } | null>(null),
+    users: ref<Array<Record<string, unknown>>>([]),
+    shareFollowing: vi.fn(),
     open: vi.fn(async () => {
       throw new Error('offline')
     }),
@@ -178,13 +180,13 @@ vi.mock('./useCollabRoom', async () => {
       editingState: ref('editing'),
       canArrange: ref(true),
       banner: collab.banner,
-      users: computed(() => []),
+      users: collab.users,
       cursors: computed(() => new Map()),
       shareSelection: vi.fn(),
       shareTyping: vi.fn(),
       followers: computed(() => 0),
       shareView: vi.fn(),
-      shareFollowing: vi.fn(),
+      shareFollowing: collab.shareFollowing,
       followSelection: () => null,
       restore: vi.fn(),
       typedInputs: vi.fn(),
@@ -253,6 +255,8 @@ afterEach(() => {
   host?.remove()
   host = null
   collab.banner.value = null
+  collab.users.value = []
+  collab.shareFollowing.mockClear()
   localStorage.clear()
   sheetTabs.names.value = ['Sheet1', 'Budget']
   sheetTabs.switchSheet.mockClear()
@@ -268,6 +272,7 @@ afterEach(() => {
 async function mountEditor(focused: boolean, followUser: string | null = null, withCollab = true) {
   const reopened = vi.fn()
   const closed = vi.fn()
+  const unfollowed = vi.fn()
   host = document.createElement('div')
   document.body.append(host)
   app = createApp({
@@ -279,12 +284,13 @@ async function mountEditor(focused: boolean, followUser: string | null = null, w
         followUser,
         onReopen: reopened,
         onClose: closed,
+        onUnfollow: unfollowed,
       }),
   })
   app.use(createPinia())
   app.mount(host)
   await nextTick()
-  return { root: host, reopened, closed }
+  return { root: host, reopened, closed, unfollowed }
 }
 
 function button(root: HTMLElement, label: string) {
@@ -376,4 +382,34 @@ describe('focus after a tab click', () => {
       else expect(focus).not.toHaveBeenCalled()
     },
   )
+})
+
+describe('following someone from a call', () => {
+  it('follows where they look, and keeps following through clicks outside the sheet', async () => {
+    const { root, unfollowed } = await mountEditor(true, 'ana@example.com', false)
+    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+    collab.users.value = [
+      {
+        user: 'ana@example.com',
+        pid: 7,
+        full_name: 'Ana',
+        first_name: 'Ana',
+        colour: 'blue',
+        idleSince: null,
+        sub_sheet: 'Budget',
+        cell: null,
+        view: { sheet: 'Budget', row: 40, col: 0, lastRow: 60, lastCol: 8 },
+      },
+    ]
+    await vi.waitFor(() => expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget'))
+    expect(collab.shareFollowing).toHaveBeenLastCalledWith(7)
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(unfollowed).not.toHaveBeenCalled()
+
+    root.firstElementChild!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(unfollowed).toHaveBeenCalled()
+  })
 })

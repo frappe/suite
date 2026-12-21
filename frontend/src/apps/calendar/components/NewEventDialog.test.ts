@@ -355,10 +355,8 @@ const opened = () =>
     { timeout: 5000 },
   )
 const dialogs = () => [...document.querySelectorAll('[role="dialog"]')]
-const form = () =>
-  dialogs().find((dialog) => dialog.querySelector('input[placeholder="Untitled event"]'))
-const titleField = () =>
-  form()?.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
+const form = () => dialogs().find((dialog) => dialog.querySelector('input[aria-label="Title"]'))
+const titleField = () => form()?.querySelector<HTMLInputElement>('input[aria-label="Title"]')
 const trigger = () => form()?.querySelector('[data-meet-picker]')?.textContent
 const guestCount = () =>
   [...(form()?.querySelectorAll('h3') ?? [])]
@@ -658,8 +656,7 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
   beforeAll(() => (screenWidth = 390))
   afterAll(() => (screenWidth = 1024))
 
-  const pageTitle = () =>
-    document.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
+  const pageTitle = () => document.querySelector<HTMLInputElement>('input[aria-label="Title"]')
 
   it('opens in a sheet over the mail, loading while the account and its calendars come', async () => {
     let arrive = () => {}

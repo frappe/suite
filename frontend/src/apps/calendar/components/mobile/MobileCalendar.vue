@@ -100,6 +100,7 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
 import { modeForView, viewForMode, type MobileView } from '@/apps/calendar/utils/mobileView'
+import { startOfWeek, weekStart } from '@/apps/calendar/utils/weekStart'
 import { whenIdle } from '@/platform/idle'
 import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
@@ -154,6 +155,7 @@ const config = computed(() => {
     labelsOutsideBox: true,
     hideEmptyAllDay: true,
     eventIcons: timeOffIcons,
+    weekStart,
   }
 })
 
@@ -255,13 +257,19 @@ const viewedMonth = computed(() => {
 
 const title = computed(() => {
   const day = dayjs(dateFor(heading.value))
-  if (isWeek.value) return weekSpanLabel(day.startOf('week').toDate(), day.endOf('week').toDate())
+  if (isWeek.value) {
+    const start = startOfWeek(day)
+    return weekSpanLabel(start.toDate(), start.add(6, 'day').toDate())
+  }
   if (isDay.value) return { label: day.format('dddd'), year: day.format('D MMM') }
   return { label: day.format('MMMM'), year: day.format('YYYY') }
 })
-const showsToday = computed(
-  () => props.view !== 'agenda' && dayjs(dateFor(heading.value)).isSame(props.now, unit.value),
-)
+const showsToday = computed(() => {
+  if (props.view === 'agenda') return false
+  const day = dayjs(dateFor(heading.value))
+  if (isWeek.value) return startOfWeek(day).isSame(startOfWeek(dayjs(props.now)), 'day')
+  return day.isSame(props.now, unit.value)
+})
 const titleText = computed(() => `${title.value.label} ${title.value.year ?? ''}`.trim())
 
 hidePhoneBarsOnScroll(box, { within: true, showOn: () => props.view })
@@ -371,7 +379,7 @@ const onTouchCancel = () => {
 .phone-calendar :deep(:has(> div > [data-week-row])) {
   border-width: 0;
   border-radius: 0;
-  clip-path: inset(0 round 0.75rem 0.75rem 0 0);
+  clip-path: inset(0 round var(--radius-6) var(--radius-6) 0 0);
 }
 .phone-calendar :deep(:has(> div > [data-week-row])::before) {
   content: '';
@@ -379,11 +387,11 @@ const onTouchCancel = () => {
   top: 0;
   z-index: 2;
   display: block;
-  height: 0.75rem;
-  margin-bottom: -0.75rem;
+  height: var(--radius-6);
+  margin-bottom: calc(var(--radius-6) * -1);
   border: 1px solid var(--outline-gray-1);
   border-bottom: 0;
-  border-radius: 0.75rem 0.75rem 0 0;
+  border-radius: var(--radius-6) var(--radius-6) 0 0;
   pointer-events: none;
 }
 .phone-calendar :deep(:has(> div > [data-week-row])::after) {
@@ -395,7 +403,7 @@ const onTouchCancel = () => {
   overflow: clip;
   border: 1px solid var(--outline-gray-1);
   border-top: 0;
-  border-radius: 0 0 0.75rem 0.75rem;
+  border-radius: 0 0 var(--radius-6) var(--radius-6);
 }
 
 .phone-calendar :deep([data-press-band]) {
@@ -408,7 +416,7 @@ const onTouchCancel = () => {
   content: '';
   position: absolute;
   inset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-3);
   box-shadow: inset 0 0 0 1.5px var(--outline-gray-8);
 }
 .phone-calendar :deep([data-press-band][data-released]) {

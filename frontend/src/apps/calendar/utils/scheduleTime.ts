@@ -13,6 +13,9 @@ export const adjustScheduleEndTime = (startTime: string, endTime: string) => {
   return toTime(Math.min(toMinutes(startTime) + 60, LAST_TIME_MINUTES))
 }
 
+export const endAfter = (startTime: string, minutes: number) =>
+  toTime(Math.min(toMinutes(startTime) + minutes, LAST_TIME_MINUTES))
+
 export const adjustScheduleStartTime = (startTime: string, endTime: string) => {
   if (!startTime || !endTime || toMinutes(endTime) > toMinutes(startTime)) return startTime
   return toTime(Math.max(toMinutes(endTime) - 60, 0))

@@ -17,11 +17,11 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 - Publish the Meeting Summary as an editable Writer document titled `Summary` in the Original Transcript's **current** parent folder in the Room Owner's personal Drive. Never recompute the folder path by room title if the owner has already renamed or moved it.
 - The Original Transcript remains read-only and unmodified.
 - Include an explicit partial-transcript notice when the source transcript is marked partial.
-- Structure the summary concisely without empty placeholder sections:
-  - **Overview** (2–4 sentences describing what was discussed and the main outcome).
+- Structure the summary concisely without empty placeholder sections or inline timestamps:
+  - **Overview** (2–3 short sentences describing what was discussed and the main outcome).
   - **Key Decisions** (included only when explicit decisions were made).
   - **Action Items** (Writer task-list checkboxes; only explicit commitments attributed to an observed speaker, with owner set only when that speaker appears in the transcript).
-  - **Discussion Notes** (topic-grouped bullets with Suite-mapped `[HH:MM:SS]` anchors).
+  - **Discussion Notes** (short, topic-grouped bullets for key context not already covered above).
   - **Open Questions** (included only when unresolved questions or follow-ups exist).
 - Write the summary in the Room Owner's configured Suite language (defaulting to English if unset), preserving proper names, numbers, identifiers, and domain terms verbatim.
 - Skip summarization silently (create no document and send no notification) when the transcript contains `[No speech detected]` or fewer than 50 spoken words.

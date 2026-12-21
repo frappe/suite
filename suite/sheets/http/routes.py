@@ -134,6 +134,12 @@ class RowHeights(TypedDict):
     key: NotRequired[str]
 
 
+class ApplySteps(TypedDict):
+    steps: list[dict[str, object]]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
+
+
 class WrittenSpreadsheet(drive.NodeShape):
     """The spreadsheet's node as Drive answers it, and the revision the write made."""
 
@@ -211,7 +217,7 @@ BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 VALUES_A_MINUTE = 10
-API_VERSION = 3
+API_VERSION = 4
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -319,6 +325,18 @@ def spreadsheet_row_heights_set(
 ) -> WrittenSpreadsheet:
     """Size a sheet's rows from one row, each to its height in pixels, as a tab's drag does."""
     rev = agent.set_row_heights(node, text(sheet, "sheet"), start, heights, base_rev, key)
+    return {**drive.get_node(node), "rev": rev}
+
+
+@frappe.whitelist(methods=["POST"])
+@write_limit
+@refusing
+@bounded
+def spreadsheet_steps_apply(
+    node: str, steps: Given = None, base_rev: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
+    """Apply a list of steps to a spreadsheet as one change: every step, or none of them."""
+    rev = agent.apply_steps(node, steps, base_rev, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -444,6 +462,16 @@ ROUTES = (
         errors=SHEETS_ERRORS,
         kind="mutation",
         public_name="spreadsheets.setRowHeights",
+    ),
+    Route(
+        "POST",
+        "spreadsheets/{node}/steps",
+        "spreadsheet_steps_apply",
+        body=ApplySteps,
+        output=WrittenSpreadsheet,
+        errors=SHEETS_ERRORS,
+        kind="mutation",
+        public_name="spreadsheets.applySteps",
     ),
     Route(
         "GET",

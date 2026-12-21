@@ -630,6 +630,31 @@ describe('New', () => {
 })
 
 describe('Recent', () => {
+  const newButton = (root: HTMLElement) => root.querySelector<HTMLElement>('[label="New"]')
+
+  it('offers New on Recent filtered to one document type, and creates and opens that type', async () => {
+    const { root, router } = await mount('/drive/recent?type=spreadsheet')
+    await vi.waitFor(() => expect(newButton(root)).not.toBeNull())
+
+    newButton(root)?.click()
+    newButton(root)?.click()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toMatch(/^\/d\//))
+    const created = server.calls.filter((call) => call.id === 'node_create.create_document')
+    expect(created).toHaveLength(1)
+    expect(created[0]?.input).toMatchObject({ parent_node: 'root', content_doctype: 'Sheet' })
+    expect(router.currentRoute.value.query.new).toBe('1')
+  })
+
+  it('offers no New on Recent without a type, or with a type that has no creator', async () => {
+    const plain = await mount('/drive/recent')
+    await vi.waitFor(() => expect(plain.root.querySelector('.files-search')).not.toBeNull())
+    expect(newButton(plain.root)).toBeNull()
+    plain.router.push('/drive/recent?type=pdf')
+    await vi.waitFor(() => expect(plain.router.currentRoute.value.query.type).toBe('pdf'))
+    expect(newButton(plain.root)).toBeNull()
+  })
+
   it('removes an item from Recent from its row menu', async () => {
     server.recents = ['a', 'b', 'c']
     await mount('/drive/recent')

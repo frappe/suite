@@ -23,7 +23,7 @@ const crumbs = computed(() => [
 <template>
   <div class="flex items-center justify-between px-4 py-4 shrink-0 z-30">
     <div class="flex items-center gap-2">
-      <MeetIcon class="size-5 shrink-0 text-[#E54E17]" />
+      <MeetIcon class="size-5 shrink-0 text-meet" />
       <Breadcrumbs :items="crumbs" />
     </div>
     <div v-if="$slots.right" class="flex items-center gap-2">

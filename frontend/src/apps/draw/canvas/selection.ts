@@ -1,3 +1,5 @@
+import { toRaw } from 'vue'
+
 import { translate as __ } from '@/platform/translation/translate'
 
 import type { Point } from './geometry'
@@ -33,8 +35,20 @@ export type Scene = {
   )[]
   lines: LineShape[]
 }
+export function isEllipse(shape: Shape): boolean {
+  return 'kind' in shape && shape.kind === 'ellipse'
+}
+export function isDiamond(shape: Shape): boolean {
+  return 'kind' in shape && shape.kind === 'diamond'
+}
 export function isLine(shape: Shape): shape is LineShape {
   return 'kind' in shape && (shape.kind === 'line' || shape.kind === 'arrow')
+}
+export function isText(shape: Shape): shape is TextShape {
+  return 'kind' in shape && shape.kind === 'text'
+}
+export function isImage(shape: Shape): shape is ImageShape {
+  return 'kind' in shape && shape.kind === 'image'
 }
 export function bounds(shapes: Shape[]): RectangleShape | undefined {
   const box = pointBounds(
@@ -53,6 +67,15 @@ export function bounds(shapes: Shape[]): RectangleShape | undefined {
     })(),
   )
   return box && { id: 'selection', ...box, rotation: 0, cornerRadius: 0 }
+}
+const shapeBoxes = new WeakMap<Shape, RectangleShape | undefined>()
+export function shapeBounds(shape: Shape): RectangleShape | undefined {
+  const raw = toRaw(shape)
+  if (!shapeBoxes.has(raw)) shapeBoxes.set(raw, bounds([raw]))
+  return shapeBoxes.get(raw)
+}
+export function sceneBounds(shapes: readonly Shape[]): RectangleShape | undefined {
+  return bounds(shapes.flatMap((shape) => shapeBounds(shape) ?? []))
 }
 export function pointBounds(
   points: Iterable<Point>,
@@ -204,6 +227,15 @@ export function parseScene(value: unknown): Scene {
       typeof shape.arrowHeadFill !== 'string'
     )
       throw new Error(__('Invalid arrow head fill'))
+    if (
+      isLine(shape) &&
+      [shape.startBinding, shape.endBinding].some(
+        (binding) =>
+          binding !== undefined &&
+          (!binding || typeof binding !== 'object' || typeof binding.id !== 'string'),
+      )
+    )
+      throw new Error(__('Invalid line attachment'))
     if ('fill' in shape && shape.fill !== undefined && typeof shape.fill !== 'string')
       throw new Error(__('Invalid fill'))
     if (

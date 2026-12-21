@@ -136,8 +136,9 @@ class Person {
     this.session.listen({
       noticed: (notice) => {
         this.notices.push(notice)
-        this.world.judge.noticed(notice.action, notice.kind)
-        this.world.say(`${this.name} is told: ${notice.kind} ${this.world.short(notice.action)}`)
+        for (const action of notice.actions) this.world.judge.noticed(action, notice.kind)
+        const actions = notice.actions.map((action) => this.world.short(action)).join(' ')
+        this.world.say(`${this.name} is told: ${notice.kind} ${actions}`)
       },
     })
     this.session.heard({ kind: 'joined' })

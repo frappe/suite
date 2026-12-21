@@ -233,14 +233,19 @@ const canRestoreVersions = computed(
 const phone = useMediaQuery('(max-width: 767px)')
 const convertedRoom = useConvertedRoom({
   session: props.session,
-  mayEdit: () => access.writable.value && !composite.value && !restoring.value && !phone.value,
+  mayEdit: () =>
+    access.writable.value &&
+    !!userSession.user.value &&
+    !composite.value &&
+    !restoring.value &&
+    !phone.value,
   isPresenting: () => route.name === 'slides-slideshow',
   retainRecovery,
   retainStickyOrOffer,
   onThreadsChanged: () => void comments.refresh(),
   onVersionRestored: (restored) => void sidePanel.value?.tellRestoredByOther(restored),
-  onAccessRefused: () => {
-    if (access.writable.value) {
+  onAccessRefused: (reason) => {
+    if (access.writable.value && (!props.focused || reason !== 'lost_read')) {
       void props.session.refreshAccess().catch(() => {})
     }
   },

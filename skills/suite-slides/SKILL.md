@@ -1,67 +1,79 @@
 ---
 name: suite-slides
-description: Create, read and edit Frappe Suite Slides presentations. Use when asked to make a presentation or slides in Suite, add slides, change a slide, put a picture on a slide, read a presentation, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and edit Frappe Suite Slides presentations through frappectl. Use whenever asked to make a presentation or slides in Suite, add slides, change a slide, put a picture on a slide, read a presentation, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Slides presentations in Suite
 
-A write takes a presentation's slides as JSON, and a read gives the same JSON back. Every field, layout, limit and refusal is in [agent-guide.md](agent-guide.md). Read it when a call needs more than this page gives. Its calls use `https://suite.example.com`: put the user's site there.
+A presentation is a node in Drive. The node's `name` is the id that every call takes. A write takes the presentation's slides as JSON, and a read gives the same JSON back.
 
-## Sign in
+Read and change presentations with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
 
-Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
+## Connect
 
-- MCP gives the `call_method` tool only to a System User.
-- frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
-- MCP and frappectl can't upload a file to Suite.
+When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
 
-The two ways in:
+List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
-- **HTTP.** An API key of the user you work for, read from the environment. Send both headers on every call, with your own name in the second:
+```sh
+frappectl -s <profile> auth whoami
+```
 
-  ```sh
-  SITE=https://<the user's Suite site>
-  AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
-  AGENT='X-Frappe-Agent: Claude'
-  ```
+The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
 
-  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
+Call a method from the table in [Calls](#calls) like this:
 
-  Never ask for the key or the secret in the chat, and never use one pasted there. A chat keeps what is typed in it. When a secret was pasted, tell the user to make a new one with **Regenerate secret**. When the variables are empty, ask the user to set `FRAPPE_API_KEY` and `FRAPPE_API_SECRET` in their own terminal and start you from it. They make the key in Suite: Settings, Drive, External access, turn on **Connect file apps**, then **Generate API key**. When that switch is missing, a Suite admin turns on **Let everyone connect file apps** first.
-- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. Call `frappe.auth.get_logged_user` to learn who you act as. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A presentation written as a plain Frappe document is refused, so write only through the methods below.
+```sh
+frappectl -s <profile> method call suite.slides.http.routes.presentation_write -f node=<node> -f mode=append -F 'slides:=[{"layout": 2, "texts": ["Thank you"]}]'
+```
 
-Every HTTP answer wraps its result in `data`, except the template list and a picture upload, which answer under `message`. Over MCP the result is under `result`.
+- Keep the `-X` that a row shows before its method. A row with no `-X` is a POST, and needs none.
+- A wrong verb answers "Not permitted". That is not an access problem.
+- `-f key=value` sends text. `-F key:=<json>` sends a number, a list, an object, `true` or `false`.
+- frappectl prints the result as JSON.
+- A refused call prints `error:` and the message only.
+- frappectl sends your agent name itself. Versions and activity then name you beside the user.
 
 ## Calls
 
-Over MCP, call `suite.slides.http.routes.<method>` with the HTTP body, plus `node` and `slide_id` where the path has them. A cell that starts with "call" names the full method.
+Every method in this table starts with `suite.slides.http.routes.`, except those that show a full name.
 
-| Task | HTTP | MCP |
+| Task | Call | Fields |
 | --- | --- | --- |
-| Find a folder | `GET /api/suite/drive/roots`, then list or search | call `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
-| Create | `POST /api/suite/slides/presentations` with `{"parent", "title", "slides", "template"}` | `presentation_create` |
-| Read | `GET /api/suite/slides/presentations/<node>` | `presentation_read` |
-| Add or replace slides | `POST /api/suite/slides/presentations/<node>/slides` with `{"mode", "slides"}` | `presentation_write` |
-| Change one slide | `POST /api/suite/slides/presentations/<node>/slides/<slide id>` with `{"slide"}` | `presentation_slide_write` |
-| List templates | `GET /api/method/suite.slides.doctype.presentation.presentation.get_templates` | call `suite.slides.doctype.presentation.presentation.get_templates` |
-| Upload a picture or video | `POST /api/method/suite.slides.api.media.add` as a form | HTTP only |
-| Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
+| Find home | `-X GET suite.drive.http.routes.roots_discover` | None |
+| Create | `presentation_create` | `parent`, `title`, `slides`, `template` |
+| Read | `-X GET presentation_read` | `node` |
+| Add or replace slides | `presentation_write` | `node`, `mode`, `slides` |
+| Change one slide | `presentation_slide_write` | `node`, `slide_id`, `slide` |
+| List templates | `-X GET suite.slides.doctype.presentation.presentation.get_templates` | None |
+| Find a person | `-X GET suite.api.routes.people_get` | `q` |
+| Share | `-X PUT suite.drive.http.routes.node_put_grant` | `node`, `principal`, `role` |
 
-- `slides` is a list of one or more slides, in the order they show. `template` is optional, `Light` when left out.
+- `parent` is a folder's node. Home answers the user's own Drive as `personal.node`.
+- `slides` is a list of one or more slides, in the order that they show.
+- `template` is optional. It is `Light` when left out.
 - `mode` is `append` or `replace`.
-- Create and each write answer the presentation's row and `rev`. Its `name` is the presentation's node, which every later call takes. Its `content_docname` is what a picture upload takes.
-- A read answers `{"slides": [...]}`, each slide and element with its `id`. A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
-- When you name a presentation to the user, link its title to `$SITE/d/<node>`.
-- A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
-- These skills don't read or write comments. When asked, tell the user to comment in the browser.
+- Create and each write answer the presentation's row and `rev`. The row's `name` is the presentation's node.
+- A read answers `{"slides": [...]}`. Each slide and each element has an `id`.
+- A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
+- A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
+- The suite-drive skill also lists, searches, moves, copies, renames and trashes.
+
+[agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <profile> skill show suite/suite-slides --file agent-guide.md`.
+
+Comments go through the suite-drive skill's Comments section. Use the anchor `document`.
 
 ## Ask first
 
-Ask the user before you share a presentation, unless they asked for that share. Ask before a `replace` that drops slides the user didn't name. A `replace` that sends every slide back, such as a reorder, needs no ask. For a share, name who gets access and at which role.
+Ask the user before you share a presentation, unless they asked for that share. For a share, name who gets access and at which role.
+
+Before you change a presentation, check that it is the one the user named: its owner and its folder. When it is not, or more than one presentation matches, ask.
+
+Ask before a `replace` that drops slides the user did not name. A `replace` that sends every slide back, such as a reorder, needs no ask.
 
 ## Make slides from layouts
 
-Build each slide from a layout. A layout slide names the layout's number and gives its words, and the slide takes the layout's places, fonts and colours:
+Build each slide from a layout. A layout slide names the layout's number and gives its words. The slide takes the layout's places, fonts and colors.
 
 ```json
 { "layout": 6, "texts": ["Goals", ["Ship the editor", "Hire two people"]] }
@@ -71,7 +83,7 @@ The Light and Dark templates hold these layouts:
 
 | `layout` | `texts` |
 | --- | --- |
-| `1` | None: a blank slide |
+| `1` | None. The slide is blank |
 | `2` | A title, in the middle |
 | `3` | A title and a subtitle, in the middle |
 | `4` | A title, on the left |
@@ -80,33 +92,57 @@ The Light and Dark templates hold these layouts:
 | `7` | A title on the left half. `picture` fills the right half |
 
 - `texts` fill the layout's texts in order. Each is plain words, or a list of words for points.
-- A text left out, `null` or `""` leaves its element out.
-- Another template's layouts are its slides in order. The guide's [Layouts](agent-guide.md#layouts) shows how to read them.
-- For what no layout makes, such as shapes, arrows or tables, write raw slide JSON. The guide's [Raw slides](agent-guide.md#raw-slides) gives every field.
-
-## Edit a presentation
-
-- To add slides, `append` them. They go after the last slide, and every slide already there stays. An `append` sent again adds its slides again, so after a lost answer, read first.
-- To put a slide in a given place, or to reorder slides, read the presentation, change the list and `replace` with all of it. The slides you send back keep their ids, and the version "Before a replace from JSON" keeps the old order. The list can mix slides read back as JSON with new layout slides.
-- To change one slide, write that slide alone. It keeps only what you send, so read the presentation, change the slide's JSON and send the whole slide back. Keep the ids and `refId`s: Magic Move and connectors hold on to them. A one-slide write keeps no version.
-- `replace` removes every slide and writes the new ones. It first keeps a version named "Before a replace from JSON". Use it to redo the presentation or to place slides, as above.
+- A text that is left out, `null` or `""` leaves its element out.
+- Another template's layouts are its slides in order. The guide's [Layouts](agent-guide.md#layouts) section shows how to read them.
+- For what no layout makes, such as shapes, arrows or tables, write raw slide JSON. The guide's [Raw slides](agent-guide.md#raw-slides) section gives every field.
 
 ## Put a picture on a slide
 
-1. Create the presentation, and take `content_docname` from the answer.
-2. Upload the file to it, over HTTP:
+1. Upload the file as a private file, and take `name` from the answer:
 
    ```sh
-   curl -X POST $SITE/api/method/suite.slides.api.media.add -H "$AUTH" -H "$AGENT" -F docname=<content_docname> -F file=@chart.png
+   frappectl -s <profile> file upload chart.png --private
    ```
 
-   The answer's `message.file_url` is the picture's id.
-3. Name the id as layout 7's `picture`, or as a raw picture's `src`. For a picture on a slide that isn't the last, create that slide as layout 7 with no `picture`, then change that slide once the picture is up.
+2. Name it as layout 7's `picture` in the create or write, on any slide:
 
-Over MCP, a file's bytes can't be sent. Make the slides there, and tell the user a picture needs HTTP.
+   ```sh
+   frappectl -s <profile> method call suite.slides.http.routes.presentation_create -f parent=<folder node> -f title=Costs \
+     -F 'slides:=[{"layout": 7, "texts": ["Costs"], "picture": "<name from step 1>"}]'
+   ```
 
-## When a call is refused
+Layout 7's frame is about 480 by 540. It crops a picture of another shape to fill it. For a logo, or a picture that must show in full, use a raw [picture](agent-guide.md#elements) in the picture's own shape.
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SlidesRefused` names the slide, the element and the field at fault, and gets the same answer every time, so change the slides. A picture upload's refusal is Frappe's: read its `exception`.
+The call moves the file into the presentation. A raw picture names it as `src`. Step 2 takes only a private file that you uploaded and that is not attached to anything. When step 2 is refused, the uploaded file stays. Send step 2 again with the same `name`, or delete the file with `frappectl -s <profile> doc delete File <name>`.
 
-For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, the suite-drive skill can take it out.
+## Edit a presentation
+
+- To add slides, `append` them. They go after the last slide, and every slide already there stays.
+- To put a slide in a given place, or to reorder slides, read the presentation, change the list and `replace` with all of it.
+- The slides that you send back keep their ids. The list can mix slides read back as JSON with new layout slides.
+- To change one slide, write that slide alone. It keeps only what you send. Read the presentation, change the slide's JSON and send the whole slide back.
+- Keep the ids and each `refId`. Magic Move and connectors hold on to them.
+- `replace` removes every slide and writes the new ones. It first keeps a version named "Before a replace from JSON".
+- A one-slide write keeps no version.
+
+## Traps
+
+- An `append` sent twice adds its slides twice. After a lost answer, read the presentation before you send it again.
+- A refusal about the slides names the slide, the element and the field at fault. It gets the same answer every time, so change the slides.
+- A refusal that says the presentation is busy asks for the same call again in a moment.
+- A create or write refuses an uploaded file that is not a picture or video with "A slide can show only pictures and videos".
+- Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain, because a guessed fix can change what the user did not ask for. Give the user the call and the message.
+- Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
+- When the item is in the trash, the suite-drive skill can take it out.
+
+## Without frappectl
+
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<method>` is the method's full name, without `-X` and its verb. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
+
+The guide's [agent mark](agent-guide.md#the-agent-mark) section says how an MCP call is named.
+
+## Report
+
+Tell the user what you did. Link each presentation's title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
+
+After a `replace`, tell the user that the old slides are in the version "Before a replace from JSON".

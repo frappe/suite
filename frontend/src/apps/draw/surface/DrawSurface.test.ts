@@ -4,6 +4,7 @@ import { createApp, nextTick, ref, type App, type Ref } from 'vue'
 import type { DocumentSession } from '@/apps/drive'
 import { railHidden } from '@/platform/rail'
 
+import type { Scene } from '../canvas/selection'
 import DrawSurface from './DrawSurface.vue'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
@@ -12,6 +13,7 @@ interface Opened {
   mode: Ref<string>
   readable: Ref<boolean>
   editable: Ref<boolean>
+  writable: Ref<boolean>
   isPaused: Ref<boolean>
   hasUnsent: Ref<boolean>
   room: Ref<unknown>
@@ -25,6 +27,7 @@ interface Options {
   onUnfollow: () => void
   ownsKeyboard: () => boolean
   onVersionRestored: (restored: unknown) => void
+  mayEdit: () => boolean
 }
 const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
@@ -43,6 +46,7 @@ const ui = vi.hoisted(() => ({
   confirm: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
+  warning: vi.fn(),
   fetched: vi.fn(async () => new Uint8Array([1, 2, 3])),
 }))
 
@@ -55,7 +59,7 @@ vi.mock('frappe-ui', async () => {
       },
     },
     dialog: { confirm: ui.confirm },
-    toast: { success: ui.success, error: ui.error },
+    toast: { success: ui.success, error: ui.error, warning: ui.warning },
   }
 })
 vi.mock('@/apps/drive', () => ({
@@ -99,6 +103,15 @@ vi.mock('@/apps/drive', () => ({
   fetchVersion: ui.fetched,
   useDocumentComments: () => ({}),
 }))
+const exporting = vi.hoisted(() => ({
+  run: vi.fn(),
+  save: vi.fn(),
+}))
+vi.mock('./exportDrawing', async (original) => ({
+  ...(await original<typeof import('./exportDrawing')>()),
+  exportDrawing: exporting.run,
+  saveFile: exporting.save,
+}))
 vi.mock('./DrawVersionPreview.vue', () => ({
   default: {
     inheritAttrs: false,
@@ -119,7 +132,13 @@ vi.mock('vue-router', () => ({
 const committed = vi.hoisted(() => ({
   order: new Array<string>(),
   inert: fromPartial<unknown>(null),
+  phone: fromPartial<unknown>(null),
 }))
+const screen = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return { isPhone: ref(false) }
+})
+vi.mock('./usePhone', () => ({ usePhone: () => screen.isPhone }))
 vi.mock('../App.vue', () => ({
   default: {
     inheritAttrs: false,
@@ -130,6 +149,7 @@ vi.mock('../App.vue', () => ({
       expose({ commitNow: () => committed.order.push('commit'), flush: async () => {} })
       return () => {
         committed.inert = attrs.inert
+        committed.phone = attrs.phone
         return null
       }
     },
@@ -145,6 +165,7 @@ vi.mock('./liveDrawing', async () => {
         mode: ref('live'),
         readable: ref(true),
         editable: ref(true),
+        writable: ref(true),
         isPaused: ref(false),
         isUnreadable: ref(false),
         hasUnsent: ref(false),
@@ -155,6 +176,10 @@ vi.mock('./liveDrawing', async () => {
         reopen: vi.fn(),
         close: vi.fn(() => committed.order.push('close')),
         currentView: () => ({ x: 4, y: 5, scale: 2 }),
+        currentScene: () => scene.value,
+        currentSelection: () => scene.selection,
+        loadPicture: async (source: string) => source,
+        pictureName: async (source: string) => `${source}.png`,
         pictureUrl: (source: string) => source,
         saveFirst: vi.fn(async () => {}),
         restoreVersion: vi.fn(async () => ({ isRestored: true, message: 'Version restored' })),
@@ -165,6 +190,13 @@ vi.mock('./liveDrawing', async () => {
   }
 })
 
+const scene = vi.hoisted(() => {
+  const value: Scene = { rectangles: [], lines: [] }
+  const selection: string[] = []
+  return { value, selection }
+})
+const BOX = { id: 'box', x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+
 let app: App | null = null
 const host = document.createElement('div')
 
@@ -172,6 +204,7 @@ const session = fromPartial<DocumentSession>({
   panels: ref(['comments', 'versions']),
   canShare: ref(false),
   title: ref('Plan'),
+  credentials: { fetch: vi.fn() },
 })
 
 function openDrawing(props: Record<string, unknown> = {}) {
@@ -181,6 +214,9 @@ function openDrawing(props: Record<string, unknown> = {}) {
 }
 
 afterEach(() => {
+  screen.isPhone.value = false
+  scene.value = { rectangles: [], lines: [] }
+  scene.selection = []
   app?.unmount()
   app = null
   vi.clearAllMocks()
@@ -416,4 +452,140 @@ it('shows only the whiteboard in a call, leaving the rail and navigation alone, 
 
   drawing.options?.onUnfollow()
   expect(unfollowed).toHaveBeenCalledWith(null)
+})
+
+type MenuOption = {
+  label: string
+  disabled?: boolean
+  submenu?: MenuOption[]
+  onClick?: () => void
+}
+
+function exportEntries(): MenuOption[] {
+  const transfer: unknown = drawing.menu?.transfer
+  if (!Array.isArray(transfer)) throw new Error('No transfer options')
+  return transfer.filter((option) => String(option.label).startsWith('Export'))
+}
+
+async function openMenu() {
+  call(drawing.menu, 'onOpen', true)
+  await nextTick()
+}
+
+it('offers Export as PNG or SVG, also to readers, and only when there is something to export', async () => {
+  const opened = openDrawing()
+  opened.editable.value = false
+  await openMenu()
+
+  expect(exportEntries().map((option) => [option.label, option.disabled])).toEqual([
+    ['Export as PNG', true],
+    ['Export as SVG', true],
+  ])
+  expect(exportEntries()[0]!.submenu?.map((option) => option.label)).toEqual([
+    'White background',
+    'Transparent background',
+  ])
+
+  scene.value = { rectangles: [BOX], lines: [] }
+  await openMenu()
+  expect(exportEntries().every((option) => !option.disabled)).toBe(true)
+
+  scene.selection = ['gone']
+  await openMenu()
+  expect(exportEntries().every((option) => option.disabled)).toBe(true)
+})
+
+it('exports the selection after finishing typing, and saves it under the drawing title', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  scene.selection = ['box']
+  const file = new Blob(['png'])
+  exporting.run.mockResolvedValue({ file, missing: [] })
+  committed.order.length = 0
+  await openMenu()
+
+  exportEntries()[0]!.submenu![1]!.onClick!()
+  await vi.waitFor(() => expect(exporting.save).toHaveBeenCalled())
+
+  expect(committed.order).toEqual(['commit'])
+  expect(exporting.run).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scene: { rectangles: [BOX], lines: [] },
+      selection: ['box'],
+      format: 'png',
+      transparent: true,
+      fetch: session.credentials.fetch,
+    }),
+  )
+  expect(exporting.save).toHaveBeenCalledWith(file, 'Plan.png')
+  expect(ui.warning).not.toHaveBeenCalled()
+})
+
+it('still saves the file when pictures are left out, and names them', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  exporting.run.mockResolvedValue({ file: new Blob(['svg']), missing: ['beach', 'dog'] })
+  await openMenu()
+
+  exportEntries()[1]!.onClick!()
+  await vi.waitFor(() => expect(ui.warning).toHaveBeenCalled())
+
+  expect(exporting.save).toHaveBeenCalledWith(expect.any(Blob), 'Plan.svg')
+  expect(ui.warning).toHaveBeenCalledWith(
+    'Some pictures could not be loaded, so they were left out',
+    { description: 'beach.png, dog.png' },
+  )
+})
+
+it('names the pictures when none could be loaded and there is no file', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  exporting.run.mockResolvedValue({ file: null, missing: ['beach'] })
+  await openMenu()
+
+  exportEntries()[1]!.onClick!()
+  await vi.waitFor(() => expect(ui.warning).toHaveBeenCalled())
+
+  expect(exporting.save).not.toHaveBeenCalled()
+  expect(ui.error).not.toHaveBeenCalled()
+  expect(ui.warning).toHaveBeenCalledWith(
+    'The pictures could not be loaded, so nothing was exported',
+    { description: 'beach.png' },
+  )
+})
+
+it('opens view only on a phone: no editing, a note that says why, and Versions, Export and Share still offered', async () => {
+  screen.isPhone.value = true
+  const opened = openDrawing()
+  opened.editable.value = false
+  await nextTick()
+
+  expect(drawing.options?.mayEdit()).toBe(false)
+  expect(committed.phone).toBe(true)
+  expect(drawing.header).toMatchObject({ 'state-badge': 'View only on phone' })
+  expect(drawing.menu).toMatchObject({ panels: ['versions'] })
+  expect(drawing.menu?.transfer).toHaveLength(2)
+  expect(drawing.side).toMatchObject({
+    'can-restore-version': false,
+    'can-save-version': false,
+  })
+})
+
+it('keeps editing and says nothing about phones on a larger screen', async () => {
+  openDrawing()
+  await nextTick()
+
+  expect(drawing.options?.mayEdit()).toBe(true)
+  expect(committed.phone).toBe(false)
+  expect(drawing.header).toMatchObject({ 'state-badge': '' })
+})
+
+it('says only View only on a phone to someone who could not edit anyway', async () => {
+  screen.isPhone.value = true
+  const opened = openDrawing()
+  opened.editable.value = false
+  opened.writable.value = false
+  await nextTick()
+
+  expect(drawing.header).toMatchObject({ 'state-badge': '', 'view-only': true })
 })

@@ -25,7 +25,9 @@ import { translate as __ } from '@/platform/translation'
 import DrawEditor from '../App.vue'
 import { DRAWING_DOCUMENT } from '../canvas/drawingDocument'
 import DrawVersionPreview from './DrawVersionPreview.vue'
+import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
+import { usePhone } from './usePhone'
 
 const props = defineProps<{ session: DocumentSession; focused?: boolean; follow?: string | null }>()
 const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
@@ -36,11 +38,13 @@ const interactedWithin = useInteractionWithin(
 const panel = ref<DocumentPanel | null>(null)
 const previewed = ref<DocumentVersion | null>(null)
 const sidePanel = shallowRef<InstanceType<typeof DriveDocumentSidePanel> | null>(null)
+const phone = usePhone()
 const drawing = createLiveDrawing(props.session, {
   follow: () => props.follow ?? null,
   onUnfollow: () => emit('update:follow', null),
   ownsKeyboard: () => !previewed.value && (!props.focused || interactedWithin.value),
   onVersionRestored: (restored) => void sidePanel.value?.tellRestoredByOther(restored),
+  mayEdit: () => !phone.value,
 })
 provide(DRAWING_DOCUMENT, drawing)
 const editor = ref<InstanceType<typeof DrawEditor> | null>(null)
@@ -48,6 +52,7 @@ const {
   mode,
   readable,
   editable,
+  writable,
   saveState,
   isPaused,
   isUnreadable,
@@ -74,10 +79,68 @@ const notice = computed(() => {
   return ''
 })
 
+const stateBadge = computed(() => {
+  if (isPaused.value) return __('Editing paused')
+  if (phone.value && writable.value) return __('View only on phone')
+  return ''
+})
+
 const panels = computed(() => props.session.panels.value.filter((name) => name === 'versions'))
 const comments = useDocumentComments(props.session, { isShown: () => false, isOpen: () => false })
 const isRestoring = ref(false)
 const canEditVersions = computed(() => editable.value && !!room.value)
+
+const isExportable = ref(false)
+const transfer = computed(() => [
+  {
+    label: __('Export as PNG'),
+    icon: 'lucide-download',
+    disabled: !isExportable.value,
+    submenu: [
+      { label: __('White background'), onClick: () => void exportAs('png') },
+      { label: __('Transparent background'), onClick: () => void exportAs('png', true) },
+    ],
+  },
+  {
+    label: __('Export as SVG'),
+    icon: 'lucide-download',
+    disabled: !isExportable.value,
+    onClick: () => void exportAs('svg'),
+  },
+])
+
+function noteMenu(open: boolean) {
+  if (open) isExportable.value = canExport(drawing.currentScene(), drawing.currentSelection())
+}
+
+async function exportAs(format: ExportFormat, transparent = false) {
+  await finishInput()
+  try {
+    const { file, missing } = await exportDrawing({
+      scene: drawing.currentScene(),
+      selection: drawing.currentSelection(),
+      format,
+      transparent,
+      loadPicture: drawing.loadPicture,
+      fetch: props.session.credentials.fetch,
+    })
+    if (file) saveFile(file, `${props.session.title.value}.${format}`)
+    if (missing.length) {
+      const names = await Promise.all(missing.map((source) => drawing.pictureName(source)))
+      toast.warning(
+        file
+          ? __('Some pictures could not be loaded, so they were left out')
+          : __('The pictures could not be loaded, so nothing was exported'),
+        { description: names.join(', ') },
+      )
+    } else if (!file) {
+      toast.error(__('There is nothing to export'))
+    }
+  } catch (error) {
+    console.error(error)
+    toast.error(__('Could not export this drawing'))
+  }
+}
 
 function togglePanel(name: DocumentPanel) {
   panel.value = panel.value === name ? null : name
@@ -130,12 +193,10 @@ async function downloadVersion(version: DocumentVersion) {
     return
   }
 
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${props.session.title.value} (${versionTitle(version)}).json`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveFile(
+    new Blob([new Uint8Array(bytes)], { type: 'application/json' }),
+    `${props.session.title.value} (${versionTitle(version)}).json`,
+  )
 }
 
 async function finishInput() {
@@ -202,7 +263,7 @@ onBeforeUnmount(() => {
         title-label="Drawing title"
         :save-state="saveState"
         :view-only="!editable && mode === 'live' && !isPaused"
-        :state-badge="isPaused ? __('Editing paused') : ''"
+        :state-badge="stateBadge"
       >
         <template #actions>
           <UsersBar v-if="collaborators.length" :users="collaborators" />
@@ -212,7 +273,9 @@ onBeforeUnmount(() => {
             :session="session"
             :panels="panels"
             :panel="panel"
+            :transfer="transfer"
             @toggle-panel="togglePanel"
+            @open="noteMenu"
           />
         </template>
       </DriveDocumentHeader>
@@ -226,7 +289,12 @@ onBeforeUnmount(() => {
       </div>
       <div class="relative flex min-h-0 flex-1">
         <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <DrawEditor ref="editor" class="min-h-0 flex-1" :inert="!!previewed || undefined" />
+          <DrawEditor
+            ref="editor"
+            class="min-h-0 flex-1"
+            :phone="phone"
+            :inert="!!previewed || undefined"
+          />
           <div
             v-if="previewed"
             class="absolute inset-0 z-10 flex flex-col bg-surface-base"

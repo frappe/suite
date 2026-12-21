@@ -3,13 +3,18 @@
     <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
       <div
         v-if="hasLeave"
-        class="flex flex-col gap-3 text-ink-gray-8"
-        :class="{ 'border-t pt-3': !touch }"
+        class="flex flex-col text-ink-gray-8"
+        :class="touch ? 'gap-3' : brief ? '-mx-4.5 border-t px-4.5 pt-2' : 'gap-3 border-t pt-3'"
       >
-        <div class="flex items-center gap-3" :class="touch ? 'h-9 last:-mb-2' : 'h-7'">
-          <p v-if="!touch" class="min-w-0 flex-1 truncate text-base font-medium">
-            {{ rangeLabel(range) }}
-          </p>
+        <div
+          class="flex items-center gap-3"
+          :class="touch ? 'h-9 last:-mb-2' : brief ? 'h-9' : 'h-7'"
+        >
+          <slot name="date">
+            <p v-if="!touch" class="min-w-0 flex-1 truncate text-base font-medium">
+              {{ rangeLabel(range) }}
+            </p>
+          </slot>
           <label
             class="flex items-center text-base text-ink-gray-7"
             :class="touch ? 'h-9 flex-1 gap-3' : 'shrink-0 gap-2'"
@@ -18,15 +23,32 @@
             <Switch v-model="leave.fields.halfDay" :aria-label="HALF_DAY" />
           </label>
         </div>
-        <div
-          v-if="leave.fields.halfDay && range.first !== range.last"
-          class="flex flex-col gap-1.5"
-        >
-          <span class="text-xs text-ink-gray-5">{{ HALF_DAY_DATE }}</span>
-          <FormSelect v-model="halfDayOn" :options="dayOptions" :aria-label="HALF_DAY_DATE" />
-        </div>
+        <template v-if="leave.fields.halfDay && range.first !== range.last">
+          <div v-if="brief" class="flex h-9 items-center gap-3">
+            <span
+              class="lucide-calendar-clock size-4 shrink-0 text-ink-gray-5"
+              aria-hidden="true"
+            />
+            <span class="flex-1 truncate text-base text-ink-gray-8">{{ HALF_DAY_ON }}</span>
+            <FormSelect
+              v-model="halfDayOn"
+              variant="ghost"
+              :options="dayOptions"
+              :aria-label="HALF_DAY_DATE"
+              class="-me-[9px] w-auto min-w-0 !text-ink-gray-8"
+            />
+          </div>
+          <div v-else class="flex flex-col gap-1.5">
+            <span class="text-xs text-ink-gray-5">{{ HALF_DAY_DATE }}</span>
+            <FormSelect v-model="halfDayOn" :options="dayOptions" :aria-label="HALF_DAY_DATE" />
+          </div>
+        </template>
       </div>
-      <ConflictNote v-if="hasLeave" :conflicts="conflicts" :dated="range.first !== range.last" />
+      <ConflictNote
+        v-if="hasLeave && !brief"
+        :conflicts="conflicts"
+        :dated="range.first !== range.last"
+      />
     </Teleport>
     <div
       v-if="!hasLeave"
@@ -52,40 +74,72 @@
             :aria-label="LEAVE_TYPE"
             :options="typeOptions"
             variant="ghost"
-            class="!h-9 w-full !px-3.5 !text-xl !font-medium !text-ink-gray-8"
+            class="!h-9 w-full !text-xl !font-medium !text-ink-gray-8"
+            :class="brief ? '!px-2' : '!px-3.5'"
           />
           <p
-            class="border-x border-transparent px-3.5 text-p-sm"
-            :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-5'"
-            :role="overBy ? 'alert' : undefined"
+            class="border-x border-transparent text-p-sm"
+            :class="[brief ? 'px-2' : 'px-3.5', blocked ? 'text-ink-red-6' : 'text-ink-gray-5']"
+            :role="blocked ? 'alert' : undefined"
           >
             {{ balanceLine }}
           </p>
         </div>
       </Teleport>
-      <SectionCard icon="lucide-user-check" :title="APPROVER">
-        <template #actions>
-          <div v-if="approverOptions.length" class="-me-[9px] flex min-w-0 shrink items-center">
-            <FormSelect
-              v-model="leave.fields.approver"
-              variant="ghost"
-              :options="approverOptions"
-              :aria-label="APPROVER"
-              class="w-auto min-w-0 max-w-44 !text-ink-gray-8"
-            />
-          </div>
-          <span v-else class="text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
-        </template>
-        <div class="px-1.5 py-1">
-          <Textarea
-            v-model="leave.fields.reason"
+      <div v-if="brief" class="flex flex-col">
+        <div class="flex h-9 items-center gap-3">
+          <span class="lucide-user-check size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+          <span class="flex-1 truncate text-base text-ink-gray-8">{{ APPROVER }}</span>
+          <FormSelect
+            v-if="approverOptions.length"
+            v-model="leave.fields.approver"
             variant="ghost"
-            :aria-label="REASON"
-            :placeholder="leave.formData.value?.reason_required ? REASON_NEEDED : REASON_HINT"
-            :rows="3"
+            :options="approverOptions"
+            :aria-label="APPROVER"
+            class="-me-[9px] w-auto min-w-0 max-w-44 !text-ink-gray-8"
+          />
+          <span v-else class="shrink-0 text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
+        </div>
+        <div class="flex gap-3">
+          <span class="flex h-9 shrink-0 items-center">
+            <span class="lucide-message-square-more size-4 text-ink-gray-5" aria-hidden="true" />
+          </span>
+          <LeaveReasonField
+            v-model="leave.fields.reason"
+            :required="reasonRequired"
+            compact
+            mark-required
+            autofocus
+            class="-mx-2 min-w-0 flex-1"
           />
         </div>
-      </SectionCard>
+      </div>
+      <template v-else>
+        <SectionCard icon="lucide-user-check" :title="APPROVER">
+          <template #actions>
+            <div v-if="approverOptions.length" class="-me-[9px] flex min-w-0 shrink items-center">
+              <FormSelect
+                v-model="leave.fields.approver"
+                variant="ghost"
+                :options="approverOptions"
+                :aria-label="APPROVER"
+                class="w-auto min-w-0 max-w-44 !text-ink-gray-8"
+              />
+            </div>
+            <span v-else class="text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
+          </template>
+        </SectionCard>
+        <SectionCard icon="lucide-message-square-more" :title="REASON" :required="reasonRequired">
+          <div class="px-1.5 py-1">
+            <LeaveReasonField
+              v-model="leave.fields.reason"
+              :required="reasonRequired"
+              :placeholder="REASON_HINT"
+              :autofocus="active && !touch"
+            />
+          </div>
+        </SectionCard>
+      </template>
     </template>
     <FormFooter
       :to="footerTo"
@@ -101,17 +155,19 @@
 </template>
 
 <script setup lang="ts">
-import { LoadingIndicator, Switch, Textarea, toast } from 'frappe-ui'
+import { LoadingIndicator, Switch, toast } from 'frappe-ui'
 import { computed } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import FormFooter from '@/apps/calendar/components/DatesFirst/FormFooter.vue'
 import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
+import LeaveReasonField from '@/apps/calendar/components/DatesFirst/LeaveReasonField.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useFormLeaveApplication } from '@/apps/calendar/composables/useLeaveApplication'
 import { userStore } from '@/apps/calendar/stores/user'
-import { formSpan } from '@/apps/calendar/utils/availability'
+import { eventSpan, formSpan } from '@/apps/calendar/utils/availability'
+import { FRAPPE_ACCOUNT, FRAPPE_LEAVE } from '@/apps/calendar/utils/calendars'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { rangeDates, rangeLabel, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { refusalText } from '@/platform/feedback'
@@ -125,10 +181,12 @@ const {
   asideTo = null,
   titleTo = null,
   active = true,
+  brief = false,
 } = defineProps<{
   range: DayRange
   site: string
   touch?: boolean
+  brief?: boolean
   footerTo?: HTMLElement | null
   asideTo?: HTMLElement | null
   titleTo?: HTMLElement | null
@@ -139,15 +197,16 @@ const emit = defineEmits<{ saved: [] }>()
 const LEAVE_TYPE = __('Leave type')
 const HALF_DAY = __('Half day')
 const HALF_DAY_DATE = __('Half day date')
-const REASON = __('Reason')
+const HALF_DAY_ON = __('Half day on')
 const APPROVER = __('Leave approver')
 const NO_APPROVER = __('None set in HR')
-const REASON_HINT = __('Add a reason for your approver')
-const REASON_NEEDED = __('Add a reason for your approver (required)')
 const UNPAID = __('Unpaid, so there is no balance to check')
 
 const leave = useFormLeaveApplication()
 const hasLeave = computed(() => !!leave.formData.value?.leave_types.length)
+const reasonRequired = computed(() => !!leave.formData.value?.reason_required)
+const REASON = __('Reason')
+const REASON_HINT = __('Let your approver know why')
 
 const store = userStore()
 const { conflicts } = useAvailability({
@@ -184,7 +243,28 @@ const pickedApprover = computed(
     leave.formData.value?.approvers.find((approver) => approver.email === leave.fields.approver) ??
     null,
 )
+const leaveDays = computed(() => {
+  const leaves = conflicts.value.filter(
+    (conflict) => conflict.calendars?.[0]?.calendar === `${FRAPPE_ACCOUNT}|${FRAPPE_LEAVE}`,
+  )
+  return rangeDates(range).filter((day) =>
+    leaves.some((held) => {
+      const span = eventSpan(held)
+      const last = span.end.subtract(1, 'minute').format('YYYY-MM-DD')
+      return span.start.format('YYYY-MM-DD') <= day && day <= last
+    }),
+  )
+})
+const blocked = computed(
+  () =>
+    !!overBy.value || leaveDays.value.length > 0 || (leave.counted.value && leave.days.value === 0),
+)
 const balanceLine = computed(() => {
+  const taken = leaveDays.value
+  if (taken.length)
+    return taken.length === 1
+      ? __('You already have leave on {0}', [dayjs(taken[0]).format('ddd D MMM')])
+      : __('You already have leave on {0} of these days', [taken.length])
   if (leave.counted.value && leave.days.value === 0)
     return range.first === range.last
       ? __("You're already off on {0}, so there's no leave to take", [
@@ -221,7 +301,7 @@ const ready = computed(
     !!leave.fields.leaveType &&
     leave.counted.value &&
     (leave.days.value ?? 0) > 0 &&
-    !overBy.value &&
+    !blocked.value &&
     (!leave.formData.value?.reason_required || !!leave.fields.reason.trim()) &&
     !leave.apply.isPending,
 )

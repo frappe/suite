@@ -283,20 +283,21 @@ ORDER BY CHAR_LENGTH(path), name
 FOR UPDATE
 """
 
-SUBTREE_CHARGE_SQL = """
-SELECT COALESCE(SUM(n.size), 0) + COALESCE((
-         SELECT SUM(v.size)
-         FROM `tabDrive Node Version` v
-         WHERE v.node IN (
-             SELECT s.name
-             FROM `tabDrive Node` s
-             WHERE s.root = %(root)s
-               AND (s.name = %(node)s OR s.path LIKE %(prefix)s)
-         )
-       ), 0) AS delta
+SUBTREE_HEAD_BYTES_SQL = """
+SELECT COALESCE(SUM(n.size), 0)
 FROM `tabDrive Node` n
 WHERE n.root = %(root)s
   AND (n.name = %(node)s OR n.path LIKE %(prefix)s)
+{lock}
+"""
+
+SUBTREE_VERSION_BYTES_SQL = """
+SELECT COALESCE(SUM(v.size), 0)
+FROM `tabDrive Node Version` v
+JOIN `tabDrive Node` n ON n.name = v.node
+WHERE n.root = %(root)s
+  AND (n.name = %(node)s OR n.path LIKE %(prefix)s)
+{lock}
 """
 
 MOVE_DESCENDANTS_SQL = """
@@ -1581,7 +1582,7 @@ def _move(
 
         source_root = current.root
         destination_root = root_for_node(destination, for_update=True).name
-        delta = _subtree_charge(current)
+        delta = _subtree_charge(current, for_update=True)
         if source_root != destination_root:
             admit(destination_root, delta, source_root=source_root)
         from suite.drive._core.changes import emit_for_node
@@ -2239,17 +2240,20 @@ def _validate_move_depth(source: dict, destination: dict, subtree: list[dict]) -
         raise DriveConflict(_("A Drive tree cannot be deeper than 40 levels"))
 
 
-def _subtree_charge(source: dict) -> int:
-    """Return head and version bytes using the root-leading subtree index."""
-    delta = frappe.db.sql(
-        SUBTREE_CHARGE_SQL,
-        {
-            "root": source.get("root"),
-            "node": source.get("name"),
-            "prefix": f"{child_path(source)}%",
-        },
-    )[0][0]
-    return int(delta or 0)
+def _subtree_charge(source: dict, *, for_update: bool = False) -> int:
+    """Return head and version bytes using the root-leading subtree index.
+
+    A workflow that moves or purges the subtree passes `for_update` while it
+    holds the tree lock. A plain read would use the transaction's snapshot,
+    which can predate that lock and miss bytes another writer committed into
+    the subtree before it (#1025).
+    """
+    values = {"root": source.get("root"), "node": source.get("name"), "prefix": f"{child_path(source)}%"}
+    lock = "FOR UPDATE" if for_update else ""
+    return sum(
+        int(frappe.db.sql(query.format(lock=lock), values)[0][0] or 0)
+        for query in (SUBTREE_HEAD_BYTES_SQL, SUBTREE_VERSION_BYTES_SQL)
+    )
 
 
 def _rewrite_subtree(source: dict, destination: dict, destination_root: str, *, actor: str) -> None:
@@ -2305,7 +2309,10 @@ def _require_restore_actor(node: dict, principals: Principals) -> str | None:
         order_by="creation desc",
     )
     if activity and activity.actor == principals.user:
-        via_link = require(frappe._dict(node, state="Active"), EDIT, principals)
+        try:
+            via_link = require(frappe._dict(node, state="Active"), EDIT, principals)
+        except DriveForbidden:
+            return require(node, MANAGE, principals)
         if (via_link and via_link == activity.via_link) or (not via_link and principals.user != "Guest"):
             return via_link
     return require(node, MANAGE, principals)
@@ -2368,7 +2375,7 @@ def _purge_locked(
     _validate_subtree(current, subtree)
     node_ids = tuple(row.name for row in subtree)
     callbacks = _content_purge_callbacks(subtree)
-    charged = _subtree_charge(current)
+    charged = _subtree_charge(current, for_update=True)
 
     _record_activity(
         current.get("name"),

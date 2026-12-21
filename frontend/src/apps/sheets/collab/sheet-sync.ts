@@ -46,6 +46,7 @@ export interface SyncEvents {
   people(): void
   undo(): void
   dateOrder(): void
+  refused(cells: SheetCell[]): void
 }
 
 export interface SheetSync {
@@ -53,6 +54,7 @@ export interface SheetSync {
   readonly canUndo: boolean
   readonly canRedo: boolean
   readonly isDayFirst: boolean
+  readonly splitsLargeChanges: boolean
   readonly server: ServerEdits | null
   listen(events: SyncEvents): () => void
   dispatch(command: unknown): void

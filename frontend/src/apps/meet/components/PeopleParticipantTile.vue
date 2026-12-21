@@ -35,7 +35,7 @@
             __('{0} has raised their hand', [participant.user_name || participant.user_id])
           "
         >
-          <div class="rounded-full !bg-[#e54e17] px-1.5 py-1">
+          <div class="rounded-full !bg-meet px-1.5 py-1">
             <span class="lucide-hand w-3.5 h-3.5 text-white" aria-hidden="true" />
           </div>
         </div>

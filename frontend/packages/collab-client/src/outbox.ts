@@ -26,7 +26,7 @@ export class Outbox {
 
   constructor(
     readonly sid: string,
-    readonly cid: number,
+    public cid: number,
     public release: () => void,
     readonly adopted = false,
     stored: StoredEntry[] = [],

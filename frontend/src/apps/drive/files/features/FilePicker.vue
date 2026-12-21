@@ -23,7 +23,17 @@
   </DefineRow>
   <Dialog v-model:open="open" :title="props.title ?? __('Choose a file')" size="lg">
     <div class="flex flex-col gap-4">
-      <TabButtons v-if="props.doctypes" v-model="mode" :options="modeOptions" fluid />
+      <TabButtons
+        v-if="props.doctypes"
+        :model-value="mode"
+        :options="modeOptions"
+        fluid
+        @update:model-value="
+          (value) => {
+            if (value === 'recent' || value === 'browse') mode = value
+          }
+        "
+      />
       <div v-if="!props.doctypes || mode === 'browse'" class="flex flex-col gap-4">
         <DriveBrowser
           :active="open"

@@ -98,11 +98,16 @@ defineExpose({
     </FormControl>
     <Select
       v-if="options.domains.length > 1"
-      v-model="domain"
+      :model-value="domain"
       variant="outline"
       :options="options.domains.map((value) => ({ label: `@${value}`, value }))"
       :aria-label="__('Domain')"
       :disabled="setupMail.isPending"
+      @update:model-value="
+        (value) => {
+          if (typeof value === 'string') domain = value
+        }
+      "
     />
     <FormControl
       v-model="password"

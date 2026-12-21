@@ -1,6 +1,9 @@
 import { onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
+import { confirm } from '@/platform/feedback'
+import { translate as __ } from '@/platform/translation'
+
 export type DocumentSaveState = 'clean' | 'saving' | 'unsaved' | 'failed'
 
 interface LeaveGuardOptions {
@@ -14,7 +17,21 @@ export async function resolveDocumentLeave(options: LeaveGuardOptions): Promise<
   if (options.state() === 'saving') await options.flush()
   if (options.state() === 'clean') return true
   await options.retainRecovery()
-  return window.confirm('Your latest changes are kept as a recovery copy. Leave this spreadsheet?')
+  return confirmLeave()
+}
+
+let pendingLeave: Promise<boolean> | null = null
+
+function confirmLeave(): Promise<boolean> {
+  pendingLeave ??= confirm({
+    title: __('Leave this spreadsheet?'),
+    message: __('Your latest changes are kept as a recovery copy.'),
+    confirmLabel: __('Leave'),
+    cancelLabel: __('Stay'),
+  }).finally(() => {
+    pendingLeave = null
+  })
+  return pendingLeave
 }
 
 export function useDocumentLeaveGuard(options: LeaveGuardOptions, focused = false): void {

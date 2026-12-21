@@ -10,13 +10,23 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from 'vue'
+import { nextTick, onMounted, useTemplateRef, watch } from 'vue'
 
 const { autofocus } = defineProps<{ label: string; placeholder: string; autofocus?: boolean }>()
 const title = defineModel<string>({ required: true })
 
 const field = useTemplateRef('field')
+function focusIfEmpty() {
+  if (!title.value) field.value?.focus()
+}
 onMounted(() => {
-  if (autofocus) field.value?.focus()
+  if (autofocus) focusIfEmpty()
 })
+watch(
+  () => autofocus,
+  (focus) => {
+    if (focus) nextTick(focusIfEmpty)
+  },
+  { flush: 'post' },
+)
 </script>

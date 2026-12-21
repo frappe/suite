@@ -95,6 +95,47 @@ export type FormStep =
 
 export type OldTabs = (rev: number) => readonly TabLines[]
 
+export function piecesOf(form: readonly FormStep[], most: number): FormStep[][] {
+  const pieces: FormStep[][] = []
+  let piece: FormStep[] = []
+  let size = 0
+  const add = (step: FormStep, chars: number) => {
+    if (piece.length && size + chars > most) {
+      pieces.push(piece)
+      piece = []
+      size = 0
+    }
+    piece.push(step)
+    size += chars
+  }
+  for (const step of form) {
+    const chars = JSON.stringify(step).length
+    if (chars <= most || !isWrite(step) || step.cut) add(step, chars)
+    else for (const [part, partChars] of writeParts(step, most)) add(part, partChars)
+  }
+  if (piece.length) pieces.push(piece)
+  return pieces
+}
+
+function writeParts(step: WriteForm, most: number): [WriteForm, number][] {
+  const parts: [WriteForm, number][] = []
+  const empty = JSON.stringify({ ...step, cells: [] }).length
+  let cells: FormCell[] = []
+  let size = empty
+  for (const cell of step.cells) {
+    const chars = JSON.stringify(cell).length + 1
+    if (cells.length && size + chars > most) {
+      parts.push([{ ...step, cells }, size])
+      cells = []
+      size = empty
+    }
+    cells.push(cell)
+    size += chars
+  }
+  if (cells.length) parts.push([{ ...step, cells }, size])
+  return parts
+}
+
 export const isWrite = (step: FormStep): step is WriteForm =>
   step.op === 'set' || step.op === 'paste'
 
@@ -126,6 +167,42 @@ export function listsAfter(lists: Lists, step: Step, oldTabs: OldTabs): Lists {
   next.apply(step)
   return next
 }
+
+export const noOldTabs: OldTabs = () => []
+
+export interface Walked {
+  step: Step
+  before: Lists
+  after: Lists
+}
+
+export function walkOf(lists: Lists, steps: readonly Step[], oldTabs: OldTabs): Walked[] {
+  let at = steps.some(changesLists) ? lists.clone() : lists
+  return steps.map((step) => {
+    const before = at
+    at = listsAfter(before, step, oldTabs)
+    return { step, before, after: at }
+  })
+}
+
+export function namedTabs(step: Step): string[] {
+  const named = [
+    'sheet' in step ? step.sheet : null,
+    'from' in step ? step.from : null,
+    'cut' in step ? step.cut?.sheet : null,
+  ]
+  return named.flatMap((sheet) => (sheet ? [sheet] : []))
+}
+
+export function touchedBy(forms: readonly FormStep[][], step: Step, result: StepResult): Wrote {
+  const wrote = (result.cells ?? []).filter(({ status }) => status === 'write')
+  if (wrote.length && 'sheet' in step && step.sheet !== null)
+    for (const form of forms) touch(form, step.sheet, wrote)
+  return wrote
+}
+
+export const isFollowed = (step: Step, { status }: StepResult): boolean =>
+  movesForms(step) && status !== 'skip' && status !== 'stopped'
 
 export function lineOf(lists: Lists, step: { sheet: string; axis: Axis }): Line | undefined {
   return lists.line(step.sheet, step.axis)

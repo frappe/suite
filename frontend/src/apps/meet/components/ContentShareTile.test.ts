@@ -15,8 +15,10 @@ const drive = vi.hoisted(() => ({
   opened: new Array<string>(),
   disposed: 0,
   remembered: new Array<string>(),
+  refreshed: new Array<string | undefined>(),
   refuse: false,
   states: new Array<{ value: string }>(),
+  mounts: 0,
 }))
 
 vi.mock('@/apps/drive', async () => {
@@ -34,22 +36,46 @@ vi.mock('@/apps/drive', async () => {
       return fromPartial<DocumentSession>({
         nodeId: node,
         state,
+        refreshAccess: async (nextToken?: string | null) => {
+          drive.refreshed.push(nextToken ?? undefined)
+        },
         dispose: () => (drive.disposed += 1),
       })
     },
   }
 })
+type MenuItem = {
+  label: string
+  description?: string
+  selected?: boolean
+  onClick: () => void
+}
+type MenuEntry = MenuItem | { group: string; options: MenuItem[] }
+const dropdownPortal = vi.hoisted(() => ({ targets: new Array<unknown>() }))
 const dropdownOptions = vi.hoisted(() => ({
-  latest: new Array<{ label: string; onClick: () => void }>(),
+  menus: new Map<number, MenuEntry[]>(),
 }))
+const menuItems = (entries: MenuEntry[]) =>
+  entries.flatMap((entry) => ('group' in entry ? entry.options : [entry]))
+const menuWith = (label: string) =>
+  menuItems(
+    [...dropdownOptions.menus.values()].find((entries) =>
+      menuItems(entries).some((item) => item.label === label),
+    ) ?? [],
+  )
 vi.mock('@/platform/feedback', async () => {
-  const { defineComponent, h } = await import('vue')
+  const { defineComponent, h, onUnmounted } = await import('vue')
   return {
     Dropdown: defineComponent({
-      props: ['options'],
+      props: ['options', 'portalTo'],
       setup(props, { slots }) {
+        const id = dropdownOptions.menus.size
+        onUnmounted(() => dropdownOptions.menus.delete(id))
         return () => {
-          if (Array.isArray(props.options)) dropdownOptions.latest = props.options
+          if (Array.isArray(props.options)) {
+            dropdownOptions.menus.set(id, props.options)
+          }
+          dropdownPortal.targets.push(props.portalTo)
           return h('div', { 'data-dropdown': '' }, slots.default?.())
         }
       },
@@ -73,16 +99,25 @@ const focus = vi.hoisted(() => ({
 
 let app: App | null = null
 
-afterEach(() => {
+afterEach(async () => {
   app?.unmount()
   app = null
+  focus.controller.isSharer.value = false
+  await nextTick()
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
   Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
+  drive.refreshed = []
+  drive.mounts = 0
 })
 
 function mounted(
   share: ContentShare,
-  options: { pinned?: boolean; interactive?: boolean; grid?: GridLayout } = {},
+  options: {
+    pinned?: boolean
+    interactive?: boolean
+    grid?: GridLayout
+    participants?: Record<string, { user_id: string; user_name: string; is_guest?: boolean }>
+  } = {},
 ) {
   const props = reactive({
     share,
@@ -90,21 +125,39 @@ function mounted(
     interactive: options.interactive ?? true,
   })
   const root = document.createElement('div')
+  const participants = ref(options.participants ?? {})
   app = createApp({
     setup() {
-      if (options.grid) provideMeetingStage(fromPartial({ grid: options.grid }))
+      if (options.grid || options.participants) {
+        provideMeetingStage(
+          fromPartial({
+            grid: options.grid,
+            participants,
+          }),
+        )
+      }
       return () => h(ContentShareTile, props)
     },
   })
+  const followed: Array<string | null> = []
   app.provide(DOCUMENT_TYPES_KEY, [
     fromPartial({
       contentDoctype: 'Writer Document',
       focusable: true,
-      loadSurface: async () => ({ render: () => h('div', { 'data-surface': '' }) }),
+      loadSurface: async () => ({
+        mounted() {
+          drive.mounts += 1
+        },
+        props: ['follow'],
+        render(this: { follow: string | null }) {
+          followed.push(this.follow ?? null)
+          return h('div', { 'data-surface': '', 'data-follow': this.follow ?? '' })
+        },
+      }),
     }),
   ])
   app.mount(root)
-  return { props, root }
+  return { props, root, followed, participants }
 }
 
 const settle = async () => {
@@ -128,26 +181,24 @@ function shared(changes: Partial<ContentShare> = {}): ContentShare {
 }
 
 describe('a shared document on the stage', () => {
-  it('reopens the document when the link rotates or the role changes without rotation', async () => {
+  it('switches view and edit in place without remounting, and reopens when the node changes', async () => {
     const { props } = mounted(shared())
     await settle()
-    expect(drive.opened).toEqual(['node-1'])
 
-    props.share = shared({ version: 2, token: 'token-2' })
+    props.share = shared({ version: 2, role: 'view', token: 'token-2' })
     await settle()
-    expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
-      ['node-1', 'node-1'],
-      'token-2',
+    props.share = shared({ version: 3, role: 'edit', token: 'token-3' })
+    await settle()
+    expect([drive.opened, drive.disposed, drive.mounts, drive.refreshed]).toEqual([
+      ['node-1'],
+      0,
       1,
+      ['token-2', 'token-3'],
     ])
 
-    props.share = shared({ version: 3, token: 'token-2', role: 'view' })
+    props.share = shared({ name: 'share-2', node: 'node-2', token: 'token-4' })
     await settle()
-    expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
-      ['node-1', 'node-1', 'node-1'],
-      'token-2',
-      2,
-    ])
+    expect([drive.opened, drive.disposed, drive.mounts]).toEqual([['node-1', 'node-2'], 1, 2])
   })
 
   it('tries again once a link arrives for a document it could not open', async () => {
@@ -206,22 +257,89 @@ describe('a shared document on the stage', () => {
     tile.requestFullscreen = requestFullscreen
     document.exitFullscreen = exitFullscreen
 
-    const action = (label: string) => dropdownOptions.latest.find((o) => o.label === label)!
+    const action = (label: string) => menuWith(label).find((o) => o.label === label)!
     action('Fullscreen').onClick()
     await settle()
     expect(requestFullscreen).toHaveBeenCalledTimes(1)
-    expect(root.querySelector('button[aria-label="More actions"]')).toBeNull()
-    const exitButton = root.querySelector<HTMLButtonElement>('button[label="Exit fullscreen"]')
-    expect(exitButton).not.toBeNull()
+    expect(root.querySelector('button[aria-label="More actions"]')).not.toBeNull()
 
-    exitButton!.click()
+    action('Exit fullscreen').onClick()
     await settle()
     expect(exitFullscreen).toHaveBeenCalledTimes(1)
-    expect(root.querySelector('button[aria-label="More actions"]')).not.toBeNull()
+    expect(action('Fullscreen')).toBeDefined()
 
     action('Unpin document').onClick()
     await settle()
     expect(grid.pinnedTiles.value).toEqual([])
     expect(root.querySelector('[inert]')).not.toBeNull()
+  })
+
+  it('defaults to following the sharer and lets any signed-in participant be followed from the header', async () => {
+    const { root, participants } = mounted(shared(), {
+      participants: {
+        'ana@example.com': { user_id: 'ana@example.com', user_name: 'Ana' },
+        'bob@example.com': { user_id: 'bob@example.com', user_name: 'Bob' },
+        'guest-1': { user_id: 'guest-1', user_name: 'Guest', is_guest: true },
+      },
+    })
+    await settle()
+    const follow = () => root.querySelector('[data-surface]')?.getAttribute('data-follow')
+    const followMenu = () =>
+      menuItems(
+        [...dropdownOptions.menus.values()].find(
+          (entries) => !menuItems(entries).some((item) => item.label === 'Unpin document'),
+        ) ?? [],
+      )
+    const people = () => followMenu().map((o) => o.label)
+    const sharing = () => followMenu().find((o) => o.description === 'Sharing')?.label
+    const pick = (label: string) =>
+      followMenu()
+        .find((o) => o.label === label)!
+        .onClick()
+    const trigger = () =>
+      root
+        .querySelector('[aria-label^="Following"], [aria-label="Follow someone\'s view"]')!
+        .getAttribute('aria-label')
+    expect(follow()).toBe('ana@example.com')
+    expect(trigger()).toBe('Following Ana')
+    expect(people()).toEqual(['Following Ana', 'Bob'])
+    expect(sharing()).toBe('Following Ana')
+    expect(menuWith('Unpin document').map((o) => o.label)).not.toContain('Ana')
+    expect(root.querySelector('.border-2')).toBeNull()
+
+    pick('Bob')
+    await settle()
+    expect(follow()).toBe('bob@example.com')
+    expect(trigger()).toBe('Following Bob')
+    expect(people()).toEqual(['Following Bob', 'Ana'])
+    expect(sharing()).toBe('Ana')
+
+    pick('Following Bob')
+    await settle()
+    expect(follow()).toBe('')
+    expect(trigger()).toBe("Follow someone's view")
+    expect(people()).toEqual(['Ana', 'Bob'])
+    pick('Ana')
+    await settle()
+    expect(follow()).toBe('ana@example.com')
+    delete participants.value['ana@example.com']
+    await settle()
+    expect(follow()).toBe('')
+  })
+
+  it('opens the menu on the page, where the tile cannot clip it, and inside the tile in native fullscreen', async () => {
+    focus.controller.isSharer.value = true
+    const { root } = mounted(shared(), {
+      participants: { 'eve@example.com': { user_id: 'eve@example.com', user_name: 'Eve' } },
+    })
+    await settle()
+    const tile = root.querySelector('[data-content-share]')!
+    const onPage = dropdownPortal.targets.at(-1)
+
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: tile })
+    document.dispatchEvent(new Event('fullscreenchange'))
+    await settle()
+
+    expect([onPage, dropdownPortal.targets.at(-1)]).toEqual([undefined, tile])
   })
 })

@@ -242,11 +242,12 @@ onUnmounted(() => {
     <div v-else-if="step === 'workspace'" class="flex flex-col gap-4">
       <WorkspaceBrandingForm ref="workspaceForm" @saved="next" />
       <Combobox
-        v-model="timezone"
+        :model-value="timezone"
         :options="timezoneOptions"
         variant="outline"
         :label="__('Time zone')"
         :placeholder="__('Select a time zone')"
+        @update:model-value="timezone = typeof $event === 'string' ? $event : ''"
       />
     </div>
 

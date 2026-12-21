@@ -19,17 +19,17 @@ const TabTrailingNode = Extension.create({
             if (node.type.name === 'tab') {
               const lastChild = node.lastChild
               const endPos = offset + node.nodeSize - 1
-              if (lastChild.type === schema.nodes.table && touches(editedRanges, endPos)) {
+              if (lastChild.type !== schema.nodes.paragraph && touches(editedRanges, endPos)) {
                 const insertAt = tr.mapping.map(endPos)
                 tr.insert(insertAt, schema.nodes.paragraph.create())
                 modified = true
               }
             } else {
-              const tableEnd = offset + node.nodeSize
-              const isTable = node.type === schema.nodes.table
+              const blockEnd = offset + node.nodeSize
+              const isLine = node.type === schema.nodes.paragraph
               const tabFollows = doc.maybeChild(index + 1)?.type.name === 'tab'
-              if (isTable && tabFollows && touches(editedRanges, tableEnd)) {
-                const insertAt = tr.mapping.map(tableEnd)
+              if (!isLine && tabFollows && touches(editedRanges, blockEnd)) {
+                const insertAt = tr.mapping.map(blockEnd)
                 tr.insert(insertAt, schema.nodes.paragraph.create())
                 modified = true
               }

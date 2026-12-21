@@ -78,6 +78,10 @@ def make_copy(doc_id: str) -> None:
     frappe.cache.set_value(tried_key, 1, expires_in_sec=RETRY_S)
     try:
         make_next(doc_id)
+    except node.ConverterOutOfDate as failed:
+        frappe.db.rollback()
+        node.report_out_of_date(failed)
+        return
     except (CopyFailed, node.NodeFailed) as failed:
         frappe.db.rollback()
         frappe.log_error(title="Sheets: no new saved copy", message=f"{doc_id}: {failed}")

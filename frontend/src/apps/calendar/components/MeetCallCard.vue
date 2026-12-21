@@ -41,7 +41,7 @@ const showsLink = computed(() => on && (pickable || !!url))
       class="flex h-10 items-center gap-2 px-3.5"
       :class="showsLink && 'border-outline-gray-1 border-b'"
     >
-      <MeetIcon class="size-5 shrink-0 text-[#E54E17]" />
+      <MeetIcon class="size-5 shrink-0 text-ink-gray-5" />
       <span :id class="leading-tighter flex-1 text-base font-medium">{{
         __('Meet video call')
       }}</span>
