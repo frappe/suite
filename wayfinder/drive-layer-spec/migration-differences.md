@@ -180,6 +180,17 @@ who could edit but not upload now can also upload, because no role means
 **Loss or change:** no loss. A person grant written because of a group
 stays when the person leaves the group.
 
+### Template presentations in a shared folder
+
+**What a person sees:** somebody who can edit a folder can edit a template
+presentation kept in it.
+
+**Why:** Build lowers the shares on the template itself to View, for everyone
+but its owner. A person holds their highest grant (ADR 0003), so a View share
+on the template does not hold back a higher share or link on the folder.
+
+**What to do:** the owner can move the template to a folder that is not shared.
+
 ### Public shares
 
 **What a person sees:** an item that was public with comment or upload

@@ -56,6 +56,9 @@ people who can already open it does, and only upwards.
 - A deny on a group or everyone in a Personal Root still writes the root's owner
   a Manage grant beside it. A grant to a group or everyone no longer needs one.
 - The migration no longer writes grants to hold a person at a lower role.
+- The migration still lowers the shares on a template presentation to View, but
+  no longer stops a folder's shares or links from reaching it. Whoever can edit
+  the folder can edit a template kept in it.
 - A Guest's cap at Edit outside their own Personal Root applies to each grant
   before the highest is taken.
 
