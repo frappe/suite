@@ -46,9 +46,12 @@ export function zoomAt(viewport: Viewport, screenPoint: Point, requestedScale: n
 export function fitViewport(
   box: { x: number; y: number; width: number; height: number },
   size: Point,
-  padding = 32,
+  margin = 0.05,
 ): Viewport {
-  const room = { x: Math.max(size.x - padding * 2, 1), y: Math.max(size.y - padding * 2, 1) }
+  const room = {
+    x: Math.max(size.x * (1 - margin * 2), 1),
+    y: Math.max(size.y * (1 - margin * 2), 1),
+  }
   const scale = clampScale(
     Math.min(1, room.x / Math.max(box.width, 1), room.y / Math.max(box.height, 1)),
   )

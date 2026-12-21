@@ -6,12 +6,17 @@ import App from './App.vue'
 import { DRAWING_DOCUMENT, type DrawingDocument } from './canvas/drawingDocument'
 
 const picker = vi.hoisted(() => vi.fn())
-const zoom = vi.hoisted(() => ({ step: vi.fn(), reset: vi.fn() }))
+const zoom = vi.hoisted(() => ({ step: vi.fn(), reset: vi.fn(), fit: vi.fn() }))
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
 vi.mock('./components/InfiniteCanvas.vue', () => ({
   default: {
     setup(_props: unknown, { expose }: { expose: (value: unknown) => void }) {
-      expose({ openImagePicker: picker, stepZoom: zoom.step, resetZoom: zoom.reset })
+      expose({
+        openImagePicker: picker,
+        stepZoom: zoom.step,
+        resetZoom: zoom.reset,
+        fitAll: zoom.fit,
+      })
       return () => h('div')
     },
   },
@@ -139,4 +144,46 @@ it('zooms the canvas with Ctrl or Cmd plus, minus and zero, and stays out of tex
   expect(press('-', { ctrlKey: true }, input).defaultPrevented).toBe(true)
   expect(zoom.step).toHaveBeenCalledTimes(3)
   expect(host.querySelector('[data-tool]')?.getAttribute('data-tool')).toBe('select')
+})
+
+it('fits everything on Shift+1, also when the drawing is read only, but not while typing', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(App)
+  app.provide(
+    DRAWING_DOCUMENT,
+    fromPartial<DrawingDocument>({
+      editable: ref(false),
+      loading: ref(false),
+      ownsKeyboard: () => ownsKeyboard.value,
+    }),
+  )
+  app.mount(host)
+  cleanup = () => {
+    app.unmount()
+    host.remove()
+  }
+  const press = (target: EventTarget, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        code: 'Digit1',
+        key: '!',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    )
+
+  press(window)
+  expect(zoom.fit).toHaveBeenCalledOnce()
+
+  const input = document.createElement('input')
+  host.append(input)
+  press(input)
+  press(window, { ctrlKey: true })
+  press(window, { shiftKey: false })
+  ownsKeyboard.value = false
+  press(window)
+  expect(zoom.fit).toHaveBeenCalledOnce()
 })
