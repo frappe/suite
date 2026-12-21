@@ -19,6 +19,7 @@
         <RadioGroup
           v-model="where"
           orientation="vertical"
+          autofocus
           :label="__('Where should it go?')"
           @keydown.enter.prevent="settle(where)"
         >
@@ -76,7 +77,9 @@ watch(show, (isOpen) => {
   if (!isOpen) settle(null)
 })
 
-const isBook = computed(() => file.value.sheets > 1 || /\.xls[xm]?$/i.test(file.value.name))
+const isBook = computed(
+  () => file.value.sheets > 1 || /\.(xlsx|xlsm|xls|ods)$/i.test(file.value.name),
+)
 const fileMeta = computed(() => {
   const { sheets, rows } = file.value
   const tabs = sheets === 1 ? __('1 sheet') : __('{0} sheets', [sheets])

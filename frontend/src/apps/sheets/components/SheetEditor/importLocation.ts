@@ -35,7 +35,8 @@ export function importLocations(sheets: number) {
 export type ImportFileInfo = {
   name: string
   sheets: number
-  tabNames?: string[]
+  insertTabs?: string[]
+  fillsBlank?: boolean
   rows?: number
   current?: string
   cell?: string
@@ -44,20 +45,28 @@ export type ImportFileInfo = {
 }
 
 export function importResult(where: ImportLocation, file: ImportFileInfo): string {
-  const tabs = file.tabNames ?? []
+  const tabs = file.insertTabs ?? []
   const current = file.current ?? ''
   switch (where) {
     case 'insert':
-      return file.sheets > 1
-        ? __('Adds {0} new tabs. Nothing else changes.', [file.sheets])
+      if (file.fillsBlank)
+        return tabs.length > 1
+          ? __('Fills the empty sheet “{0}” and adds {1} new tabs.', [tabs[0], tabs.length - 1])
+          : __('Fills the empty sheet “{0}” with the file.', [tabs[0]])
+      return tabs.length > 1
+        ? __('Adds {0} new tabs. Nothing else changes.', [tabs.length])
         : __('Adds a new tab named “{0}”. Nothing else changes.', [tabs[0] ?? file.name])
-    case 'replaceBook': {
-      const incoming =
-        file.sheets > 1 ? __('the file’s {0} sheets', [file.sheets]) : __('the file’s sheet')
-      return (file.bookTabs ?? 1) > 1
-        ? __('All {0} tabs are replaced by {1}.', [file.bookTabs ?? 0, incoming])
-        : __('{0} is replaced by {1}.', [current, incoming])
-    }
+    case 'replaceBook':
+      if ((file.bookTabs ?? 1) > 1)
+        return file.sheets > 1
+          ? __('All {0} tabs are replaced by the file’s {1} sheets.', [
+              file.bookTabs ?? 0,
+              file.sheets,
+            ])
+          : __('All {0} tabs are replaced by the file’s sheet.', [file.bookTabs ?? 0])
+      return file.sheets > 1
+        ? __('{0} is replaced by the file’s {1} sheets.', [current, file.sheets])
+        : __('{0} is replaced by the file’s sheet.', [current])
     case 'replaceTab':
       return __('{0} is cleared and filled from the file.', [current])
     case 'append':

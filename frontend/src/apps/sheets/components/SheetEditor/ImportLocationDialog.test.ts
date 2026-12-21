@@ -42,7 +42,8 @@ vi.mock('reka-ui', async (importOriginal) => {
 type FileInfo = {
   name: string
   sheets: number
-  tabNames?: string[]
+  insertTabs?: string[]
+  fillsBlank?: boolean
   rows?: number
   current?: string
   cell?: string
@@ -54,7 +55,7 @@ type Asker = { ask: (file: FileInfo) => Promise<string | null> }
 const csv: FileInfo = {
   name: 'sales-q4.csv',
   sheets: 1,
-  tabNames: ['sales-q4'],
+  insertTabs: ['sales-q4'],
   rows: 214,
   current: 'Sheet1',
   cell: 'B4',
@@ -64,7 +65,7 @@ const csv: FileInfo = {
 const book: FileInfo = {
   name: 'budget-2027.xlsx',
   sheets: 3,
-  tabNames: ['Summary', 'Costs', 'Headcount'],
+  insertTabs: ['Summary', 'Costs', 'Headcount'],
   rows: 486,
   current: 'Sheet1',
   cell: 'B4',
@@ -123,6 +124,22 @@ describe('ImportLocationDialog', () => {
     ['Replace current sheet', csv, 'Sheet1 is cleared and filled from the file.'],
     ['Append to current sheet', csv, 'Adds the rows below row 38 of Sheet1.'],
     ['Replace data at selected cell', csv, 'Writes the data starting at B4 of Sheet1.'],
+    [
+      'Insert new sheet(s)',
+      { ...csv, insertTabs: ['sales-q4 (2)'] },
+      'Adds a new tab named “sales-q4 (2)”. Nothing else changes.',
+    ],
+    [
+      'Insert new sheet(s)',
+      { ...csv, fillsBlank: true, insertTabs: ['sales-q4'] },
+      'Fills the empty sheet “sales-q4” with the file.',
+    ],
+    [
+      'Insert new sheet(s)',
+      { ...book, fillsBlank: true, insertTabs: ['Summary', 'Costs', 'Headcount'] },
+      'Fills the empty sheet “Summary” and adds 2 new tabs.',
+    ],
+    ['Replace spreadsheet', { ...csv, bookTabs: 1 }, 'Sheet1 is replaced by the file’s sheet.'],
   ])('says what %s does for %s', async (label, file, line) => {
     const dialog = mounted()
     void dialog.ask(file)

@@ -185,7 +185,8 @@ describe('import location choices', { timeout: 30_000 }, () => {
       {
         name: 'book.xlsx',
         sheets: 2,
-        tabNames: ['Plan', 'Costs'],
+        insertTabs: ['Plan', 'Costs'],
+        fillsBlank: false,
         rows: 3,
         current: 'Main',
         cell: 'C3',
@@ -195,7 +196,8 @@ describe('import location choices', { timeout: 30_000 }, () => {
       {
         name: 'sales-q4.csv',
         sheets: 1,
-        tabNames: ['sales-q4'],
+        insertTabs: ['sales-q4'],
+        fillsBlank: false,
         rows: 2,
         current: 'Plan',
         cell: 'C3',
@@ -203,6 +205,14 @@ describe('import location choices', { timeout: 30_000 }, () => {
         bookTabs: 4,
       },
     ])
+  })
+
+  it('tells the dialog the tab name a file will really get when its name is taken', async () => {
+    const { ann } = await twoPeople()
+    const io = importer(ann, 'insert')
+    await io.importCSV(picked('a\n', 'Main.csv'))
+    await settle()
+    expect(io.facts).toMatchObject([{ insertTabs: ['Main (2)'], fillsBlank: false }])
   })
 
   it('inserts new sheets, as before, with a suffix on a name already used', async () => {

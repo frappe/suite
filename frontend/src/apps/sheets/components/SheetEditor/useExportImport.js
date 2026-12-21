@@ -355,10 +355,12 @@ export function useExportImport({
     const sn = currentSheet.value
     const ext = await cells.extent?.(sn)
     const active = getActiveCell?.()
+    const { targets } = await _inserting(book.tabNames ?? [])
     return {
       name,
       sheets: book.sheets,
-      tabNames: book.tabNames ?? [],
+      insertTabs: targets.map((t) => t.name),
+      fillsBlank: Boolean(targets[0]?.from),
       rows: Array.isArray(book.rows) ? book.rows.length : book.rowCount,
       current: sn,
       cell: active ? cellId(active.row, active.col) : 'A1',
@@ -374,13 +376,19 @@ export function useExportImport({
     const working = __('Importing {0}…', [name])
     const failed = __("Couldn't import {0}", [name])
     try {
-      const book = await withProgress(working, () => holdingPage(() => read(file, name)), {
-        failed,
-      })
-      if (!book) return
-      const where = askLocation
-        ? await askLocation(await _locationFacts(name, book))
-        : DEFAULT_LOCATION
+      const read1 = await withProgress(
+        working,
+        () =>
+          holdingPage(async () => {
+            const book = await read(file, name)
+            const facts = book && askLocation ? await _locationFacts(name, book) : null
+            return book && { book, facts }
+          }),
+        { failed },
+      )
+      if (!read1) return
+      const { book, facts } = read1
+      const where = facts ? await askLocation(facts) : DEFAULT_LOCATION
       if (!where) return
       await withProgress(
         working,
