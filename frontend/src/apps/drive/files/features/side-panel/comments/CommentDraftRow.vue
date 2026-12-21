@@ -6,7 +6,6 @@ import { dayOrTime } from '@/platform/collab/versionDates'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
-import { QUOTE_BAR } from './commentDetails'
 import CommentText from './CommentText.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import type { ShownDraft } from './useCommentDrafts'
@@ -15,7 +14,9 @@ const props = defineProps<{ draft: ShownDraft; quote: string }>()
 const emit = defineEmits<{ retry: []; discard: [] }>()
 
 const me = useSession().user
+const myUser = computed(() => me.value?.id ?? 'Guest')
 const myName = computed(() => me.value?.fullName ?? __('You'))
+const myImage = computed(() => me.value?.avatar ?? undefined)
 const sentAt = dayOrTime({ creation: new Date().toISOString() })
 const isOpen = ref(false)
 const isMenuOpen = ref(false)
@@ -44,12 +45,7 @@ function noteMenu(isShown: boolean) {
 <template>
   <li class="group relative border-b border-outline-gray-1 hover:bg-surface-gray-1">
     <div class="flex gap-2 px-4 py-3">
-      <PersonAvatar
-        :user="me?.id ?? 'Guest'"
-        :name="myName"
-        :image="me?.avatar ?? undefined"
-        class="shrink-0"
-      />
+      <PersonAvatar :user="myUser" :name="myName" :image="myImage" class="shrink-0" />
       <div class="min-w-0 flex-1 space-y-1">
         <p class="flex items-baseline gap-1.5 pr-14 text-xs text-ink-gray-5">
           <button
@@ -72,7 +68,11 @@ function noteMenu(isShown: boolean) {
           </template>
           <span v-else class="shrink-0">{{ sentAt }}</span>
         </p>
-        <p v-if="quote" class="truncate text-sm text-ink-gray-7" :style="QUOTE_BAR" @click="toggle">
+        <p
+          v-if="quote"
+          class="truncate border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-sm text-ink-gray-7"
+          @click="toggle"
+        >
           {{ quote }}
         </p>
         <p class="text-p-sm text-ink-gray-7" :class="textClass" @click="toggle">

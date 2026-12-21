@@ -311,7 +311,7 @@ function openLabel(root: HTMLElement) {
 
 function rowLabels(root: HTMLElement) {
   return [...root.querySelectorAll('li[data-thread]')].map((row) =>
-    row.querySelector('[style*="border-left"]')?.textContent?.trim(),
+    row.querySelector('.border-l-2')?.textContent?.trim(),
   )
 }
 
