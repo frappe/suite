@@ -111,6 +111,7 @@ const PUSHED_CHANGES = 48
 const PUSHED_CELLS = 20_000
 const TRIES_MAX = 30
 const PART_CHARS = 2 ** 20
+const HOLD_CELLS = 5_000
 const NOTHING: Made = { state: 'nothing' }
 
 export const actionOf = ({ from, seq }: Pick<Unsent, 'from' | 'seq'>) => `${from.sid}:${seq}`
@@ -200,7 +201,7 @@ export class Replica {
   }
 
   private get isHolding(): boolean {
-    return !!this.open?.form.length
+    return !!this.open && cellCount(this.open) >= HOLD_CELLS
   }
 
   finish(memo?: unknown): Made {

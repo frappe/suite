@@ -267,25 +267,61 @@ describe('a sheet on the new sync', () => {
         }, 0)
 
     ada.session.begin()
-    for (let col = 1; col <= 10; col++) {
+    for (let col = 1; col <= 20; col++) {
       ada.session.edit(column(col))
       ben.type('Z1', `ben ${col}`)
       await settle(100)
     }
-    expect(triedCells()).toBeLessThan(11_000)
+    expect(triedCells()).toBeLessThan(40_000)
 
     ada.session.finish()
-    await until(() => ada.session.status.unsent === 0 && ben.text('J1000') === '1000', 100)
-    expect([ada.text('Z1'), ada.text('J1000'), ben.text('A1')]).toEqual(['ben 10', '1000', '1'])
+    await until(() => ada.session.status.unsent === 0 && ben.text('T1000') === '1000', 100)
+    expect([ada.text('Z1'), ada.text('T1000'), ben.text('A1')]).toEqual(['ben 20', '1000', '1'])
     ada.session.undo()
     await until(() => ben.text('A1') === '', 100)
-    expect([ben.text('A1'), ben.text('J1000'), ben.text('Z1'), ada.notices]).toEqual([
+    expect([ben.text('A1'), ben.text('T1000'), ben.text('Z1'), ada.notices]).toEqual([
       '',
       '',
-      'ben 10',
+      'ben 20',
       [],
     ])
   })
+
+  it('shows what someone else writes at once while a small edit is still open', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.type('A1', 'mine')
+    ben.type('B1', 'theirs')
+    await settle(100)
+    expect(ada.text('B1')).toBe('theirs')
+    ada.session.edit({
+      ...typed('B1', 'mine'),
+      cells: [{ row: '0.1', col: '0.2', text: 'mine', saw: '' }],
+    })
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('B1'), ben.text('B1'), ben.text('A1'), ada.notices]).toEqual([
+      'theirs',
+      'theirs',
+      'mine',
+      ['changed'],
+    ])
+  })
+
+  const big: Edit = {
+    op: 'set',
+    sheet: MAIN,
+    cells: Array.from({ length: 6000 }, (_, i) => ({
+      row: `0.${(i % 1000) + 1}`,
+      col: `0.${Math.floor(i / 1000) + 10}`,
+      text: 'x',
+    })),
+  }
 
   it('keeps what someone else wrote over a cell an import holds, and tells the importer', async () => {
     const net = new Net()
@@ -293,6 +329,7 @@ describe('a sheet on the new sync', () => {
     const ben = await net.open('ben@example.com')
 
     ada.session.begin()
+    ada.session.edit(big)
     ada.type('A1', 'imported')
     await settle(100)
     ben.type('A1', 'theirs')
@@ -312,10 +349,12 @@ describe('a sheet on the new sync', () => {
     const ben = await net.open('ben@example.com')
 
     ada.session.begin()
+    ada.session.edit(big)
     ada.type('A1', 'imported')
     await settle(100)
     ben.type('A2', 'theirs')
     await settle(100)
+    expect(ada.text('A2')).toBe('')
     ada.type('A2', 'imported')
     ada.type('A3', 'imported')
     ada.session.finish()
