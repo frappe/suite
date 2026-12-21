@@ -414,13 +414,9 @@ export function createLiveDrawing(
     const context = session.credentials.context
     const node = await client.query(api.drive.nodes.get, { node: source }, { context })
     if (node.parent_node === session.nodeId) return source
-    const title = `${randomId().slice(0, 8)} ${node.title.replace(UPLOAD_PREFIX, '')}`
-    const copy = await client.mutation(
-      api.drive.nodes.copy,
-      { node: source, parent_node: session.nodeId, title },
-      { context },
-    )
-    return copy.name
+    const bytes = await client.query(api.drive.nodes.download, { node: source }, { context })
+    const name = node.title.replace(UPLOAD_PREFIX, '')
+    return storePicture(new File([bytes], name, { type: bytes.type }))
   }
 
   async function adoptPictures(sources: readonly string[]) {

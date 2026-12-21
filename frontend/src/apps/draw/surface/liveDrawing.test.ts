@@ -32,15 +32,15 @@ const shared: {
   onClose: null,
 }))
 
-const nodes = vi.hoisted(() => ({ query: vi.fn(), mutation: vi.fn(), upload: vi.fn() }))
+const nodes = vi.hoisted(() => ({ query: vi.fn(), upload: vi.fn() }))
 vi.mock('@/api', () => ({
   api: {
     drive: {
-      nodes: { get: 'drive.nodes.get', copy: 'drive.nodes.copy' },
+      nodes: { get: 'drive.nodes.get', download: 'drive.nodes.download' },
       uploads: { transfer: 'drive.uploads.transfer' },
     },
   },
-  client: { query: nodes.query, mutation: nodes.mutation },
+  client: { query: nodes.query },
   useUpload: () => ({ run: nodes.upload }),
 }))
 vi.mock('@/platform/collab/peers', () => ({
@@ -610,26 +610,30 @@ describe('pictures from elsewhere', () => {
     drawing.close()
   })
 
-  it('copies a picture from another drawing below this one, and keeps its own pictures', async () => {
-    nodes.query.mockReset().mockImplementation(async (_ref: string, input: { node: string }) => ({
-      name: input.node,
-      title: 'abcd1234 cat.png',
-      parent_node: input.node === 'own-pic' ? 'node-1' : 'other-drawing',
-    }))
-    nodes.mutation.mockReset().mockResolvedValue({ name: 'copied-pic' })
+  it('stores a picture from another drawing below this one, and keeps its own pictures', async () => {
+    const bytes = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+    nodes.query.mockReset().mockImplementation(async (ref: string, input: { node: string }) => {
+      if (ref === 'drive.nodes.download') return bytes
+      return {
+        name: input.node,
+        title: 'abcd1234 cat.png',
+        parent_node: input.node === 'own-pic' ? 'node-1' : 'other-drawing',
+      }
+    })
+    nodes.upload.mockReset().mockResolvedValue({ name: 'stored-copy' })
     const drawing = createLiveDrawing(withCredentials())
 
     const adopted = await drawing.adoptPictures(['other-pic', 'own-pic', 'other-pic'])
 
     expect([...adopted]).toEqual([
-      ['other-pic', 'copied-pic'],
+      ['other-pic', 'stored-copy'],
       ['own-pic', 'own-pic'],
     ])
-    expect(nodes.mutation).toHaveBeenCalledTimes(1)
-    const [ref, input] = nodes.mutation.mock.calls[0]!
-    expect(ref).toBe('drive.nodes.copy')
-    expect(input).toMatchObject({ node: 'other-pic', parent_node: 'node-1' })
-    expect(input.title).toMatch(/^\S{8} cat\.png$/)
+    expect(nodes.upload).toHaveBeenCalledTimes(1)
+    const [upload] = nodes.upload.mock.calls[0]!
+    expect(upload.parent_node).toBe('node-1')
+    expect(upload.file.type).toBe('image/png')
+    expect(upload.filename).toMatch(/^\S{8} cat\.png$/)
   })
 
   it('leaves out a picture it cannot copy', async () => {
