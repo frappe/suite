@@ -9,6 +9,7 @@ from unittest.mock import patch
 import frappe
 import pycrdt
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, now_datetime
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
@@ -153,6 +154,69 @@ class TestLiveDrawings(LiveDrawingCase):
 
         self.assertEqual(self.push(node, add({"x": 1, "y": 2})), 200)
         self.assertNotEqual(self.push(node, add({"x": 1, "script": "alert(1)"})), 200)
+
+
+class TestDrawingThroughAShareLink(LiveDrawingCase):
+    def as_guest(self, handler: Callable, node: str, code: str, body: bytes = b""):
+        headers = {routes.EXPECTED_USER_HEADER: "Guest", "X-Drive-Links": code}
+        frappe.local.request = Request(
+            EnvironBuilder(method="POST", data=body, headers=headers).get_environ()
+        )
+        frappe.local.form_dict = frappe._dict()
+        frappe.set_user("Guest")
+        try:
+            return handler(node)
+        finally:
+            frappe.local.request = None
+            frappe.set_user(OWNER)
+
+    def linked_drawing(self, role: int) -> tuple[str, str]:
+        node = self.new_drawing()
+        fill(node, {"rectangles": [BOX], "lines": [ARROW]})
+        link = drive.create_link(node, role, expires_on=add_to_date(now_datetime(), days=1))
+        frappe.db.commit()
+        return node, link["token"]
+
+    def test_a_guest_with_a_view_link_opens_the_drawing_and_sees_every_shape(self):
+        node, code = self.linked_drawing(drive.READ)
+
+        frame = self.as_guest(routes.document_get, node, code).get_data()
+
+        self.assertIn(b"box-1", frame)
+        self.assertIn(b"arrow-1", frame)
+
+    def test_a_guest_cannot_edit_a_drawing_even_through_an_edit_link(self):
+        node, code = self.linked_drawing(drive.EDIT)
+        body = json.dumps({"sid": uuid.uuid4().hex}).encode()
+
+        self.assertEqual(self.as_guest(routes.document_get, node, code).status_code, 200)
+        session = self.as_guest(routes.sessions_post, node, code, body)
+        header, state = opened(node)
+        doc: pycrdt.Doc = pycrdt.Doc()
+        doc.apply_update(state.get_update())
+        seen = doc.get_state()
+        doc.get("rectangles", type=pycrdt.Map)["guest-box"] = pycrdt.Map({"x": 1, "y": 2})
+        payload = doc.get_update(seen)
+        fields = json.dumps(
+            {
+                "lineage": header["lineage"],
+                "expected_user": "Guest",
+                "sid": uuid.uuid4().hex,
+                "from": 1,
+                "to": 1,
+                "cid": 1,
+                "seen_rev": 0,
+                "schema": SCHEMA.version,
+                "shas": [hashlib.sha256(payload).hexdigest()],
+            }
+        ).encode()
+        update = self.as_guest(
+            routes.updates_post, node, code, struct.pack(">I", len(fields)) + fields + payload
+        )
+
+        self.assertEqual((session.status_code, update.status_code), (401, 401))
+        _header, doc = opened(node)
+        self.assertEqual(set(shapes(doc, "rectangles")), {"box-1"})
 
 
 class TestConvertingOldDrawings(LiveDrawingCase):

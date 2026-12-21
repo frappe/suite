@@ -134,9 +134,8 @@ onBeforeUnmount(() => {
       @line-created="finishTool"
     />
     <DrawingToolbar
-      v-if="!props.phone"
+      v-if="!props.phone && editable"
       :active-tool="activeTool"
-      :inert="!editable || undefined"
       @select="selectTool"
     />
   </main>
