@@ -145,8 +145,6 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
   const sheetKeys: [string, Init, number][] = [
     ['Alt+Down', { key: 'ArrowDown', code: 'ArrowDown', altKey: true }, 1],
     ['Alt+Up', { key: 'ArrowUp', code: 'ArrowUp', altKey: true }, -1],
-    ['Mod+Alt+]', { key: ']', code: 'BracketRight', altKey: true, ...mod }, 1],
-    ['Mod+Alt+[', { key: '[', code: 'BracketLeft', altKey: true, ...mod }, -1],
   ]
 
   it.each(sheetKeys)('%s switches sheet, as in Google Sheets', (_label, init, step) => {

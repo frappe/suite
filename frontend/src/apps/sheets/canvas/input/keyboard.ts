@@ -153,7 +153,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const { r: er, c: ec } = S.head
     const mod = e.ctrlKey || e.metaKey
     const arrow = ARROWS.get(e.key)
-    if (arrow && e.altKey && !e.shiftKey) return
+    const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown'
+    if (vertical && e.altKey && !e.shiftKey && !mod) return
+    if (o.onMac() && e.metaKey && e.shiftKey && (e.key === 'PageDown' || e.key === 'PageUp')) return
 
     if (mod && (e.key === 'a' || e.key === 'A')) {
       e.preventDefault()

@@ -89,6 +89,14 @@ describe('moving', () => {
     expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
   })
 
+  it('Cmd+Shift+PageDown / PageUp on a Mac leave the selection to the sheet switch', () => {
+    const h = setup({ onMac: () => true })
+    h.press('PageDown', { metaKey: true, shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 0, r1: 0 })
+    h.press('PageUp', { metaKey: true, shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 0, r1: 0 })
+  })
+
   it('arrows step over hidden rows', () => {
     const h = setup({ skipHiddenRow: (r, dr) => (r === 1 ? r + dr : r) })
     h.press('ArrowDown')

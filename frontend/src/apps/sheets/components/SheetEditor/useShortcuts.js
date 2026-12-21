@@ -351,18 +351,6 @@ export function useShortcuts(actions) {
       handler: () => switchSheetBy?.(-1),
     },
     {
-      combo: 'Mod+Alt+BracketRight',
-      description: __('Next sheet'),
-      group: 'Navigation',
-      handler: () => switchSheetBy?.(1),
-    },
-    {
-      combo: 'Mod+Alt+BracketLeft',
-      description: __('Previous sheet'),
-      group: 'Navigation',
-      handler: () => switchSheetBy?.(-1),
-    },
-    {
       combo: 'Mod+Shift+PageDown',
       description: __('Next sheet'),
       group: 'Navigation',
