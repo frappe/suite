@@ -188,6 +188,53 @@ describe('pasting', () => {
   })
 })
 
+describe('adjacent lists', () => {
+  it('keeps pasted lists apart while typing elsewhere and after reopening', () => {
+    const editor = writerEditor('<p></p>')
+    editor.commands.setTextSelection(1)
+    const pasted = [
+      'Intro',
+      '1. Open\n2. Read',
+      '<!-- -->',
+      '1. Close\n2. Send',
+      '- Milk\n- Bread',
+      '* Screws\n* Nails',
+    ]
+    paste(editor, { 'text/plain': pasted.join('\n\n') })
+    editor.commands.insertContentAt(1, 'My ')
+
+    const separate = [
+      'paragraph:My Intro',
+      'orderedList:OpenRead',
+      'orderedList:CloseSend',
+      'bulletList:MilkBread',
+      'bulletList:ScrewsNails',
+      'paragraph:',
+    ]
+    expect(blocks(editor)).toEqual(separate)
+
+    const saved = editor.getHTML()
+    editor.destroy()
+    expect(blocks(writerEditor(saved))).toEqual(separate)
+  })
+
+  it('merges two lists when the text between them is deleted, and one undo brings it back', () => {
+    const list = (item: string) => `<ol><li><p>${item}</p></li></ol>`
+    const editor = writerEditor(`${list('one')}<p>gap</p>${list('two')}<p>end</p>`)
+    const gap = editor.state.doc.child(0).nodeSize
+    editor.commands.deleteRange({ from: gap, to: gap + editor.state.doc.child(1).nodeSize })
+    expect(blocks(editor)).toEqual(['orderedList:onetwo', 'paragraph:end'])
+
+    editor.commands.undo()
+    expect(blocks(editor)).toEqual([
+      'orderedList:one',
+      'paragraph:gap',
+      'orderedList:two',
+      'paragraph:end',
+    ])
+  })
+})
+
 describe('putting in blocks', () => {
   it('types after a page break on a new line, before a code block and at the end', () => {
     const editor = writerEditor('<p>one</p><pre><code>code()</code></pre>')

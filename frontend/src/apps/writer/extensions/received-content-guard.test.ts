@@ -11,11 +11,10 @@ import { TrailingNode } from '@tiptap/extensions'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, type Transaction } from '@tiptap/pm/state'
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap'
+import { ListJoin } from 'frappe-ui/editor'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as yjs from 'yjs'
 
-import { JoinAdjacentLists } from './join-adjacent-lists'
-import { ListJoin } from './list-join'
 import { ReceivedContentGuard } from './received-content-guard'
 
 const editors: Editor[] = []
@@ -42,7 +41,6 @@ const extensions = [
   ListItem,
   TrailingNode,
   ListJoin,
-  JoinAdjacentLists,
 ]
 
 const schema = new Editor({ extensions }).schema
