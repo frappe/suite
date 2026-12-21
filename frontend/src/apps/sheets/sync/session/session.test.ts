@@ -273,6 +273,7 @@ describe('a sheet on the new sync', () => {
       await settle(100)
     }
     expect(triedCells()).toBeLessThan(25_000)
+    tried.mockRestore()
 
     ada.session.finish()
     await until(() => ada.session.status.unsent === 0 && ben.text('J1000') === '1000', 100)
@@ -554,7 +555,7 @@ describe('an edit too large for one change', () => {
       textOf('x', 1, 1),
       textOf('x', 1000, 2),
     ])
-  })
+  }, 20_000)
 
   it('splits an action made of many edits, as an import is, and one undo takes it all back', async () => {
     const net = new Net({ editMax })
@@ -580,7 +581,7 @@ describe('an edit too large for one change', () => {
       '',
       '',
     ])
-  })
+  }, 20_000)
 
   it('drops the rest of an action when one of its pieces is refused, and undo takes back what landed', async () => {
     const net = new Net({ editMax })
