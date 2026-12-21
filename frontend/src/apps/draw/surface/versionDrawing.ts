@@ -27,6 +27,7 @@ export function createVersionDrawing(
   return {
     loading,
     editable: ref(false),
+    mayEdit: ref(false),
     canUndo: ref(false),
     canRedo: ref(false),
     peers: shallowRef<readonly PeerOnCanvas[]>([]),
