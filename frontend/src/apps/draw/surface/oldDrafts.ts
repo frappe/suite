@@ -7,7 +7,17 @@ const STORE = 'drafts'
 export interface OldDraft {
   key: string
   scene: Scene
+  content: unknown
   savedAt: number | null
+}
+
+export type DraftChoice = 'restored' | 'downloaded' | 'later'
+
+export interface DraftOffer {
+  user: string
+  docname: string
+  current: () => Scene
+  ask: (draft: OldDraft) => Promise<DraftChoice>
 }
 
 function openDrafts(): Promise<IDBDatabase | null> {
@@ -44,7 +54,7 @@ function asDraft(key: string, value: unknown): OldDraft | null {
   try {
     const { scene } = readableScene(content)
     const savedAt = typeof updatedAt === 'number' && Number.isFinite(updatedAt) ? updatedAt : null
-    return { key, scene, savedAt }
+    return { key, scene, content, savedAt }
   } catch {
     return null
   }
@@ -96,19 +106,32 @@ export async function removeOldDraft(key: string): Promise<void> {
   }
 }
 
-export function addsToScene(draft: Scene, current: Scene): boolean {
+export function sameScene(draft: Scene, current: Scene): boolean {
+  const before = recordOf(draft)
   const now = recordOf(current)
-  for (const [id, shape] of recordOf(draft)) {
+  if (before.size !== now.size) return false
+  for (const [id, shape] of before) {
     const kept = now.get(id)
-    if (!kept || kept.root !== shape.root) return true
-    if (kept.fields.size !== shape.fields.size) return true
-    for (const [key, value] of shape.fields) if (kept.fields.get(key) !== value) return true
+    if (!kept || kept.root !== shape.root || kept.fields.size !== shape.fields.size) return false
+    for (const [key, value] of shape.fields) if (kept.fields.get(key) !== value) return false
   }
-  return false
+  return true
 }
 
 export function draftFile(draft: OldDraft): Blob {
-  return new Blob([JSON.stringify({ format: 'draw', scene: draft.scene })], {
+  return new Blob([JSON.stringify({ format: 'draw', scene: draft.content })], {
     type: 'application/json',
   })
+}
+
+export async function offerOldDrafts(offer: DraftOffer): Promise<DraftChoice | null> {
+  const drafts = await readOldDrafts(offer.user, offer.docname).catch(() => [])
+  for (const draft of drafts) {
+    if (!sameScene(draft.scene, offer.current())) {
+      const choice = await offer.ask(draft)
+      if (choice === 'later') return choice
+    }
+    await removeOldDraft(draft.key).catch(() => {})
+  }
+  return null
 }

@@ -21,7 +21,7 @@ def read(node: str) -> DrawingBody:
 
 
 def _conversion(docname: str, node: str, scene: object) -> conversions.ConversionStatus:
-    """How the conversion stands: pending while embedded pictures move, and "too_large" told to everyone."""
+    """How the conversion stands: pending while embedded pictures move; a too_large refusal's reason for every reader."""
     if pictures.queue_move(docname, node, scene):
         return conversions.status_of(APP, node, None)
 

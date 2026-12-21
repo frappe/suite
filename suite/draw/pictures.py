@@ -17,6 +17,7 @@ import re
 import frappe
 
 from suite import content, drive
+from suite.content import convert, scheduling
 from suite.draw.content import APP
 
 DATA_URL = re.compile(r"data:image/(png|jpe?g|gif|webp);base64,(.*)", re.I | re.S)
@@ -91,12 +92,8 @@ def queue_move(docname: str, node: str, raw: object) -> bool:
 
     frappe.cache.set_value(key, 1, expires_in_sec=QUEUED_FOR_S)
     try:
-        frappe.enqueue(
-            "suite.draw.pictures.move_opened",
-            job_id=key,
-            deduplicate=True,
-            docname=docname,
-            node=node,
+        scheduling.enqueue(
+            "suite.draw.pictures.move_opened", key, timeout=convert.TIMEOUT, docname=docname, node=node
         )
     except Exception:
         frappe.log_error(title="Draw: could not queue the move of a drawing's pictures", message=node)

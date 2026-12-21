@@ -1,15 +1,10 @@
 """Move pictures older drawings embed as data URLs into Drive media nodes below each drawing.
 
-A collaborative drawing holds at most `suite.content.capacity.STATE_MAX` bytes, and embedded pictures would
-fill it, so before any drawing converts, each data URL an old scene names becomes a media node holding
-its bytes, and the scene names the node instead. The row is written in place: the scene is the same
-drawing, so no version is taken.
-
-A drawing that fails rolls back alone and keeps its data URLs, and the migrate carries on; its conversion
-then keeps them if they fit and is refused if they don't. Each failure lands in the Error Log, and the retry
-is `bench --site <site> execute suite.draw.patches.store_pictures_in_drive.execute`. A drawing that already
-has a log is skipped: its log is the drawing now. So is one whose node is not Active, which Drive
-refuses to store below; it converts with its data URLs if they fit.
+Runs `suite.draw.pictures.store_pictures` on every drawing with no log and an Active node, before any
+drawing converts; that module says how the move works and what happens to the drawings it skips. A
+drawing that fails rolls back alone and keeps its data URLs, and the migrate carries on. Each failure lands
+in the Error Log, and the retry is `bench --site <site> execute
+suite.draw.patches.store_pictures_in_drive.execute`.
 """
 
 import frappe

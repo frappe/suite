@@ -675,4 +675,50 @@ describe('adding shapes kept from before live editing', () => {
     expect(stored.get('changed')!.get('x')).toBe(0)
     drawing.close()
   })
+
+  it('stores a kept picture as a file before restoring, then waits for the server', async () => {
+    nodes.upload.mockReset().mockResolvedValue({ name: 'stored-pic' })
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    const drawing = createLiveDrawing(session())
+    let canvas: Scene = { rectangles: [], lines: [] }
+    drawing.attach({ scene: () => canvas, show: (scene) => (canvas = scene), isBusy: () => false })
+    await drawing.open()
+    const PIXEL =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=='
+
+    await drawing.restoreShapes({
+      rectangles: [
+        { id: 'pic', kind: 'image', src: `data:image/png;base64,${PIXEL}`, ...geometry },
+      ],
+      lines: [],
+    })
+
+    expect(doc.getMap<Y.Map<unknown>>('rectangles').get('pic')!.get('src')).toBe('stored-pic')
+  })
+
+  it('restores nothing when a kept picture cannot be stored', async () => {
+    nodes.upload.mockReset().mockRejectedValue(new Error('over quota'))
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    const drawing = createLiveDrawing(session())
+    drawing.attach({
+      scene: () => ({ rectangles: [], lines: [] }),
+      show: () => {},
+      isBusy: () => false,
+    })
+    await drawing.open()
+
+    await expect(
+      drawing.restoreShapes({
+        rectangles: [
+          { id: 'pic', kind: 'image', src: 'data:image/png;base64,iVBORw0K', ...geometry },
+        ],
+        lines: [],
+      }),
+    ).rejects.toThrow('nothing was restored')
+    expect(doc.getMap('rectangles').size).toBe(0)
+  })
 })

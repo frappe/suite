@@ -1,8 +1,16 @@
 import 'fake-indexeddb/auto'
 
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
-import { addsToScene, draftFile, readOldDrafts, removeOldDraft } from './oldDrafts'
+import {
+  draftFile,
+  offerOldDrafts,
+  readOldDrafts,
+  removeOldDraft,
+  sameScene,
+  type DraftChoice,
+  type OldDraft,
+} from './oldDrafts'
 
 const box = { id: 'box', x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
 
@@ -74,19 +82,51 @@ it('finds nothing, and creates no database, where the old app never ran', async 
   expect(await databases()).toEqual([])
 })
 
-it('tells whether a draft would change the drawing', () => {
+it('tells a draft that matches the drawing exactly from one that adds, changes or deletes', () => {
   const drawing = { rectangles: [box], lines: [] }
 
-  expect(addsToScene({ rectangles: [box], lines: [] }, drawing)).toBe(false)
-  expect(addsToScene({ rectangles: [{ ...box, x: 4 }], lines: [] }, drawing)).toBe(true)
-  expect(addsToScene({ rectangles: [{ ...box, id: 'new' }], lines: [] }, drawing)).toBe(true)
+  expect(sameScene({ rectangles: [box], lines: [] }, drawing)).toBe(true)
+  expect(sameScene({ rectangles: [{ ...box, x: 4 }], lines: [] }, drawing)).toBe(false)
+  expect(sameScene({ rectangles: [box, { ...box, id: 'new' }], lines: [] }, drawing)).toBe(false)
+  expect(sameScene({ rectangles: [], lines: [] }, drawing)).toBe(false)
 })
 
-it('downloads a draft in the format Draw pastes', async () => {
-  const file = draftFile({ key: 'k', scene: { rectangles: [box], lines: [] }, savedAt: null })
-
-  expect(JSON.parse(await file.text())).toEqual({
-    format: 'draw',
+it('downloads a draft as it was kept, in the format Draw pastes, even shapes it cannot read', async () => {
+  const content = { rectangles: [box, { id: 'odd', x: 'left' }], lines: [] }
+  const file = draftFile({
+    key: 'k',
     scene: { rectangles: [box], lines: [] },
+    content,
+    savedAt: null,
   })
+
+  expect(JSON.parse(await file.text())).toEqual({ format: 'draw', scene: content })
+})
+
+it('asks about each draft that differs, clears it once handled, and stops at Later', async () => {
+  await putDrafts({
+    'ana@example.com:drawing-1:same': { content: { rectangles: [box], lines: [] }, updatedAt: 3 },
+    'ana@example.com:drawing-1:new': {
+      content: { rectangles: [{ ...box, x: 5 }], lines: [] },
+      updatedAt: 2,
+    },
+    'ana@example.com:drawing-1:old': { content: { rectangles: [], lines: [] }, updatedAt: 1 },
+  })
+  const ask = vi.fn(async (_draft: OldDraft): Promise<DraftChoice> => 'later')
+  ask.mockResolvedValueOnce('restored')
+  const offer = {
+    user: 'ana@example.com',
+    docname: 'drawing-1',
+    current: () => ({ rectangles: [box], lines: [] }),
+    ask,
+  }
+
+  expect(await offerOldDrafts(offer)).toBe('later')
+
+  expect(ask.mock.calls.map(([draft]) => draft.key)).toEqual([
+    'ana@example.com:drawing-1:new',
+    'ana@example.com:drawing-1:old',
+  ])
+  const left = await readOldDrafts('ana@example.com', 'drawing-1')
+  expect(left.map((draft) => draft.key)).toEqual(['ana@example.com:drawing-1:old'])
 })

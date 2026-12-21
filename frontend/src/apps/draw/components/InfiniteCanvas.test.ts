@@ -1339,7 +1339,9 @@ describe('pasting shapes copied from another drawing', () => {
     )
 
     await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
-    expect(warning).toHaveBeenCalledWith('Some pictures could not be copied into this drawing')
+    expect(warning).toHaveBeenCalledWith(
+      'Some pictures could not be copied into this drawing, so others may not see them.',
+    )
     warning.mockRestore()
   })
 })

@@ -1054,14 +1054,16 @@ function insertScene(scene: SceneSnapshot, offset = 10, commit = true) {
 }
 async function pasteScene(scene: SceneSnapshot) {
   const sources = scene.rectangles.flatMap((shape) => (isImage(shape) ? [shape.src] : []))
-  if (sources.length && drawing.adoptPictures) {
+  if (sources.length) {
     const adopted = await drawing.adoptPictures(sources)
     if (!editable.value) return
     for (const shape of scene.rectangles) {
       if (isImage(shape)) shape.src = adopted.get(shape.src) ?? shape.src
     }
     if (sources.some((source) => !adopted.has(source)))
-      toast.warning(__('Some pictures could not be copied into this drawing'))
+      toast.warning(
+        __('Some pictures could not be copied into this drawing, so others may not see them.'),
+      )
   }
   insertScene(scene)
 }

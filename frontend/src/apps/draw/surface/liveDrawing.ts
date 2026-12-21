@@ -25,6 +25,7 @@ import type {
 } from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
 import {
+  isImage,
   isPictureNode,
   readableScene,
   TooManyShapes,
@@ -78,6 +79,7 @@ export interface LiveDrawing extends DrawingDocument {
   restoreVersion: (seq: number, bytes: Uint8Array) => Promise<RestoreNotice>
   adoptPictures: (sources: readonly string[]) => Promise<Map<string, string>>
   addShapes: (scene: Scene) => boolean
+  restoreShapes: (scene: Scene) => Promise<void>
 }
 
 const PICTURE_WAIT_MS = 5000
@@ -455,6 +457,37 @@ export function createLiveDrawing(
     }, MOVE_ORIGIN)
   }
 
+  function addShapes(added: Scene) {
+    const liveScene = live
+    if (!liveScene || !host || !editable.value) return false
+    return liveScene.apply(withUnread(withShapes(host.scene(), added)))
+  }
+
+  async function saveFirst() {
+    live?.push()
+    const opened = room.value
+    if (opened) await withinFlushWait(opened.flush())
+    if (opened?.status.unsentCount)
+      throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
+  }
+
+  async function restoreShapes(scene: Scene) {
+    const sources = scene.rectangles.flatMap((shape) => (isImage(shape) ? [shape.src] : []))
+    const stored = await adoptPictures(sources)
+    if (sources.some((source) => !stored.has(source)))
+      throw new Error(
+        __('Some pictures could not be stored in this drawing, so nothing was restored.'),
+      )
+    const rectangles = scene.rectangles.map((shape) =>
+      isImage(shape) ? { ...shape, src: stored.get(shape.src) ?? shape.src } : shape,
+    )
+    if (!addShapes({ ...scene, rectangles }))
+      throw new Error(__("This drawing can't be edited right now. Try again in a moment."))
+    await saveFirst()
+    if (sizeLimit.value === 'full')
+      throw new Error(__('These changes do not fit in this drawing, so they were not saved.'))
+  }
+
   async function storePicture(file: File) {
     const upload = useUpload(api.drive.uploads.transfer, { silent: true })
     const node = await upload.run({
@@ -595,13 +628,7 @@ export function createLiveDrawing(
     currentView: () => view,
     currentScene: () => host?.scene() ?? shown,
     currentSelection: () => [...selection],
-    async saveFirst() {
-      live?.push()
-      const opened = room.value
-      if (opened) await withinFlushWait(opened.flush())
-      if (opened?.status.unsentCount)
-        throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
-    },
+    saveFirst,
     async restoreVersion(seq, bytes) {
       const opened = room.value
       const liveScene = live
@@ -614,11 +641,7 @@ export function createLiveDrawing(
       return restoreVersion(opened, seq, bytes, () => liveScene.forgetSteps())
     },
     adoptPictures,
-    addShapes(added) {
-      const liveScene = live
-      if (!liveScene || !host || !editable.value) return false
-      liveScene.push()
-      return liveScene.apply(withUnread(withShapes(host.scene(), added)))
-    },
+    addShapes,
+    restoreShapes,
   }
 }
