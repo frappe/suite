@@ -513,6 +513,7 @@
         :pivot-id="pivotEditId"
         :existing-config="pivotEditConfig"
         @confirm="onPivotConfirm"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <ChartDialog
@@ -524,6 +525,7 @@
         :chart-id="chartEditId"
         :existing-config="chartEditConfig"
         @confirm="onChartConfirm"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <NamedRangesDialog
@@ -532,9 +534,14 @@
         :sheet-names="sheetNames"
         :current-sheet="currentSheet"
         @changed="_onNamedRangesChanged"
+        @after-leave="_refocusGridAfterDialog"
       />
 
-      <AISettingsDialog v-model="aiSettingsOpen" @saved="onAiSettingsSaved" />
+      <AISettingsDialog
+        v-model="aiSettingsOpen"
+        @saved="onAiSettingsSaved"
+        @after-leave="_refocusGridAfterDialog"
+      />
 
       <FindReplace
         v-if="showFindReplace"
@@ -563,20 +570,22 @@
         @close="closeAskBar"
       />
 
-      <SortDialog ref="sortDialogRef" @apply="applySort" />
+      <SortDialog ref="sortDialogRef" @apply="applySort" @after-leave="_refocusGridAfterDialog" />
 
-      <ImportLocationDialog ref="importLocationRef" />
+      <ImportLocationDialog ref="importLocationRef" @after-leave="_refocusGridAfterDialog" />
       <HyperlinkDialog
         ref="hyperlinkDialogRef"
         :has-link="hasActiveHyperlink"
         @apply="confirmHyperlink"
         @remove="removeHyperlink"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <ValidationDialog
         ref="validationDialogRef"
         @apply="_applyValidation"
         @remove="removeValidation"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <Dialog
@@ -694,10 +703,11 @@
         :render-version="renderVersion"
         @before-change="history.push()"
         @changed="_onCfChanged"
+        @after-leave="_refocusGridAfterDialog"
       />
     </template>
 
-    <ShortcutsDialog v-model:open="showShortcutsHelp" />
+    <ShortcutsDialog v-model:open="showShortcutsHelp" @after-leave="_refocusGridAfterDialog" />
   </div>
 </template>
 
