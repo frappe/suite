@@ -565,6 +565,7 @@
 
       <SortDialog ref="sortDialogRef" @apply="applySort" />
 
+      <ImportLocationDialog ref="importLocationRef" />
       <HyperlinkDialog
         ref="hyperlinkDialogRef"
         :has-link="hasActiveHyperlink"
@@ -781,6 +782,7 @@ import FollowFrame from './FollowFrame.vue'
 import FollowPill from './FollowPill.vue'
 import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
+import ImportLocationDialog from './ImportLocationDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 import { numberFormatMark } from './menuMarks'
@@ -931,7 +933,6 @@ const {
   usedCells: _usedCells,
   readSourceRange: _readSourceRange,
   clearRect: _clearRect,
-  clearSheet: _clearSheet,
 } = useWorkbook({
   currentSheet,
   namedRanges: () => namedRanges,
@@ -1218,6 +1219,7 @@ const gridWrapRef = ref(null)
 const formulaInputRef = ref(null)
 const csvInputRef = ref(null)
 const xlsxInputRef = ref(null)
+const importLocationRef = ref(null)
 const activeCell = ref('A1')
 const nameBox = ref('A1')
 const nameBoxRef = ref(null)
@@ -1549,7 +1551,6 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
     readSheet: _readWholeSheet,
     write: _writeInputs,
     formulas: () => _readFormulas(),
-    clear: _clearSheet,
     addSheet: (name) => _dispatch(_command('addSheet', { name })),
     extent: _sheetExtent,
     usedCells: _usedCells,
@@ -1581,6 +1582,13 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   isDayFirst: () => isDayFirst.value,
   openAt: (at, active) => _openAt(at, active),
   holdSaves: (run) => collab.holdCommits(run),
+  askLocation: (file) => importLocationRef.value?.ask(file) ?? Promise.resolve(null),
+  deleteSheet: (name) => deleteSheetAndNames(name),
+  clearLooks: (name, { names = false } = {}) => {
+    _sheetTabs.clearLooks(name)
+    if (names) dropSheetNames(name)
+  },
+  getActiveCell: () => parseCellId(grid?.getActiveCell?.() || 'A1'),
   flush: async () => {
     await flushSave()
     const reason = unsavedReason({
@@ -3817,11 +3825,18 @@ function setTabColor(name, color) {
   tabColors.set(name, color || null)
   markEdited()
 }
+function dropSheetNames(name) {
+  namedRanges.deleteSheet(name)
+  _syncDefinedNames()
+}
+function deleteSheetAndNames(name) {
+  if (!_deleteSheet(name)) return false
+  dropSheetNames(name)
+  return true
+}
 function doDeleteSheet(name) {
   tabMenu.open = false
-  if (_deleteSheet(name)) {
-    namedRanges.deleteSheet(name)
-    _syncDefinedNames()
+  if (deleteSheetAndNames(name)) {
     history.push()
     isDirty.value = true
   }

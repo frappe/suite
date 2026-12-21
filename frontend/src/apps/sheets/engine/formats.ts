@@ -260,6 +260,13 @@ export function createFormatsEngine() {
       if (!_empty(plain)) for (const c of cols) set(cellId(Number(r), c), plain, sheet)
     }
   }
+  function clearSheet(sheet: string) {
+    const s = store[sheet]
+    if (!s) return
+    for (const layer of ['cells', 'cols', 'rows'] as const)
+      for (const key of Object.keys(s[layer])) _write(sheet, layer, key)
+  }
+
   function clearRows(rows: readonly number[], sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return
@@ -517,6 +524,7 @@ export function createFormatsEngine() {
     toggleRows,
     clearColumns,
     clearRows,
+    clearSheet,
     insertRow,
     deleteRow,
     insertCol,

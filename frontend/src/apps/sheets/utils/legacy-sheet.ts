@@ -7,7 +7,7 @@ import { unpackSheet } from './sheet-codec'
 
 export const MAX_ROW = 1048576
 export const MAX_COL = 16384
-const MAX_NAME = 31
+export const MAX_NAME = 31
 const BAD_NAME_CHAR = /[[\]:*?/\\]/
 const BAD_NAME_CHARS = new RegExp(BAD_NAME_CHAR, 'g')
 const FIRST_SHEET = 'Sheet1'
