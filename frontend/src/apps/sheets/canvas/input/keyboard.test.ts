@@ -159,6 +159,18 @@ describe('moving', () => {
     expect(h.editor.open).toHaveBeenCalledWith('•')
   })
 
+  it.each([
+    ['å', 'KeyA'],
+    ['∂', 'KeyD'],
+    ['©', 'KeyG'],
+    ['ß', 'KeyS'],
+    ['π', 'KeyP'],
+  ])('Option+letter on a Mac types %s into the cell', (char, code) => {
+    const h = setup({ onMac: () => true })
+    h.press(char, { code, altKey: true })
+    expect(h.editor.open).toHaveBeenCalledWith(char)
+  })
+
   it('Tab, Tab, Enter returns to the column the run started in', () => {
     const h = setup()
     h.sel.moveTo(0, 2)

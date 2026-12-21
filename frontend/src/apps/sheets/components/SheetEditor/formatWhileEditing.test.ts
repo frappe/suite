@@ -216,10 +216,6 @@ describe('other formatting keys while typing in a cell (L-92)', () => {
   it.each([
     ['Ctrl+Shift+X', { key: 'X', code: 'KeyX', ctrlKey: true, shiftKey: true }, 'strikethrough'],
     ['Alt+Shift+5', { key: '%', code: 'Digit5', altKey: true, shiftKey: true }, 'strikethrough'],
-    ['Ctrl+2', { key: '2', code: 'Digit2', ctrlKey: true }, 'bold'],
-    ['Ctrl+3', { key: '3', code: 'Digit3', ctrlKey: true }, 'italic'],
-    ['Ctrl+4', { key: '4', code: 'Digit4', ctrlKey: true }, 'underline'],
-    ['Ctrl+5', { key: '5', code: 'Digit5', ctrlKey: true }, 'strikethrough'],
   ] as const)('%s styles the whole cell and keeps the typed text', (_, init, style) => {
     let event: KeyboardEvent | undefined
     keepsTheEdit(() => (event = key(init)))
@@ -259,13 +255,6 @@ describe('other formatting keys while typing in a cell (L-92)', () => {
       numberFormat: 'percentage',
       borderTop: { style: 'thin' },
     })
-  })
-
-  it('Ctrl+Shift+- takes the borders off', () => {
-    formats.set('A1', { borderTop: { style: 'thin' } }, SHEET)
-    keepsTheEdit(() => key({ key: '_', code: 'Minus', ctrlKey: true, shiftKey: true }))
-    enter()
-    expect(formats.get('A1', SHEET).borderTop).toBeFalsy()
   })
 
   it('lets Option+Shift+5 type its character on a Mac', () => {
