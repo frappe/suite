@@ -640,7 +640,7 @@ def _describe_rows(
     return {
         "role": role,
         "via_link": _authorizing_link(rows, depth, principals, role, ticket_results) if role else None,
-        "own_role": acc.own or NONE,
+        "own_role": _role_from(acc.own()) or NONE,
         "source_node": winner.node if winner else None,
         "source_principal": winner.principal if winner else None,
         "can_manage": role >= MANAGE or holds_without_grant(MANAGE, principals),
