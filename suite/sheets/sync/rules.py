@@ -11,7 +11,17 @@ from dataclasses import dataclass, replace
 from suite.sheets.sync import ids
 from suite.sheets.sync.changes import Change, Step
 from suite.sheets.sync.ids import GRID, parse_id
-from suite.sheets.sync.labels import Label, Labels, add_labels, label, meet, ranges_of, shortened, weight
+from suite.sheets.sync.labels import (
+    Label,
+    Labels,
+    add_labels,
+    label,
+    looks_of,
+    meet,
+    ranges_of,
+    shortened,
+    weight,
+)
 from suite.sheets.sync.lists import Tab, Tabs, is_layout, live, stepped, taken_by
 
 TABS_MAX = 1000
@@ -98,7 +108,7 @@ def land(change: Change, sheet: Sheet, sender: Sender) -> Landed:
         raise Refused("frame")
 
     tabs = sheet.tabs
-    labels: Labels = {"layout": 0, "writes": [], "sorts": [], "tabs": []}
+    labels: Labels = {"layout": 0, "writes": [], "sorts": [], "tabs": [], "looks": []}
     for at, step in enumerate(change.steps):
         sheet.work.on_lists(STEP_WORK + step.runs + size_of_lists(tabs, step))
         check = Check(step, change.frame, tabs, sheet, sender, change.checked)
@@ -270,6 +280,34 @@ def checked_cells_were_not_written(check: Check) -> str | None:
     return None
 
 
+def checked_looks_were_not_changed(check: Check) -> str | None:
+    """A checked change's formats, sizes and objects were not changed by a change it missed, as a step that finds them
+    other than it expects would land only in part."""
+    if (
+        not check.checked
+        or check.kind not in {"format", "size", "put"}
+        or check.frame == check.sheet.head_rev
+    ):
+        return None
+
+    named = looks_of(check.step)
+    for missed in check.missed(sum(1 + len(rows) + len(cols) for _, rows, cols, _ in named)):
+        if None in missed["tabs"]:
+            return "looks"
+
+        for tab, rows, cols, what in missed.get("looks", []):
+            for named_tab, named_rows, named_cols, named_what in named:
+                same_look = tab == named_tab and what == named_what
+                if (
+                    same_look
+                    and meet(rows or None, named_rows or None)
+                    and meet(cols or None, named_cols or None)
+                ):
+                    return "looks"
+
+    return None
+
+
 def named_ids_are_alive(check: Check) -> str | None:
     """Rule c: every row, column and tab it names is alive. What a restore names is deleted instead."""
     if check.kind != "restore":
@@ -357,6 +395,7 @@ RULES: tuple[Callable[[Check], str | None], ...] = (
     formulas_are_current,
     cells_were_not_sorted,
     checked_cells_were_not_written,
+    checked_looks_were_not_changed,
     named_ids_are_alive,
     a_line_is_left,
     copy_exists,
