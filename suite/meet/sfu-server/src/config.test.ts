@@ -70,11 +70,13 @@ describe('loadConfig', () => {
 		const config = loadConfig(
 			validEnv({
 				STT_SERVER_URL: 'https://stt.example.test',
+				STT_MODEL: 'qwen3-asr-1.7b',
 			}),
 			system,
 		);
 		expect(config.stt).toEqual({
 			serverUrl: 'https://stt.example.test',
+			model: 'qwen3-asr-1.7b',
 			allowMockFallback: false,
 		});
 	});

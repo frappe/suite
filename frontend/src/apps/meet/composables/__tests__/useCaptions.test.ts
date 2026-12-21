@@ -136,8 +136,10 @@ describe('useCaptions', () => {
     expect(captions.captionLines.value).toEqual([])
 
     segment('speaker-1', 'draft')
+    const initialDraftId = captions.captionLines.value[0]?.id
     segment('speaker-2', 'other draft')
     segment('speaker-1', 'replacement')
+    expect(captions.captionLines.value[0]?.id).toBe(initialDraftId)
     expect(
       captions.captionLines.value.map(({ participantId, text }) => [participantId, text]),
     ).toEqual([
@@ -145,14 +147,19 @@ describe('useCaptions', () => {
       ['speaker-2', 'other draft'],
     ])
     segment('speaker-1', 'final', true)
+    expect(captions.captionLines.value[0]?.id).toBe(initialDraftId)
     segment('speaker-2', '', true)
     expect(captions.captionLines.value).toEqual([
       expect.objectContaining({
+        id: initialDraftId,
         participantId: 'speaker-1',
         text: 'final',
         isFinal: true,
       }),
     ])
+    segment('speaker-1', 'next turn', true)
+    expect(captions.captionLines.value[1]?.id).not.toBe(initialDraftId)
+    captions.captionLines.value.pop()
 
     for (let index = 0; index <= 50; index++) {
       segment(`speaker-${index + 10}`, `line-${index}`, true)

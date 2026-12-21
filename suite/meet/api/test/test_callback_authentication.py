@@ -5,7 +5,7 @@ import frappe
 from frappe.tests import UnitTestCase
 from werkzeug.wrappers import Request
 
-from suite.meet.api import recording, transcription
+from suite.meet.api import recording
 
 
 class UnitTestCallbackAuthentication(UnitTestCase):
@@ -50,25 +50,3 @@ class UnitTestCallbackAuthentication(UnitTestCase):
                 self.assertRaisesRegex(frappe.AuthenticationError, "Missing recorder callback authorization"),
             ):
                 handler(*identity, *args)
-
-    def test_transcription_handlers_refuse_missing_worker_credentials(self):
-        lease = ("transcription-job", "lease-token", "worker")
-        cases = (
-            (transcription.queue_status, (), "queue_stats"),
-            (transcription.heartbeat, lease, "_locked"),
-            (transcription.complete, (*lease, []), "_locked"),
-            (transcription.fail, (*lease, "processing_failed"), "_locked"),
-        )
-        for handler, args, downstream in cases:
-            with (
-                self.subTest(handler=handler.__name__),
-                patch.object(frappe.local, "request", Request.from_values(method="POST"), create=True),
-                patch.dict(frappe.conf, {"transcription_worker_secret": "test-worker-secret-" * 3}),
-                patch.object(
-                    transcription, downstream, side_effect=AssertionError("Reached transcription workflow")
-                ),
-                self.assertRaisesRegex(
-                    frappe.AuthenticationError, "Invalid transcription worker credentials"
-                ),
-            ):
-                handler(*args)

@@ -337,6 +337,83 @@ def chat_json_result(
     return ChatResult(parsed, usage, active_cfg)
 
 
+def _post_audio_transcription(
+    cfg: InferenceConfig,
+    *,
+    model: str,
+    audio: bytes,
+    filename: str,
+    content_type: str,
+) -> requests.Response:
+    try:
+        return requests.post(
+            f"{cfg.base_url}/audio/transcriptions",
+            data={"model": model},
+            files={"file": (filename, audio, content_type)},
+            headers={"Authorization": f"Bearer {cfg.api_key}"},
+            timeout=(5, cfg.timeout_seconds),
+            allow_redirects=False,
+        )
+    except requests.RequestException as exc:
+        raise TransientInferenceError("Audio transcription request failed") from exc
+
+
+def transcribe_audio(
+    cfg: InferenceConfig,
+    *,
+    audio: bytes,
+    filename: str = "segment.wav",
+    content_type: str = "audio/wav",
+    model: str | None = None,
+) -> str:
+    """Call OpenAI-compatible `/audio/transcriptions` and return the transcribed text."""
+    chosen_model = (model or cfg.model).strip()
+    active_cfg = cfg
+    response = _post_audio_transcription(
+        active_cfg,
+        model=chosen_model,
+        audio=audio,
+        filename=filename,
+        content_type=content_type,
+    )
+    if response.status_code == 401 and active_cfg.source == "suite_cloud":
+        fetched = fetch_from_suite_cloud()
+        if fetched and (fetched[0] != active_cfg.base_url or fetched[1] != active_cfg.api_key):
+            frappe.enqueue(
+                "suite.suite_core.inference.refresh_job",
+                enqueue_after_commit=True,
+                job_id="suite-inference-refresh",
+                deduplicate=True,
+            )
+            active_cfg = InferenceConfig(
+                base_url=fetched[0],
+                api_key=fetched[1],
+                model=active_cfg.model,
+                timeout_seconds=active_cfg.timeout_seconds,
+                source="suite_cloud",
+            )
+            response = _post_audio_transcription(
+                active_cfg,
+                model=chosen_model,
+                audio=audio,
+                filename=filename,
+                content_type=content_type,
+            )
+
+    if response.status_code in (408, 429) or response.status_code >= 500:
+        raise TransientInferenceError(f"Audio transcription temporary HTTP {response.status_code}")
+    if response.status_code != 200:
+        raise PermanentInferenceError(f"Audio transcription refused with HTTP {response.status_code}")
+    try:
+        body = response.json()
+        text = body["text"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise PermanentInferenceError("Audio transcription returned malformed JSON") from exc
+    if not isinstance(text, str):
+        raise PermanentInferenceError("Audio transcription returned non-string text")
+    return text.strip()
+
+
 def chat_json(
     cfg: InferenceConfig,
     *,

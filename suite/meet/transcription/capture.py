@@ -10,6 +10,7 @@ from frappe.utils import cint, get_datetime, now_datetime
 from suite.meet.speech_context import make_hints, validate_hints
 from suite.meet.transcription import client
 from suite.meet.transcription.protocol import MODEL, validate_manifest
+from suite.suite_core import inference
 
 DEFAULT_SOURCE_BYTES = 2 * 1024**3
 
@@ -22,7 +23,7 @@ def enabled():
         return False
     return bool(
         frappe.conf.get("transcription_enabled")
-        and frappe.conf.get("transcription_worker_secret")
+        and inference.is_configured()
         and frappe.conf.get("recorder_server_url")
         and frappe.conf.get("sfu_server_url")
         and frappe.conf.get("recorder_secret")
@@ -191,6 +192,9 @@ def reconcile_capture(job):
         _failure(job, "capture_failed", False)
     else:
         job.save(ignore_permissions=True)
+        from suite.meet.transcription import runner
+
+        runner.enqueue(job.name)
     if (
         recording
         and not recording.video_enabled
