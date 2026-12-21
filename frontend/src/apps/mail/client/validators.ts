@@ -63,6 +63,10 @@ import type {
   ContactCardRemoveFromAddressBookOutput,
   ContactInput,
   ContactOutput,
+  ConvertGroupToMemberInput,
+  ConvertGroupToMemberOutput,
+  ConvertMemberToGroupInput,
+  ConvertMemberToGroupOutput,
   CountJunkAndTrashMatchesInput,
   CountJunkAndTrashMatchesOutput,
   CreateAccountInput,
@@ -4648,6 +4652,95 @@ export const operationChangeMemberPassword: Validators<
   },
   validateOutput(value: unknown): asserts value is ChangeMemberPasswordOutput {
     assertSchema(value, { type: 'null' }, 'change_member_password output')
+  },
+}
+
+export const operationConvertGroupToMember: Validators<
+  ConvertGroupToMemberInput,
+  ConvertGroupToMemberOutput
+> = {
+  validateInput(value: unknown): asserts value is ConvertGroupToMemberInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          group_id: { title: 'Group Id', type: 'string' },
+          first_name: { title: 'First Name', type: 'string' },
+          last_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Last Name' },
+        },
+        required: ['group_id', 'first_name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'convert_group_to_member input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ConvertGroupToMemberOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          success: { title: 'Success', type: 'boolean' },
+          user: { title: 'User', type: 'string' },
+          status: { title: 'Status', type: 'string' },
+          error: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Error' },
+          temporary_password: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Temporary Password',
+          },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: ['success', 'user', 'status', 'error', 'temporary_password', 'expires_at'],
+        title: 'CreationResult',
+        type: 'object',
+      },
+      'convert_group_to_member output',
+    )
+  },
+}
+
+export const operationConvertMemberToGroup: Validators<
+  ConvertMemberToGroupInput,
+  ConvertMemberToGroupOutput
+> = {
+  validateInput(value: unknown): asserts value is ConvertMemberToGroupInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          member_id: { title: 'Member Id', type: 'string' },
+          confirmation: { title: 'Confirmation', type: 'string' },
+        },
+        required: ['member_id', 'confirmation'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'convert_member_to_group input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ConvertMemberToGroupOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          success: { title: 'Success', type: 'boolean' },
+          user: { title: 'User', type: 'string' },
+          status: { title: 'Status', type: 'string' },
+          error: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Error' },
+          temporary_password: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Temporary Password',
+          },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: ['success', 'user', 'status', 'error', 'temporary_password', 'expires_at'],
+        title: 'CreationResult',
+        type: 'object',
+      },
+      'convert_member_to_group output',
+    )
   },
 }
 
