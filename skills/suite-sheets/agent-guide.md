@@ -8,7 +8,7 @@ The steps use `frappectl`.
 
 ## The loop
 
-Sign in as the user the agent works for. Ask the user for a frappectl profile of the site. Pass the profile as `-s <profile>` on every call. When there is no profile and `frappectl auth whoami` answers `"source": "env"`, frappectl signs in from environment variables: leave out `-s <profile>`. If there is neither, ask the user to run `frappectl auth login https://suite.example.com` in their own terminal. History and versions name that user, and the agent beside them.
+Sign in as the user the agent works for. Find the user's frappectl profile of the site with `frappectl auth list --json`. Pass the profile as `-s <profile>` on every call. When there is no profile and `frappectl auth whoami` answers `"source": "env"`, frappectl signs in from environment variables: leave out `-s <profile>`. If there is neither, ask the user to run `frappectl auth login https://suite.example.com` in their own terminal. History and versions name that user, and the agent beside them.
 
 ```sh
 frappectl -s <profile> auth whoami

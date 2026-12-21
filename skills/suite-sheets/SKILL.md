@@ -36,7 +36,7 @@ When you cannot open a page, run `frappectl -s <profile> skill show suite/suite-
 
 When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
 
-List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
+List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. When there are several, ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh
 frappectl -s <profile> auth whoami

@@ -36,7 +36,7 @@ Adding rows puts them below the sheet's last used row. When the last row is a to
    frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_steps_apply -f node=<node> -F base_rev:=41 \
      -F 'steps:=[
        {"op": "insert_rows", "range": "Budget!6:7"},
-       {"op": "format", "range": "Budget!A6:B7", "clear": ["bold"]},
+       {"op": "format", "range": "Budget!6:7", "clear": ["bold"]},
        {"op": "set", "range": "Budget!A6", "rows": [["Gym", 50], ["Phone", 30]]},
        {"op": "set", "range": "Budget!B8", "rows": [["=SUM(B2:B7)"]]}
      ]'
@@ -44,7 +44,7 @@ Adding rows puts them below the sheet's last used row. When the last row is a to
 
 3. Check the new total with a read as shown.
 
-Do not write the new rows over the total row and the total below them. That loses the total row's look, and a person's notes beside it move to a new row.
+Do not write the new rows over the total row and the total below them. That loses the total row's look, and moves the total away from a person's notes beside it.
 
 ## Change a number that a formula uses
 
