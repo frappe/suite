@@ -1139,6 +1139,28 @@ describe('small keyboard and clipboard fixes', () => {
     expect(toast.error).toHaveBeenCalledWith('Use a PNG, JPEG, GIF, or WebP image up to 10 MB.')
   })
 
+  it('shows a visible message when a picture cannot be stored', async () => {
+    const { drawing } = await mountScene()
+    vi.mocked(drawing.storePicture).mockRejectedValueOnce(new Error('upload failed'))
+    vi.mocked(toast.error).mockClear()
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 10
+        naturalHeight = 10
+        onload: (() => void) | null = null
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File(['x'], 'photo.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not add photo.png.'))
+  })
+
   it('undoes a run of arrow-key nudges as one step', async () => {
     const { doc, drawing } = await mountScene()
     await press('a', { ctrlKey: true })

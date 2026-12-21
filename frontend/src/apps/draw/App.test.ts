@@ -131,6 +131,8 @@ it('zooms the canvas with Ctrl or Cmd plus, minus and zero, and stays out of tex
   expect(zoom.step).toHaveBeenLastCalledWith(-1)
   press('0', { ctrlKey: true })
   expect(zoom.reset).toHaveBeenCalledOnce()
+  press('0')
+  expect(zoom.reset).toHaveBeenCalledOnce()
 
   const input = document.createElement('input')
   host.append(input)
