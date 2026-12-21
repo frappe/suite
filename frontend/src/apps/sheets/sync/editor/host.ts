@@ -3,6 +3,7 @@ import { fromRuns } from '../ids'
 import { Lists } from '../lists'
 import { fromIds } from '../refs'
 import { addedLines } from '../session/edits'
+import { OwnTexts } from '../session/ownTexts'
 import type {
   CellPlace,
   DroppedCell,
@@ -321,15 +322,24 @@ export class SyncHost {
     switch (edit.op) {
       case 'clear': {
         const rows = new Set(fromRuns(edit.rows))
-        const cells = [...workbook.filled(edit.sheet, { axis: 'col', ids: edit.cols })].flatMap(
-          ([row, col]) =>
-            rows.has(row) ? [this.asSeen(session, edit.sheet, { row, col, text: '' })] : [],
+        const filled = new OwnTexts()
+        for (const [row, col] of workbook.filled(edit.sheet, { axis: 'col', ids: edit.cols }))
+          filled.set(edit.sheet, row, col, '')
+        const cols = new Set(fromRuns(edit.cols))
+        for (const [row, col] of session.waitingTexts.in(edit.sheet))
+          if (cols.has(col)) filled.set(edit.sheet, row, col, '')
+        const cells = [...filled.in(edit.sheet)].flatMap(([row, col]) =>
+          rows.has(row) ? [this.asSeen(session, edit.sheet, { row, col, text: '' })] : [],
         )
         return cells.length ? [{ op: 'set', sheet: edit.sheet, cells }] : []
       }
       case 'numFmt': {
         const { sheet, row, col } = edit
-        const text = workbook.cellText(sheet, row, col) ?? ''
+        const own = session.waitingTexts.get(sheet, row, col)
+        const text =
+          own === undefined
+            ? (workbook.cellText(sheet, row, col) ?? '')
+            : fromIds(own, sheet, workbook.lists)
         return [{ op: 'set', sheet, cells: [{ row, col, text, numFmt: savedNumFmt(edit.numFmt) }] }]
       }
       case 'set':

@@ -4,6 +4,7 @@ import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
 import type { FormatStep, ObjectValue, Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
+import { OwnTexts } from './ownTexts'
 import type { CellArea, CellPlace, Edit } from './types'
 
 function meantBy(text: string, sheet: string, lists: Lists): CellText {
@@ -21,13 +22,18 @@ function wellFormed<One extends Edit>(edit: One): One {
   return JSON.parse(JSON.stringify(edit), clean)
 }
 
-export function toForm(edits: readonly Edit[], workbook: SharedWorkbook): FormStep[] {
+export function toForm(
+  edits: readonly Edit[],
+  workbook: SharedWorkbook,
+  waiting?: OwnTexts,
+): FormStep[] {
+  const own = waiting && { waiting, now: new OwnTexts() }
   return edits.flatMap((given): FormStep[] => {
     const edit = given.op === 'set' ? given : wellFormed(given)
     const { lists } = workbook
     switch (edit.op) {
       case 'set':
-        return [{ op: 'set', sheet: edit.sheet, cells: typedCells(edit, workbook) }]
+        return [{ op: 'set', sheet: edit.sheet, cells: typedCells(edit, workbook, own) }]
       case 'moveCells':
         return movedCells(edit, workbook)
       case 'name': {
@@ -75,15 +81,23 @@ function heldObject(
   return held?.[2] ?? null
 }
 
-function typedCells(edit: Edit & { op: 'set' }, workbook: SharedWorkbook): FormCell[] {
+function typedCells(
+  edit: Edit & { op: 'set' },
+  workbook: SharedWorkbook,
+  own?: { waiting: OwnTexts; now: OwnTexts },
+): FormCell[] {
   const { sheet } = edit
-  return edit.cells.map(({ row, col, text, numFmt, saw }) => {
+  return edit.cells.map(({ row, col, text, numFmt, saw }): FormCell => {
+    const typed = meantBy(text.toWellFormed(), sheet, workbook.lists)
+    const cell = { r: row, c: col, text: typed, numFmt: numFmt ?? null }
+    const written = own?.now.get(sheet, row, col) ?? own?.waiting.get(sheet, row, col)
+    own?.now.set(sheet, row, col, typed)
+    if (written !== undefined) return { ...cell, before: written, isAgain: true }
     const isOld = saw !== undefined && saw !== workbook.cellText(sheet, row, col)
     const before = isOld
       ? toIds(saw, sheet, workbook.lists)
       : (workbook.cellMeaning(sheet, row, col) ?? '')
-    const typed = meantBy(text.toWellFormed(), sheet, workbook.lists)
-    return { r: row, c: col, text: typed, before, numFmt: numFmt ?? null }
+    return { ...cell, before }
   })
 }
 

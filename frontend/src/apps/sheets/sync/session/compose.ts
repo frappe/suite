@@ -13,12 +13,14 @@ import {
   liveRuns,
   noOldTabs,
   waitsForServer,
+  writesAgain,
   type FormCell,
   type FormStep,
   type SortForm,
   type UnsortForm,
   type WriteForm,
 } from './forms'
+import { OwnTexts } from './ownTexts'
 import type { CellPlace, NoticeKind, SortKey } from './types'
 
 export interface Drop {
@@ -35,6 +37,7 @@ interface Composing {
   asIds: boolean
   lists: Lists
   gone: CellPlace[]
+  wrote: OwnTexts | null
 }
 
 export interface ComposeSource {
@@ -50,8 +53,9 @@ const NOTHING: Drop = { drop: null }
 const isDrop = (part: Step[] | Drop): part is Drop => 'drop' in part
 
 export function shownSteps(form: FormStep[], asIds: boolean, lists: Lists): Step[] {
+  const wrote = writesOf(form)
   return form.flatMap((held): Step[] => {
-    if (isWrite(held)) return lists.tab(held.sheet) ? [writeStep(held, asIds, lists)] : []
+    if (isWrite(held)) return lists.tab(held.sheet) ? [writeStep(held, asIds, lists, wrote)] : []
     if (held.op === 'put' && held.sheet !== null) return [putStep(held, lists)]
     return held.op === 'format' || held.op === 'size' || held.op === 'put' ? [held] : []
   })
@@ -62,7 +66,13 @@ export function composeSteps(
   asIds: boolean,
   sheet: ComposeSource,
 ): Composed | Drop {
-  const at: Composing = { form, asIds, lists: sheet.workbook.lists, gone: [] }
+  const at: Composing = {
+    form,
+    asIds,
+    lists: sheet.workbook.lists,
+    gone: [],
+    wrote: writesOf(form),
+  }
   const steps: Step[] = []
   for (const held of form) {
     const part = stepsOf(held, at, sheet)
@@ -235,17 +245,31 @@ function writtenCells(held: WriteForm, at: Composing): Step[] | Drop {
   const emptied = cut?.cells.filter((cell) => isLive(cut.sheet, cell))
   const left: WriteForm = { op: held.op, sheet: held.sheet, cells: held.cells }
   if (cut && emptied?.length) left.cut = { sheet: cut.sheet, cells: emptied }
-  return [writeStep(left, at.asIds, lists)]
+  return [writeStep(left, at.asIds, lists, at.wrote)]
 }
 
-function writeStep({ op, sheet, cells, cut }: WriteForm, asIds: boolean, lists: Lists): WriteStep {
-  const edits = cells.map(({ r, c, text, numFmt, before }): CellEdit => [
-    r,
-    c,
-    asIds ? text : say(text, sheet, lists),
-    numFmt,
-    fromIds(before, sheet, lists),
-  ])
+function writesOf(form: readonly FormStep[]): OwnTexts | null {
+  return writesAgain(form) ? new OwnTexts() : null
+}
+
+function writeStep(
+  { op, sheet, cells, cut }: WriteForm,
+  asIds: boolean,
+  lists: Lists,
+  wrote: OwnTexts | null,
+): WriteStep {
+  const edits = cells.map(({ r, c, text, numFmt, before, isAgain }): CellEdit => {
+    const isOwn = isAgain && wrote?.get(sheet, r, c) !== undefined
+    wrote?.set(sheet, r, c, text)
+    return [
+      r,
+      c,
+      asIds ? text : say(text, sheet, lists),
+      numFmt,
+      isOwn ? null : fromIds(before, sheet, lists),
+    ]
+  })
+  for (const { r, c, text } of cut?.cells ?? []) wrote?.set(cut?.sheet ?? sheet, r, c, text)
   const step: WriteStep = asBlock(op, sheet, edits) ?? { op, sheet, cells: edits }
   if (!cut) return step
   return {
@@ -288,16 +312,19 @@ function isEmpty(
   workbook: SharedWorkbook,
   within?: Parameters<SharedWorkbook['filled']>[1],
 ): boolean {
-  const cleared = new Set<string>()
+  const left = new Map<string, string>()
   const removed = new Set<string>()
   for (const step of form) {
     if (step.op === 'put' && step.sheet === sheet && step.value === null) removed.add(step.id)
     if (!isWrite(step) || step.sheet !== sheet) continue
-    for (const { r, c, text, before } of step.cells)
-      if (text === '' && workbook.cellText(sheet, r, c) === fromIds(before, sheet, workbook.lists))
-        cleared.add(`${r}|${c}`)
+    for (const { r, c, text, before } of step.cells) {
+      const now = left.get(`${r}|${c}`) ?? workbook.cellText(sheet, r, c)
+      if (now === fromIds(before, sheet, workbook.lists))
+        left.set(`${r}|${c}`, fromIds(text, sheet, workbook.lists))
+    }
   }
-  for (const [r, c] of workbook.filled(sheet, within)) if (!cleared.has(`${r}|${c}`)) return false
+  for (const [r, c] of workbook.filled(sheet, within))
+    if (left.get(`${r}|${c}`) !== '') return false
   if (within) return true
   return !workbook
     .objects(sheet)

@@ -31,6 +31,7 @@ import {
   type Opening,
   type Reply,
 } from './opening'
+import type { OwnTexts } from './ownTexts'
 import { refusalKind, REOPENS, troubleOf } from './refusals'
 import {
   actionOf,
@@ -288,6 +289,10 @@ export class Session implements SheetSession {
 
   newIds(count: number): Run | null {
     return this.replica.newIds(count)
+  }
+
+  get waitingTexts(): OwnTexts {
+    return this.replica.waitingTexts
   }
 
   edit(edits: Edit | readonly Edit[], memo?: unknown): EditResult {
