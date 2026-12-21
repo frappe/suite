@@ -126,44 +126,46 @@ function usedBox(workbook: SharedWorkbook, tab: Tab): Box | null {
   return box
 }
 
-function looksBox(workbook: SharedWorkbook, tab: Tab): Box | null {
+type Spot = [row: number, col: number]
+
+function lookedSpots(workbook: SharedWorkbook, tab: Tab, used: Box | null): Spot[] {
   const { cells, rows, cols } = workbook.styledPlaces(tab.id)
-  const used = usedBox(workbook, tab)
-  let box = used
-  const grow = (top: number, left: number, bottom: number, right: number) => {
-    box = box
-      ? [
-          Math.min(box[0], top),
-          Math.min(box[1], left),
-          Math.max(box[2], bottom),
-          Math.max(box[3], right),
-        ]
-      : [top, left, bottom, right]
-  }
-  for (const [row, col] of cells) grow(row, col, row, col)
-  for (const row of rows) grow(row, box ? box[1] : 0, row, box ? box[3] : 0)
-  for (const col of cols) grow(box ? box[0] : 0, col, box ? box[2] : 0, col)
-  return box
+  const rowRange = [...cells.map(([row]) => row), ...rows]
+  const colRange = [...cells.map(([, col]) => col), ...cols]
+  if (used) (rowRange.push(used[0], used[2]), colRange.push(used[1], used[3]))
+  const [top, bottom] = [Math.min(...rowRange, 0), Math.max(...rowRange, 0)]
+  const [left, right] = [Math.min(...colRange, 0), Math.max(...colRange, 0)]
+  const spots = [...cells]
+  for (const row of rows) for (let col = left; col <= right; col++) spots.push([row, col])
+  for (const col of cols) for (let row = top; row <= bottom; row++) spots.push([row, col])
+  return spots
 }
 
 function formatsIn(workbook: SharedWorkbook, { tab, box, isWhole }: Area) {
-  const used =
-    isWhole || box[2] === MAX_ROW - 1 || box[3] === MAX_COL - 1 ? looksBox(workbook, tab) : box
+  const open = isWhole || box[2] === MAX_ROW - 1 || box[3] === MAX_COL - 1
+  const used = open ? usedBox(workbook, tab) : box
   const formats: Record<string, Style> = {}
-  if (!used) return formats
-  const [top, left, bottom, right] = [
+  const spots = open
+    ? lookedSpots(workbook, tab, used).filter(([row, col]) => isInside(box, row, col))
+    : []
+  const dense = used && [
     Math.max(box[0], used[0]),
     Math.max(box[1], used[1]),
     Math.min(box[2], used[2]),
     Math.min(box[3], used[3]),
   ]
-  if ((bottom - top + 1) * (right - left + 1) > FORMAT_CELLS_MAX)
-    refuse('too_large_range', tab.name)
-  for (let row = top; row <= bottom; row++)
-    for (let col = left; col <= right; col++) {
-      const style = workbook.style(tab.id, tab.rows.at(row) ?? '', tab.cols.at(col) ?? '')
-      if (Object.keys(style).length) formats[colLabel(col) + (row + 1)] = style
-    }
+  const denseCells = dense
+    ? Math.max(0, dense[2] - dense[0] + 1) * Math.max(0, dense[3] - dense[1] + 1)
+    : 0
+  if (denseCells + spots.length > FORMAT_CELLS_MAX) refuse('too_large_range', tab.name)
+  const add = (row: number, col: number) => {
+    const style = workbook.style(tab.id, tab.rows.at(row) ?? '', tab.cols.at(col) ?? '')
+    if (Object.keys(style).length) formats[colLabel(col) + (row + 1)] = style
+  }
+  if (dense)
+    for (let row = dense[0]; row <= dense[2]; row++)
+      for (let col = dense[1]; col <= dense[3]; col++) add(row, col)
+  for (const [row, col] of spots) add(row, col)
   return formats
 }
 

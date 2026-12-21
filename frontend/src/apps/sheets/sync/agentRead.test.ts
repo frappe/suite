@@ -197,12 +197,21 @@ describe('agentRequest whole-sheet read of looks outside the values', () => {
     })
   })
 
+  it('answers a look far from the values by that cell alone', async () => {
+    const answer = await read(formatted([[0, 40, 1]], [[0, 21, 1]]))
+    expect('sheets' in answer && Object.keys(answer.sheets[0]!.formats!)).toEqual(['U40'])
+  })
+
   it('leaves a read without formats and a bounded read as they were', async () => {
     const ops = [formatted(null, [[0, 6, 1]])]
-    expect(await ask('read', {}, sheet(...ops))).toMatchObject({
-      sheets: [{ rows: [['a1'], ['', 'b2', 'c2'], ['', 'b3', '=B3']] }, {}],
-    })
+    const plain = await ask('read', {}, sheet(...ops))
+    expect('sheets' in plain && plain.sheets[0]).not.toHaveProperty('formats')
+    expect('sheets' in plain && plain.sheets[0]!.rows).toEqual([
+      ['a1'],
+      ['', 'b2', 'c2'],
+      ['', 'b3', '=B3'],
+    ])
     const bounded = await ask('read', { range: 'Main!A1:C3', include: 'formats' }, sheet(...ops))
-    expect(bounded).toMatchObject({ sheets: [{ formats: {} }] })
+    expect('sheets' in bounded && bounded.sheets[0]!.formats).toEqual({})
   })
 })
