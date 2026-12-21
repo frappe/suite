@@ -14,6 +14,7 @@ import {
   LONGEST,
   openRows,
   PLACES,
+  pressedTab,
   rowButton,
   rows,
   setMounted,
@@ -165,14 +166,23 @@ describe('commenting on the whole document', () => {
     ])
   })
 
-  it('puts the cursor in the box when asked from elsewhere, leaving an open thread', async () => {
-    const { host, start } = showStartableList()
+  it('puts the cursor in the box when asked from elsewhere, leaving an open thread, and shows Open once posted', async () => {
+    const { list, posted } = fakeDrafts([], ['thread-9'])
+    const { host, start } = showStartableList(list)
     await click(buttonNamed(host, 'Resolved 1'))
     await click(rowButton(host, 'Fixed the title'))
 
     await start()
+    const atStart = [document.activeElement === documentBox(), openRows(host)]
+    await type('Ship it')
+    documentBox()!.closest('form')!.requestSubmit()
+    await settled()
 
-    expect([document.activeElement === documentBox(), openRows(host)]).toEqual([true, []])
+    expect([atStart, posted, pressedTab(host)?.startsWith('Open')]).toEqual([
+      [true, []],
+      ['draft-0'],
+      true,
+    ])
   })
 
   it('keeps one box, putting the cursor back in it with its words when asked again', async () => {

@@ -353,6 +353,7 @@ async function postDraft(draft: ShownDraft | undefined) {
 
   const announce = fitsInComment(text) ? await mayMention(text) : null
   if (announce) {
+    filter.value = 'open'
     await sendDraft(draft, announce, () => emit('sent'))
   }
 }
