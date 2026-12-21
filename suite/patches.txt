@@ -173,5 +173,7 @@ suite.mail.patches.add_push_notification_rate_limit
 suite.mail.patches.heal_push_subscriptions_for_url_token
 # Your own mail is always read: mark read the copies delivered back to you that arrived unread.
 suite.mail.patches.mark_own_mail_read
+# A trusted or blocked '@domain' covers its subdomains too: rebuild the scripts that screen a domain.
+suite.mail.patches.screen_subdomains_of_screened_domains
 # Allow Public Links is new and on by default; a Check with no stored value would read as off.
 suite.suite_core.patches.store_public_links_default

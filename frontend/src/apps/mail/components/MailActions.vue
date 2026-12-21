@@ -384,7 +384,9 @@ const senderDomain = (email: string) => `@${(email ?? '').trim().toLowerCase().s
 const isDomainTrusted = (email: string) =>
   !!screenedAddresses.value.data?.some(
     (a: ScreenedAddress) =>
-      a.action === 'Accepted' && a.email.trim().toLowerCase() === senderDomain(email),
+      a.action === 'Accepted' &&
+      a.email.trim().startsWith('@') &&
+      matchesScreenedValue(email, a.email),
   )
 const trustDomain = () => {
   const shown = raiseToast(__('Domain marked as trusted'))

@@ -1571,11 +1571,9 @@ const showImagesOf = (mail: Mail) =>
   (imagesShownIn.value = new Set([...imagesShownIn.value, mail.name]))
 const trustHere = (email: string) =>
   (trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()]))
-const domainOf = (email?: string) => `@${(email ?? '').split('@').pop()?.toLowerCase()}`
 const isBlocked = (mail: Mail) =>
   !imagesShownIn.value.has(mail.name) &&
-  !trustedHere.value.has(mail.from_email?.toLowerCase()) &&
-  !trustedHere.value.has(domainOf(mail.from_email)) &&
+  ![...trustedHere.value].some((value) => matchesScreenedValue(mail.from_email, value)) &&
   shouldBlockImages(mail)
 const hiddenImagesByMail = computed(() => {
   const held = new Map<string, number>()
