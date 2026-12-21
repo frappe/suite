@@ -152,8 +152,7 @@ describe('placing a line end near a shape', () => {
       { ...line('x', { x: -200, y: 25 }, placed.point), endBinding: placed.binding },
       () => a,
     )
-    const step = 5 / Math.hypot(20, 30)
-    close(routed.end, 100 / 3 - 20 * step, -30 * step)
+    close(routed.end, 100 / 3 - 2 / 3, -1)
   })
 
   it('with Shift, attaches at the border without jumping to a spot', () => {
@@ -189,8 +188,8 @@ describe('where an end attached at a spot sits', () => {
     endBinding: at ? { id: 'a', at } : { id: 'a' },
   })
 
-  it('sits just outside the border at a side middle, so the arrowhead is not under it', () => {
-    close(routeLine(from({ x: 0, y: 0 }, [0, 0.5]), shapeOf).end, -5, 25)
+  it('touches the outer edge of the border at a side middle, so the arrowhead is not under it', () => {
+    close(routeLine(from({ x: 0, y: 0 }, [0, 0.5]), shapeOf).end, -1, 25)
   })
 
   it('sits exactly where it was dropped inside, and moves with the shape', () => {
@@ -200,8 +199,8 @@ describe('where an end attached at a spot sits', () => {
     close(routeLine(from({ x: 0, y: 0 }, [0.5, 0.5]), () => moved).end, 150, 35)
   })
 
-  it('keeps a free outline end just outside the border too', () => {
-    close(routeLine(from({ x: 0, y: 0 }), shapeOf).end, -5, 25)
+  it('puts a free outline end on the outer edge of the border too', () => {
+    close(routeLine(from({ x: 0, y: 0 }), shapeOf).end, -1, 25)
   })
 
   it('ignores a stored spot outside the shape and aims at the other end instead', () => {
@@ -213,14 +212,13 @@ describe('where an end attached at a spot sits', () => {
       },
       (id) => [a, box('b', 300, 0)].find((shape) => shape.id === id),
     )
-    close(routed.start, 105, 25)
-    close(routed.end, 295, 25)
+    close(routed.start, 101, 25)
+    close(routed.end, 299, 25)
   })
 
   it('stays on a corner spot when the shape is resized', () => {
     const wide = { ...a, width: 300 }
     const routed = routeLine(from({ x: 0, y: 0 }, [1, 0]), () => wide)
-    const step = 5 / Math.hypot(150, 25)
-    close(routed.end, 300 + 150 * step, -25 * step)
+    close(routed.end, 301, -1 / 6)
   })
 })

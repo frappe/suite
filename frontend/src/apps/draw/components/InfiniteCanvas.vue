@@ -1379,8 +1379,29 @@ function moveSelectedShapes(scene: SceneSnapshot, delta: Point) {
   lines.value = lines.value.map((shape) => {
     if (!selected.has(shape.id)) return shape
     const original = scene.lines.find((candidate) => candidate.id === shape.id)
-    return original ? detachUnless(moveLine(original, delta), (id) => selected.has(id)) : shape
+    return original
+      ? reattachMovedEnds(
+          detachUnless(moveLine(original, delta), (id) => selected.has(id)),
+          original,
+        )
+      : shape
   })
+}
+
+function reattachMovedEnds(line: LineShape, original: LineShape): LineShape {
+  if (modifiers.bypass) return line
+  let attached = line
+  for (const [kind, end] of [
+    ['start', 'startBinding'],
+    ['end', 'endBinding'],
+  ] as const) {
+    if (attached[end] || !original[end]) continue
+    const placed = placeLineEnd(allShapes.value, attached[kind], latestViewport().scale, {
+      excluded: [...selectedIdSet.value],
+    })
+    if (placed.binding) attached = withBinding(attached, end, placed.binding)
+  }
+  return attached === line ? line : routeLine(attached, bindableById)
 }
 
 function localPoint(event: MouseEvent | WheelEvent | DragEvent): Point {

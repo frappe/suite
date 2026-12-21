@@ -4,6 +4,8 @@ import { diamondCorners, type RectangleShape } from './scene'
 import { isDiamond, isEllipse } from './selection'
 
 const CURVE_STEPS = 48
+const SIDE_STEP = 1e-4
+const MIN_FACING = 0.1
 
 export function localOffset(shape: RectangleShape, point: Point): Point {
   const center = rectangleCenter(shape)
@@ -144,4 +146,46 @@ export function outlinePoint(shape: RectangleShape, aim: Point): Point {
   if (offset.x === 0 && offset.y === 0) return center
   const hit = outlineHit(shape, offset)
   return rotatePoint({ x: center.x + hit.x, y: center.y + hit.y }, center, shape.rotation)
+}
+
+export function strokeEdgePoint(shape: RectangleShape, aim: Point, halfStroke: number): Point {
+  const center = rectangleCenter(shape)
+  const offset = localOffset(shape, aim)
+  if (!offset.x && !offset.y) return center
+  const edge = isDiamond(shape)
+    ? diamondStrokeEdge(shape, offset, halfStroke)
+    : outlineHit(grown(shape, halfStroke), offset)
+  return rotatePoint({ x: center.x + edge.x, y: center.y + edge.y }, center, shape.rotation)
+}
+
+function grown(shape: RectangleShape, by: number): RectangleShape {
+  return {
+    ...shape,
+    width: shape.width + 2 * by,
+    height: shape.height + 2 * by,
+    cornerRadius: shape.cornerRadius > 0 ? shape.cornerRadius + by : 0,
+  }
+}
+
+function diamondStrokeEdge(shape: RectangleShape, direction: Point, halfStroke: number): Point {
+  const hit = outlineHit(shape, direction)
+  const length = Math.hypot(direction.x, direction.y)
+  const ray = { x: direction.x / length, y: direction.y / length }
+  const travel = Math.min(
+    ...[-SIDE_STEP, SIDE_STEP].map((turn) => {
+      const side = outlineHit(shape, turned(direction, turn))
+      const along = { x: side.x - hit.x, y: side.y - hit.y }
+      const span = Math.hypot(along.x, along.y)
+      if (!span) return halfStroke
+      const facing = Math.abs(along.y * ray.x - along.x * ray.y) / span
+      return halfStroke / Math.max(MIN_FACING, facing)
+    }),
+  )
+  return { x: hit.x + ray.x * travel, y: hit.y + ray.y * travel }
+}
+
+function turned(direction: Point, angle: number): Point {
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  return { x: direction.x * cos - direction.y * sin, y: direction.x * sin + direction.y * cos }
 }

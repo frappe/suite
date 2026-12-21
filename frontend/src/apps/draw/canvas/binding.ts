@@ -1,5 +1,5 @@
 import type { Point } from './geometry'
-import { edgeScale, localOffset, outlineDistance, outlinePoint } from './outline'
+import { edgeScale, localOffset, outlineDistance, outlinePoint, strokeEdgePoint } from './outline'
 import { rectangleCenter, rotatePoint } from './rectangle-interactions'
 import {
   type FreeDrawShape,
@@ -11,7 +11,6 @@ import {
 import { isDiamond, isEllipse, isFreeDraw, isLine, type Shape } from './selection'
 
 export const BIND_DISTANCE = 8
-const BORDER_GAP = 4
 const SPOT_EPSILON = 1e-9
 
 export type BindableShape = Exclude<Shape, LineShape | FreeDrawShape>
@@ -49,15 +48,6 @@ export function bindTargetAt(
     if (outlineDistance(shape, point) <= reach) return shape
   }
   return undefined
-}
-
-function outsideBorder(shape: RectangleShape, point: Point): Point {
-  const center = rectangleCenter(shape)
-  const span = { x: point.x - center.x, y: point.y - center.y }
-  const length = Math.hypot(span.x, span.y)
-  if (!length) return point
-  const gap = (shape.strokeWidth ?? 2) / 2 + BORDER_GAP
-  return { x: point.x + (span.x / length) * gap, y: point.y + (span.y / length) * gap }
 }
 
 function spotOf(binding: LineBinding | undefined): LineSpot | undefined {
@@ -124,7 +114,7 @@ function aimOf(shape: RectangleShape, binding: LineBinding): Point {
 function attachedEnd(shape: RectangleShape, binding: LineBinding, aim: Point): Point {
   const spot = spotOf(binding)
   if (spot && !isOutlineSpot(shape, spot)) return spotPlace(shape, spot)
-  return outsideBorder(shape, outlinePoint(shape, spot ? spotPlace(shape, spot) : aim))
+  return strokeEdgePoint(shape, spot ? spotPlace(shape, spot) : aim, (shape.strokeWidth ?? 2) / 2)
 }
 
 function carriedCurve(line: LineShape, start: Point, end: Point): LineShape['curve'] {
