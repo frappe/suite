@@ -86,6 +86,12 @@ interface Trial {
   takeBack: () => void
 }
 
+export interface StyledPlaces {
+  cells: [row: number, col: number][]
+  rows: number[]
+  cols: number[]
+}
+
 export class SharedWorkbook {
   private parts: OpenedCopy
   private savedHead: CopyHead | null = null
@@ -262,6 +268,29 @@ export class SharedWorkbook {
 
   ownedFormat(step: FormatStep, prop: string, value: Json | undefined): OwnedFormat {
     return ownedFormat(this.grid, step, prop, value)
+  }
+
+  styledPlaces(tab: string): StyledPlaces {
+    const cells: [row: number, col: number][] = []
+    const rows: number[] = []
+    const cols: number[] = []
+    const view = this.grid.view(tab)
+    if (!view) return { cells, rows, cols }
+    const { lines, styles } = view.content
+    for (const [r, c, style] of styles.entries()) {
+      const row = view.rows.pos(r)
+      const col = view.cols.pos(c)
+      if (row >= 0 && col >= 0 && Object.keys(style).length) cells.push([row, col])
+    }
+    const lineLooks = (into: number[], line: typeof view.rows, looks: Map<string, Style>) => {
+      for (const [id, style] of looks) {
+        const pos = line.pos(id)
+        if (pos >= 0 && Object.keys(style).length) into.push(pos)
+      }
+    }
+    lineLooks(rows, view.rows, lines.row.style)
+    lineLooks(cols, view.cols, lines.col.style)
+    return { cells, rows, cols }
   }
 
   style(tab: string, r: string, c: string): Style {
