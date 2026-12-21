@@ -331,6 +331,55 @@ describe('SheetContextMenu', () => {
     expect(wrapper.querySelector<HTMLElement>(':scope > *')?.style.translate).toBe(shift)
   })
 
+  const boxOf = (box: { left: number; right: number; top: number; bottom: number }) => () =>
+    new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
+
+  async function openSubmenu() {
+    await mountMenu('cell', 1, 1)
+    for (let i = 0; i < 15; i++) await press('ArrowDown')
+    await press('ArrowRight')
+    const wrappers = [
+      ...document.querySelectorAll<HTMLElement>('[data-reka-popper-content-wrapper]'),
+    ]
+    expect(wrappers).toHaveLength(2)
+    const parent = wrappers[0]!.querySelector<HTMLElement>('[role="menu"]')!
+    return { parent, sub: wrappers[1]! }
+  }
+
+  it('flips a submenu to the left of its menu instead of sliding it over the menu', async () => {
+    const { parent, sub } = await openSubmenu()
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.dataset.side).toBe('right')
+    parent.getBoundingClientRect = boxOf({ left: 680, right: 900, top: 100, bottom: 500 })
+    sub.getBoundingClientRect = boxOf({ left: 898, right: 1020, top: 300, bottom: 400 })
+    sub.style.setProperty('--moved', '1')
+    await settle()
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.style.translate).toBe('-338px 0px')
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.dataset.side).toBe('left')
+    sub.getBoundingClientRect = boxOf({ left: 698, right: 820, top: 300, bottom: 400 })
+    sub.style.setProperty('--moved', '2')
+    await settle()
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.style.translate).toBe('')
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.dataset.side).toBe('right')
+  })
+
+  it('keeps a submenu where reka put it when it fits on the right', async () => {
+    const { parent, sub } = await openSubmenu()
+    parent.getBoundingClientRect = boxOf({ left: 500, right: 720, top: 100, bottom: 500 })
+    sub.getBoundingClientRect = boxOf({ left: 724, right: 840, top: 300, bottom: 400 })
+    sub.style.setProperty('--moved', '1')
+    await settle()
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.style.translate).toBe('')
+  })
+
+  it('still slides a submenu in from the edge when neither side has room', async () => {
+    const { parent, sub } = await openSubmenu()
+    parent.getBoundingClientRect = boxOf({ left: 60, right: 900, top: 100, bottom: 500 })
+    sub.getBoundingClientRect = boxOf({ left: 898, right: 1020, top: 300, bottom: 400 })
+    sub.style.setProperty('--moved', '1')
+    await settle()
+    expect(sub.querySelector<HTMLElement>(':scope > *')?.style.translate).toBe('-4px 0px')
+  })
+
   it('leaves a menu alone until reka has placed it', async () => {
     await mountMenu('cell', 1, 1)
     const wrapper = document.querySelector<HTMLElement>('[data-reka-popper-content-wrapper]')!
