@@ -4,38 +4,31 @@ Mediasoup-based Selective Forwarding Unit (SFU) for Frappe Meet.
 
 ## Speech-to-Text (Captions)
 
-Real-time captions are powered by an on-premise NVIDIA Nemotron ASR backend.
+Real-time captions use an OpenAI-compatible Realtime transcription gateway (such as Grove / Pathway).
 
 ### Local Development
 
-Set `STT_SERVER_URL` to a running STT service that implements `/health` and the OpenAI Realtime transcription endpoint at `/v1/realtime`.
+Set `STT_SERVER_URL` to a gateway that implements `GET /v1/models` and the OpenAI Realtime transcription endpoint at `/v1/realtime`.
 
 ### Docker Compose
 
-Set `STT_SERVER_URL` to an externally managed STT backend. The SFU deployment does not start an STT sidecar.
+Set `STT_SERVER_URL`, `STT_API_KEY`, and optionally `STT_MODEL` to point at your gateway. The SFU deployment does not start an STT sidecar.
 
 ### SFU Environment Variables
 
-The SFU deployment forwards these settings to the SFU only. Set the model ID
-and language on the separately deployed STT server too; its attention context,
-final-silence padding, and Hugging Face token belong only there.
-
 | Variable | Description | Default |
 |---|---|---|
-| `STT_SERVER_URL` | SFU URL for the STT service | — |
-| `STT_API_KEY` | Bearer token sent to the STT service when it requires authentication | — |
-| `NEMOTRON_MODEL` | STT model ID sent in the Realtime session | `nvidia/nemotron-3.5-asr-streaming-0.6b` |
-| `NEMOTRON_LANGUAGE` | Locale prompt such as `en-US`, or `auto` for multilingual rooms | `en-US` |
+| `STT_SERVER_URL` | Base URL for the OpenAI-compatible STT gateway | — |
+| `STT_API_KEY` | Bearer token sent to the STT gateway | — |
+| `STT_MODEL` | Model ID checked on `/v1/models` and passed on `/v1/realtime?intent=transcription&model=` | `morph/transcribe-live` |
+| `STT_LANGUAGE` | Optional language hint; leave unset for auto-detect | — |
 | `STT_SILENCE_MS` | Silence duration before finalizing an utterance | `500` |
 | `STT_MIN_SPEECH_MS` | Minimum speech duration before normal silence final | `600` |
 | `STT_MIN_TAIL_MS` | Minimum speech duration for short utterance final | `200` |
 | `STT_SHORT_UTTERANCE_SILENCE_MS` | Silence duration before finalizing short utterances | `700` |
 | `STT_PRE_ROLL_MS` | Real audio retained before speech detection; explicit override (0–14900 ms) | `2000` |
 
-The SFU finalizes continuous speech every 15 seconds. If a Realtime stream exceeds
-that utterance limit, queues more than 1 MiB of outbound WebSocket data, or leaves
-eight committed utterances unacknowledged, the SFU closes that stream and
-recreates its ingester while captions remain subscribed.
+The SFU pools Realtime connections per room (keeping at most 1 warm idle socket, opening an extra socket only during simultaneous crosstalk, and closing idle sockets after 30s of room silence) and finalizes continuous speech every 15 seconds. If a Realtime stream exceeds that utterance limit, queues more than 1 MiB of outbound WebSocket data, or leaves eight committed utterances unacknowledged, the SFU closes that stream and recreates its ingester while captions remain subscribed.
 
 When `METRICS_TOKEN` is configured, `/metrics` exports aggregate
 `meet_sfu_stt_audio_sent_seconds_total` and `meet_sfu_resources` counts for
@@ -45,7 +38,7 @@ caption delay with SFU audio delivery and isolated STT load measurements.
 
 Captions use Silero VAD on the SFU CPU, with separate state per producer.
 Startup caches the model; audio is processed only for rooms with captions enabled.
-Only detector audio is resampled to 16 kHz; Nemotron receives the original
+Only detector audio is resampled to 16 kHz; the gateway receives the original
 24 kHz PCM. Two seconds of pre-roll preserve soft onsets. During Opus DTX,
 idle time finalizes buffered audio; fragments shorter than `STT_MIN_TAIL_MS`
 are discarded locally without restarting capture. Quiet gaps clear old detector context.
