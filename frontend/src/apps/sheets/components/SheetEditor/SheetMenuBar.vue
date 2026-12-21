@@ -124,14 +124,9 @@ function isFolded() {
   return !!wide && getComputedStyle(wide).display === 'none'
 }
 
-function focusBack(el: Element | null) {
-  if (!(el instanceof HTMLElement) || el === document.body) return null
-  return () => el.isConnected && el.focus({ preventScroll: true })
-}
-
-function openByKey(key: string, restore?: () => void): boolean {
+function openByKey(key: string, restore: () => void): boolean {
   if (!shown.value.some((m) => m.key === key)) return false
-  restoreFocus = restore ?? focusBack(document.activeElement)
+  if (!openMenu.value) restoreFocus = restore
   openMenu.value = isFolded() ? 'menu' : key
   return true
 }

@@ -12,6 +12,7 @@ import {
 } from 'vue'
 
 import SheetMenuBar, { type SheetMenu } from './SheetMenuBar.vue'
+import { focusReturner } from './useContextMenu.js'
 
 const subContent = vi.hoisted((): Record<string, unknown>[] => [])
 
@@ -349,7 +350,7 @@ describe('SheetMenuBar', () => {
       const grid = document.createElement('button')
       grid.setAttribute('aria-label', 'Grid')
       root.append(grid)
-      const bar = ref<{ openByKey: (key: string) => boolean } | null>(null)
+      const bar = ref<{ openByKey: (key: string, restore: () => void) => boolean } | null>(null)
       const app = createApp({
         setup: () => () => h(SheetMenuBar, { ref: bar, menus: list, onItemRan }),
       })
@@ -368,7 +369,7 @@ describe('SheetMenuBar', () => {
       const { list, exportCsv } = menus()
       const itemRan = vi.fn()
       const { grid, bar } = mountWithRef(list, itemRan)
-      expect(bar.value!.openByKey('edit')).toBe(true)
+      expect(bar.value!.openByKey('edit', focusReturner(grid))).toBe(true)
       await settle()
       expect(openLabels()).toEqual(['Find and replace'])
       expect(openMenu()!.contains(document.activeElement)).toBe(true)
@@ -389,8 +390,8 @@ describe('SheetMenuBar', () => {
     it('still says an item ran, so the grid takes focus back', async () => {
       const { list, zoomIn } = menus()
       const itemRan = vi.fn()
-      const { bar } = mountWithRef(list, itemRan)
-      bar.value!.openByKey('view')
+      const { grid, bar } = mountWithRef(list, itemRan)
+      bar.value!.openByKey('view', focusReturner(grid))
       await settle()
       menuItem('Zoom in')!.click()
       await settle()
@@ -401,8 +402,8 @@ describe('SheetMenuBar', () => {
     it('opens nothing for a menu the bar does not have', async () => {
       const list = menus().list.filter((m) => m.key !== 'insert')
       const { bar } = mountWithRef(list)
-      expect(bar.value!.openByKey('insert')).toBe(false)
-      expect(bar.value!.openByKey('tools')).toBe(false)
+      expect(bar.value!.openByKey('insert', vi.fn())).toBe(false)
+      expect(bar.value!.openByKey('tools', vi.fn())).toBe(false)
       await settle()
       expect(openMenu()).toBeNull()
     })
@@ -410,9 +411,35 @@ describe('SheetMenuBar', () => {
     it('opens the folded Menu when the header is too narrow for the six labels', async () => {
       const { root, bar } = mountWithRef(menus().list)
       root.querySelector<HTMLElement>('.sn-menubar-wide')!.style.display = 'none'
-      expect(bar.value!.openByKey('edit')).toBe(true)
+      expect(bar.value!.openByKey('edit', vi.fn())).toBe(true)
       await settle()
       expect(openLabels()).toEqual(['File', 'Edit', 'View', 'Insert', 'Format', 'Data'])
+    })
+
+    it('keeps the first place to go back to when a second menu key is pressed', async () => {
+      const { grid, bar } = mountWithRef(menus().list)
+      bar.value!.openByKey('file', focusReturner(grid))
+      await settle()
+      bar.value!.openByKey('edit', focusReturner(document.activeElement))
+      await settle()
+      expect(openLabels()).toEqual(['Find and replace'])
+      press(document.activeElement!, 'Escape')
+      await settle()
+      expect(openMenu()).toBeNull()
+      expect(document.activeElement).toBe(grid)
+    })
+
+    it('leaves focus where a press outside the menu put it', async () => {
+      const { root, grid, bar } = mountWithRef(menus().list)
+      const input = document.createElement('input')
+      root.append(input)
+      bar.value!.openByKey('edit', focusReturner(grid))
+      await settle()
+      pointerDown(input)
+      input.focus()
+      await settle()
+      expect(openMenu()).toBeNull()
+      expect(document.activeElement).toBe(input)
     })
   })
 })

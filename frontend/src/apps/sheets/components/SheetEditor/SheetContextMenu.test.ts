@@ -346,7 +346,7 @@ describe('SheetContextMenu', () => {
     return { parent, sub: wrappers[1]! }
   }
 
-  it('flips a submenu to the left of its menu instead of sliding it over the menu', async () => {
+  it('flips a submenu left of its menu instead of over it, and marks it left so the mouse can still reach it', async () => {
     const { parent, sub } = await openSubmenu()
     expect(sub.querySelector<HTMLElement>(':scope > *')?.dataset.side).toBe('right')
     parent.getBoundingClientRect = boxOf({ left: 680, right: 900, top: 100, bottom: 500 })

@@ -1,14 +1,28 @@
 import { reactive, watch } from 'vue'
 
 /**
+ * @param {Element | null} back
+ * @param {() => void} [refocusGrid]
+ * @returns {() => void}
+ */
+export function focusReturner(back, refocusGrid) {
+  return () =>
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused && focused !== document.body) return
+      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true })
+      else refocusGrid?.()
+    })
+}
+
+/**
  * @param {{ getGrid: () => object, getViewport?: () => { width: number, height: number },
- *   refocusGrid?: () => void, refocusTo?: (el: HTMLElement) => void }} opts
+ *   refocusGrid?: () => void }} opts
  */
 export function useContextMenu({
   getGrid,
   getViewport = () => ({ width: window.innerWidth, height: window.innerHeight }),
   refocusGrid,
-  refocusTo,
 }) {
   const contextMenu = reactive({
     open: false,
@@ -26,10 +40,9 @@ export function useContextMenu({
     () => contextMenu.open || tabMenu.open,
     (open, was) => {
       if (!was || open) return
-      const back = returnTo
+      const restore = returnTo ?? refocusGrid
       returnTo = null
-      if (back && refocusTo) refocusTo(back)
-      else refocusGrid?.()
+      restore?.()
     },
   )
 
@@ -86,25 +99,23 @@ export function useContextMenu({
     contextMenu.open = true
   }
 
-  function openTabMenu(e, name) {
+  function placeTabMenu(x, y, name, restore) {
     const vp = getViewport()
     contextMenu.open = false
-    returnTo = null
+    returnTo = restore
     tabMenu.name = name
-    tabMenu.x = Math.min(e.clientX, vp.width - 220)
-    tabMenu.bottom = vp.height - e.clientY + 2
+    tabMenu.x = Math.min(x, vp.width - 220)
+    tabMenu.bottom = vp.height - y + 2
     tabMenu.open = true
   }
 
-  function openTabMenuAt(tabEl, name, returnEl) {
+  function openTabMenu(e, name) {
+    placeTabMenu(e.clientX, e.clientY, name, null)
+  }
+
+  function openTabMenuAt(tabEl, name, restore) {
     const box = tabEl.getBoundingClientRect()
-    const vp = getViewport()
-    contextMenu.open = false
-    returnTo = returnEl ?? null
-    tabMenu.name = name
-    tabMenu.x = Math.min(box.left, vp.width - 220)
-    tabMenu.bottom = vp.height - box.top + 2
-    tabMenu.open = true
+    placeTabMenu(box.left, box.top, name, restore)
   }
 
   return {

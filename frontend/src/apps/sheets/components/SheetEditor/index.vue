@@ -828,7 +828,7 @@ import { useAiAssist } from './useAiAssist.js'
 import { useChartIntegration } from './useChartIntegration.js'
 import { useClipboard } from './useClipboard.js'
 import { useCollabRoom } from './useCollabRoom'
-import { useContextMenu } from './useContextMenu.js'
+import { focusReturner, useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
@@ -2115,13 +2115,6 @@ const {
 } = useContextMenu({
   getGrid: () => grid,
   refocusGrid: () => _refocusGridAfterDialog(),
-  refocusTo: (el) =>
-    setTimeout(() => {
-      const focused = document.activeElement
-      if (focused && focused !== document.body) return
-      if (el.isConnected) el.focus({ preventScroll: true })
-      else _refocusGridIfIdle()
-    }),
 })
 
 function _onCanvasContextMenu(e) {
@@ -2150,17 +2143,13 @@ function _openTabMenuByKey(tabCell) {
   const cell = tabCell ?? cells.find((el) => el.dataset.sheetTab === currentSheet.value)
   const name = cell?.dataset.sheetTab
   if (!cell || !name || !_canOpenTabMenu(name)) return
-  const focused = document.activeElement
-  const inGrid = !focused || focused === document.body || gridWrapRef.value?.contains(focused)
-  const returnEl = inGrid || !(focused instanceof HTMLElement) ? null : focused
-  openTabMenuAt(cell.querySelector('[role="tab"]') ?? cell, name, returnEl)
+  openTabMenuAt(cell.querySelector('[role="tab"]') ?? cell, name, _focusReturner())
 }
 
 function _focusReturner() {
   const focused = document.activeElement
-  if (!focused || focused === document.body || gridWrapRef.value?.contains(focused))
-    return () => canvasRef.value?.focus()
-  return () => focused.isConnected && focused.focus({ preventScroll: true })
+  const inGrid = !focused || focused === document.body || gridWrapRef.value?.contains(focused)
+  return focusReturner(inGrid ? null : focused, _refocusGridIfIdle)
 }
 
 function goToPeerFromTabMenu(user) {

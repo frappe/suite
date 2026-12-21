@@ -139,6 +139,14 @@ describe('menu keys on Windows and Linux (Chrome, Edge)', () => {
     const combos = entries.flatMap((e) => [e.combo, ...e.altCombos].map(String))
     expect(combos).toEqual(expect.arrayContaining(['Alt+F', 'Alt+D', 'Alt+Shift+S']))
   })
+
+  it('lists only Alt+Shift letters in the shortcuts panel on Firefox', () => {
+    mount('Win32', 'Windows NT 10.0; rv:133.0) Gecko/20100101 Firefox/133.0')
+    const entries = getShortcutGroups().flatMap((g) => g.shortcuts)
+    const combos = entries.flatMap((e) => [e.combo, ...e.altCombos].map(String))
+    expect(combos).toEqual(expect.arrayContaining(['Alt+Shift+F', 'Alt+Shift+D']))
+    expect(combos).not.toContain('Alt+F')
+  })
 })
 
 describe('menu keys on a Mac', () => {

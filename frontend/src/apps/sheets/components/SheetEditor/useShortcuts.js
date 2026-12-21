@@ -64,32 +64,21 @@ const NUMBER_FORMAT_KEYS = {
   Backquote: '',
 }
 
-const MENU_BY_CODE = {
-  KeyF: 'file',
-  KeyE: 'edit',
-  KeyV: 'view',
-  KeyI: 'insert',
-  KeyO: 'format',
-  KeyD: 'data',
-}
-
-function menuKeyDescriptions() {
-  return {
-    file: __('Open the File menu'),
-    edit: __('Open the Edit menu'),
-    view: __('Open the View menu'),
-    insert: __('Open the Insert menu'),
-    format: __('Open the Format menu'),
-    data: __('Open the Data menu'),
-  }
-}
+const MENU_KEYS = [
+  ['KeyF', 'file', () => __('Open the File menu')],
+  ['KeyE', 'edit', () => __('Open the Edit menu')],
+  ['KeyV', 'view', () => __('Open the View menu')],
+  ['KeyI', 'insert', () => __('Open the Insert menu')],
+  ['KeyO', 'format', () => __('Open the Format menu')],
+  ['KeyD', 'data', () => __('Open the Data menu')],
+]
 
 function isFirefox() {
   return /Firefox\//.test(navigator.userAgent)
 }
 
 function menuKey(e) {
-  const menu = MENU_BY_CODE[e.code]
+  const menu = MENU_KEYS.find(([code]) => code === e.code)?.[1]
   if (!menu || !e.altKey || e.metaKey) return null
   if (onMac()) return e.ctrlKey && !e.shiftKey ? menu : null
   if (e.ctrlKey) return null
@@ -731,12 +720,17 @@ export function useShortcuts(actions) {
       enabled: () => !!openVersionHistory,
       preventDefault: false,
     },
-    ...Object.entries(MENU_BY_CODE).flatMap(([code, menu]) => {
+    ...MENU_KEYS.flatMap(([code, , describe]) => {
       const letter = code.slice(3)
-      const combos = onMac() ? [`Ctrl+Alt+${letter}`] : [`Alt+${letter}`, `Alt+Shift+${letter}`]
+      const combos = onMac()
+        ? [`Ctrl+Alt+${letter}`]
+        : isFirefox()
+          ? [`Alt+Shift+${letter}`]
+          : [`Alt+${letter}`, `Alt+Shift+${letter}`]
+      const description = describe()
       return combos.map((combo) => ({
         combo,
-        description: menuKeyDescriptions()[menu],
+        description,
         group: 'View',
         enabled: () => !!openMenu,
         preventDefault: false,
