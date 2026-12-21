@@ -1,6 +1,21 @@
 import { reactive, watch } from 'vue'
 
 /**
+ * @param {Element | null} back
+ * @param {() => void} [refocusGrid]
+ * @returns {() => void}
+ */
+export function focusReturner(back, refocusGrid) {
+  return () =>
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused && focused !== document.body) return
+      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true })
+      else refocusGrid?.()
+    })
+}
+
+/**
  * @param {{ getGrid: () => object, getViewport?: () => { width: number, height: number },
  *   refocusGrid?: () => void }} opts
  */
@@ -19,11 +34,15 @@ export function useContextMenu({
   })
 
   const tabMenu = reactive({ open: false, x: 0, bottom: 0, name: '' })
+  let returnTo = null
 
   watch(
     () => contextMenu.open || tabMenu.open,
     (open, was) => {
-      if (was && !open) refocusGrid?.()
+      if (!was || open) return
+      const restore = returnTo ?? refocusGrid
+      returnTo = null
+      restore?.()
     },
   )
 
@@ -80,14 +99,31 @@ export function useContextMenu({
     contextMenu.open = true
   }
 
-  function openTabMenu(e, name) {
+  function placeTabMenu(x, y, name, restore) {
     const vp = getViewport()
     contextMenu.open = false
+    returnTo = restore
     tabMenu.name = name
-    tabMenu.x = Math.min(e.clientX, vp.width - 220)
-    tabMenu.bottom = vp.height - e.clientY + 2
+    tabMenu.x = Math.min(x, vp.width - 220)
+    tabMenu.bottom = vp.height - y + 2
     tabMenu.open = true
   }
 
-  return { contextMenu, tabMenu, openCanvasContextMenu, openContextMenuAtActiveCell, openTabMenu }
+  function openTabMenu(e, name) {
+    placeTabMenu(e.clientX, e.clientY, name, null)
+  }
+
+  function openTabMenuAt(tabEl, name, restore) {
+    const box = tabEl.getBoundingClientRect()
+    placeTabMenu(box.left, box.top, name, restore)
+  }
+
+  return {
+    contextMenu,
+    tabMenu,
+    openCanvasContextMenu,
+    openContextMenuAtActiveCell,
+    openTabMenu,
+    openTabMenuAt,
+  }
 }

@@ -30,6 +30,7 @@
                 'sn-tab-cell--dragged': tabDragName === name,
                 'sn-tab-cell--pivot': isPivotSheet(name),
               }"
+              :data-sheet-tab="name"
               :draggable="!readOnly && !isRenaming(name)"
               @dragstart="emit('drag-start', $event, name)"
               @dragend="emit('drag-end')"
@@ -42,13 +43,14 @@
                 :icon-left="isPivotSheet(name) ? 'lucide-layout' : undefined"
                 class="sn-tab-trigger"
                 :class="{ 'sn-tab-trigger--renaming': isRenaming(name) }"
+                :aria-description="peersHint(name)"
                 @mousedown="emit('tab-mousedown', $event, name)"
                 @click="name !== currentSheet && emit('tab-click', name, $event)"
                 @dblclick="!readOnly && startRenaming(name)"
                 @contextmenu.prevent="emit('tab-menu', $event, name)"
               >
                 <template v-if="peersBySubSheet.get(name)?.length" #suffix>
-                  <span class="sn-tab-peers">
+                  <span class="sn-tab-peers" aria-hidden="true">
                     <Tooltip
                       v-for="p in peersBySubSheet.get(name)!.slice(0, 3)"
                       :key="p.user"
@@ -142,6 +144,14 @@ const emit = defineEmits<{
   'tab-menu': [e: MouseEvent, name: string]
   'peer-click': [user: string]
 }>()
+
+function peersHint(name: string) {
+  const peers = props.peersBySubSheet.get(name)
+  if (!peers?.length) return undefined
+  return __('Here: {0}. Open the tab menu to go to them.', [
+    peers.map((p) => p.full_name).join(', '),
+  ])
+}
 
 const orderVersion = ref(0)
 watch(

@@ -139,6 +139,23 @@ describe('SheetTabsBar', () => {
     expect(events.tabClick).not.toHaveBeenCalled()
   })
 
+  it('tells a screen reader who is on a tab, and marks the tab for the keyboard tab menu', async () => {
+    const ann = { user: 'ann@x', full_name: 'Ann Lee', colour: PALETTE[0]! }
+    const bo = { user: 'bo@x', full_name: 'Bo Chen', colour: PALETTE[1]! }
+    const { root } = mountBar({ peersBySubSheet: new Map([['Sheet2', [ann, bo]]]) })
+    await settle()
+    expect(tab(root, 'Sheet2').getAttribute('aria-description')).toBe(
+      'Here: Ann Lee, Bo Chen. Open the tab menu to go to them.',
+    )
+    expect(tab(root, 'Sheet1').hasAttribute('aria-description')).toBe(false)
+    expect(tab(root, 'Sheet2').closest('[data-sheet-tab]')?.getAttribute('data-sheet-tab')).toBe(
+      'Sheet2',
+    )
+    expect(tab(root, 'Sheet2').querySelector('.sn-tab-peers')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    )
+  })
+
   it('does not switch when the tab you are on is clicked', async () => {
     const { root, events } = mountBar()
     await settle()

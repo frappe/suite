@@ -10,10 +10,11 @@ export interface PickRect {
 export type PickInput = HTMLInputElement | HTMLTextAreaElement
 
 export function isRefInput(el: unknown): el is PickInput {
-  return (
-    el instanceof HTMLInputElement ||
-    (el instanceof HTMLTextAreaElement && el.dataset.refPick !== undefined)
-  )
+  return el instanceof HTMLInputElement || isFormulaBar(el)
+}
+
+export function isFormulaBar(el: unknown): el is HTMLTextAreaElement {
+  return el instanceof HTMLTextAreaElement && el.dataset.refPick !== undefined
 }
 
 export interface RangePickerOptions {

@@ -137,6 +137,7 @@
           >
             <template #menus>
               <SheetMenuBar
+                ref="menuBarRef"
                 :menus="menuBar"
                 :open-comments="openComments"
                 @item-ran="_refocusGridAfterDialog"
@@ -443,6 +444,9 @@
         :locked="tabMenuSheetLocked()"
         :can-delete="sheetNames.length > 1"
         :color="tabColors.get(tabMenu.name) ?? ''"
+        :peers="peersBySubSheet.get(tabMenu.name) ?? []"
+        :read-only="readOnly"
+        @go-to="goToPeerFromTabMenu"
         @rename="startTabRename(tabMenu.name)"
         @duplicate="doDuplicateSheet(tabMenu.name)"
         @toggle-protect="toggleSheetProtection(tabMenu.name)"
@@ -513,6 +517,7 @@
         :pivot-id="pivotEditId"
         :existing-config="pivotEditConfig"
         @confirm="onPivotConfirm"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <ChartDialog
@@ -524,6 +529,7 @@
         :chart-id="chartEditId"
         :existing-config="chartEditConfig"
         @confirm="onChartConfirm"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <NamedRangesDialog
@@ -532,9 +538,14 @@
         :sheet-names="sheetNames"
         :current-sheet="currentSheet"
         @changed="_onNamedRangesChanged"
+        @after-leave="_refocusGridAfterDialog"
       />
 
-      <AISettingsDialog v-model="aiSettingsOpen" @saved="onAiSettingsSaved" />
+      <AISettingsDialog
+        v-model="aiSettingsOpen"
+        @saved="onAiSettingsSaved"
+        @after-leave="_refocusGridAfterDialog"
+      />
 
       <FindReplace
         v-if="showFindReplace"
@@ -563,20 +574,22 @@
         @close="closeAskBar"
       />
 
-      <SortDialog ref="sortDialogRef" @apply="applySort" />
+      <SortDialog ref="sortDialogRef" @apply="applySort" @after-leave="_refocusGridAfterDialog" />
 
-      <ImportLocationDialog ref="importLocationRef" />
+      <ImportLocationDialog ref="importLocationRef" @after-leave="_refocusGridAfterDialog" />
       <HyperlinkDialog
         ref="hyperlinkDialogRef"
         :has-link="hasActiveHyperlink"
         @apply="confirmHyperlink"
         @remove="removeHyperlink"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <ValidationDialog
         ref="validationDialogRef"
         @apply="_applyValidation"
         @remove="removeValidation"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <Dialog
@@ -694,10 +707,11 @@
         :render-version="renderVersion"
         @before-change="history.push()"
         @changed="_onCfChanged"
+        @after-leave="_refocusGridAfterDialog"
       />
     </template>
 
-    <ShortcutsDialog v-model:open="showShortcutsHelp" />
+    <ShortcutsDialog v-model:open="showShortcutsHelp" @after-leave="_refocusGridAfterDialog" />
   </div>
 </template>
 
@@ -814,7 +828,7 @@ import { useAiAssist } from './useAiAssist.js'
 import { useChartIntegration } from './useChartIntegration.js'
 import { useClipboard } from './useClipboard.js'
 import { useCollabRoom } from './useCollabRoom'
-import { useContextMenu } from './useContextMenu.js'
+import { focusReturner, useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
@@ -2097,6 +2111,7 @@ const {
   openCanvasContextMenu: onCanvasContextMenu,
   openContextMenuAtActiveCell,
   openTabMenu,
+  openTabMenuAt,
 } = useContextMenu({
   getGrid: () => grid,
   refocusGrid: () => _refocusGridAfterDialog(),
@@ -2112,9 +2127,34 @@ function _openContextMenuAtCell() {
   openContextMenuAtActiveCell(canvasRef.value)
 }
 
+function _canOpenTabMenu(name) {
+  return !readOnly.value || !!peersBySubSheet.value.get(name)?.length
+}
+
 function _onTabMenu(e, name) {
-  if (readOnly.value) return
+  if (!_canOpenTabMenu(name)) return
   openTabMenu(e, name)
+}
+
+const menuBarRef = ref(null)
+
+function _openTabMenuByKey(tabCell) {
+  const cells = [...(tabsBarRef.value?.$el?.querySelectorAll?.('[data-sheet-tab]') ?? [])]
+  const cell = tabCell ?? cells.find((el) => el.dataset.sheetTab === currentSheet.value)
+  const name = cell?.dataset.sheetTab
+  if (!cell || !name || !_canOpenTabMenu(name)) return
+  openTabMenuAt(cell.querySelector('[role="tab"]') ?? cell, name, _focusReturner())
+}
+
+function _focusReturner() {
+  const focused = document.activeElement
+  const inGrid = !focused || focused === document.body || gridWrapRef.value?.contains(focused)
+  return focusReturner(inGrid ? null : focused, _refocusGridIfIdle)
+}
+
+function goToPeerFromTabMenu(user) {
+  tabMenu.open = false
+  following.follow(user)
 }
 
 const renderVersion = ref(0)
@@ -3312,6 +3352,8 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   insertChart: () => openChartDialog(),
   openVersionHistory: () => emit('open-versions'),
   openContextMenuAtCell: _openContextMenuAtCell,
+  openMenu: (key) => menuBarRef.value?.openByKey(key, _focusReturner()) ?? false,
+  openTabMenuByKey: _openTabMenuByKey,
   readOnly: () => readOnly.value,
 })
 

@@ -168,9 +168,31 @@ describe('moving', () => {
   })
 
   it('Option+8 on a Mac still types its character', () => {
-    const h = setup()
+    const h = setup({ onMac: () => true })
     h.press('•', { code: 'Digit8', altKey: true })
     expect(h.editor.open).toHaveBeenCalledWith('•')
+  })
+
+  it.each([
+    ['Alt+F', 'f', 'KeyF', false],
+    ['Alt+Shift+F', 'F', 'KeyF', true],
+    ['Alt+T', 't', 'KeyT', false],
+  ])(
+    '%s on Windows and Linux opens a menu or goes to the browser, not into the cell',
+    (_, key, code, shiftKey) => {
+      const h = setup()
+      h.press(key, { code, altKey: true, shiftKey })
+      expect(h.editor.open).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['Mac', true, 'Í'],
+    ['Windows', false, 'S'],
+  ])('Alt+Shift+S on %s opens the sheet tab menu instead of typing', (_, mac, key) => {
+    const h = setup({ onMac: () => mac })
+    h.press(key, { code: 'KeyS', altKey: true, shiftKey: true })
+    expect(h.editor.open).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -465,7 +487,8 @@ describe('formula bar picking', () => {
 
   it('F4 in the formula bar toggles $ on the reference at the caret', () => {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     bar.value = '=SUM(A1:B2)'
     document.body.appendChild(bar)
     bar.setSelectionRange(10, 10)
@@ -477,9 +500,24 @@ describe('formula bar picking', () => {
     h.keys.destroy()
   })
 
+  it('F4 in another input holding a formula (rule or validation box) does nothing', () => {
+    const h = setup()
+    for (const box of [document.createElement('input'), document.createElement('textarea')]) {
+      box.value = '=A1>5'
+      document.body.appendChild(box)
+      box.setSelectionRange(3, 3)
+      const ev = new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true })
+      box.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(false)
+      expect(box.value).toBe('=A1>5')
+    }
+    h.keys.destroy()
+  })
+
   it('F4 in a read-only bar or outside a formula does nothing', () => {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     document.body.appendChild(bar)
     for (const [value, readOnly] of [
       ['=A1', true],

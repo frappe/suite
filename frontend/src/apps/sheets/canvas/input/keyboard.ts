@@ -2,7 +2,13 @@ import { cellId, colLabel } from '../../utils/cells.js'
 import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { Editor, LeaveMove } from './editor.js'
-import { isPickToggle, isRefInput, type PickInput, type RangePicker } from './range-picker.js'
+import {
+  isFormulaBar,
+  isPickToggle,
+  isRefInput,
+  type PickInput,
+  type RangePicker,
+} from './range-picker.js'
 
 export interface KeyboardHost {
   onSelect?(label: string): void
@@ -63,6 +69,12 @@ const BORDER_DIGITS = new Set([
 
 function isBorderKey(e: KeyboardEvent): boolean {
   return e.altKey && e.shiftKey && BORDER_DIGITS.has(e.code)
+}
+
+function isAltCommand(e: KeyboardEvent, mac: boolean): boolean {
+  if (!e.altKey || e.ctrlKey || e.metaKey) return false
+  if (e.shiftKey && e.code === 'KeyS') return true
+  return !mac && !e.getModifierState('AltGraph')
 }
 
 const ARROWS = new Map<string, readonly [number, number]>(
@@ -242,7 +254,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
-    if (e.key.length === 1 && !mod && !isBorderKey(e)) {
+    if (e.key.length === 1 && !mod && !isBorderKey(e) && !isAltCommand(e, o.onMac())) {
       e.preventDefault()
       o.editor.open(e.key)
       return
@@ -296,7 +308,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       barPicking = barPicking === t ? null : t
       return
     }
-    if (isRefToggle(e) && isRefInput(t) && !t.readOnly) {
+    if (isRefToggle(e) && isFormulaBar(t) && !t.readOnly) {
       if (picker.isKeyPicking(t)) picker.keyCommit()
       const toggled = toggleRefAt(t.value, t.selectionEnd ?? t.value.length)
       if (!toggled) return
