@@ -135,17 +135,19 @@ def get_global_accepted_values() -> set[str]:
 
 
 def is_globally_accepted(email: str, accepted_values: set[str] | None = None) -> bool:
-    """Whether the email is covered by a global Accepted rule — its exact address or its '@domain'.
+    """Whether the email is covered by a global Accepted rule — its exact address, or an '@domain'
+    rule for its domain or a parent domain.
 
     Pass `accepted_values` (from `get_global_accepted_values`) when checking a batch, so the rules
     are fetched once.
     """
 
+    from suite.mail.utils.validation import matches_screened_value
+
     if accepted_values is None:
         accepted_values = get_global_accepted_values()
 
-    email = (email or "").lower()
-    return email in accepted_values or "@" + email.split("@")[-1] in accepted_values
+    return any(matches_screened_value(email, value) for value in accepted_values)
 
 
 def get_effective_screened_email_addresses(account: str) -> list[dict]:

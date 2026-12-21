@@ -159,12 +159,16 @@ class TestMailScreening(StalwartIntegrationTestCase):
 
     def test_blocked_sender_goes_to_junk(self):
         """Blocking a sender files their future mail into Junk, never discards it. Trusting their
-        domain afterwards lifts the block, so their next mail reaches the Inbox."""
+        domain afterwards lifts the block, and the blocks on its subdomains, so their next mail
+        reaches the Inbox."""
 
         blocked = self.create_member(domain=self.create_domain())
         blocked_elsewhere = f"{unique_name('blocked')}@elsewhere.example.org"
+        blocked_on_subdomain = f"{unique_name('blocked')}@mx.{blocked.domain}"
+        blocked_on_lookalike = f"{unique_name('blocked')}@evil{blocked.domain}"
         with self.set_user(self.screener.email):
-            screen_email_address(self.account, blocked_elsewhere, "Spam")
+            for address in (blocked_elsewhere, blocked_on_subdomain, blocked_on_lookalike):
+                screen_email_address(self.account, address, "Spam")
             screen_email_address(self.account, blocked.email, "Spam")
             junk_id = {(m["role"] or "").lower(): m["id"] for m in get_mailboxes(self.account)}["junk"]
 
@@ -185,7 +189,9 @@ class TestMailScreening(StalwartIntegrationTestCase):
         screened = self._screened()
         self.assertEqual(screened.get(trusted_domain), "Accepted")
         self.assertNotIn(blocked.email, screened)
+        self.assertNotIn(blocked_on_subdomain, screened)
         self.assertEqual(screened.get(blocked_elsewhere), "Spam")
+        self.assertEqual(screened.get(blocked_on_lookalike), "Spam")
 
         trusted_subject = f"Trusted {unique_name('subject')}"
         self.send_mail(blocked, self.screener.email, subject=trusted_subject)

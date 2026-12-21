@@ -229,7 +229,9 @@ class _Run:
             if match == ":contains":
                 return key.lower() in value.lower()
             if match == ":matches":
-                glob = re.escape(key.lower()).replace(r"\*", ".*").replace(r"\?", ".")
+                wildcards = {"*": ".*", "?": "."}
+                parts = re.findall(r"\\.|.", key.lower(), re.DOTALL)
+                glob = "".join(wildcards.get(part) or re.escape(part[-1]) for part in parts)
                 return re.fullmatch(glob, value.lower(), re.DOTALL) is not None
             return re.search(key.replace("[[:space:]]", r"[\s]"), value) is not None
 

@@ -132,7 +132,12 @@ from suite.mail.utils.reaction import (
     read_reactions,
 )
 from suite.mail.utils.user import can_use_mail, get_account_emails, get_undo_send_period, is_jmap_configured
-from suite.mail.utils.validation import is_domain_entry, normalize_screened_value, validate_screened_value
+from suite.mail.utils.validation import (
+    is_domain_entry,
+    matches_screened_value,
+    normalize_screened_value,
+    validate_screened_value,
+)
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import JSONList
 
@@ -2976,7 +2981,7 @@ def _screen_email_addresses(
 def _lift_address_blocks_at_domains(account: str, domains: list[str]) -> bool:
     """Delete the account's Spam rules on addresses at the given '@domain' entries; True if any were.
 
-    Matches the exact domain, as the screening rules do. Does not rebuild the sieve script.
+    Matches the domain and its subdomains, as the screening rules do. Does not rebuild the sieve script.
     """
 
     blocked = frappe.db.get_all(
@@ -2984,7 +2989,7 @@ def _lift_address_blocks_at_domains(account: str, domains: list[str]) -> bool:
         filters={"account": account, "action": "Spam", "email": ["not like", "@%"]},
         fields=["name", "email"],
     )
-    lifted = [row.name for row in blocked if "@" + row.email.rsplit("@", 1)[-1].lower() in domains]
+    lifted = [row.name for row in blocked if any(matches_screened_value(row.email, d) for d in domains)]
     if lifted:
         frappe.db.delete("Screened Email Address", {"name": ["in", lifted]})
 
@@ -3067,8 +3072,8 @@ def _screening_filter(from_email: str | None = None) -> dict:
 
 def _screening_message_ids(account: str, from_email: str | None = None) -> list[str]:
     """Return ids of mail waiting on a screening decision, optionally only those from a given sender —
-    an address, or everyone at a domain given as '@domain' (exactly that domain, as the screening
-    rules match it: not its subdomains)."""
+    an address, or everyone at a domain given as '@domain' (that domain and its subdomains, as the
+    screening rules match it)."""
 
     client = get_account_client(account)
     sender = (from_email or "").strip().lower()
@@ -3079,13 +3084,10 @@ def _screening_message_ids(account: str, from_email: str | None = None) -> list[
     if not sender or not ids:
         return ids
 
-    def matches(address: str) -> bool:
-        return address.endswith(sender) if sender.startswith("@") else address == sender
-
     return [
         m["id"]
         for m in conversations.read_skeletons(account, ids)
-        if matches((m.get("from_email") or "").lower())
+        if matches_screened_value(m.get("from_email") or "", sender)
     ]
 
 
