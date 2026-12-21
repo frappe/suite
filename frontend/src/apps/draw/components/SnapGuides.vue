@@ -91,7 +91,7 @@ function markPath(guide: AlignmentGuide, mark: number): string {
 }
 
 .snap-spot {
-  fill: var(--surface-white);
+  fill: var(--surface-base);
   stroke: var(--ink-pink-6);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;

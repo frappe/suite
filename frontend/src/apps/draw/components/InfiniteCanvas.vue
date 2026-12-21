@@ -18,12 +18,7 @@ import {
   type BindableShape,
 } from '../canvas/binding'
 import { useDrawingDocument } from '../canvas/drawingDocument'
-import {
-  placeInsideEnd,
-  placeLineEnd,
-  type EndPlacement,
-  type EndSnap,
-} from '../canvas/end-snapping'
+import { placeLineEnd, type EndPlacement, type EndSnap } from '../canvas/end-snapping'
 import {
   clampScale,
   dotInterval,
@@ -2118,14 +2113,13 @@ function beginLine(event: PointerEvent, point: Point) {
   const pressed = screenToWorld(point, latestViewport())
   modifiers.alt = event.altKey
   modifiers.bypass = event.ctrlKey || event.metaKey
-  const placed =
-    modifiers.bypass || modifiers.alt ? { point: pressed } : placeEnd(pressed, [], false)
+  const placed = modifiers.alt ? { point: pressed } : placeEnd(pressed)
   const start = { ...placed.point }
   lineGesture = { pointerId: event.pointerId, start, last: start, startBinding: placed.binding }
   creationLast = pressed
   const startShape = lineStartShape()
   bindHighlights.value = startShape ? [startShape] : []
-  endSnap.value = placed.snap
+  showEndFeedback(placed)
   latestGesturePoint.value = point
   pendingLine.value = lineFromPoints(start, start, 'pending', false, lineToolKind())
   root.value?.setPointerCapture(event.pointerId)
@@ -2142,10 +2136,21 @@ function updateLine(point: Point) {
   creationLast = pointer
   const startShape = lineStartShape()
   const straight = isShiftPressed.value
-  const aimed = lineFromPoints(lineGesture.start, pointer, 'pending', straight, lineToolKind())
+  const from =
+    straight && startShape
+      ? routeLine(
+          withBinding(
+            lineFromPoints(lineGesture.start, pointer, 'pending', false, lineToolKind()),
+            'startBinding',
+            lineGesture.startBinding,
+          ),
+          bindableById,
+        ).start
+      : lineGesture.start
+  const aimed = lineFromPoints(from, pointer, 'pending', straight, lineToolKind())
   const placed = modifiers.alt
     ? { point: aimed.end }
-    : placeEnd(aimed.end, startShape ? [startShape.id] : [], straight)
+    : placeEnd(aimed.end, { excluded: startShape ? [startShape.id] : [], straight })
   pendingLine.value = { ...aimed, end: { ...placed.point } }
   if (modifiers.alt)
     pendingLine.value.start = {
@@ -2164,24 +2169,19 @@ function updateLine(point: Point) {
   showEndFeedback(placed)
 }
 
-type PlacedEnd = EndPlacement & { guides?: AlignmentGuide[] }
-
 function placeEnd(
   pointer: Point,
-  excluded: string[],
-  straight: boolean,
-  aligned: string[] = [],
-): PlacedEnd {
+  options: { excluded?: string[]; straight?: boolean; notAlignedTo?: string[] } = {},
+): EndPlacement {
   if (modifiers.bypass) return { point: pointer }
-  const scale = latestViewport().scale
-  if (straight) return placeInsideEnd(allShapes.value, pointer, scale, { excluded })
-  const placed = placeLineEnd(allShapes.value, pointer, scale, { excluded })
-  if (placed.binding || placed.snap) return placed
-  const snapped = snapPoint(pointer, snapTargets(aligned), scale)
-  return { point: snapped.point, guides: snapped.alignmentGuides }
+  return placeLineEnd(allShapes.value, pointer, latestViewport().scale, {
+    excluded: options.excluded,
+    straight: options.straight,
+    references: snapTargets(options.notAlignedTo ?? []),
+  })
 }
 
-function showEndFeedback(placed: PlacedEnd) {
+function showEndFeedback(placed: EndPlacement) {
   endSnap.value = placed.snap
   alignmentGuides.value = placed.guides ?? []
   spacingMarkers.value = []
@@ -2558,9 +2558,11 @@ function updateLineSelection(point: Point) {
   const other = kind === 'start' ? original.endBinding : original.startBinding
   const straight = isShiftPressed.value
   const turned = rotateLineEndpoint(original, kind, pointer, straight)
-  const placed = placeEnd(turned[kind], [original.id, ...(other ? [other.id] : [])], straight, [
-    original.id,
-  ])
+  const placed = placeEnd(turned[kind], {
+    excluded: [original.id, ...(other ? [other.id] : [])],
+    straight,
+    notAlignedTo: [original.id],
+  })
   const moved = { ...turned, [kind]: { ...placed.point } }
   replaceLine(routeLine(withBinding(moved, end, placed.binding), bindableById))
   const target = placed.binding && bindableById(placed.binding.id)

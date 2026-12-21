@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  bindTargetAt,
-  createFollower,
-  detachUnless,
-  outlinePoint,
-  remapBindings,
-  routeLine,
-} from './binding'
-import type { DiamondShape, EllipseShape, LineShape, RectangleShape } from './scene'
+import { bindTargetAt, createFollower, detachUnless, remapBindings, routeLine } from './binding'
+import { outlinePoint } from './outline'
+import type { DiamondShape, EllipseShape, LineShape, LineSpot, RectangleShape } from './scene'
 import type { Shape } from './selection'
 
 const box = (id: string, x: number, y: number, width = 100, height = 50): RectangleShape => ({
@@ -72,7 +66,7 @@ describe('finding the shape an arrow end attaches to', () => {
       simulatePressure: true,
     }
     expect(bindTargetAt([line, stroke], { x: 5, y: 5 }, 1)).toBeUndefined()
-    expect(bindTargetAt([a], { x: 5, y: 5 }, 1, 'a')).toBeUndefined()
+    expect(bindTargetAt([a], { x: 5, y: 5 }, 1, ['a'])).toBeUndefined()
   })
 })
 
@@ -188,6 +182,12 @@ describe('moving shapes that arrows are attached to', () => {
     expect(replaced.follow([tied], [a, box('b', 300, 200)])).toBeUndefined()
   })
 
+  it('re-routes the ends when an attached shape gets rounder or a thicker border', () => {
+    const made = follower()
+    expect(made.follow([tied], [a, { ...b, cornerRadius: 20 }])).toBeDefined()
+    expect(made.follow([tied], [a, { ...b, cornerRadius: 20, strokeWidth: 8 }])).toBeDefined()
+  })
+
   it('frees the ends of a deleted shape where they are', () => {
     expect(follower().follow([tied], [a])).toEqual([
       { ...arrow({ x: 100, y: 25 }, { x: 300, y: 25 }), startBinding: { id: 'a' } },
@@ -208,6 +208,12 @@ describe('copying and moving attached lines', () => {
       startBinding: { id: 'a-copy' },
     })
     expect(remapBindings(tied, new Map())).toEqual(arrow({ x: 0, y: 0 }, { x: 1, y: 1 }))
+    const at: LineSpot = [0, 0.5]
+    const spotted = { ...tied, startBinding: { id: 'a', at } }
+    expect(remapBindings(spotted, new Map([['a', 'a-copy']])).startBinding).toEqual({
+      id: 'a-copy',
+      at: [0, 0.5],
+    })
   })
 
   it('frees the ends of a line moved without its shapes', () => {

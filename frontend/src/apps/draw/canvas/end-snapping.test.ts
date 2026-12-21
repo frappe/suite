@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { routeLine } from './binding'
 import { nearestEndSnap, placeLineEnd } from './end-snapping'
 import type { DiamondShape, EllipseShape, LineShape, RectangleShape } from './scene'
+import { boundsFrom } from './snapping'
 
 const box = (id: string, x: number, y: number, width = 100, height = 50): RectangleShape => ({
   id,
@@ -100,6 +101,26 @@ describe('snapping a line end to other lines', () => {
     expect(nearestEndSnap([other], { x: 51, y: 198 }, 1, ['l'])).toBeUndefined()
   })
 
+  it('skips ends attached to a shape, so a second arrow still attaches to that shape', () => {
+    const target = box('b', 300, 0)
+    const first: LineShape = {
+      ...line('first', { x: 0, y: 25 }, { x: 350, y: 25 }),
+      endBinding: { id: 'b', at: [0.5, 0.5] },
+    }
+    const placed = placeLineEnd([target, first], { x: 351, y: 26 }, 1)
+    expect(placed.binding).toEqual({ id: 'b', at: [0.5, 0.5] })
+    expect(placed.snap?.kind).toBe('center')
+  })
+
+  it('prefers the shape spot when a free line end sits on it', () => {
+    const target = box('b', 300, 0)
+    const loose = line('loose', { x: 0, y: 25 }, { x: 350, y: 25 })
+    expect(placeLineEnd([target, loose], { x: 350, y: 25 }, 1).binding).toEqual({
+      id: 'b',
+      at: [0.5, 0.5],
+    })
+  })
+
   it('uses the middle of the drawn curve of a bent line', () => {
     const bent = { ...other, curve: { x: 50, y: 100 } }
     close(nearestEndSnap([bent], { x: 50, y: 152 }, 1)?.point, 50, 150)
@@ -135,6 +156,24 @@ describe('placing a line end near a shape', () => {
     close(routed.end, 100 / 3 - 20 * step, -30 * step)
   })
 
+  it('with Shift, attaches at the border without jumping to a spot', () => {
+    const placed = placeLineEnd([a], { x: -3, y: 26 }, 1, { straight: true })
+    expect(placed.snap).toBeUndefined()
+    close(placed.point, -3, 26)
+    expect(placed.binding?.id).toBe('a')
+    expect(placed.binding?.at?.[0]).toBe(0)
+  })
+
+  it('lines a free end up with the given guides, but not with Shift held', () => {
+    const references = [boundsFrom(0, 0, 100, 50)]
+    const placed = placeLineEnd([], { x: 203, y: 48 }, 1, { references })
+    close(placed.point, 203, 50)
+    expect(placed.guides?.length).toBeGreaterThan(0)
+    expect(placeLineEnd([], { x: 203, y: 48 }, 1, { references, straight: true })).toEqual({
+      point: { x: 203, y: 48 },
+    })
+  })
+
   it('stays free away from shapes, and skips the excluded shape and line', () => {
     expect(placeLineEnd([a], { x: 300, y: 300 }, 1)).toEqual({ point: { x: 300, y: 300 } })
     expect(placeLineEnd([a], { x: 30, y: 20 }, 1, { excluded: ['a'] }).binding).toBeUndefined()
@@ -163,6 +202,19 @@ describe('where an end attached at a spot sits', () => {
 
   it('keeps a free outline end just outside the border too', () => {
     close(routeLine(from({ x: 0, y: 0 }), shapeOf).end, -5, 25)
+  })
+
+  it('ignores a stored spot outside the shape and aims at the other end instead', () => {
+    const routed = routeLine(
+      {
+        ...line('x', { x: 0, y: 0 }, { x: 0, y: 0 }),
+        startBinding: { id: 'a', at: [1e300, 0] },
+        endBinding: { id: 'b', at: [-1, 0.5] },
+      },
+      (id) => [a, box('b', 300, 0)].find((shape) => shape.id === id),
+    )
+    close(routed.start, 105, 25)
+    close(routed.end, 295, 25)
   })
 
   it('stays on a corner spot when the shape is resized', () => {
