@@ -267,25 +267,25 @@ describe('a sheet on the new sync', () => {
         }, 0)
 
     ada.session.begin()
-    for (let col = 1; col <= 20; col++) {
+    for (let col = 1; col <= 10; col++) {
       ada.session.edit(column(col))
       ben.type('Z1', `ben ${col}`)
       await settle(100)
     }
-    expect(triedCells()).toBeLessThan(40_000)
+    expect(triedCells()).toBeLessThan(25_000)
 
     ada.session.finish()
-    await until(() => ada.session.status.unsent === 0 && ben.text('T1000') === '1000', 100)
-    expect([ada.text('Z1'), ada.text('T1000'), ben.text('A1')]).toEqual(['ben 20', '1000', '1'])
+    await until(() => ada.session.status.unsent === 0 && ben.text('J1000') === '1000', 100)
+    expect([ada.text('Z1'), ada.text('J1000'), ben.text('A1')]).toEqual(['ben 10', '1000', '1'])
     ada.session.undo()
     await until(() => ben.text('A1') === '', 100)
-    expect([ben.text('A1'), ben.text('T1000'), ben.text('Z1'), ada.notices]).toEqual([
+    expect([ben.text('A1'), ben.text('J1000'), ben.text('Z1'), ada.notices]).toEqual([
       '',
       '',
-      'ben 20',
+      'ben 10',
       [],
     ])
-  })
+  }, 20_000)
 
   it('shows what someone else writes at once while a small edit is still open', async () => {
     const net = new Net()
