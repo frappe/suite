@@ -1483,6 +1483,82 @@ def delete_groups(ids: list) -> None:
         get_client().call("mail.groups.delete_group", email=group_id)
 
 
+@frappe.whitelist(methods=["POST"])
+@dynamic_rate_limit()
+def convert_group_to_member(group_id: str, first_name: str, last_name: str | None = None) -> dict:
+    """Replaces a group with a member's Mail account at the same addresses, created right away.
+
+    The group's mail and its members' access are deleted with it. The member starts as a Member
+    with a one-time temporary password, as add_member creates one without an invitation. The
+    creation request is written first, so an address it refuses leaves the group as it was.
+    """
+
+    check_admin_permission("convert groups to Mail accounts", group_id)
+    from suite.suite_core.storage import state
+
+    first_name = (first_name or "").strip()
+    if not first_name:
+        frappe.throw(_("First name is required to create an account right away"))
+    state(lock=True)
+    group = get_client().call("mail.groups.get_group", email=group_id)
+    if frappe.db.exists("Mail Account Request", {"account": group["email"], "is_verified": 0}):
+        frappe.throw(
+            _("This address has an existing creation request. Remove it before converting the group.")
+        )
+    account_request = frappe.new_doc("Mail Account Request")
+    account_request.account = group["email"]
+    account_request.aliases = "\n".join(alias["email"] for alias in group.get("aliases") or [])
+    account_request.is_admin = 0
+    account_request.send_invite = 0
+    account_request.disable_receiving = cint(group.get("disable_receiving"))
+    account_request.invited_by = frappe.session.user
+    account_request.first_name = first_name
+    account_request.last_name = last_name
+    account_request.insert(ignore_permissions=True)
+    get_client().call("mail.groups.delete_group", email=group["email"])
+    return create_account_now(account_request, first_name, last_name, None, None)
+
+
+@frappe.whitelist(methods=["POST"])
+@dynamic_rate_limit()
+def convert_member_to_group(member_id: str, confirmation: str) -> dict:
+    """Replaces a disabled member's Mail account with a group at the same addresses.
+
+    The account goes as delete_members takes it: its mail is deleted and the Suite user stays.
+    A group that cannot be created once the account is gone is an outcome, not an error: the
+    deletion is kept, and the admin adds the group by hand.
+    """
+
+    check_admin_permission("convert Mail accounts to groups", member_id)
+    from suite.mail import administer_account
+
+    email = _require_member_account(member_id)
+    account = get_client().call("mail.accounts.get_account", email=email)
+    result = administer_account("delete", user=member_id, confirmation=confirmation)
+    if not result["success"]:
+        return result
+    printed = len(frappe.local.message_log)
+    try:
+        get_client().call(
+            "mail.groups.create_group",
+            email=email,
+            description=account.get("display_name"),
+            aliases=account.get("aliases") or None,
+            disable_receiving=bool(account.get("disable_receiving")) or None,
+        )
+    except Exception:
+        log_mail_error(f"Group creation failed for {email}", frappe.get_traceback())
+        del frappe.local.message_log[printed:]
+        return {
+            **result,
+            "success": False,
+            "error": _(
+                "The Mail account was deleted, but the group could not be created. Add it from Groups."
+            ),
+        }
+    return result
+
+
 def _list_row(mailing_list: dict) -> dict:
     return {
         "id": mailing_list["email"],
