@@ -6945,6 +6945,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -7137,6 +7141,17 @@
             ],
             "title": "Trash Root"
           },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
+          },
           "size": {
             "title": "Size",
             "type": "integer"
@@ -7276,6 +7291,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",

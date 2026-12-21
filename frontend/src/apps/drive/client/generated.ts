@@ -1613,6 +1613,7 @@ const operationUploadFinish: MutationRef<UploadFinishInput, UploadFinishOutput, 
 export type UploadFromFileOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -1650,6 +1651,7 @@ export type UploadFromFileOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null

@@ -16,16 +16,16 @@ describe('storage meter', () => {
   it('warns from 90% and turns full at the quota, without overfilling the bar', () => {
     expect(storageMeter({ used_bytes: 8.9 * GB, effective_quota: 10 * GB }).level).toBe('ok')
     expect(storageMeter({ used_bytes: 9.3 * GB, effective_quota: 10 * GB })).toMatchObject({
-      label: 'Storage almost full · 9.3 of 10 GB',
+      label: 'Storage almost full · 9.3\u00a0of\u00a010\u00a0GB',
       level: 'near',
     })
     expect(storageMeter({ used_bytes: 9 * GB, effective_quota: 10 * GB }).level).toBe('near')
     expect(storageMeter({ used_bytes: 950 * 1024 ** 2, effective_quota: GB }).label).toBe(
-      'Storage almost full · 950 MB of 1 GB',
+      'Storage almost full · 950\u00a0MB\u00a0of\u00a01\u00a0GB',
     )
     expect(storageMeter({ used_bytes: 10 * GB, effective_quota: 10 * GB }).level).toBe('full')
     expect(storageMeter({ used_bytes: 12 * GB, effective_quota: 10 * GB })).toMatchObject({
-      label: 'Storage full · 12 of 10 GB',
+      label: 'Storage full · 12\u00a0of\u00a010\u00a0GB',
       percent: 100,
       level: 'full',
     })

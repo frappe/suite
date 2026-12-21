@@ -4,6 +4,7 @@ import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
 export type PresentationCreateOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -46,6 +47,7 @@ export type PresentationCreateOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -115,6 +117,7 @@ const operationPresentationCreate: MutationRef<
 export type PresentationWriteOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -156,6 +159,7 @@ export type PresentationWriteOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -223,6 +227,7 @@ const operationPresentationWrite: MutationRef<
 export type PresentationSlideWriteOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -264,6 +269,7 @@ export type PresentationSlideWriteOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
