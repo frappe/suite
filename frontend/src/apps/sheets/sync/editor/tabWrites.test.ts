@@ -102,6 +102,35 @@ describe(
       for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A1: 'mine' })
     })
 
+    it('saves what is typed after its own formula lands while a later action waits', async () => {
+      const { sheet, ann, ben } = await two()
+      const confirms: (() => void)[] = []
+      const request = sheet.request.bind(sheet)
+      sheet.request = async (asked) => {
+        if (asked.address === 'push') await new Promise<void>((resolve) => confirms.push(resolve))
+        return request(asked)
+      }
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      write(ann, 'Main', 1, '=sum(d1:d2)')
+      void ann.sync.commit()
+      ann.sync.dispatch(command('addSheet', { name: 'Next' }))
+      write(ann, 'Main', 1, 'second')
+      void ann.sync.commit()
+      await settle()
+      confirms.shift()?.()
+      await settle(150)
+      expect(await shownIn(ann)).toEqual({ A1: '0' })
+      write(ann, 'Main', 1, 'third')
+      void ann.sync.commit()
+      for (let i = 0; i < 5; i++) {
+        await settle()
+        confirms.shift()?.()
+      }
+      await settle(150)
+      for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A1: 'third' })
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
     it('formats in a batch keep the text the batch wrote', async () => {
       const { ann, ben } = await two()
       const format = (col: number) =>

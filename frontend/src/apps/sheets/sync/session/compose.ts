@@ -20,7 +20,7 @@ import {
   type UnsortForm,
   type WriteForm,
 } from './forms'
-import { OwnTexts } from './ownTexts'
+import { isRetyped, OwnTexts } from './ownTexts'
 import type { CellPlace, NoticeKind, SortKey } from './types'
 
 export interface Drop {
@@ -263,8 +263,7 @@ function rewritesOf(form: readonly FormStep[], workbook: SharedWorkbook): Rewrit
     const { sheet } = step
     for (const cell of step.cells) {
       const { r, c, before, isAgain } = cell
-      const isTyped = typeof before === 'string' && !/^[=+-]/.test(before)
-      if (isAgain && !isTyped && !written.get(sheet, r, c))
+      if (isAgain && isRetyped(before) && !written.get(sheet, r, c))
         earlier.push({ cell, sheet, r, c, text: before })
       written.note(sheet, cell)
     }

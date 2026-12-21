@@ -8,6 +8,9 @@ interface OwnText {
   cells?: FormCell[]
 }
 
+export const isRetyped = (text: CellText): boolean =>
+  typeof text !== 'string' || /^[=+-]/.test(text)
+
 export class OwnTexts {
   private readonly tabs = new Map<string, Map<string, Map<string, OwnText>>>()
 
@@ -36,8 +39,12 @@ export class OwnTexts {
   waitingFor(workbook: SharedWorkbook, sheet: string, r: string, c: string): CellText | undefined {
     const own = this.get(sheet, r, c)
     if (!own) return undefined
-    const isUnchanged =
-      (workbook.cellText(sheet, r, c) ?? '') === fromIds(own.base, sheet, workbook.lists)
-    return isUnchanged ? own.text : undefined
+    const now = workbook.cellText(sheet, r, c) ?? ''
+    const isNow = (text: CellText) => fromIds(text, sheet, workbook.lists) === now
+    const [kept] =
+      isNow(own.base) || !isRetyped(own.base)
+        ? [own.base]
+        : workbook.keptAs([{ sheet, r, c, text: own.base }])
+    return isNow(kept ?? own.base) ? own.text : undefined
   }
 }
