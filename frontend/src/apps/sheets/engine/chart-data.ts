@@ -15,6 +15,7 @@ interface CommonProps {
 
 interface AxisOptions {
   type?: 'category'
+  min?: number
   format?: (value: number) => string
   echartOptions?: Record<string, unknown>
 }
@@ -178,6 +179,7 @@ function _scatter(
     }
   })
   const labels = !!config.options?.dataLabels && points.length <= MAX_LABELLED_POINTS
+  const fromZero = points.every((p) => p.y >= 0)
   const data = points.map((p) => ({
     [X]: p.x,
     [Y]: p.y,
@@ -200,7 +202,9 @@ function _scatter(
           ...(noGrid && _hiddenGrid()),
         },
       }),
-      ...(noGrid && { yAxis: _hiddenGrid() }),
+      ...((fromZero || noGrid) && {
+        yAxis: { ...(fromZero && { min: 0 }), ...(noGrid && _hiddenGrid()) },
+      }),
     },
   }
 }

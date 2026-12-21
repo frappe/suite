@@ -451,7 +451,7 @@ describe('chartProps — scatter', () => {
     const hidden = { echartOptions: { splitLine: { show: false } } }
     expect(off.xAxis).toMatchObject(hidden)
     expect(off.xAxis?.format?.(46000)).toBe('12/9/2025')
-    expect(off.yAxis).toEqual(hidden)
+    expect(off.yAxis).toEqual({ ...hidden, min: 0 })
     expect(
       scatter(
         [
@@ -461,7 +461,34 @@ describe('chartProps — scatter', () => {
         { options: { gridLines: false } },
       ).xAxis,
     ).toEqual(hidden)
-    expect(scatter(rows, {}, fmts).yAxis).toBeUndefined()
+    expect(scatter(rows, {}, fmts).yAxis).toEqual({ min: 0 })
+  })
+
+  it('starts the Y axis at 0 when no value is below it, and follows the data when one is', () => {
+    expect(
+      scatter([
+        ['Price', 'Units'],
+        [10, 40],
+        [20, 0],
+        [30, 90],
+      ]).yAxis,
+    ).toEqual({ min: 0 })
+    expect(
+      scatter([
+        ['Price', 'Units'],
+        [10, 40],
+        [20, -5],
+      ]).yAxis,
+    ).toBeUndefined()
+    expect(
+      scatter(
+        [
+          ['Price', 'A', 'B'],
+          [10, 40, -1],
+        ],
+        { encoding: { x: 0, y: [1, 2] } },
+      ).yAxis,
+    ).toBeUndefined()
   })
 
   it('keeps a number X axis as numbers', () => {
