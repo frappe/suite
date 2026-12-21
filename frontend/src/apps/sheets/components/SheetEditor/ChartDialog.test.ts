@@ -1,9 +1,11 @@
+import { useChartTokens } from 'frappe-ui/charts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
 
-import { buildOption } from '../../engine/chart-data'
+import { chartProps } from '../../engine/chart-data'
+import { CHART_PALETTES } from '../../engine/charts'
 import ChartDialog from './ChartDialog.vue'
 
 vi.mock('reka-ui', async (original) => ({
@@ -49,7 +51,7 @@ vi.mock('frappe-ui', () => ({
           : h('input', { value: props.modelValue }),
   }),
 }))
-vi.mock('./ChartView.vue', () => ({ default: { render: () => null } }))
+vi.mock('./ChartView.vue', () => ({ __esModule: true, default: { render: () => null } }))
 vi.mock('./ColorPicker.vue', () => ({
   default: defineComponent({
     props: { modelValue: String, title: String },
@@ -125,10 +127,11 @@ describe('a new chart guesses the shape of its data', () => {
     expect(d.xAxis()).toBe('1')
     const config = d.insert()
     expect(config).toMatchObject({ hasHeader: false, encoding: { x: 1, y: [0] } })
-    expect(buildOption(config, HEADERLESS)).toMatchObject({
-      xAxis: { data: FRUIT },
-      series: [{ data: [10, 20, 30, 40, 50] }],
-    })
+    const chart = chartProps(config, HEADERLESS)
+    if (chart.kind !== 'bar') throw new Error(`drew ${chart.kind}`)
+    const p = chart.props
+    expect(p.data.map((r) => r[p.x])).toEqual(FRUIT)
+    expect(p.data.map((r) => r[p.y[0]!])).toEqual([10, 20, 30, 40, 50])
   })
 
   it('reads a text first row over numbers as the header', async () => {
@@ -146,12 +149,43 @@ describe('a new chart guesses the shape of its data', () => {
 })
 
 describe('series colours', () => {
+  const swatch = (d) =>
+    d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!.dataset.value
+  const chips = (d) => [...d.root.querySelectorAll<HTMLButtonElement>('.cd-palette')]
+  const pick = async (d, i: number) => {
+    chips(d)[i]!.click()
+    await d.settle()
+  }
+
+  it("show frappe-ui's colours until a scheme is picked", async () => {
+    const d = await openDialog(WITH_HEADER)
+    const { tokens } = useChartTokens(ref())
+    await vi.waitFor(() => expect(swatch(d)).toBe(tokens.value.categorical[0]))
+    expect(chips(d)[0]!.classList).toContain('cd-palette--active')
+    expect(d.insert().options).not.toHaveProperty('colorScheme', expect.anything())
+  })
+
+  it('keep a picked scheme', async () => {
+    const d = await openDialog(WITH_HEADER)
+    await pick(d, 2)
+    expect(swatch(d)).toBe(CHART_PALETTES[1]!.colors[0])
+    expect(chips(d)[0]!.classList).not.toContain('cd-palette--active')
+    expect(d.insert()).toHaveProperty(['options', 'colorScheme'], CHART_PALETTES[1]!.colors)
+  })
+
+  it('go back to the default from the first swatch', async () => {
+    const d = await openDialog(WITH_HEADER)
+    await pick(d, 2)
+    await pick(d, 0)
+    expect(d.insert().options).not.toHaveProperty('colorScheme', expect.anything())
+  })
+
   it('are picked with the Sheets ColorPicker and land in the chart colours', async () => {
     const d = await openDialog(WITH_HEADER)
     expect(d.root.querySelector('input[type="color"]')).toBeNull()
+    await vi.waitFor(() => expect(swatch(d)).toMatch(/^#[0-9a-f]{6}$/i))
     const picker = d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!
     expect(picker.dataset.picker).toBe('Score colour')
-    expect(picker.dataset.value).toMatch(/^#[0-9a-f]{6}$/i)
     picker.click()
     await d.settle()
     expect(d.insert()).toHaveProperty(['options', 'colorScheme', 0], '#123456')
