@@ -27,6 +27,7 @@ from werkzeug.wrappers import Request, Response
 
 from suite.drive._core import nodes as node_core
 from suite.drive._core.principals import Principals
+from suite.drive._core.roles import NONE
 from suite.drive._core.roots import create_root, personal_root_for
 from suite.drive.tests.fixtures import drop_node_rows, drop_personal_root, drop_record_rows
 from suite.drive.webdav.dispatch import DAVResponseException, handle_before_request
