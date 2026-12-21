@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
+import { Button, LoadingIndicator, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
 
 import { toast } from '@/platform/feedback'
@@ -1243,7 +1243,7 @@ function commitNow() {
   finishTextEditor()
   cancelGesture()
 }
-defineExpose({ openImagePicker, flush, commitNow, stepZoom, resetZoom })
+defineExpose({ openImagePicker, flush, commitNow, stepZoom, resetZoom, fitAll })
 function onImageInput(event: Event) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof HTMLInputElement)) return
@@ -1544,8 +1544,7 @@ function noteViewerTap(event: PointerEvent, start: Point | undefined, wasPinchin
   )
     return
   lastTap = undefined
-  drawing.unfollow()
-  fitDrawing(true)
+  fitAll()
 }
 
 function fitDrawing(announce = false): boolean {
@@ -1555,10 +1554,21 @@ function fitDrawing(announce = false): boolean {
   return true
 }
 
+const shown = ref(false)
+
+function fitAll() {
+  drawing.unfollow()
+  fitDrawing(true)
+}
+
 const stopFitOnOpen = watch(
-  () => props.phone && !drawingLoading.value && allShapes.value.length > 0 && size.x > 0,
+  () => !drawingLoading.value && size.x > 0 && size.y > 0,
   (ready) => {
-    if (ready && fitDrawing()) stopFitOnOpen()
+    if (!ready) return
+    stopFitOnOpen()
+    const box = bounds(allShapes.value)
+    if (box && !followedView.value) applyViewport(fitViewport(box, size))
+    shown.value = true
   },
 )
 
@@ -4213,8 +4223,12 @@ onBeforeUnmount(() => {
       accept="image/png,image/jpeg,image/gif,image/webp"
       @change="onImageInput"
     />
+    <div v-if="!shown" class="canvas-loading" role="status" :aria-label="__('Opening drawing')">
+      <LoadingIndicator class="size-5 text-ink-gray-5" />
+    </div>
     <svg
       class="canvas-surface"
+      :class="{ 'is-hidden': !shown }"
       width="100%"
       height="100%"
       role="listbox"
@@ -4804,6 +4818,7 @@ onBeforeUnmount(() => {
     </div>
     <div
       class="viewport-panel"
+      :class="{ 'is-hidden': !shown }"
       @pointerdown.stop
       @pointermove.stop
       @pointerup.stop
@@ -5134,6 +5149,20 @@ onBeforeUnmount(() => {
   background: var(--surface-base);
   cursor: default;
   user-select: none;
+}
+
+.canvas-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.canvas-surface.is-hidden,
+.viewport-panel.is-hidden {
+  visibility: hidden;
 }
 
 .infinite-canvas.is-pan-ready {

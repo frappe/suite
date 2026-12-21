@@ -40,6 +40,7 @@ vi.mock('frappe-ui', async () => {
   return {
     Button: passthrough('Button', 'button'),
     Icon: passthrough('Icon'),
+    LoadingIndicator: passthrough('LoadingIndicator'),
     Select: passthrough('Select'),
     TextInput: passthrough('TextInput', 'input'),
     Tooltip: passthrough('Tooltip'),
@@ -112,6 +113,8 @@ interface CanvasOptions {
   initial?: Scene
   capturesPointer?: boolean
   phone?: boolean
+  loading?: boolean
+  fitted?: boolean
 }
 
 async function mountCanvas(options: CanvasOptions = {}) {
@@ -123,15 +126,16 @@ async function mountCanvas(options: CanvasOptions = {}) {
   const doc = new Y.Doc()
   const editable = ref(options.editable ?? false)
   const peers = ref<PeerOnCanvas[]>([])
+  const loading = ref(options.loading ?? false)
   let live: LiveScene | null = null
   const settle = vi.fn(() => live?.settle())
   const drawing = fromPartial<DrawingDocument>({
-    loading: ref(false),
+    loading,
     editable,
     canUndo: ref(false),
     canRedo: ref(false),
     peers,
-    followedView: ref(null),
+    followedView: ref(options.fitted ? null : { x: 0, y: 0, scale: 1 }),
     attach: (canvasHost: CanvasHost) => {
       if (!options.liveScene) return () => {}
       if (options.initial) writeScene(doc, options.initial)
@@ -198,7 +202,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
           hasPointerCapture: vi.fn(() => false),
         },
   )
-  return { canvas, unfollow, doc, settle, editable, drawing, peers }
+  return { canvas, unfollow, doc, settle, editable, drawing, peers, loading }
 }
 
 describe('showing a pen stroke and the laser to others while they happen', () => {
@@ -282,7 +286,7 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
     )
-    const mounted = await mountCanvas({ liveScene: true, initial: wide, phone })
+    const mounted = await mountCanvas({ liveScene: true, initial: wide, phone, fitted: true })
     const zoom = () => mounted.canvas.querySelector('.zoom-label')?.textContent
     const tap = (x: number, y: number) => {
       mounted.canvas.dispatchEvent(pointerEvent('pointerdown', 1, x, y))
@@ -293,19 +297,80 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  it('opens fitted to the whole drawing on a phone, and only on a phone', async () => {
+  it('opens fitted to the whole drawing, on a phone and on a larger screen', async () => {
     const { zoom, canvas } = await mountPhoneCanvas(true)
-    expect(zoom()).toBe('16%')
+    expect(zoom()).toBe('18%')
     expect(canvas.querySelector('.history-controls')).toBeNull()
     app?.unmount()
     host?.remove()
 
     const larger = await mountPhoneCanvas(false)
-    larger.tap(200, 300)
-    larger.tap(204, 302)
-    await nextTick()
-    expect(larger.zoom()).toBe('100%')
+    expect(larger.zoom()).toBe('18%')
     expect(larger.canvas.querySelector('.history-controls')).not.toBeNull()
+  })
+
+  it('opens at 1280x800 fitted with a 5% margin, never past 100%, and an empty one centred at 100%', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1280, height: 800 }),
+    )
+    const view = (canvas: Element) =>
+      canvas.querySelector('svg g[transform]')?.getAttribute('transform')
+    const label = (canvas: Element) => canvas.querySelector('.zoom-label')?.textContent
+    const hidden = (canvas: Element) =>
+      canvas.querySelector('.canvas-surface')?.classList.contains('is-hidden')
+
+    const blank = await mountCanvas({
+      liveScene: true,
+      initial: { rectangles: [], lines: [] },
+      fitted: true,
+    })
+    expect(label(blank.canvas)).toBe('100%')
+    expect(view(blank.canvas)).toBe('translate(640 400) scale(1)')
+    expect(hidden(blank.canvas)).toBe(false)
+    app?.unmount()
+    host?.remove()
+
+    const small = await mountCanvas({
+      fitted: true,
+      liveScene: true,
+      initial: {
+        rectangles: [{ id: 's', x: 0, y: 0, width: 40, height: 20, rotation: 0, cornerRadius: 0 }],
+        lines: [],
+      },
+    })
+    expect(label(small.canvas)).toBe('100%')
+    expect(view(small.canvas)).toBe('translate(620 390) scale(1)')
+    app?.unmount()
+    host?.remove()
+
+    const large = await mountCanvas({ fitted: true, liveScene: true, initial: wide })
+    expect(label(large.canvas)).toBe('58%')
+    expect(view(large.canvas)).toBe('translate(64 112) scale(0.576)')
+  })
+
+  it('shows a loading indicator, not the board, until the drawing has loaded and been fitted', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    )
+    const { canvas, loading } = await mountCanvas({
+      liveScene: true,
+      fitted: true,
+      initial: wide,
+      loading: true,
+    })
+    const surface = () => canvas.querySelector('.canvas-surface')
+    expect(canvas.querySelector('.canvas-loading')).not.toBeNull()
+    expect(surface()?.classList.contains('is-hidden')).toBe(true)
+
+    expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(true)
+    loading.value = false
+    await nextTick()
+    await nextTick()
+
+    expect(canvas.querySelector('.canvas-loading')).toBeNull()
+    expect(surface()?.classList.contains('is-hidden')).toBe(false)
+    expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(false)
+    expect(canvas.querySelector('.zoom-label')?.textContent).toBe('18%')
   })
 
   it('fits the whole drawing on screen after a double tap', async () => {
@@ -316,15 +381,15 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     canvas.dispatchEvent(pointerEvent('pointerup', 1, 0, 300))
     canvas.dispatchEvent(pointerEvent('pointerup', 2, 200, 300))
     await nextTick()
-    expect(zoom()).toBe('33%')
+    expect(zoom()).toBe('35%')
 
     tap(200, 300)
     await nextTick()
-    expect(zoom()).toBe('33%')
+    expect(zoom()).toBe('35%')
     tap(204, 302)
     await nextTick()
 
-    expect(zoom()).toBe('16%')
+    expect(zoom()).toBe('18%')
   })
 
   it('leaves the view alone for taps far apart or after a drag', async () => {
