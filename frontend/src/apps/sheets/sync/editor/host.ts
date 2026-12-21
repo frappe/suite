@@ -3,6 +3,7 @@ import { fromRuns } from '../ids'
 import { Lists } from '../lists'
 import { fromIds } from '../refs'
 import { addedLines } from '../session/edits'
+import { OwnTexts } from '../session/ownTexts'
 import type {
   CellPlace,
   DroppedCell,
@@ -28,6 +29,7 @@ import { isRecord } from './values'
 type Post = (message: FromWorker, transfer?: Transferable[]) => void
 type TabStep = Edit & { op: 'tab' }
 
+const NO_TEXT = { text: '', base: '' }
 const CHANGES_LOOKS: ReadonlySet<string> = new Set(['format', 'sort', 'restore', 'load'])
 
 function changedCells(steps: readonly Step[]): Shown['changedCells'] {
@@ -284,7 +286,15 @@ export class SyncHost {
   private edit(session: SheetSession, edits: readonly PageEdit[]): EditResult {
     const { workbook } = session
     const before = this.waitingTabs.length
-    const real = edits.flatMap((edit) => this.realEdits(session, edit))
+    const made = new OwnTexts()
+    const real = edits.flatMap((edit) => {
+      const some = this.realEdits(session, edit, made)
+      for (const one of some)
+        if (one.op === 'set')
+          for (const { row, col, text } of one.cells)
+            made.set(one.sheet, row, col, { text, base: '' })
+      return some
+    })
     if (!real.length) return { state: 'nothing' }
     if (real.some((edit) => edit.op === 'delete' && !this.leavesALine(workbook, edit)))
       return { state: 'refused', notice: { kind: 'last-line', actions: [], cells: [] } }
@@ -314,22 +324,34 @@ export class SyncHost {
     return made
   }
 
-  private realEdits(session: SheetSession, edit: PageEdit): Edit[] {
+  private realEdits(session: SheetSession, edit: PageEdit, made: OwnTexts): Edit[] {
     const { workbook } = session
     if ('sheet' in edit && edit.sheet !== null)
       edit = { ...edit, sheet: this.idOf(session, edit.sheet) }
     switch (edit.op) {
       case 'clear': {
         const rows = new Set(fromRuns(edit.rows))
-        const cells = [...workbook.filled(edit.sheet, { axis: 'col', ids: edit.cols })].flatMap(
-          ([row, col]) =>
-            rows.has(row) ? [this.asSeen(session, edit.sheet, { row, col, text: '' })] : [],
+        const filled = new OwnTexts()
+        for (const [row, col] of workbook.filled(edit.sheet, { axis: 'col', ids: edit.cols }))
+          filled.set(edit.sheet, row, col, NO_TEXT)
+        const cols = new Set(fromRuns(edit.cols))
+        for (const texts of [session.waitingTexts, made])
+          for (const [row, col] of texts.in(edit.sheet))
+            if (cols.has(col)) filled.set(edit.sheet, row, col, NO_TEXT)
+        const cells = [...filled.in(edit.sheet)].flatMap(([row, col]) =>
+          rows.has(row) ? [this.asSeen(session, edit.sheet, { row, col, text: '' })] : [],
         )
         return cells.length ? [{ op: 'set', sheet: edit.sheet, cells }] : []
       }
       case 'numFmt': {
         const { sheet, row, col } = edit
-        const text = workbook.cellText(sheet, row, col) ?? ''
+        const own =
+          made.get(sheet, row, col)?.text ??
+          session.waitingTexts.waitingFor(workbook, sheet, row, col)
+        const text =
+          own === undefined
+            ? (workbook.cellText(sheet, row, col) ?? '')
+            : fromIds(own, sheet, workbook.lists)
         return [{ op: 'set', sheet, cells: [{ row, col, text, numFmt: savedNumFmt(edit.numFmt) }] }]
       }
       case 'set':

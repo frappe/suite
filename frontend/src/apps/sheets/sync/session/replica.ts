@@ -25,6 +25,7 @@ import {
   type SavedChange,
 } from './forms'
 import { LandedWork, type LandedText } from './landed'
+import { OwnTexts } from './ownTexts'
 import type { CellPlace, DroppedCell, Edit, Notice, NoticeKind, SheetUpdate } from './types'
 
 export interface Sender {
@@ -146,6 +147,7 @@ export class Replica {
   private readonly waiting = new Map<number, SavedChange>()
   private readonly voided = new Set<number>()
   private readonly shown = new Map<Unsent, Shown[]>()
+  private notShown: OwnTexts | null = null
   private readonly heldAt = new Map<number, number>()
   readonly touchedAt = new Map<string, number>()
   private readonly senders: Sender[]
@@ -230,7 +232,7 @@ export class Replica {
   }
 
   edit(edits: readonly Edit[], memo?: unknown): Made {
-    const form = toForm(edits, this.workbook)
+    const form = toForm(edits, this.workbook, this.waitingTexts)
     if (!form.length) return NOTHING
     if (!this.open) {
       const parts = this.addParts('edit', form)
@@ -244,6 +246,15 @@ export class Replica {
     const steps = this.shown.get(this.open)?.at(-1)?.steps
     if (steps) this.options.updated(updateOf(steps, 'self'))
     return this.stateOf([this.open])
+  }
+
+  get waitingTexts(): OwnTexts {
+    if (this.notShown) return this.notShown
+    const texts = new OwnTexts()
+    for (const unsent of this.unsent)
+      if (unsent.from === this.options.own && !this.shown.has(unsent)) noteTexts(texts, unsent.form)
+    this.notShown = texts
+    return texts
   }
 
   private stateOf(parts: readonly Unsent[]): Made {
@@ -383,7 +394,10 @@ export class Replica {
   }
 
   private show(unsent: Unsent, part: FormStep[] = unsent.form): void {
-    if (this.isApplying || this.isStuck) return
+    if (this.isApplying || this.isStuck) {
+      this.notShown = null
+      return
+    }
     const at = this.unsent.indexOf(unsent)
     const isHeld = this.unsent
       .slice(0, at + 1)
@@ -395,15 +409,17 @@ export class Replica {
       )
     if (isHeld) {
       this.takeBack(unsent)
+      if (this.notShown && unsent.from === this.options.own) noteTexts(this.notShown, part)
       return
     }
-    const steps = shownSteps(part, unsent.kind !== 'edit', this.workbook.lists)
+    const steps = shownSteps(part, unsent.kind !== 'edit', this.workbook)
     if (!steps.length) return
     this.isStale ||= steps.some(changesValues)
     try {
       const { results, takeBack } = this.workbook.try(steps)
       const parts = this.shown.get(unsent) ?? []
       this.shown.set(unsent, [...parts, { steps, results, takeBack }])
+      this.notShown = null
     } catch {
       this.drop(unsent, 'refused')
     }
@@ -415,6 +431,7 @@ export class Replica {
   }
 
   private takeBack(unsent: Unsent): void {
+    if (this.shown.has(unsent)) this.notShown = null
     for (const { steps, takeBack } of (this.shown.get(unsent) ?? []).toReversed()) {
       this.isStale ||= steps.some(changesValues)
       takeBack()
@@ -438,6 +455,7 @@ export class Replica {
     if (at < 0) return
     if (!this.isApplying) this.takeBackFrom(at)
     this.unsent.splice(at, 1)
+    this.notShown = null
     if (!this.isApplying) this.showFrom(at)
     for (const done of [...this.done, ...this.undone])
       done.parts = done.parts.filter((part) => part !== unsent)
@@ -558,6 +576,7 @@ export class Replica {
       if (update) updates.push(update)
     } while (this.canGoOn() && !isFull())
     this.isApplying = false
+    this.notShown = null
     if (this.open && rewrote.length) this.seeRewrites(this.open, rewrote)
     this.showFrom(0)
     if (!this.open) this.undoWanted()
@@ -831,6 +850,10 @@ function writtenCells(form: readonly FormStep[]): { sheet: string; cell: FormCel
     const moved = cut ? cut.cells.map((cell) => ({ sheet: cut.sheet, cell })) : []
     return [...cells.map((cell) => ({ sheet, cell })), ...moved]
   })
+}
+
+function noteTexts(texts: OwnTexts, form: readonly FormStep[]): void {
+  for (const { sheet, cell } of writtenCells(form)) texts.note(sheet, cell)
 }
 
 function droppedCells(form: readonly FormStep[]): DroppedCell[] {

@@ -364,6 +364,24 @@ export class SharedWorkbook {
     }
   }
 
+  keptAs(
+    cells: readonly { sheet: string; r: string; c: string; text: CellText }[],
+  ): (CellText | null)[] {
+    if (!cells.length) return []
+    const wasCalculated = this.isCalculated
+    const live = cells.filter(({ sheet, r, c }) => this.grid.at(sheet, r, c))
+    const steps = live.map(({ sheet, r, c, text }): Step => ({
+      op: 'set',
+      sheet,
+      cells: [[r, c, text, null, null]],
+    }))
+    const { results, takeBack } = this.try(steps)
+    takeBack()
+    if (wasCalculated) this.evaluate()
+    const kept = new Map(live.map((cell, i) => [cell, results[i]?.cells?.[0]?.now ?? null]))
+    return cells.map((cell) => kept.get(cell) ?? null)
+  }
+
   step(step: Step): StepResult {
     this.savedHead = null
     this.grid.takeBackFilled()
