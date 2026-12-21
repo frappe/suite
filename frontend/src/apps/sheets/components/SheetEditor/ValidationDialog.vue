@@ -23,7 +23,7 @@
             <ColorPicker
               :model-value="item.color || ''"
               allow-default
-              :default-label="__('Automatic colour')"
+              :default-label="__('Default colour')"
               :fallback="autoChipColor(i)"
               :title="__('Label colour')"
               @update:model-value="item.color = $event"
