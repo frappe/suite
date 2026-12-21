@@ -73,6 +73,10 @@ function isMod(e) {
   return onMac() ? e.metaKey : e.ctrlKey
 }
 
+function isAltGr(e) {
+  return !onMac() && !!e.getModifierState?.('AltGraph')
+}
+
 function isLetter(e, letter) {
   if (e.key?.toLowerCase() === letter) return true
   return onMac() && e.code === `Key${letter.toUpperCase()}`
@@ -101,6 +105,24 @@ function whenTyped(characters, run) {
   }
 }
 
+function usesCtrlAlt(combo) {
+  return typeof combo === 'string' && /\bAlt\b/.test(combo) && /\b(Mod|Ctrl)\b/.test(combo)
+}
+
+function leavingAltGr(shortcut) {
+  if (!shortcut.handler || !usesCtrlAlt(shortcut.combo)) return shortcut
+  const { handler, preventDefault } = shortcut
+  return {
+    ...shortcut,
+    preventDefault: false,
+    handler: (e) => {
+      if (isAltGr(e)) return
+      if (preventDefault !== false) e.preventDefault()
+      handler(e)
+    },
+  }
+}
+
 function scopedTo(ownsKeyboard, shortcuts) {
   if (!ownsKeyboard) return shortcuts
   return shortcuts.map((shortcut) => ({
@@ -112,7 +134,8 @@ function scopedTo(ownsKeyboard, shortcuts) {
 }
 
 export function useShortcuts(actions) {
-  const register = (shortcuts) => useKeyboardShortcut(scopedTo(actions.ownsKeyboard, shortcuts))
+  const register = (shortcuts) =>
+    useKeyboardShortcut(scopedTo(actions.ownsKeyboard, shortcuts.map(leavingAltGr)))
   const {
     formulaInputEl,
     cellEditorEl,
@@ -156,6 +179,8 @@ export function useShortcuts(actions) {
     addSheet,
     print,
     insertChart,
+    openVersionHistory,
+    openContextMenuAtCell,
     readOnly = () => false,
   } = actions
 
@@ -441,6 +466,23 @@ export function useShortcuts(actions) {
       ...whileEditing(() => clearFormatting(), { typed: ['\\'] }),
     },
     {
+      combo: 'Mod+Shift+Backslash',
+      description: __('Open the context menu'),
+      group: 'Editing',
+      preventDefault: false,
+      handler: (e) => {
+        if (!['|', '\\'].includes(e.key)) return
+        e.preventDefault()
+        openContextMenuAtCell?.()
+      },
+    },
+    {
+      combo: 'Shift+F10',
+      description: __('Open the context menu'),
+      group: 'Editing',
+      handler: () => openContextMenuAtCell?.(),
+    },
+    {
       combo: 'Alt+Shift+Digit5',
       description: 'Strikethrough',
       group: 'Formatting',
@@ -569,7 +611,7 @@ export function useShortcuts(actions) {
     { combo: 'Tab', description: 'Commit + move right', group: 'Editing', preventDefault: false },
     {
       combo: 'Alt+Enter',
-      description: 'New line in cell',
+      description: __('Open the link in a cell, or start a new line while editing'),
       group: 'Editing',
       enabled: notReadOnly,
       preventDefault: false,
@@ -636,6 +678,13 @@ export function useShortcuts(actions) {
       description: __('Unhide columns'),
       group: 'Editing',
       enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Alt+Shift+H',
+      description: __('Version history'),
+      group: 'View',
+      enabled: () => !!openVersionHistory,
       preventDefault: false,
     },
     {
@@ -736,8 +785,16 @@ export function useShortcuts(actions) {
       return
     }
 
-    if (readOnly() || inInput) return
+    if (inInput || isAltGr(e)) return
     const mod = isMod(e)
+
+    if (mod && e.altKey && e.shiftKey && isLetter(e, 'h') && !isField(e.target)) {
+      if (!openVersionHistory) return
+      e.preventDefault()
+      openVersionHistory()
+      return
+    }
+    if (readOnly()) return
 
     if (mod && e.altKey && e.code === 'Equal') {
       e.preventDefault()

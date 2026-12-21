@@ -506,3 +506,55 @@ describe('formula bar picking', () => {
     h.keys.destroy()
   })
 })
+
+describe('opening a link from the keyboard', () => {
+  const url = 'https://example.com/a'
+  const link = (r: number, c: number) => (r === 0 && c === 0 ? url : undefined)
+
+  it.each([
+    ['Alt+Enter', false],
+    ['Option+Enter', true],
+  ])('%s opens the link of the active cell', (_label, mac) => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link, onMac: () => mac }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    const notPrevented = h.press('Enter', { altKey: true })
+    expect(onHyperlinkClick).toHaveBeenCalledWith(url)
+    expect(notPrevented).toBe(false)
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+    expect(h.editor.open).not.toHaveBeenCalled()
+  })
+
+  it('moves as before on a cell with no link', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })
+    h.sel.moveTo(2, 2)
+    h.press('Enter', { altKey: true })
+    expect(onHyperlinkClick).not.toHaveBeenCalled()
+  })
+
+  it('leaves plain Enter on a link cell to start editing', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter')
+    expect(onHyperlinkClick).not.toHaveBeenCalled()
+    expect(h.editor.open).toHaveBeenCalled()
+  })
+
+  it('opens the link on a Mac even when the browser reports AltGraph for Option', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link, onMac: () => true }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter', { altKey: true, modifierAltGraph: true })
+    expect(onHyperlinkClick).toHaveBeenCalledWith(url)
+  })
+
+  it('ignores AltGr+Enter', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter', { altKey: true, ctrlKey: true, modifierAltGraph: true })
+    expect(onHyperlinkClick).not.toHaveBeenCalled()
+  })
+})

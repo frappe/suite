@@ -384,6 +384,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     jumpEdge: act.jumpEdge,
     lastUsedCell: act.lastUsedCell,
     hasValue: act.hasValue,
+    hyperlinkAt: (r, c) => cells.getStyle?.(cellId(r, c))?.hyperlink,
     skipHiddenRow: act.skipHiddenRow,
     skipHiddenCol: act.skipHiddenCol,
     pageRows: () => {

@@ -61,6 +61,25 @@ export function useContextMenu({
     contextMenu.open = true
   }
 
+  function openContextMenuAtActiveCell(canvasEl) {
+    const grid = getGrid()
+    if (!grid) return
+    tabMenu.open = false
+    const sel = grid.getSelection()
+    const rect = grid.getCellRect?.(sel.r0, sel.c0)
+    const canvasBox = canvasEl?.getBoundingClientRect?.()
+    const vp = getViewport()
+    contextMenu.targetRow = sel.r0
+    contextMenu.targetCol = sel.c0
+    contextMenu.mode = sel.mode === 'col' ? 'colHeader' : sel.mode === 'row' ? 'rowHeader' : 'cell'
+    contextMenu.x = Math.min((canvasBox?.left ?? 0) + (rect?.x ?? 0), vp.width - 260)
+    contextMenu.y = Math.min(
+      (canvasBox?.top ?? 0) + (rect ? rect.y + rect.height : 0),
+      vp.height - 260,
+    )
+    contextMenu.open = true
+  }
+
   function openTabMenu(e, name) {
     const vp = getViewport()
     contextMenu.open = false
@@ -70,5 +89,5 @@ export function useContextMenu({
     tabMenu.open = true
   }
 
-  return { contextMenu, tabMenu, openCanvasContextMenu, openTabMenu }
+  return { contextMenu, tabMenu, openCanvasContextMenu, openContextMenuAtActiveCell, openTabMenu }
 }
