@@ -162,9 +162,9 @@ describe('commenting on the whole document', () => {
     ])
   })
 
-  it('opens the box at the top when asked from elsewhere, with Resolved unfolded', async () => {
+  it('opens the box at the top when asked from elsewhere, with Resolved shown', async () => {
     const { host, start } = showStartableList()
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
 
     await start()
 

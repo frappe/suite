@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Dropdown, TextInput, type DropdownOptions } from 'frappe-ui'
+import { Button, Dropdown, TabButtons, TextInput, type DropdownOptions } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import type { DocumentThread } from '@/apps/drive'
@@ -28,13 +28,9 @@ import type { ThreadActions } from './useThreadChanges'
 import { fullName } from './useUsers'
 
 type ThreadComment = DocumentThread['comments'][number]
-interface ShownItem {
-  key: string
-  row: ThreadRow | null
-}
+type Filter = 'open' | 'mine' | 'resolved'
 
 const RESOLVED_MESSAGE_MS = 5000
-const RESOLVED_LINE = 'resolved-line'
 const MAX_COMMENT_BYTES = 65_535
 const BOX_TOP = { marginTop: '7px' }
 const FLAT_BOX = { minHeight: 0 }
@@ -56,7 +52,7 @@ const openThread = defineModel<string | null>('openThread', { default: null })
 const litThread = defineModel<string | null>('litThread', { default: null })
 const emit = defineEmits<{ sent: []; close: [] }>()
 
-const isResolvedShown = ref(false)
+const filter = ref<Filter>('open')
 const rowItems = ref<HTMLElement[]>([])
 const backButton = ref<{ $el: HTMLElement } | null>(null)
 const documentCard = ref<{ focus(): void } | null>(null)
@@ -93,40 +89,37 @@ const {
 } = useDriveGuestName()
 
 const rows = computed(() => threadRows(props.threads, props.places))
-const openRows = computed(() => rows.value.filter(({ thread }) => !thread.resolved))
-const resolvedRows = computed(() => rows.value.filter(({ thread }) => thread.resolved))
-const shownResolvedRows = computed(() => {
-  if (!isResolvedShown.value) {
-    return []
-  }
-
-  return resolvedRows.value
-})
-const shownItems = computed(() => {
-  const items: ShownItem[] = openRows.value.map((row) => ({ key: row.thread.name, row }))
-  if (resolvedRows.value.length) {
-    items.push({ key: RESOLVED_LINE, row: null })
-  }
-
-  for (const row of shownResolvedRows.value) {
-    items.push({ key: row.thread.name, row })
-  }
-
-  return items
-})
+const rowsBy = computed(() => ({
+  open: rows.value.filter(({ thread }) => !thread.resolved),
+  mine: rows.value.filter(({ thread }) => !thread.resolved && isForMe(thread)),
+  resolved: rows.value.filter(({ thread }) => thread.resolved),
+}))
+const shownRows = computed(() => rowsBy.value[filter.value])
+const filters = computed(() => [
+  { value: 'open', label: __('Open {0}', [rowsBy.value.open.length]) },
+  { value: 'mine', label: __('For you {0}', [rowsBy.value.mine.length]) },
+  { value: 'resolved', label: __('Resolved {0}', [rowsBy.value.resolved.length]) },
+])
 const openRow = computed(() => rows.value.find(({ thread }) => thread.name === openThread.value))
 const openPosition = computed(() => {
-  const shown = openRow.value?.thread.resolved ? resolvedRows.value : openRows.value
-  const index = shown.findIndex(({ thread }) => thread.name === openThread.value)
-  return __('{0} of {1}', [index + 1, shown.length])
+  const index = shownRows.value.findIndex(({ thread }) => thread.name === openThread.value)
+  return __('{0} of {1}', [index + 1, shownRows.value.length])
 })
 const boxDrafts = computed(() => props.drafts.drafts.value.filter((draft) => !draft.isSent))
 const documentDraft = computed(() => boxDrafts.value.find(isOnDocument))
 const textDrafts = computed(() => boxDrafts.value.filter((draft) => !isOnDocument(draft)))
 const sentDrafts = computed(() => props.drafts.drafts.value.filter((draft) => draft.isSent))
-const hasShownDrafts = computed(() => !!props.drafts.drafts.value.length)
-const isEmpty = computed(() => !openRows.value.length && !hasShownDrafts.value)
+const listedDrafts = computed(() => (filter.value === 'open' ? sentDrafts.value : []))
+const isEmpty = computed(() => !shownRows.value.length && !listedDrafts.value.length)
 const emptyText = computed(() => {
+  if (filter.value === 'mine') {
+    return __('No open comments for you.')
+  }
+
+  if (filter.value === 'resolved') {
+    return __('No resolved comments.')
+  }
+
   if (!props.canComment) {
     return 'No open comments.'
   }
@@ -160,12 +153,14 @@ const guestNameHint = computed(() => {
   return 'Optional. Shown with your comments.'
 })
 
-function canReply(thread: DocumentThread) {
-  return !thread.resolved && props.canComment
+function isForMe(thread: DocumentThread) {
+  return thread.comments.some(
+    (comment) => comment.author === user.value || comment.mentions?.includes(user.value ?? ''),
+  )
 }
 
-function toggleResolvedShown() {
-  isResolvedShown.value = !isResolvedShown.value
+function canReply(thread: DocumentThread) {
+  return !thread.resolved && props.canComment
 }
 
 async function openThreadView(thread: DocumentThread) {
@@ -195,10 +190,22 @@ function dimThread() {
   litThread.value = null
 }
 
+function filterHolding(thread: DocumentThread): Filter {
+  if (thread.resolved) {
+    return 'resolved'
+  }
+
+  if (filter.value === 'mine' && isForMe(thread)) {
+    return 'mine'
+  }
+
+  return 'open'
+}
+
 function showOpenThread(name: string | null) {
   const row = rows.value.find(({ thread }) => thread.name === name)
-  if (row?.thread.resolved) {
-    isResolvedShown.value = true
+  if (row) {
+    filter.value = filterHolding(row.thread)
   }
 }
 
@@ -225,13 +232,8 @@ function hasThread(shown: ThreadRow[], name: string | null) {
   return shown.some(({ thread }) => thread.name === name)
 }
 
-watch([openRows, shownResolvedRows], (shown, before) => {
-  if (
-    shown.some(
-      (part, index) =>
-        hasThread(before[index], openThread.value) && !hasThread(part, openThread.value),
-    )
-  ) {
+watch(shownRows, (shown, before) => {
+  if (hasThread(before, openThread.value) && !hasThread(shown, openThread.value)) {
     closeThread()
   }
 })
@@ -783,6 +785,9 @@ defineExpose({ startDocumentComment })
           @click="emit('close')"
         />
       </div>
+      <div class="px-4 pb-4 pt-1">
+        <TabButtons v-model="filter" :options="filters" fluid :aria-label="__('Show')" />
+      </div>
       <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
         <template v-if="canComment">
           <TextInput
@@ -826,113 +831,98 @@ defineExpose({ startDocumentComment })
         <p v-if="isEmpty" class="px-2 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
         <ul class="space-y-1.5">
           <CommentDraftRow
-            v-for="draft in sentDrafts"
+            v-for="draft in listedDrafts"
             :key="draft.clientId"
             :draft
             :quote="drafts.quoteOf(draft.anchor)"
             @retry="retryDraft(draft)"
             @discard="discardSentDraft(draft)"
           />
-          <template v-for="{ key, row } in shownItems" :key>
-            <li
-              v-if="row"
-              ref="rowItems"
-              :data-thread="row.thread.name"
-              class="group relative rounded-4 hover:bg-surface-gray-1"
-              @mouseenter="lightThread(row.thread)"
-              @mouseleave="dimThread"
+          <li
+            v-for="row in shownRows"
+            :key="row.thread.name"
+            ref="rowItems"
+            :data-thread="row.thread.name"
+            class="group relative rounded-4 hover:bg-surface-gray-1"
+            @mouseenter="lightThread(row.thread)"
+            @mouseleave="dimThread"
+          >
+            <button
+              type="button"
+              class="block w-full space-y-1 px-2 py-2 text-left"
+              @click="openThreadView(row.thread)"
             >
-              <button
-                type="button"
-                class="block w-full space-y-1 px-2 py-2 text-left"
-                @click="openThreadView(row.thread)"
+              <span
+                class="flex items-center gap-1.5 text-xs text-ink-gray-5"
+                :class="hasMenu(firstComment(row.thread)) ? 'pr-16' : 'pr-8'"
               >
-                <span
-                  class="flex items-center gap-1.5 text-xs text-ink-gray-5"
-                  :class="hasMenu(firstComment(row.thread)) ? 'pr-16' : 'pr-8'"
-                >
-                  <PersonAvatar
-                    :user="firstComment(row.thread).author"
-                    :name="authorLabel(firstComment(row.thread))"
-                    :image="authorImage(firstComment(row.thread))"
-                  />
-                  <span class="min-w-0 truncate text-sm-medium text-ink-gray-7">
-                    <DriveCommentAuthor
-                      :author="firstComment(row.thread).author"
-                      :author-name="firstComment(row.thread).author_name"
-                      >{{ authorText(firstComment(row.thread)) }}</DriveCommentAuthor
-                    >
-                  </span>
-                  <span v-if="isUnread(row.thread)" class="flex shrink-0 items-center">
-                    <span class="size-1.5 rounded-full bg-surface-amber-7" aria-hidden="true" />
-                    <span class="sr-only">{{ __('Unread') }}</span>
-                  </span>
-                  <span class="shrink-0">{{ dayOrTime(firstComment(row.thread)) }}</span>
-                  <span v-if="isEdited(firstComment(row.thread))" class="shrink-0">
-                    {{ __('(edited)') }}
-                  </span>
-                </span>
-                <span v-if="row.quote || row.where" class="block py-0.5">
-                  <span
-                    class="flex gap-1.5 border-l-2 border-outline-gray-3 pl-2 text-sm text-ink-gray-5"
+                <PersonAvatar
+                  :user="firstComment(row.thread).author"
+                  :name="authorLabel(firstComment(row.thread))"
+                  :image="authorImage(firstComment(row.thread))"
+                />
+                <span class="min-w-0 truncate text-sm-medium text-ink-gray-7">
+                  <DriveCommentAuthor
+                    :author="firstComment(row.thread).author"
+                    :author-name="firstComment(row.thread).author_name"
+                    >{{ authorText(firstComment(row.thread)) }}</DriveCommentAuthor
                   >
-                    <span class="truncate">{{ row.quote }}</span>
-                    <span v-if="row.where" class="shrink-0 text-xs leading-5">{{ row.where }}</span>
-                  </span>
                 </span>
-                <span class="flex gap-1 text-sm">
-                  <span class="min-w-0 flex-1 truncate text-ink-gray-7">
-                    <CommentText
-                      :content="firstComment(row.thread).content"
-                      :mentions="firstComment(row.thread).mentions"
-                    />
-                  </span>
-                  <span v-if="replies(row.thread).length" class="shrink-0 text-ink-gray-5">
-                    · {{ repliesLabel(row.thread) }}
-                  </span>
+                <span v-if="isUnread(row.thread)" class="flex shrink-0 items-center">
+                  <span class="size-1.5 rounded-full bg-surface-amber-7" aria-hidden="true" />
+                  <span class="sr-only">{{ __('Unread') }}</span>
                 </span>
-              </button>
-              <div
-                v-if="canComment"
-                class="invisible absolute right-2 top-[3px] flex items-center group-focus-within:visible group-hover:visible"
-              >
-                <Dropdown
-                  v-if="hasMenu(firstComment(row.thread))"
-                  :options="commentActions(row.thread, firstComment(row.thread))"
-                  align="end"
+                <span class="shrink-0">{{ dayOrTime(firstComment(row.thread)) }}</span>
+                <span v-if="isEdited(firstComment(row.thread))" class="shrink-0">
+                  {{ __('(edited)') }}
+                </span>
+              </span>
+              <span v-if="row.quote || row.where" class="block py-0.5">
+                <span
+                  class="flex gap-1.5 border-l-2 border-outline-gray-3 pl-2 text-sm text-ink-gray-5"
                 >
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="lucide-ellipsis"
-                    :aria-label="__('More comment actions')"
+                  <span class="truncate">{{ row.quote }}</span>
+                  <span v-if="row.where" class="shrink-0 text-xs leading-5">{{ row.where }}</span>
+                </span>
+              </span>
+              <span class="flex gap-1 text-sm">
+                <span class="min-w-0 flex-1 truncate text-ink-gray-7">
+                  <CommentText
+                    :content="firstComment(row.thread).content"
+                    :mentions="firstComment(row.thread).mentions"
                   />
-                </Dropdown>
+                </span>
+                <span v-if="replies(row.thread).length" class="shrink-0 text-ink-gray-5">
+                  · {{ repliesLabel(row.thread) }}
+                </span>
+              </span>
+            </button>
+            <div
+              v-if="canComment"
+              class="invisible absolute right-2 top-[3px] flex items-center group-focus-within:visible group-hover:visible"
+            >
+              <Dropdown
+                v-if="hasMenu(firstComment(row.thread))"
+                :options="commentActions(row.thread, firstComment(row.thread))"
+                align="end"
+              >
                 <Button
                   size="sm"
                   variant="ghost"
-                  :icon="resolveIcon(row.thread)"
-                  :aria-label="resolveLabel(row.thread)"
-                  :tooltip="resolveLabel(row.thread)"
-                  @click="toggleResolved(row.thread)"
+                  icon="lucide-ellipsis"
+                  :aria-label="__('More comment actions')"
                 />
-              </div>
-            </li>
-            <li v-else role="none" class="pt-2 first:pt-0">
-              <button
-                type="button"
-                class="group flex w-full items-center rounded-4 px-2 py-1.5 text-left text-sm text-ink-gray-5 hover:bg-surface-gray-2"
-                :aria-expanded="isResolvedShown"
-                @click="toggleResolvedShown"
-              >
-                {{ __('Resolved · {0}', [resolvedRows.length]) }}
-                <span
-                  class="lucide-chevron-right ml-auto size-4 transition-transform duration-200 group-aria-expanded:rotate-90"
-                  aria-hidden="true"
-                />
-              </button>
-            </li>
-          </template>
+              </Dropdown>
+              <Button
+                size="sm"
+                variant="ghost"
+                :icon="resolveIcon(row.thread)"
+                :aria-label="resolveLabel(row.thread)"
+                :tooltip="resolveLabel(row.thread)"
+                @click="toggleResolved(row.thread)"
+              />
+            </div>
+          </li>
         </ul>
       </div>
     </template>

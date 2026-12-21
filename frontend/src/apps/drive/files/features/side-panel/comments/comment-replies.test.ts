@@ -299,7 +299,7 @@ describe('replying in an open thread', () => {
   it('offers no reply box in a resolved thread', async () => {
     const { host } = showList()
 
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
     await click(rowButton(host, 'Fixed the title'))
 
     expect(replyBox()).toBeNull()

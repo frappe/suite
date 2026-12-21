@@ -89,7 +89,7 @@ describe('resolving and reopening a thread', () => {
   it('closes the open thread when it is reopened from Resolved', async () => {
     const { host, asked, opened } = showList()
 
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
     await click(rowButton(host, 'Fixed the title'))
     await click(buttonNamed(host, 'Reopen'))
     await settled()
@@ -147,7 +147,7 @@ describe('resolving and reopening a thread', () => {
   it('reopens a resolved thread from ↺ in the same spot, with no message', async () => {
     const { host, asked } = showList()
 
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
     const hasResolve = !!labelled(rowButton(host, 'Fixed the title').parentElement!, 'Resolve')
     await click(labelled(host, 'Reopen'))
     await settled()

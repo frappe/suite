@@ -184,20 +184,21 @@ describe('comments not yet posted', () => {
     ])
   })
 
-  it('keeps unposted comments at the top, above Resolved', async () => {
+  it('keeps unposted comments at the top of Open, and off Resolved', async () => {
     const { list } = fakeDrafts([{ text: 'Still writing' }, { text: 'Refused', isSent: true }])
     const { host } = showList({ drafts: list })
+    const underOpen = rows(host)
 
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
 
-    expect([!!host.querySelector('textarea'), rows(host)]).toEqual([
+    expect([!!host.querySelector('textarea'), underOpen, rows(host)]).toEqual([
       true,
       [
         'Asha Rao Not posted · Retry Refused',
         expect.stringMatching(/^Ben Ito \S.* Looks good overall$/),
         expect.stringMatching(/^Asha Rao \S.* Is this right\? · 2 replies$/),
-        expect.stringMatching(/^Asha Rao .* gone Text deleted Fixed the title · 1 reply$/),
       ],
+      [expect.stringMatching(/^Asha Rao .* gone Text deleted Fixed the title · 1 reply$/)],
     ])
   })
 })

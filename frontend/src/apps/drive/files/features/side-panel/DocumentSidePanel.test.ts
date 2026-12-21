@@ -35,6 +35,7 @@ vi.mock('frappe-ui', async () => {
             ),
           ]),
     }),
+    TabButtons: emptyComponent,
     Textarea: emptyComponent,
     Tooltip: emptyComponent,
     Button: define({

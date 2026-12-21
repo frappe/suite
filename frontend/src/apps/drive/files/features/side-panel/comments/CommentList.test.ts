@@ -14,6 +14,7 @@ import {
   mounted,
   ON_TEXT,
   openRows,
+  pressedTab,
   rowButton,
   rows,
   setMounted,
@@ -66,34 +67,53 @@ describe('the comments list', () => {
     ])
   })
 
-  it('shows open threads, then resolved ones folded under Resolved · n', async () => {
+  it('shows open threads under Open, and only resolved ones under Resolved', async () => {
     const { host } = showList()
-    const atFirst = [
-      rows(host).length,
-      buttonNamed(host, 'Resolved · 1')?.getAttribute('aria-expanded'),
-    ]
+    const atFirst = [pressedTab(host), rows(host).length]
 
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
 
-    expect([
-      atFirst,
-      buttonNamed(host, 'Resolved · 1')?.getAttribute('aria-expanded'),
-      rows(host),
-    ]).toEqual([
-      [2, 'false'],
-      'true',
-      [
-        expect.stringMatching(/^Ben Ito \S.* Looks good overall$/),
-        expect.stringMatching(/^Asha Rao \S.* Is this right\? · 2 replies$/),
-        expect.stringMatching(/^Asha Rao \S.* gone Text deleted Fixed the title · 1 reply$/),
-      ],
+    expect([atFirst, pressedTab(host), rows(host)]).toEqual([
+      ['Open 2', 2],
+      'Resolved 1',
+      [expect.stringMatching(/^Asha Rao \S.* gone Text deleted Fixed the title · 1 reply$/)],
     ])
   })
 
-  it('shows no Resolved line when nothing is resolved', () => {
-    const { host } = showList({ threads: [ON_TEXT, WHOLE] })
+  it('shows under For you the open threads one started, replied in or is mentioned in', async () => {
+    const replied = fromPartial<DocumentThread>({
+      name: 'replied',
+      resolved: false,
+      comments: [comment('c7', 'Ben Ito', 'Which date?'), comment('c8', 'Asha Rao', 'Friday')],
+    })
+    const mentioned = fromPartial<DocumentThread>({
+      name: 'mentioned',
+      resolved: false,
+      comments: [{ ...comment('c9', 'Ben Ito', 'Can @[Asha Rao] check?'), mentions: ['Asha Rao'] }],
+    })
+    const { host } = showList({ threads: [ON_TEXT, WHOLE, DONE, replied, mentioned] })
 
-    expect(host.textContent).not.toContain('Resolved')
+    await click(buttonNamed(host, 'For you 3'))
+    const shown = rows(host).map((row) => row.match(/Is this right|Which date|Can/)?.[0])
+    await click(rowButton(host, 'Which date?'))
+
+    expect([shown, host.textContent?.includes('2 of 3')]).toEqual([
+      expect.arrayContaining(['Is this right', 'Which date', 'Can']),
+      true,
+    ])
+    expect(shown).toHaveLength(3)
+  })
+
+  it('moves to Open for a thread opened from its text that is not under For you', async () => {
+    const { host, shown } = showList()
+    await click(buttonNamed(host, 'For you 1'))
+
+    shown.value = 'whole'
+    await settled()
+    const inThread = [openRows(host), host.textContent?.includes('1 of 2')]
+    await click(buttonNamed(host, 'All comments'))
+
+    expect([inThread, pressedTab(host)]).toEqual([[['whole'], true], 'Open 2'])
   })
 
   it('opens one thread at a time, and goes back to the list on All comments or Esc', async () => {
@@ -130,39 +150,7 @@ describe('the comments list', () => {
     listed.value = [{ ...ON_TEXT, resolved: true }, WHOLE, DONE]
     await nextTick()
 
-    expect([opened, buttonNamed(host, 'Resolved · 2')?.getAttribute('aria-expanded')]).toEqual([
-      ['on-text', null],
-      'false',
-    ])
-  })
-
-  it('keeps focus on the Resolved line while another tab changes the resolved threads', async () => {
-    const { host, listed } = showList()
-    const focused: (string | undefined)[] = []
-
-    buttonNamed(host, 'Resolved · 1')!.focus()
-    for (const threads of [
-      [ON_TEXT, { ...WHOLE, resolved: true }, DONE],
-      [ON_TEXT, WHOLE, DONE],
-      [{ ...ON_TEXT, resolved: true }, WHOLE, DONE],
-    ]) {
-      listed.value = threads
-      await nextTick()
-      focused.push(document.activeElement?.textContent?.trim())
-    }
-
-    expect(focused).toEqual(['Resolved · 2', 'Resolved · 1', 'Resolved · 2'])
-  })
-
-  it('closes the open thread when it is resolved with Resolved unfolded', async () => {
-    const { host, opened } = showList()
-
-    await click(buttonNamed(host, 'Resolved · 1'))
-    await click(rowButton(host, 'Is this right?'))
-    await click(buttonNamed(host, 'Resolve'))
-    await settled()
-
-    expect(opened).toEqual(['on-text', null])
+    expect([opened, pressedTab(host)]).toEqual([['on-text', null], 'Open 1'])
   })
 
   it('keeps open a thread the list has not caught up with yet', async () => {
@@ -208,7 +196,7 @@ describe('an empty list and a reader who can’t comment', () => {
     await click(rowButton(host, 'Is this right?'))
     const inOpen = extras()
     await click(buttonNamed(host, 'All comments'))
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
     await click(rowButton(host, 'Fixed the title'))
 
     expect([inOpen, extras()]).toEqual([
@@ -224,10 +212,16 @@ describe('an empty list and a reader who can’t comment', () => {
     expect(host.textContent).toContain('No open comments. Add one above.')
   })
 
-  it('shows No open comments, then Resolved · n, when every thread is resolved', () => {
-    const { host } = showList({ threads: [DONE] })
+  it('says when nothing is under For you or Resolved', async () => {
+    const { host } = showList({ threads: [WHOLE] })
+    await click(buttonNamed(host, 'For you 0'))
+    const forYou = host.querySelector('p')?.textContent
+    await click(buttonNamed(host, 'Resolved 0'))
 
-    expect(host.textContent).toMatch(/No open comments\..*Resolved · 1/)
+    expect([forYou, host.querySelector('p')?.textContent]).toEqual([
+      'No open comments for you.',
+      'No resolved comments.',
+    ])
   })
 
   it('tells a reader only that nothing is open', () => {
@@ -251,16 +245,13 @@ describe('the list and the editor', () => {
     expect(lit).toEqual(['on-text', null])
   })
 
-  it('unfolds Resolved behind a resolved thread opened from its text', async () => {
+  it('moves to Resolved behind a resolved thread opened from its text', async () => {
     const { host } = showList({ openThread: 'done' })
     await settled()
 
     const shown = openRows(host)
     await click(buttonNamed(host, 'All comments'))
-    expect([shown, buttonNamed(host, 'Resolved · 1')?.getAttribute('aria-expanded')]).toEqual([
-      ['done'],
-      'true',
-    ])
+    expect([shown, pressedTab(host)]).toEqual([['done'], 'Resolved 1'])
   })
 
   it('leaves no thread open or text lit once the panel closes', async () => {
@@ -299,7 +290,7 @@ describe('threads changed since last opened', () => {
     await click(rowButton(host, 'Looks good overall'))
     await click(buttonNamed(host, 'All comments'))
     const opened = unreadRows(host)
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
     const resolved = unreadRows(host)
 
     expect([atFirst, changed, opened, resolved]).toEqual([
@@ -320,12 +311,12 @@ describe('threads changed since last opened', () => {
 
     await click(buttonNamed(host, 'Resolve'))
     await settled()
-    await click(buttonNamed(host, 'Resolved · 2'))
+    await click(buttonNamed(host, 'Resolved 2'))
     const afterResolve = [rows(host).length, unreadRows(host)]
     toasts[0].action.onClick()
     await settled()
 
-    expect([afterResolve, rows(host).length, unreadRows(host)]).toEqual([[3, []], 3, []])
+    expect([afterResolve, rows(host).length, unreadRows(host)]).toEqual([[2, []], 1, []])
   })
 })
 

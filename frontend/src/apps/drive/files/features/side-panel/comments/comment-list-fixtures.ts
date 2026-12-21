@@ -269,7 +269,7 @@ export function showList({
   )
   app.use(translationPlugin).mount(host)
   mounted = app
-  return { host, asked, opened, lit, listed, replyIds, sent }
+  return { host, asked, opened, lit, listed, shown, replyIds, sent }
 }
 
 export function rows(host: Element) {
@@ -288,6 +288,10 @@ export function rows(host: Element) {
 
 export function buttonNamed(host: Element, name: string) {
   return [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === name)
+}
+
+export function pressedTab(host: Element) {
+  return host.querySelector('button[aria-pressed="true"]')?.textContent?.trim()
 }
 
 export function labelled(host: Element, label: string) {
