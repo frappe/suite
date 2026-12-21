@@ -930,7 +930,7 @@ defineExpose({ startDocumentComment })
                       :name="authorLabel(reply)"
                       :image="authorImage(reply)"
                       size="xs"
-                      class="ring-1 ring-white"
+                      class="ring-1 ring-[var(--surface-base)]"
                     />
                   </span>
                   {{ repliesLabel(row.thread) }} · {{ dayOrTime(lastComment(row.thread)) }}
