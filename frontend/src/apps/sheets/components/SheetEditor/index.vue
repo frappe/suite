@@ -444,6 +444,9 @@
         :locked="tabMenuSheetLocked()"
         :can-delete="sheetNames.length > 1"
         :color="tabColors.get(tabMenu.name) ?? ''"
+        :peers="peersBySubSheet.get(tabMenu.name) ?? []"
+        :read-only="readOnly"
+        @go-to="goToPeerFromTabMenu"
         @rename="startTabRename(tabMenu.name)"
         @duplicate="doDuplicateSheet(tabMenu.name)"
         @toggle-protect="toggleSheetProtection(tabMenu.name)"
@@ -2131,8 +2134,12 @@ function _openContextMenuAtCell() {
   openContextMenuAtActiveCell(canvasRef.value)
 }
 
+function _canOpenTabMenu(name) {
+  return !readOnly.value || !!peersBySubSheet.value.get(name)?.length
+}
+
 function _onTabMenu(e, name) {
-  if (readOnly.value) return
+  if (!_canOpenTabMenu(name)) return
   openTabMenu(e, name)
 }
 
@@ -2142,7 +2149,7 @@ function _openTabMenuByKey(tabCell) {
   const cells = [...(tabsBarRef.value?.$el?.querySelectorAll?.('[data-sheet-tab]') ?? [])]
   const cell = tabCell ?? cells.find((el) => el.dataset.sheetTab === currentSheet.value)
   const name = cell?.dataset.sheetTab
-  if (!cell || !name || readOnly.value) return
+  if (!cell || !name || !_canOpenTabMenu(name)) return
   const focused = document.activeElement
   const inGrid = !focused || focused === document.body || gridWrapRef.value?.contains(focused)
   const returnEl = inGrid || !(focused instanceof HTMLElement) ? null : focused
@@ -2154,6 +2161,11 @@ function _focusReturner() {
   if (!focused || focused === document.body || gridWrapRef.value?.contains(focused))
     return () => canvasRef.value?.focus()
   return () => focused.isConnected && focused.focus({ preventScroll: true })
+}
+
+function goToPeerFromTabMenu(user) {
+  tabMenu.open = false
+  following.follow(user)
 }
 
 const renderVersion = ref(0)
