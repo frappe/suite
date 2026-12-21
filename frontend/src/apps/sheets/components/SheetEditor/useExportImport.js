@@ -155,7 +155,7 @@ function _cellIn(cell) {
  * @param {(at: Record<string, string>, active: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to, with the cell it had active
  * @param {() => Promise<void>} [opts.flush] – resolves once the server has every change made so far
  * @param {<T>(run: () => Promise<T>) => Promise<T>} [opts.holdSaves] – runs an import as one change, saved after it ends
- * @param {(file: { name: string, sheets: number }) => Promise<import('./importLocation').ImportLocation | null>} [opts.askLocation] – where the file's data goes; null cancels the import
+ * @param {(file: import('./importLocation').ImportFileInfo) => Promise<import('./importLocation').ImportLocation | null>} [opts.askLocation] – asked with the file's name, sheet count and names, row count and the current tab, cell, last used row and tab count; says where the file's data goes; null cancels the import
  * @param {(name: string) => boolean} [opts.deleteSheet] – deletes a sheet, as its tab menu does
  * @param {(name: string, opts?: { names?: boolean }) => void} [opts.clearLooks] – drops a sheet's formats, merges, rules, notes, objects and sizes, keeping its cells; names: also its named ranges
  * @param {() => { row: number, col: number } | null} [opts.getActiveCell] – the selected cell
@@ -351,6 +351,22 @@ export function useExportImport({
     }
   }
 
+  async function _locationFacts(name, book) {
+    const sn = currentSheet.value
+    const ext = await cells.extent?.(sn)
+    const active = getActiveCell?.()
+    return {
+      name,
+      sheets: book.sheets,
+      tabNames: book.tabNames ?? [],
+      rows: Array.isArray(book.rows) ? book.rows.length : book.rowCount,
+      current: sn,
+      cell: active ? cellId(active.row, active.col) : 'A1',
+      lastRow: ext ? ext.maxRow + 1 : 0,
+      bookTabs: sheetNames().length,
+    }
+  }
+
   async function _importing(e, fallback, read, ingest, done) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -363,7 +379,7 @@ export function useExportImport({
       })
       if (!book) return
       const where = askLocation
-        ? await askLocation({ name, sheets: book.sheets })
+        ? await askLocation(await _locationFacts(name, book))
         : DEFAULT_LOCATION
       if (!where) return
       await withProgress(
@@ -394,7 +410,13 @@ export function useExportImport({
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(buf)
     if (!wb.worksheets.length) throw new Error(__('The file has no sheets'))
-    return { wb, buf, sheets: wb.worksheets.length }
+    return {
+      wb,
+      buf,
+      sheets: wb.worksheets.length,
+      tabNames: wb.worksheets.map((ws) => ws.name),
+      rowCount: wb.worksheets.reduce((n, ws) => n + ws.actualRowCount, 0),
+    }
   }
 
   async function _ingestBook({ wb, buf }, where) {
@@ -747,7 +769,11 @@ export function useExportImport({
     return _importing(
       e,
       'data.csv',
-      async (file, name) => ({ rows: _parseCSV(await file.text()), name, sheets: 1 }),
+      async (file, name) => {
+        const rows = _parseCSV(await file.text())
+        const title = ironcalcSheetName(name.replace(/\.[^.]*$/, '').trim())
+        return { rows, name, sheets: 1, tabNames: [title] }
+      },
       _ingestCsv,
       (n) => (n === 1 ? __('Imported 1 row') : __('Imported {0} rows', [n])),
     )

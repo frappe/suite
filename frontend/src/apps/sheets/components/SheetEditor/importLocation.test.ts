@@ -70,6 +70,7 @@ function importer(ed: Editor, where: ImportLocation, { current = 'Main', at = 'A
     return maxRow < 0 ? null : { maxRow, maxCol }
   }
   const asked: number[] = []
+  const facts: unknown[] = []
   const io = useExportImport({
     cells: {
       write: (sheet: string, map: Record<string, string>) =>
@@ -103,8 +104,9 @@ function importer(ed: Editor, where: ImportLocation, { current = 'Main', at = 'A
     deleteSheet: tabs.deleteSheet,
     clearLooks: tabs.clearLooks,
     getActiveCell: () => parseCellId(at),
-    askLocation: async ({ sheets }: { sheets: number }) => {
-      asked.push(sheets)
+    askLocation: async (file: { sheets: number }) => {
+      asked.push(file.sheets)
+      facts.push(file)
       return where
     },
     repopulateGrid: () => {},
@@ -118,7 +120,7 @@ function importer(ed: Editor, where: ImportLocation, { current = 'Main', at = 'A
       return out
     },
   })
-  return { ...io, asked, tabs }
+  return { ...io, asked, facts, tabs }
 }
 
 async function twoPeople() {
@@ -171,6 +173,36 @@ describe('import location choices', { timeout: 30_000 }, () => {
     await cancelled.importXLSX(picked(await xlsx({ New: [['x']] }), 'book.xlsx'))
     await cancelled.importCSV(picked('x\n', 'data.csv'))
     expect([write.mock.calls, addSheet.mock.calls]).toEqual([[], []])
+  })
+
+  it('tells the dialog the file and the spreadsheet it will land in', async () => {
+    const { ann } = await twoPeople()
+    const io = importer(ann, 'insert', { at: 'C3' })
+    await io.importXLSX(picked(await xlsx({ Plan: [['p'], ['q']], Costs: [['c']] }), 'book.xlsx'))
+    await io.importCSV(picked('a,b\n1,2\n', 'sales-q4.csv'))
+    await settle()
+    expect(io.facts).toEqual([
+      {
+        name: 'book.xlsx',
+        sheets: 2,
+        tabNames: ['Plan', 'Costs'],
+        rows: 3,
+        current: 'Main',
+        cell: 'C3',
+        lastRow: 2,
+        bookTabs: 2,
+      },
+      {
+        name: 'sales-q4.csv',
+        sheets: 1,
+        tabNames: ['sales-q4'],
+        rows: 2,
+        current: 'Plan',
+        cell: 'C3',
+        lastRow: 2,
+        bookTabs: 4,
+      },
+    ])
   })
 
   it('inserts new sheets, as before, with a suffix on a name already used', async () => {

@@ -3,7 +3,10 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 import ImportLocationDialog from './ImportLocationDialog.vue'
 
-vi.mock('frappe-ui', () => {
+vi.mock('frappe-ui', async () => {
+  const radioDir = '../../../../../../node_modules/frappe-ui/src/components/Radio'
+  const { default: Radio } = await import(/* @vite-ignore */ `${radioDir}/Radio.vue`)
+  const { default: RadioGroup } = await import(/* @vite-ignore */ `${radioDir}/RadioGroup.vue`)
   const Dialog = defineComponent({
     props: { open: Boolean },
     emits: ['update:open'],
@@ -13,46 +16,61 @@ vi.mock('frappe-ui', () => {
         props.open ? h('div', { role: 'dialog' }, [slots.default?.(), slots.actions?.()]) : null,
   })
   const Button = defineComponent({
-    props: { label: { type: String, default: '' } },
+    props: { label: { type: String, default: '' }, theme: { type: String, default: 'gray' } },
     emits: ['click'],
     setup:
       (props, { emit }) =>
       () =>
-        h('button', { onClick: () => emit('click') }, props.label),
+        h('button', { 'data-theme': props.theme, onClick: () => emit('click') }, props.label),
   })
-  type Option = { value: string; label: string; disabled: boolean }
-  const FormControl = defineComponent(
-    (props: { modelValue: string; options: Option[] }, { emit }) =>
-      () =>
-        h(
-          'select',
-          {
-            value: props.modelValue,
-            onChange: (e: Event) => {
-              if (e.target instanceof HTMLSelectElement) emit('update:modelValue', e.target.value)
-            },
-          },
-          props.options.map((o) => h('option', { value: o.value, disabled: o.disabled }, o.label)),
-        ),
-    { props: ['modelValue', 'options'], emits: ['update:modelValue'] },
-  )
-  const FormLabel = defineComponent({
-    props: { label: String },
-    setup: (props) => () => h('label', props.label),
-  })
-  return { Dialog, Button, FormControl, FormLabel }
+  return { Dialog, Button, Radio, RadioGroup }
 })
 
-vi.mock('reka-ui', () => ({
-  DialogDescription: defineComponent({
-    setup:
-      (_, { slots }) =>
-      () =>
-        h('p', slots.default?.()),
-  }),
-}))
+vi.mock('reka-ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('reka-ui')>()
+  return {
+    ...actual,
+    DialogDescription: defineComponent({
+      setup:
+        (_, { slots }) =>
+        () =>
+          h('p', slots.default?.()),
+    }),
+  }
+})
 
-type Asker = { ask: (file: { name: string; sheets: number }) => Promise<string | null> }
+type FileInfo = {
+  name: string
+  sheets: number
+  tabNames?: string[]
+  rows?: number
+  current?: string
+  cell?: string
+  lastRow?: number
+  bookTabs?: number
+}
+type Asker = { ask: (file: FileInfo) => Promise<string | null> }
+
+const csv: FileInfo = {
+  name: 'sales-q4.csv',
+  sheets: 1,
+  tabNames: ['sales-q4'],
+  rows: 214,
+  current: 'Sheet1',
+  cell: 'B4',
+  lastRow: 38,
+  bookTabs: 3,
+}
+const book: FileInfo = {
+  name: 'budget-2027.xlsx',
+  sheets: 3,
+  tabNames: ['Summary', 'Costs', 'Headcount'],
+  rows: 486,
+  current: 'Sheet1',
+  cell: 'B4',
+  lastRow: 38,
+  bookTabs: 3,
+}
 
 let unmount: (() => void) | null = null
 afterEach(() => {
@@ -71,28 +89,98 @@ function mounted(): Asker {
 
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === label)!
+const radios = () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')]
+const radio = (label: string) => radios().find((r) => r.textContent?.includes(label))!
+const checked = () => radios().find((r) => r.getAttribute('aria-checked') === 'true')
+const key = async (el: Element, k: string) => {
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+}
 
 describe('ImportLocationDialog', () => {
-  it('answers the picked place, inserting new sheets unless told otherwise', async () => {
+  it('lists all five choices, inserting new sheets unless told otherwise', async () => {
     const dialog = mounted()
-    const asked = dialog.ask({ name: 'sales.csv', sheets: 1 })
+    const asked = dialog.ask(csv)
     await nextTick()
-    expect(document.body.textContent).toContain('sales.csv')
-    const select = document.querySelector('select')!
-    expect(select.value).toBe('insert')
-    select.value = 'append'
-    select.dispatchEvent(new Event('change'))
+    expect(document.body.textContent).toContain('sales-q4.csv')
+    expect(radios().map((r) => r.querySelector('[data-slot="label"]')?.textContent)).toEqual([
+      'Insert new sheet(s)',
+      'Replace spreadsheet',
+      'Replace current sheet',
+      'Append to current sheet',
+      'Replace data at selected cell',
+    ])
+    expect(checked()?.textContent).toContain('Insert new sheet(s)')
+    button('Import').click()
+    expect(await asked).toBe('insert')
+  })
+
+  it.each([
+    ['Insert new sheet(s)', csv, 'Adds a new tab named “sales-q4”. Nothing else changes.'],
+    ['Insert new sheet(s)', book, 'Adds 3 new tabs. Nothing else changes.'],
+    ['Replace spreadsheet', csv, 'All 3 tabs are replaced by the file’s sheet.'],
+    ['Replace spreadsheet', book, 'All 3 tabs are replaced by the file’s 3 sheets.'],
+    ['Replace current sheet', csv, 'Sheet1 is cleared and filled from the file.'],
+    ['Append to current sheet', csv, 'Adds the rows below row 38 of Sheet1.'],
+    ['Replace data at selected cell', csv, 'Writes the data starting at B4 of Sheet1.'],
+  ])('says what %s does for %s', async (label, file, line) => {
+    const dialog = mounted()
+    void dialog.ask(file)
     await nextTick()
-    button('Import data').click()
-    expect(await asked).toBe('append')
+    expect(radio(label).textContent).toContain(line)
+  })
+
+  it('says one-sheet choices are for one-sheet files, and skips them', async () => {
+    const dialog = mounted()
+    void dialog.ask(book)
+    await nextTick()
+    for (const label of [
+      'Replace current sheet',
+      'Append to current sheet',
+      'Replace data at selected cell',
+    ]) {
+      expect(
+        radio(label).hasAttribute('disabled') || radio(label).dataset.disabled !== undefined,
+      ).toBe(true)
+      expect(radio(label).textContent).toContain('Only for files with one sheet.')
+    }
+  })
+
+  it('turns the button red only for Replace spreadsheet', async () => {
+    const dialog = mounted()
+    const asked = dialog.ask(csv)
+    await nextTick()
+    expect(button('Import').dataset.theme).toBe('gray')
+    radio('Replace spreadsheet').click()
+    await nextTick()
+    expect(button('Replace and import').dataset.theme).toBe('red')
+    radio('Append to current sheet').click()
+    await nextTick()
+    expect(button('Import').dataset.theme).toBe('gray')
+    radio('Replace spreadsheet').click()
+    await nextTick()
+    button('Replace and import').click()
+    expect(await asked).toBe('replaceBook')
+  })
+
+  it('moves the choice with the arrow keys and imports on Enter', async () => {
+    const dialog = mounted()
+    const asked = dialog.ask(csv)
+    await nextTick()
+    const first = radio('Insert new sheet(s)')
+    first.focus()
+    await key(first, 'ArrowDown')
+    expect(checked()?.textContent).toContain('Replace spreadsheet')
+    await key(document.activeElement ?? first, 'ArrowDown')
+    expect(checked()?.textContent).toContain('Replace current sheet')
+    await key(document.activeElement ?? first, 'Enter')
+    expect(await asked).toBe('replaceTab')
   })
 
   it('answers nothing when cancelled', async () => {
     const dialog = mounted()
-    const asked = dialog.ask({ name: 'book.xlsx', sheets: 3 })
+    const asked = dialog.ask(book)
     await nextTick()
-    const disabled = [...document.querySelectorAll('option')].filter((o) => o.disabled)
-    expect(disabled.map((o) => o.value)).toEqual(['replaceTab', 'append', 'atCell'])
     button('Cancel').click()
     expect(await asked).toBeNull()
   })
