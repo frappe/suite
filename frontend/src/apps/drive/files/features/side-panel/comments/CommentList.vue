@@ -43,7 +43,6 @@ const props = defineProps<{
   node: string
   places: ThreadPlaces | null
   canComment: boolean
-  canEditDocument: boolean
   canShare: boolean
   actions: ThreadActions
   drafts: ReturnType<typeof useCommentDrafts>
@@ -433,10 +432,6 @@ async function deleteComment(comment: ThreadComment) {
 function canChange(comment: ThreadComment) {
   if (!props.canComment) {
     return false
-  }
-
-  if (props.canEditDocument) {
-    return true
   }
 
   return !!user.value && user.value !== 'Guest' && comment.author === user.value

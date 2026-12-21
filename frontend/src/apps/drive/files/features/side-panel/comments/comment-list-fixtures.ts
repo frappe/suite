@@ -124,7 +124,6 @@ interface CommentListOptions {
   isRefusingRemove?: boolean
   refusedReplies?: number
   heldReplies?: Promise<void>
-  canEditDocument?: boolean
   canShare?: boolean
   drafts?: ReturnType<typeof fakeDrafts>['list']
   noun?: FileNoun
@@ -139,7 +138,6 @@ export function showList({
   isRefusingRemove = false,
   refusedReplies = 0,
   heldReplies = Promise.resolve(),
-  canEditDocument = false,
   canShare = true,
   drafts = fakeDrafts().list,
   noun = 'document',
@@ -259,7 +257,6 @@ export function showList({
       node: 'doc-1',
       places: PLACES,
       canComment,
-      canEditDocument,
       canShare,
       actions,
       drafts,

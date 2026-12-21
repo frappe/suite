@@ -359,7 +359,7 @@ _Avoid_: Deletion, Ownership transfer, Handover
   as they age, on one ladder for every node kind.
 - A **Satellite** has no rights of its own. The node decides.
 - The Comment **Role** is enough to add a **Comment** or resolve a thread.
-  Editing or deleting one needs Edit, or being its author.
+  Only its author can edit or delete a **Comment**.
 - A **Grant Root** is where "shared with me" begins. What lies below it
   is reached through it, and never listed on its own.
 - **Content Time** changes when bytes, a body, or a title change. It does

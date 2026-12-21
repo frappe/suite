@@ -16,7 +16,6 @@ import VersionList from './versions/VersionList.vue'
 const props = defineProps<{
   session: DocumentSession
   canComment: boolean
-  canEditDocument: boolean
   canShare: boolean
   canRestoreVersion: boolean
   canSaveVersion: boolean
@@ -226,7 +225,6 @@ defineExpose({
             :node="session.nodeId"
             :places
             :can-comment
-            :can-edit-document
             :can-share
             :actions="comments.actions"
             :drafts="comments.drafts"

@@ -2777,12 +2777,11 @@ describe('Slides panels', () => {
     await vi.waitFor(() => expect(panelComments().threads.value).toHaveLength(1))
     const { noun, places } = commentPanel.attrs
     const [thread] = panelComments().threads.value
-    const flags = [commentPanel.attrs['can-comment'], commentPanel.attrs['can-edit-document']]
-    expect([thread.name, noun, places, flags]).toEqual([
+    expect([thread.name, noun, places, commentPanel.attrs['can-comment']]).toEqual([
       'thread-1',
       'presentation',
       null,
-      [true, false],
+      true,
     ])
   })
 

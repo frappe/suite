@@ -18,7 +18,6 @@ from suite.drive._core.access import (
     _principal_kind,
     _tree,
     check,
-    effective_role,
     grant,
     is_blocked,
     mentionable_on,
@@ -482,7 +481,7 @@ def write_comment_edit(
 
 
 def edit_comment(principals: Principals, comment: str, text: str) -> frappe._dict:
-    """Edit a comment as an editor or as its attributed author; answer the comment row."""
+    """Edit a comment as its attributed author; answer the comment row."""
     _validate_text(text)
     savepoint = f"drive_comment_edit_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
@@ -492,7 +491,7 @@ def edit_comment(principals: Principals, comment: str, text: str) -> frappe._dic
         via_link = require(node, READ, principals)
         _require_document(node)
         _require_active(node)
-        _require_editor_or_author(principals, node, comment_row, via_link)
+        _require_author(principals, comment_row, via_link)
         write_comment_edit(principals, comment_row, node, text, via_link)
     except Exception as exc:
         rollback_savepoint(savepoint, exc)
@@ -530,7 +529,7 @@ def delete_comment_row(
 
 
 def delete_comment(principals: Principals, comment: str) -> None:
-    """Delete a comment as an editor or as its attributed author.
+    """Delete a comment as its attributed author.
 
     A thread is a group of comments (`CONTEXT.md`, Comment), so one that loses
     its last comment goes with it: `threads` never lists an empty thread, and
@@ -543,7 +542,7 @@ def delete_comment(principals: Principals, comment: str) -> None:
         via_link = require(node, READ, principals)
         _require_document(node)
         _require_active(node)
-        _require_editor_or_author(principals, node, comment_row, via_link)
+        _require_author(principals, comment_row, via_link)
         delete_comment_row(principals, comment_row, node, via_link)
     except Exception as exc:
         rollback_savepoint(savepoint, exc)
@@ -814,16 +813,9 @@ def announce_threads(node: frappe._dict) -> None:
         content.call_app_after_commit(spec.threads_changed, node.name, "threads")
 
 
-def _require_editor_or_author(
-    principals: Principals,
-    node: frappe._dict,
-    comment: frappe._dict,
-    via_link: str | None,
-) -> None:
-    if effective_role(node, principals) >= EDIT:
-        return
+def _require_author(principals: Principals, comment: frappe._dict, via_link: str | None) -> None:
     if comment.author != principals.user:
-        raise DriveForbidden(_("Only a Drive comment author or editor can modify it"))
+        raise DriveForbidden(_("Only a Drive comment's author can modify it"))
     if principals.user != "Guest":
         return
     if not via_link or not _guest_comment_link(comment, via_link):

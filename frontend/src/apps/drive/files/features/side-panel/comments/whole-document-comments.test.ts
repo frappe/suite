@@ -80,7 +80,6 @@ describe('commenting on the whole document', () => {
       node: 'doc-1',
       places: PLACES,
       canComment: true,
-      canEditDocument: false,
       canShare: true,
       actions: fromPartial<ThreadActions>({ isUnsent: () => false, isNotSent: () => false }),
       drafts,

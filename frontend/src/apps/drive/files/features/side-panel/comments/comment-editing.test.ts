@@ -98,9 +98,9 @@ describe('editing and deleting a comment', () => {
     await settled()
   }
 
-  it('offers ⋯ on an open thread’s own comments to its author, and on all of them to an editor', async () => {
+  it('offers ⋯ on an open thread’s comments only to their author', async () => {
     const seen: number[] = []
-    for (const options of [{}, { canEditDocument: true }, { canComment: false }]) {
+    for (const options of [{}, { canComment: false }]) {
       const { host } = showList({ threads: [ON_TEXT], ...options })
       seen.push(menus(host))
       await click(rowButton(host, 'Is this right?'))
@@ -109,7 +109,7 @@ describe('editing and deleting a comment', () => {
       document.body.replaceChildren()
     }
 
-    expect(seen).toEqual([0, 2, 0, 3, 0, 0])
+    expect(seen).toEqual([0, 2, 0, 0])
   })
 
   it('names the author above each reply, but not again above the first comment', async () => {
@@ -280,7 +280,11 @@ describe('editing and deleting a comment', () => {
   })
 
   it('brings an open thread back, still open, when deleting its only comment is refused', async () => {
-    const { host } = showList({ isRefusingRemove: true, canEditDocument: true })
+    const mine = fromPartial<DocumentThread>({
+      ...WHOLE,
+      comments: [comment('c4', 'Asha Rao', 'Looks good overall')],
+    })
+    const { host } = showList({ threads: [mine], isRefusingRemove: true })
     await click(rowButton(host, 'Looks good overall'))
 
     await pick(host, 'Looks good overall', 'Delete')

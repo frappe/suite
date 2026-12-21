@@ -599,7 +599,7 @@ class TestCommentWorkflows(IntegrationTestCase):
         with patch.object(comments.content, "registry", return_value={"Comment Test Doc": app}):
             yield
 
-    def test_author_can_edit_at_read_but_non_author_cannot(self):
+    def test_only_the_author_edits_or_deletes_even_at_read_and_not_the_owner(self):
         thread = create_thread(self.commenter, self.document.name, "anchor", "Original").name
         comment = frappe.db.get_value("Drive Comment", {"thread": thread}, "name")
         grant(self.document.name, COMMENTER, READ, self.admin)
@@ -608,6 +608,12 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Comment", comment, "content"), "Edited")
         with self.assertRaises(DriveNotFound):
             edit_comment(self.outsider, comment, "No")
+
+        with self.assertRaises(DriveForbidden):
+            edit_comment(self.owner, comment, "Owner's words")
+
+        with self.assertRaises(DriveForbidden):
+            delete_comment(self.owner, comment)
 
         grant(self.document.name, OUTSIDER, READ, self.admin)
         with self.assertRaises(DriveForbidden):
