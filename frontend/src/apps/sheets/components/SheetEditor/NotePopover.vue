@@ -156,9 +156,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPressOu
 .sn-comment-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 260px;
-  padding: 12px;
+  @apply gap-2 w-65 p-3;
 }
 .sn-comment-header {
   display: flex;
@@ -175,24 +173,23 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPressOu
 .sn-comment-hactions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  @apply gap-0.5;
 }
 .sn-comment-thread {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-height: 240px;
+  @apply gap-2.5 max-h-60;
   overflow-y: auto;
 }
 .sn-comment-reply {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  @apply gap-0.5;
 }
 .sn-comment-reply-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  @apply gap-1.5;
 }
 .sn-comment-author {
   @apply text-xs;
@@ -219,7 +216,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnPressOu
 }
 .sn-comment-actions {
   display: flex;
-  gap: 6px;
+  @apply gap-1.5;
   justify-content: flex-end;
 }
 </style>

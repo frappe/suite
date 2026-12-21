@@ -68,12 +68,10 @@ const items = computed(() => [
 <style scoped>
 .sn-list-menu :deep([data-slot='content']) {
   min-width: v-bind(minWidth);
-  max-height: 280px;
+  @apply max-h-70;
 }
 .sn-list-chip {
-  @apply rounded-full;
-  max-width: 200px;
-  padding: 2px 10px;
+  @apply rounded-full max-w-50 py-0.5 px-2.5;
   color: var(--ink-gray-9);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -30,15 +30,14 @@
 .sn-pivot-building {
   @apply rounded-full shadow-md text-sm;
   position: absolute;
-  top: 12px;
+  @apply top-3;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  @apply gap-2 py-1.5 px-3.5;
   background: var(--surface-base);
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
   color: var(--ink-gray-7);
   z-index: var(--sn-z-grid-status);
   pointer-events: none;
@@ -50,14 +49,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 24px;
+  @apply gap-3 p-6;
   text-align: center;
 }
 .sn-load-error-icon {
   line-height: 0;
   color: var(--ink-gray-4);
-  margin-bottom: 4px;
+  @apply mb-1;
 }
 .sn-load-error-title {
   @apply text-lg;
@@ -68,18 +66,17 @@
 .sn-load-error-sub {
   @apply text-sm;
   color: var(--ink-gray-6);
-  margin: 0 0 8px;
-  max-width: 360px;
+  @apply mt-0 mx-0 mb-2 max-w-90;
 }
 
 .sn-save-error {
   display: inline-flex;
   min-width: 0;
-  max-width: 240px;
+  @apply max-w-60;
 }
 @container sn-topbar (max-width: 640px) {
   .sn-save-error {
-    max-width: 96px;
+    @apply max-w-24;
   }
 }
 
@@ -100,16 +97,13 @@
 .sn-formula-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 8px;
+  @apply gap-2 h-9 py-0 px-2;
   border-bottom: 1px solid var(--sn-bar-line);
   background: var(--sn-bar-bg);
   flex-shrink: 0;
 }
 .sn-formula-divider {
-  width: 1px;
-  height: 20px;
+  @apply w-px h-5;
   background: var(--surface-gray-3);
   flex-shrink: 0;
 }
@@ -119,8 +113,7 @@
   --sn-name-w: 98px;
   --sn-name-pad: 18px;
   width: var(--sn-name-w);
-  height: 28px;
-  padding: 0 8px;
+  @apply h-7 py-0 px-2;
   text-overflow: ellipsis;
   flex-shrink: 0;
   font: inherit;
@@ -129,7 +122,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink-gray-8);
   background: transparent;
-  border: 1px solid transparent;
+  @apply border border-transparent;
   outline: none;
   transition: background-color 0.12s;
 }
@@ -151,23 +144,22 @@
 .sn-formula-wrap {
   position: relative;
   flex: 1;
-  min-width: 160px;
-  height: 28px;
+  @apply min-w-40 h-7;
   display: flex;
   align-items: center;
-  gap: 10px;
+  @apply gap-2.5;
 }
 .sn-formula-wrap:focus-within .sn-fx-label {
   color: var(--ink-gray-7);
 }
 @media (max-width: 620px) {
   .sn-formula-wrap {
-    min-width: 96px;
+    @apply min-w-24;
   }
   .sn-cell-ref {
     --sn-name-w: calc(8ch + 14px);
     --sn-name-pad: 14px;
-    padding: 0 6px;
+    @apply py-0 px-1.5;
   }
 }
 .sn-fx-label {
@@ -190,8 +182,7 @@
   height: 100%;
   padding: 0;
   font: inherit;
-  @apply text-sm rounded-none;
-  line-height: 28px;
+  @apply text-sm rounded-none leading-7;
   white-space: pre;
   overflow: hidden;
   resize: none;
@@ -210,8 +201,7 @@
   left: 0;
   z-index: var(--sn-z-overlay);
   height: auto;
-  padding: 4px 0;
-  line-height: 20px;
+  @apply py-1 px-0 leading-5;
   overflow-y: auto;
   background: var(--sn-bar-bg);
 }
@@ -224,25 +214,24 @@
 .sn-formula-row--expanded {
   height: auto;
   align-items: flex-start;
-  padding: 4px 8px;
+  @apply py-1 px-2;
 }
 .sn-formula-row--expanded .sn-formula-divider {
-  margin-top: 4px;
+  @apply mt-1;
 }
 .sn-formula-row--expanded .sn-formula-wrap {
   height: auto;
   align-items: flex-start;
 }
 .sn-formula-row--expanded .sn-fx-label {
-  line-height: 28px;
+  @apply leading-7;
 }
 .sn-formula-row--expanded :deep(.sn-formula-toggle) {
-  margin-top: 2px;
+  @apply mt-0.5;
 }
 .sn-formula-row--expanded .sn-formula-input {
   height: auto;
-  padding: 4px 0;
-  line-height: 20px;
+  @apply py-1 px-0 leading-5;
   overflow-y: auto;
 }
 
@@ -254,11 +243,11 @@
   left: 0;
   width: min(100%, 480px);
   background: var(--surface-elevation-2);
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
   z-index: var(--sn-z-menu);
-  max-height: 240px;
+  @apply max-h-60;
   overflow-y: auto;
-  padding: 4px;
+  @apply p-1;
 }
 .sn-ac-list--up {
   top: auto;
@@ -268,8 +257,7 @@
   @apply rounded-1;
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 6px 10px;
+  @apply gap-2.5 py-1.5 px-2.5;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -281,7 +269,7 @@
   @apply text-sm;
   font-weight: 600;
   color: var(--ink-gray-9);
-  min-width: 90px;
+  @apply min-w-22;
   letter-spacing: 0.02em;
 }
 .sn-ac-sig {
@@ -294,9 +282,9 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--ink-cyan-6, #0891b2);
-  background: var(--surface-cyan-1, #ecfeff);
-  padding: 1px 5px;
+  color: var(--ink-cyan-6);
+  background: var(--surface-cyan-1);
+  @apply px-1.5 py-px;
 }
 .sn-body {
   display: flex;
@@ -336,7 +324,7 @@
 .sn-filter-btn {
   @apply rounded-1 shadow-sm;
   position: absolute;
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
   background: color-mix(in srgb, var(--surface-base) 92%, transparent);
   cursor: pointer;
   pointer-events: all;
@@ -361,8 +349,7 @@
   color: var(--ink-gray-9);
 }
 .sn-filter-btn .sn-filter-btn-icon {
-  width: 12px;
-  height: 12px;
+  @apply size-3;
 }
 
 .sn-remote-cursor {
@@ -396,14 +383,14 @@
   position: absolute;
   bottom: 100%;
   left: var(--rc-label-left, -1px);
-  height: 16px;
+  @apply h-4;
   background-color: var(--rc-tint);
   box-shadow: inset 0 0 0 1px var(--rc);
   color: var(--rc-ink);
   font-weight: 500;
-  padding: 0 6px;
+  @apply py-0 px-1.5;
   white-space: nowrap;
-  line-height: 16px;
+  @apply leading-4;
   max-width: var(--rc-label-max, none);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -412,8 +399,7 @@
   @apply rounded-full;
   bottom: calc(100% - 3px);
   left: -5px;
-  width: 8px;
-  height: 8px;
+  @apply size-2;
   padding: 0;
   background-color: var(--rc);
   box-shadow: none;
@@ -431,10 +417,7 @@
 .sn-addrows {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border-top: 1px solid var(--outline-gray-2);
+  @apply gap-2 h-8 py-0 px-3 border-t border-t-outline-gray-2;
   background: var(--surface-sidebar);
   flex-shrink: 0;
 }

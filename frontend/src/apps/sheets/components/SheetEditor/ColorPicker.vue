@@ -292,9 +292,7 @@ function contrast(hex) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2 size-7;
   background: var(--surface-base);
   cursor: pointer;
   padding: 0;
@@ -304,31 +302,23 @@ function contrast(hex) {
   background: var(--surface-gray-2);
 }
 .sn-cp-trigger-sw {
-  @apply rounded-1;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--outline-gray-2);
+  @apply rounded-1 border border-outline-gray-2 size-4;
 }
 
 .sn-cp-pop {
-  @apply rounded-5 shadow-2xl;
-  padding: 12px;
-  width: 252px;
+  @apply rounded-5 shadow-2xl p-3 w-63;
   background: var(--surface-elevation-2);
-  border: 1px solid var(--outline-elevation-2);
+  @apply border border-outline-elevation-2;
 }
 
 .sn-cp-grid {
   display: grid;
   grid-template-columns: repeat(9, 20px);
-  gap: 6px;
+  @apply gap-1.5;
   justify-content: space-between;
 }
 .sn-cp-sw {
-  @apply rounded-full;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--outline-gray-3);
+  @apply rounded-full border border-outline-gray-3 size-5;
   cursor: pointer;
   padding: 0;
   display: flex;
@@ -345,17 +335,16 @@ function contrast(hex) {
     0 0 0 3.5px var(--outline-gray-5);
 }
 .sn-cp-check {
-  width: 11px;
-  height: 11px;
+  @apply size-3;
 }
 
 .sn-cp-recent {
-  margin-top: 12px;
+  @apply mt-3;
 }
 .sn-cp-recent-label {
   @apply text-xs;
   display: block;
-  margin-bottom: 6px;
+  @apply mb-1.5;
   color: var(--ink-gray-5);
 }
 .sn-cp-recent .sn-cp-grid {
@@ -365,13 +354,12 @@ function contrast(hex) {
 .sn-cp-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  @apply gap-1.5 mt-3;
 }
 .sn-cp-hash {
   @apply text-sm;
   color: var(--ink-gray-5);
-  margin-left: 2px;
+  @apply ml-0.5;
 }
 .sn-cp-hex {
   flex: 1;
@@ -386,9 +374,7 @@ function contrast(hex) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2 size-7.5;
   cursor: pointer;
   color: var(--ink-gray-7);
   background: var(--surface-base);
@@ -401,8 +387,7 @@ function contrast(hex) {
   flex-shrink: 0;
 }
 .sn-cp-icon {
-  width: 15px;
-  height: 15px;
+  @apply size-4;
   pointer-events: none;
 }
 .sn-cp-iconbtn input[type='color'] {

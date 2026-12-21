@@ -115,8 +115,7 @@ onBeforeUnmount(() => {
 }
 .sn-ctx-anchor {
   display: block;
-  width: 1px;
-  height: 1px;
+  @apply size-px;
   pointer-events: none;
 }
 .sn-ctx-menu :deep([data-slot='content']) {
@@ -125,8 +124,7 @@ onBeforeUnmount(() => {
 }
 .sn-ctx-menu :deep([data-slot='group-label']) {
   height: auto;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  @apply py-1;
 }
 </style>
 

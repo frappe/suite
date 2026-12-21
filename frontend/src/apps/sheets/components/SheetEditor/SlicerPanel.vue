@@ -84,8 +84,7 @@ const slicerColMenu = computed(() =>
 
 <style scoped>
 .sn-slicer {
-  @apply p-2.5 gap-2;
-  width: 220px;
+  @apply p-2.5 gap-2 w-55;
   display: flex;
   flex-direction: column;
 }
@@ -114,10 +113,9 @@ const slicerColMenu = computed(() =>
   @apply -my-0.5;
 }
 .sn-slicer-values {
-  @apply rounded-4 py-1;
-  max-height: 220px;
+  @apply rounded-4 py-1 max-h-55;
   overflow-y: auto;
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
   background: var(--surface-base);
 }
 
@@ -130,7 +128,7 @@ const slicerColMenu = computed(() =>
   @apply text-sm gap-2;
   display: flex;
   align-items: center;
-  padding: 5px 10px;
+  @apply px-2.5 py-1.5;
   cursor: pointer;
   letter-spacing: 0.01em;
   color: var(--ink-gray-8);

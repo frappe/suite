@@ -11,7 +11,7 @@ body:has(.sn-root) [data-reka-menu-content] {
   }
 }
 body:has(.sn-root) .menu-content::-webkit-scrollbar {
-  width: 6px;
+  @apply w-1.5;
 }
 body:has(.sn-root) .menu-content::-webkit-scrollbar-button {
   display: none;
@@ -60,13 +60,11 @@ body:has(.dialog-overlay) .sn-filter-overlay {
 }
 .sn-sb-v .sn-sb-thumb {
   top: 0;
-  right: 2px;
-  width: 6px;
+  @apply right-0.5 w-1.5;
 }
 .sn-sb-h .sn-sb-thumb {
   left: 0;
-  bottom: 2px;
-  height: 6px;
+  @apply bottom-0.5 h-1.5;
 }
 .sn-sb-thumb:hover {
   background: var(--ink-gray-5);

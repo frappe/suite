@@ -122,7 +122,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid var(--outline-gray-1);
+  @apply border-t border-t-outline-gray-1;
 }
 .ab-keep-text {
   @apply text-sm;

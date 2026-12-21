@@ -233,8 +233,7 @@ function formatStat(n: number) {
 .sn-bottom {
   display: flex;
   align-items: stretch;
-  height: 36px;
-  border-top: 1px solid var(--outline-gray-1);
+  @apply h-9 border-t border-t-outline-gray-1;
   background: var(--surface-base);
   flex-shrink: 0;
   overflow: hidden;
@@ -248,7 +247,7 @@ function formatStat(n: number) {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  padding: 0 6px;
+  @apply py-0 px-1.5;
 }
 .sn-tabs-track::-webkit-scrollbar {
   display: none;
@@ -257,8 +256,7 @@ function formatStat(n: number) {
 .sn-tab-cell {
   display: grid;
   flex-shrink: 0;
-  min-width: 40px;
-  max-width: 240px;
+  @apply min-w-10 max-w-60;
 }
 .sn-tab-cell > * {
   grid-area: 1 / 1;
@@ -277,7 +275,7 @@ function formatStat(n: number) {
   @apply rounded-1;
   align-self: end;
   height: 3px;
-  margin: 0 6px;
+  @apply my-0 mx-1.5;
   pointer-events: none;
 }
 .sn-tab-trigger--renaming {
@@ -296,13 +294,13 @@ function formatStat(n: number) {
   @apply ring-outline-red-3;
 }
 .sn-tab-cell--pivot .sn-tab-name-field {
-  padding-left: 32px;
+  @apply pl-8;
 }
 
 .sn-tab-peers {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  @apply gap-0.5;
 }
 .sn-tab-peer-dot {
   @apply rounded-full;
@@ -317,7 +315,7 @@ function formatStat(n: number) {
   @apply text-2xs;
   font-weight: 600;
   color: var(--ink-gray-7);
-  margin-left: 2px;
+  @apply ml-0.5;
   line-height: 1;
 }
 
@@ -326,18 +324,17 @@ function formatStat(n: number) {
   display: flex;
   align-items: center;
   align-self: center;
-  margin-left: 8px;
+  @apply ml-2;
 }
 .sn-tab-add :deep(svg) {
   display: block;
   position: relative;
-  top: 1px;
+  @apply top-px;
 }
 
 .sn-tab-drop-mark {
   flex-shrink: 0;
-  width: 2px;
-  height: 16px;
+  @apply w-0.5 h-4;
   margin: 0 -3px;
   background: var(--ink-gray-9);
 }
@@ -346,12 +343,11 @@ function formatStat(n: number) {
   @apply text-2xs;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 14px;
+  @apply gap-3.5 py-0 px-3.5;
   color: var(--ink-gray-6);
   flex-shrink: 0;
   white-space: nowrap;
-  border-left: 1px solid var(--outline-gray-2);
+  @apply border-l border-l-outline-gray-2;
   height: 100%;
 }
 </style>
