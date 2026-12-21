@@ -42,7 +42,11 @@ List the frappectl profiles with `frappectl auth list --json`. When the user nam
 frappectl -s <profile> auth whoami
 ```
 
-The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
+The answer names the `site` and the `user` you act as.
+
+When there is no profile, run `frappectl auth whoami` without `-s`. When its answer has `"source": "env"`, frappectl signs in from environment variables. Leave out `-s <profile>` on every call, and work on the `site` it names.
+
+If there is no profile and no `env` sign-in, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
 
 Call a method from the table in [Calls](#calls) like this:
 
