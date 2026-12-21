@@ -332,6 +332,8 @@ export class Session implements SheetSession {
     this.isActing = true
     const made = work()
     this.isActing = false
+    if (this.replica.isOutdated) this.setTrouble('new-version')
+    if (this.replica.hasFailed) this.reopen()
     if (this.replica.isStale) this.recalculate()
     this.afterChange()
     if (made.state === 'nothing') return made
