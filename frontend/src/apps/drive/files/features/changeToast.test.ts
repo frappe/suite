@@ -26,6 +26,7 @@ const net = vi.hoisted(() => {
     root: 'root',
     state: 'Active',
     trash_root: null,
+    trashed_at: null,
     size: 1,
     mime: 'text/plain',
     url: null,
@@ -189,7 +190,7 @@ describe('Move toast with Undo', () => {
   it('names the item and the folder, and Undo puts it back in the folder it came from', async () => {
     announceMove(moved({ 'Report.pdf': 'projects' }), 'Marketing')
     expect(feedback.toasts).toMatchObject([
-      { kind: 'success', message: 'Moved “Report.pdf” to Marketing' },
+      { kind: 'success', message: 'Moved “<b>Report.pdf</b>” to <b>Marketing</b>' },
     ])
 
     undo()
@@ -197,13 +198,13 @@ describe('Move toast with Undo', () => {
     expect(net.parents.get('Report.pdf')).toBe('projects')
     expect(feedback.toasts[1]).toMatchObject({
       kind: 'success',
-      message: 'Moved “Report.pdf” back',
+      message: 'Moved “<b>Report.pdf</b>” back',
     })
   })
 
   it('puts several items back in their own folders, and Undo runs only once', async () => {
     announceMove(moved({ a: 'projects', b: 'projects', c: 'archive' }), 'Marketing')
-    expect(feedback.toasts[0]!.message).toBe('Moved 3 items to Marketing')
+    expect(feedback.toasts[0]!.message).toBe('Moved 3 items to <b>Marketing</b>')
 
     undo()
     undo()
@@ -258,8 +259,8 @@ describe('Move toast with Undo', () => {
     undo(0)
     await vi.waitFor(() => expect(net.parents.get('a')).toBe('projects'))
     expect(feedback.toasts.slice(2)).toMatchObject([
-      { kind: 'success', message: 'Moved “a” back' },
-      { kind: 'success', message: 'Moved “a” back' },
+      { kind: 'success', message: 'Moved “<b>a</b>” back' },
+      { kind: 'success', message: 'Moved “<b>a</b>” back' },
     ])
   })
 
@@ -283,14 +284,17 @@ describe('Move toast with Undo', () => {
 
   it('reports a copy with no Undo, since the copy can be deleted', () => {
     announceCopy({ node: 'copy-1', title: 'Report.pdf' }, 'Archive')
-    expect(feedback.toasts).toEqual([
-      { kind: 'success', message: 'Copied “Report.pdf” to Archive' },
+    expect(feedback.toasts).toMatchObject([
+      { kind: 'success', message: 'Copied “<b>Report.pdf</b>” to <b>Archive</b>' },
     ])
+    expect(feedback.toasts[0]!.action).toBeUndefined()
   })
 
   it('shows a title as typed, not as markup', () => {
     announceMove(moved({ '<b>notes</b>.txt': 'projects' }), 'R&D')
-    expect(feedback.toasts[0]!.message).toBe('Moved “&lt;b&gt;notes&lt;/b&gt;.txt” to R&amp;D')
+    expect(feedback.toasts[0]!.message).toBe(
+      'Moved “<b>&lt;b&gt;notes&lt;/b&gt;.txt</b>” to <b>R&amp;D</b>',
+    )
   })
 })
 
@@ -303,13 +307,16 @@ describe('Trash and restore toasts with Undo', () => {
   it('reports a move to Trash, and Undo restores the item', async () => {
     announceTrash(changed('Trashed', 'Report.pdf'))
     expect(feedback.toasts).toMatchObject([
-      { kind: 'success', message: 'Moved “Report.pdf” to Trash' },
+      { kind: 'success', message: 'Moved “<b>Report.pdf</b>” to Trash' },
     ])
 
     undo()
     await vi.waitFor(() => expect(feedback.toasts).toHaveLength(2))
     expect(net.states.get('Report.pdf')).toBe('Active')
-    expect(feedback.toasts[1]).toMatchObject({ kind: 'success', message: 'Restored “Report.pdf”' })
+    expect(feedback.toasts[1]).toMatchObject({
+      kind: 'success',
+      message: 'Restored “<b>Report.pdf</b>”',
+    })
   })
 
   it('reports a restore of several items, and Undo moves them back to Trash once', async () => {

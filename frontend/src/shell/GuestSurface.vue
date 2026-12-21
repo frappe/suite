@@ -14,7 +14,7 @@
         <div v-if="$slots.uploads" class="grid size-7 place-items-center">
           <slot name="uploads" />
         </div>
-        <Button :label="__('Sign in')" @click="signIn" />
+        <Button v-if="refusal !== 'sign-in'" :label="__('Sign in')" @click="signIn" />
       </div>
     </header>
 
@@ -52,6 +52,9 @@
           <h1 id="guest-sign-in-title" class="mt-4 text-2xl-semibold text-ink-gray-9">
             {{ __('Sign in to open this') }}
           </h1>
+          <p class="mt-2 text-p-base text-ink-gray-6">
+            {{ __('If someone sent you a share link, open that link.') }}
+          </p>
           <Button
             class="mt-6"
             variant="solid"
@@ -59,9 +62,6 @@
             :label="__('Sign in')"
             @click="signIn"
           />
-          <p class="mt-4 text-p-sm text-ink-gray-5">
-            {{ __('If someone sent you a share link, open that link.') }}
-          </p>
         </div>
       </section>
       <slot v-else />

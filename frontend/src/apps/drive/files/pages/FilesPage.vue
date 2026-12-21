@@ -8,25 +8,29 @@
     >
       <FilesPanel :drag="dragOn" />
     </AreaSidebar>
-    <PageHeader>
+    <PageHeader v-if="!locked || (narrow && signedIn)">
       <div class="flex w-full items-center justify-between gap-3">
-        <Breadcrumbs
-          v-if="!narrow"
-          :items="breadcrumbs"
-          :data-drop-crumbs="dragOn ? '' : undefined"
-          :class="
-            dragOn &&
-            '[&_a:has([data-drop-over])]:!bg-surface-blue-2 [&_a:has([data-drop-over])]:ring-1 [&_a:has([data-drop-over])]:ring-inset [&_a:has([data-drop-over])]:ring-outline-blue-3'
-          "
-        >
-          <template v-if="dragOn" #prefix="{ item }">
-            <span
-              v-if="typeof item.node === 'string'"
-              :data-drop-target="item.node"
-              :data-drop-over="dragOn.accepts(item.node) || undefined"
-            />
-          </template>
-        </Breadcrumbs>
+        <div v-if="!narrow" class="flex min-w-0 items-center gap-2">
+          <Breadcrumbs
+            :items="breadcrumbs"
+            :data-drop-crumbs="dragOn ? '' : undefined"
+            :class="
+              dragOn &&
+              '[&_a:has([data-drop-over])]:!bg-surface-blue-2 [&_a:has([data-drop-over])]:ring-1 [&_a:has([data-drop-over])]:ring-inset [&_a:has([data-drop-over])]:ring-outline-blue-3'
+            "
+          >
+            <template v-if="dragOn" #prefix="{ item }">
+              <span
+                v-if="typeof item.node === 'string'"
+                :data-drop-target="item.node"
+                :data-drop-over="dragOn.accepts(item.node) || undefined"
+              />
+            </template>
+          </Breadcrumbs>
+          <span v-if="fromLink" class="shrink-0 text-sm text-ink-gray-5">{{
+            __('Opened from a link')
+          }}</span>
+        </div>
         <div v-else class="flex min-w-0 items-center gap-2">
           <PageHeaderBackButton v-if="folderParent" :route="folderParent" class="shrink-0" />
           <h1 class="min-w-0 truncate">
@@ -396,6 +400,7 @@ import {
   LOCATION_LABELS,
   locationLabel,
   locationTitle,
+  openedFromLink,
   rootPath,
   trashLocation,
 } from '../internal/locations'
@@ -499,6 +504,13 @@ const detail = useQuery(api.drive.nodes.get, () =>
   parentId.value && concreteDestination.value
     ? { node: parentId.value, expand: 'access,breadcrumbs' }
     : false,
+)
+const fromLink = computed(
+  () =>
+    signedIn.value &&
+    props.destination === 'folder' &&
+    !!detail.data &&
+    openedFromLink(detail.data, knownRoots.value),
 )
 const locked = computed(
   () => isDriveLocked(detail.error) || (concreteDestination.value && isDriveLocked(listing.error)),
@@ -920,9 +932,12 @@ watch(
 )
 
 const arrangeable = computed(() => concreteDestination.value && !isSearching.value)
-const dateColumn = computed<FilesDateColumn>(() =>
-  props.destination === 'recent' && !isSearching.value ? 'opened' : 'modified',
-)
+const dateColumn = computed<FilesDateColumn>(() => {
+  if (isSearching.value) return 'modified'
+  if (props.destination === 'recent') return 'opened'
+  if (props.destination === 'trash') return 'trashed'
+  return 'modified'
+})
 const offeredColumns = computed(() => FILES_COLUMNS.filter(isOfferedColumn))
 function isOfferedColumn(column: string) {
   if (column === 'owner') return !inOwnSpace.value
@@ -1482,6 +1497,20 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
   const can = nodeActions(row, signedIn.value)
   const groups: { group: string; hideLabel: true; options: DropdownActionOption[] }[] = [
     {
+      group: 'Restore',
+      hideLabel: true,
+      options: can.restore
+        ? [
+            {
+              key: 'restore',
+              label: __('Restore'),
+              icon: 'lucide-undo-2',
+              onClick: () => trash.restore([itemOf(row)]),
+            },
+          ]
+        : [],
+    },
+    {
       group: 'Open',
       hideLabel: true,
       options: [
@@ -1598,16 +1627,6 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
                 icon: 'lucide-trash-2',
                 theme: 'red' as const,
                 onClick: () => trashRow(row),
-              },
-            ]
-          : []),
-        ...(can.restore
-          ? [
-              {
-                key: 'restore',
-                label: 'Restore',
-                icon: 'lucide-undo-2',
-                onClick: () => trash.restore([itemOf(row)]),
               },
             ]
           : []),
