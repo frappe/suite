@@ -278,6 +278,83 @@ describe('agent undo: rows and columns', () => {
     expect([...log.head.lineSizes(MAIN, 'row'), ...log.head.lineSizes(MAIN, 'col')]).toEqual([])
   })
 
+  it('is refused, naming the column, when a person set the width it set since', async () => {
+    const log = logOf({ A1: 'a' })
+    const rev = await log.agent([{ op: 'width', range: 'Main!B:B', size: 200 }])
+    log.person({ op: 'size', sheet: MAIN, axis: 'col', ids: [[0, 2, 1]], set: { size: 150 } })
+
+    expect(refused(await log.undo(rev))).toEqual({
+      reason: 'undo_size',
+      sheet: 'Main',
+      cell: 'column B',
+      step: 1,
+    })
+    expect(log.head.lineSizes(MAIN, 'col')).toEqual([['0.2', { size: 150 }]])
+  })
+
+  it('is refused, naming the row, when a person set the height it set since', async () => {
+    const log = logOf({ A1: 'a' })
+    const rev = await log.agent([{ op: 'height', range: 'Main!2:3', size: 40 }])
+    log.person({
+      op: 'size',
+      sheet: MAIN,
+      axis: 'row',
+      ids: [[0, 3, 1]],
+      set: { size: 60, manual: true },
+    })
+
+    expect(refused(await log.undo(rev))).toEqual({
+      reason: 'undo_size',
+      sheet: 'Main',
+      cell: 'row 3',
+      step: 1,
+    })
+    expect(log.head.lineSizes(MAIN, 'row')).toEqual([
+      ['0.2', { size: 40, manual: true }],
+      ['0.3', { size: 60, manual: true }],
+    ])
+  })
+
+  it('undoes a hide a person already undid since, as there is nothing of theirs to keep', async () => {
+    const log = logOf({ A1: 'a', A2: 'b' })
+    const rev = await log.agent([
+      { op: 'hide', range: 'Main!2:2' },
+      { op: 'set', range: 'Main!A1', rows: [['c']] },
+    ])
+    log.person({ op: 'size', sheet: MAIN, axis: 'row', ids: [[0, 2, 1]], set: { hidden: null } })
+
+    await log.undone(rev)
+
+    expect(log.head.lineSizes(MAIN, 'row')).toEqual([])
+    expect(texts(log, ['A1'])).toEqual(['a'])
+  })
+
+  it('is not refused when a person already put the width back', async () => {
+    const log = logOf({ A1: 'a' })
+    const rev = await log.agent([
+      { op: 'width', range: 'Main!B:B', size: 200 },
+      { op: 'set', range: 'Main!B1', rows: [['x']] },
+    ])
+    log.person({ op: 'size', sheet: MAIN, axis: 'col', ids: [[0, 2, 1]], set: { size: null } })
+
+    await log.undone(rev)
+
+    expect(log.head.lineSizes(MAIN, 'col')).toEqual([])
+    expect(texts(log, ['B1'])).toEqual([''])
+  })
+
+  it('puts back a height a person changed and set back since', async () => {
+    const log = logOf({ A1: 'a' })
+    const rev = await log.agent([{ op: 'height', range: 'Main!2:2', size: 40 }])
+    const row2 = { op: 'size', sheet: MAIN, axis: 'row', ids: [[0, 2, 1]] } as const
+    log.person({ ...row2, set: { size: 60 } })
+    log.person({ ...row2, set: { size: 40 } })
+
+    await log.undone(rev)
+
+    expect(log.head.lineSizes(MAIN, 'row')).toEqual([])
+  })
+
   it('puts back rows it moved', async () => {
     const log = logOf({ A1: 'a', A2: 'b', A3: 'c' })
     const rev = await log.agent([{ op: 'move_rows', range: 'Main!3:3', to: 1 }])

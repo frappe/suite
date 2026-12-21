@@ -541,16 +541,65 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         formats = routes.spreadsheet_read(node, "Data!A1:A2", "formats")["sheets"][0]["formats"]
         self.assertEqual((tries, formats, self.cells(node)["Data"]), (2, {}, {"A2": "2"}))
 
-    def test_an_undo_of_sizes_a_person_changes_while_it_is_saved_is_worked_out_again_and_lands_whole(self):
+    def test_an_undo_of_sizes_a_person_changes_while_it_is_saved_is_worked_out_again_and_refused_whole(self):
         node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
         self.open_in_a_tab(node)
         rev = routes.spreadsheet_steps_apply(node, [{"op": "height", "range": "Data!1:2", "size": 40}])["rev"]
         row_1 = {"op": "size", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]]}
 
-        tries = self.undo_while_a_person_saves(node, rev, {**row_1, "set": {"size": 60, "manual": True}})
+        with self.assertRaisesRegex(agent.WriteRefused, r"^CHANGED: row 1 on Data was resized"):
+            self.undo_while_a_person_saves(node, rev, {**row_1, "set": {"size": 60, "manual": True}})
 
         sizes = routes.spreadsheet_read(node, "Data!A1:A2", "sizes")["sheets"][0]["sizes"]
-        self.assertEqual((tries, sizes["rows"]), (2, {}))
+        self.assertEqual(
+            sizes["rows"], {"1": {"size": 60, "manual": True}, "2": {"size": 40, "manual": True}}
+        )
+
+    def test_an_undo_of_a_width_a_person_set_since_is_refused_naming_the_column(self):
+        node = self.create([{"name": "Data", "rows": [["a", "b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "width", "range": "Data!B:B", "size": 200}])["rev"]
+        self.save({"op": "size", "sheet": "0.1", "axis": "col", "ids": [[0, 2, 1]], "set": {"size": 150}})
+        head = self.head(node)
+
+        with self.assertRaisesRegex(
+            agent.WriteRefused,
+            r"^CHANGED: column B on Data was resized after the change you undo",
+        ):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        sizes = routes.spreadsheet_read(node, "Data", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual((self.head(node), sizes["cols"]), (head, {"B": {"size": 150}}))
+
+    def test_an_undo_of_a_height_a_person_set_since_is_refused_naming_the_row(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "height", "range": "Data!2:2", "size": 40}])["rev"]
+        row_2 = {"op": "size", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}
+        self.save({**row_2, "set": {"size": 60, "manual": True}})
+
+        with self.assertRaisesRegex(agent.WriteRefused, r"^CHANGED: row 2 on Data was resized"):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        sizes = routes.spreadsheet_read(node, "Data", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual(sizes["rows"], {"2": {"size": 60, "manual": True}})
+
+    def test_an_undo_of_a_width_and_a_height_no_person_changed_since_puts_them_back(self):
+        node = self.create([{"name": "Data", "rows": [["a", "b"], ["c", "d"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node,
+            [
+                {"op": "width", "range": "Data!B:B", "size": 200},
+                {"op": "height", "range": "Data!2:2", "size": 40},
+            ],
+        )["rev"]
+        self.save(typed(A1="a person's text"))
+
+        routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        sizes = routes.spreadsheet_read(node, "Data", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual((sizes["rows"], sizes["cols"]), ({}, {}))
 
     def test_an_undo_of_a_dropdown_a_person_changes_while_it_is_saved_is_refused_not_half_done(self):
         node = self.create([{"name": "Data", "rows": [["a"]]}])
