@@ -14,6 +14,14 @@ vi.mock('reka-ui', async (original) => ({
 }))
 
 vi.mock('frappe-ui', () => ({
+  FormLabel: defineComponent({
+    props: { label: String },
+    setup: (props) => () => h('label', props.label),
+  }),
+  ErrorMessage: defineComponent({
+    props: { message: null },
+    setup: (props) => () => (props.message ? h('p', { role: 'alert' }, props.message) : null),
+  }),
   Dialog: defineComponent({
     props: { open: Boolean },
     setup:

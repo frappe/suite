@@ -4,18 +4,21 @@
       <DialogDescription class="sr-only">{{
         __('Add or edit rules that change how the selected cells look.')
       }}</DialogDescription>
-      <div class="sn-form-stack">
-        <div v-if="cfRulesForSheet.length" class="sn-cf-rule-list">
-          <div class="sn-cf-rule-list-title">{{ __('Rules on this sheet') }}</div>
+      <div class="flex flex-col gap-4">
+        <div
+          v-if="cfRulesForSheet.length"
+          class="flex flex-col gap-1 rounded-3 border border-outline-gray-2 bg-surface-gray-1 p-2"
+        >
+          <FormLabel :label="__('Rules on this sheet')" class="px-1 pb-1" />
           <div
             v-for="r in cfRulesForSheet"
             :key="r.id"
-            class="sn-cf-rule-row"
+            class="sn-cf-rule-row flex items-center gap-1"
             :class="{ 'sn-cf-rule-row--active': cfDialog.editId === r.id }"
           >
             <Button
               variant="outline"
-              class="sn-cf-rule-pick"
+              class="sn-cf-rule-pick min-w-0 flex-1 !justify-start"
               :label="cfRuleLabel(r)"
               @click="openRule(r.id)"
             />
@@ -57,7 +60,7 @@
             :label="__('And')"
             :placeholder="__('e.g. 100')"
           />
-          <div class="sn-cf-fmt">
+          <div class="flex items-center gap-3">
             <ColorPicker
               v-model="cfDialog.fmtColor"
               allow-default
@@ -104,7 +107,9 @@
                 </button>
               </template>
             </ColorPicker>
-            <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
+            <span class="flex-1 text-p-sm text-ink-gray-6"
+              >{{ __('Apply to range:') }} {{ cfRangeLabel }}</span
+            >
           </div>
         </template>
 
@@ -115,25 +120,25 @@
             :label="__('Variant')"
             :options="CF_SCALE_VARIANT_OPTIONS"
           />
-          <div class="sn-cf-scale">
-            <div class="sn-cf-stop">
-              <span>{{ __('Min') }}</span>
+          <div class="flex items-end gap-3">
+            <div class="flex flex-col gap-1.5">
+              <FormLabel :label="__('Min')" />
               <ColorPicker
                 v-model="cfDialog.scaleMin"
                 :title="__('Min colour')"
                 :fallback="cfDialog.scaleMin"
               />
             </div>
-            <div v-if="cfDialog.scaleVariant === '3color'" class="sn-cf-stop">
-              <span>{{ __('Mid') }}</span>
+            <div v-if="cfDialog.scaleVariant === '3color'" class="flex flex-col gap-1.5">
+              <FormLabel :label="__('Mid')" />
               <ColorPicker
                 v-model="cfDialog.scaleMid"
                 :title="__('Mid colour')"
                 :fallback="cfDialog.scaleMid"
               />
             </div>
-            <div class="sn-cf-stop">
-              <span>{{ __('Max') }}</span>
+            <div class="flex flex-col gap-1.5">
+              <FormLabel :label="__('Max')" />
               <ColorPicker
                 v-model="cfDialog.scaleMax"
                 :title="__('Max colour')"
@@ -142,7 +147,7 @@
             </div>
           </div>
           <div
-            class="sn-cf-scale-preview"
+            class="h-4.5 w-full rounded-1 border border-outline-gray-2"
             :style="{
               background:
                 cfDialog.scaleVariant === '3color'
@@ -150,27 +155,37 @@
                   : `linear-gradient(90deg, ${cfDialog.scaleMin}, ${cfDialog.scaleMax})`,
             }"
           />
-          <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
+          <span class="text-p-sm text-ink-gray-6"
+            >{{ __('Apply to range:') }} {{ cfRangeLabel }}</span
+          >
         </template>
 
         <template v-else-if="cfDialog.kind === 'data-bar'">
-          <div class="sn-cf-stop">
-            <span>{{ __('Bar colour') }}</span>
+          <div class="flex flex-col gap-1.5">
+            <FormLabel :label="__('Bar colour')" />
             <ColorPicker
               v-model="cfDialog.barColor"
               :title="__('Bar colour')"
               :fallback="cfDialog.barColor"
             />
           </div>
-          <div class="sn-cf-bar-preview">
-            <div v-for="t in [0.25, 0.5, 0.85]" :key="t" class="sn-cf-bar-row">
+          <div
+            class="flex flex-col gap-1 rounded-3 border border-outline-gray-2 bg-surface-gray-1 p-1.5"
+          >
+            <div
+              v-for="t in [0.25, 0.5, 0.85]"
+              :key="t"
+              class="h-3.5 overflow-hidden rounded-1 bg-surface-base"
+            >
               <div
-                class="sn-cf-bar-fill"
+                class="h-full opacity-[0.55]"
                 :style="{ width: t * 100 + '%', background: cfDialog.barColor }"
               />
             </div>
           </div>
-          <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
+          <span class="text-p-sm text-ink-gray-6"
+            >{{ __('Apply to range:') }} {{ cfRangeLabel }}</span
+          >
         </template>
 
         <template v-else-if="cfDialog.kind === 'icon-set'">
@@ -180,8 +195,10 @@
             :label="__('Icon set')"
             :options="CF_ICON_SET_OPTIONS"
           />
-          <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
-          <p class="sn-cf-hint">
+          <span class="text-p-sm text-ink-gray-6"
+            >{{ __('Apply to range:') }} {{ cfRangeLabel }}</span
+          >
+          <p class="text-p-sm text-ink-gray-6">
             {{ __('Values are split into three equal buckets across the range.') }}
           </p>
         </template>
@@ -200,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, FormControl } from 'frappe-ui'
+import { Button, Dialog, FormControl, FormLabel } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, reactive } from 'vue'
 
@@ -517,138 +534,23 @@ const cfRulesForSheet = computed(() => {
 
 <style scoped>
 .sn-swatch-btn {
-  @apply rounded-3;
-  position: relative;
-  height: 28px;
-  width: 28px;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  border: 1px solid transparent;
-  gap: 1px;
-  transition: background-color 0.12s;
-  background: transparent;
-  padding: 0;
+  @apply relative inline-flex size-7 cursor-pointer flex-col items-center justify-center gap-px rounded-3 border border-transparent bg-transparent p-0 transition-colors;
 }
 .sn-swatch-btn:hover,
 .sn-swatch-btn.is-open {
-  background: var(--surface-gray-3);
+  @apply bg-surface-gray-3;
 }
 .sn-swatch-glyph {
-  width: 14px;
-  height: 14px;
-  color: var(--ink-gray-8);
-  pointer-events: none;
+  @apply pointer-events-none size-3.5 text-ink-gray-8;
 }
 .sn-swatch-underline {
-  @apply rounded-none;
-  width: 16px;
+  @apply pointer-events-none w-4 rounded-none;
   height: 3px;
-  pointer-events: none;
 }
 .sn-swatch-fill {
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
 }
 
-.sn-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sn-cf-fmt {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-}
-.sn-cf-fmt-label {
-  @apply text-xs;
-  color: var(--ink-gray-6);
-  flex: 1;
-}
-.sn-cf-hint {
-  @apply text-2xs;
-  color: var(--ink-gray-5);
-  margin: 0;
-  line-height: 1.4;
-}
-
-.sn-cf-scale {
-  display: flex;
-  gap: 12px;
-  align-items: flex-end;
-}
-.sn-cf-stop {
-  @apply text-2xs;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--ink-gray-6);
-}
-.sn-cf-stop input {
-  @apply rounded-3;
-  width: 32px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--outline-gray-2);
-  cursor: pointer;
-}
-.sn-cf-scale-preview {
-  @apply rounded-1;
-  height: 18px;
-  width: 100%;
-  border: 1px solid var(--outline-gray-2);
-}
-
-.sn-cf-bar-preview {
-  @apply rounded-3;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  background: var(--surface-gray-1);
-  border: 1px solid var(--outline-gray-2);
-}
-.sn-cf-bar-row {
-  @apply rounded-1;
-  height: 14px;
-  background: var(--surface-base);
-  overflow: hidden;
-}
-.sn-cf-bar-fill {
-  height: 100%;
-  opacity: 0.55;
-}
-
-.sn-cf-rule-list {
-  @apply rounded-3;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  background: var(--surface-gray-1);
-  border: 1px solid var(--outline-gray-2);
-}
-.sn-cf-rule-list-title {
-  @apply text-2xs;
-  font-weight: 500;
-  color: var(--ink-gray-6);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 4px 4px;
-}
-.sn-cf-rule-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.sn-cf-rule-pick {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-}
 .sn-cf-rule-row--active .sn-cf-rule-pick {
   border-color: var(--ink-gray-9);
 }

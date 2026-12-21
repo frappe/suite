@@ -9,187 +9,196 @@
       <DialogDescription class="sr-only">{{
         __('Choose the source range and the fields of the pivot table.')
       }}</DialogDescription>
-      <div class="pv-section">
-        <p class="pv-label">{{ __('Source') }}</p>
-        <div class="pv-range-row">
-          <FormControl
-            type="select"
-            v-model="sourceSheetInput"
-            :options="sheetOptions"
-            class="pv-source-sheet"
-            @update:model-value="detectFields"
-          />
-          <FormControl
-            v-model="rangeInput"
-            type="text"
-            :placeholder="__('e.g. A1:F100')"
-            class="pv-range-input"
-            @blur="detectFields"
-            @keydown.enter.prevent="detectFields"
-          />
-          <Button size="sm" variant="outline" :label="__('Detect fields')" @click="detectFields" />
-        </div>
-        <FormControl
-          type="checkbox"
-          v-model="hasHeader"
-          :label="__('First row is header')"
-          class="pv-header-toggle"
-          @change="onHeaderToggle"
-        />
-        <p v-if="rangeError" class="pv-error">{{ rangeError }}</p>
-      </div>
-
-      <div v-if="availableFields.length" class="pv-buckets">
-        <div class="pv-bucket">
-          <p class="pv-bucket-label">
-            <span class="lucide-text-align-start pv-bucket-icon" aria-hidden="true" />
-            {{ __('Rows') }}
-          </p>
-          <div class="pv-bucket-body">
-            <div v-for="f in rowFields" :key="f" class="pv-chip">
-              <span class="pv-chip-label">{{ f }}</span>
-              <Button
-                variant="ghost"
-                size="xs"
-                icon="lucide-x"
-                class="pv-chip-x"
-                :aria-label="__('Remove {0}', [f])"
-                @click="removeFrom('rows', f)"
+      <div class="flex flex-col gap-5">
+        <div class="flex flex-col gap-2">
+          <div class="flex min-w-0 items-end gap-2">
+            <div class="w-40 shrink-0">
+              <FormControl
+                type="select"
+                v-model="sourceSheetInput"
+                :label="__('Source')"
+                :options="sheetOptions"
+                @update:model-value="detectFields"
               />
             </div>
-            <PivotFieldPicker
-              :fields="pickableFields('rows')"
-              @select="(f) => addTo('rows', f)"
-              @opened="pickerOpenCount++"
-              @closed="pickerOpenCount--"
-            >
-              <template #default="{ isOpen }">
-                <Button
-                  size="sm"
-                  :variant="isOpen ? 'subtle' : 'ghost'"
-                  icon="lucide-plus"
-                  :label="__('Add field')"
-                  aria-haspopup="listbox"
-                  :aria-expanded="isOpen"
-                  class="pv-add-btn"
-                />
-              </template>
-            </PivotFieldPicker>
+            <FormControl
+              v-model="rangeInput"
+              type="text"
+              :placeholder="__('e.g. A1:F100')"
+              :aria-label="__('Source range')"
+              class="min-w-0 flex-1"
+              @blur="detectFields"
+              @keydown.enter.prevent="detectFields"
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              :label="__('Detect fields')"
+              @click="detectFields"
+            />
           </div>
+          <FormControl
+            type="checkbox"
+            v-model="hasHeader"
+            :label="__('First row is header')"
+            @change="onHeaderToggle"
+          />
+          <ErrorMessage :message="rangeError" />
         </div>
 
-        <div class="pv-bucket">
-          <p class="pv-bucket-label">
-            <span class="lucide-columns-2 pv-bucket-icon" aria-hidden="true" /> {{ __('Columns') }}
-          </p>
-          <div class="pv-bucket-body">
-            <div v-for="f in colFields" :key="f" class="pv-chip">
-              <span class="pv-chip-label">{{ f }}</span>
-              <Button
-                variant="ghost"
-                size="xs"
-                icon="lucide-x"
-                class="pv-chip-x"
-                :aria-label="__('Remove {0}', [f])"
-                @click="removeFrom('cols', f)"
-              />
-            </div>
-            <PivotFieldPicker
-              :fields="pickableFields('cols')"
-              @select="(f) => addTo('cols', f)"
-              @opened="pickerOpenCount++"
-              @closed="pickerOpenCount--"
-            >
-              <template #default="{ isOpen }">
+        <div v-if="availableFields.length" class="grid grid-cols-3 gap-3">
+          <div class="pv-bucket">
+            <p class="pv-bucket-label">
+              <span class="lucide-text-align-start size-3" aria-hidden="true" />
+              {{ __('Rows') }}
+            </p>
+            <div class="pv-bucket-body">
+              <div v-for="f in rowFields" :key="f" class="pv-chip">
+                <span class="pv-chip-label">{{ f }}</span>
                 <Button
-                  size="sm"
-                  :variant="isOpen ? 'subtle' : 'ghost'"
-                  icon="lucide-plus"
-                  :label="__('Add field')"
-                  aria-haspopup="listbox"
-                  :aria-expanded="isOpen"
-                  class="pv-add-btn"
-                />
-              </template>
-            </PivotFieldPicker>
-          </div>
-        </div>
-
-        <div class="pv-bucket">
-          <p class="pv-bucket-label">
-            <span class="lucide-hash pv-bucket-icon" aria-hidden="true" /> {{ __('Values') }}
-          </p>
-          <div class="pv-bucket-body">
-            <div v-for="v in valueFields" :key="v.field" class="pv-chip pv-chip--value">
-              <Dropdown :options="aggOpts(v)" @update:open="onAggDropdownToggle">
-                <Button
-                  variant="subtle"
+                  variant="ghost"
                   size="xs"
-                  icon-right="lucide-chevron-down"
-                  :label="v.agg.toUpperCase()"
-                  class="pv-agg-btn"
+                  icon="lucide-x"
+                  class="pv-chip-x"
+                  :aria-label="__('Remove {0}', [f])"
+                  @click="removeFrom('rows', f)"
                 />
-              </Dropdown>
-              <span class="pv-chip-label">{{ v.field }}</span>
-              <Button
-                variant="ghost"
-                size="xs"
-                icon="lucide-x"
-                class="pv-chip-x"
-                :aria-label="__('Remove {0}', [v.field])"
-                @click="removeFrom('values', v.field)"
-              />
+              </div>
+              <PivotFieldPicker
+                :fields="pickableFields('rows')"
+                @select="(f) => addTo('rows', f)"
+                @opened="pickerOpenCount++"
+                @closed="pickerOpenCount--"
+              >
+                <template #default="{ isOpen }">
+                  <Button
+                    size="sm"
+                    :variant="isOpen ? 'subtle' : 'ghost'"
+                    icon="lucide-plus"
+                    :label="__('Add field')"
+                    aria-haspopup="listbox"
+                    :aria-expanded="isOpen"
+                    class="pv-add-btn"
+                  />
+                </template>
+              </PivotFieldPicker>
             </div>
-            <PivotFieldPicker
-              :fields="pickableFields('values')"
-              @select="(f) => addTo('values', f)"
-              @opened="pickerOpenCount++"
-              @closed="pickerOpenCount--"
-            >
-              <template #default="{ isOpen }">
+          </div>
+
+          <div class="pv-bucket">
+            <p class="pv-bucket-label">
+              <span class="lucide-columns-2 size-3" aria-hidden="true" /> {{ __('Columns') }}
+            </p>
+            <div class="pv-bucket-body">
+              <div v-for="f in colFields" :key="f" class="pv-chip">
+                <span class="pv-chip-label">{{ f }}</span>
                 <Button
-                  size="sm"
-                  :variant="isOpen ? 'subtle' : 'ghost'"
-                  icon="lucide-plus"
-                  :label="__('Add field')"
-                  aria-haspopup="listbox"
-                  :aria-expanded="isOpen"
-                  class="pv-add-btn"
+                  variant="ghost"
+                  size="xs"
+                  icon="lucide-x"
+                  class="pv-chip-x"
+                  :aria-label="__('Remove {0}', [f])"
+                  @click="removeFrom('cols', f)"
                 />
-              </template>
-            </PivotFieldPicker>
+              </div>
+              <PivotFieldPicker
+                :fields="pickableFields('cols')"
+                @select="(f) => addTo('cols', f)"
+                @opened="pickerOpenCount++"
+                @closed="pickerOpenCount--"
+              >
+                <template #default="{ isOpen }">
+                  <Button
+                    size="sm"
+                    :variant="isOpen ? 'subtle' : 'ghost'"
+                    icon="lucide-plus"
+                    :label="__('Add field')"
+                    aria-haspopup="listbox"
+                    :aria-expanded="isOpen"
+                    class="pv-add-btn"
+                  />
+                </template>
+              </PivotFieldPicker>
+            </div>
+          </div>
+
+          <div class="pv-bucket">
+            <p class="pv-bucket-label">
+              <span class="lucide-hash size-3" aria-hidden="true" /> {{ __('Values') }}
+            </p>
+            <div class="pv-bucket-body">
+              <div v-for="v in valueFields" :key="v.field" class="pv-chip pv-chip--value">
+                <Dropdown :options="aggOpts(v)" @update:open="onAggDropdownToggle">
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    icon-right="lucide-chevron-down"
+                    :label="v.agg.toUpperCase()"
+                    class="pv-agg-btn"
+                  />
+                </Dropdown>
+                <span class="pv-chip-label">{{ v.field }}</span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  icon="lucide-x"
+                  class="pv-chip-x"
+                  :aria-label="__('Remove {0}', [v.field])"
+                  @click="removeFrom('values', v.field)"
+                />
+              </div>
+              <PivotFieldPicker
+                :fields="pickableFields('values')"
+                @select="(f) => addTo('values', f)"
+                @opened="pickerOpenCount++"
+                @closed="pickerOpenCount--"
+              >
+                <template #default="{ isOpen }">
+                  <Button
+                    size="sm"
+                    :variant="isOpen ? 'subtle' : 'ghost'"
+                    icon="lucide-plus"
+                    :label="__('Add field')"
+                    aria-haspopup="listbox"
+                    :aria-expanded="isOpen"
+                    class="pv-add-btn"
+                  />
+                </template>
+              </PivotFieldPicker>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div v-if="previewTable.length" class="pv-section">
-        <p class="pv-label">
-          {{ __('Preview') }} <span class="pv-preview-hint">{{ __('(first 6 rows)') }}</span>
-        </p>
-        <div class="pv-preview-wrap">
-          <table class="pv-preview-table">
-            <thead>
-              <tr>
-                <th v-for="(h, i) in previewTable[0]" :key="i" class="pv-th">{{ h }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(row, ri) in previewTable.slice(1)"
-                :key="ri"
-                :class="{ 'pv-total-row': ri === previewTable.length - 2 }"
-              >
-                <td
-                  v-for="(cell, ci) in row"
-                  :key="ci"
-                  class="pv-td"
-                  :class="{ 'pv-td--num': typeof cell === 'number' }"
+        <div v-if="previewTable.length" class="flex flex-col gap-1.5">
+          <div class="flex items-baseline gap-1.5">
+            <FormLabel :label="__('Preview')" />
+            <span class="text-sm text-ink-gray-4">{{ __('(first 6 rows)') }}</span>
+          </div>
+          <div class="max-h-50 overflow-auto rounded-4 border border-outline-gray-2">
+            <table class="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th v-for="(h, i) in previewTable[0]" :key="i" class="pv-th">{{ h }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(row, ri) in previewTable.slice(1)"
+                  :key="ri"
+                  :class="{ 'pv-total-row': ri === previewTable.length - 2 }"
                 >
-                  {{ typeof cell === 'number' ? Number(cell.toPrecision(15)) : cell }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  <td
+                    v-for="(cell, ci) in row"
+                    :key="ci"
+                    class="pv-td"
+                    :class="{ 'pv-td--num': typeof cell === 'number' }"
+                  >
+                    {{ typeof cell === 'number' ? Number(cell.toPrecision(15)) : cell }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </template>
@@ -209,7 +218,7 @@
 </template>
 
 <script setup>
-import { Button, Dialog, Dropdown, FormControl } from 'frappe-ui'
+import { Button, Dialog, Dropdown, ErrorMessage, FormControl, FormLabel } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
@@ -414,153 +423,47 @@ function onConfirm() {
 </script>
 
 <style scoped>
-.pv-section {
-  margin-bottom: 20px;
-}
-
-.pv-label {
-  @apply text-xs;
-  font-weight: 600;
-  color: var(--ink-gray-6);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin: 0 0 8px;
-}
-
-.pv-range-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-.pv-header-toggle {
-  margin-top: 8px;
-}
-.pv-range-input {
-  flex: 1 1 0;
-  min-width: 220px;
-}
-.pv-source-sheet {
-  flex: 0 0 160px;
-  width: 160px;
-  min-width: 0;
-}
-
-.pv-error {
-  @apply text-xs;
-  color: var(--ink-red-5);
-  margin: 4px 0 0;
-}
-
-.pv-buckets {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 20px;
-}
 .pv-bucket {
-  @apply rounded-4;
-  border: 1px solid var(--outline-gray-2);
-  padding: 10px 10px 8px;
-  min-height: 100px;
-  display: flex;
-  flex-direction: column;
+  @apply flex min-h-25 flex-col rounded-4 border border-outline-gray-2 px-2.5 pb-2 pt-2.5;
 }
 .pv-bucket-label {
-  @apply text-2xs;
-  font-weight: 600;
-  color: var(--ink-gray-5);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 0 8px;
+  @apply mb-2 flex items-center gap-1 text-sm text-ink-gray-6;
 }
-.pv-bucket-icon {
-  width: 12px;
-  height: 12px;
-}
-
 .pv-bucket-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
+  @apply flex flex-1 flex-col gap-1;
 }
 
 .pv-chip {
-  @apply rounded-3 text-xs;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--surface-gray-2);
-  padding: 3px 6px 3px 8px;
-  color: var(--ink-gray-8);
+  @apply flex items-center gap-1 rounded-3 bg-surface-gray-2 py-0.5 pl-2 pr-1.5 text-xs text-ink-gray-8;
 }
 .pv-chip--value {
-  padding-left: 4px;
+  @apply pl-1;
 }
 .pv-chip-label {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @apply flex-1 truncate;
 }
 .pv-chip-x,
 .pv-agg-btn {
-  flex-shrink: 0;
+  @apply shrink-0;
 }
 
 .pv-add-btn {
-  margin-top: 2px;
+  @apply mt-0.5;
 }
 .pv-add-btn :deep(button) {
-  @apply text-xs;
-  color: var(--ink-gray-5);
+  @apply text-xs text-ink-gray-5;
 }
 
-.pv-preview-hint {
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--ink-gray-4);
-}
-.pv-preview-wrap {
-  @apply rounded-4;
-  overflow-x: auto;
-  border: 1px solid var(--outline-gray-2);
-  max-height: 200px;
-  overflow-y: auto;
-}
-.pv-preview-table {
-  @apply text-xs;
-  width: 100%;
-  border-collapse: collapse;
-}
 .pv-th {
-  background: var(--surface-gray-2);
-  font-weight: 600;
-  color: var(--ink-gray-7);
-  padding: 6px 10px;
-  text-align: left;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--outline-gray-2);
-  position: sticky;
-  top: 0;
+  @apply sticky top-0 whitespace-nowrap border-b border-outline-gray-2 bg-surface-gray-2 px-2.5 py-1.5 text-left text-xs-semibold text-ink-gray-7;
 }
 .pv-td {
-  padding: 5px 10px;
-  color: var(--ink-gray-8);
-  border-bottom: 1px solid var(--outline-gray-1);
-  white-space: nowrap;
+  @apply whitespace-nowrap border-b border-outline-gray-1 px-2.5 py-1 text-ink-gray-8;
 }
 .pv-td--num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+  @apply text-right tabular-nums;
 }
 .pv-total-row .pv-td {
-  font-weight: 600;
-  background: var(--surface-gray-1);
+  @apply bg-surface-gray-1 text-xs-semibold;
 }
 </style>

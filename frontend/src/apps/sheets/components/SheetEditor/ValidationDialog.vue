@@ -4,7 +4,7 @@
       <DialogDescription class="sr-only">{{
         __('Choose which values the selected cells accept.')
       }}</DialogDescription>
-      <div class="sn-form-stack">
+      <div class="flex flex-col gap-4">
         <FormControl
           v-model="validationDialog.type"
           type="select"
@@ -17,9 +17,13 @@
           ]"
         />
 
-        <div v-if="validationDialog.type === 'list'" ref="vdListEl" class="sn-vd-list">
-          <label class="sn-vd-list-label">{{ __('Items') }}</label>
-          <div v-for="(item, i) in validationDialog.listItems" :key="i" class="sn-vd-item">
+        <div v-if="validationDialog.type === 'list'" ref="vdListEl" class="flex flex-col gap-1.5">
+          <FormLabel :label="__('Items')" />
+          <div
+            v-for="(item, i) in validationDialog.listItems"
+            :key="i"
+            class="sn-vd-item flex items-center gap-2"
+          >
             <ColorPicker
               :model-value="item.color || ''"
               allow-default
@@ -58,7 +62,7 @@
             variant="ghost"
             icon-left="lucide-plus"
             :label="__('Add item')"
-            class="sn-vd-add"
+            class="mt-0.5 self-start"
             @click="addListItem()"
           />
         </div>
@@ -80,7 +84,10 @@
           ]"
         />
 
-        <div v-if="['number', 'text_length'].includes(validationDialog.type)" class="sn-vd-vals">
+        <div
+          v-if="['number', 'text_length'].includes(validationDialog.type)"
+          class="grid grid-cols-2 gap-3"
+        >
           <FormControl
             v-model="validationDialog.val1"
             type="number"
@@ -98,7 +105,7 @@
           />
         </div>
 
-        <p v-if="missing" class="sn-vd-missing">{{ missing }}</p>
+        <p v-if="missing" class="text-p-sm text-ink-gray-6">{{ missing }}</p>
 
         <FormControl
           v-model="validationDialog.message"
@@ -137,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, FormControl, TextInput } from 'frappe-ui'
+import { Button, Dialog, FormControl, FormLabel, TextInput } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, reactive, ref } from 'vue'
 
@@ -326,55 +333,13 @@ function removeValidation() {
 </script>
 
 <style scoped>
-.sn-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.sn-vd-vals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.sn-vd-missing {
-  @apply text-xs;
-  margin: 0;
-  color: var(--ink-gray-5);
-}
-
-.sn-vd-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sn-vd-list-label {
-  @apply text-xs;
-  color: var(--ink-gray-5);
-}
-.sn-vd-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .sn-vd-swatch {
-  @apply rounded-3;
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--outline-gray-2);
-  cursor: pointer;
-  padding: 0;
+  @apply size-7 shrink-0 cursor-pointer rounded-3 border border-outline-gray-2 p-0;
 }
 .sn-vd-swatch:hover,
 .sn-vd-swatch.is-open {
   box-shadow:
     0 0 0 2px var(--surface-base),
     0 0 0 3.5px var(--outline-gray-4);
-}
-.sn-vd-add {
-  align-self: flex-start;
-  margin-top: 2px;
 }
 </style>

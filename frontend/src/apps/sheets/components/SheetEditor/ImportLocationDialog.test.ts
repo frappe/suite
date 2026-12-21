@@ -36,7 +36,11 @@ vi.mock('frappe-ui', () => {
         ),
     { props: ['modelValue', 'options'], emits: ['update:modelValue'] },
   )
-  return { Dialog, Button, FormControl }
+  const FormLabel = defineComponent({
+    props: { label: String },
+    setup: (props) => () => h('label', props.label),
+  })
+  return { Dialog, Button, FormControl, FormLabel }
 })
 
 vi.mock('reka-ui', () => ({

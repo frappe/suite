@@ -631,7 +631,7 @@
           <DialogDescription class="sr-only">{{
             __('Type a number format code and check the preview.')
           }}</DialogDescription>
-          <div class="sn-form-stack">
+          <div class="flex flex-col gap-4">
             <FormControl
               v-model="customFormatDialog.pattern"
               :label="__('Format code')"
