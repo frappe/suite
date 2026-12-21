@@ -74,7 +74,7 @@
               :variant="isHex(modelValue) ? 'ghost' : 'subtle'"
               size="xs"
               icon-left="lucide-slash"
-              :label="defaultText || __('Default')"
+              :label="__('Default')"
               :aria-label="defaultLabel || __('Default')"
               :aria-pressed="!isHex(modelValue)"
               @click="choose(defaultValue, close)"
@@ -227,7 +227,6 @@ const props = defineProps({
   allowDefault: { type: Boolean, default: false },
   defaultValue: { type: String, default: '' },
   defaultLabel: { type: String, default: '' },
-  defaultText: { type: String, default: '' },
   title: { type: String, default: '' },
   fallback: { type: String, default: '#000000' },
 })

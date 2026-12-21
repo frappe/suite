@@ -28,15 +28,17 @@
         <div class="sn-borders-rule" />
         <div class="sn-borders-label">{{ __('Border colour') }}</div>
         <div class="sn-borders-colours">
-          <Tooltip :text="__('Automatic')">
+          <Tooltip :text="__('Default border color')">
             <button
               type="button"
               class="sn-borders-dot sn-borders-auto"
               :class="{ sel: !colour }"
-              :aria-label="__('Automatic')"
+              :aria-label="__('Default border color')"
               :aria-pressed="!colour"
               @click="emit('update:color', '')"
-            />
+            >
+              <span class="lucide-slash size-3" aria-hidden="true" />
+            </button>
           </Tooltip>
           <button
             v-for="c in COLOURS"
@@ -189,7 +191,7 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
   box-shadow: inset 0 0 0 1px var(--outline-gray-3);
 }
 .sn-borders-auto {
-  background: linear-gradient(135deg, var(--ink-gray-9) 50%, var(--surface-base) 50%);
+  background: var(--surface-base);
   box-shadow: inset 0 0 0 1px var(--outline-gray-3);
 }
 .sn-borders-auto.sel {

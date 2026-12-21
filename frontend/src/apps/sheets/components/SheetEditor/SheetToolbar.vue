@@ -205,8 +205,7 @@
         <ColorPicker
           :model-value="activeFormat.backgroundColor || ''"
           allow-default
-          :default-label="__('No fill')"
-          :default-text="__('None')"
+          :default-label="__('Default fill')"
           :title="__('Fill colour')"
           fallback="#ffffff"
           @update:model-value="emit('set-color', 'backgroundColor', $event)"
