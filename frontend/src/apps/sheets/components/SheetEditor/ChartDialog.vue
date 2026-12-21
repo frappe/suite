@@ -77,11 +77,13 @@
               <div
                 class="flex flex-col gap-2"
                 role="group"
-                :aria-label="chartType === 'pie' ? __('Values') : __('Series')"
+                :aria-labelledby="`${headingId}-series`"
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-baseline gap-1.5">
-                    <FormLabel :label="chartType === 'pie' ? __('Values') : __('Series')" />
+                    <span :id="`${headingId}-series`" class="text-sm text-ink-gray-5">{{
+                      chartType === 'pie' ? __('Values') : __('Series')
+                    }}</span>
                     <span class="text-sm text-ink-gray-5"
                       >{{ yCols.length }} / {{ columns.length - 1 }}</span
                     >
@@ -106,23 +108,25 @@
                     :label="seriesFilter ? __('Select visible') : __('Select all')"
                     @update:model-value="toggleMasterSelection"
                   />
-                  <div
-                    v-for="col in filteredColumns"
-                    :key="col.idx"
-                    class="flex items-center justify-between gap-2"
-                  >
-                    <Checkbox
-                      class="min-w-0 [overflow-wrap:anywhere]"
-                      :model-value="yCols.includes(col.idx)"
-                      :label="col.label"
-                      @update:model-value="_toggleY(col.idx)"
-                    />
-                    <span
-                      v-if="col.isNumeric"
-                      class="rounded-1 bg-surface-gray-2 px-1.5 text-2xs-semibold text-ink-gray-6"
-                      :title="__('Numbers')"
-                      >#</span
+                  <div class="-m-1 flex max-h-55 flex-col gap-2 overflow-y-auto p-1">
+                    <div
+                      v-for="col in filteredColumns"
+                      :key="col.idx"
+                      class="flex items-center justify-between gap-2"
                     >
+                      <Checkbox
+                        class="min-w-0 [overflow-wrap:anywhere]"
+                        :model-value="yCols.includes(col.idx)"
+                        :label="col.label"
+                        @update:model-value="_toggleY(col.idx)"
+                      />
+                      <span
+                        v-if="col.isNumeric"
+                        class="rounded-1 bg-surface-gray-2 px-1.5 text-2xs-semibold text-ink-gray-6"
+                        :title="__('Numbers')"
+                        >#</span
+                      >
+                    </div>
                   </div>
                 </template>
                 <div v-else class="py-3 text-center text-xs text-ink-gray-5">
@@ -157,8 +161,10 @@
               :placeholder="__('(optional)')"
             />
 
-            <div class="flex flex-col gap-1" role="group" :aria-label="__('Display')">
-              <FormLabel :label="__('Display')" />
+            <div class="flex flex-col gap-1" role="group" :aria-labelledby="`${headingId}-display`">
+              <span :id="`${headingId}-display`" class="mb-1 text-sm text-ink-gray-5">{{
+                __('Display')
+              }}</span>
               <Switch v-if="chartType !== 'pie'" v-model="opts.showLegend" :label="__('Legend')" />
               <Switch v-model="opts.dataLabels" :label="__('Data labels')" />
               <Switch
@@ -178,9 +184,15 @@
               />
             </div>
 
-            <div class="flex flex-col gap-1.5" role="group" :aria-label="__('Colours')">
+            <div
+              class="flex flex-col gap-1.5"
+              role="group"
+              :aria-labelledby="`${headingId}-colours`"
+            >
               <div class="flex min-h-7 items-center justify-between gap-2">
-                <FormLabel :label="__('Colours')" />
+                <span :id="`${headingId}-colours`" class="text-sm text-ink-gray-5">{{
+                  __('Colours')
+                }}</span>
                 <Button
                   v-if="hasCustomColors"
                   size="sm"
@@ -259,7 +271,6 @@ import {
   Dialog,
   ErrorMessage,
   FormControl,
-  FormLabel,
   Switch,
   TabButtons,
   TabList,
@@ -276,6 +287,7 @@ import {
   reactive,
   ref,
   shallowRef,
+  useId,
   watch,
 } from 'vue'
 
@@ -315,6 +327,7 @@ const show = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
+const headingId = useId()
 const settingsTab = ref('setup')
 const rangeInput = ref('')
 const rangeError = ref('')

@@ -18,7 +18,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Checkbox')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
-  ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormLabel')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tabs')),
@@ -93,10 +92,16 @@ async function openDialog(displays: string[][], existingConfig: ChartConfig | nu
       h(ChartDialog, {
         modelValue: open.value,
         'onUpdate:modelValue': (v: boolean) => (open.value = v),
-        readRange: async () => ({ displays, numFmts: null }),
+        readRange: async (
+          _sheet: string,
+          r: { r0: number; c0: number; r1: number; c1: number },
+        ) => ({
+          displays: displays.slice(r.r0, r.r1 + 1).map((row) => row.slice(r.c0, r.c1 + 1)),
+          numFmts: null,
+        }),
         usedExtent: () => null,
         currentSheet: 'Sheet1',
-        initialRange: `A1:B${displays.length}`,
+        initialRange: `A1:${'ABCD'[displays[0]!.length - 1]}${displays.length}`,
         chartId: existingConfig?.id ?? '',
         existingConfig,
         onConfirm: (c: Record<string, unknown>) => confirmed.push(c),
@@ -156,6 +161,25 @@ async function openDialog(displays: string[][], existingConfig: ChartConfig | nu
       if (!(el instanceof HTMLInputElement)) throw new Error(`no "${label}" text field`)
       el.value = value
       el.dispatchEvent(new Event('input', { bubbles: true }))
+      await settle()
+    },
+    async leave(label: string) {
+      field(label)?.dispatchEvent(new FocusEvent('blur'))
+      await settle()
+    },
+    async enter(label: string) {
+      field(label)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      await settle()
+    },
+    async choose(label: string, option: string) {
+      field(label)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      await settle()
+      const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (el) => el.textContent?.trim() === option,
+      )
+      if (!item) throw new Error(`no "${option}" option`)
+      item.focus()
+      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       await settle()
     },
     text: (label: string) => {
@@ -263,7 +287,7 @@ describe('Setup and Customize', () => {
     expect(d.confirm()).toEqual({
       id: undefined,
       sourceSheet: 'Sheet1',
-      sourceRange: 'A1:B3',
+      sourceRange: 'A1:D3',
       chartType: 'area',
       title: 'Sales',
       hasHeader: false,
@@ -278,6 +302,35 @@ describe('Setup and Customize', () => {
         colorScheme: CHART_PALETTES[1]!.colors,
       },
     })
+  })
+
+  it('combine rows the way that is picked', async () => {
+    const d = await openDialog(SALES)
+    await d.choose('Combine rows', 'Average')
+    expect(d.preview().options.aggregate).toBe('avg')
+    expect(d.root.textContent).toContain('Rows sharing the same X value are grouped')
+    expect(d.confirm()).toHaveProperty(['options', 'aggregate'], 'avg')
+  })
+
+  it.each<[string, (d: Awaited<ReturnType<typeof openDialog>>) => Promise<void>]>([
+    ['Enter', (d) => d.enter('Data range')],
+    ['leaving the field', (d) => d.leave('Data range')],
+    ['Detect', (d) => d.press('Detect')],
+  ])('read a new data range on %s', async (_how, commit) => {
+    const d = await openDialog(SALES)
+    await d.type('Data range', 'A1:C3')
+    await commit(d)
+    expect([d.has('Revenue'), d.has('Cost')]).toEqual([true, false])
+    expect(d.preview()).toMatchObject({ encoding: { x: 0, y: [2] } })
+    expect(d.confirm()).toMatchObject({ sourceRange: 'A1:C3', encoding: { x: 0, y: [2] } })
+  })
+
+  it('say so when a data range cannot be read, and hold back Insert', async () => {
+    const d = await openDialog(SALES)
+    await d.type('Data range', 'nonsense')
+    await d.enter('Data range')
+    expect(d.root.textContent).toContain('Could not read range.')
+    expect(d.button('Insert chart').disabled).toBe(true)
   })
 
   it('pick series by hand, by filter, all at once or numbers only', async () => {
