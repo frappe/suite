@@ -71,7 +71,7 @@
       </span>
       <span
         v-if="!notification.read"
-        class="mt-2 size-2 shrink-0 rounded-full bg-surface-amber-7"
+        class="mt-2 size-2 shrink-0 rounded-full bg-surface-red-7"
         role="img"
         :aria-label="__('Unread')"
       />

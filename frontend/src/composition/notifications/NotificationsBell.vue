@@ -5,7 +5,7 @@
         <template #suffix>
           <span
             v-if="unread > 0"
-            class="absolute -right-1 -top-1 min-w-4 rounded-full bg-surface-amber-7 px-1 text-center text-2xs-medium leading-4 text-white"
+            class="absolute -right-1 -top-1 min-w-4 rounded-full bg-surface-red-7 px-1 text-center text-2xs-medium leading-4 text-white"
             data-testid="notification-count"
           >
             {{ unreadLabel(unread) }}

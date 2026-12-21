@@ -208,7 +208,7 @@ describe('Notifications bell', () => {
   it('marks only unread rows, with a dot, and sets just the person and the item apart', () => {
     const rows = notificationRows(mount())
     const [unread, , read] = rows
-    expect(unread?.className).not.toMatch(/bg-surface-amber/)
+    expect(unread?.className).not.toMatch(/bg-surface-red/)
     expect(unread?.querySelector('[aria-label="Unread"]')).not.toBeNull()
     expect(read?.querySelector('[aria-label="Unread"]')).toBeNull()
     expect(
