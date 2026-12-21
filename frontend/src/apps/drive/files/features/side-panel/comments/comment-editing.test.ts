@@ -81,10 +81,9 @@ describe('editing and deleting a comment', () => {
   }
 
   async function pick(host: Element, text: string, item: string) {
-    const block = [...host.querySelectorAll('li div')].find(
+    const owner = [...host.querySelectorAll('[data-open-thread] li')].find(
       (element) => element.querySelector(':scope > p:not(.flex)')?.textContent?.trim() === text,
-    )
-    const owner = labelled(block!, 'More comment actions') ? block! : block!.closest('li')!
+    )!
     await click(labelled(owner, 'More comment actions'))
     const option = [...owner.querySelectorAll('[role="menuitem"]')].find(
       (element) => element.textContent === item,
@@ -98,7 +97,7 @@ describe('editing and deleting a comment', () => {
     await settled()
   }
 
-  it('offers ⋯ on an open thread’s comments only to their author', async () => {
+  it('offers ⋯ on comments, listed or in an open thread, only to their author', async () => {
     const seen: number[] = []
     for (const options of [{}, { canComment: false }]) {
       const { host } = showList({ threads: [ON_TEXT], ...options })
@@ -109,16 +108,17 @@ describe('editing and deleting a comment', () => {
       document.body.replaceChildren()
     }
 
-    expect(seen).toEqual([0, 2, 0, 0])
+    expect(seen).toEqual([1, 2, 0, 0])
   })
 
-  it('names the author above each reply, but not again above the first comment', async () => {
+  it('names the author above every comment in an open thread', async () => {
     const { host } = showList({ threads: [ON_TEXT] })
 
     await click(rowButton(host, 'Is this right?'))
-    const authorLines = [...host.querySelectorAll('div[class~="group/comment"] > p.flex')]
+    const authorLines = [...host.querySelectorAll('[data-open-thread] li > p.flex')]
 
     expect(authorLines.map((line) => line.textContent?.trim())).toEqual([
+      expect.stringMatching(/^Asha Rao/),
       expect.stringMatching(/^Ben Ito/),
       expect.stringMatching(/^Asha Rao/),
     ])
@@ -128,8 +128,8 @@ describe('editing and deleting a comment', () => {
     const { host } = showList({ threads: [ON_TEXT] })
 
     await click(rowButton(host, 'Is this right?'))
-    const initials = [...host.querySelectorAll('[data-initials]')].map((avatar) =>
-      avatar.getAttribute('data-initials'),
+    const initials = [...host.querySelectorAll('[data-open-thread] [data-initials]')].map(
+      (avatar) => avatar.getAttribute('data-initials'),
     )
 
     expect(initials).toEqual(['AR', 'BI', 'AR'])

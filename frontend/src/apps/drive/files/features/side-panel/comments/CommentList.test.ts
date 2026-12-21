@@ -11,7 +11,6 @@ import {
   comment,
   DONE,
   fakeDrafts,
-  labelled,
   mounted,
   ON_TEXT,
   openRows,
@@ -97,22 +96,21 @@ describe('the comments list', () => {
     expect(host.textContent).not.toContain('Resolved')
   })
 
-  it('keeps one thread open at a time, and closes it on a second click or Esc', async () => {
+  it('opens one thread at a time, and goes back to the list on All comments or Esc', async () => {
     const { host } = showList()
     const seen: string[][] = []
 
     await click(rowButton(host, 'Looks good overall'))
     seen.push(openRows(host))
-    await click(rowButton(host, 'Is this right?'))
+    await click(buttonNamed(host, 'All comments'))
     seen.push(openRows(host))
     await click(rowButton(host, 'Is this right?'))
     seen.push(openRows(host))
-    await click(rowButton(host, 'Looks good overall'))
     host.firstElementChild!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await nextTick()
     seen.push(openRows(host))
 
-    expect(seen).toEqual([['whole'], ['on-text'], [], []])
+    expect(seen).toEqual([['whole'], [], ['on-text'], []])
   })
 
   it('closes the open thread once another tab deletes it', async () => {
@@ -161,20 +159,10 @@ describe('the comments list', () => {
 
     await click(buttonNamed(host, 'Resolved · 1'))
     await click(rowButton(host, 'Is this right?'))
-    await click(labelled(rowButton(host, 'Is this right?').parentElement!, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
 
     expect(opened).toEqual(['on-text', null])
-  })
-
-  it('closes an open resolved thread when Resolved is folded', async () => {
-    const { host, opened } = showList()
-
-    await click(buttonNamed(host, 'Resolved · 1'))
-    await click(rowButton(host, 'Fixed the title'))
-    await click(buttonNamed(host, 'Resolved · 1'))
-
-    expect(opened).toEqual(['done', null])
   })
 
   it('keeps open a thread the list has not caught up with yet', async () => {
@@ -190,7 +178,7 @@ describe('the comments list', () => {
     const { host } = showList()
 
     await click(rowButton(host, 'Is this right?'))
-    const text = host.querySelector('li')!.parentElement!.textContent
+    const text = host.querySelector('[data-open-thread]')!.textContent
 
     expect([text, text?.includes('2 replies')]).toEqual([
       expect.stringMatching(/the words.*Is this right\?.*Ben Ito.*Yes.*Asha Rao.*Thanks/s),
@@ -211,7 +199,7 @@ describe('an empty list and a reader who can’t comment', () => {
   it('offers a reader no top line, reply, resolve or delete, open or resolved', async () => {
     const { host } = showList({ canComment: false, threads: [ON_TEXT, DONE] })
     function extras() {
-      const labels = [...host.querySelectorAll('button:not([aria-expanded])')].map(
+      const labels = [...host.querySelectorAll('button')].map(
         (button) => button.textContent?.trim() || button.getAttribute('aria-label'),
       )
       return [host.querySelector('textarea'), labels]
@@ -219,12 +207,13 @@ describe('an empty list and a reader who can’t comment', () => {
 
     await click(rowButton(host, 'Is this right?'))
     const inOpen = extras()
+    await click(buttonNamed(host, 'All comments'))
     await click(buttonNamed(host, 'Resolved · 1'))
     await click(rowButton(host, 'Fixed the title'))
 
     expect([inOpen, extras()]).toEqual([
-      [null, []],
-      [null, []],
+      [null, ['All comments', 'Close panel']],
+      [null, ['All comments', 'Close panel']],
     ])
   })
 
@@ -262,25 +251,30 @@ describe('the list and the editor', () => {
     expect(lit).toEqual(['on-text', null])
   })
 
-  it('unfolds Resolved for a resolved thread opened from its text', async () => {
+  it('unfolds Resolved behind a resolved thread opened from its text', async () => {
     const { host } = showList({ openThread: 'done' })
     await settled()
 
-    const isOpen = rowButton(host, 'Fixed the title').getAttribute('aria-expanded')
-    expect([buttonNamed(host, 'Resolved · 1')?.getAttribute('aria-expanded'), isOpen]).toEqual([
-      'true',
+    const shown = openRows(host)
+    await click(buttonNamed(host, 'All comments'))
+    expect([shown, buttonNamed(host, 'Resolved · 1')?.getAttribute('aria-expanded')]).toEqual([
+      ['done'],
       'true',
     ])
   })
 
-  it('leaves no text lit once the panel closes', () => {
-    const { host, opened, lit } = showList({ openThread: 'on-text' })
+  it('leaves no thread open or text lit once the panel closes', async () => {
+    const { host, opened, lit } = showList()
     point(host, 'Looks good overall', 'mouseenter')
+    await click(rowButton(host, 'Is this right?'))
 
     mounted!.unmount()
     setMounted(null)
 
-    expect([opened, lit]).toEqual([[null], ['whole', null]])
+    expect([opened, lit]).toEqual([
+      ['on-text', null],
+      ['whole', null],
+    ])
   })
 })
 
@@ -303,6 +297,7 @@ describe('threads changed since last opened', () => {
     await nextTick()
     const changed = unreadRows(host)
     await click(rowButton(host, 'Looks good overall'))
+    await click(buttonNamed(host, 'All comments'))
     const opened = unreadRows(host)
     await click(buttonNamed(host, 'Resolved · 1'))
     const resolved = unreadRows(host)
@@ -323,7 +318,7 @@ describe('threads changed since last opened', () => {
     const { host } = showList()
     await click(rowButton(host, 'Looks good overall'))
 
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
     await click(buttonNamed(host, 'Resolved · 2'))
     const afterResolve = [rows(host).length, unreadRows(host)]
@@ -388,7 +383,7 @@ describe('people a comment mentions', () => {
 
     expect([closed, rows(host)]).toEqual([
       [POSTING, 'Asha Rao Not posted · Retry Ask @Ben Roy'],
-      [POSTING, 'Asha Rao Not posted · Retry Ask @Ben Roy Discard'],
+      [POSTING, 'Asha Rao Not posted · Retry Ask @Ben Roy'],
     ])
   })
 })
@@ -404,10 +399,11 @@ describe('a comment kept from the old Drive', () => {
   })
 
   function avatars(host: Element) {
-    return [...host.querySelectorAll('[data-avatar], [data-initials]')].map((avatar) =>
-      avatar.hasAttribute('data-initials')
-        ? ['initials', avatar.getAttribute('data-initials')]
-        : [avatar.getAttribute('data-avatar'), avatar.getAttribute('data-image')],
+    return [...host.querySelectorAll('[data-open-thread] :is([data-avatar], [data-initials])')].map(
+      (avatar) =>
+        avatar.hasAttribute('data-initials')
+          ? ['initials', avatar.getAttribute('data-initials')]
+          : [avatar.getAttribute('data-avatar'), avatar.getAttribute('data-image')],
     )
   }
 
@@ -419,7 +415,10 @@ describe('a comment kept from the old Drive', () => {
 
     expect([closed, rows(host), avatars(host)]).toEqual([
       [expect.stringMatching(/^Old Name .*From 2023/)],
-      [expect.stringMatching(/^Old Name .*From 2023.*Other Name .*Also 2023/s)],
+      [
+        expect.stringMatching(/^Old Name .*From 2023/),
+        expect.stringMatching(/^Other Name .*Also 2023/),
+      ],
       [
         ['initials', 'ON'],
         ['initials', 'ON'],
@@ -443,7 +442,7 @@ describe('a comment kept from the old Drive', () => {
     await click(rowButton(host, 'Now'))
 
     expect([rows(host), avatars(host)]).toEqual([
-      [expect.stringMatching(/^Asha Rao .*Now.*Ben Ito .*Later/s)],
+      [expect.stringMatching(/^Asha Rao .*Now/), expect.stringMatching(/^Ben Ito .*Later/)],
       [
         ['initials', 'AR'],
         ['Ben Ito', '/ben.png'],
@@ -468,7 +467,7 @@ describe('a comment kept from the old Drive', () => {
     await click(rowButton(host, 'Then'))
 
     expect([rows(host), avatars(host)]).toEqual([
-      [expect.stringMatching(/^Asha Rao .*Then.*Ben Ito .*After/s)],
+      [expect.stringMatching(/^Asha Rao .*Then/), expect.stringMatching(/^Ben Ito .*After/)],
       [
         ['initials', 'AR'],
         ['Ben Ito', '/ben.png'],
@@ -489,12 +488,15 @@ describe('a comment an agent wrote', () => {
     const { host } = showList({ threads: [BY_AGENTS] })
 
     await click(rowButton(host, 'Drafted'))
-    const initials = [...host.querySelectorAll('[data-initials]')].map((avatar) =>
-      avatar.getAttribute('data-initials'),
+    const initials = [...host.querySelectorAll('[data-open-thread] [data-initials]')].map(
+      (avatar) => avatar.getAttribute('data-initials'),
     )
 
     expect([rows(host), initials]).toEqual([
-      [expect.stringMatching(/^Claude for Asha Rao .*Drafted.*Agent for Ben Ito .*Checked/s)],
+      [
+        expect.stringMatching(/^Claude for Asha Rao .*Drafted/),
+        expect.stringMatching(/^Agent for Ben Ito .*Checked/),
+      ],
       ['AR', 'BI'],
     ])
     expect(rows(host).join(' ')).not.toContain('via')

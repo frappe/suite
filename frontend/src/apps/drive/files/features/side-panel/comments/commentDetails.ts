@@ -3,6 +3,8 @@ import { toParts } from './commentMentions'
 const EDIT_AFTER_MS = 1000
 const EXCERPT_LENGTH = 80
 
+export const QUOTE_BAR = { borderLeft: '2px solid var(--ink-amber-4)', paddingLeft: '8px' }
+
 interface Stamped {
   creation: string | null
   modified: string | null

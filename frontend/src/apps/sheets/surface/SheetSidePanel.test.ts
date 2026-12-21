@@ -305,6 +305,10 @@ async function submit(root: HTMLElement, label: string) {
   await settle()
 }
 
+function openLabel(root: HTMLElement) {
+  return root.querySelector('[data-open-thread] p')?.textContent?.trim()
+}
+
 function rowLabels(root: HTMLElement) {
   return [...root.querySelectorAll('li[data-thread]')].map((row) =>
     row.querySelector('.border-l-2')?.textContent?.trim(),
@@ -375,7 +379,7 @@ describe('commenting on a cell', () => {
 
     expect(create).toHaveBeenCalledOnce()
     expect(create.mock.calls[0].slice(0, 2)).toEqual(['sheets:cell:B2!Sheet1', 'Check this total'])
-    expect(rowLabels(root)).toEqual(['Sheet1 · B2'])
+    expect(openLabel(root)).toBe('Sheet1 · B2')
   })
 
   it('makes one thread when Comment is pressed twice', async () => {
@@ -389,7 +393,7 @@ describe('commenting on a cell', () => {
     form.dispatchEvent(new Event('submit', { cancelable: true }))
     await settle()
 
-    expect(rowLabels(root)).toEqual(['Sheet1 · B2'])
+    expect(openLabel(root)).toBe('Sheet1 · B2')
     const clientIds = new Set(create.mock.calls.map((call) => call[3]))
     expect(clientIds.size).toBe(1)
     expect([...clientIds][0]).toMatch(/\S/)
@@ -411,7 +415,7 @@ describe('commenting on a cell', () => {
     const [first, second] = create.mock.calls.map((call) => call[3])
     expect(first).toMatch(/\S/)
     expect(second).toBe(first)
-    expect(rowLabels(root)).toEqual(['Sheet1 · B2'])
+    expect(openLabel(root)).toBe('Sheet1 · B2')
   })
 
   it('goes to the new thread’s cell once the list holds it, after a failed refresh', async () => {
@@ -478,6 +482,10 @@ describe('the thread list', () => {
 
     rowButton(root, 'Check this').click()
     await settle()
+    ;[...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'All comments')!
+      .click()
+    await settle()
     rowButton(root, 'From before the move').click()
     await settle()
 
@@ -510,7 +518,9 @@ describe('the thread list', () => {
     await submit(root, 'Reply')
     expect(reply.mock.calls[0].slice(0, 2)).toEqual(['t1', 'Done'])
 
-    root.querySelector<HTMLElement>('button[aria-label="Resolve"]')!.click()
+    ;[...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Resolve')!
+      .click()
     await settle()
     expect(resolve).toHaveBeenCalledWith('t1', true)
   })

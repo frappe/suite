@@ -277,7 +277,9 @@ export function rows(host: Element) {
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
     const pieces: string[] = []
     while (walker.nextNode()) {
-      pieces.push(walker.currentNode.textContent?.trim() ?? '')
+      if (!walker.currentNode.parentElement?.closest('[role="menuitem"]')) {
+        pieces.push(walker.currentNode.textContent?.trim() ?? '')
+      }
     }
 
     return pieces.filter(Boolean).join(' ')
@@ -315,8 +317,8 @@ export async function letHandlersAttach() {
 }
 
 export function openRows(host: Element) {
-  return [...host.querySelectorAll('li:not([role="none"]) > button[aria-expanded="true"]')].map(
-    (button) => button.closest('li')!.dataset.thread ?? '',
+  return [...host.querySelectorAll<HTMLElement>('[data-open-thread]')].map(
+    (view) => view.dataset.openThread ?? '',
   )
 }
 

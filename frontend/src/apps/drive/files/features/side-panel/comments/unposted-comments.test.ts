@@ -170,14 +170,17 @@ describe('comments not yet posted', () => {
     })
     const { host } = showList({ threads: [], drafts: list })
 
-    await click(buttonNamed(host, 'Asha Rao'))
-    const [openRow] = rows(host)
-    await click(buttonNamed(host, 'Asha Rao'))
-    const [closedRow] = rows(host)
+    function discards() {
+      return host.querySelectorAll('[role="menuitem"]').length
+    }
 
-    expect([openRow, closedRow]).toEqual([
-      'Asha Rao Not posted · Retry the quoted words Refused Discard',
-      'Asha Rao Not posted · Retry the quoted words Refused',
+    await click(buttonNamed(host, 'Asha Rao'))
+    const opened = [rows(host), discards()]
+    await click(buttonNamed(host, 'Asha Rao'))
+
+    expect([opened, [rows(host), discards()]]).toEqual([
+      [['Asha Rao Not posted · Retry the quoted words Refused'], 1],
+      [['Asha Rao Not posted · Retry the quoted words Refused'], 0],
     ])
   })
 

@@ -238,6 +238,7 @@ describe('commenting on the whole document', () => {
     await type('   ')
 
     await click(rowButton(host, 'Is this right?'))
+    await click(buttonNamed(host, 'All comments'))
     await settled()
 
     expect([documentBox(), !!buttonNamed(host, 'Add a comment'), confirmed.asked]).toEqual([
@@ -253,6 +254,7 @@ describe('commenting on the whole document', () => {
     await type('Half a thought')
 
     await click(rowButton(host, 'Is this right?'))
+    await click(buttonNamed(host, 'All comments'))
     await settled()
 
     expect([documentBox()?.value, confirmed.asked]).toEqual(['Half a thought', []])

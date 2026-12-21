@@ -47,25 +47,23 @@ vi.mock('./people', async () => {
 })
 
 describe('resolving and reopening a thread', () => {
-  it('keeps the open thread open while another is resolved from its row', async () => {
-    const { host, asked } = showList()
+  it('keeps the open thread open while someone else resolves another', async () => {
+    const { host, listed } = showList()
 
     await click(rowButton(host, 'Is this right?'))
-    await click(
-      host.querySelector<HTMLButtonElement>(
-        'li[data-thread="whole"] button[aria-label="Resolve"]',
-      ) ?? undefined,
+    listed.value = listed.value.map((thread) =>
+      thread.name === 'whole' ? { ...thread, resolved: true } : thread,
     )
     await settled()
 
-    expect([asked, openRows(host)]).toEqual([['resolve whole true'], ['on-text']])
+    expect(openRows(host)).toEqual(['on-text'])
   })
 
-  it('resolves the open thread from its ✓, closes it, and offers Undo for 5 seconds', async () => {
+  it('resolves the open thread, closes it, and offers Undo for 5 seconds', async () => {
     const { host, asked } = showList()
 
     await click(rowButton(host, 'Looks good overall'))
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
 
     const shown = toasts.map(({ message, duration, action }) => [message, duration, action.label])
@@ -80,7 +78,7 @@ describe('resolving and reopening a thread', () => {
     const { host, asked } = showList()
 
     await click(rowButton(host, 'Looks good overall'))
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
     toasts[0].action.onClick()
     await settled()
@@ -93,7 +91,7 @@ describe('resolving and reopening a thread', () => {
 
     await click(buttonNamed(host, 'Resolved · 1'))
     await click(rowButton(host, 'Fixed the title'))
-    await click(labelled(host, 'Reopen'))
+    await click(buttonNamed(host, 'Reopen'))
     await settled()
 
     expect([asked, opened]).toEqual([['resolve done false'], ['done', null]])
@@ -103,7 +101,7 @@ describe('resolving and reopening a thread', () => {
     const { host, opened } = showList()
 
     await click(rowButton(host, 'Looks good overall'))
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
     toasts[0].action.onClick()
     await settled()
@@ -116,16 +114,16 @@ describe('resolving and reopening a thread', () => {
     const { host, asked } = showList({ isRefusingResolve: true })
 
     await click(rowButton(host, 'Looks good overall'))
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
 
     expect([asked, toasts]).toEqual([['resolve whole true'], []])
   })
 
-  it('sends one resolve for two quick clicks on the same ✓', async () => {
+  it('sends one resolve for two quick clicks on Resolve', async () => {
     const { host, asked } = showList()
     await click(rowButton(host, 'Looks good overall'))
-    const resolveButton = labelled(host, 'Resolve')!
+    const resolveButton = buttonNamed(host, 'Resolve')!
 
     resolveButton.click()
     resolveButton.click()
@@ -137,10 +135,10 @@ describe('resolving and reopening a thread', () => {
   it('lets a thread be resolved again once a refused resolve comes back', async () => {
     const { host, asked } = showList({ isRefusingResolve: true })
     await click(rowButton(host, 'Looks good overall'))
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
 
-    await click(labelled(host, 'Resolve'))
+    await click(buttonNamed(host, 'Resolve'))
     await settled()
 
     expect(asked).toEqual(['resolve whole true', 'resolve whole true'])
