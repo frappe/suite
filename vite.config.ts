@@ -52,7 +52,8 @@ const serveNoiseSuppressionAssets = () => {
   }
 }
 
-const benchRoot = path.resolve(__dirname, '../..')
+// Pilot links this repository into its bench, so no bench folder is above it.
+const benchRoot = process.env.FRAPPE_BENCH_PATH || path.resolve(__dirname, '../..')
 const commonSiteConfigPath = path.join(benchRoot, 'sites/common_site_config.json')
 const commonSiteConfig = fs.existsSync(commonSiteConfigPath)
   ? JSON.parse(fs.readFileSync(commonSiteConfigPath, 'utf-8'))

@@ -8,6 +8,17 @@ Ship tier: prod
 - Load only context relevant to the task; don't read whole documentation trees.
 - Follow `STANDARDS.md` for how code is written; `ARCHITECTURE.md` for where it goes.
 
+## Local bench
+
+Use `pilot dev` from this checkout, not a shared `~/frappe-bench`: that bench links a different Suite checkout, so it runs other code. Each checkout or worktree gets its own bench.
+
+- `pilot dev setup` creates the bench (about 3 minutes and 3 GB), or brings it up to date after a pull.
+- `pilot dev up` starts it in the background and returns once the site answers. `pilot dev down` stops it. Don't run `pilot dev start` in a script: it never returns.
+- `pilot dev info --json` has the site, URL, ports, paths and health. Don't work them out from config files.
+- `pilot dev logs -n 50 --grep <regex>` reads the log. `pilot dev exec -- <command>` runs a program with the bench's Python.
+- `pilot frappe --site <site> <command>` replaces `bench --site <site> <command>`.
+- Run `pilot dev down` when you finish, and `pilot dev drop` before you delete a worktree.
+
 ## Tests
 
 1. Before adding a test, name the regression it would catch and search nearby tests and callers for that behavior. If an existing test would already fail for that regression, skip the new case. If the same setup and action can expose a new outcome, extend the existing scenario.
