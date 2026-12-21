@@ -192,16 +192,55 @@ export function isPictureNode(source: string): boolean {
   return PICTURE_NODE.test(source)
 }
 
+export const SHAPE_LIMIT = 10000
+
+export class TooManyShapes extends Error {}
+
+export interface ReadableScene {
+  scene: Scene
+  skipped: string[]
+}
+
+export function readableScene(value: unknown): ReadableScene {
+  if (!value || typeof value !== 'object') throw new Error(__('Invalid drawing'))
+  const rectangles = 'rectangles' in value ? value.rectangles : undefined
+  const lines = 'lines' in value ? value.lines : undefined
+  if (!Array.isArray(rectangles) || !Array.isArray(lines)) throw new Error(__('Invalid drawing'))
+  if (rectangles.length + lines.length > SHAPE_LIMIT)
+    throw new TooManyShapes(__('Too many objects'))
+  const scene: Scene = { rectangles: [], lines: [] }
+  const skipped: string[] = []
+  const ids = new Set<string>()
+  const roots: { root: 'rectangles' | 'lines'; shapes: unknown[] }[] = [
+    { root: 'rectangles', shapes: rectangles },
+    { root: 'lines', shapes: lines },
+  ]
+  for (const { root, shapes } of roots) {
+    for (const shape of shapes) {
+      const found = shape && typeof shape === 'object' && 'id' in shape ? shape.id : ''
+      const id = typeof found === 'string' ? found : ''
+      try {
+        if (ids.has(id)) throw new Error(__('Invalid object'))
+        const one = parseScene({ rectangles: [], lines: [], [root]: [shape] })
+        scene.rectangles.push(...one.rectangles)
+        scene.lines.push(...one.lines)
+        ids.add(id)
+      } catch {
+        skipped.push(id)
+      }
+    }
+  }
+  return { scene, skipped }
+}
+
 export function parseScene(value: unknown): Scene {
   if (!value || typeof value !== 'object') throw new Error(__('Invalid drawing'))
   // SAFETY: the parser validates shape identity, geometry, discriminator, and kind-specific fields before returning the scene.
   const scene = JSON.parse(JSON.stringify(value)) as Scene
-  if (
-    !Array.isArray(scene.rectangles) ||
-    !Array.isArray(scene.lines) ||
-    scene.rectangles.length + scene.lines.length > 10000
-  )
+  if (!Array.isArray(scene.rectangles) || !Array.isArray(scene.lines))
     throw new Error(__('Invalid drawing'))
+  if (scene.rectangles.length + scene.lines.length > SHAPE_LIMIT)
+    throw new TooManyShapes(__('Too many objects'))
   const ids = new Set<string>()
   for (const shape of [...scene.rectangles, ...scene.lines]) {
     if (!shape || typeof shape !== 'object' || typeof shape.id !== 'string' || ids.has(shape.id))

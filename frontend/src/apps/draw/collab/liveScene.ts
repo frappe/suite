@@ -23,6 +23,7 @@ export interface LiveSceneHost {
 export interface LiveScene {
   readonly doc: Y.Doc
   push: (continueStep?: boolean) => string[]
+  apply: (scene: PlainScene) => boolean
   settle: () => void
   undo: () => boolean
   redo: () => boolean
@@ -77,6 +78,15 @@ export function openLiveScene(doc: Y.Doc, host: LiveSceneHost): LiveScene {
     return touched
   }
 
+  function apply(scene: PlainScene) {
+    if (!host.canWrite()) return false
+    push()
+    const next = recordOf(scene)
+    doc.transact(() => writeChanges(doc, shown, next), LOCAL_ORIGIN)
+    show()
+    return true
+  }
+
   function step(run: () => unknown) {
     if (!host.canWrite()) return false
     push()
@@ -92,6 +102,7 @@ export function openLiveScene(doc: Y.Doc, host: LiveSceneHost): LiveScene {
   return {
     doc,
     push,
+    apply,
     settle,
     undo: () => step(() => steps.undo()),
     redo: () => step(() => steps.redo()),

@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { Button, dialog, toast } from 'frappe-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
 import {
@@ -24,9 +33,11 @@ import { translate as __ } from '@/platform/translation'
 
 import DrawEditor from '../App.vue'
 import { DRAWING_DOCUMENT } from '../canvas/drawingDocument'
+import { SHAPE_LIMIT } from '../canvas/selection'
 import DrawVersionPreview from './DrawVersionPreview.vue'
 import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
+import { addsToScene, draftFile, readOldDrafts, removeOldDraft, type OldDraft } from './oldDrafts'
 import { usePhone } from './usePhone'
 
 const props = defineProps<{ session: DocumentSession; focused?: boolean; follow?: string | null }>()
@@ -57,6 +68,10 @@ const {
   saveState,
   isPaused,
   isUnreadable,
+  hasTooManyShapes,
+  skippedShapes,
+  refusedReason,
+  sizeLimit,
   hasUnsent,
   collaborators,
   room,
@@ -67,16 +82,42 @@ useHideRail(() => !props.focused && readable.value && mode.value !== 'failed')
 const notice = computed(() => {
   if (mode.value === 'converting')
     return __('This drawing is being upgraded for live editing. It opens for editing shortly.')
+  if (mode.value === 'refused' && refusedReason.value?.startsWith('too_large'))
+    return __(
+      'This drawing is larger than the 4 MB a drawing can hold for live editing, so it opens read only.',
+    )
   if (mode.value === 'refused')
     return __('This drawing could not be upgraded for live editing, so it opens read only.')
   if (mode.value === 'failed') return __('Could not open this drawing.')
+  if (hasTooManyShapes.value)
+    return __(
+      'This drawing has more than {0} shapes, more than the canvas can show. Editing is paused so nothing is lost.',
+      [SHAPE_LIMIT.toLocaleString()],
+    )
   if (isUnreadable.value)
     return __(
-      'This drawing grew past what the canvas can show. Editing is paused so nothing is lost.',
+      "This drawing has content this version of Draw can't show. Editing is paused so nothing is lost. Reload to get the latest version.",
+    )
+  if (sizeLimit.value === 'full')
+    return __(
+      'This drawing reached its 4 MB size limit, so your last change was not saved. Delete shapes or pictures, then reload to keep drawing.',
     )
   if (isPaused.value && hasUnsent.value)
     return __('Editing paused. Your latest changes are kept on this device.')
   if (isPaused.value) return __('Editing paused. Reload to keep drawing.')
+  if (sizeLimit.value === 'near')
+    return __(
+      'This drawing is close to its 4 MB size limit. Delete shapes or large pictures to free space.',
+    )
+  if (skippedShapes.value === 1)
+    return __(
+      "1 shape in this drawing can't be shown in this version of Draw. It is kept, but hidden.",
+    )
+  if (skippedShapes.value)
+    return __(
+      "{0} shapes in this drawing can't be shown in this version of Draw. They are kept, but hidden.",
+      [skippedShapes.value],
+    )
   return ''
 })
 
@@ -206,6 +247,67 @@ async function downloadVersion(version: DocumentVersion) {
     new Blob([new Uint8Array(bytes)], { type: 'application/json' }),
     `${props.session.title.value} (${versionTitle(version)}).json`,
   )
+}
+
+let isOfferingDrafts = false
+let isDraftLater = false
+watch(editable, (now) => {
+  if (!now || isOfferingDrafts || isDraftLater) return
+  isOfferingDrafts = true
+  void offerOldDrafts().finally(() => (isOfferingDrafts = false))
+})
+
+async function offerOldDrafts() {
+  const user = useSession().user.value?.id ?? ''
+  const drafts = await readOldDrafts(user, props.session.contentDocname).catch(() => [])
+  for (const draft of drafts) {
+    if (!editable.value) return
+    if (!addsToScene(draft.scene, drawing.currentScene())) {
+      await removeOldDraft(draft.key).catch(() => {})
+      continue
+    }
+    if ((await askAboutDraft(draft)) === 'later') {
+      isDraftLater = true
+      return
+    }
+  }
+}
+
+function askAboutDraft(draft: OldDraft): Promise<'restored' | 'downloaded' | 'later'> {
+  const when = draft.savedAt ? new Date(draft.savedAt).toLocaleString() : __('an earlier visit')
+  return new Promise((resolve) => {
+    dialog.confirm({
+      title: __('Unsaved changes found'),
+      message: __(
+        'This device kept changes to this drawing from {0}, before live editing, that never reached the server. Restore adds them to the drawing, Download saves them as a file. Either way they are then removed from this device.',
+        [when],
+      ),
+      actions: [
+        {
+          label: __('Restore'),
+          variant: 'solid',
+          onClick: async () => {
+            await finishInput()
+            if (!drawing.addShapes(draft.scene))
+              throw new Error(__("This drawing can't be edited right now. Try again in a moment."))
+            await removeOldDraft(draft.key)
+            toast.success(__('Unsaved changes restored. Undo takes them back out.'))
+            resolve('restored')
+          },
+        },
+        {
+          label: __('Download'),
+          onClick: async () => {
+            saveFile(draftFile(draft), `${props.session.title.value} (unsaved changes).json`)
+            await removeOldDraft(draft.key)
+            resolve('downloaded')
+          },
+        },
+        { label: __('Later'), onClick: () => resolve('later') },
+      ],
+      onCancel: () => resolve('later'),
+    })
+  })
 }
 
 async function finishInput() {

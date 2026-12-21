@@ -1052,6 +1052,19 @@ function insertScene(scene: SceneSnapshot, offset = 10, commit = true) {
   setSelection(shapes.map((s) => s.id))
   if (commit) commitScene()
 }
+async function pasteScene(scene: SceneSnapshot) {
+  const sources = scene.rectangles.flatMap((shape) => (isImage(shape) ? [shape.src] : []))
+  if (sources.length && drawing.adoptPictures) {
+    const adopted = await drawing.adoptPictures(sources)
+    if (!editable.value) return
+    for (const shape of scene.rectangles) {
+      if (isImage(shape)) shape.src = adopted.get(shape.src) ?? shape.src
+    }
+    if (sources.some((source) => !adopted.has(source)))
+      toast.warning(__('Some pictures could not be copied into this drawing'))
+  }
+  insertScene(scene)
+}
 function duplicateSelection(offset = 10, commit = true) {
   if (selectedShapeIds.value.length) insertScene(selectionScene(), offset, commit)
 }
@@ -1283,7 +1296,7 @@ function onClipboard(event: ClipboardEvent) {
     }
     if (data?.format === 'draw') {
       try {
-        insertScene(parseScene(data.scene))
+        void pasteScene(parseScene(data.scene))
         event.preventDefault()
       } catch {
         liveMessage.value = __('Clipboard does not contain a valid Draw drawing.')
