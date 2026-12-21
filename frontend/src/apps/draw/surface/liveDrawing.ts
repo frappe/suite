@@ -124,6 +124,7 @@ export function createLiveDrawing(
       !isUnreadable.value,
   )
   const editable = computed(() => writable.value && (options.mayEdit?.() ?? true))
+  const mayEdit = computed(() => role.value >= EDIT_ROLE && (options.mayEdit?.() ?? true))
   const saveState = computed(() => status.value?.saveState ?? 'clean')
   const isPaused = computed(
     () =>
@@ -398,6 +399,7 @@ export function createLiveDrawing(
     room,
     readable,
     editable,
+    mayEdit,
     writable,
     loading,
     saveState,

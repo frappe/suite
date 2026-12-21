@@ -39,6 +39,7 @@ const panel = ref<DocumentPanel | null>(null)
 const previewed = ref<DocumentVersion | null>(null)
 const sidePanel = shallowRef<InstanceType<typeof DriveDocumentSidePanel> | null>(null)
 const phone = usePhone()
+const userSession = useSession()
 const drawing = createLiveDrawing(props.session, {
   follow: () => props.follow ?? null,
   onUnfollow: () => emit('update:follow', null),
@@ -78,6 +79,14 @@ const notice = computed(() => {
   if (isPaused.value) return __('Editing paused. Reload to keep drawing.')
   return ''
 })
+
+const asksGuestToSignIn = computed(
+  () => !userSession.user.value && readable.value && mode.value !== 'failed',
+)
+
+function signInHref() {
+  return `/login?redirect-to=${encodeURIComponent(location.pathname)}`
+}
 
 const stateBadge = computed(() => {
   if (isPaused.value) return __('Editing paused')
@@ -151,7 +160,7 @@ function confirmRestore(version: DocumentVersion) {
     __(
       'The drawing goes back to this version for everyone. Its current state is kept as a version first.',
     ),
-    othersPresentWarning(collaborators.value, useSession().user.value?.id ?? '', 'document'),
+    othersPresentWarning(collaborators.value, userSession.user.value?.id ?? '', 'document'),
   ]
   dialog.confirm({
     title: __('Restore this version?'),
@@ -279,6 +288,20 @@ onBeforeUnmount(() => {
           />
         </template>
       </DriveDocumentHeader>
+      <div
+        v-if="asksGuestToSignIn"
+        class="flex flex-wrap items-center gap-2 border-b border-outline-gray-2 px-3 py-2 text-sm"
+        role="status"
+        data-guest-notice
+      >
+        <span>{{ __("Guests can view drawings but can't edit them yet.") }}</span>
+        <a
+          class="rounded-4 px-2 py-1 font-medium text-ink-gray-8 hover:bg-surface-gray-2"
+          :href="signInHref()"
+        >
+          {{ __('Sign in to edit') }}
+        </a>
+      </div>
       <div
         v-if="notice"
         class="flex flex-wrap items-center gap-2 border-b border-outline-gray-2 px-3 py-2 text-sm"

@@ -124,6 +124,14 @@ vi.mock('./DrawVersionPreview.vue', () => ({
     },
   },
 }))
+const signedIn = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return { user: ref<{ id: string } | null>({ id: 'ann@example.com' }) }
+})
+vi.mock('@/platform/session', async (original) => {
+  const actual = await original<typeof import('@/platform/session')>()
+  return { ...actual, useSession: () => ({ ...actual.useSession(), user: signedIn.user }) }
+})
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
 vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
@@ -215,6 +223,7 @@ function openDrawing(props: Record<string, unknown> = {}) {
 
 afterEach(() => {
   screen.isPhone.value = false
+  signedIn.user.value = { id: 'ann@example.com' }
   scene.value = { rectangles: [], lines: [] }
   scene.selection = []
   app?.unmount()
@@ -588,4 +597,22 @@ it('says only View only on a phone to someone who could not edit anyway', async 
   await nextTick()
 
   expect(drawing.header).toMatchObject({ 'state-badge': '', 'view-only': true })
+})
+
+it('tells a guest why they cannot edit and offers to sign in, and tells a signed-in person nothing', async () => {
+  signedIn.user.value = null
+  openDrawing()
+  await nextTick()
+
+  const notice = host.querySelector('[data-guest-notice]')
+  expect(notice?.textContent).toContain("Guests can view drawings but can't edit them yet.")
+  expect(notice?.querySelector('a')?.getAttribute('href')).toContain('/login?redirect-to=')
+
+  app?.unmount()
+  app = null
+  signedIn.user.value = { id: 'ann@example.com' }
+  openDrawing()
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).toBeNull()
 })
