@@ -405,7 +405,9 @@ function sourceDetail(row: UnifiedRow): string {
 function sourceTitle(row: UnifiedRow): string {
   const access = higherAccess(row)
   if (access?.source_principal && access.source_principal !== rowPrincipal(row))
-    return props.state.label(access.source_principal)
+    return access.source_principal === GENERAL
+      ? __('Everyone')
+      : props.state.label(access.source_principal)
   if (access) return access.source_title ?? ''
   if (row.type !== 'general') return ''
   if (row.access.state === 'inherited') return row.access.entry.source_title
