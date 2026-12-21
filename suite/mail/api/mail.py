@@ -132,7 +132,7 @@ from suite.mail.utils.reaction import (
     read_reactions,
 )
 from suite.mail.utils.user import can_use_mail, get_account_emails, get_undo_send_period, is_jmap_configured
-from suite.mail.utils.validation import normalize_screened_value, validate_screened_value
+from suite.mail.utils.validation import is_domain_entry, normalize_screened_value, validate_screened_value
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import JSONList
 
@@ -2911,7 +2911,11 @@ def _screen_email_addresses(
     account: str, emails: list[str], action: str = "Spam", override: bool = True
 ) -> None:
     """Core screening logic on the resolved account handle. Also called internally (the mark-as-junk
-    flow and auto-accept already hold the handle), so it isn't whitelisted."""
+    flow and auto-accept already hold the handle), so it isn't whitelisted.
+
+    Trusting a domain lifts the account's blocks on addresses at that domain: the Spam Senders block
+    runs before the Screening gate, so a kept block would silently beat the newer trust. Global rules
+    are left alone."""
 
     if action not in ("Spam", "Accepted"):
         frappe.throw(_("Invalid screening action: {0}").format(action))
@@ -2935,8 +2939,11 @@ def _screen_email_addresses(
 
     docs = []
     changed = False
+    trusted_domains = []
     for email in emails:
         row = existing.get(email)
+        if action == "Accepted" and is_domain_entry(email) and (override or not row):
+            trusted_domains.append(email)
         if row:
             if override and row.action != action:
                 frappe.db.set_value(
@@ -2959,8 +2966,29 @@ def _screen_email_addresses(
         bulk_insert("Screened Email Address", docs, ignore_duplicates=True)
         changed = True
 
+    if trusted_domains and _lift_address_blocks_at_domains(account, trusted_domains):
+        changed = True
+
     if changed:
         build_automation_sieve(account, activate=True)
+
+
+def _lift_address_blocks_at_domains(account: str, domains: list[str]) -> bool:
+    """Delete the account's Spam rules on addresses at the given '@domain' entries; True if any were.
+
+    Matches the exact domain, as the screening rules do. Does not rebuild the sieve script.
+    """
+
+    blocked = frappe.db.get_all(
+        "Screened Email Address",
+        filters={"account": account, "action": "Spam", "email": ["not like", "@%"]},
+        fields=["name", "email"],
+    )
+    lifted = [row.name for row in blocked if "@" + row.email.rsplit("@", 1)[-1].lower() in domains]
+    if lifted:
+        frappe.db.delete("Screened Email Address", {"name": ["in", lifted]})
+
+    return bool(lifted)
 
 
 def auto_accept_recipients(account: str, recipients: list | str) -> None:
