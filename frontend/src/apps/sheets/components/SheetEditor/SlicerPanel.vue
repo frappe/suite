@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-slicer" :style="{ left: slicer.x + 'px', top: slicer.y + 'px' }">
+  <FloatingPanel class="sn-slicer" :style="{ left: slicer.x + 'px', top: slicer.y + 'px' }">
     <div class="sn-slicer-head" @mousedown="emit('drag-start', $event)">
       <Dropdown :options="slicerColMenu" class="sn-slicer-colsel">
         <template #default="{ open }">
@@ -44,12 +44,14 @@
         <span class="sn-fp-value-text">{{ row.v === '' ? __('(Blanks)') : row.v }}</span>
       </div>
     </div>
-  </div>
+  </FloatingPanel>
 </template>
 
 <script setup lang="ts">
 import { Button, Checkbox, Dropdown } from 'frappe-ui'
 import { computed } from 'vue'
+
+import FloatingPanel from './FloatingPanel.vue'
 
 type Slicer = {
   id: number
@@ -82,21 +84,15 @@ const slicerColMenu = computed(() =>
 
 <style scoped>
 .sn-slicer {
-  @apply rounded-5 shadow-2xl;
-  position: fixed;
-  z-index: 8400;
+  @apply p-2.5 gap-2;
   width: 220px;
-  background: var(--surface-elevation-2);
-  border: 1px solid var(--outline-elevation-2);
-  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 .sn-slicer-head {
+  @apply gap-1.5;
   display: flex;
   align-items: center;
-  gap: 6px;
   cursor: move;
   user-select: none;
 }
@@ -115,27 +111,25 @@ const slicerColMenu = computed(() =>
   white-space: nowrap;
 }
 .sn-slicer-actions {
-  margin: -2px 0;
+  @apply -my-0.5;
 }
 .sn-slicer-values {
-  @apply rounded-4;
+  @apply rounded-4 py-1;
   max-height: 220px;
   overflow-y: auto;
   border: 1px solid var(--outline-gray-2);
-  padding: 4px 0;
   background: var(--surface-base);
 }
 
 .sn-fp-vlinks {
+  @apply gap-0.5;
   display: flex;
   align-items: center;
-  gap: 2px;
 }
 .sn-fp-value-row {
-  @apply text-sm;
+  @apply text-sm gap-2;
   display: flex;
   align-items: center;
-  gap: 8px;
   padding: 5px 10px;
   cursor: pointer;
   letter-spacing: 0.01em;

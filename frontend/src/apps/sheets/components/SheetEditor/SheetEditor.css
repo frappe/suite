@@ -21,7 +21,7 @@
   align-items: center;
   justify-content: center;
   background: var(--surface-base);
-  z-index: 1;
+  z-index: var(--sn-z-raised);
   pointer-events: none;
 }
 .sn-canvas-loading-spinner {
@@ -40,7 +40,7 @@
   background: var(--surface-base);
   border: 1px solid var(--outline-gray-2);
   color: var(--ink-gray-7);
-  z-index: 5;
+  z-index: var(--sn-z-grid-status);
   pointer-events: none;
 }
 
@@ -86,13 +86,13 @@
 .sn-grid-wrap :deep(.sn-pivot-fab) {
   @apply rounded-full shadow-md;
   position: absolute;
-  z-index: 20;
+  z-index: var(--sn-z-grid-button);
 }
 
 .sn-pivot-highlight {
   @apply rounded-1;
   position: absolute;
-  z-index: 15;
+  z-index: var(--sn-z-grid-highlight);
   pointer-events: none;
   border: 1.5px solid var(--ink-gray-8);
 }
@@ -142,7 +142,7 @@
     max(var(--sn-name-w), calc(var(--sn-name-ch, 3) * 1ch + var(--sn-name-pad)))
   );
   position: relative;
-  z-index: 2;
+  z-index: var(--sn-z-raised);
   width: var(--sn-name-full);
   margin-right: calc(var(--sn-name-w) - var(--sn-name-full));
   background: var(--surface-base);
@@ -208,7 +208,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 30;
+  z-index: var(--sn-z-overlay);
   height: auto;
   padding: 4px 0;
   line-height: 20px;
@@ -255,7 +255,7 @@
   width: min(100%, 480px);
   background: var(--surface-elevation-2);
   border: 1px solid var(--outline-gray-2);
-  z-index: 300;
+  z-index: var(--sn-z-menu);
   max-height: 240px;
   overflow-y: auto;
   padding: 4px;
@@ -382,7 +382,7 @@
   background: color-mix(in srgb, var(--rc-selection) 45%, transparent);
 }
 .sn-remote-cursor--labelled {
-  z-index: 1;
+  z-index: var(--sn-z-raised);
 }
 .sn-remote-cursor--moved {
   transition:

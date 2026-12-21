@@ -530,6 +530,8 @@ useDocumentLeaveGuard(
   </div>
 </template>
 
+<style src="../layers.css"></style>
+
 <style scoped>
 :deep(.sn-root) {
   height: 100%;
@@ -541,7 +543,7 @@ useDocumentLeaveGuard(
   justify-content: space-between;
   background: var(--sn-bar-bg);
   position: relative;
-  z-index: 10;
+  z-index: var(--sn-z-topbar);
 }
 .sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);

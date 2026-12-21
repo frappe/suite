@@ -46,7 +46,7 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
   el.style.cssText = [
     'position:absolute',
     'display:none',
-    'z-index:50',
+    'z-index:var(--sn-z-overlay-list)',
     'background:var(--surface-elevation-2)',
     'border:1px solid var(--outline-gray-2)',
     'border-radius:var(--radius-3)',
