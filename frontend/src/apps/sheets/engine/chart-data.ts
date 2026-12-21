@@ -61,6 +61,7 @@ const CATEGORY = 'category'
 const VALUE = 'value'
 
 const MAX_CATEGORY_ROWS = 500
+const MAX_LABELLED_POINTS = 1000
 
 /**
  * The frappe-ui chart and the props it draws a saved Sheets chart with.
@@ -132,10 +133,10 @@ function _axis(
   const names = _seriesNames(headerRow, encoding.y)
   const series = encoding.y.map((col, i) => ({ col, key: `s${i}`, label: names[i] ?? '' }))
   const keys = series.map((s) => s.key)
-  const data = _thin(
-    dataRows,
-    series.map((s) => s.col),
-  ).map((r): DataRow =>
+  const stacked = !!config.options?.stacked
+  const measures = series.map((s) => (r: Row) => _toNum(r[s.col]))
+  if (stacked) measures.push((r) => series.reduce((sum, s) => sum + _toNum(r[s.col]), 0))
+  const data = _thin(dataRows, measures).map((r): DataRow =>
     Object.fromEntries([
       [X, _toLabel(r[encoding.x])],
       ...series.map((s) => [s.key, _toNum(r[s.col])]),
@@ -151,9 +152,10 @@ function _axis(
       seriesConfig: Object.fromEntries(series.map((s) => [s.key, { label: s.label }])),
       xAxis: { type: 'category' },
       ...(config.options?.gridLines === false && { yAxis: _hiddenGrid() }),
-      stacked: !!config.options?.stacked,
+      stacked,
       smooth: !!config.options?.smooth,
-      showDataLabels: !!config.options?.dataLabels,
+      showDataLabels:
+        !!config.options?.dataLabels && data.length * keys.length <= MAX_LABELLED_POINTS,
     },
   }
 }
@@ -166,22 +168,22 @@ function _scatter(
   dateCode?: string,
 ): BuiltChart {
   const names = _seriesNames(headerRow, encoding.y)
-  const labels = !!config.options?.dataLabels
   const noGrid = config.options?.gridLines === false
-  const data: DataRow[] = []
+  const points: { x: number; y: number; series: string }[] = []
   encoding.y.forEach((colIdx, i) => {
     for (const r of dataRows) {
       const x = displayNumber(r[encoding.x])
       const y = displayNumber(r[colIdx])
-      if (isNaN(x) || isNaN(y)) continue
-      data.push({
-        [X]: x,
-        [Y]: y,
-        [SERIES]: names[i] ?? '',
-        ...(labels && { [LABEL]: y.toLocaleString('en') }),
-      })
+      if (!isNaN(x) && !isNaN(y)) points.push({ x, y, series: names[i] ?? '' })
     }
   })
+  const labels = !!config.options?.dataLabels && points.length <= MAX_LABELLED_POINTS
+  const data = points.map((p) => ({
+    [X]: p.x,
+    [Y]: p.y,
+    [SERIES]: p.series,
+    ...(labels && { [LABEL]: p.y.toLocaleString('en') }),
+  }))
   return {
     kind: 'scatter',
     props: {
@@ -229,21 +231,23 @@ function _donut(
   }
 }
 
-function _thin(rows: Row[], cols: number[]): Row[] {
+function _thin(rows: Row[], measures: ((r: Row) => number)[]): Row[] {
   if (rows.length <= MAX_CATEGORY_ROWS) return rows
-  const perBucket = 2 * Math.max(1, cols.length)
+  const perBucket = 2 * Math.max(1, measures.length)
   const buckets = Math.max(1, Math.floor((MAX_CATEGORY_ROWS - 2) / perBucket))
   const keep = new Set([0, rows.length - 1])
   for (let b = 0; b < buckets; b++) {
     const from = Math.floor((b * rows.length) / buckets)
     const to = Math.floor(((b + 1) * rows.length) / buckets)
-    for (const col of cols) {
+    for (const measure of measures) {
       let lo = from
       let hi = from
       let min = Infinity
       let max = -Infinity
       for (let i = from; i < to; i++) {
-        const v = _toNum(rows[i]?.[col])
+        const row = rows[i]
+        if (!row) continue
+        const v = measure(row)
         if (v < min) [min, lo] = [v, i]
         if (v > max) [max, hi] = [v, i]
       }

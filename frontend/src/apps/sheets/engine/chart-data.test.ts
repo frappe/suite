@@ -186,6 +186,43 @@ describe('chartProps — bar, line and area rows', () => {
     expect(axis(cfg({ chartType: 'bar' }), rows).data).toHaveLength(500)
   })
 
+  it("keeps a long stacked chart's tallest stack", () => {
+    const rows = [
+      ['N', 'A', 'B'],
+      ...Array.from({ length: 5000 }, (_, i) => [
+        String(i + 1),
+        i === 1000 ? 50 : i === 1001 ? 40 : i === 1003 ? 10 : 10,
+        i === 1003 ? 50 : i === 1001 ? 40 : i === 1000 ? 10 : 10,
+      ]),
+    ]
+    const p = axis(
+      cfg({ chartType: 'bar', encoding: { x: 0, y: [1, 2] }, options: { stacked: true } }),
+      rows,
+    )
+    expect(column(p, p.x)).toContain('1002')
+  })
+
+  it('draws data labels only while a chart has at most 1,000 labelled points', () => {
+    const rows = LONG.slice(0, 401)
+    const two = axis(
+      cfg({ chartType: 'line', encoding: { x: 0, y: [1, 2] }, options: { dataLabels: true } }),
+      rows,
+    )
+    expect(two.showDataLabels).toBe(true)
+    const three = axis(
+      cfg({ chartType: 'line', encoding: { x: 0, y: [1, 2, 1] }, options: { dataLabels: true } }),
+      rows,
+    )
+    expect(three.showDataLabels).toBe(false)
+    const cloud = scatterOf(
+      cfg({ options: { dataLabels: true } }),
+      LONG.map((r) => [r[0], r[1]]),
+    )
+    expect(cloud.showDataLabels).toBe(false)
+    expect(cloud.label).toBeUndefined()
+    expect(cloud.data[0]).not.toHaveProperty('label')
+  })
+
   it('plots every point of a long scatter', () => {
     const rows = LONG.map((r) => [r[0], r[1]])
     expect(scatterOf(cfg(), rows).data).toHaveLength(5000)

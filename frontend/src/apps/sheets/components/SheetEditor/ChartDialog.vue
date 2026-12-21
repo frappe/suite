@@ -199,7 +199,10 @@
                 />
               </button>
             </div>
-            <div v-if="chartType !== 'pie' && selectedSeries.length" class="cd-series-colors">
+            <div
+              v-if="chartType !== 'pie' && selectedSeries.length && effectiveColors.length"
+              class="cd-series-colors"
+            >
               <div v-for="s in selectedSeries" :key="s.idx" class="cd-series-color">
                 <ColorPicker
                   :model-value="s.color"

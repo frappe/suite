@@ -183,9 +183,9 @@ describe('series colours', () => {
   it('are picked with the Sheets ColorPicker and land in the chart colours', async () => {
     const d = await openDialog(WITH_HEADER)
     expect(d.root.querySelector('input[type="color"]')).toBeNull()
+    await vi.waitFor(() => expect(swatch(d)).toMatch(/^#[0-9a-f]{6}$/i))
     const picker = d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!
     expect(picker.dataset.picker).toBe('Score colour')
-    await vi.waitFor(() => expect(swatch(d)).toMatch(/^#[0-9a-f]{6}$/i))
     picker.click()
     await d.settle()
     expect(d.insert()).toHaveProperty(['options', 'colorScheme', 0], '#123456')
