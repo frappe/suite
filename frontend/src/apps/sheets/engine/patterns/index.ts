@@ -1,5 +1,4 @@
 import type { DateOrder } from '../../core/date-order.js'
-import { alphabeticDetector } from './alphabetic.js'
 import { dateDetector } from './date.js'
 import { namedSequenceDetector } from './named-sequence.js'
 import { numericDetector } from './numeric.js'
@@ -14,7 +13,6 @@ const DETECTORS: readonly Detector[] = [
   timeDetector,
   namedSequenceDetector,
   textNumberDetector,
-  alphabeticDetector,
   numericDetector,
 ]
 
