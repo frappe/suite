@@ -631,6 +631,52 @@ describe('an edit too large for one change', () => {
       ])
     })
 
+    it.each([
+      { when: 'before it hears that the first piece landed', isHeard: false },
+      { when: 'between two pieces', isHeard: true },
+    ])(
+      'keeps the last write when its tab closes $when',
+      async ({ isHeard }) => {
+        const net = new Net({ editMax })
+        const ada = await net.open()
+        let pushes = 0
+        net.answer = (request) => {
+          if (request.address !== 'push' || ++pushes > 1)
+            return pushes > 1 ? jsonAnswer(503, {}) : undefined
+          if (isHeard) return undefined
+          net.server.push(JSON.parse(new TextDecoder().decode(request.body)))
+          net.isOnline = false
+          return jsonAnswer(503, {})
+        }
+        ada.session.begin()
+        ada.session.edit(deleteData)
+        ada.type('C1', '=sum(d1:d2)')
+        ada.session.edit(wide('i'))
+        ada.type('C1', 'second')
+        ada.type('C2', 'after')
+        ada.session.finish()
+        for (let i = 0; i < 100 && pushes < (isHeard ? 2 : 1); i++) {
+          await settle(100)
+          await realWait(5)
+        }
+        await settle(100)
+        await realWait(50)
+        net.crash(ada)
+        net.answer = () => undefined
+        net.isOnline = true
+        const again = await net.open()
+        await sent(again)
+        const ben = await net.open('ben@example.com')
+        expect([ben.text('C1'), ben.text('C2'), ben.text('B1000'), again.notices]).toEqual([
+          'second',
+          'after',
+          textOf('i', 1000, 2),
+          [],
+        ])
+      },
+      20_000,
+    )
+
     it("keeps someone else's text typed between two of its pieces", async () => {
       const net = new Net({ editMax })
       const ada = await net.open()

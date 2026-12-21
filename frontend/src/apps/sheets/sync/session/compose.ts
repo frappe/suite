@@ -37,7 +37,12 @@ interface Composing {
   asIds: boolean
   lists: Lists
   gone: CellPlace[]
-  wrote: OwnTexts | null
+  rewrites: Rewrites | null
+}
+
+interface Rewrites {
+  wrote: OwnTexts
+  kept: ReadonlyMap<FormCell, CellText>
 }
 
 export interface ComposeSource {
@@ -52,10 +57,11 @@ const NOTHING: Drop = { drop: null }
 
 const isDrop = (part: Step[] | Drop): part is Drop => 'drop' in part
 
-export function shownSteps(form: FormStep[], asIds: boolean, lists: Lists): Step[] {
-  const wrote = writesOf(form)
+export function shownSteps(form: FormStep[], asIds: boolean, workbook: SharedWorkbook): Step[] {
+  const { lists } = workbook
+  const rewrites = rewritesOf(form, workbook)
   return form.flatMap((held): Step[] => {
-    if (isWrite(held)) return lists.tab(held.sheet) ? [writeStep(held, asIds, lists, wrote)] : []
+    if (isWrite(held)) return lists.tab(held.sheet) ? [writeStep(held, asIds, lists, rewrites)] : []
     if (held.op === 'put' && held.sheet !== null) return [putStep(held, lists)]
     return held.op === 'format' || held.op === 'size' || held.op === 'put' ? [held] : []
   })
@@ -71,7 +77,7 @@ export function composeSteps(
     asIds,
     lists: sheet.workbook.lists,
     gone: [],
-    wrote: writesOf(form),
+    rewrites: rewritesOf(form, sheet.workbook),
   }
   const steps: Step[] = []
   for (const held of form) {
@@ -245,31 +251,49 @@ function writtenCells(held: WriteForm, at: Composing): Step[] | Drop {
   const emptied = cut?.cells.filter((cell) => isLive(cut.sheet, cell))
   const left: WriteForm = { op: held.op, sheet: held.sheet, cells: held.cells }
   if (cut && emptied?.length) left.cut = { sheet: cut.sheet, cells: emptied }
-  return [writeStep(left, at.asIds, lists, at.wrote)]
+  return [writeStep(left, at.asIds, lists, at.rewrites)]
 }
 
-function writesOf(form: readonly FormStep[]): OwnTexts | null {
-  return writesAgain(form) ? new OwnTexts() : null
+function rewritesOf(form: readonly FormStep[], workbook: SharedWorkbook): Rewrites | null {
+  if (!writesAgain(form)) return null
+  const written = new OwnTexts()
+  const earlier: { cell: FormCell; sheet: string; r: string; c: string; text: CellText }[] = []
+  for (const step of form) {
+    if (!isWrite(step)) continue
+    const { sheet } = step
+    for (const cell of step.cells) {
+      const { r, c, before, isAgain } = cell
+      const isTyped = typeof before === 'string' && !/^[=+-]/.test(before)
+      if (isAgain && !isTyped && !written.get(sheet, r, c))
+        earlier.push({ cell, sheet, r, c, text: before })
+      written.note(sheet, cell)
+    }
+  }
+  const texts = workbook.keptAs(earlier)
+  const kept = new Map(earlier.map(({ cell, text }, i) => [cell, texts[i] ?? text]))
+  return { wrote: new OwnTexts(), kept }
 }
 
 function writeStep(
   { op, sheet, cells, cut }: WriteForm,
   asIds: boolean,
   lists: Lists,
-  wrote: OwnTexts | null,
+  rewrites: Rewrites | null,
 ): WriteStep {
-  const edits = cells.map(({ r, c, text, numFmt, before, isAgain }): CellEdit => {
+  const { wrote, kept } = rewrites ?? {}
+  const edits = cells.map((cell): CellEdit => {
+    const { r, c, text, numFmt, before, isAgain } = cell
     const isOwn = isAgain && wrote?.get(sheet, r, c) !== undefined
-    wrote?.set(sheet, r, c, text)
     return [
       r,
       c,
       asIds ? text : say(text, sheet, lists),
       numFmt,
-      isOwn ? null : fromIds(before, sheet, lists),
+      isOwn ? null : fromIds(kept?.get(cell) ?? before, sheet, lists),
     ]
   })
-  for (const { r, c, text } of cut?.cells ?? []) wrote?.set(cut?.sheet ?? sheet, r, c, text)
+  for (const cell of cells) wrote?.note(sheet, cell)
+  for (const cell of cut?.cells ?? []) wrote?.note(cut?.sheet ?? sheet, cell)
   const step: WriteStep = asBlock(op, sheet, edits) ?? { op, sheet, cells: edits }
   if (!cut) return step
   return {

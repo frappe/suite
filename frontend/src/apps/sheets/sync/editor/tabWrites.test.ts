@@ -60,6 +60,63 @@ describe(
       expect(await shownIn(ben)).toEqual({ A1: 'last' })
     })
 
+    it("keeps someone else's unseen text when one batch writes a cell twice", async () => {
+      const { ann, ben } = await two()
+      const commands = ['first', 'last'].map((input) =>
+        command('setInput', { sheet: 'Main', row: 1, col: 1, input }),
+      )
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      ann.sync.dispatch(command('batch', { commands }))
+      await settle(200)
+      await type(ben, { A1: 'theirs' })
+      await settle(100)
+      await ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A1: 'theirs' })
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Someone else just changed'))
+    })
+
+    it("saves what is typed over someone else's text that shows while the tab saves", async () => {
+      const { sheet, ann, ben } = await two()
+      let confirm = () => {}
+      const confirmed = new Promise<void>((resolve) => (confirm = resolve))
+      const request = sheet.request.bind(sheet)
+      let isHeld = true
+      sheet.request = async (asked) => {
+        if (asked.address === 'push' && isHeld) {
+          isHeld = false
+          await confirmed
+        }
+        return request(asked)
+      }
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      write(ann, 'Main', 1, 'first')
+      void ann.sync.commit()
+      await settle()
+      await type(ben, { A1: 'theirs' })
+      await settle()
+      expect(await shownIn(ann)).toEqual({ A1: 'theirs' })
+      await type(ann, { A1: 'mine' })
+      confirm()
+      await settle(200)
+      for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A1: 'mine' })
+    })
+
+    it('formats in a batch keep the text the batch wrote', async () => {
+      const { ann, ben } = await two()
+      const format = (col: number) =>
+        command('setRangeStyle', {
+          sheet: 'Main',
+          range: { r1: 1, c1: col, r2: 1, c2: col },
+          style: { num_fmt: '0%' },
+        })
+      const input = command('setInput', { sheet: 'Main', row: 1, col: 1, input: '0.5' })
+      ann.sync.dispatch(command('batch', { commands: [input, format(2), format(1)] }))
+      await ann.sync.commit()
+      await settle(200)
+      expect(await shownIn(ben)).toEqual({ A1: '50%' })
+    })
+
     it('keeps a second action on the new tab made before the tab is saved', async () => {
       const { ann, ben } = await two()
       ann.sync.dispatch(command('addSheet', { name: 'Plan' }))

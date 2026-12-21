@@ -33,7 +33,7 @@ export function toForm(
     const { lists } = workbook
     switch (edit.op) {
       case 'set':
-        return [{ op: 'set', sheet: edit.sheet, cells: typedCells(edit, workbook, own) }]
+        return typedSteps(edit, workbook, own)
       case 'moveCells':
         return movedCells(edit, workbook)
       case 'name': {
@@ -81,24 +81,45 @@ function heldObject(
   return held?.[2] ?? null
 }
 
-function typedCells(
+interface Own {
+  waiting: OwnTexts
+  now: OwnTexts
+}
+
+function typedSteps(
   edit: Edit & { op: 'set' },
   workbook: SharedWorkbook,
-  own?: { waiting: OwnTexts; now: OwnTexts },
-): FormCell[] {
+  own: Own | undefined,
+): WriteForm[] {
   const { sheet } = edit
-  return edit.cells.map(({ row, col, text, numFmt, saw }): FormCell => {
-    const typed = meantBy(text.toWellFormed(), sheet, workbook.lists)
-    const cell = { r: row, c: col, text: typed, numFmt: numFmt ?? null }
-    const written = own?.now.get(sheet, row, col) ?? own?.waiting.get(sheet, row, col)
-    own?.now.set(sheet, row, col, typed)
-    if (written !== undefined) return { ...cell, before: written, isAgain: true }
-    const isOld = saw !== undefined && saw !== workbook.cellText(sheet, row, col)
-    const before = isOld
-      ? toIds(saw, sheet, workbook.lists)
-      : (workbook.cellMeaning(sheet, row, col) ?? '')
-    return { ...cell, before }
-  })
+  let cells: FormCell[] = []
+  const steps: WriteForm[] = [{ op: 'set', sheet, cells }]
+  for (const typed of edit.cells) {
+    const { row, col } = typed
+    const earlier = own?.now.get(sheet, row, col)
+    if (earlier?.cells === cells) steps.push({ op: 'set', sheet, cells: (cells = []) })
+    const written = earlier?.text ?? own?.waiting.waitingFor(workbook, sheet, row, col)
+    const cell = typedCell(sheet, typed, workbook, written)
+    own?.now.set(sheet, row, col, { text: cell.text, base: cell.before, cells })
+    cells.push(cell)
+  }
+  return steps
+}
+
+function typedCell(
+  sheet: string,
+  { row, col, text, numFmt, saw }: (Edit & { op: 'set' })['cells'][number],
+  workbook: SharedWorkbook,
+  written: CellText | undefined,
+): FormCell {
+  const typed = meantBy(text.toWellFormed(), sheet, workbook.lists)
+  const cell = { r: row, c: col, text: typed, numFmt: numFmt ?? null }
+  if (written !== undefined) return { ...cell, before: written, isAgain: true }
+  const isOld = saw !== undefined && saw !== workbook.cellText(sheet, row, col)
+  const before = isOld
+    ? toIds(saw, sheet, workbook.lists)
+    : (workbook.cellMeaning(sheet, row, col) ?? '')
+  return { ...cell, before }
 }
 
 export function textsIn(area: CellArea, workbook: SharedWorkbook): string[][] | null {
