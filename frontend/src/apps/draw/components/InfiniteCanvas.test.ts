@@ -1289,6 +1289,9 @@ describe('small keyboard and clipboard fixes', () => {
 
     drawing.undo()
     expect(readScene(doc).rectangles[0]).toMatchObject({ x: 0, y: 0 })
+  })
+})
+
 describe('pasting shapes copied from another drawing', () => {
   function pasteEvent(scene: unknown) {
     const event = new Event('paste', { bubbles: true, cancelable: true })
