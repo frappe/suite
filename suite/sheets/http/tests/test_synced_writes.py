@@ -502,8 +502,10 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
             with patch.object(node_child, "ask", side_effect=ask_while_a_person_saves) as asked:
                 routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
         finally:
-            self.assertIn("rev", saved[0])
+            if saved:
+                self.assertIn("rev", saved[0])
 
+        self.assertTrue(saved)
         return asked.call_count
 
     def test_an_undo_of_formats_a_person_changes_while_it_is_saved_is_refused_not_half_done(self):
@@ -524,6 +526,20 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
 
         formats = routes.spreadsheet_read(node, "Data!A1:B1", "formats")["sheets"][0]["formats"]
         self.assertEqual(formats, {"B1": {"bold": True}})
+
+    def test_an_undo_of_number_formats_over_a_cell_a_person_clears_while_it_is_saved_is_worked_out_again(
+        self,
+    ):
+        node = self.create([{"name": "Data", "rows": [[1], [2]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node, [{"op": "format", "range": "Data!A1:A2", "set": {"numberFormat": "0.00"}}]
+        )["rev"]
+
+        tries = self.undo_while_a_person_saves(node, rev, typed(A1=""))
+
+        formats = routes.spreadsheet_read(node, "Data!A1:A2", "formats")["sheets"][0]["formats"]
+        self.assertEqual((tries, formats, self.cells(node)["Data"]), (2, {}, {"A2": "2"}))
 
     def test_an_undo_of_sizes_a_person_changes_while_it_is_saved_is_worked_out_again_and_lands_whole(self):
         node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])

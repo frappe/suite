@@ -22,8 +22,9 @@ class Labels(TypedDict):
     """`layout` is 2 when the change also alters what a formula kept as ids means. `writes` are `[tab, rows, cols,
     is only cell text]`, `sorts` are `[tab, rows, cols]` and `tabs` the tabs it names, where None is all of them.
 
-    `looks` are `[tab, rows, cols, what]` for the formats ("format"), sizes ("row", "col") and objects ("put <type>")
-    that it changes, where no runs is all of them; changes saved before they were kept have none.
+    `looks` are `[tab, rows, cols, what]` for the formats ("format", which writing a cell can change too), sizes ("row",
+    "col") and objects ("put <type>") that it changes, where no runs is all of them; changes saved before they were
+    kept have none.
     """
 
     layout: int
@@ -79,18 +80,10 @@ def looks_of(step: Step) -> list[Look]:
     if kind == "put":
         return [(op.get("sheet") or "", [], [], f"put {op['type']}")]
 
-    if kind == "paste" or (kind == "set" and sets_formats(op)):
+    if kind in {"set", "paste"}:
         return [(cells.tab, every(cells.rows), every(cells.cols), "format") for cells in step.cells]
 
     return []
-
-
-def sets_formats(op: dict) -> bool:
-    """Whether a `set` gives its cells a number format too."""
-    if "cells" in op:
-        return any(len(cell) > 3 and cell[3] is not None for cell in op["cells"])
-
-    return op.get("fmts") is not None
 
 
 def every(runs: Label) -> Runs:
@@ -132,10 +125,16 @@ def add_labels(labels: Labels, step: Step, tabs: Tabs) -> None:
 
 def shortened(labels: Labels) -> Labels:
     """Answer labels that others are checked against quickly: too many parts become the whole of each tab they are in.
+    Looks are shortened apart, so that they never widen the cells a change wrote.
 
     The tabs keep their names: None among them means that a saved copy replaced everything, which nothing else may say.
     """
-    if weight(labels) <= LABEL_PARTS:
+    looks = labels.get("looks", [])
+    if parts_of(looks) > LABEL_PARTS:
+        looks = [(tab, [], [], what) for tab, what in dict.fromkeys((tab, what) for tab, _, _, what in looks)]
+
+    labels = {**labels, "looks": looks}
+    if weight(labels) - parts_of(looks) <= LABEL_PARTS:
         return labels
 
     texts: dict[str | None, int] = {}
@@ -148,19 +147,23 @@ def shortened(labels: Labels) -> Labels:
     sorts: list[tuple[str, Label, Label]] = [
         (tab, None, None) for tab in {tab for tab, _, _ in labels["sorts"]}
     ]
-    looks: list[Look] = [
-        (tab, [], [], what)
-        for tab, what in dict.fromkeys((tab, what) for tab, _, _, what in labels.get("looks", []))
-    ]
-    return {**labels, "writes": writes, "sorts": sorts, "looks": looks}
+    return {**labels, "writes": writes, "sorts": sorts}
 
 
 def weight(labels: Labels) -> int:
     """Count the parts that a check against these labels can have to look at."""
     cells = [(rows, cols) for _, rows, cols, _ in labels["writes"]]
     cells += [(rows, cols) for _, rows, cols in labels["sorts"]]
-    cells += [(rows, cols) for _, rows, cols, _ in labels.get("looks", [])]
-    return len(labels["tabs"]) + sum(1 + len(rows or ()) + len(cols or ()) for rows, cols in cells)
+    return (
+        len(labels["tabs"])
+        + parts_of(labels.get("looks", []))
+        + sum(1 + len(rows or ()) + len(cols or ()) for rows, cols in cells)
+    )
+
+
+def parts_of(looks: list[Look]) -> int:
+    """Count the parts of looks."""
+    return sum(1 + len(rows) + len(cols) for _, rows, cols, _ in looks)
 
 
 def label(runs: Label) -> Label:

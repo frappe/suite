@@ -18,6 +18,7 @@ from suite.sheets.sync.labels import (
     label,
     looks_of,
     meet,
+    parts_of,
     ranges_of,
     shortened,
     weight,
@@ -291,7 +292,7 @@ def checked_looks_were_not_changed(check: Check) -> str | None:
         return None
 
     named = looks_of(check.step)
-    for missed in check.missed(sum(1 + len(rows) + len(cols) for _, rows, cols, _ in named)):
+    for missed in check.missed(parts_of(named)):
         if None in missed["tabs"]:
             return "looks"
 
