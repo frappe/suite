@@ -37,7 +37,13 @@ import { SHAPE_LIMIT } from '../canvas/selection'
 import DrawVersionPreview from './DrawVersionPreview.vue'
 import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
-import { draftFile, offerOldDrafts, type DraftChoice, type OldDraft } from './oldDrafts'
+import {
+  addsToScene,
+  draftFile,
+  offerOldDrafts,
+  type DraftChoice,
+  type OldDraft,
+} from './oldDrafts'
 import { usePhone } from './usePhone'
 
 const props = defineProps<{ session: DocumentSession; focused?: boolean; follow?: string | null }>()
@@ -269,24 +275,32 @@ watch(
 
 function askAboutDraft(draft: OldDraft): Promise<DraftChoice> {
   const when = draft.savedAt ? new Date(draft.savedAt).toLocaleString() : __('an earlier visit')
-  return new Promise((resolve) => {
-    dialog.confirm({
-      title: __('Unsaved changes found'),
-      message: __(
+  const canRestore = addsToScene(draft.scene, drawing.currentScene())
+  const message = canRestore
+    ? __(
         'Changes to this drawing from {0} were kept on this device but never reached the server. Restore adds them to the drawing; Download saves them as a file. Either way, they are then removed from this device.',
         [when],
-      ),
+      )
+    : __(
+        'Changes to this drawing from {0} were kept on this device but never reached the server. They only remove shapes, which Restore cannot do here; Download saves them as a file and then removes them from this device.',
+        [when],
+      )
+  return new Promise((resolve) => {
+    const restore = {
+      label: __('Restore'),
+      variant: 'solid' as const,
+      onClick: async () => {
+        await finishInput()
+        await drawing.restoreShapes(draft.scene)
+        toast.success(__('Unsaved changes restored. Undo removes them.'))
+        resolve('restored')
+      },
+    }
+    dialog.confirm({
+      title: __('Unsaved changes found'),
+      message,
       actions: [
-        {
-          label: __('Restore'),
-          variant: 'solid',
-          onClick: async () => {
-            await finishInput()
-            await drawing.restoreShapes(draft.scene)
-            toast.success(__('Unsaved changes restored. Undo removes them.'))
-            resolve('restored')
-          },
-        },
+        ...(canRestore ? [restore] : []),
         {
           label: __('Download'),
           onClick: () => {

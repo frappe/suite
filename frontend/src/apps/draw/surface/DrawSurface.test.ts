@@ -737,4 +737,17 @@ describe('unsaved changes the old editor kept on this device', () => {
     expect(await choice).toBe('later')
     expect(opened.restoreShapes).not.toHaveBeenCalled()
   })
+
+  it('offers only Download for a draft that only removes shapes', async () => {
+    scene.value = { rectangles: [BOX, { ...BOX, id: 'later' }], lines: [] }
+    openDrawing()
+    await vi.waitFor(() => expect(drafts.offer).toHaveBeenCalledTimes(1))
+    const [offer] = drafts.offer.mock.lastCall!
+    void offer.ask({ ...draft, scene: { rectangles: [BOX], lines: [] } })
+
+    const dialog = ui.confirm.mock.lastCall![0]
+    const actions: { label: string }[] = dialog.actions
+    expect(actions.map((action) => action.label)).toEqual(['Download', 'Later'])
+    expect(dialog.message).toContain('They only remove shapes')
+  })
 })

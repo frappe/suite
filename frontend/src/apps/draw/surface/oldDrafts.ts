@@ -118,6 +118,16 @@ export function sameScene(draft: Scene, current: Scene): boolean {
   return true
 }
 
+export function addsToScene(draft: Scene, current: Scene): boolean {
+  const now = recordOf(current)
+  for (const [id, shape] of recordOf(draft)) {
+    const kept = now.get(id)
+    if (!kept || kept.root !== shape.root || kept.fields.size !== shape.fields.size) return true
+    for (const [key, value] of shape.fields) if (kept.fields.get(key) !== value) return true
+  }
+  return false
+}
+
 export function draftFile(draft: OldDraft): Blob {
   return new Blob([JSON.stringify({ format: 'draw', scene: draft.content })], {
     type: 'application/json',

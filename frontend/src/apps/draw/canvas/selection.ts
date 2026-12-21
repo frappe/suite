@@ -216,7 +216,6 @@ function sceneLists(value: unknown): Record<Root, unknown[]> {
 function checkShape(shape: Shape, root: Root, ids: Set<string>) {
   if (!shape || typeof shape !== 'object' || typeof shape.id !== 'string' || ids.has(shape.id))
     throw new Error(__('Invalid object'))
-  ids.add(shape.id)
   if (shape.groupId !== undefined && typeof shape.groupId !== 'string')
     throw new Error(__('Invalid group'))
   if (shape.order !== undefined && !Number.isFinite(shape.order))
@@ -373,6 +372,7 @@ function checkShape(shape: Shape, root: Root, ids: Set<string>) {
   )
     throw new Error(__('Invalid link'))
   if (isLine(shape) !== (root === 'lines')) throw new Error(__('Invalid shape list'))
+  ids.add(shape.id)
 }
 
 function parseShape(value: unknown, root: Root, ids: Set<string>): Shape {

@@ -1290,7 +1290,7 @@ describe('small keyboard and clipboard fixes', () => {
     drawing.undo()
     expect(readScene(doc).rectangles[0]).toMatchObject({ x: 0, y: 0 })
 describe('pasting shapes copied from another drawing', () => {
-  function pasteEvent(scene: Scene) {
+  function pasteEvent(scene: unknown) {
     const event = new Event('paste', { bubbles: true, cancelable: true })
     const text = JSON.stringify({ format: 'draw', scene })
     Object.defineProperty(event, 'clipboardData', {
@@ -1341,6 +1341,28 @@ describe('pasting shapes copied from another drawing', () => {
     await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
     expect(warning).toHaveBeenCalledWith(
       'Some pictures could not be copied into this drawing, so others may not see them.',
+    )
+    warning.mockRestore()
+  })
+
+  it('pastes the shapes it can read and says how many it left out', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    Object.assign(drawing, { adoptPictures: vi.fn(async () => new Map()) })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [
+          { id: 'box', ...geometry },
+          { ...geometry, id: 'odd', x: 'left' },
+        ],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
+    expect(warning).toHaveBeenCalledWith(
+      "1 of the copied shapes can't be read by this version of Draw, so they were left out.",
     )
     warning.mockRestore()
   })

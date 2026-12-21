@@ -98,8 +98,8 @@ import {
   isImage,
   isLine,
   isText,
-  parseScene,
   pointBounds,
+  readableScene,
   shapeBounds,
   transformShape,
   type Shape,
@@ -1298,8 +1298,16 @@ function onClipboard(event: ClipboardEvent) {
     }
     if (data?.format === 'draw') {
       try {
-        void pasteScene(parseScene(data.scene))
+        const { scene, skipped } = readableScene(data.scene)
+        void pasteScene(scene)
         event.preventDefault()
+        if (skipped.length)
+          toast.warning(
+            __(
+              "{0} of the copied shapes can't be read by this version of Draw, so they were left out.",
+              [skipped.length],
+            ),
+          )
       } catch {
         liveMessage.value = __('Clipboard does not contain a valid Draw drawing.')
       }

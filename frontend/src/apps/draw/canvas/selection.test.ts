@@ -98,3 +98,11 @@ it('names too many shapes as its own reason', () => {
   expect(() => readableScene({ rectangles, lines: [] })).toThrow(TooManyShapes)
   expect(() => parseScene({ rectangles, lines: [] })).toThrow(TooManyShapes)
 })
+
+it('keeps a readable shape whose id an unreadable one used first', () => {
+  const box = { id: 'x', x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+  const read = readableScene({ rectangles: [{ ...box, x: 'left' }, box], lines: [] })
+
+  expect(read.scene.rectangles.map((shape) => shape.id)).toEqual(['x'])
+  expect(read.skipped).toEqual(['x'])
+})
