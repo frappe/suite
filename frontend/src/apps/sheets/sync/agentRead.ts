@@ -126,9 +126,29 @@ function usedBox(workbook: SharedWorkbook, tab: Tab): Box | null {
   return box
 }
 
+function looksBox(workbook: SharedWorkbook, tab: Tab): Box | null {
+  const { cells, rows, cols } = workbook.styledPlaces(tab.id)
+  const used = usedBox(workbook, tab)
+  let box = used
+  const grow = (top: number, left: number, bottom: number, right: number) => {
+    box = box
+      ? [
+          Math.min(box[0], top),
+          Math.min(box[1], left),
+          Math.max(box[2], bottom),
+          Math.max(box[3], right),
+        ]
+      : [top, left, bottom, right]
+  }
+  for (const [row, col] of cells) grow(row, col, row, col)
+  for (const row of rows) grow(row, box ? box[1] : 0, row, box ? box[3] : 0)
+  for (const col of cols) grow(box ? box[0] : 0, col, box ? box[2] : 0, col)
+  return box
+}
+
 function formatsIn(workbook: SharedWorkbook, { tab, box, isWhole }: Area) {
   const used =
-    isWhole || box[2] === MAX_ROW - 1 || box[3] === MAX_COL - 1 ? usedBox(workbook, tab) : box
+    isWhole || box[2] === MAX_ROW - 1 || box[3] === MAX_COL - 1 ? looksBox(workbook, tab) : box
   const formats: Record<string, Style> = {}
   if (!used) return formats
   const [top, left, bottom, right] = [

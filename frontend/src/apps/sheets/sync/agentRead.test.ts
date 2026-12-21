@@ -164,3 +164,45 @@ describe('agentRequest describe', () => {
     })
   })
 })
+
+describe('agentRequest whole-sheet read of looks outside the values', () => {
+  const read = (...ops: Step[]) => ask('read', { include: 'formats' }, sheet(...ops))
+  const formatted = (
+    rows: [number, number, number][] | null,
+    cols: [number, number, number][] | null,
+  ) =>
+    ({
+      op: 'format',
+      sheet: MAIN,
+      ranges: [[rows, cols]],
+      set: { bold: true, backgroundColor: '#ffff00' },
+    }) satisfies Step
+  const look = { bold: true, backgroundColor: '#ffff00' }
+
+  it('answers a filled empty column down to the last used row', async () => {
+    expect(await read(formatted(null, [[0, 6, 1]]))).toMatchObject({
+      sheets: [{ formats: { F1: look, F2: look, F3: look } }, {}],
+    })
+  })
+
+  it('answers a bold empty row across the used columns', async () => {
+    expect(await read(formatted([[0, 6, 1]], null))).toMatchObject({
+      sheets: [{ formats: { A6: look, B6: look, C6: look } }, {}],
+    })
+  })
+
+  it('answers one formatted empty cell past the data', async () => {
+    expect(await read(formatted([[0, 8, 1]], [[0, 5, 1]]))).toMatchObject({
+      sheets: [{ formats: { E8: look } }, {}],
+    })
+  })
+
+  it('leaves a read without formats and a bounded read as they were', async () => {
+    const ops = [formatted(null, [[0, 6, 1]])]
+    expect(await ask('read', {}, sheet(...ops))).toMatchObject({
+      sheets: [{ rows: [['a1'], ['', 'b2', 'c2'], ['', 'b3', '=B3']] }, {}],
+    })
+    const bounded = await ask('read', { range: 'Main!A1:C3', include: 'formats' }, sheet(...ops))
+    expect(bounded).toMatchObject({ sheets: [{ formats: {} }] })
+  })
+})
