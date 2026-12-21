@@ -134,6 +134,13 @@ export function useSheetTabs({
     return true
   }
 
+  function clearLooks(name) {
+    delete _viewBySheet[name]
+    formats?.clearSheet(name)
+    extras.forEach((e) => e?.deleteSheet?.(name))
+    if (name === currentSheet.value) _applyViewFor(name, { sameSheet: true })
+  }
+
   function reorderSheets(orderedNames) {
     const order = [...sheetNames.value]
     orderedNames.forEach((name, i) => {
@@ -187,6 +194,7 @@ export function useSheetTabs({
     renameSheet,
     duplicateSheet,
     deleteSheet,
+    clearLooks,
     reorderSheets,
     syncNames,
     viewSnapshot,

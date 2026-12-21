@@ -8,6 +8,7 @@ import AISettingsDialog from './AISettingsDialog.vue'
 import ChartDialog from './ChartDialog.vue'
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import HyperlinkDialog from './HyperlinkDialog.vue'
+import ImportLocationDialog from './ImportLocationDialog.vue'
 import editorSource from './index.vue?raw'
 import NamedRangesDialog from './NamedRangesDialog.vue'
 import PivotDialog from './PivotDialog.vue'
@@ -57,7 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-type Opener = { open?: (...args: unknown[]) => void }
+type Opener = { open?: (...args: unknown[]) => void; ask?: (file: unknown) => unknown }
 
 async function openDialog(
   comp: Component,
@@ -83,6 +84,12 @@ const condFormat = { list: () => [], getRules: () => [], rules: () => [] }
 
 const CASES: [string, Component, Record<string, unknown>, ((d: Opener) => void)?][] = [
   ['HyperlinkDialog', HyperlinkDialog, { hasLink: false }, (d) => d.open?.('a', 'b')],
+  [
+    'ImportLocationDialog',
+    ImportLocationDialog,
+    {},
+    (d) => void d.ask?.({ name: 'a.csv', sheets: 1 }),
+  ],
   [
     'SortDialog',
     SortDialog,

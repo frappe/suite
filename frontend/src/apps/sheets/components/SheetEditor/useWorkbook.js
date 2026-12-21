@@ -597,17 +597,6 @@ export function useWorkbook({
     )
   }
 
-  async function clearSheet(sn) {
-    const ext = await sheetExtent(sn)
-    if (!ext || !engine) return
-    dispatch(
-      command('clearContents', {
-        sheet: sn,
-        range: { r1: 1, c1: 1, r2: ext.maxRow + 1, c2: ext.maxCol + 1 },
-      }),
-    )
-  }
-
   return {
     startEngine,
     stopEngine,
@@ -652,6 +641,5 @@ export function useWorkbook({
     readDisplays,
     readSourceRange,
     clearRect,
-    clearSheet,
   }
 }
