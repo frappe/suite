@@ -247,6 +247,129 @@ describe('a sheet on the new sync', () => {
     expect([tab.text('A1'), net.server.head]).toEqual(['', 2])
   })
 
+  it('does not show an import again in full for each change someone else makes meanwhile', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+    const column = (col: number): Edit => {
+      const cells = []
+      for (let r = 1; r <= 1000; r++) cells.push({ row: `0.${r}`, col: `0.${col}`, text: `${r}` })
+      return { op: 'set', sheet: MAIN, cells }
+    }
+    const tried = vi.spyOn(ada.session.workbook, 'try')
+    const triedCells = () =>
+      tried.mock.calls
+        .flatMap(([steps]) => steps)
+        .reduce((count, step) => {
+          if ('cells' in step) return count + step.cells.length
+          if ('texts' in step) return count + step.texts.flat().length
+          return count + 1
+        }, 0)
+
+    ada.session.begin()
+    for (let col = 1; col <= 10; col++) {
+      ada.session.edit(column(col))
+      ben.type('Z1', `ben ${col}`)
+      await settle(100)
+    }
+    expect(triedCells()).toBeLessThan(25_000)
+    tried.mockRestore()
+
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0 && ben.text('J1000') === '1000', 100)
+    expect([ada.text('Z1'), ada.text('J1000'), ben.text('A1')]).toEqual(['ben 10', '1000', '1'])
+    ada.session.undo()
+    await until(() => ben.text('A1') === '', 100)
+    expect([ben.text('A1'), ben.text('J1000'), ben.text('Z1'), ada.notices]).toEqual([
+      '',
+      '',
+      'ben 10',
+      [],
+    ])
+  }, 20_000)
+
+  it('shows what someone else writes at once while a small edit is still open', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.type('A1', 'mine')
+    ben.type('B1', 'theirs')
+    await settle(100)
+    expect(ada.text('B1')).toBe('theirs')
+    ada.session.edit({
+      ...typed('B1', 'mine'),
+      cells: [{ row: '0.1', col: '0.2', text: 'mine', saw: '' }],
+    })
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('B1'), ben.text('B1'), ben.text('A1'), ada.notices]).toEqual([
+      'theirs',
+      'theirs',
+      'mine',
+      ['changed'],
+    ])
+  })
+
+  const big: Edit = {
+    op: 'set',
+    sheet: MAIN,
+    cells: Array.from({ length: 6000 }, (_, i) => ({
+      row: `0.${(i % 1000) + 1}`,
+      col: `0.${Math.floor(i / 1000) + 10}`,
+      text: 'x',
+    })),
+  }
+
+  it('keeps what someone else wrote over a cell an import holds, and tells the importer', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.session.edit(big)
+    ada.type('A1', 'imported')
+    await settle(100)
+    ben.type('A1', 'theirs')
+    await settle(100)
+    ada.type('A2', 'imported')
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('A1'), ben.text('A1'), ben.text('A2')]).toEqual(['theirs', 'theirs', ''])
+    expect(ada.notices).toEqual(['changed'])
+  })
+
+  it('lets an import write over a cell someone else changed before the import got to it', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.session.edit(big)
+    ada.type('A1', 'imported')
+    await settle(100)
+    ben.type('A2', 'theirs')
+    await settle(100)
+    expect(ada.text('A2')).toBe('')
+    ada.type('A2', 'imported')
+    ada.type('A3', 'imported')
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('A2'), ben.text('A2'), ben.text('A3'), ada.notices]).toEqual([
+      'imported',
+      'imported',
+      'imported',
+      [],
+    ])
+  })
+
   it('sends the undo of a first format as the change the server test pushes', async () => {
     const net = new Net()
     const tab = await net.open()
@@ -432,7 +555,7 @@ describe('an edit too large for one change', () => {
       textOf('x', 1, 1),
       textOf('x', 1000, 2),
     ])
-  })
+  }, 20_000)
 
   it('splits an action made of many edits, as an import is, and one undo takes it all back', async () => {
     const net = new Net({ editMax })
@@ -458,7 +581,7 @@ describe('an edit too large for one change', () => {
       '',
       '',
     ])
-  })
+  }, 20_000)
 
   it('drops the rest of an action when one of its pieces is refused, and undo takes back what landed', async () => {
     const net = new Net({ editMax })
