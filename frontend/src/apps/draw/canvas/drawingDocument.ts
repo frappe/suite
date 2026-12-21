@@ -34,6 +34,7 @@ export interface PeerOnCanvas {
 export interface DrawingDocument {
   readonly loading: Readonly<Ref<boolean>>
   readonly editable: Readonly<Ref<boolean>>
+  readonly mayEdit: Readonly<Ref<boolean>>
   readonly canUndo: Readonly<Ref<boolean>>
   readonly canRedo: Readonly<Ref<boolean>>
   readonly peers: Readonly<Ref<readonly PeerOnCanvas[]>>

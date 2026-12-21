@@ -175,6 +175,7 @@ class TestDrawingThroughAShareLink(LiveDrawingCase):
         fill(node, {"rectangles": [BOX], "lines": [ARROW]})
         link = drive.create_link(node, role, expires_on=add_to_date(now_datetime(), days=1))
         frappe.db.commit()
+        self.addCleanup(drive.revoke_link, link["grant"])
         return node, link["token"]
 
     def test_a_guest_with_a_view_link_opens_the_drawing_and_sees_every_shape(self):

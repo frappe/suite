@@ -31,7 +31,7 @@ vi.mock('./components/DrawingToolbar.vue', () => ({
 }))
 let cleanup: () => void
 
-function mountWith(editable: boolean) {
+function mountWith(editable: boolean, mayEdit = editable) {
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(App)
@@ -39,6 +39,7 @@ function mountWith(editable: boolean) {
     DRAWING_DOCUMENT,
     fromPartial<DrawingDocument>({
       editable: ref(editable),
+      mayEdit: ref(mayEdit),
       loading: ref(false),
       ownsKeyboard: () => true,
     }),
@@ -66,6 +67,7 @@ it('routes tool shortcuts through one activation owner and ignores text inputs, 
     DRAWING_DOCUMENT,
     fromPartial<DrawingDocument>({
       editable: ref(true),
+      mayEdit: ref(true),
       loading: ref(false),
       ownsKeyboard: () => ownsKeyboard.value,
     }),
@@ -114,6 +116,7 @@ it('hides the tool bar on a phone, where the drawing is only looked at', async (
     DRAWING_DOCUMENT,
     fromPartial<DrawingDocument>({
       editable: ref(false),
+      mayEdit: ref(false),
       loading: ref(false),
       ownsKeyboard: () => true,
     }),
@@ -135,6 +138,7 @@ it('zooms the canvas with Ctrl or Cmd plus, minus and zero, and stays out of tex
     DRAWING_DOCUMENT,
     fromPartial<DrawingDocument>({
       editable: ref(true),
+      mayEdit: ref(true),
       loading: ref(false),
       ownsKeyboard: () => true,
     }),
@@ -174,6 +178,7 @@ it('fits everything on Shift+1, also when the drawing is read only, but not whil
     DRAWING_DOCUMENT,
     fromPartial<DrawingDocument>({
       editable: ref(false),
+      mayEdit: ref(false),
       loading: ref(false),
       ownsKeyboard: () => ownsKeyboard.value,
     }),
@@ -213,4 +218,7 @@ it('shows the drawing tools to someone who can edit and none to someone who can 
   cleanup()
 
   expect(mountWith(false).querySelector('[data-tool]')).toBeNull()
+  cleanup()
+
+  expect(mountWith(false, true).querySelector('[data-tool]')).not.toBeNull()
 })
