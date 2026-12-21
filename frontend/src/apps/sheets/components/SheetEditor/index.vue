@@ -1037,7 +1037,7 @@ async function runSmartFill() {
   if (!result.ok) {
     const hints = {
       'single-column-only': 'Smart Fill works on a single column at a time.',
-      'no-examples': 'Fill in 1–2 example cells first, then select the range and press Cmd+E.',
+      'no-examples': 'Fill in 1–2 example cells first, then select the range and choose Smart Fill from the menu.',
       'no-empty-cells': 'No empty cells in the selection to fill.',
       'no-source-columns': 'Smart Fill needs adjacent columns with source data.',
       'no-pattern': "Couldn't detect a pattern from your examples.",
@@ -2241,11 +2241,6 @@ function _isEditingFormulaInCell() {
 function _isEditingFormula() {
   return _isEditingFormulaInBar() || _isEditingFormulaInCell()
 }
-function _switchSheetBy(step) {
-  const names = sheetNames.value
-  const next = names[names.indexOf(currentSheet.value) + step]
-  if (next) onTabClick(next)
-}
 function onTabMousedown(e, _name) {
   if (_isEditingFormula()) e.preventDefault()
 }
@@ -3276,7 +3271,6 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   setMarchingAnts: (v) => grid?.setMarchingAnts(v),
   fillDown,
   fillRight,
-  runSmartFill,
   insertRowsCols: _insertRowsColsFromSelection,
   deleteRowsCols: _deleteRowsColsFromSelection,
   applyNumberFormat: onNumberFormatChange,
@@ -3292,7 +3286,6 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   unhideRows: doUnhideAllRows,
   unhideCols: doUnhideAllCols,
   pasteFormats: () => doPasteSpecial('formats'),
-  switchSheetBy: _switchSheetBy,
   addSheet,
   print: (kind) => print(kind),
   insertChart: () => openChartDialog(),

@@ -241,7 +241,6 @@ export function useShortcuts(actions) {
       description: 'Find & replace',
       group: 'View',
       allowInInput: true,
-      enabled: () => !onMac(),
       handler: openFind,
     },
     {

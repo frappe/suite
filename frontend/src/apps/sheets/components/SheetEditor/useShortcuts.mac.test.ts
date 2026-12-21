@@ -91,6 +91,7 @@ const cases: [string, Init, string, unknown[]][] = [
   ['⌘R', cmd('r', { code: 'KeyR' }), 'fillRight', []],
   ['⌘⇧V', cmd('v', { code: 'KeyV', shiftKey: true }), 'pasteValues', []],
   ['⌘F', cmd('f', { code: 'KeyF' }), 'openFindReplace', []],
+  ['⌘⇧H', cmd('h', { code: 'KeyH', shiftKey: true }), 'openFindReplace', []],
   ['⌘G', cmd('g', { code: 'KeyG' }), 'focusNameBox', []],
   ['⌘J', cmd('j', { code: 'KeyJ' }), 'focusNameBox', []],
   ['⌘S', cmd('s', { code: 'KeyS' }), 'onSave', []],

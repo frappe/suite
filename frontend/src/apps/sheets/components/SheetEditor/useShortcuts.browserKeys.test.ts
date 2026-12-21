@@ -23,7 +23,6 @@ const names = [
   'openQuickFilterForActive',
   'fillDown',
   'fillRight',
-  'runSmartFill',
   'insertRowsCols',
   'deleteRowsCols',
   'applyNumberFormat',
@@ -37,7 +36,6 @@ const names = [
   'focusNameBox',
   'setAlign',
   'applyBorder',
-  'switchSheetBy',
   'addSheet',
   'print',
   'insertChart',
@@ -127,6 +125,7 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
 
   const keptBrowserKeys: [string, Init, string][] = [
     ['Mod+F', { key: 'f', code: 'KeyF', ...mod }, 'openFindReplace'],
+    ['Mod+Shift+H', { key: 'h', code: 'KeyH', shiftKey: true, ...mod }, 'openFindReplace'],
     ['Mod+D', { key: 'd', code: 'KeyD', ...mod }, 'fillDown'],
     ['Mod+R', { key: 'r', code: 'KeyR', ...mod }, 'fillRight'],
     ['Mod+S', { key: 's', code: 'KeyS', ...mod }, 'onSave'],
@@ -156,7 +155,6 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
   if (mac) {
     const leftToSystem: [string, Init][] = [
       ['Cmd+H (hide app)', { key: 'h', code: 'KeyH', metaKey: true }],
-      ['Cmd+Shift+H (browser home)', { key: 'h', code: 'KeyH', metaKey: true, shiftKey: true }],
       ['Cmd+` (switch window)', { key: '`', code: 'Backquote', metaKey: true }],
     ]
     it.each(leftToSystem)('leaves %s to the system', (_label, init) => {
@@ -213,7 +211,6 @@ describe.each(PLATFORMS)('browser keys on $name', ({ platform, userAgent, mod, n
 
     const stillTaken: [string, Init][] = [
       ['Ctrl+H', { key: 'h', code: 'KeyH', ctrlKey: true }],
-      ['Ctrl+Shift+H', { key: 'h', code: 'KeyH', ctrlKey: true, shiftKey: true }],
       ['Ctrl+`', { key: '`', code: 'Backquote', ctrlKey: true }],
     ]
     it.each(stillTaken)('still takes %s, which Google Sheets takes too', (_label, init) => {
