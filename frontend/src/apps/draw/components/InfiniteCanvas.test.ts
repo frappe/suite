@@ -309,15 +309,24 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     expect(larger.canvas.querySelector('.history-controls')).not.toBeNull()
   })
 
-  it('opens an empty drawing at 100%, and a small one without zooming in', async () => {
+  it('opens at 1280x800 fitted with a 5% margin, never past 100%, and an empty one centred at 100%', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1280, height: 800 }),
+    )
+    const view = (canvas: Element) =>
+      canvas.querySelector('svg g[transform]')?.getAttribute('transform')
+    const label = (canvas: Element) => canvas.querySelector('.zoom-label')?.textContent
+    const hidden = (canvas: Element) =>
+      canvas.querySelector('.canvas-surface')?.classList.contains('is-hidden')
+
     const blank = await mountCanvas({
       liveScene: true,
       initial: { rectangles: [], lines: [] },
       fitted: true,
     })
-    const view = () => blank.canvas.querySelector('svg g[transform]')?.getAttribute('transform')
-    expect(blank.canvas.querySelector('.zoom-label')?.textContent).toBe('100%')
-    expect(view()).toBe('translate(0 0) scale(1)')
+    expect(label(blank.canvas)).toBe('100%')
+    expect(view(blank.canvas)).toBe('translate(640 400) scale(1)')
+    expect(hidden(blank.canvas)).toBe(false)
     app?.unmount()
     host?.remove()
 
@@ -329,7 +338,14 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
         lines: [],
       },
     })
-    expect(small.canvas.querySelector('.zoom-label')?.textContent).toBe('100%')
+    expect(label(small.canvas)).toBe('100%')
+    expect(view(small.canvas)).toBe('translate(620 390) scale(1)')
+    app?.unmount()
+    host?.remove()
+
+    const large = await mountCanvas({ fitted: true, liveScene: true, initial: wide })
+    expect(label(large.canvas)).toBe('58%')
+    expect(view(large.canvas)).toBe('translate(64 112) scale(0.576)')
   })
 
   it('shows a loading indicator, not the board, until the drawing has loaded and been fitted', async () => {
@@ -346,13 +362,14 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     expect(canvas.querySelector('.canvas-loading')).not.toBeNull()
     expect(surface()?.classList.contains('is-hidden')).toBe(true)
 
-    expect(canvas.querySelector('.zoom-label')?.textContent).toBe('100%')
+    expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(true)
     loading.value = false
     await nextTick()
     await nextTick()
 
     expect(canvas.querySelector('.canvas-loading')).toBeNull()
     expect(surface()?.classList.contains('is-hidden')).toBe(false)
+    expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(false)
     expect(canvas.querySelector('.zoom-label')?.textContent).toBe('18%')
   })
 

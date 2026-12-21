@@ -1544,8 +1544,7 @@ function noteViewerTap(event: PointerEvent, start: Point | undefined, wasPinchin
   )
     return
   lastTap = undefined
-  drawing.unfollow()
-  fitDrawing(true)
+  fitAll()
 }
 
 function fitDrawing(announce = false): boolean {
@@ -4819,6 +4818,7 @@ onBeforeUnmount(() => {
     </div>
     <div
       class="viewport-panel"
+      :class="{ 'is-hidden': !shown }"
       @pointerdown.stop
       @pointermove.stop
       @pointerup.stop
@@ -5160,7 +5160,8 @@ onBeforeUnmount(() => {
   justify-content: center;
 }
 
-.canvas-surface.is-hidden {
+.canvas-surface.is-hidden,
+.viewport-panel.is-hidden {
   visibility: hidden;
 }
 
