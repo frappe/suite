@@ -132,9 +132,18 @@ function lookedSpots(workbook: SharedWorkbook, tab: Tab, used: Box | null): Spot
   const { cells, rows, cols } = workbook.styledPlaces(tab.id)
   const rowRange = [...cells.map(([row]) => row), ...rows]
   const colRange = [...cells.map(([, col]) => col), ...cols]
-  if (used) (rowRange.push(used[0], used[2]), colRange.push(used[1], used[3]))
-  const [top, bottom] = [Math.min(...rowRange, 0), Math.max(...rowRange, 0)]
-  const [left, right] = [Math.min(...colRange, 0), Math.max(...colRange, 0)]
+  if (used) {
+    rowRange.push(used[0], used[2])
+    colRange.push(used[1], used[3])
+  }
+  const least = (list: number[]) => list.reduce((low, at) => Math.min(low, at), 0)
+  const most = (list: number[]) => list.reduce((high, at) => Math.max(high, at), 0)
+  const [top, bottom, left, right] = [
+    least(rowRange),
+    most(rowRange),
+    least(colRange),
+    most(colRange),
+  ]
   const spots = [...cells]
   for (const row of rows) for (let col = left; col <= right; col++) spots.push([row, col])
   for (const col of cols) for (let row = top; row <= bottom; row++) spots.push([row, col])
