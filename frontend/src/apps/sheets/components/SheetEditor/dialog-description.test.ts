@@ -51,7 +51,8 @@ vi.mock('@/api', () => ({
 const MISSING = 'Missing `Description`'
 
 let unmount: (() => void) | null = null
-afterEach(() => {
+afterEach(async () => {
+  await vi.dynamicImportSettled()
   unmount?.()
   unmount = null
   document.body.innerHTML = ''
