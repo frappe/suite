@@ -1,6 +1,6 @@
 ---
 name: suite-sheets
-description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use whenever asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use whenever asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, change looks, rows, sheets and charts with openpyxl-style Python, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Sheets spreadsheets in Suite
@@ -8,6 +8,28 @@ description: Create, read and write Frappe Suite Sheets spreadsheets through fra
 A spreadsheet is a node in Drive. The node's `name` is the id that every call takes. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into cells as a user would.
 
 Read and change spreadsheets with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
+
+## Change a spreadsheet with Python first
+
+When you can run Python 3.10 or newer, change a spreadsheet with [sheets.py](sheets.py), the helper in this folder. It takes openpyxl's names, such as `ws["A1"].font = Font(bold=True)`, `ws.append`, `ws.insert_rows`, `ws.merge_cells`, `ws.add_chart` and `ws.title`. `save()` sends every change as one steps call with the `rev` it read, so a person's edit made meanwhile is kept and your change lands on the cells you read.
+
+```python
+import sys
+
+sys.path.insert(0, "<this skill's folder>")
+from sheets import Font, load_workbook
+
+wb = load_workbook("<site>/d/<node>")
+ws = wb["Sales"]
+ws["A1"].font = Font(bold=True)
+ws.append(["West", 120])
+print(wb.save())
+```
+
+- It signs in from `FRAPPE_SITE`, `FRAPPE_API_KEY` and `FRAPPE_API_SECRET`, as frappectl does when `auth whoami` answers `"source": "env"`. With a profile, pass `load_workbook(<link>, profile="<profile>")`.
+- [sheets-helper.md](sheets-helper.md) lists what it covers and where it differs from openpyxl. Something it does not cover raises `NotCovered`, which names the step page to use.
+- When you cannot open the file, save it with `frappectl -s <profile> skill show suite/suite-sheets --file sheets.py > sheets.py`.
+- Without Python, use the calls in this file.
 
 This skill is for Sheets API version 4. `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md` prints the site's own guide. Its first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
 
@@ -19,6 +41,7 @@ Open the page you need, when you need it:
 
 | To | Open |
 | --- | --- |
+| Change cells, looks, rows, sheets, rules, dropdowns or charts from Python | [sheets-helper.md](sheets-helper.md) |
 | Learn the parts, the format fields and the object types | [data-model.md](data-model.md) |
 | Make a call: every field, limit and refusal | [agent-guide.md](agent-guide.md) |
 | Change looks, rows and columns, merges, freeze, sheets, sort or filter | [agent-guide.md](agent-guide.md#apply-steps), then the page for the step |
