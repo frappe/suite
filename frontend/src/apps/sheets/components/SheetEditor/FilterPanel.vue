@@ -2,7 +2,7 @@
   <FloatingPanel
     ref="root"
     kind="popup"
-    class="sn-filter-panel flex w-[264px] flex-col p-1 outline-none"
+    class="sn-filter-panel flex w-66 flex-col p-1 outline-none"
     role="dialog"
     tabindex="-1"
     :aria-label="__('Filter column {0}', [colLabel(col)])"

@@ -140,30 +140,30 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 .sn-borders {
   display: flex;
   flex-direction: column;
-  width: 168px;
-  padding: 8px;
+  @apply w-42;
+  @apply p-2;
 }
 .sn-borders-grid {
   display: grid;
   grid-template-columns: repeat(4, 28px);
   justify-content: space-between;
-  gap: 2px;
+  @apply gap-0.5;
 }
 .sn-borders-rule {
-  margin: 6px 0;
-  border-top: 1px solid var(--outline-gray-1);
+  @apply my-1.5 mx-0;
+  @apply border-t border-t-outline-gray-1;
 }
 .sn-borders-label {
   @apply text-xs;
-  margin: 0 4px 6px;
+  @apply mt-0 mx-1 mb-1.5;
   color: var(--ink-gray-5);
 }
 .sn-borders-colours {
   display: grid;
   grid-template-columns: repeat(5, 20px);
   justify-content: space-between;
-  gap: 6px;
-  padding: 0 4px 2px;
+  @apply gap-1.5;
+  @apply pt-0 px-1 pb-0.5;
 }
 .sn-borders-dot {
   @apply rounded-full;
@@ -171,8 +171,8 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  @apply w-5;
+  @apply h-5;
   border: 0;
   cursor: pointer;
   color: var(--ink-gray-6);
@@ -203,16 +203,16 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 .sn-borders-lines {
   display: flex;
   justify-content: space-between;
-  gap: 2px;
+  @apply gap-0.5;
 }
 .sn-borders-lines :deep(button) {
-  width: 28px;
+  @apply w-7;
   padding: 0;
   justify-content: center;
 }
 .sn-borders-line {
   display: block;
-  width: 16px;
+  @apply w-4;
   border-top: 1px solid var(--ink-gray-8);
 }
 .sn-borders-line--medium {

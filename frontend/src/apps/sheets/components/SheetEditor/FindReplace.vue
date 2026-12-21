@@ -228,8 +228,8 @@ async function replaceAll() {
 <style scoped>
 .fr-panel {
   @apply right-4 p-3 gap-2;
-  top: 60px;
-  width: 280px;
+  @apply top-15;
+  @apply w-70;
   display: flex;
   flex-direction: column;
 }

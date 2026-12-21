@@ -173,7 +173,7 @@ function _onLayerMousedown(e) {
   pointer-events: auto;
   cursor: move;
   background: var(--surface-base);
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
   transition:
     border-color 0.12s,
     box-shadow 0.12s;
@@ -190,21 +190,21 @@ function _onLayerMousedown(e) {
 .co-actions {
   @apply rounded-4 shadow-md;
   position: absolute;
-  top: -36px;
+  @apply -top-9;
   right: 0;
   display: flex;
-  gap: 4px;
-  padding: 4px;
+  @apply gap-1;
+  @apply p-1;
   background: var(--surface-base);
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
 }
 .co-resize {
   @apply rounded-full;
   position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 12px;
-  height: 12px;
+  @apply -bottom-1;
+  @apply -right-1;
+  @apply w-3;
+  @apply h-3;
   background: var(--ink-cyan-6);
   border: 2px solid var(--surface-base);
   cursor: nwse-resize;

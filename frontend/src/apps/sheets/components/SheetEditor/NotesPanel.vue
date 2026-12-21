@@ -66,7 +66,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
 
 <style scoped>
 .sn-notes-panel {
-  width: 300px;
+  @apply w-75;
   display: flex;
   flex-direction: column;
   animation: sn-notes-slide-in 160ms cubic-bezier(0.2, 0.8, 0.25, 1);
@@ -86,7 +86,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--outline-gray-2);
+  @apply border-b border-b-outline-gray-2;
 }
 .sn-notes-title {
   @apply text-sm gap-1.5;
@@ -102,7 +102,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
 }
 .sn-notes-toolbar {
   @apply px-3 py-2;
-  border-bottom: 1px solid var(--outline-gray-2);
+  @apply border-b border-b-outline-gray-2;
 }
 .sn-notes-empty {
   @apply px-4 py-6;
@@ -135,7 +135,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
 }
 .sn-notes-row {
   @apply rounded-3 px-3 py-2;
-  margin: 1px 6px;
+  @apply my-px mx-1.5;
   cursor: pointer;
   transition: background-color 0.12s;
 }

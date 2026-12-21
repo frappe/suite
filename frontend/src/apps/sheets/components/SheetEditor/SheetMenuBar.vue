@@ -196,11 +196,11 @@ const primitives = {
   align-items: center;
 }
 .sn-menubar-trigger {
-  padding-inline: 6px;
+  @apply px-1.5;
 }
 .sn-menubar-wide .sn-menubar-trigger {
   @apply text-sm;
-  padding-inline: 8px;
+  @apply px-2;
   font-weight: 400;
   color: var(--ink-gray-8);
 }

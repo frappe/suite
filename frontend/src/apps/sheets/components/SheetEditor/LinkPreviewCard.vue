@@ -2,7 +2,7 @@
   <FloatingPanel
     v-if="open"
     kind="card"
-    class="sn-lp-card w-[340px] overflow-hidden"
+    class="sn-lp-card w-85 overflow-hidden"
     :style="style"
     @mouseenter="$emit('enter')"
     @mouseleave="$emit('leave')"
