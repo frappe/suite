@@ -57,19 +57,50 @@ class TestAccessAccumulator(UnitTestCase):
                         acc.offer(principal, role, 2, self.principals)
                     self.assertEqual(acc.answer(), expected)
 
-    def test_nearest_depth_precedes_identity_tier(self):
-        acc = Acc()
-        acc.offer("user@example.com", MANAGE, 0, self.principals)
-        acc.offer("$GENERAL", READ, 2, self.principals)
-        self.assertEqual(acc.answer(), READ)
+    def test_the_highest_grant_wins_wherever_it_sits_and_whoever_it_names(self):
+        user = "user@example.com"
+        cases = {
+            "own share below a higher one of their own": ((user, MANAGE, 0), (user, READ, 2)),
+            "own share below their group's": (("$GROUP:a", MANAGE, 0), (user, EDIT, 2)),
+            "own share beside their group's": (("$GROUP:a", MANAGE, 2), (user, READ, 2)),
+            "own share beside everyone's": (("$GENERAL", MANAGE, 2), (user, READ, 2)),
+            "everyone's share below their own": ((user, MANAGE, 0), ("$GENERAL", READ, 2)),
+            "their group's share below everyone's": (("$GENERAL", MANAGE, 0), ("$GROUP:a", COMMENT, 1)),
+        }
+        for label, offers in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.answer(*offers), MANAGE)
 
-    def test_identity_tier_breaks_a_same_depth_tie(self):
-        offers = (("$GENERAL", MANAGE), ("$GROUP:a", EDIT), ("user@example.com", READ))
-        for ordering in itertools.permutations(offers):
-            acc = Acc()
-            for principal, role in ordering:
-                acc.offer(principal, role, 2, self.principals)
-            self.assertEqual(acc.answer(), READ)
+    def test_a_link_adds_its_highest_role_from_anywhere_on_the_chain(self):
+        self.assertEqual(self.answer(("$LINK:abc", EDIT, 0), ("$PUBLIC", READ, 2)), EDIT)
+        self.assertEqual(self.answer(("$LINK:abc", EDIT, 0), ("user@example.com", READ, 2)), EDIT)
+
+    def test_a_deny_cuts_off_the_folders_above_and_wider_grants_beside_it(self):
+        user = "user@example.com"
+        cases = {
+            "own deny over their own share above": (NONE, (user, MANAGE, 0), (user, NONE, 1)),
+            "own deny over their group's share above": (NONE, ("$GROUP:a", MANAGE, 0), (user, NONE, 1)),
+            "own deny over their group's share beside it": (NONE, ("$GROUP:a", MANAGE, 1), (user, NONE, 1)),
+            "group deny over their own share above": (NONE, (user, MANAGE, 0), ("$GROUP:a", NONE, 1)),
+            "group deny over everyone's share beside it": (
+                NONE,
+                ("$GENERAL", EDIT, 1),
+                ("$GROUP:a", NONE, 1),
+            ),
+            "everyone's deny over a share above": (NONE, (user, MANAGE, 0), ("$GENERAL", NONE, 1)),
+            "own share beside a group deny": (READ, (user, READ, 1), ("$GROUP:a", NONE, 1)),
+            "group share beside everyone's deny": (EDIT, ("$GROUP:a", EDIT, 1), ("$GENERAL", NONE, 1)),
+            "a share below a deny, not the one above it": (
+                READ,
+                ("$GROUP:a", MANAGE, 0),
+                (user, NONE, 1),
+                (user, READ, 2),
+            ),
+            "everyone's share below an own deny": (READ, (user, NONE, 1), ("$GENERAL", READ, 2)),
+        }
+        for label, (expected, *offers) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.answer(*offers), expected)
 
     def test_own_deny_is_final_even_with_open_access(self):
         acc = Acc()
@@ -77,7 +108,7 @@ class TestAccessAccumulator(UnitTestCase):
         acc.offer("$LINK:abc", MANAGE, 2, self.principals)
         self.assertEqual(acc.answer(), NONE)
 
-    def test_open_pass_is_nearest_then_highest_at_a_tie(self):
+    def test_a_public_deny_cuts_off_links_above_it_but_not_beside_it(self):
         acc = Acc()
         acc.offer("$PUBLIC", NONE, 2, self.principals)
         acc.offer("$LINK:abc", UPLOAD, 2, self.principals)

@@ -441,12 +441,23 @@ class ExplainShape(TypedDict):
     rows: list[ExplainRowShape]
 
 
+class PrincipalAccessShape(TypedDict):
+    """The role one listed principal really holds on the node, and the grant that gives it."""
+
+    principal: str
+    role: int
+    source_principal: str | None
+    source_node: str | None
+    source_title: str | None
+
+
 class GrantsShape(TypedDict):
     """`GET /nodes/<id>/grants`: the local rows, who owns the tree, and the asked-for extras."""
 
     grants: list[GrantShape]
     owner: Person | None
     inherited: NotRequired[list[InheritedGrantShape]]
+    access: NotRequired[list[PrincipalAccessShape]]
     explain: NotRequired[ExplainShape]
 
 
@@ -909,9 +920,20 @@ def grants_shape(answer: Mapping) -> GrantsShape:
     }
     if inherited is not None:
         shaped["inherited"] = [inherited_grant_shape(row, known) for row in inherited]
+        shaped["access"] = [principal_access_shape(row) for row in answer["access"]]
     if "explain" in answer:
         shaped["explain"] = explain_shape(answer["explain"])
     return shaped
+
+
+def principal_access_shape(row: Mapping) -> PrincipalAccessShape:
+    return {
+        "principal": row["principal"],
+        "role": row["role"],
+        "source_principal": row["source_principal"],
+        "source_node": row["source_node"],
+        "source_title": row["source_title"],
+    }
 
 
 def grant_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> GrantShape:

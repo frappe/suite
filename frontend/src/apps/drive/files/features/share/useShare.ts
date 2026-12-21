@@ -76,6 +76,12 @@ export function useShare(nodeId: string, options: ShareOptions = {}) {
           ...entry,
           source_title: placeTitle({ name: entry.source_node, title: entry.source_title }),
         })),
+        access: list.value.access.map((entry) => ({
+          ...entry,
+          source_title:
+            entry.source_node &&
+            placeTitle({ name: entry.source_node, title: entry.source_title ?? '' }),
+        })),
       },
   )
   const sections = computed(() =>

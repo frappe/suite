@@ -167,8 +167,9 @@ the person.
 have a person grant they never had before.
 
 **Why:** the old Drive decided each flag on its own, from different
-folders and groups. The new engine lets the nearest grant win whole
-(spec §5). Without a fix, some people would lose upload, edit or sharing.
+folders and groups. The new engine gives a person their highest grant whole
+(spec §5), and cannot join two grants into a role neither gives. Without a
+fix, some people would lose upload, edit or sharing.
 Build compares, for every person, the role the old Drive gave with the
 role the engine answers, and writes grants so that nobody ends lower
 (spec §14.5, "Kept rights", `suite/drive/patches/build/kept_rights.py`,

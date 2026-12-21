@@ -29,7 +29,7 @@ from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
 from suite.suite_core.utils import public_links_allowed
-from suite.utils.user import is_suite_guest
+from suite.utils.user import is_suite_guest, suite_guests
 
 POINT_SQL = """
 SELECT node, principal, role, password_hash
@@ -136,76 +136,113 @@ def own_tier(principal: str, user: str) -> int:
     return SITE_TIER
 
 
-def _nearest_own(
-    held: tuple[int | None, int, int], role: int, depth: int, tier: int
-) -> tuple[int | None, int, int]:
-    """Keep the nearer of two own grants; a tie goes to the tier, then any deny, then the highest role."""
-    held_role, held_depth, held_tier = held
-    if depth > held_depth or (depth == held_depth and tier < held_tier):
-        return role, depth, tier
-    if depth == held_depth and tier == held_tier:
-        return (0 if held_role == 0 or role == 0 else max(held_role, role)), depth, tier
-    return held
+@dataclasses.dataclass(frozen=True)
+class Offer:
+    """One grant on a node's chain, as it counts for the person being resolved.
+
+    `rank` only orders a grant against a deny: a nearer grant ranks above a
+    farther one. Grants are never ordered against each other by it.
+    """
+
+    principal: str
+    role: int
+    depth: int
+    rank: tuple[int, int]
+
+
+def _deciding(offers: Iterable[Offer]) -> list[Offer]:
+    """Answer the offers that set the role: the highest ones no deny cuts off.
+
+    A deny cuts off every offer ranked at or below it. When it cuts off all of
+    them, the deny itself decides.
+    """
+    offers = list(offers)
+    deny = max((offer.rank for offer in offers if offer.role == NONE), default=None)
+    standing = [offer for offer in offers if deny is None or offer.rank > deny]
+    if not standing:
+        return [offer for offer in offers if offer.role == NONE and offer.rank == deny]
+    highest = max(offer.role for offer in standing)
+    return [offer for offer in standing if offer.role == highest]
+
+
+def _role_from(deciding: list[Offer]) -> int | None:
+    return deciding[0].role if deciding else None
 
 
 @dataclasses.dataclass
 class Acc:
-    """Nearest-wins state for one node.
+    """The grants one person holds on one node's chain, and the role they give.
 
-    `named` is the same pass over the grants naming the person or their groups, without `$GENERAL`.
+    The highest grant wins, wherever on the chain it sits and whoever it names.
+    A deny cuts off what it outranks: everything on the folders above it and,
+    on its own node, what the same or a wider principal holds (the user, then
+    groups, then `$GENERAL`). A grant below a deny lets the person back in.
 
     `root` is the root node of the chain being resolved. Every offer passes
     through `Principals.limit` for it, so a Guest holds at most Edit outside
     their own Personal root. Left unset, the cap applies everywhere.
     """
 
-    own: int | None = None
-    own_depth: int = -1
-    own_tier: int = 9
-    named: int | None = None
-    named_depth: int = -1
-    named_tier: int = 9
-    open: int | None = None
-    open_depth: int = -1
     root: str | None = None
+    own_offers: list[Offer] = dataclasses.field(default_factory=list)
+    open_offers: list[Offer] = dataclasses.field(default_factory=list)
 
     @classmethod
     def for_chain(cls, depth: Mapping[str, int]) -> Acc:
         """Start the state for the chain `depth` describes, capped by its root."""
         return cls(root=chain_root(depth))
 
-    def copy(self) -> Acc:
-        return dataclasses.replace(self)
-
-    def role_of(self, role: int, principals: Principals) -> int:
-        """Answer what a grant of `role` gives these principals on this chain."""
-        return principals.limit(self.root, role)
-
     def offer(self, principal: str, role: int, depth: int, principals: Principals) -> None:
-        role = self.role_of(role, principals)
+        role = principals.limit(self.root, role)
         if principal in principals.own:
-            tier = own_tier(principal, principals.user)
-            self.own, self.own_depth, self.own_tier = _nearest_own(
-                (self.own, self.own_depth, self.own_tier), role, depth, tier
-            )
-            if tier < SITE_TIER:
-                self.named, self.named_depth, self.named_tier = _nearest_own(
-                    (self.named, self.named_depth, self.named_tier), role, depth, tier
-                )
+            rank = (depth, -own_tier(principal, principals.user))
+            self.own_offers.append(Offer(principal, role, depth, rank))
         elif principal in principals.open:
-            if depth > self.open_depth:
-                self.open, self.open_depth = role, depth
-            elif depth == self.open_depth and role > (self.open or 0):
-                self.open = role
+            self.open_offers.append(Offer(principal, role, depth, (depth, int(role > NONE))))
+
+    def own(self) -> list[Offer]:
+        """Answer the deciding offers among the person's own principals."""
+        return _deciding(self.own_offers)
+
+    def open(self) -> list[Offer]:
+        """Answer the deciding offers among `$PUBLIC` and the presented links.
+
+        A deny on the person or their group leaves none. A deny on `$GENERAL`
+        blocks no one by name, so an open offer nearer the node passes it.
+        """
+        own = self.own()
+        if _role_from(own) != NONE:
+            return _deciding(self.open_offers)
+        if self.is_denied_by_name():
+            return []
+        return _deciding(offer for offer in self.open_offers if offer.depth > own[0].depth)
+
+    def is_denied_by_name(self) -> bool:
+        """Whether a deny naming the person or one of their groups keeps them out."""
+        named = _deciding(offer for offer in self.own_offers if offer.principal != "$GENERAL")
+        return _role_from(named) == NONE
 
     def answer(self) -> int:
-        if self.own == 0 and not self._open_passes_general_deny():
-            return 0
-        return max(self.own or 0, self.open or 0)
+        return max(_role_from(self.own()) or NONE, _role_from(self.open()) or NONE)
 
-    def _open_passes_general_deny(self) -> bool:
-        """Answer whether a nearer open grant passes a `$GENERAL` deny, which blocks no one."""
-        return self.named != 0 and self.open_depth > self.own_depth
+    def winners(self) -> set[tuple[str, int]]:
+        """Answer the `(principal, depth)` of each grant that gives the answer."""
+        own, opened = self.own(), self.open()
+        role = max(_role_from(own) or NONE, _role_from(opened) or NONE)
+        if role == NONE and own:
+            return {(offer.principal, offer.depth) for offer in own}
+        return {(offer.principal, offer.depth) for offer in (*own, *opened) if offer.role == role}
+
+
+def roles_by_principal(rows: Iterable[Mapping], chain: list[str]) -> dict[str, int]:
+    """Map each principal to the role its own grants on `chain` give it, whoever holds it."""
+    depth = {node_id: index for index, node_id in enumerate(chain)}
+    offers: dict[str, list[Offer]] = {}
+    for row in rows:
+        at = depth.get(row["node"])
+        if at is not None:
+            offers.setdefault(row["principal"], []).append(Offer(row["principal"], row["role"], at, (at, 0)))
+    return {principal: _role_from(_deciding(held)) or NONE for principal, held in offers.items()}
 
 
 def holds_without_grant(need: int, principals: Principals) -> bool:
@@ -445,20 +482,12 @@ def _authorizing_link(
         if _grant_is_unlocked(row, principals, ticket_results):
             acc.offer(row.principal, row.role, depth[row.node], principals)
 
-    own_role = acc.own or NONE
-    open_role = acc.open or NONE
-    if open_role < need or own_role >= open_role:
+    opened = acc.open()
+    open_role = _role_from(opened) or NONE
+    if open_role < need or (_role_from(acc.own()) or NONE) >= open_role:
         return None
 
-    candidates = sorted(
-        row.principal
-        for row in rows
-        if row.principal.startswith("$LINK:")
-        and row.principal in principals.open
-        and acc.role_of(row.role, principals) == acc.open
-        and depth[row.node] == acc.open_depth
-        and _grant_is_unlocked(row, principals, ticket_results)
-    )
+    candidates = sorted(offer.principal for offer in opened if offer.principal.startswith("$LINK:"))
     return candidates[0] if candidates else None
 
 
@@ -537,7 +566,7 @@ def add_creator_grant(
 def describe(node: Mapping, principals: Principals) -> dict:
     """Answer §11.3's `access` expansion from the resolution `require` runs.
 
-    Same rows, same nearest-wins accumulator, same deciding-link rule, so an
+    Same rows, same accumulator, same deciding-link rule, so an
     adapter never re-implements policy to show a caller why they got in. It
     reports; it never refuses. A caller below READ is not this function's
     problem: `require` has already raised by the time an expansion is built.
@@ -597,9 +626,15 @@ def _describe_rows(
         acc.offer(row.principal, row.role, depth[row.node], principals)
     role = acc.answer()
 
+    deciding = acc.winners()
     winners = sorted(
-        (row for row in unlocked if _is_winner(row, acc, depth, principals)),
-        key=lambda row: (row.principal not in principals.own, -depth[row.node], row.principal),
+        (row for row in unlocked if (row.principal, depth[row.node]) in deciding),
+        key=lambda row: (
+            row.principal not in principals.own,
+            -depth[row.node],
+            own_tier(row.principal, principals.user),
+            row.principal,
+        ),
     )
     winner = winners[0] if winners else None
     return {
@@ -637,8 +672,7 @@ def _empty_description() -> dict:
 def chain_roles(node: Mapping, principals: Principals) -> dict[str, int]:
     """Resolve the caller's role at every id on one node's chain, root first.
 
-    One grant query over the whole chain, then the same nearest-wins pass per
-    prefix. A breadcrumb trail needs to know where a caller's sight begins, and
+    One grant query over the whole chain, then the same pass per prefix. A breadcrumb trail needs to know where a caller's sight begins, and
     the chain is capped at depth 40 (§3.1), so the repeated pass is bounded.
     A Trashed node's chain is read without the caller's links, as the node
     itself is (`reaching`).
@@ -704,6 +738,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
             acc.offer(row.principal, row.role, depth[row.node], subject)
 
     answer = acc.answer()
+    deciding = acc.winners()
     out = []
     for row in sorted(rows, key=lambda candidate: (-depth[candidate.node], candidate.principal)):
         held = row.principal in subject.all()
@@ -716,9 +751,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
                 "expires_on": row.expires_on,
                 "pass": 1 if row.principal in subject.own else 2,
                 "held": held,
-                "winner": held
-                and _grant_is_unlocked(row, subject, ticket_results)
-                and _is_winner(row, acc, depth, subject),
+                "winner": (row.principal, depth[row.node]) in deciding,
             }
         )
     return {"role": answer, "source": "grant" if answer else "none", "rows": out}
@@ -779,9 +812,8 @@ def is_blocked(node: Mapping, principals: Principals) -> bool:
     role, rows, depth, _tickets = _point_state(node, reaching(node, principals))
     acc = Acc.for_chain(depth)
     for row in rows:
-        if own_tier(row.principal, principals.user) < SITE_TIER:
-            acc.offer(row.principal, row.role, depth[row.node], principals)
-    return role == NONE and acc.own == NONE
+        acc.offer(row.principal, row.role, depth[row.node], principals)
+    return role == NONE and acc.is_denied_by_name()
 
 
 def grants_for(
@@ -799,6 +831,11 @@ def grants_for(
     the ancestor it sits on, nearest ancestor first. It is one read over the
     chain, `EXPLAIN_SQL` without the node itself, so only live rows appear. A
     deny on the node itself is local and stays in `grants`.
+
+    With `inherited` the answer also carries `access`: for every person,
+    group, `$GENERAL` and `$PUBLIC` those two lists name, the role they really
+    hold here and the grant that gives it. A row says what was shared; a
+    higher grant elsewhere, or a deny, is why the two can differ.
 
     Expired rows are listed. §6.4 retains them and makes them inert, and a
     dialog that hid one would offer to create a duplicate of a row that is
@@ -832,6 +869,9 @@ def grants_for(
     }
     if inherited:
         answer["inherited"] = _inherited_grants(node, principals)
+        named = [row.principal for row in rows]
+        named += [entry["grant"]["principal"] for entry in answer["inherited"]]
+        answer["access"] = _access_of(node, named)
     if resolve_subject is not None:
         answer["explain"] = explain(node, principals, subject=resolve_subject())
     return answer
@@ -866,6 +906,60 @@ def _inherited_grants(node: Mapping, principals: Principals) -> list[dict]:
             }
         )
     return answer
+
+
+def _access_of(node: Mapping, named: Iterable[str]) -> list[dict]:
+    """Answer the role each named principal holds on `node`, and the grant that gives it.
+
+    A person is resolved with the groups the chain's grants name, `$GENERAL`
+    and `$PUBLIC`, whatever their number in three queries. Any other principal
+    is resolved as `principals_for_principal` builds it: what its own grants
+    confer on whoever holds it. Share links are left out, since a link gives
+    exactly what its row says.
+    """
+    principals = [name for name in dict.fromkeys(named) if not name.startswith("$LINK")]
+    chain = chain_ids(node)
+    rows = frappe.db.sql(INHERITED_SQL, {"chain": chain, "now": now()}, as_dict=True)
+    titles = {row.node: row.source_title for row in rows}
+    users = [name for name in principals if not name.startswith("$")]
+    guests = suite_guests(users)
+    groups = _groups_among(users, {row.principal for row in rows})
+    answer = []
+    for principal in principals:
+        if principal == "$PUBLIC":
+            own: tuple[str, ...] = ()
+        elif principal.startswith("$"):
+            own = (principal,)
+        else:
+            own = (principal, *groups[principal], *(() if principal in guests else ("$GENERAL",)))
+        subject = Principals(principal, own, ("$PUBLIC",), is_guest=principal in guests)
+        held = [row for row in rows if row.principal in subject.all()]
+        found = _describe_rows(held, {node_id: at for at, node_id in enumerate(chain)}, subject, {})
+        answer.append(
+            {
+                "principal": principal,
+                "role": found["role"],
+                "source_principal": found["source_principal"],
+                "source_node": found["source_node"],
+                "source_title": titles.get(found["source_node"]),
+            }
+        )
+    return answer
+
+
+def _groups_among(users: list[str], principals: set[str]) -> dict[str, list[str]]:
+    """Answer which of the `$GROUP:` principals in `principals` each user carries, in one query."""
+    groups = [name.removeprefix("$GROUP:") for name in principals if name.startswith("$GROUP:")]
+    carried: dict[str, list[str]] = {user: [] for user in users}
+    if not users or not groups:
+        return carried
+    for row in frappe.get_all(
+        "User Group Member",
+        filters={"parenttype": "User Group", "parent": ("in", groups), "user": ("in", users)},
+        fields=["parent", "user"],
+    ):
+        carried[row.user].append(f"$GROUP:{row.parent}")
+    return carried
 
 
 def _redacted_link(row: Mapping) -> dict:
@@ -918,26 +1012,6 @@ def resolve_link(token: str) -> dict:
         "expires_on": row.expires_on,
         "has_password": bool(row.password_hash),
     }
-
-
-def _is_winner(row, acc: Acc, depth: Mapping[str, int], principals: Principals) -> bool:
-    role = acc.role_of(row.role, principals)
-    if row.principal in principals.own:
-        tier = own_tier(row.principal, principals.user)
-        return (
-            acc.answer() == (acc.own or 0)
-            and depth[row.node] == acc.own_depth
-            and tier == acc.own_tier
-            and role == acc.own
-        )
-    if row.principal in principals.open:
-        return (
-            (acc.own != NONE or acc.answer() > NONE)
-            and acc.answer() == (acc.open or 0)
-            and depth[row.node] == acc.open_depth
-            and role == acc.open
-        )
-    return False
 
 
 def grant(
@@ -1568,12 +1642,11 @@ def _refuse_owner_loss(
 def _keep_owner_manage(node: Mapping, principal_kind: str) -> None:
     """Keep a Personal root's user at Manage on a node inside it after a grant write.
 
-    A grant to `$GENERAL` or to a group the user is in, written on a node
-    inside their root, is nearer than the anchor grant on the root and
-    outranks it (§5.1). Without this, sharing a document with everyone at the
-    organization would lower its owner to the role they shared. The user's own
-    grant on the node is beside the new one and outranks it, so it keeps
-    their Manage there and on everything below. When the user already has a
+    A deny on `$GENERAL` or on a group the user is in, written on a node
+    inside their root, cuts off the anchor grant on the root (§5.1). Without
+    this, closing a document to everyone at the organization would shut its
+    owner out too. The user's own grant on the node outranks the deny beside
+    it, so it keeps their Manage there and on everything below. When the user already has a
     row on the node below Manage, or one that has expired, that row is raised
     to Manage with no expiry; otherwise a new row is written. Neither writes
     an activity entry: the owner's own access is not news.

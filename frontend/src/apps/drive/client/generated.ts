@@ -1865,6 +1865,14 @@ export type NodeGrantsOutputPerson = {
   is_guest: boolean
 }
 
+export type NodeGrantsOutputPrincipalAccessShape = {
+  principal: string
+  role: number
+  source_principal: string | null
+  source_node: string | null
+  source_title: string | null
+}
+
 export type NodeGrantsOutputRedactedGrantShape = {
   node: string
   principal: '$LINK'
@@ -1879,6 +1887,7 @@ export type NodeGrantsOutput = {
   grants: Array<NodeGrantsOutputGrantShape>
   owner: NodeGrantsOutputPerson | null
   inherited?: Array<NodeGrantsOutputInheritedGrantShape>
+  access?: Array<NodeGrantsOutputPrincipalAccessShape>
   explain?: NodeGrantsOutputExplainShape
 }
 

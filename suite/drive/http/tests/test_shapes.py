@@ -372,6 +372,7 @@ class TestGrantShape(UnitTestCase):
                     "source_title": "Root",
                 },
             ],
+            "access": [],
         }
         with patch.object(shapes, "people", side_effect=fake_people) as lookup:
             shaped = shapes.grants_shape(answer)

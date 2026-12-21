@@ -33,7 +33,7 @@ Design acceptance does not complete implementation or verification.
 | Choice | Accepted decision | Required verification |
 |---|---|---|
 | Upload authority | Use a trusted internal storage path. Keep public upload checks enabled. Preserve validation and cover chunk authorization. | Cover create, chunk, and finish. Public clients cannot disable checks. Verify the internal interfaces in §13.7. |
-| Conflicting group roles | At equal depth and principal tier, an explicit DENY wins. Otherwise take the highest role: READ plus EDIT gives EDIT. | Test all role combinations and row orders. Preserve nearest-grant, direct-user, and public/link precedence. |
+| Conflicting roles | The highest role wins, from any depth and principal. A DENY cuts off what it outranks (§5.1, ADR 0003). | Test role combinations, denies at each depth and tier, and row orders. |
 | Restore destination | When the original parent chain is not Active, the user chooses the destination. Do not relocate automatically. | Require an explicit eligible destination before mutation. Test cancellation, destination permissions, path updates, and title conflicts. Track the frontend picker dependency. |
 | Initial WebDAV exports | Hide Writer, Slides, and Sheets content document nodes for now. | Test DAV listing and direct-path exclusion, including child media. Ordinary uploaded files remain eligible. |
 | Link-token limit | Send only codes relevant to the operation. Use an initial limit of 20 per request and reject excess explicitly. Load large composites in smaller groups. | Test scoped selection, 20 versus 21 items, HTTP errors, and per-reference authorization. Specify frontend and grouped-load integration dependencies. |
@@ -696,7 +696,7 @@ An upload through an UPLOAD link writes no creator grant. The grant would name t
 
 Rejected: UPLOAD that includes content edit (the name lies); strict drop-in with no creator grant (hostile UX) [002].
 
-Consequence that drives the API: revoke must offer "delete this principal's grants below this path", or eviction half-works against nearest-wins (§5.10).
+Consequence that drives the API: revoke must offer "delete this principal's grants below this path", or eviction half-works: a grant below keeps its access (§5.10).
 
 ### 4.6 Session principals
 
@@ -820,17 +820,23 @@ against the indexes in §3.
 
 The rule [008 §4]:
 
-1. Own principals (email, `$GROUP:*`, `$GENERAL`). Nearest wins. A tie
-   at the same depth goes email > group > `$GENERAL`. Within the winning
-   depth and tier, any deny wins; otherwise take the highest role.
-   A deny here is final: the answer is 0 and pass 2 does not count. The one
-   exception is a `$GENERAL` deny with a pass 2 grant nearer the node and no
-   deny naming the person or a group behind it: pass 2 then counts.
-2. Otherwise `$PUBLIC` and every valid `$LINK:*` resolve together.
-   Nearest wins. A tie at the same depth takes the highest role.
+1. Own principals (email, `$GROUP:*`, `$GENERAL`). The highest role wins,
+   from any depth and any principal. A deny cuts off every grant it
+   outranks: all grants on the folders above it and, on its own node, the
+   grants of the same or a wider principal (email, then group, then
+   `$GENERAL`). A grant nearer the node, or for a narrower principal beside
+   the deny, still counts. When a deny cuts off all of them, the answer is 0
+   and pass 2 does not count. The one exception is a `$GENERAL` deny with a
+   pass 2 grant nearer the node and no deny naming the person or a group
+   behind it: pass 2 then counts.
+2. `$PUBLIC` and every valid `$LINK:*` resolve together. The highest role
+   wins. A `$PUBLIC` deny cuts off the grants on the folders above it.
 3. The answer is the higher of pass 1 and pass 2.
 
-A link never lowers anyone. A deny naming a person or a group beats a link anywhere below it. A `$GENERAL` deny only beats a link it is nearer than or beside. A `$PUBLIC` deny nearer the node cuts link holders of a folder above, because nearest wins inside pass 2.
+A lower grant never lowers anyone, and neither does a link. A deny naming a person or a group beats a link anywhere below it. A `$GENERAL` deny only beats a link it is nearer than or beside. A `$PUBLIC` deny nearer the node cuts link holders of a folder above.
+
+This replaced nearest-wins, under which the grant nearest the node decided and
+a lower share beside or below a higher one took access away [ADR 0003].
 
 Rejected: one pass over all principals. Presenting a link then lowers the
 visitor, and one file has two answers depending on the header. Rejected:
@@ -861,49 +867,45 @@ def own_tier(principal: str, user: str) -> int:
 	return 2                      # $GENERAL
 
 
+@dataclasses.dataclass(frozen=True)
+class Offer:
+	principal: str
+	role: int
+	depth: int
+	rank: tuple[int, int]         # orders a grant against a deny, nothing else
+
+
+def _deciding(offers: list[Offer]) -> list[Offer]:
+	"""The highest offers no deny cuts off, or the deny when it cuts off all."""
+	deny = max((o.rank for o in offers if o.role == NONE), default=None)
+	standing = [o for o in offers if deny is None or o.rank > deny]
+	if not standing:
+		return [o for o in offers if o.role == NONE and o.rank == deny]
+	highest = max(o.role for o in standing)
+	return [o for o in standing if o.role == highest]
+
+
 @dataclasses.dataclass
 class Acc:
-	"""Nearest-wins state for one node. One instance answers one node."""
+	"""The grants one person holds on one node's chain."""
 
-	own: int | None = None
-	own_depth: int = -1
-	own_tier: int = 9
-	open: int | None = None
-	open_depth: int = -1
-
-	def copy(self) -> "Acc":
-		return dataclasses.replace(self)
+	own_offers: list[Offer]
+	open_offers: list[Offer]
 
 	def offer(self, principal: str, role: int, depth: int, p: Principals) -> None:
 		if principal in p.own:
-			tier = own_tier(principal, p.user)
-			if depth > self.own_depth:
-				self.own, self.own_depth, self.own_tier = role, depth, tier
-			elif depth == self.own_depth and tier < self.own_tier:
-				self.own, self.own_tier = role, tier
-			elif depth == self.own_depth and tier == self.own_tier:
-				if self.own == 0 or role == 0:
-					self.own = 0              # an explicit deny wins the tie
-				else:
-					self.own = max(self.own, role)
-		elif depth > self.open_depth:
-			self.open, self.open_depth = role, depth
-		elif depth == self.open_depth and role > self.open:
-			self.open = role                  # ties take the highest role
+			rank = (depth, -own_tier(principal, p.user))
+			self.own_offers.append(Offer(principal, role, depth, rank))
+		else:
+			self.open_offers.append(Offer(principal, role, depth, (depth, int(role > 0))))
 
 	def answer(self) -> int:
-		# `named` is `own` over the email and group rows alone, kept the same way.
-		if self.own == 0 and (self.named == 0 or self.open_depth <= self.own_depth):
-			return 0                          # a deny on you is final
-		return max(self.own or 0, self.open or 0)
+		# `own()` and `open()` are `_deciding` over each list. `open()` applies
+		# the `$GENERAL` deny exception, and is empty under a named deny.
+		return max(role_of(self.own()), role_of(self.open()))
 ```
 
-Accepted on 2026-09-05 in [accepted decisions](#accepted-decisions): two group
-grants at the same depth combine to the highest role unless either denies.
-READ plus EDIT gives EDIT; READ plus EDIT plus DENY gives NONE.
-The result must not depend on row order. This replaces the earlier
-lower-positive-role proposal. Nearest-grant and principal-tier precedence
-remain unchanged.
+The result must not depend on row order.
 
 ### 5.2 Point check for one node
 
@@ -990,20 +992,11 @@ Composing the rows into one role per row:
 ```python
 def effective_roles(chain: list[str], child_rows: dict[str, list], chain_rows, p) -> dict[str, int]:
 	"""The batch check. One role per child id, from the two grant queries."""
-	if p.is_admin:
-		return dict.fromkeys(child_rows, MANAGE)
 	depth = {node_id: i for i, node_id in enumerate(chain)}
-	base = Acc()
-	for row in chain_rows:
-		base.offer(row.principal, row.role, depth[row.node], p)
-	child_depth = len(chain)                 # a child is nearer than every ancestor
-	roles = {}
-	for child_id, rows in child_rows.items():
-		acc = base.copy()
-		for row in rows:
-			acc.offer(row.principal, row.role, child_depth, p)
-		roles[child_id] = acc.answer()
-	return roles
+	return {
+		child_id: _resolve_rows([*chain_rows, *rows], {**depth, child_id: len(chain)}, p)
+		for child_id, rows in child_rows.items()
+	}
 ```
 
 The caller drops every row whose role is below READ and returns the rest.
@@ -1048,7 +1041,7 @@ this batch is the engine now.
 
 ### 5.4 Shared with me: grant roots
 
-A grant root is the nearest node at which a grant names one of the
+A grant root is the topmost node at which a grant names one of the
 caller's own principals. What lies below it is reached through it and is
 never listed on its own.
 
@@ -1086,7 +1079,7 @@ Two Python passes finish it:
 ```python
 def shared_with_me(rows, p) -> list[dict]:
 	ids = {row.name for row in rows}
-	# 1. keep only the nearest grant: drop a node that has an ancestor in the set
+	# 1. keep only the top grant: drop a node that has an ancestor in the set
 	roots = [row for row in rows if not (set(chain_ids(row)) - {row.name}) & ids]
 	# 2. a deny nearer the node can still cut it; resolve the survivors
 	return [row for row in roots if effective_role(row, p) >= READ]
@@ -1249,7 +1242,7 @@ def explain(node: dict, p: Principals) -> dict:
 		"role": row.role, "expires_on": row.expires_on,
 		"pass": 1 if row.principal in p.own else 2,
 		"held": row.principal in p.all(),
-		"winner": _is_winner(row, acc, depth, p),
+		"winner": (row.principal, depth[row.node]) in acc.winners(),
 	} for row in sorted(rows, key=lambda r: (-depth[r.node], r.principal))]
 	answer = acc.answer()
 	return {"role": answer, "source": "grant" if answer else "none", "rows": out}
@@ -1316,10 +1309,10 @@ What it does when nothing refuses:
    With `notify`, queue one share email to the user with `node_url(node)`
    (§9.5). Neither is stored as a flag, and a role 0 write sends none.
 
-In the same transaction as step 3, a write to `$GENERAL` or a `$GROUP:`
+In the same transaction as step 3, a deny on `$GENERAL` or a `$GROUP:`
 principal on a node inside a Personal root, the root itself excepted, keeps
-that root's `user` at MANAGE on the node. Such a row is nearer than the
-anchor grant and would otherwise lower them (§5.1). When their role there is
+that root's `user` at MANAGE on the node. A deny cuts
+off the anchor grant above it (§5.1). When their role there is
 below MANAGE after the write, their own row on the node is raised to MANAGE
 with no expiry, or a new row at MANAGE is inserted when they have none.
 Administrator's root, which holds the shipped templates (§8.10), is skipped,
@@ -1402,7 +1395,7 @@ on the origin node with `detail.scope = "below"` and
 
 This is the eviction operation the creator grant makes necessary: a
 creator grant sits below the folder you are revoking at, and
-nearest-wins keeps it alive [002].
+keeps giving access there [002].
 
 ### 5.11 Rotate and unlock
 
@@ -2224,8 +2217,8 @@ non-admin mover the right to share their own file [R2-T1-24].
 move confirmation reads (unified frontend §5.7). It checks the access that
 the move checks (EDIT on the node, UPLOAD on `dest`), and writes and locks
 nothing. It answers `{gains, role_now, role_after}`. `gains` holds each
-principal whose nearest live grant would give it a higher role under `dest`
-than it has now, as `{principal, role, person?}`. Every link is `$LINK`,
+principal whose own live grants would give it a higher role under `dest`
+than they do now (§5.1), as `{principal, role, person?}`. Every link is `$LINK`,
 without its token. `role_now` and `role_after` are the mover's own role on
 the node before and after the move.
 
@@ -2388,7 +2381,7 @@ listing [012 §1].
 - Content document nodes and their children are hidden over WebDAV in this
   release (§12.2).
 - The permission path walk is unchanged. READ on the deck reaches the
-  pictures under it through the same nearest-wins walk, so no app writes
+  pictures under it through the same walk, so no app writes
   permission code [012 §1].
 
 Templates [012 §6]:
@@ -3389,7 +3382,7 @@ and get the same error [012].
 
 | Method | Path | R | Body | `data` |
 |---|---|---|---|---|
-| GET | `/nodes/<id>/grants` | MANAGE on node | `?principal=<p>` for the explain chain; `?inherited=1` for ancestor grants | `{grants: [...], owner, inherited?: [{grant, redacted, source_node, source_title}], explain?: {role, source, rows}}` |
+| GET | `/nodes/<id>/grants` | MANAGE on node | `?principal=<p>` for the explain chain; `?inherited=1` for ancestor grants | `{grants: [...], owner, inherited?: [{grant, redacted, source_node, source_title}], access?: [{principal, role, source_principal, source_node, source_title}], explain?: {role, source, rows}}` |
 | PUT | `/nodes/<id>/grants/<principal>` | MANAGE on node | `{role, expires_on?, password?, send_to?, notify?}` | grant row |
 | DELETE | `/nodes/<id>/grants/<principal>` | MANAGE on node | `?below=1` for revoke-below | `{count}`: 1, or the rows removed with `below=1` |
 | PATCH | `/grants/<id>` | MANAGE on the grant's node | `{role, expires_on?, password?}` | grant row |
@@ -3430,6 +3423,11 @@ and get the same error [012].
   ancestor first, read in one query over the chain (`EXPLAIN_SQL` without
   the node itself). A deny on the node itself is local and stays in
   `grants` [issue 44, D19].
+- `access` comes with `inherited`. It gives the role each user, group,
+  `$GENERAL` and `$PUBLIC` named by a live grant really holds on the node,
+  and the grant that gives it, so the dialog never shows a lower share as a
+  person's access (ADR 0003). `source_principal` is the principal of that
+  grant, such as a group the person is in. Links are left out.
 - An inherited link row carries its secrets (token, `url`, `sent_to`, and
   the grant `name`) only when the caller has MANAGE on its source node.
   MANAGE on a child does not reach the parent, and an unprotected parent
@@ -3674,7 +3672,7 @@ copy archive state or quota counters into the node's stored fields.
 | Name | Adds |
 |---|---|
 | `access` | `{"role": 40, "via_link": "$LINK:...", "own_role": 10, "source_node": "...", "source_principal": "..."}` |
-| `audience` | `{"kind": "public" \| "organization" \| "link" \| "people", "people": 3}`: how wide the node's sharing is and how many named people can open it, resolved by the same nearest-grant rule as access (§5). It names nobody |
+| `audience` | `{"kind": "public" \| "organization" \| "link" \| "people", "people": 3}`: how wide the node's sharing is and how many named people can open it, resolved by the same rule as access (§5). It names nobody |
 | `breadcrumbs` | `[{"name", "title", "kind"}]` from the root down to the parent. `kind` tells a folder from a content document, which a client never lists as one (§8.10) |
 | `contents_size` | Integer. The bytes of the files in a folder at every depth, trashed files left out. Folders only; other rows omit it |
 | `preview` | `{"url": "/f/<blob>/<file>?e=&s=", "expires": <epoch>}` |
@@ -4727,8 +4725,10 @@ their groups' rows, then `$GENERAL`, then the public row. A Sheet
 `DocShare` added its role on top of that. So upload from a far folder
 survived a nearer comment row, a group's edit row survived the person's
 own comment row on the same folder, and an `everyone` edit share survived
-the person's own read share. The engine is nearest-wins (§5), so each of
-these grants would end lower than legacy gave. After the creator grants,
+the person's own read share. The engine gives a person their highest grant
+(§5), so it keeps all three. It cannot join two rows into a role neither
+gives: legacy gave MANAGE to a person with `write` from one row and `share`
+from another, and the engine sees only EDIT. After the creator grants,
 Build compares, for every person and every node that holds a legacy row
 or Sheet share, the role legacy gave there with the role the engine
 answers. Legacy's role needs read, and takes MANAGE only from `write` with
@@ -4751,11 +4751,6 @@ answers less, Build writes:
    later member gets only what the unraised grant says.
 2. **Person grants.** Each person still below legacy gets
    `(node, person, legacy role)`, or their own grant there is raised.
-3. **Pins.** Where a grant from 1 or 2 would carry a person past what they
-   had on a lower node, for example past a public deny there, Build writes
-   `(lower node, person, role)` at the higher of legacy's role and the role
-   Build gave them before this pass. A pin never denies; a pin that would
-   is left out and counted.
 
 The counts below are person-item pairs: one person on one node that holds
 a legacy row or Sheet share. A position inherited from a folder counts
@@ -4789,19 +4784,16 @@ Cases left as they are, on purpose, each counted under §14.9's
 - Legacy let `share` work without `write`. The ladder gives MANAGE only
   with EDIT, so the share right is lost: `share_lost`.
 - This rule does not take away what the per-row mapping gave above legacy.
-  The pairs that end above legacy's role are counted, not pinned:
+  The pairs that end above legacy's role are counted, not lowered:
   `exceeded`, and of those `exceeded_by_public_deny`, where a `$PUBLIC`
   deny binds only people with no grant of their own (§6.5) while legacy
-  applied it to everyone. When this rule pins a pair that the mapping
-  left above legacy's role under a public deny, it pins it at that higher
-  role, and the pin stays even if the person later joins a group whose
-  row there would have lowered them. Owner decision, 2026-11-16: decide only if a run counts
+  applied it to everyone. Owner decision, 2026-11-16: decide only if a run counts
   any.
 - A raise left out because a deny row for a group or a person is on its
   path: `raises_skipped`. A person who joins that group after Build gets
   the unraised grant, which can be less than legacy gave them.
-- A person grant follows nearest-wins like any other, so it does not
-  follow a group deny the person meets later by joining the group. This
+- A person grant outranks a group deny on the same node, so it does not
+  follow one the person meets later by joining the group. This
   needs a deny row for a group on the path, and it is not counted.
 - Public grant rows are not compared and not counted. Legacy gave a
   signed-in person the flags of a public row, such as comment or upload;
@@ -4814,8 +4806,7 @@ Cases left as they are, on purpose, each counted under §14.9's
 
 A person grant written because of a group's row (`from_groups`) stays when
 that person leaves the group. The other counts are `kept` (grants written
-or raised), `group_raises`, `person_grants`, `pins` and `pins_refused` (a
-pin that would have denied a person outright, wherever it would sit). The
+or raised), `group_raises` and `person_grants`. The
 Sheet shares are read back from the `DocShare` journal, because step 6 has
 deleted them by then.
 
@@ -4987,10 +4978,10 @@ Printed and saved as JSON under the site's private directory [011].
                           "no_flags": 0, "root_guardrail": 0 },
   "links_minted": 0, "creator_grants_minted": 0, "creator_denies_overridden": 0,
   "legacy_rights": { "kept": 0, "group_raises": 0, "person_grants": 0,
-                     "pins": 0, "from_groups": 0, "raises_skipped": 0,
+                     "from_groups": 0, "raises_skipped": 0,
                      "behind_deny": 0,
                      "exceeded": 0, "exceeded_by_public_deny": 0,
-                     "upload_added": 0, "share_lost": 0, "pins_refused": 0 },
+                     "upload_added": 0, "share_lost": 0 },
   "docshare_rows_dropped": 0,
   "trash_disagreements": 0, "orphan_content_docs_adopted": 0,
   "activity_rows_dropped": 0, "activity_verbs_derived": 0,

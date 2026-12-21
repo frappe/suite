@@ -241,7 +241,6 @@ LEGACY_RIGHTS_COUNTS = (
     "kept",
     "group_raises",
     "person_grants",
-    "pins",
     "from_groups",
     "raises_skipped",
     "behind_deny",
@@ -249,7 +248,6 @@ LEGACY_RIGHTS_COUNTS = (
     "exceeded_by_public_deny",
     "upload_added",
     "share_lost",
-    "pins_refused",
 )
 
 
@@ -351,7 +349,7 @@ class KeptRightsPlan:
 
     The pass decides from the grants the earlier steps stored. Once its own
     writes land, a second decision would read them back and could skip a
-    pin the first one needed, so a rerun replays this plan instead of
+    grant the first one needed, so a rerun replays this plan instead of
     deciding again. `rights` holds `(node, principal, role)`. `marker` is
     the database marker of the Build record the plan was decided under
     (`database_marker`), so a plan left from another record is refused.

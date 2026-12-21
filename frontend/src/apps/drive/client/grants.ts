@@ -31,9 +31,18 @@ export interface InheritedGrant {
   source_title: string
 }
 
+export interface PrincipalAccess {
+  principal: string
+  role: number
+  source_principal: string | null
+  source_node: string | null
+  source_title: string | null
+}
+
 export interface GrantList {
   grants: DriveGrant[]
   inherited: InheritedGrant[]
+  access: PrincipalAccess[]
   owner: DrivePerson | null
 }
 
@@ -135,7 +144,12 @@ export function endOfDayStamp(date: string): string {
 }
 
 export function grantListOf(answer: NodeGrantsOutput): GrantList {
-  return { grants: answer.grants, inherited: answer.inherited ?? [], owner: answer.owner }
+  return {
+    grants: answer.grants,
+    inherited: answer.inherited ?? [],
+    access: answer.access ?? [],
+    owner: answer.owner,
+  }
 }
 
 export function nodeGrants(node: string, requester: ImperativeClient = client) {

@@ -38,6 +38,7 @@ from suite.drive._core.access import (
     require,
     require_from_rows,
     require_link,
+    roles_by_principal,
 )
 from suite.drive._core.errors import (
     DriveConflict,
@@ -714,8 +715,8 @@ def readable_child_counts(principals: Principals, parents: list[str]) -> dict[st
     `Previous Teams` reporting all 512 migrated teams to someone who can open
     three. Resolving all of them instead would read every child of the page.
 
-    Neither is needed. A child with no local grant has the same nearest
-    decision its parent has, and the parent is a row the caller was already
+    Neither is needed. A child with no local grant has the same answer its
+    parent has, and the parent is a row the caller was already
     shown. Only a child carrying its own grant can differ, so only those are
     resolved, and only the unreadable ones are subtracted.
 
@@ -1676,9 +1677,8 @@ def preview_move(principals: Principals, node_id: str, destination_id: str) -> d
 
     Unified frontend §5.7: a move that widens access is confirmed first, and
     the client cannot work this out itself, because reading the destination's
-    grants needs Manage there. `gains` lists each principal whose nearest
-    grant would give it a higher role under the destination than it has now,
-    as `{principal, role}`; every share link is `$LINK`, because a token is a
+    grants needs Manage there. `gains` lists each principal whose own grants
+    would give it a higher role under the destination than they do now, as `{principal, role}`; every share link is `$LINK`, because a token is a
     secret this caller may not hold. `role_now` and `role_after` are the
     mover's own role on the node before and after the move.
 
@@ -1695,9 +1695,9 @@ def preview_move(principals: Principals, node_id: str, destination_id: str) -> d
     after_chain = [*chain_ids(destination), current.name]
     moved = {**current, "root": after_chain[0], "path": "/".join(after_chain[1:-1])}
     rows = frappe.db.sql(EXPLAIN_SQL, {"chain": [*before_chain, *after_chain], "now": now()}, as_dict=True)
-    before = _nearest_roles(rows, before_chain)
+    before = roles_by_principal(rows, before_chain)
     gains: dict[str, int] = {}
-    for principal, role in _nearest_roles(rows, after_chain).items():
+    for principal, role in roles_by_principal(rows, after_chain).items():
         if principal != principals.user and role > before.get(principal, 0):
             shown = "$LINK" if principal.startswith("$LINK:") else principal
             gains[shown] = max(gains.get(shown, 0), role)
@@ -1708,17 +1708,6 @@ def preview_move(principals: Principals, node_id: str, destination_id: str) -> d
         "role_now": role_now,
         "role_after": kept if kept is not None else effective_role(moved, principals),
     }
-
-
-def _nearest_roles(rows: Sequence[Mapping], chain: Sequence[str]) -> dict[str, int]:
-    """Map each principal to the role of its grant nearest the end of `chain`."""
-    depth = {node: index for index, node in enumerate(chain)}
-    nearest: dict[str, tuple[int, int]] = {}
-    for row in rows:
-        at = depth.get(row["node"])
-        if at is not None and at >= nearest.get(row["principal"], (-1, 0))[0]:
-            nearest[row["principal"]] = (at, row["role"])
-    return {principal: role for principal, (_, role) in nearest.items()}
 
 
 def _trash(principals: Principals, node_id: str) -> dict:
