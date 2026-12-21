@@ -33,7 +33,7 @@ export interface ScatterProps extends CommonProps {
   x: string
   y: string
   splitBy: string
-  label: string
+  label?: string
   xAxis?: AxisOptions
   yAxis?: AxisOptions
 }
@@ -68,17 +68,15 @@ const LARGE_LINE = { sampling: 'lttb' }
  * @param config — ChartConfig from createChartEngine
  * @param matrix — 2D source values from getRangeValues
  * @param numFmts — the cells' number format codes, same shape as `matrix`
- * @returns null when nothing can be drawn
  */
 export function chartProps(
   config: ChartSpec,
   matrix: Row[] | null | undefined,
   numFmts?: Codes | null,
-): BuiltChart | null {
-  if (!matrix?.length) return null
+): BuiltChart {
   const hasHeader = config.hasHeader !== false
-  const { headerRow, dataRows: shownRows } = _splitHeader(matrix, hasHeader)
-  const encoding = _normaliseEncoding(config.encoding, matrix[0]?.length || 0)
+  const { headerRow, dataRows: shownRows } = _splitHeader(matrix ?? [], hasHeader)
+  const encoding = _normaliseEncoding(config.encoding, matrix?.[0]?.length || 0)
   const scatterX =
     config.chartType === 'scatter'
       ? _datesToSerials(
@@ -167,18 +165,24 @@ function _scatter(
   dataRows: Row[],
   encoding: ChartEncoding,
   dateCode?: string,
-): BuiltChart | null {
+): BuiltChart {
   const names = _seriesNames(headerRow, encoding.y)
+  const labels = !!config.options?.dataLabels
+  const noGrid = config.options?.gridLines === false
   const data: DataRow[] = []
   encoding.y.forEach((colIdx, i) => {
     for (const r of dataRows) {
       const x = displayNumber(r[encoding.x])
       const y = displayNumber(r[colIdx])
       if (isNaN(x) || isNaN(y)) continue
-      data.push({ [X]: x, [Y]: y, [SERIES]: names[i] ?? '', [LABEL]: y.toLocaleString('en') })
+      data.push({
+        [X]: x,
+        [Y]: y,
+        [SERIES]: names[i] ?? '',
+        ...(labels && { [LABEL]: y.toLocaleString('en') }),
+      })
     }
   })
-  if (!data.length) return null
   return {
     kind: 'scatter',
     props: {
@@ -187,15 +191,15 @@ function _scatter(
       x: X,
       y: Y,
       splitBy: SERIES,
-      label: LABEL,
-      showDataLabels: !!config.options?.dataLabels,
-      ...(dateCode && {
+      ...(labels && { label: LABEL }),
+      showDataLabels: labels,
+      ...((dateCode || noGrid) && {
         xAxis: {
-          format: (v: number) => dateShownFromSerial(v, dateCode),
-          echartOptions: { scale: true, minInterval: 1 },
+          ...(dateCode && { format: (v: number) => dateShownFromSerial(v, dateCode) }),
+          ...(noGrid && _hiddenGrid()),
         },
       }),
-      ...(config.options?.gridLines === false && { yAxis: _hiddenGrid() }),
+      ...(noGrid && { yAxis: _hiddenGrid() }),
     },
   }
 }
@@ -205,13 +209,12 @@ function _donut(
   headerRow: Row | null,
   dataRows: Row[],
   encoding: ChartEncoding,
-): BuiltChart | null {
+): BuiltChart {
   const valueCol = encoding.y[0]
   const data = dataRows.flatMap((r) => {
     const value = _toNum(valueCol === undefined ? undefined : r[valueCol])
     return value !== 0 ? [{ [CATEGORY]: _toLabel(r[encoding.x]), [VALUE]: value }] : []
   })
-  if (!data.length) return null
   return {
     kind: 'donut',
     props: {
@@ -220,7 +223,7 @@ function _donut(
       category: CATEGORY,
       value: VALUE,
       order: 'rows',
-      maxSlices: data.length,
+      maxSlices: Math.max(1, data.length),
       centerLabel: (valueCol !== undefined && _toLabel(headerRow?.[valueCol])) || 'Value',
       showDataLabels: config.options?.dataLabels !== false,
     },

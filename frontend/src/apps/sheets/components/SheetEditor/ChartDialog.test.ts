@@ -128,7 +128,7 @@ describe('a new chart guesses the shape of its data', () => {
     const config = d.insert()
     expect(config).toMatchObject({ hasHeader: false, encoding: { x: 1, y: [0] } })
     const chart = chartProps(config, HEADERLESS)
-    if (chart?.kind !== 'bar') throw new Error(`drew ${chart?.kind}`)
+    if (chart.kind !== 'bar') throw new Error(`drew ${chart.kind}`)
     const p = chart.props
     expect(p.data.map((r) => r[p.x])).toEqual(FRUIT)
     expect(p.data.map((r) => r[p.y[0]!])).toEqual([10, 20, 30, 40, 50])
@@ -160,7 +160,7 @@ describe('series colours', () => {
   it("show frappe-ui's colours until a scheme is picked", async () => {
     const d = await openDialog(WITH_HEADER)
     const { tokens } = useChartTokens(ref())
-    expect(swatch(d)).toBe(tokens.value.categorical[0])
+    await vi.waitFor(() => expect(swatch(d)).toBe(tokens.value.categorical[0]))
     expect(chips(d)[0]!.classList).toContain('cd-palette--active')
     expect(d.insert().options).not.toHaveProperty('colorScheme', expect.anything())
   })
@@ -185,7 +185,7 @@ describe('series colours', () => {
     expect(d.root.querySelector('input[type="color"]')).toBeNull()
     const picker = d.root.querySelector<HTMLButtonElement>('.cd-series-color [data-picker]')!
     expect(picker.dataset.picker).toBe('Score colour')
-    expect(picker.dataset.value).toMatch(/^#[0-9a-f]{6}$/i)
+    await vi.waitFor(() => expect(swatch(d)).toMatch(/^#[0-9a-f]{6}$/i))
     picker.click()
     await d.settle()
     expect(d.insert()).toHaveProperty(['options', 'colorScheme', 0], '#123456')

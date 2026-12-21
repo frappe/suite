@@ -4,8 +4,7 @@
     :class="{ 'cv-no-legend': config.options?.showLegend === false }"
     :style="_wrapStyle"
   >
-    <component :is="CHARTS[built.kind]" v-if="built" :key="built.kind" v-bind="built.props" />
-    <div v-else class="cv-empty">{{ __('No data') }}</div>
+    <component :is="CHARTS[built.kind]" v-if="built" v-bind="built.props" />
   </div>
 </template>
 
@@ -64,15 +63,5 @@ onBeforeUnmount(() => cancelAnimationFrame(_rafId))
 }
 .cv-no-legend :deep([data-slot='chart-legend']) {
   display: none;
-}
-.cv-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  color: var(--ink-gray-4);
-  @apply text-xs leading-none;
-  font-family: InterVar, Inter, ui-sans-serif, system-ui, sans-serif;
 }
 </style>

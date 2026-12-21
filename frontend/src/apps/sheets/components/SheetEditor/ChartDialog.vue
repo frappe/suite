@@ -248,9 +248,17 @@
 
 <script setup>
 import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
-import { useChartTokens } from 'frappe-ui/charts'
 import { DialogDescription } from 'reka-ui'
-import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  effectScope,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 
 import { CHART_AGGREGATIONS, CHART_PALETTES, CHART_TYPES } from '../../engine/charts.js'
 import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
@@ -444,8 +452,19 @@ function selectNumericSeries() {
   yCols.value = columns.value.filter((c) => c.idx !== xCol.value && c.isNumeric).map((c) => c.idx)
 }
 
-const { tokens: chartTokens } = useChartTokens(ref())
-const defaultColors = computed(() => chartTokens.value.categorical)
+const chartTokens = shallowRef(null)
+const tokenScope = effectScope()
+onScopeDispose(() => tokenScope.stop())
+watch(
+  () => props.modelValue,
+  async (open) => {
+    if (!open || chartTokens.value) return
+    const { useChartTokens } = await import('frappe-ui/charts')
+    chartTokens.value ??= tokenScope.run(() => useChartTokens(ref()).tokens)
+  },
+  { immediate: true },
+)
+const defaultColors = computed(() => chartTokens.value?.value.categorical ?? [])
 const effectiveColors = computed(() =>
   opts.colorScheme && opts.colorScheme.length ? opts.colorScheme : defaultColors.value,
 )
@@ -480,7 +499,7 @@ function setSeriesColor(colIdx, hex) {
   const pos = yCols.value.indexOf(colIdx)
   if (pos < 0) return
   const base = [...effectiveColors.value]
-  const fill = defaultColors.value
+  const fill = defaultColors.value.length ? defaultColors.value : [hex]
   while (base.length <= pos) base.push(fill[base.length % fill.length])
   base[pos] = hex
   opts.colorScheme = base

@@ -15,11 +15,7 @@ const cfg = (over: ChartSpec = {}): ChartSpec => ({
   ...over,
 })
 
-function built(config: ChartSpec, matrix: Matrix, fmts?: Fmts) {
-  const b = chartProps(config, matrix, fmts)
-  if (!b) throw new Error('nothing drawn')
-  return b
-}
+const built = (config: ChartSpec, matrix: Matrix, fmts?: Fmts) => chartProps(config, matrix, fmts)
 function axis(config: ChartSpec, matrix: Matrix) {
   const b = built(config, matrix)
   if (b.kind === 'scatter' || b.kind === 'donut') throw new Error(`drew a ${b.kind}`)
@@ -219,13 +215,13 @@ describe('chartProps — pie', () => {
     expect(donut(cfg({ options: { dataLabels: false } }), ROWS).showDataLabels).toBe(false)
   })
 
-  it('says No data when every slice is zero', () => {
-    expect(
-      chartProps(cfg({ chartType: 'pie' }), [
-        ['A', 'B'],
-        ['x', 0],
-      ]),
-    ).toBeNull()
+  it('hands frappe-ui no slices when every slice is zero, so it shows its empty state', () => {
+    const p = donut(cfg({ title: 'Kept' }), [
+      ['A', 'B'],
+      ['x', 0],
+    ])
+    expect(p.data).toEqual([])
+    expect(p.title).toBe('Kept')
   })
 })
 
@@ -294,7 +290,6 @@ describe('chartProps — scatter', () => {
       [46000, 5],
       [46024, 4],
     ])
-    expect(p.xAxis?.echartOptions).toMatchObject({ scale: true, minInterval: 1 })
     expect(p.xAxis?.format?.(46000)).toBe('12/9/2025')
     expect(p.xAxis?.format?.(46024)).toBe('1/2/2026')
   })
@@ -375,6 +370,32 @@ describe('chartProps — scatter', () => {
     expect(points(dashed)).toEqual([[46000, 5]])
   })
 
+  it('hides both grid directions when the chart turned grid lines off', () => {
+    const rows = [
+      ['Day', 'Units'],
+      ['12/9/2025', 5],
+    ]
+    const fmts = [
+      ['general', 'general'],
+      ['m/d/yyyy', 'general'],
+    ]
+    const off = scatter(rows, { options: { gridLines: false } }, fmts)
+    const hidden = { echartOptions: { splitLine: { show: false } } }
+    expect(off.xAxis).toMatchObject(hidden)
+    expect(off.xAxis?.format?.(46000)).toBe('12/9/2025')
+    expect(off.yAxis).toEqual(hidden)
+    expect(
+      scatter(
+        [
+          ['P', 'U'],
+          [1, 2],
+        ],
+        { options: { gridLines: false } },
+      ).xAxis,
+    ).toEqual(hidden)
+    expect(scatter(rows, {}, fmts).yAxis).toBeUndefined()
+  })
+
   it('keeps a number X axis as numbers', () => {
     const p = scatter([
       ['Price', 'Units'],
@@ -390,23 +411,30 @@ describe('chartProps — scatter', () => {
     ]
     const p = scatter(rows, { options: { dataLabels: true } })
     expect(p.showDataLabels).toBe(true)
-    expect(p.data[0]?.[p.label]).toBe('1,500')
-    expect(scatter(rows).showDataLabels).toBe(false)
+    expect(p.data[0]?.[p.label!]).toBe('1,500')
+    const plain = scatter(rows)
+    expect(plain.showDataLabels).toBe(false)
+    expect(plain.label).toBeUndefined()
+    expect(plain.data[0]).not.toHaveProperty('label')
   })
 
-  it('says No data when no row can plot', () => {
+  it('hands frappe-ui no points when no row can plot', () => {
     expect(
-      chartProps(cfg({ chartType: 'scatter' }), [
+      scatter([
         ['Name', 'Units'],
         ['Ann', 5],
-      ]),
-    ).toBeNull()
+      ]).data,
+    ).toEqual([])
   })
 })
 
 describe('chartProps — empty', () => {
-  it('says No data for an empty range', () => {
-    expect(chartProps(cfg(), [])).toBeNull()
-    expect(chartProps(cfg(), null)).toBeNull()
+  it('draws the saved kind with no rows for an empty range, keeping the title', () => {
+    for (const matrix of [[], null]) {
+      const b = chartProps(cfg({ chartType: 'line', title: 'Sales' }), matrix)
+      expect(b.kind).toBe('line')
+      expect(b.props.data).toEqual([])
+      expect(b.props.title).toBe('Sales')
+    }
   })
 })
