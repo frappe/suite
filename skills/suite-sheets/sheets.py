@@ -548,7 +548,8 @@ class Alignment(Style):
     @classmethod
     def read(cls, look: dict) -> Alignment:
         vertical = {"top": "top", "middle": "center", "bottom": "bottom"}.get(look.get("valign"))
-        return cls(look.get("align"), vertical, look.get("textWrap") == "wrap")
+        wrap = {None: False, "wrap": True}.get(look.get("textWrap"))
+        return cls(look.get("align"), vertical, wrap)
 
 
 class Http:
@@ -580,6 +581,8 @@ class Http:
             raise refusal(answer.code, answer.reason, answer.read()) from None
         except urllib.error.URLError as error:
             raise SheetsError("Connection", f"could not reach {self.site}: {error.reason}") from None
+        except OSError as error:
+            raise SheetsError("Connection", f"no answer from {self.site}: {error}") from None
 
 
 def refusal(code: int, reason: str, body: bytes) -> SheetsError:
@@ -618,6 +621,12 @@ class Frappectl:
                 if isinstance(value, str)
                 else ["-F", f"{name}:={json.dumps(value)}"]
             )
+        if sum(len(part) + 1 for part in command) > (30_000 if os.name == "nt" else 120_000):
+            raise SheetsError(
+                "TooLarge",
+                "this save is too long for one frappectl command line. Call save() more often, "
+                "or sign in with FRAPPE_SITE, FRAPPE_API_KEY and FRAPPE_API_SECRET.",
+            )
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
         if done.returncode:
             message = (done.stderr.strip() or done.stdout.strip()).removeprefix("error:").strip()
@@ -629,9 +638,15 @@ class Frappectl:
 def connect(site: str | None, profile: str | None) -> object:
     key = os.environ.get("FRAPPE_API_KEY", "").strip()
     secret = os.environ.get("FRAPPE_API_SECRET", "").strip()
-    site = os.environ.get("FRAPPE_SITE", "").strip() or site
-    if profile is None and key and secret and site:
-        return Http(site, key, secret)
+    home = os.environ.get("FRAPPE_SITE", "").strip().rstrip("/")
+    if profile is None and key and secret and home:
+        if site and origin(site) != origin(home):
+            raise SheetsError(
+                "OtherSite",
+                f"the link is on {origin(site)}, but FRAPPE_SITE is {origin(home)}. "
+                "The API key is sent only to FRAPPE_SITE: ask the user which site they mean.",
+            )
+        return Http(home, key, secret)
     program = shutil.which("frappectl")
     if program:
         return Frappectl(program, profile)
@@ -640,6 +655,11 @@ def connect(site: str | None, profile: str | None) -> object:
         "set FRAPPE_SITE, FRAPPE_API_KEY and FRAPPE_API_SECRET, or install frappectl and pass profile=. "
         "Never ask the user for a key in the chat: they set it in their own terminal.",
     )
+
+
+def origin(site: str) -> str:
+    link = urllib.parse.urlparse(site if "://" in site else f"https://{site}")
+    return f"{link.scheme}://{link.netloc}".lower()
 
 
 def load_workbook(
@@ -697,6 +717,7 @@ class Workbook:
         self._values: dict[Worksheet, dict[tuple[int, int], object]] = {}
         self._looks: dict[Worksheet, dict[tuple[int, int], dict]] = {}
         self._own_steps = False
+        self._sent: tuple[str, str] | None = None
 
     def __setattr__(self, name: str, value: object) -> None:
         guard(self, name, value)
@@ -710,7 +731,7 @@ class Workbook:
             try:
                 return self._client(name, verb, fields)
             except SheetsError as error:
-                if error.kind != "WriteBusy" or wait is None:
+                if error.kind not in ("WriteBusy", "Connection") or wait is None:
                     raise
                 time.sleep(wait)
         return None
@@ -816,7 +837,7 @@ class Workbook:
         self.add({"op": "duplicate_tab", "sheet": sheet.title, "name": title})
         copy = Worksheet(self, title)
         copy.take({"name": title, "rows": []})
-        for name in ("_cells", "_looks", "_merges", "_rows", "_cols", "_freeze", "_filter"):
+        for name in ("_cells", "_looks", "_merges", "_rows", "_cols", "_freeze", "_filter", "_box"):
             object.__setattr__(copy, name, copy_of(getattr(sheet, name)))
         object.__setattr__(copy, "_stale", sheet._stale)
         self._sheets.insert(self._sheets.index(sheet) + 1, copy)
@@ -894,15 +915,19 @@ class Workbook:
             return None
         if len(steps) > MAX_STEPS:
             raise SheetsError(
-                "STEPS", f"{len(steps)} steps is over the {MAX_STEPS} one call takes: call save() more often"
+                "STEPS",
+                f"{len(steps)} steps is over the {MAX_STEPS} one call takes: save() part, then find the rows again "
+                "before the next changes",
             )
         cells = sum(len(row) or 1 for step in steps if step["op"] == "set" for row in step["rows"])
         if cells > MAX_SET_CELLS:
             raise SheetsError(
-                "STEPS", f"{cells} cells is over the {MAX_SET_CELLS} one call writes: call save() more often"
+                "STEPS",
+                f"{cells} cells is over the {MAX_SET_CELLS} one call writes: save() part, then find the rows again "
+                "before the next changes",
             )
         base_rev = self.rev
-        key = f"sheets.py {uuid.uuid4().hex}"
+        key = self.key_for(steps)
         answer = self.call(
             "spreadsheet_steps_apply", "POST", node=self.node, steps=steps, base_rev=base_rev, key=key
         )
@@ -918,12 +943,20 @@ class Workbook:
             "POST",
             node=self.node,
             steps=[{"op": "undo", "rev": int(rev)}],
-            key=f"sheets.py {uuid.uuid4().hex}",
+            key=self.key_for([{"op": "undo", "rev": int(rev)}]),
         )
         self.after_write(answer)
         return self.last_rev
 
+    def key_for(self, steps: list[dict]) -> str:
+        """The same steps sent again, after an answer that never came, go with the same key, so they land once."""
+        sent = json.dumps(steps, sort_keys=True)
+        if self._sent is None or self._sent[0] != sent:
+            object.__setattr__(self, "_sent", (sent, f"sheets.py {uuid.uuid4().hex}"))
+        return self._sent[1]
+
     def after_write(self, answer: object) -> None:
+        object.__setattr__(self, "_sent", None)
         object.__setattr__(self, "last_rev", int(answer["rev"]))
         object.__setattr__(self, "_steps", [])
         object.__setattr__(self, "_read_done", False)
@@ -931,6 +964,23 @@ class Workbook:
         object.__setattr__(self, "_rev", None)
         for sheet in self._sheets:
             object.__setattr__(sheet, "_stale", None)
+
+
+def shifted(
+    area: tuple[int, int, int, int], axis: int, first: int, by: int
+) -> tuple[int, int, int, int] | None:
+    """Move a range as an insert of `by` lines at `first` moves it, or a delete of -`by`. None when it is gone."""
+    r1, c1, r2, c2 = area
+    a, b = (r1, r2) if axis == 0 else (c1, c2)
+    if by > 0:
+        a, b = (a + by, b + by) if a >= first else (a, b + by if b >= first else b)
+    else:
+        gone = -by
+        a = a if a < first else (first if a < first + gone else a - gone)
+        b = b if b < first else (first - 1 if b < first + gone else b - gone)
+    if b < a:
+        return None
+    return (a, c1, b, c2) if axis == 0 else (r1, a, r2, b)
 
 
 def copy_of(value: object) -> object:
@@ -1085,6 +1135,8 @@ class Worksheet:
                     cells[(r, c)] = value
         looks = {parse_cell(spot): dict(look) for spot, look in (read.get("formats") or {}).items()}
         merges = [parse_area(text)[1:] for text in read.get("merges") or []]
+        typed = read.get("rows") or []
+        box = (len(typed), max([len(row) for row in typed] + [0]))
         sizes = read.get("sizes") or {}
         rows = {int(k): dict(v) for k, v in (sizes.get("rows") or {}).items()}
         cols = {column_index_from_string(k): dict(v) for k, v in (sizes.get("cols") or {}).items()}
@@ -1103,6 +1155,7 @@ class Worksheet:
             ("_cols", cols),
             ("_freeze", freeze),
             ("_filter", filter_),
+            ("_box", box),
             ("_next", None),
             ("_stale", None),
             ("_gone", False),
@@ -1242,6 +1295,8 @@ class Worksheet:
 
     def append(self, iterable: object) -> None:
         """Add a row below the last row with a value, from column A, or at the columns a dict names."""
+        if self._stale != "a sort":
+            self.known()
         self.live()
         last = max([r for r, _ in self._cells] + [0])
         row = max(last, (self._next or 1) - 1) + 1
@@ -1326,17 +1381,19 @@ class Worksheet:
                         new = (first + step, spot[1]) if axis == 0 else (spot[0], first + step)
                         looks[new] = {k: v for k, v in look.items() if k not in ("hyperlink",)}
         merges = []
-        for r1, c1, r2, c2 in self._merges:
-            a, b = (r1, r2) if axis == 0 else (c1, c2)
-            if by > 0:
-                a, b = (a + by, b + by) if a >= first else (a, b + by if b >= first else b)
-            else:
-                gone = -by
-                a = a if a < first else (first if a < first + gone else a - gone)
-                b = b if b < first else (first - 1 if b < first + gone else b - gone)
-            merged = (a, c1, b, c2) if axis == 0 else (r1, a, r2, b)
-            if b >= a and (merged[0], merged[1]) != (merged[2], merged[3]):
-                merges.append(merged)
+        for merge in self._merges:
+            moved_merge = shifted(merge, axis, first, by)
+            if moved_merge and (moved_merge[0], moved_merge[1]) != (moved_merge[2], moved_merge[3]):
+                merges.append(moved_merge)
+        if self._filter:
+            kept = shifted(parse_area(self._filter)[1:], axis, first, by)
+            object.__setattr__(self, "_filter", area_text(*kept) if kept else None)
+        rows, cols = self._box
+        edge = rows if axis == 0 else cols
+        edge = edge + by if edge >= first else edge
+        object.__setattr__(
+            self, "_box", (max(edge, first - 1), cols) if axis == 0 else (rows, max(edge, first - 1))
+        )
         sizes = self._rows if axis == 0 else self._cols
         new_sizes = {}
         for line, size in sizes.items():
@@ -1680,7 +1737,8 @@ class Cell:
     def set_look(self, fields: dict) -> None:
         self.parent.live()
         sheet = self.parent
-        if sheet.parent._looks_read and not sheet._stale:
+        rows, cols = sheet._box
+        if sheet.parent._looks_read and not sheet._stale and self.row <= rows and self.column <= cols:
             now = sheet._looks.get((self.row, self.column), {})
             fields = {k: v for k, v in fields.items() if now.get(k, LOOK_DEFAULTS.get(k)) != v}
         if not fields:
@@ -1898,6 +1956,10 @@ def ColorScaleRule(
     end_value=None,
     end_color=None,
 ) -> Rule:
+    if start_type not in (None, "min") or end_type not in (None, "max") or start_value or end_value:
+        raise NotCovered("a colour scale that does not run from min to max", "rules")
+    if (mid_type, mid_value) not in ((None, None), ("percentile", 50), ("percentile", "50")):
+        raise NotCovered("a colour scale whose middle is not the 50th percentile", "rules")
     scale = {"minColor": hex_colour(start_color), "maxColor": hex_colour(end_color)}
     if mid_color is not None:
         scale["midColor"] = hex_colour(mid_color)
@@ -1907,10 +1969,22 @@ def ColorScaleRule(
 def DataBarRule(
     start_type=None, start_value=None, end_type=None, end_value=None, color=None, **other
 ) -> Rule:
+    if start_type not in (None, "min") or end_type not in (None, "max") or start_value or end_value:
+        raise NotCovered("a data bar that does not run from min to max", "rules")
+    unsupported("DataBarRule", other, page="rules", allowed=("showValue", "minLength", "maxLength"))
     return Rule("dataBar", dataBar={"color": hex_colour(color or "638EC6")})
 
 
 def IconSetRule(icon_style=None, type=None, values=None, showValue=None, percent=None, reverse=None) -> Rule:
+    if (
+        type not in (None, "percent")
+        or values not in (None, [0, 33, 67], [0, 33, 66])
+        or reverse
+        or showValue is False
+    ):
+        raise NotCovered(
+            "icon set thresholds, reverse or showValue", "rules", "Sheets splits the range in thirds."
+        )
     return Rule("iconSet", iconSet=icon_style)
 
 
@@ -2169,6 +2243,10 @@ class Chart:
             step["width"] = round(float(self._width) * 96 / 2.54)
         if self._height is not None:
             step["height"] = round(float(self._height) * 96 / 2.54)
+        if self.x_axis.title or self.y_axis.title or self.style is not None:
+            raise NotCovered(
+                "axis titles and chart styles", "charts", "Give options such as colorScheme in a step."
+            )
         options: dict = {}
         if self.grouping in ("stacked", "percentStacked"):
             options["stacked"] = True

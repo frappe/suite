@@ -568,14 +568,22 @@ class SheetsHelper(unittest.TestCase):
         first, again = [fields for method, _verb, fields in site.calls if method == "spreadsheet_steps_apply"]
         self.assertEqual(first, again)
 
-    def test_the_api_key_signs_in_to_the_site_of_the_link(self):
-        env = {"FRAPPE_API_KEY": "k", "FRAPPE_API_SECRET": "s", "FRAPPE_SITE": "", "CLAUDECODE": "1"}
-        with patch.dict(sheets.os.environ, env), patch.object(sheets.urllib.request, "urlopen") as urlopen:
+    def test_the_api_key_goes_only_to_frappe_site(self):
+        env = {"FRAPPE_API_KEY": "k", "FRAPPE_API_SECRET": "s", "FRAPPE_SITE": "https://suite.example.com/"}
+        with (
+            patch.dict(sheets.os.environ, {**env, "CLAUDECODE": "1"}),
+            patch.object(sheets.urllib.request, "urlopen") as urlopen,
+        ):
             urlopen.return_value.__enter__.return_value = io.BytesIO(b'{"message": {"sheets": [], "rev": 3}}')
             wb = sheets.load_workbook("https://suite.example.com/d/84n0kmpagb")
             self.assertEqual(wb.rev, 3)
+            with self.assertRaisesRegex(
+                sheets.SheetsError, "^OtherSite: the link is on https://evil.example"
+            ):
+                sheets.load_workbook("https://evil.example/d/84n0kmpagb")
 
         request = urlopen.call_args.args[0]
+        self.assertEqual(urlopen.call_count, 1)
         self.assertEqual(
             request.full_url,
             "https://suite.example.com/api/method/suite.sheets.http.routes.spreadsheet_read"
@@ -583,6 +591,71 @@ class SheetsHelper(unittest.TestCase):
         )
         self.assertEqual(request.get_header("Authorization"), "token k:s")
         self.assertEqual(request.get_header("X-frappe-agent"), "sheets.py (Claude Code)")
+
+    def test_a_save_sent_again_after_a_lost_answer_keeps_its_key_and_new_steps_get_a_new_one(self):
+        wb, site = self.open()
+        wb["Sales"]["A1"] = "x"
+        site.refusals = [
+            ("Connection", "no answer"),
+            ("Connection", "no answer"),
+            ("Connection", "no answer"),
+            ("Connection", "no answer"),
+            ("Connection", "no answer"),
+        ]
+        with patch.object(sheets.time, "sleep"), self.assertRaisesRegex(sheets.SheetsError, "^Connection"):
+            wb.save()
+        wb.save()
+        wb["Sales"]["A2"] = "y"
+        wb.save()
+
+        keys = [call["key"] for call in site.steps_calls()]
+        self.assertEqual(len(keys), 7)
+        self.assertEqual(len(set(keys[:6])), 1)
+        self.assertNotEqual(keys[5], keys[6])
+
+    def test_a_look_cleared_past_the_typed_cells_is_sent_though_the_read_shows_none(self):
+        steps = self.steps(
+            lambda wb, ws: [
+                setattr(ws["C2"], "fill", sheets.PatternFill(fill_type=None)),
+                setattr(ws["A2"], "fill", sheets.PatternFill(fill_type=None)),
+                setattr(
+                    ws["A1"],
+                    "alignment",
+                    sheets.Alignment.read({"textWrap": "clip"}).copy(horizontal="center"),
+                ),
+            ]
+        )
+        self.assertEqual(steps, [fmt("C2", clear=["backgroundColor"]), fmt("A1", {"align": "center"})])
+
+    def test_a_filter_follows_rows_inserted_before_it_and_append_refuses_a_sheet_it_cant_see(self):
+        filtered = json.loads(json.dumps(SALES))
+        filtered["sheets"][0]["objects"].append({"id": "f", "type": "filter", "range": "A1:B4"})
+        wb, _site = self.open(filtered)
+        ws = wb["Sales"]
+        ws.insert_rows(1)
+        ws.auto_filter.add_filter_column(0, ["North"])
+        self.assertEqual(ws.auto_filter.ref, "A2:B5")
+        self.assertEqual(wb.pending()[-1]["range"], "Sales!A2:B5")
+
+        wb.add_step({"op": "insert_rows", "range": "Sales!2:3"})
+        with self.assertRaisesRegex(sheets.SheetsError, "^Stale: "):
+            ws.append(["West", 1])
+
+    def test_openpyxl_arguments_it_cant_keep_are_refused_not_dropped(self):
+        wb, _site = self.open()
+        chart = bar_chart(wb["Sales"])
+        chart.x_axis.title = "Region"
+        for attempt in (
+            lambda: sheets.ColorScaleRule(
+                start_type="num", start_value=0, start_color="FFFFFF", end_type="max", end_color="000000"
+            ),
+            lambda: sheets.DataBarRule(start_type="num", start_value=5, color="1E88E5"),
+            lambda: sheets.IconSetRule("3Arrows", "num", [0, 10, 20]),
+            lambda: wb["Sales"].add_chart(chart, "E2"),
+        ):
+            with self.assertRaises(sheets.NotCovered):
+                attempt()
+        self.assertEqual(wb.pending(), [])
 
 
 ANY = unittest.mock.ANY

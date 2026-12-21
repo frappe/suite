@@ -25,6 +25,7 @@ print(rev)
 - Changes wait in the order you make them. Reads after a change show it: a value you set, a row you inserted, a look you gave.
 - `save()` sends every change as one steps call, with the read's `rev` as `base_rev`. All of it lands, or none. It answers the `rev` the call made. After a save, the next read reads the spreadsheet again.
 - With `base_rev`, a person's edit made after the read is kept. Rows a person inserts move your changes with them. A cell a person typed in after the read, that your save writes, refuses the whole save with `CHANGED`.
+- Row numbers you found before a `save()` don't follow a person's insert made after it. After each save, find the rows again before more changes.
 - `wb.pending()` shows the steps that `save()` would send.
 - `load_workbook(link, data_only=True)` reads what a tab shows, a formula as its result. That workbook refuses changes.
 
@@ -58,7 +59,8 @@ Reads: `ws["A1"].value`, `ws["A1:C3"]`, `ws[2]`, `ws["B"]`, `ws.iter_rows`, `ws.
 - A colour rule gives a text colour and a fill only. A list dropdown takes its options as text, `formula1='"Open,Doing,Done"'`, not from a range. A chart needs `set_categories`, and every series on the same rows.
 - After a `sort` or `wb.add_step`, that sheet's cells can't be read until `save()`.
 - Formulas in the helper's reads stay as typed after an insert or delete, until `save()` reads again. The spreadsheet moves them as a tab does.
-- One save holds up to 100 steps and 10,000 cells. Call `save()` more often for more.
+- One save holds up to 100 steps and 10,000 cells. For more, save part, then find the rows again.
+- A whole read gives looks only inside the typed cells' area. Outside it, a cell's look reads as the default, though a person may have given it one.
 - There is no `Workbook()` for a new spreadsheet. Create it with `spreadsheet_create` as [SKILL.md](SKILL.md) says, then load it.
 
 ## What it does not cover
@@ -77,9 +79,9 @@ Rule and chart changes by `id`, `move_rows`, `move_cols` and `clear_validation` 
 A refused call raises `SheetsError`. Its `kind` is the class in the guide's [Refusals](agent-guide.md#refusals) table, and its `message` is the call's message. Nothing was written.
 
 - `CHANGED` or `GONE`: load the workbook again, read, and decide whether your change still applies.
-- `WriteBusy`: the helper sends the same call again, up to 4 times, with the same `key`.
+- `WriteBusy`, or no answer: the helper sends the same call again, up to 4 times, with the same `key`, so it lands once. When it still fails, `save()` sent again with no new change uses that key too.
 - `undo` refusals are in [steps-undo.md](steps-undo.md).
 
 ## Sign in
 
-The helper signs in from `FRAPPE_SITE`, `FRAPPE_API_KEY` and `FRAPPE_API_SECRET`, as frappectl does when `auth whoami` answers `"source": "env"`. With a link and no `FRAPPE_SITE`, it uses the link's site. Without the key, it runs frappectl: pass the profile as `load_workbook(link, profile="<profile>")`. Never ask the user for a key in the chat.
+The helper signs in from `FRAPPE_SITE`, `FRAPPE_API_KEY` and `FRAPPE_API_SECRET`, as frappectl does when `auth whoami` answers `"source": "env"`. It sends the key only to `FRAPPE_SITE`, and refuses a link on another site. Without the key, it runs frappectl: pass the profile as `load_workbook(link, profile="<profile>")`. Never ask the user for a key in the chat.
