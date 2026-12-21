@@ -63,7 +63,7 @@ describe('the comments list', () => {
 
     expect(rows(host)).toEqual([
       expect.stringMatching(/^Ben Ito \S.* Looks good overall$/),
-      expect.stringMatching(/^Asha Rao \S.* Is this right\? · 2 replies$/),
+      expect.stringMatching(/^Asha Rao \S.* the words Is this right\? 2 replies · \S.*$/),
     ])
   })
 
@@ -76,7 +76,7 @@ describe('the comments list', () => {
     expect([atFirst, pressedTab(host), rows(host)]).toEqual([
       ['Open 2', 2],
       'Resolved 1',
-      [expect.stringMatching(/^Asha Rao \S.* gone Text deleted Fixed the title · 1 reply$/)],
+      [expect.stringMatching(/^Asha Rao \S.* gone Text deleted Fixed the title 1 reply · \S.*$/)],
     ])
   })
 
@@ -295,11 +295,11 @@ describe('threads changed since last opened', () => {
 
     expect([atFirst, changed, opened, resolved]).toEqual([
       [],
-      [expect.stringMatching(/^Ben Ito Unread \S.* Looks good overall · 1 reply$/)],
+      [expect.stringMatching(/^Ben Ito \S.* Unread Looks good overall 1 reply · \S.*$/)],
       [],
       [
         expect.stringMatching(
-          /^Asha Rao Unread \S.* gone Text deleted Fixed the title · 2 replies$/,
+          /^Asha Rao \S.* Unread gone Text deleted Fixed the title 2 replies · \S.*$/,
         ),
       ],
     ])

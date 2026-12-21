@@ -158,24 +158,29 @@ describe('comments not yet posted', () => {
     ])
   })
 
-  it('opens a refused comment to its words on a click, and closes it on another', async () => {
+  it('opens a refused comment to all its words on a click, and clamps it on another', async () => {
     const anchor = 'on-the-quoted-words'
     const { list } = fakeDrafts([{ anchor, text: 'Refused', isSent: true }], [], {
       [anchor]: 'the quoted words',
     })
     const { host } = showList({ threads: [], drafts: list })
 
-    function discards() {
-      return host.querySelectorAll('[role="menuitem"]').length
+    function state() {
+      const name = buttonNamed(host, 'Asha Rao')
+      const words = [...host.querySelectorAll('li p')].find((p) => p.textContent === 'Refused')!
+      return [name?.getAttribute('aria-expanded'), words.classList.contains('line-clamp-2')]
     }
 
+    const atFirst = state()
     await click(buttonNamed(host, 'Asha Rao'))
-    const opened = [rows(host), discards()]
+    const opened = state()
     await click(buttonNamed(host, 'Asha Rao'))
 
-    expect([opened, [rows(host), discards()]]).toEqual([
-      [['Asha Rao Not posted · Retry the quoted words Refused'], 1],
-      [['Asha Rao Not posted · Retry the quoted words Refused'], 0],
+    expect([rows(host), atFirst, opened, state()]).toEqual([
+      ['Asha Rao Not posted · Retry the quoted words Refused'],
+      ['false', true],
+      ['true', false],
+      ['false', true],
     ])
   })
 
@@ -194,9 +199,9 @@ describe('comments not yet posted', () => {
       [
         'Asha Rao Not posted · Retry Refused',
         expect.stringMatching(/^Ben Ito \S.* Looks good overall$/),
-        expect.stringMatching(/^Asha Rao \S.* Is this right\? · 2 replies$/),
+        expect.stringMatching(/^Asha Rao \S.* the words Is this right\? 2 replies · \S.*$/),
       ],
-      [expect.stringMatching(/^Asha Rao .* gone Text deleted Fixed the title · 1 reply$/)],
+      [expect.stringMatching(/^Asha Rao .* gone Text deleted Fixed the title 1 reply · \S.*$/)],
     ])
   })
 })

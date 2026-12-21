@@ -336,7 +336,7 @@ describe('editing and deleting a comment', () => {
     await nextTick()
 
     const [, reply] = rows(host)
-    expect(reply).toMatch(/^Ben Ito \S.* Yes · 1 reply$/)
+    expect(reply).toMatch(/^Ben Ito \S.* Yes 1 reply · \S.*$/)
   })
 })
 

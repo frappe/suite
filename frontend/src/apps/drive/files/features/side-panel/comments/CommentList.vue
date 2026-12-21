@@ -607,17 +607,37 @@ function resolvedLabel(thread: DocumentThread) {
   return __('Resolved by {0}', [fullName(thread.resolved_by)]) + when
 }
 
+function lastComment(thread: DocumentThread) {
+  return thread.comments.at(-1)!
+}
+
 function replies(thread: DocumentThread) {
   return thread.comments.slice(1)
+}
+
+function repliers(thread: DocumentThread) {
+  const seen = new Map<string, ThreadComment>()
+  for (const reply of replies(thread)) {
+    const key = reply.author_name?.trim() || reply.author || ''
+    if (!seen.has(key)) {
+      seen.set(key, reply)
+    }
+  }
+
+  return [...seen.values()].slice(0, 3)
 }
 
 function repliesLabel(thread: DocumentThread) {
   const count = replies(thread).length
   if (count === 1) {
-    return '1 reply'
+    return __('1 reply')
   }
 
-  return `${count} replies`
+  return __('{0} replies', [count])
+}
+
+function commentClass(thread: DocumentThread) {
+  return isUnread(thread) ? 'text-ink-gray-9' : 'text-ink-gray-7'
 }
 
 defineExpose({ startDocumentComment })
@@ -891,9 +911,9 @@ defineExpose({ startDocumentComment })
       <div class="px-4 pb-4 pt-1">
         <TabButtons v-model="filter" :options="filters" fluid :aria-label="__('Show')" />
       </div>
-      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
-        <p v-if="isEmpty" class="px-2 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
-        <ul class="space-y-1.5">
+      <div class="min-h-0 flex-1 overflow-y-auto pb-2">
+        <p v-if="isEmpty" class="px-4 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
+        <ul>
           <CommentDraftRow
             v-for="draft in listedDrafts"
             :key="draft.clientId"
@@ -907,63 +927,80 @@ defineExpose({ startDocumentComment })
             :key="row.thread.name"
             ref="rowItems"
             :data-thread="row.thread.name"
-            class="group relative rounded-4 hover:bg-surface-gray-1"
+            class="group relative border-b border-outline-gray-1 hover:bg-surface-gray-1"
             @mouseenter="lightThread(row.thread)"
             @mouseleave="dimThread"
           >
             <button
               type="button"
-              class="block w-full space-y-1 px-2 py-2 text-left"
+              class="flex w-full gap-2 px-4 py-3 text-left"
               @click="openThreadView(row.thread)"
             >
-              <span
-                class="flex items-center gap-1.5 text-xs text-ink-gray-5"
-                :class="hasMenu(firstComment(row.thread)) ? 'pr-16' : 'pr-8'"
-              >
+              <span class="relative shrink-0">
+                <span
+                  v-if="isUnread(row.thread)"
+                  class="absolute top-2 size-1.5 rounded-full bg-surface-blue-7"
+                  style="left: -9px"
+                  aria-hidden="true"
+                />
                 <PersonAvatar
                   :user="firstComment(row.thread).author"
                   :name="authorLabel(firstComment(row.thread))"
                   :image="authorImage(firstComment(row.thread))"
                 />
-                <span class="min-w-0 truncate text-sm-medium text-ink-gray-7">
-                  <DriveCommentAuthor
-                    :author="firstComment(row.thread).author"
-                    :author-name="firstComment(row.thread).author_name"
-                    >{{ authorText(firstComment(row.thread)) }}</DriveCommentAuthor
-                  >
-                </span>
-                <span v-if="isUnread(row.thread)" class="flex shrink-0 items-center">
-                  <span class="size-1.5 rounded-full bg-surface-amber-7" aria-hidden="true" />
-                  <span class="sr-only">{{ __('Unread') }}</span>
-                </span>
-                <span class="shrink-0">{{ dayOrTime(firstComment(row.thread)) }}</span>
-                <span v-if="isEdited(firstComment(row.thread))" class="shrink-0">
-                  {{ __('(edited)') }}
-                </span>
               </span>
-              <span v-if="row.quote || row.where" class="block py-0.5">
+              <span class="min-w-0 flex-1 space-y-1">
+                <span class="flex items-baseline gap-1.5 pr-14">
+                  <span class="min-w-0 truncate text-sm-medium text-ink-gray-8">
+                    <DriveCommentAuthor
+                      :author="firstComment(row.thread).author"
+                      :author-name="firstComment(row.thread).author_name"
+                      >{{ authorText(firstComment(row.thread)) }}</DriveCommentAuthor
+                    >
+                  </span>
+                  <span class="shrink-0 text-xs text-ink-gray-5">
+                    {{ commentTime(firstComment(row.thread)) }}
+                  </span>
+                  <span v-if="isUnread(row.thread)" class="sr-only">{{ __('Unread') }}</span>
+                </span>
                 <span
-                  class="flex gap-1.5 border-l-2 border-outline-gray-3 pl-2 text-sm text-ink-gray-5"
+                  v-if="row.quote || row.where"
+                  class="flex gap-1.5 text-sm text-ink-gray-7"
+                  :style="QUOTE_BAR"
                 >
                   <span class="truncate">{{ row.quote }}</span>
-                  <span v-if="row.where" class="shrink-0 text-xs leading-5">{{ row.where }}</span>
+                  <span v-if="row.where" class="shrink-0 text-xs leading-5 text-ink-gray-5">
+                    {{ row.where }}
+                  </span>
                 </span>
-              </span>
-              <span class="flex gap-1 text-sm">
-                <span class="min-w-0 flex-1 truncate text-ink-gray-7">
+                <span class="line-clamp-2 text-p-sm" :class="commentClass(row.thread)">
                   <CommentText
                     :content="firstComment(row.thread).content"
                     :mentions="firstComment(row.thread).mentions"
                   />
                 </span>
-                <span v-if="replies(row.thread).length" class="shrink-0 text-ink-gray-5">
-                  · {{ repliesLabel(row.thread) }}
+                <span
+                  v-if="replies(row.thread).length"
+                  class="flex items-center gap-1.5 pt-0.5 text-xs text-ink-gray-5"
+                >
+                  <span class="flex">
+                    <PersonAvatar
+                      v-for="reply in repliers(row.thread)"
+                      :key="reply.name"
+                      :user="reply.author"
+                      :name="authorLabel(reply)"
+                      :image="authorImage(reply)"
+                      size="xs"
+                      class="ring-1 ring-white"
+                    />
+                  </span>
+                  {{ repliesLabel(row.thread) }} · {{ dayOrTime(lastComment(row.thread)) }}
                 </span>
               </span>
             </button>
             <div
               v-if="canComment"
-              class="invisible absolute right-2 top-[3px] flex items-center group-focus-within:visible group-hover:visible"
+              class="invisible absolute right-2 top-1.5 flex items-center group-focus-within:visible group-hover:visible"
             >
               <Dropdown
                 v-if="hasMenu(firstComment(row.thread))"
