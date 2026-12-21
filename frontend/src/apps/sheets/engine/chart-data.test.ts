@@ -153,11 +153,42 @@ describe('chartProps — bar, line and area rows', () => {
     expect(off.yAxis).toEqual({ echartOptions: { splitLine: { show: false } } })
   })
 
-  it('keeps a long line or bar chart fast', () => {
-    const line = axis(cfg({ chartType: 'line' }), ROWS)
-    expect(line.seriesConfig[line.y[0]!]?.echartOptions).toMatchObject({ sampling: 'lttb' })
-    const bar = axis(cfg({ chartType: 'bar' }), ROWS)
-    expect(bar.seriesConfig[bar.y[0]!]?.echartOptions).toMatchObject({ large: true })
+  const LONG = [
+    ['N', 'Wave', 'Step'],
+    ...Array.from({ length: 5000 }, (_, i) => [
+      String(i + 1),
+      i === 2717 ? 9999 : i === 4001 ? -9999 : Math.round(100 * Math.sin(i / 40)),
+      i < 2500 ? 1 : 2,
+    ]),
+  ]
+
+  it('draws at most 500 rows of a long line, bar or area chart', () => {
+    for (const chartType of ['line', 'bar', 'area']) {
+      const p = axis(cfg({ chartType, encoding: { x: 0, y: [1, 2] } }), LONG)
+      expect(p.data.length).toBeLessThanOrEqual(500)
+      expect(p.data.length).toBeGreaterThan(100)
+    }
+  })
+
+  it("keeps a long chart's first and last rows, every peak and dip, in sheet order", () => {
+    const p = axis(cfg({ chartType: 'line', encoding: { x: 0, y: [1, 2] } }), LONG)
+    const xs = column(p, p.x).map(Number)
+    expect(xs[0]).toBe(1)
+    expect(xs.at(-1)).toBe(5000)
+    expect(xs).toEqual([...xs].sort((a, b) => a - b))
+    expect(column(p, p.y[0])).toContain(9999)
+    expect(column(p, p.y[0])).toContain(-9999)
+    expect(new Set(column(p, p.y[1]))).toEqual(new Set([1, 2]))
+  })
+
+  it('leaves a chart of 500 rows or fewer whole', () => {
+    const rows = LONG.slice(0, 501)
+    expect(axis(cfg({ chartType: 'bar' }), rows).data).toHaveLength(500)
+  })
+
+  it('plots every point of a long scatter', () => {
+    const rows = LONG.map((r) => [r[0], r[1]])
+    expect(scatterOf(cfg(), rows).data).toHaveLength(5000)
   })
 })
 

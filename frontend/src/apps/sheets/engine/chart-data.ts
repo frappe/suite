@@ -22,7 +22,7 @@ interface AxisOptions {
 export interface AxisProps extends CommonProps {
   x: string
   y: string[]
-  seriesConfig: Record<string, { label: string; echartOptions: Record<string, unknown> }>
+  seriesConfig: Record<string, { label: string }>
   xAxis: AxisOptions
   yAxis?: AxisOptions
   stacked: boolean
@@ -60,8 +60,7 @@ const LABEL = 'label'
 const CATEGORY = 'category'
 const VALUE = 'value'
 
-const LARGE_BAR = { large: true, largeThreshold: 2000 }
-const LARGE_LINE = { sampling: 'lttb' }
+const MAX_CATEGORY_ROWS = 500
 
 /**
  * The frappe-ui chart and the props it draws a saved Sheets chart with.
@@ -133,8 +132,10 @@ function _axis(
   const names = _seriesNames(headerRow, encoding.y)
   const series = encoding.y.map((col, i) => ({ col, key: `s${i}`, label: names[i] ?? '' }))
   const keys = series.map((s) => s.key)
-  const large = kind === 'bar' ? LARGE_BAR : LARGE_LINE
-  const data = dataRows.map((r): DataRow =>
+  const data = _thin(
+    dataRows,
+    series.map((s) => s.col),
+  ).map((r): DataRow =>
     Object.fromEntries([
       [X, _toLabel(r[encoding.x])],
       ...series.map((s) => [s.key, _toNum(r[s.col])]),
@@ -147,9 +148,7 @@ function _axis(
       data,
       x: X,
       y: keys,
-      seriesConfig: Object.fromEntries(
-        series.map((s) => [s.key, { label: s.label, echartOptions: large }]),
-      ),
+      seriesConfig: Object.fromEntries(series.map((s) => [s.key, { label: s.label }])),
       xAxis: { type: 'category' },
       ...(config.options?.gridLines === false && { yAxis: _hiddenGrid() }),
       stacked: !!config.options?.stacked,
@@ -228,6 +227,35 @@ function _donut(
       showDataLabels: config.options?.dataLabels !== false,
     },
   }
+}
+
+function _thin(rows: Row[], cols: number[]): Row[] {
+  if (rows.length <= MAX_CATEGORY_ROWS) return rows
+  const perBucket = 2 * Math.max(1, cols.length)
+  const buckets = Math.max(1, Math.floor((MAX_CATEGORY_ROWS - 2) / perBucket))
+  const keep = new Set([0, rows.length - 1])
+  for (let b = 0; b < buckets; b++) {
+    const from = Math.floor((b * rows.length) / buckets)
+    const to = Math.floor(((b + 1) * rows.length) / buckets)
+    for (const col of cols) {
+      let lo = from
+      let hi = from
+      let min = Infinity
+      let max = -Infinity
+      for (let i = from; i < to; i++) {
+        const v = _toNum(rows[i]?.[col])
+        if (v < min) [min, lo] = [v, i]
+        if (v > max) [max, hi] = [v, i]
+      }
+      keep.add(lo).add(hi)
+    }
+  }
+  return [...keep]
+    .sort((a, b) => a - b)
+    .flatMap((i) => {
+      const row = rows[i]
+      return row ? [row] : []
+    })
 }
 
 function _aggregate(dataRows: Row[], encoding: ChartEncoding, aggFn: string | undefined): Row[] {
