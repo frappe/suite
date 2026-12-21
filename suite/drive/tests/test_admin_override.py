@@ -124,6 +124,7 @@ class TestSuiteAdminOverride(IntegrationTestCase):
         self.assertEqual(frappe.db.count("Drive Grant", creator_grant), 1)
 
     def test_the_patches_remove_only_the_edit_rows_that_hide_an_admins_manage(self):
+        """The file's row is dated before its folder's, so only the tree gives the right order."""
         owner = self._as(self.owner)
         outer = create_folder(owner, self.owner_root, "Outer")
         for node in (self.owner_root, outer):
@@ -142,7 +143,6 @@ class TestSuiteAdminOverride(IntegrationTestCase):
         grant(outer, self.admin, drive.MANAGE, owner)
         grant(inside, self.admin, drive.EDIT, owner)
         frappe.db.delete("Drive Grant", {"node": unmigrated, "principal": self.admin})
-        # The file's row is older than its folder's, so only the tree gives the right order.
         for node, creation in (
             (inside, "2026-01-01"),
             (folder, "2026-01-02"),
