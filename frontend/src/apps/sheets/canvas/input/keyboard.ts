@@ -71,6 +71,12 @@ function isBorderKey(e: KeyboardEvent): boolean {
   return e.altKey && e.shiftKey && BORDER_DIGITS.has(e.code)
 }
 
+function isMenuKey(e: KeyboardEvent, mac: boolean): boolean {
+  if (!e.altKey || e.ctrlKey || e.metaKey) return false
+  if (e.shiftKey && e.code === 'KeyS') return true
+  return !mac && !e.getModifierState('AltGraph')
+}
+
 const ARROWS = new Map<string, readonly [number, number]>(
   Object.entries({
     ArrowUp: [-1, 0],
@@ -248,7 +254,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
-    if (e.key.length === 1 && !mod && !isBorderKey(e)) {
+    if (e.key.length === 1 && !mod && !isBorderKey(e) && !isMenuKey(e, o.onMac())) {
       e.preventDefault()
       o.editor.open(e.key)
       return

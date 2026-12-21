@@ -30,6 +30,7 @@
                 'sn-tab-cell--dragged': tabDragName === name,
                 'sn-tab-cell--pivot': isPivotSheet(name),
               }"
+              :data-sheet-tab="name"
               :draggable="!readOnly && !isRenaming(name)"
               @dragstart="emit('drag-start', $event, name)"
               @dragend="emit('drag-end')"

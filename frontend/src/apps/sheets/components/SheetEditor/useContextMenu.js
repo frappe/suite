@@ -2,12 +2,13 @@ import { reactive, watch } from 'vue'
 
 /**
  * @param {{ getGrid: () => object, getViewport?: () => { width: number, height: number },
- *   refocusGrid?: () => void }} opts
+ *   refocusGrid?: () => void, refocusTo?: (el: HTMLElement) => void }} opts
  */
 export function useContextMenu({
   getGrid,
   getViewport = () => ({ width: window.innerWidth, height: window.innerHeight }),
   refocusGrid,
+  refocusTo,
 }) {
   const contextMenu = reactive({
     open: false,
@@ -19,11 +20,16 @@ export function useContextMenu({
   })
 
   const tabMenu = reactive({ open: false, x: 0, bottom: 0, name: '' })
+  let returnTo = null
 
   watch(
     () => contextMenu.open || tabMenu.open,
     (open, was) => {
-      if (was && !open) refocusGrid?.()
+      if (!was || open) return
+      const back = returnTo
+      returnTo = null
+      if (back && refocusTo) refocusTo(back)
+      else refocusGrid?.()
     },
   )
 
@@ -83,11 +89,30 @@ export function useContextMenu({
   function openTabMenu(e, name) {
     const vp = getViewport()
     contextMenu.open = false
+    returnTo = null
     tabMenu.name = name
     tabMenu.x = Math.min(e.clientX, vp.width - 220)
     tabMenu.bottom = vp.height - e.clientY + 2
     tabMenu.open = true
   }
 
-  return { contextMenu, tabMenu, openCanvasContextMenu, openContextMenuAtActiveCell, openTabMenu }
+  function openTabMenuAt(tabEl, name, returnEl) {
+    const box = tabEl.getBoundingClientRect()
+    const vp = getViewport()
+    contextMenu.open = false
+    returnTo = returnEl ?? null
+    tabMenu.name = name
+    tabMenu.x = Math.min(box.left, vp.width - 220)
+    tabMenu.bottom = vp.height - box.top + 2
+    tabMenu.open = true
+  }
+
+  return {
+    contextMenu,
+    tabMenu,
+    openCanvasContextMenu,
+    openContextMenuAtActiveCell,
+    openTabMenu,
+    openTabMenuAt,
+  }
 }

@@ -137,6 +137,7 @@
           >
             <template #menus>
               <SheetMenuBar
+                ref="menuBarRef"
                 :menus="menuBar"
                 :open-comments="openComments"
                 @item-ran="_refocusGridAfterDialog"
@@ -2107,9 +2108,17 @@ const {
   openCanvasContextMenu: onCanvasContextMenu,
   openContextMenuAtActiveCell,
   openTabMenu,
+  openTabMenuAt,
 } = useContextMenu({
   getGrid: () => grid,
   refocusGrid: () => _refocusGridAfterDialog(),
+  refocusTo: (el) =>
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused && focused !== document.body) return
+      if (el.isConnected) el.focus({ preventScroll: true })
+      else _refocusGridIfIdle()
+    }),
 })
 
 function _onCanvasContextMenu(e) {
@@ -2125,6 +2134,26 @@ function _openContextMenuAtCell() {
 function _onTabMenu(e, name) {
   if (readOnly.value) return
   openTabMenu(e, name)
+}
+
+const menuBarRef = ref(null)
+
+function _openTabMenuByKey(tabCell) {
+  const cells = [...(tabsBarRef.value?.$el?.querySelectorAll?.('[data-sheet-tab]') ?? [])]
+  const cell = tabCell ?? cells.find((el) => el.dataset.sheetTab === currentSheet.value)
+  const name = cell?.dataset.sheetTab
+  if (!cell || !name || readOnly.value) return
+  const focused = document.activeElement
+  const inGrid = !focused || focused === document.body || gridWrapRef.value?.contains(focused)
+  const returnEl = inGrid || !(focused instanceof HTMLElement) ? null : focused
+  openTabMenuAt(cell.querySelector('[role="tab"]') ?? cell, name, returnEl)
+}
+
+function _focusReturner() {
+  const focused = document.activeElement
+  if (!focused || focused === document.body || gridWrapRef.value?.contains(focused))
+    return () => canvasRef.value?.focus()
+  return () => focused.isConnected && focused.focus({ preventScroll: true })
 }
 
 const renderVersion = ref(0)
@@ -3322,6 +3351,8 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   insertChart: () => openChartDialog(),
   openVersionHistory: () => emit('open-versions'),
   openContextMenuAtCell: _openContextMenuAtCell,
+  openMenu: (key) => menuBarRef.value?.openByKey(key, _focusReturner()) ?? false,
+  openTabMenuByKey: _openTabMenuByKey,
   readOnly: () => readOnly.value,
 })
 

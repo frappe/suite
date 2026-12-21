@@ -64,6 +64,42 @@ const NUMBER_FORMAT_KEYS = {
   Backquote: '',
 }
 
+const MENU_BY_CODE = {
+  KeyF: 'file',
+  KeyE: 'edit',
+  KeyV: 'view',
+  KeyI: 'insert',
+  KeyO: 'format',
+  KeyD: 'data',
+}
+
+function menuKeyDescriptions() {
+  return {
+    file: __('Open the File menu'),
+    edit: __('Open the Edit menu'),
+    view: __('Open the View menu'),
+    insert: __('Open the Insert menu'),
+    format: __('Open the Format menu'),
+    data: __('Open the Data menu'),
+  }
+}
+
+function isFirefox() {
+  return /Firefox\//.test(navigator.userAgent)
+}
+
+function menuKey(e) {
+  const menu = MENU_BY_CODE[e.code]
+  if (!menu || !e.altKey || e.metaKey) return null
+  if (onMac()) return e.ctrlKey && !e.shiftKey ? menu : null
+  if (e.ctrlKey) return null
+  return e.shiftKey || !isFirefox() ? menu : null
+}
+
+function isTabMenuKey(e) {
+  return e.code === 'KeyS' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey
+}
+
 const GRID_SHIFT_KEYS = {
   Digit9: (a) => a.unhideRows?.(),
   Digit0: (a) => a.unhideCols?.(),
@@ -181,6 +217,8 @@ export function useShortcuts(actions) {
     insertChart,
     openVersionHistory,
     openContextMenuAtCell,
+    openMenu,
+    openTabMenuByKey,
     readOnly = () => false,
   } = actions
 
@@ -209,6 +247,12 @@ export function useShortcuts(actions) {
 
   function cellStyle(style) {
     return whileEditing(() => toggleFmt(style))
+  }
+
+  function openContextMenuAtFocus() {
+    const tab = document.activeElement?.closest?.('[data-sheet-tab]')
+    if (tab && openTabMenuByKey) openTabMenuByKey(tab)
+    else openContextMenuAtCell?.()
   }
 
   function openFind() {
@@ -473,14 +517,14 @@ export function useShortcuts(actions) {
       handler: (e) => {
         if (!['|', '\\'].includes(e.key)) return
         e.preventDefault()
-        openContextMenuAtCell?.()
+        openContextMenuAtFocus()
       },
     },
     {
       combo: 'Shift+F10',
       description: __('Open the context menu'),
       group: 'Editing',
-      handler: () => openContextMenuAtCell?.(),
+      handler: openContextMenuAtFocus,
     },
     {
       combo: 'Alt+Shift+Digit5',
@@ -687,6 +731,24 @@ export function useShortcuts(actions) {
       enabled: () => !!openVersionHistory,
       preventDefault: false,
     },
+    ...Object.entries(MENU_BY_CODE).flatMap(([code, menu]) => {
+      const letter = code.slice(3)
+      const combos = onMac() ? [`Ctrl+Alt+${letter}`] : [`Alt+${letter}`, `Alt+Shift+${letter}`]
+      return combos.map((combo) => ({
+        combo,
+        description: menuKeyDescriptions()[menu],
+        group: 'View',
+        enabled: () => !!openMenu,
+        preventDefault: false,
+      }))
+    }),
+    {
+      combo: 'Alt+Shift+S',
+      description: __('Open the sheet tab menu'),
+      group: 'View',
+      enabled: () => !!openTabMenuByKey,
+      preventDefault: false,
+    },
     {
       combo: 'Mod+Alt+M',
       description: 'Add / edit note',
@@ -786,6 +848,17 @@ export function useShortcuts(actions) {
     }
 
     if (inInput || isAltGr(e)) return
+    const menu = menuKey(e)
+    if (menu) {
+      if (openMenu?.(menu)) e.preventDefault()
+      return
+    }
+    if (isTabMenuKey(e) && !isField(e.target)) {
+      if (!openTabMenuByKey) return
+      e.preventDefault()
+      openTabMenuByKey(null)
+      return
+    }
     const mod = isMod(e)
 
     if (mod && e.altKey && e.shiftKey && isLetter(e, 'h') && !isField(e.target)) {

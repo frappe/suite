@@ -341,4 +341,78 @@ describe('SheetMenuBar', () => {
     await settle()
     expect(zoomIn).toHaveBeenCalledOnce()
   })
+
+  describe('opened from the keyboard shortcut', () => {
+    function mountWithRef(list: SheetMenu[], onItemRan?: () => void) {
+      const root = document.createElement('div')
+      document.body.append(root)
+      const grid = document.createElement('button')
+      grid.setAttribute('aria-label', 'Grid')
+      root.append(grid)
+      const bar = ref<{ openByKey: (key: string) => boolean } | null>(null)
+      const app = createApp({
+        setup: () => () => h(SheetMenuBar, { ref: bar, menus: list, onItemRan }),
+      })
+      const host = document.createElement('div')
+      root.append(host)
+      app.mount(host)
+      cleanup = () => {
+        app.unmount()
+        root.remove()
+      }
+      grid.focus()
+      return { root, grid, bar }
+    }
+
+    it('opens the menu with focus inside it; arrows move, Escape goes back to the grid', async () => {
+      const { list, exportCsv } = menus()
+      const itemRan = vi.fn()
+      const { grid, bar } = mountWithRef(list, itemRan)
+      expect(bar.value!.openByKey('edit')).toBe(true)
+      await settle()
+      expect(openLabels()).toEqual(['Find and replace'])
+      expect(openMenu()!.contains(document.activeElement)).toBe(true)
+      press(document.activeElement!, 'ArrowDown')
+      await settle()
+      expect(document.activeElement?.textContent?.trim()).toBe('Find and replace')
+      press(document.activeElement!, 'ArrowRight')
+      await settle()
+      expect(openLabels()).toEqual(['Zoom in'])
+      press(document.activeElement!, 'Escape')
+      await settle()
+      expect(openMenu()).toBeNull()
+      expect(document.activeElement).toBe(grid)
+      expect(exportCsv).not.toHaveBeenCalled()
+      expect(itemRan).not.toHaveBeenCalled()
+    })
+
+    it('still says an item ran, so the grid takes focus back', async () => {
+      const { list, zoomIn } = menus()
+      const itemRan = vi.fn()
+      const { bar } = mountWithRef(list, itemRan)
+      bar.value!.openByKey('view')
+      await settle()
+      menuItem('Zoom in')!.click()
+      await settle()
+      expect(zoomIn).toHaveBeenCalledOnce()
+      expect(itemRan).toHaveBeenCalledOnce()
+    })
+
+    it('opens nothing for a menu the bar does not have', async () => {
+      const list = menus().list.filter((m) => m.key !== 'insert')
+      const { bar } = mountWithRef(list)
+      expect(bar.value!.openByKey('insert')).toBe(false)
+      expect(bar.value!.openByKey('tools')).toBe(false)
+      await settle()
+      expect(openMenu()).toBeNull()
+    })
+
+    it('opens the folded Menu when the header is too narrow for the six labels', async () => {
+      const { root, bar } = mountWithRef(menus().list)
+      root.querySelector<HTMLElement>('.sn-menubar-wide')!.style.display = 'none'
+      expect(bar.value!.openByKey('edit')).toBe(true)
+      await settle()
+      expect(openLabels()).toEqual(['File', 'Edit', 'View', 'Insert', 'Format', 'Data'])
+    })
+  })
 })

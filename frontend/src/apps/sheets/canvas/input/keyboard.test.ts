@@ -168,9 +168,31 @@ describe('moving', () => {
   })
 
   it('Option+8 on a Mac still types its character', () => {
-    const h = setup()
+    const h = setup({ onMac: () => true })
     h.press('•', { code: 'Digit8', altKey: true })
     expect(h.editor.open).toHaveBeenCalledWith('•')
+  })
+
+  it.each([
+    ['Alt+F', 'f', 'KeyF', false],
+    ['Alt+Shift+F', 'F', 'KeyF', true],
+    ['Alt+T', 't', 'KeyT', false],
+  ])(
+    '%s on Windows and Linux opens a menu or goes to the browser, not into the cell',
+    (_, key, code, shiftKey) => {
+      const h = setup()
+      h.press(key, { code, altKey: true, shiftKey })
+      expect(h.editor.open).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['Mac', true, 'Í'],
+    ['Windows', false, 'S'],
+  ])('Alt+Shift+S on %s opens the sheet tab menu instead of typing', (_, mac, key) => {
+    const h = setup({ onMac: () => mac })
+    h.press(key, { code: 'KeyS', altKey: true, shiftKey: true })
+    expect(h.editor.open).not.toHaveBeenCalled()
   })
 
   it.each([

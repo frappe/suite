@@ -117,6 +117,27 @@ const SubContent: FunctionalComponent = (_, { attrs, slots }) =>
 
 const nav = ref<HTMLElement | null>(null)
 let itemRan = false
+let restoreFocus: (() => void) | null = null
+
+function isFolded() {
+  const wide = nav.value?.querySelector<HTMLElement>('.sn-menubar-wide')
+  return !!wide && getComputedStyle(wide).display === 'none'
+}
+
+function focusBack(el: Element | null) {
+  if (!(el instanceof HTMLElement) || el === document.body) return null
+  return () => el.isConnected && el.focus({ preventScroll: true })
+}
+
+function openByKey(key: string, restore?: () => void): boolean {
+  if (!shown.value.some((m) => m.key === key)) return false
+  restoreFocus = restore ?? focusBack(document.activeElement)
+  openMenu.value = isFolded() ? 'menu' : key
+  return true
+}
+
+defineExpose({ openByKey })
+
 const Item: FunctionalComponent = (_, { attrs, slots }) =>
   h(
     MenubarItem,
@@ -128,7 +149,19 @@ const Item: FunctionalComponent = (_, { attrs, slots }) =>
     slots,
   )
 function onCloseAutoFocus(event: Event) {
-  if (!itemRan) return
+  if (openMenu.value) return
+  const restore = restoreFocus
+  restoreFocus = null
+  if (!itemRan) {
+    if (!restore) return
+    event.preventDefault()
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && nav.value?.contains(focused)) focused.blur()
+      restore()
+    })
+    return
+  }
   itemRan = false
   const opened = document.activeElement
   const menu = event.target instanceof Node ? event.target : null
