@@ -443,9 +443,3 @@
   letter-spacing: 0.02em;
   color: var(--ink-gray-6);
 }
-
-.sn-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}

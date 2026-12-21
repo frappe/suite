@@ -4,7 +4,7 @@
       <DialogDescription class="sr-only">{{
         __('Set the text and the web address of the link in this cell.')
       }}</DialogDescription>
-      <div class="sn-form-stack">
+      <div class="flex flex-col gap-4">
         <FormControl v-model="text" :label="__('Display text')" :placeholder="__('Click here')" />
         <FormControl
           v-model="url"
@@ -52,11 +52,3 @@ function remove() {
 
 defineExpose({ open })
 </script>
-
-<style scoped>
-.sn-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-</style>

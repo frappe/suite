@@ -6,7 +6,7 @@
       }}</DialogDescription>
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-1.5">
-          <span class="text-xs text-ink-gray-5">{{ __('File') }}</span>
+          <FormLabel :label="__('File')" />
           <span class="truncate text-base text-ink-gray-8">{{ fileName }}</span>
         </div>
         <FormControl
@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, FormControl } from 'frappe-ui'
+import { Button, Dialog, FormControl, FormLabel } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 

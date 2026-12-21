@@ -4,67 +4,58 @@
       <DialogDescription class="sr-only">{{
         __('Turn AI Assist on or off and set its API key and model.')
       }}</DialogDescription>
-      <Badge
-        v-if="errorMessage"
-        theme="red"
-        variant="subtle"
-        size="sm"
-        class="ai-error"
-        :label="errorMessage"
-        :tooltip="errorMessage"
-      />
+      <div class="flex flex-col gap-4">
+        <ErrorMessage :message="errorMessage" />
 
-      <div v-if="loading" class="ai-loading"><Spinner size="sm" /></div>
+        <div v-if="loading" class="flex justify-center p-6"><Spinner size="sm" /></div>
 
-      <template v-else>
-        <p class="ai-help">
-          {{
-            __(
-              'Lets people describe what they want in plain words and have it applied to the grid. The API key is stored encrypted on the server and is never sent back to the browser.',
-            )
-          }}
-        </p>
+        <template v-else>
+          <p class="text-p-base text-ink-gray-7">
+            {{
+              __(
+                'Lets people describe what they want in plain words and have it applied to the grid. The API key is stored encrypted on the server and is never sent back to the browser.',
+              )
+            }}
+          </p>
 
-        <div class="ai-row">
-          <div class="ai-row-text">
-            <span class="ai-row-title">{{ __('Enable AI Assist') }}</span>
-            <span class="ai-row-sub">{{
-              __('Show the “Ask” entry point for everyone on this site.')
-            }}</span>
-          </div>
-          <Switch v-model="enabled" />
-        </div>
+          <Switch
+            v-model="enabled"
+            :label="__('Enable AI Assist')"
+            :description="__('Show the “Ask” entry point for everyone on this site.')"
+          />
 
-        <div class="ai-divider" />
+          <Divider />
 
-        <p class="ai-label">{{ __('Anthropic API key') }}</p>
-        <FormControl
-          type="password"
-          :model-value="apiKey"
-          :placeholder="
-            keyIsSet ? __('•••••••••• key on file — leave blank to keep') : API_KEY_PREFIX
-          "
-          autocomplete="off"
-          @update:model-value="apiKey = $event"
-        />
-        <p v-if="keyIsSet" class="ai-key-state">{{ __('A key is currently configured.') }}</p>
+          <FormControl
+            type="password"
+            :label="__('Anthropic API key')"
+            :model-value="apiKey"
+            :placeholder="
+              keyIsSet ? __('•••••••••• key on file — leave blank to keep') : API_KEY_PREFIX
+            "
+            :description="keyIsSet ? __('A key is currently configured.') : undefined"
+            autocomplete="off"
+            @update:model-value="apiKey = $event"
+          />
 
-        <p class="ai-label ai-label--gap">{{ __('Model') }}</p>
-        <FormControl
-          type="text"
-          :model-value="model"
-          :placeholder="DEFAULT_MODEL"
-          @update:model-value="model = $event"
-        />
-        <p class="ai-key-state">
-          {{ __('Tip: set this to') }} <code>{{ DEMO_MODEL }}</code>
-          {{
-            __(
-              'for a keyless local demo — sums, averages, counts, min/max/median, running totals, % of total, and text transforms (uppercase, trim, first/last name, email domain) over a selection. No API key, no spend.',
-            )
-          }}
-        </p>
-      </template>
+          <FormControl
+            type="text"
+            :label="__('Model')"
+            :model-value="model"
+            :placeholder="DEFAULT_MODEL"
+            @update:model-value="model = $event"
+          >
+            <template #description>
+              {{ __('Tip: set this to') }} <code>{{ DEMO_MODEL }}</code>
+              {{
+                __(
+                  'for a keyless local demo — sums, averages, counts, min/max/median, running totals, % of total, and text transforms (uppercase, trim, first/last name, email domain) over a selection. No API key, no spend.',
+                )
+              }}
+            </template>
+          </FormControl>
+        </template>
+      </div>
     </template>
 
     <template #actions>
@@ -84,7 +75,7 @@
 </template>
 
 <script setup>
-import { Badge, Button, Dialog, FormControl, Spinner, Switch } from 'frappe-ui'
+import { Button, Dialog, Divider, ErrorMessage, FormControl, Spinner, Switch } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
@@ -155,65 +146,3 @@ async function save() {
   }
 }
 </script>
-
-<style scoped>
-.ai-error {
-  display: block;
-  margin: 0 0 12px;
-  max-width: 100%;
-}
-.ai-loading {
-  display: flex;
-  justify-content: center;
-  padding: 24px;
-}
-.ai-help {
-  @apply text-sm;
-  color: var(--ink-gray-6);
-  margin: 0 0 16px;
-  line-height: 1.5;
-}
-
-.ai-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.ai-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ai-row-title {
-  @apply text-sm;
-  font-weight: 500;
-  color: var(--ink-gray-9);
-}
-.ai-row-sub {
-  @apply text-xs;
-  color: var(--ink-gray-5);
-}
-
-.ai-divider {
-  height: 1px;
-  background: var(--outline-gray-1);
-  margin: 16px 0;
-}
-
-.ai-label {
-  @apply text-sm;
-  font-weight: 500;
-  color: var(--ink-gray-6);
-  margin: 0 0 8px;
-}
-.ai-label--gap {
-  margin-top: 16px;
-}
-.ai-key-state {
-  @apply text-2xs;
-  color: var(--ink-gray-5);
-  margin: 6px 0 0;
-}
-</style>
