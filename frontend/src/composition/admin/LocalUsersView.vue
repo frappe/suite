@@ -309,12 +309,18 @@
       </p>
     </div>
 
-    <Dialog v-model:open="inviting" :title="__('Invite users')" :dismissible="!inviteStep?.loading">
+    <Dialog
+      v-model:open="inviting"
+      :title="__('Invite users')"
+      padding-top="12vh"
+      :dismissible="!inviteStep?.loading"
+    >
       <template #default>
         <InviteStep
           ref="inviteStep"
           allow-guest
-          :description="__('Separate multiple email addresses with commas or new lines')"
+          :label="__('Email addresses')"
+          :description="__('Separate addresses with commas or new lines')"
           autofocus
           @sent="onInvitesSent"
         />

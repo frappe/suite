@@ -7,48 +7,75 @@
       :autofocus="autofocus"
       :rows="3"
       class="resize-none"
+      :label="label"
       :placeholder="__('name@company.com, another@company.com')"
       :description="description"
       :disabled="invite.isPending"
       @keydown.enter="submitOnEnter"
     />
+    <ErrorMessage :message="clientError" />
     <template v-if="allowGuest">
-      <div class="mt-2 flex items-center justify-between gap-3">
-        <span :id="kindLabelId" class="text-sm text-ink-gray-6">{{ __('Invite as') }}</span>
-        <TabButtons v-model="kind" :options="KINDS" :aria-labelledby="kindLabelId" />
-      </div>
-      <template v-if="kind === 'guest'">
-        <p class="text-p-sm text-ink-gray-5">
-          {{
+      <RadioGroup
+        :model-value="kind"
+        class="mt-3"
+        :label="__('Invite as')"
+        :disabled="invite.isPending"
+        @update:model-value="
+          (value) => {
+            if (value === 'member' || value === 'guest') kind = value
+          }
+        "
+      >
+        <Radio
+          value="member"
+          :label="__('Member')"
+          :description="__('For people in your company. They get all apps and company files.')"
+        />
+        <Radio
+          value="guest"
+          :label="__('Guest')"
+          :description="
             __(
-              'Guests join with their own email. They see only what is shared with them and cannot use Mail or Calendar.',
+              'For people outside your company. They join with their own email, see only what is shared with them and cannot use Mail or Calendar.',
             )
-          }}
-        </p>
+          "
+        />
+      </RadioGroup>
+      <div v-if="kind === 'guest'" class="ms-[22px] flex flex-col gap-3 pt-1">
         <Switch
           v-model="withDrive"
           :label="__('My files')"
           :description="__('Give them their own storage')"
           :disabled="invite.isPending"
         />
-        <FormControl
-          v-if="withDrive"
-          v-model="driveGb"
-          type="number"
-          :label="__('Storage limit (GB)')"
-          min="0"
-          required
-          :disabled="invite.isPending"
-        />
-        <ErrorMessage v-if="withDrive" :message="limitError" />
-      </template>
+        <div v-if="withDrive" class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-3">
+            <FormLabel :id="limitId" :label="__('Storage limit')" required />
+            <div class="flex items-center gap-2">
+              <FormControl
+                :id="limitId"
+                v-model="driveGb"
+                type="number"
+                class="w-20"
+                min="0"
+                required
+                :aria-invalid="limitError ? true : undefined"
+                :aria-describedby="limitError ? limitErrorId : undefined"
+                :disabled="invite.isPending"
+              />
+              <span class="text-base text-ink-gray-6">{{ __('GB') }}</span>
+            </div>
+          </div>
+          <ErrorMessage :id="limitErrorId" :message="limitError" />
+        </div>
+      </div>
     </template>
-    <ErrorMessage :message="displayError" />
+    <ErrorMessage :class="{ 'mt-2': allowGuest }" :message="serverError" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ErrorMessage, FormControl, Switch, TabButtons } from 'frappe-ui'
+import { ErrorMessage, FormControl, FormLabel, Radio, RadioGroup, Switch } from 'frappe-ui'
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
 
 import { api, useMutation } from '@/api'
@@ -57,6 +84,7 @@ import { TransportError } from '@/platform/transport'
 const props = defineProps<{
   prefill?: string
   autofocus?: boolean
+  label?: string
   description?: string
   allowGuest?: boolean
 }>()
@@ -86,11 +114,8 @@ const splitEmails = (s: string) =>
     .map((e) => e.trim())
     .filter(Boolean)
 
-const KINDS = [
-  { value: 'member', label: __('Member') },
-  { value: 'guest', label: __('Guest') },
-]
-const kindLabelId = useId()
+const limitId = useId()
+const limitErrorId = useId()
 const kind = ref<'member' | 'guest'>('member')
 const withDrive = ref(false)
 const driveGb = ref('')
@@ -110,8 +135,8 @@ const canSubmit = computed(
 )
 
 const invite = useMutation(api.suite.invitations.create, { silent: true })
-const displayError = computed(() => {
-  if (clientError.value) return clientError.value
+const serverError = computed(() => {
+  if (clientError.value) return ''
   const error = invite.error
   if (error instanceof TransportError && error.type === 'OutgoingEmailError')
     return __('Outgoing email is not set up. Ask your system administrator to set it up.')

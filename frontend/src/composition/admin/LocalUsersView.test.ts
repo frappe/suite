@@ -21,7 +21,9 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/Dropdown')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/FormControl')),
+  ...(await import('../../../../node_modules/frappe-ui/src/components/FormLabel')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Progress')),
+  ...(await import('../../../../node_modules/frappe-ui/src/components/Radio')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Skeleton')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Switch')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/TabButtons')),
@@ -607,7 +609,19 @@ it('catches a bad invite address before sending, then sends commas-separated add
   await click('Invite users')
   await vi.waitFor(() => expect(box()).not.toBeNull())
   type('client@partner.test')
-  await click('Guest')
+  const role = (name: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] [role="radio"]')).find(
+      (radio) =>
+        document.getElementById(radio.getAttribute('aria-labelledby')!)?.textContent?.trim() ===
+        name,
+    )!
+  expect(role('Member').getAttribute('aria-checked')).toBe('true')
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+    'cannot use Mail or Calendar',
+  )
+  expect(document.querySelector('[role="dialog"] [role="switch"]')).toBeNull()
+  role('Guest').click()
+  await vi.waitFor(() => expect(role('Guest').getAttribute('aria-checked')).toBe('true'))
   document.querySelector<HTMLElement>('[role="dialog"] [role="switch"]')!.click()
   const send = () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
