@@ -170,12 +170,9 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         """§12.1: MKCOL needs UPLOAD on the parent, and below READ it is 409.
 
         The mount is the caller's own Personal Root, and §11.2 refuses a deny
-        that names that root's own user inside it. Both grants therefore name
-        `$GENERAL`, which the caller carries as well: nearest depth beats
-        identity tier (§5.1), so each folder answers its own role while the
-        mount above them is unchanged. They are separate folders because a
-        second grant on a node the first one lowered would need MANAGE the
-        caller no longer has there.
+        that names that root's own user inside it. The deny on both folders
+        therefore names `$GENERAL`, which the caller carries as well
+        (`restrict_owner`), and the mount above them is unchanged.
 
         A parent the caller can see but not write is 403 - it is a refusal
         about a folder they already know is there. A parent below READ is not

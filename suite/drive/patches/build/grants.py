@@ -42,7 +42,7 @@ from collections.abc import Callable
 from suite.drive._core.access import chain_ids
 from suite.drive._core.roles import EDIT, NONE, READ
 from suite.drive.patches.build.environment import BUILD_BATCH_SIZE, BuildEnvironment
-from suite.drive.patches.build.kept_rights import PERSON, PIN, RAISE, LegacyRights, rights_to_keep
+from suite.drive.patches.build.kept_rights import PERSON, RAISE, LegacyRights, rights_to_keep
 from suite.drive.patches.build.mapping import (
     ANONYMOUS,
     GENERAL,
@@ -449,9 +449,9 @@ def _keep_legacy_rights(env, grants: GrantConversion, nodes, batch, batch_size: 
     """§14.5 Kept rights: nobody ends with less than legacy gave them, or with more from this pass.
 
     Legacy merged each right from the nearest row that set it, so upload
-    from a far folder survived a nearer comment row, and a group's edit on a
-    folder survived the person's own comment row there. The engine lets the
-    nearest grant decide the whole role, which loses both (`kept_rights`).
+    from a far folder joined comment from a nearer one. The engine gives a
+    person their highest grant and joins nothing, so `share` from one row and
+    `write` from another would end at edit (`kept_rights`).
     This pass runs last, over every grant the steps above wrote.
 
     It decides once. The decision is read from the grants the steps above
@@ -538,8 +538,6 @@ def _plan_kept_rights(env, nodes, batch_size: int) -> KeptRightsPlan:
         "kept": len(rights),
         "group_raises": kinds[RAISE],
         "person_grants": kinds[PERSON],
-        "pins": kinds[PIN],
-        "pins_refused": result.pins_refused,
         "from_groups": result.from_groups,
         "raises_skipped": result.raises_skipped,
         "behind_deny": result.behind_deny,

@@ -8,16 +8,15 @@ the public row, with a deny before a grant among rows of one tier
 `dribble_access`). So a person could hold upload from a row on a far folder
 and comment from a nearer one, and keep both.
 
-The engine is nearest-wins (§5): the nearest grant naming the person decides
-the whole role. A nearer comment grant therefore hides an upload grant
-further up, and a person's own comment grant hides their group's edit grant
-on the same folder. A Sheet `DocShare` adds one more case: legacy took the
-higher of a person's own share and the sheet's `everyone` share, while their
-own READ grant now beats the `$GENERAL` EDIT grant beside it.
+The engine gives a person their highest grant (§5), so upload from a far
+folder and comment from a nearer one still end at upload. What it cannot do
+is join two rows into a role neither of them gives: legacy gave manage to a
+person who held `share` from one row and `write` from another, and the engine
+sees only the edit grant.
 
 `rights_to_keep` compares the two for every person on every node that holds
 a legacy row or Sheet share, and answers the grants that give each person
-back what legacy gave them there. Three rules bound what it writes:
+back what legacy gave them there. Two rules bound what it writes:
 
 - A group or `$GENERAL` grant is raised only as far as every current person
   it decides had, and no further than legacy gave somebody who holds that
@@ -28,19 +27,15 @@ back what legacy gave them there. Three rules bound what it writes:
   give a member of two groups less than a member of one, so the grant is
   not raised at all (`raises_skipped`) and today's people get their own
   grants. Everyone else the raise cannot serve gets their own grant too.
-- A grant it writes that would carry a person past what they had on a lower
-  node is held back there by the person's own grant (a pin), at the higher
-  of what legacy gave them and what Build had given them before this pass.
-  A pin never denies.
 - A person the engine denies is left alone. §14.5 rounds a deny up to a
   total deny on purpose, and this rule does not reopen it.
 
-A person's own grant is nearest-wins like any other, so it does not follow
-a group deny that person meets later by joining the group. Only rows on a
-path that holds a deny row for a group can do that.
+A person's own grant outranks a group's deny on the same node, so it does
+not follow a group deny that person meets later by joining the group. Only
+rows on a path that holds a deny row for a group can do that.
 
-It does not take away what Build's per-row mapping already gave above
-legacy. Those pairs are counted (`exceeded`), not pinned: §14.5 lets a
+A folder's grant reaches everything inside it, and no lower grant holds it
+back. Pairs that end above legacy that way are counted (`exceeded`): §14.5 lets a
 `$PUBLIC` deny bind only people with no grant of their own (§6.5). Owner
 decision, 2026-11-16: count them, and decide only if a run counts any.
 
@@ -51,7 +46,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from suite.drive._core.access import Acc, chain_ids, own_tier
+from suite.drive._core.access import Acc, chain_ids
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive.patches.build.mapping import ANONYMOUS, GENERAL, GROUP_PREFIX, PUBLIC
@@ -62,10 +57,9 @@ USER_TIER, GROUP_TIER, GENERAL_TIER, ANONYMOUS_TIER = range(4)
 
 STAND_IN = "\x00alike"
 
-Kind = Literal["raise", "person", "pin"]
+Kind = Literal["raise", "person"]
 RAISE: Kind = "raise"
 PERSON: Kind = "person"
-PIN: Kind = "pin"
 
 
 @dataclass(frozen=True)
@@ -81,8 +75,8 @@ class LegacyRow:
 class KeptRight:
     """A grant for `principal` on `node` at `role`, written or raised.
 
-    `raise` lifts a group or `$GENERAL` grant, `person` gives one person the
-    role legacy gave them, and `pin` holds one person back on a lower node.
+    `raise` lifts a group or `$GENERAL` grant, and `person` gives one person
+    the role legacy gave them.
     """
 
     node: str
@@ -135,7 +129,6 @@ class KeptRightsResult:
     upload_added: int = 0
     share_lost: int = 0
     from_groups: int = 0
-    pins_refused: int = 0
 
 
 @dataclass(frozen=True)
@@ -183,14 +176,13 @@ def rights_to_keep(
        members, so a raise cannot outrun what legacy gave a later joiner.
     2. A group or `$GENERAL` grant is raised to the lowest role legacy gave
        anyone it decides, those stand-ins included, when that is above its
-       own role. A grant tied with another at the same depth and tier
-       decides for its whole tie. A grant that decides a node whose path
+       own role. Two grants that give the same highest role both decide. A
+       grant that decides a node whose path
        holds a deny row for a group or a person is not raised: the
        stand-ins hold one group each, and such a row can give a member of
        two groups less than either stand-in had.
     3. Each class, from the root down, gets its own grant where it is still
-       below legacy, and a pin where a grant written above would carry it
-       past `max(had, base)` on a lower node.
+       below legacy.
     """
     result = KeptRightsResult()
     chains = {name: chain_ids(node) for name, node in nodes.items()}
@@ -212,12 +204,12 @@ def rights_to_keep(
             had = max(_ladder(flags), _shared_role(legacy, name, tiers))
             acc = _engine(chain, working, principals)
             denied_on_path = any(node in named_denies for node in chain)
-            for shared in _shared_winners(chain, working, principals, acc):
+            for shared in _shared_winners(chain, acc):
                 if shared[0] in by_principal.get(shared[1], ()):
                     decided[shared] = min(decided.get(shared, had), had)
                     if denied_on_path:
                         unsafe.add(shared)
-            entries.append(_Entry(name, chain, flags, had, acc.answer(), acc.own == NONE))
+            entries.append(_Entry(name, chain, flags, had, acc.answer(), _is_denied(acc)))
         classes.append(_Class(principals, tiers, members, entries))
 
     raised = set()
@@ -249,27 +241,22 @@ def _keep_for_class(
     raised: set[str],
     admins: frozenset[str],
 ) -> None:
-    """Pass 3 for one class: own grants and pins, root first, and the counts."""
+    """Pass 3 for one class: own grants, root first, and the counts."""
     principals, members = alike.principals, alike.members
     own: dict[str, int] = {}
     for entry in alike.entries:
         holds, denied = entry.base, entry.denied
         if any(node in raised or node in own for node in entry.chain):
             acc = _engine(entry.chain, working, principals, own)
-            holds, denied = acc.answer(), acc.own == NONE
-        kind: Kind | None = None
+            holds, denied = acc.answer(), _is_denied(acc)
+        is_kept = holds < entry.had and not denied
         if holds < entry.had and denied:
             result.behind_deny += len(members)
-        elif holds < entry.had:
-            own[entry.name], kind = entry.had, PERSON
-        elif holds > max(entry.had, entry.base) > NONE:
-            own[entry.name], kind = max(entry.had, entry.base), PIN
-        elif holds > max(entry.had, entry.base):
-            result.pins_refused += len(members)
-        final = own[entry.name] if kind else holds
-        if kind:
-            result.rights.extend(KeptRight(entry.name, member, final, kind) for member in members)
-        if kind == PERSON and _user_only_role(legacy, entry, principals.user) < final:
+        final = entry.had if is_kept else holds
+        if is_kept:
+            own[entry.name] = final
+            result.rights.extend(KeptRight(entry.name, member, final, PERSON) for member in members)
+        if is_kept and _user_only_role(legacy, entry, principals.user) < final:
             result.from_groups += len(members)
         if final >= EDIT and entry.base < UPLOAD and not entry.flags.get("upload"):
             result.upload_added += len(members)
@@ -428,7 +415,7 @@ def _engine(
     principals: Principals,
     own: Mapping[str, int] | None = None,
 ) -> Acc:
-    """The engine's nearest-wins pass (§5), with `own` as the person's extra grants."""
+    """The engine's own pass (§5), with `own` as the person's extra grants."""
     acc = Acc()
     for depth, name in enumerate(chain):
         here = grants.get(name)
@@ -442,19 +429,14 @@ def _engine(
     return acc
 
 
-def _shared_winners(
-    chain: list[str], grants: Mapping[str, Mapping[str, int]], principals: Principals, acc: Acc
-) -> list[tuple[str, str]]:
-    """The group or `$GENERAL` grants that decide this person, ties included.
+def _is_denied(acc: Acc) -> bool:
+    """Whether a deny decides this person, `$GENERAL`'s included."""
+    return any(offer.role == NONE for offer in acc.own())
 
-    Grants tied at one depth and tier merge (§5): the person gets the
-    highest of them, so raising any one of them reaches the whole tie.
-    """
-    if not acc.own or acc.own_tier == USER_TIER:
+
+def _shared_winners(chain: list[str], acc: Acc) -> list[tuple[str, str]]:
+    """The group or `$GENERAL` grants that decide this person, none when their own grant does or a deny."""
+    deciding = acc.own()
+    if _is_denied(acc) or any(not offer.principal.startswith("$") for offer in deciding):
         return []
-    name = chain[acc.own_depth]
-    return [
-        (name, principal)
-        for principal in grants.get(name, {})
-        if principal in principals.own and own_tier(principal, principals.user) == acc.own_tier
-    ]
+    return [(chain[offer.depth], offer.principal) for offer in deciding]

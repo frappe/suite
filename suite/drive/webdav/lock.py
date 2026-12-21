@@ -159,13 +159,13 @@ def _unlockable_member(ctx: DavContext, collection: frappe._dict) -> frappe._dic
 
     A depth-infinity lock reaches every descendant - `locks._coverage` walks
     the materialised ancestry - so EDIT on the collection alone hands out a
-    lock the server then refuses to honour: §5.1's nearest-wins lets a deeper
-    grant lower the caller inside their own root, and the PUT that submits the
+    lock the server then refuses to honour: a deny below the
+    collection cuts the caller off there (§5.1), and the PUT that submits the
     token answers 403 on a resource the LOCK said it had taken.
 
     Only a member carrying a `Drive Grant` row of its own can answer
     differently from the collection. A member with no row of its own takes its
-    nearest granted ancestor's answer, and every granted node in the subtree is
+    parent's answer, and every granted node in the subtree is
     checked here, so the ordinary subtree - no grants below the collection -
     costs one indexed query and resolves nothing.
     """

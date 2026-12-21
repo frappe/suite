@@ -19,6 +19,10 @@ from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
+import frappe
+
+from suite.drive._core.access import _resolve_rows, chain_ids
+from suite.drive._core.principals import Principals
 from suite.drive.patches.build.copy_ledger import CopyLedger
 from suite.drive.patches.build.docshare_journal import DOCSHARE_COLUMNS, row_values
 from suite.drive.patches.build.docshare_journal import (
@@ -643,23 +647,13 @@ class FakeDrive:
         return [dict(row) for row in rows[:limit]]
 
     def effective_role(self, node, user):
-        """Nearest grant wins, the user's own row before `$GENERAL`.
+        """The engine's own answer over the stored rows, for a user in no group.
 
-        Enough of §4 for the creator rule: a deny is NONE, nothing is 0,
-        and links and groups do not come up in these fixtures."""
-        chain = [node["name"]] if node.get("kind") == "root" else [node.get("root")]
-        if node.get("kind") != "root":
-            chain.extend(part for part in (node.get("path") or "").strip("/").split("/") if part)
-            chain.append(node["name"])
-        for node_id in reversed(chain):
-            roles = {
-                row["principal"]: row["role"] for row in self.grant_rows.values() if row["node"] == node_id
-            }
-            if user in roles:
-                return roles[user]
-            if "$GENERAL" in roles:
-                return roles["$GENERAL"]
-        return 0
+        Links and groups do not come up in these fixtures."""
+        chain = chain_ids(node)
+        rows = [frappe._dict(row) for row in self.grant_rows.values() if row["node"] in chain]
+        depth = {node_id: index for index, node_id in enumerate(chain)}
+        return _resolve_rows(rows, depth, Principals(user=user, own=(user, "$GENERAL"), open=()))
 
     def write_root_pair(self, node, metadata, grants):
         """One unit. `fail_pair` kills the run between the two halves."""

@@ -167,8 +167,9 @@ the person.
 have a person grant they never had before.
 
 **Why:** the old Drive decided each flag on its own, from different
-folders and groups. The new engine lets the nearest grant win whole
-(spec §5). Without a fix, some people would lose upload, edit or sharing.
+folders and groups. The new engine gives a person their highest grant whole
+(spec §5), and cannot join two grants into a role neither gives. Without a
+fix, some people would lose upload, edit or sharing.
 Build compares, for every person, the role the old Drive gave with the
 role the engine answers, and writes grants so that nobody ends lower
 (spec §14.5, "Kept rights", `suite/drive/patches/build/kept_rights.py`,
@@ -178,6 +179,17 @@ who could edit but not upload now can also upload, because no role means
 
 **Loss or change:** no loss. A person grant written because of a group
 stays when the person leaves the group.
+
+### Template presentations in a shared folder
+
+**What a person sees:** somebody who can edit a folder can edit a template
+presentation kept in it.
+
+**Why:** Build lowers the shares on the template itself to View, for everyone
+but its owner. A person holds their highest grant (ADR 0003), so a View share
+on the template does not hold back a higher share or link on the folder.
+
+**What to do:** the owner can move the template to a folder that is not shared.
 
 ### Public shares
 

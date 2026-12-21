@@ -19,6 +19,7 @@ from suite.drive._core.access import (
     effective_role,
     explain,
     grant,
+    grants_for,
     require,
     resolve_link,
     revoke,
@@ -35,7 +36,7 @@ from suite.drive._core.errors import (
     DriveLocked,
     DriveNotFound,
 )
-from suite.drive._core.nodes import create_empty_file, create_folder
+from suite.drive._core.nodes import children, create_empty_file, create_folder
 from suite.drive._core.principals import Principals, ticket_ok
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive._core.roots import create_root, personal_root_for, provision_personal_root
@@ -478,20 +479,7 @@ class TestGrantWorkflows(_GrantFixture):
         revoke(file, "$GENERAL", owner)
         self.assertEqual(effective_role(node, owner), MANAGE)
 
-    def test_changing_the_level_for_everyone_gives_a_lowered_owner_manage_back(self):
-        owner = principals_for(TARGET)
-        file = create_empty_file(owner, self.folder.name, "build-vs-buy.doc")
-        node = frappe.db.get_value("Drive Node", file, ["name", "root", "path", "kind"], as_dict=True)
-        frappe.get_doc(
-            {"doctype": "Drive Grant", "node": file, "principal": "$GENERAL", "role": COMMENT}
-        ).insert(ignore_permissions=True)
-        self.assertEqual(effective_role(node, owner), COMMENT)
-
-        grant(file, "$GENERAL", READ, self.admin)
-
-        self.assertEqual(effective_role(node, owner), MANAGE)
-
-    def test_sharing_with_everyone_or_a_group_raises_the_owners_own_lower_row_to_manage(self):
+    def test_denying_everyone_or_a_group_raises_the_owners_own_lower_row_to_manage(self):
         frappe.set_user("Administrator")
         group = frappe.get_doc(
             {
@@ -520,7 +508,7 @@ class TestGrantWorkflows(_GrantFixture):
                         }
                     ).insert(ignore_permissions=True)
 
-                    grant(file, principal, READ, self.admin)
+                    grant(file, principal, NONE, self.admin)
 
                     node = frappe.db.get_value(
                         "Drive Node", file, ["name", "root", "path", "kind"], as_dict=True
@@ -1599,6 +1587,36 @@ class TestTheFolderManagerDecidesAnUploadersAccess(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", self.file, "owner"), UPLOADER)
         self.assertTrue(self._uploader_holds(EDIT))
 
+    def test_a_group_given_manage_on_the_folder_reaches_the_uploaders_own_file(self):
+        group = frappe.get_doc(
+            {
+                "doctype": "User Group",
+                "name": f"drive-finance-{frappe.generate_hash(length=6)}",
+                "user_group_members": [{"user": UPLOADER}],
+            }
+        ).insert(ignore_permissions=True)
+        team = f"$GROUP:{group.name}"
+        grant(self.folder, team, MANAGE, self.manager)
+
+        self.assertTrue(self._uploader_holds(MANAGE))
+        page = children(principals_for(UPLOADER), self.folder, with_access=True)
+        self.assertEqual([row["access"]["role"] for row in page["rows"]], [MANAGE])
+
+        listed = grants_for(self.file, self.manager, inherited=True)["access"]
+        self.assertIn(
+            {
+                "principal": UPLOADER,
+                "role": MANAGE,
+                "source_principal": team,
+                "source_node": self.folder,
+                "source_title": frappe.db.get_value("Drive Node", self.folder, "title"),
+            },
+            listed,
+        )
+
+        grant(self.file, UPLOADER, NONE, self.manager)
+        self.assertFalse(self._uploader_holds(READ))
+
     def test_revoking_below_the_folder_removes_the_uploaders_access_to_their_file(self):
         revoke_below(self.folder, UPLOADER, self.manager)
 
@@ -1637,6 +1655,10 @@ class TestShareWithUsers(_GrantFixture):
         downgraded = drive.share_with_users(file_node, [new_user], READ, downgrade=True)
         self.assertEqual(downgraded, [new_user])
         self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), READ)
+
+        grant(self.folder.name, new_user, EDIT, principals_for(TARGET))
+        self.assertEqual(drive.share_with_users(file_node, [new_user], READ, downgrade=True), [])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), EDIT)
 
         with self.assertRaises(frappe.ValidationError):
             drive.share_with_users(file_node, [new_user], MANAGE)

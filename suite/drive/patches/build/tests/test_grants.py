@@ -820,8 +820,8 @@ class KeptRightsTest(GrantCase):
             for node in self.NODES
         }
 
-    def test_upload_from_a_far_folder_survives_a_nearer_comment_row(self):
-        """Upload on the upper folder and comment on the lower one gave upload on both."""
+    def test_upload_from_a_far_folder_needs_no_grant_of_its_own_beside_a_nearer_comment_row(self):
+        """Upload on the upper folder and comment on the lower one gave upload on both, as the engine does."""
         self.legacy.permissions_rows = [
             permission("p1", "folderupper", FRIEND, read=1, upload=1),
             permission("p2", "folderlower", FRIEND, read=1, comment=1),
@@ -829,8 +829,8 @@ class KeptRightsTest(GrantCase):
         report = self.run_grants()
         self.assertEqual(self.role_of(FRIEND, "folderlower"), UPLOAD)
         self.assertEqual(self.role_of(FRIEND, "filelower1"), UPLOAD)
-        self.assertEqual(report.legacy_rights["kept"], 1)
-        self.assertEqual(report.legacy_rights["person_grants"], 1)
+        self.assertEqual(self.roles("folderlower"), {FRIEND: COMMENT})
+        self.assertEqual(report.legacy_rights["kept"], 0)
 
     def test_everyones_edit_survives_a_persons_nearer_comment_row(self):
         """`$GENERAL` write above and a person's comment row below gave that person edit."""
@@ -862,19 +862,6 @@ class KeptRightsTest(GrantCase):
         self.run_grants()
         self.assertEqual(self.role_of(FRIEND, "filelower1"), EDIT)
 
-    def test_everyones_upload_is_kept_by_one_grant_for_everyone(self):
-        """`$GENERAL` upload above and `$GENERAL` comment below gave everyone upload below."""
-        self.legacy.permissions_rows = [
-            permission("p1", "folderupper", "$GENERAL", read=1, upload=1),
-            permission("p2", "folderlower", "$GENERAL", read=1, comment=1),
-        ]
-        report = self.run_grants()
-        self.assertEqual(self.role_of(FRIEND, "filelower1"), UPLOAD)
-        self.assertEqual(self.role_of(self.OTHER, "filelower1"), UPLOAD)
-        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=()), UPLOAD)
-        self.assertEqual(self.roles("folderlower"), {"$GENERAL": UPLOAD})
-        self.assertEqual(report.legacy_rights["group_raises"], 1)
-
     def test_a_grant_row_beside_a_deny_row_for_the_same_group_still_gives_its_flags(self):
         """Legacy read the two rows one by one: the deny took upload, the grant gave write."""
         self.legacy.permissions_rows = [
@@ -885,25 +872,13 @@ class KeptRightsTest(GrantCase):
         self.run_grants()
         self.assertEqual(self.role_of(FRIEND, "filelower1"), EDIT)
 
-    def test_a_kept_right_does_not_pass_a_public_deny_below_it(self):
-        """The file's public row denied upload, so legacy gave comment there, not upload."""
-        self.legacy.permissions_rows = [
-            permission("p1", "folderupper", FRIEND, read=1, upload=1),
-            permission("p2", "folderlower", FRIEND, read=1, comment=1),
-            permission("p3", "filelower1", "", upload=1, deny=1),
-        ]
-        report = self.run_grants()
-        self.assertEqual(self.role_of(FRIEND, "folderlower"), UPLOAD)
-        self.assertEqual(self.role_of(FRIEND, "filelower1"), COMMENT)
-        self.assertEqual(report.legacy_rights["pins"], 1)
-
     def test_a_public_deny_binds_only_people_with_no_grant_of_their_own(self):
         """Legacy took upload from everyone below the public deny; the engine does not (§6.5).
 
-        The friend's own comment row decides them, so they stay at comment.
-        Everybody else holds the `$GENERAL` upload grant, which the public
-        deny does not bind, so they end at upload where legacy gave read.
-        Build does not hold them back. The report counts them for the owner.
+        Everybody holds the `$GENERAL` upload grant, which the public deny
+        does not bind, so all three end at upload where legacy gave the
+        friend comment and the others read. The report counts them for the
+        owner.
         """
         self.legacy.permissions_rows = [
             permission("p1", "folderupper", "$GENERAL", read=1, upload=1),
@@ -911,11 +886,10 @@ class KeptRightsTest(GrantCase):
             permission("p3", "folderlower", "", upload=1, deny=1),
         ]
         report = self.run_grants()
-        self.assertEqual(self.role_of(FRIEND, "filelower1"), COMMENT)
-        self.assertEqual(self.role_of(self.OTHER, "filelower1"), UPLOAD)
-        self.assertEqual(self.role_of(OWNER, "folderlower"), UPLOAD)
-        self.assertEqual(report.legacy_rights["exceeded"], 2)
-        self.assertEqual(report.legacy_rights["exceeded_by_public_deny"], 2)
+        for user in (OWNER, FRIEND, self.OTHER):
+            self.assertEqual(self.role_of(user, "filelower1"), UPLOAD)
+        self.assertEqual(report.legacy_rights["exceeded"], 3)
+        self.assertEqual(report.legacy_rights["exceeded_by_public_deny"], 3)
 
     def test_a_public_row_is_not_kept_for_signed_in_people(self):
         """§14.5 narrows a public row to `$PUBLIC` READ and a link, on purpose."""
@@ -937,22 +911,23 @@ class KeptRightsTest(GrantCase):
         self.assertEqual((report.legacy_rights["kept"], report.legacy_rights["behind_deny"]), (0, 1))
 
     def test_a_raise_for_everyone_says_no_more_than_legacy_gave_a_newcomer(self):
-        """Everyone is in Design today, but `$GENERAL` alone gave read below.
+        """Everyone is in Design today, but `$GENERAL` alone gave edit below.
 
-        Raising the `$GENERAL` read grant to edit would serve everyone on
-        the site today, and give edit to whoever signs up next. Each person
-        gets their own grant instead, and the `$GENERAL` row stays read.
+        Design's share row above joined `$GENERAL`'s write below, so each
+        person had manage. Raising the `$GENERAL` grant to manage would
+        serve everyone on the site today, and give manage to whoever signs
+        up next. Each person gets their own grant instead.
         """
         self.legacy.members["Design"] = {OWNER, FRIEND, self.OTHER}
         self.legacy.permissions_rows = [
-            permission("p1", "folderupper", "$GROUP:Design", read=1, write=1),
-            permission("p2", "folderlower", "$GENERAL", read=1),
+            permission("p1", "folderupper", "$GROUP:Design", share=1),
+            permission("p2", "folderlower", "$GENERAL", read=1, write=1),
         ]
         report = self.run_grants()
         for user in (OWNER, FRIEND, self.OTHER):
-            self.assertEqual(self.role_of(user, "filelower1"), EDIT)
-        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=()), READ)
-        self.assertEqual(self.roles("folderlower")["$GENERAL"], READ)
+            self.assertEqual(self.role_of(user, "filelower1"), MANAGE)
+        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=()), EDIT)
+        self.assertEqual(self.roles("folderlower")["$GENERAL"], EDIT)
         self.assertEqual(report.legacy_rights["person_grants"], 3)
         self.assertEqual(report.legacy_rights["from_groups"], 3)
 
@@ -997,49 +972,38 @@ class KeptRightsTest(GrantCase):
     def test_a_member_of_two_tied_groups_ends_at_their_own_role(self):
         """The friend's own deny sits above the file, so Design is not raised there at all.
 
-        Each member today gets their own grant instead. A newcomer holds
-        Design's comment grant on the file, tied with Ops's read: comment.
-        Legacy gave a newcomer edit there (read and comment from the file,
-        upload and write from the far row). That loss is the counted price
-        of not raising a grant past a deny row (`raises_skipped`); a raise
-        to edit would also have reached the friend through the tie.
+        The deny cuts the friend off from Design's far row, so only they
+        need a grant of their own on the file. Anybody else in Design keeps
+        edit from the far row, as legacy gave them.
         """
         expected = self.tie()
         report = self.run_grants()
         self.assertEqual(self.everyone_on_every_node(), expected)
-        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=("Design",)), COMMENT)
-        self.assertEqual(
-            self.role_of("newcomer@example.com", "filelower1", groups=("Design", "Ops")), COMMENT
-        )
+        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=("Design",)), EDIT)
+        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=("Design", "Ops")), EDIT)
         self.assertEqual(self.roles("filelower1")["$GROUP:Design"], COMMENT)
         self.assertEqual(report.legacy_rights["raises_skipped"], 1)
 
     def test_a_raise_does_not_pass_a_deny_for_another_group_a_member_may_join(self):
-        """Review 2's Scenario A: a Contractors deny above Design's read row.
+        """Review 2's Scenario A: a Contractors deny above Design's edit row.
 
-        The upper folder gives `$GENERAL` read and write, and denies
-        Contractors upload and write. The lower folder gives Design read.
-        Legacy, on the lower folder: a Design member takes read there and
-        write from `$GENERAL` above, so edit. A Contractors member who joins
-        Design takes read there, and the Contractors deny above takes write
-        and upload before `$GENERAL` can give them: read. A newcomer in both
-        groups is the same: read. Raising Design to edit would give both of
-        them edit, so the friend gets their own edit grant instead.
+        The upper folder gives `$GENERAL` share and denies it to
+        Contractors. The lower folder gives Design read and write. Legacy,
+        on the lower folder: a Design member had manage, and somebody in
+        both groups had edit. Raising Design to manage would give both of
+        them manage, so the friend gets their own manage grant instead.
         """
         self.legacy.groups.add("Contractors")
         self.legacy.members = {"Design": {FRIEND}, "Contractors": {self.OTHER}}
         self.legacy.permissions_rows = [
-            permission("p1", "folderupper", "$GENERAL", read=1, write=1),
-            permission("p2", "folderupper", "$GROUP:Contractors", upload=1, write=1, deny=1),
-            permission("p3", "folderlower", "$GROUP:Design", read=1),
+            permission("p1", "folderupper", "$GENERAL", share=1),
+            permission("p2", "folderupper", "$GROUP:Contractors", share=1, deny=1),
+            permission("p3", "folderlower", "$GROUP:Design", read=1, write=1),
         ]
         report = self.run_grants()
-        self.assertEqual(self.role_of(FRIEND, "folderlower"), EDIT)
-        self.assertEqual(self.role_of(self.OTHER, "folderlower", groups=("Design", "Contractors")), READ)
-        self.assertEqual(
-            self.role_of("newcomer@example.com", "folderlower", groups=("Design", "Contractors")), READ
-        )
-        self.assertEqual(self.roles("folderlower")["$GROUP:Design"], READ)
+        self.assertEqual(self.role_of(FRIEND, "folderlower"), MANAGE)
+        self.assertEqual(self.role_of(self.OTHER, "folderlower", groups=("Design", "Contractors")), EDIT)
+        self.assertEqual(self.roles("folderlower")["$GROUP:Design"], EDIT)
         self.assertEqual(
             {key: report.legacy_rights[key] for key in ("group_raises", "person_grants", "raises_skipped")},
             {"group_raises": 0, "person_grants": 1, "raises_skipped": 1},
@@ -1067,51 +1031,26 @@ class KeptRightsTest(GrantCase):
         self.assertEqual(report.grant_rows_dropped["no_flags"], 1)
         self.assertEqual(self.roles("folderupper"), {})
 
-    def test_a_raise_for_everyone_from_a_sheets_everyone_share(self):
-        """The sheet's `everyone` read share, under a folder where `$GENERAL` could write.
-
-        Legacy took the higher of Drive's flags and the sheet's share:
-        Drive gave read and write from the folder, so edit, for everyone,
-        including whoever signs up later. The `everyone` share became a
-        `$GENERAL` read grant on the sheet, which is nearer, so the pass
-        raises that one grant to edit.
-        """
-        self.legacy.sheets["sheet-1"] = "filelower1"
-        self.legacy.permissions_rows = [permission("p1", "folderupper", "$GENERAL", read=1, write=1)]
-        self.legacy.docshare_rows = [docshare("d1", "sheet-1", everyone=1, read=1)]
-        report = self.run_grants()
-        for user in (OWNER, FRIEND, self.OTHER):
-            self.assertEqual(self.role_of(user, "filelower1"), EDIT)
-        self.assertEqual(self.role_of("newcomer@example.com", "filelower1", groups=()), EDIT)
-        self.assertEqual(self.roles("filelower1"), {"$GENERAL": EDIT})
-        self.assertEqual(
-            (report.legacy_rights["group_raises"], report.legacy_rights["person_grants"]), (1, 0)
-        )
-
-    def public_deny_below_a_kept_right(self):
+    def a_raise_below_a_person_grant(self):
+        """`$GENERAL` share above joins the friend's edit there, and everyone's edit below."""
         self.legacy.permissions_rows = [
-            permission("p1", "folderupper", FRIEND, read=1, upload=1),
-            permission("p2", "folderlower", FRIEND, read=1, comment=1),
-            permission("p3", "filelower1", "", upload=1, deny=1),
+            permission("p1", "folderupper", "$GENERAL", share=1),
+            permission("p2", "folderupper", FRIEND, read=1, write=1),
+            permission("p3", "folderlower", "$GENERAL", read=1, write=1),
         ]
-        expected = dict.fromkeys(((user, node) for user in (OWNER, self.OTHER) for node in self.NODES), NONE)
-        expected.update(
-            {
-                (FRIEND, "folderupper"): UPLOAD,
-                (FRIEND, "folderlower"): UPLOAD,
-                (FRIEND, "filelower1"): COMMENT,
-            }
+        expected = dict.fromkeys(
+            ((user, node) for user in (OWNER, FRIEND, self.OTHER) for node in self.NODES), MANAGE
         )
+        expected.update({(OWNER, "folderupper"): NONE, (self.OTHER, "folderupper"): NONE})
         return expected
 
     def test_a_run_killed_at_any_commit_resumes_to_the_same_roles(self):
         """A kill before or after any commit, then a rerun, ends where one clean run ends.
 
-        The rerun reads back grants the killed run already wrote. Deciding
-        again from them would miss a pin the first decision needed and
-        leave the friend at edit on the file, so it must not decide again.
+        The rerun reads back grants the killed run already wrote, and must
+        replay the first decision instead of deciding again from them.
         """
-        for scenario in (self.tie, self.public_deny_below_a_kept_right):
+        for scenario in (self.tie, self.a_raise_below_a_person_grant):
             self.setUp()
             expected = scenario()
             self.drive.commit()
@@ -1154,31 +1093,28 @@ class KeptRightsTest(GrantCase):
 
     def test_a_rerun_writes_nothing_more(self):
         """The second run replays what the first decided: no new rows, the same counts."""
-        self.legacy.sheets["sheet-1"] = "filelower1"
-        self.legacy.permissions_rows = [
-            permission("p1", "folderupper", FRIEND, read=1, upload=1),
-            permission("p2", "folderlower", FRIEND, read=1, comment=1),
-        ]
-        self.legacy.docshare_rows = [
-            docshare("d1", "sheet-1", user=self.OTHER, read=1),
-            docshare("d2", "sheet-1", everyone=1, read=1, write=1),
-        ]
+        expected = self.a_raise_below_a_person_grant()
         first = self.run_grants()
         rows = {key: dict(row) for key, row in self.drive.grant_rows.items()}
         kept = dict(first.legacy_rights)
         self.report = GrantConversion.from_dict(first.as_dict())
         self.report.begin_run()
         second = self.run_grants()
-        self.assertEqual(kept["kept"], 2)
+        self.assertEqual((kept["group_raises"], kept["person_grants"]), (1, 1))
         self.assertEqual(second.legacy_rights, kept)
         self.assertEqual(self.drive.grant_rows, rows)
-        self.assertEqual(self.role_of(self.OTHER, "filelower1"), EDIT)
+        self.assertEqual(self.everyone_on_every_node(), expected)
 
     def test_edit_kept_from_a_write_row_without_upload_is_counted(self):
-        """Legacy let the friend edit below but not add files; EDIT adds upload, and the report says so."""
+        """Legacy let the friend edit the file but not add files; EDIT adds upload, and the report says so.
+
+        Their comment deny on the lower folder cuts off Design's row, so
+        the file needs a grant that gives the edit back.
+        """
         self.legacy.permissions_rows = [
             permission("p1", "folderupper", "$GROUP:Design", read=1, write=1),
-            permission("p2", "folderlower", FRIEND, read=1, comment=1),
+            permission("p2", "folderlower", FRIEND, comment=1, deny=1),
+            permission("p3", "filelower1", FRIEND, read=1),
         ]
         report = self.run_grants()
         self.assertEqual(self.role_of(FRIEND, "filelower1"), EDIT)
@@ -1246,8 +1182,8 @@ class KeptRightsTest(GrantCase):
 
     def kept_plan(self):
         self.legacy.permissions_rows = [
-            permission("p1", "folderupper", FRIEND, read=1, upload=1),
-            permission("p2", "folderlower", FRIEND, read=1, comment=1),
+            permission("p1", "folderupper", FRIEND, share=1),
+            permission("p2", "folderlower", FRIEND, read=1, write=1),
         ]
         first = self.run_grants()
         self.report = GrantConversion.from_dict(first.as_dict())
@@ -1297,23 +1233,6 @@ class KeptRightsTest(GrantCase):
                 with self.assertRaises(KeptRightsPlanError):
                     self.run_grants()
                 self.assertEqual(self.plan_path().read_text(), content)
-
-
-class KeptRightsRuleTest(unittest.TestCase):
-    """`kept_rights.rights_to_keep` on inputs Build itself never produces."""
-
-    def test_a_pin_never_denies(self):
-        """With no stored grant behind the rows, holding the friend at "nothing" would be a total deny."""
-        legacy = kept_rights.LegacyRights()
-        legacy.add_row("upper", FRIEND, {"read": 1, "upload": 1})
-        legacy.add_row("file", "", {"read": 1, "deny": 1})
-        nodes = {
-            "upper": {"name": "upper", "kind": "folder", "root": SHARED_ROOT, "path": ""},
-            "file": {"name": "file", "kind": "file", "root": SHARED_ROOT, "path": "/upper"},
-        }
-        result = kept_rights.rights_to_keep(legacy, nodes, {"file": [("$PUBLIC", NONE)]}, {FRIEND: ()})
-        self.assertEqual([(right.node, right.role) for right in result.rights], [("upper", UPLOAD)])
-        self.assertEqual(result.pins_refused, 1)
 
 
 class KeptRightsResolutionTest(unittest.TestCase):

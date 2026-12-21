@@ -226,7 +226,7 @@ change in stage 2 beside the Drive interface move (§7.8):
 
 | Path | Owner | Covers |
 |---|---|---|
-| `test_access.py` | eng | Two-pass resolution, deny, nearest-wins, ties, Suite Admin, 404-not-403 |
+| `test_access.py` | eng | Two-pass resolution, deny, highest-wins, Suite Admin, 404-not-403 |
 | `test_principals.py` | eng | `X-Drive-Links` grammar, 20-item boundary, explicit rejection above the limit, unlock tickets |
 | `test_grants.py` | eng | The 12 refusals of §5.9, revoke, `revoke_below`, rotate, unpublish, expired rows retained but inert for every principal kind |
 | `test_views.py` | eng | Shared-with-me, archived roots, trash, search, cursor windows |
@@ -254,7 +254,7 @@ Kept unchanged: `tests/test_download_archive.py`,
   is the higher of the two. §5.1
 - A deny on an own principal is final. Pass 2 does not run. §5.1
 - Role 0 is a stored deny, not a missing row. §4.1
-- Nearest wins. A grant on the node beats every ancestor grant. §5.3
+- Highest wins. Only a deny on the node beats an ancestor grant. §5.1
 - `owner` grants nothing. Every right comes from a `Drive Grant` row. §3.1
 - A creator whose role at the parent is below EDIT gets one EDIT grant on the
   new node. An upload through a `$LINK` principal gets none. §4.5

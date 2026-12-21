@@ -3186,6 +3186,26 @@ export const operationNodeGrants: Validators<NodeGrantsInput, NodeGrantsOutput> 
             title: 'Person',
             type: 'object',
           },
+          PrincipalAccessShape: {
+            description:
+              'The role one listed principal really holds on the node, and the grant that gives it.',
+            properties: {
+              principal: { title: 'Principal', type: 'string' },
+              role: { title: 'Role', type: 'integer' },
+              source_principal: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Source Principal',
+              },
+              source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
+              source_title: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Source Title',
+              },
+            },
+            required: ['principal', 'role', 'source_principal', 'source_node', 'source_title'],
+            title: 'PrincipalAccessShape',
+            type: 'object',
+          },
           RedactedGrantShape: {
             description:
               "An ancestor's link the caller does not manage: no name, URL, or recipient.",
@@ -3209,6 +3229,11 @@ export const operationNodeGrants: Validators<NodeGrantsInput, NodeGrantsOutput> 
           inherited: {
             items: { $ref: '#/$defs/InheritedGrantShape' },
             title: 'Inherited',
+            type: 'array',
+          },
+          access: {
+            items: { $ref: '#/$defs/PrincipalAccessShape' },
+            title: 'Access',
             type: 'array',
           },
           explain: { $ref: '#/$defs/ExplainShape' },

@@ -821,8 +821,9 @@ def revoke_link(grant: str) -> bool:
 def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: bool = False) -> list[str]:
     """Grant signed-in `users` Drive access on `node` at `role` (READ or EDIT). Needs MANAGE.
 
-    Never overrides an explicit deny (NONE) for a user, and never downgrades existing higher
-    access unless `downgrade=True`. Returns the users whose grant was written.
+    Never overrides an explicit deny (NONE) for a user, and never writes a grant for someone who
+    already holds `role`. With `downgrade=True` it lowers each user's own grant on `node` to `role`
+    instead; what a folder or a group gives them stays. Returns the users whose grant was written.
     """
     import frappe
     from frappe import _
@@ -848,9 +849,10 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
         current_role, rows, _, _ = _point_state(node_row, principals_for(user).without_open())
         if any(row.role == NONE and row.principal == user for row in rows):
             continue
-        if not downgrade and current_role >= role:
-            continue
-        if downgrade and current_role <= role:
+        if downgrade:
+            if not any(row.principal == user and row.node == node and row.role > role for row in rows):
+                continue
+        elif current_role >= role:
             continue
         try:
             grant(node, user, role, caller, notify=False, tell_target=False)
