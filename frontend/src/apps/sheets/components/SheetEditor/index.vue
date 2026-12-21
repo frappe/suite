@@ -1037,7 +1037,8 @@ async function runSmartFill() {
   if (!result.ok) {
     const hints = {
       'single-column-only': 'Smart Fill works on a single column at a time.',
-      'no-examples': 'Fill in 1–2 example cells first, then select the range and press Cmd+E.',
+      'no-examples':
+        'Fill in 1–2 example cells first, then select the range and choose Smart Fill from the menu.',
       'no-empty-cells': 'No empty cells in the selection to fill.',
       'no-source-columns': 'Smart Fill needs adjacent columns with source data.',
       'no-pattern': "Couldn't detect a pattern from your examples.",
@@ -3276,7 +3277,6 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   setMarchingAnts: (v) => grid?.setMarchingAnts(v),
   fillDown,
   fillRight,
-  runSmartFill,
   insertRowsCols: _insertRowsColsFromSelection,
   deleteRowsCols: _deleteRowsColsFromSelection,
   applyNumberFormat: onNumberFormatChange,

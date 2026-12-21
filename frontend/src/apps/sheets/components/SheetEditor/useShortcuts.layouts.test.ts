@@ -56,12 +56,10 @@ it('runs the punctuation shortcuts on a US keyboard', () => {
   press('Slash', '/')
   press('Semicolon', ';')
   press('Semicolon', ':', true)
-  press('Equal', '+', true)
   press('Backslash', '\\')
 
   expect(shortcutsOpen.value).toBe(true)
   expect(enterText).toHaveBeenCalledTimes(2)
-  expect(insertRowsCols).toHaveBeenCalledTimes(1)
   expect(clearFormatting).toHaveBeenCalledTimes(1)
 })
 

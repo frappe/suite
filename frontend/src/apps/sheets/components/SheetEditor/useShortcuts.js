@@ -38,7 +38,6 @@ import { isTextField as isField } from '../../utils/text-field'
  *   clipboardHas: import('vue').Ref<boolean>,
  *   setMarchingAnts: (v: null) => void,
  *   fillDown: () => void, fillRight: () => void,
- *   runSmartFill: () => void,
  *   insertRowsCols: () => void, deleteRowsCols: () => void,
  *   applyNumberFormat: (fmt: string) => void, pasteValues: () => void,
  *   clearFormatting: () => void, hideRows: () => void, hideCols: () => void,
@@ -49,7 +48,6 @@ import { isTextField as isField } from '../../utils/text-field'
  *   applyBorder?: (preset: string) => void,
  *   unhideRows?: () => void, unhideCols?: () => void,
  *   pasteFormats?: () => void,
- *   switchSheetBy?: (step: number) => void,
  *   addSheet?: () => void, print?: (what: string) => void,
  *   insertChart?: () => void,
  *   readOnly?: () => boolean,
@@ -66,28 +64,13 @@ const NUMBER_FORMAT_KEYS = {
   Backquote: '',
 }
 
-const FORMAT_KEYS = {
-  Digit2: (a) => a.toggleFmt?.('bold'),
-  Digit3: (a) => a.toggleFmt?.('italic'),
-  Digit4: (a) => a.toggleFmt?.('underline'),
-  Digit5: (a) => a.toggleFmt?.('strikethrough'),
-}
-
-const FORMAT_SHIFT_KEYS = {
-  Minus: (a) => a.applyBorder?.('none'),
-}
-
-const GRID_KEYS = {
-  ...FORMAT_KEYS,
-  Minus: (a) => a.deleteRowsCols?.(),
-  Digit9: (a) => a.hideRows?.(),
-  Digit0: (a) => a.hideCols?.(),
-}
-
 const GRID_SHIFT_KEYS = {
-  ...FORMAT_SHIFT_KEYS,
   Digit9: (a) => a.unhideRows?.(),
   Digit0: (a) => a.unhideCols?.(),
+}
+
+function isMod(e) {
+  return onMac() ? e.metaKey : e.ctrlKey
 }
 
 function isLetter(e, letter) {
@@ -156,7 +139,6 @@ export function useShortcuts(actions) {
     setMarchingAnts,
     fillDown,
     fillRight,
-    runSmartFill,
     insertRowsCols,
     deleteRowsCols,
     applyNumberFormat,
@@ -252,6 +234,7 @@ export function useShortcuts(actions) {
       description: 'Find & replace',
       group: 'View',
       allowInInput: true,
+      enabled: () => !onMac(),
       handler: openFind,
     },
     {
@@ -262,9 +245,10 @@ export function useShortcuts(actions) {
       handler: openFind,
     },
     {
-      combo: 'Mod+G',
+      combo: 'Ctrl+G',
       description: __('Go to a cell or range'),
       group: 'Navigation',
+      enabled: onMac,
       handler: () => focusNameBox?.(),
     },
     {
@@ -274,21 +258,10 @@ export function useShortcuts(actions) {
       handler: () => focusNameBox?.(),
     },
     {
-      combo: 'Ctrl+Shift+PageDown',
-      description: __('Next sheet'),
-      group: 'Navigation',
-      handler: () => switchSheetBy?.(1),
-    },
-    {
-      combo: 'Ctrl+Shift+PageUp',
-      description: __('Previous sheet'),
-      group: 'Navigation',
-      handler: () => switchSheetBy?.(-1),
-    },
-    {
       combo: 'Mod+Backtick',
       description: 'Show formulas',
       group: 'View',
+      enabled: () => !onMac(),
       handler: toggleShowFormulas,
     },
     {
@@ -331,13 +304,6 @@ export function useShortcuts(actions) {
       handler: fillRight,
     },
     {
-      combo: 'Mod+E',
-      description: 'Smart Fill from examples',
-      group: 'Editing',
-      enabled: notReadOnly,
-      handler: () => runSmartFill?.(),
-    },
-    {
       combo: 'Mod+Shift+V',
       description: 'Paste values only',
       group: 'Editing',
@@ -366,13 +332,6 @@ export function useShortcuts(actions) {
       preventDefault: false,
     },
     {
-      combo: 'Mod+L',
-      description: 'Insert hyperlink',
-      group: 'Editing',
-      enabled: notReadOnly,
-      handler: openHyperlinkDialog,
-    },
-    {
       combo: 'Shift+F2',
       description: 'Add / edit note',
       group: 'Editing',
@@ -381,17 +340,29 @@ export function useShortcuts(actions) {
     },
     {
       combo: 'Alt+ArrowDown',
-      description: 'Quick filter on column',
-      group: 'Editing',
-      enabled: notReadOnly,
-      handler: openQuickFilterForActive,
+      description: __('Next sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(1),
     },
     {
-      combo: 'Mod+Shift+Equal',
-      description: __('Insert rows / columns'),
-      group: 'Editing',
-      enabled: notReadOnly,
-      ...whenTyped(['+', '='], () => insertRowsCols()),
+      combo: 'Alt+ArrowUp',
+      description: __('Previous sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(-1),
+    },
+    {
+      combo: 'Mod+Shift+PageDown',
+      description: __('Next sheet'),
+      group: 'Navigation',
+      enabled: onMac,
+      handler: () => switchSheetBy?.(1),
+    },
+    {
+      combo: 'Mod+Shift+PageUp',
+      description: __('Previous sheet'),
+      group: 'Navigation',
+      enabled: onMac,
+      handler: () => switchSheetBy?.(-1),
     },
     {
       combo: 'Mod+Semicolon',
@@ -459,7 +430,7 @@ export function useShortcuts(actions) {
       combo: 'Mod+Shift+X',
       description: 'Strikethrough',
       group: 'Formatting',
-      enabled: notReadOnly,
+      enabled: () => notReadOnly() && onMac(),
       ...cellStyle('strikethrough'),
     },
     {
@@ -473,7 +444,7 @@ export function useShortcuts(actions) {
       combo: 'Alt+Shift+Digit5',
       description: 'Strikethrough',
       group: 'Formatting',
-      enabled: notReadOnly,
+      enabled: () => notReadOnly() && !onMac(),
       ...whileEditing(() => toggleFmt('strikethrough'), { typesOnMac: true }),
     },
     ...[
@@ -654,27 +625,6 @@ export function useShortcuts(actions) {
       preventDefault: false,
     },
     {
-      combo: 'Mod+Minus',
-      description: 'Delete rows / columns',
-      group: 'Editing',
-      enabled: notReadOnly,
-      preventDefault: false,
-    },
-    {
-      combo: 'Mod+Digit9',
-      description: __('Hide rows'),
-      group: 'Editing',
-      enabled: notReadOnly,
-      preventDefault: false,
-    },
-    {
-      combo: 'Mod+Digit0',
-      description: __('Hide columns'),
-      group: 'Editing',
-      enabled: notReadOnly,
-      preventDefault: false,
-    },
-    {
       combo: 'Mod+Shift+Digit9',
       description: __('Unhide rows'),
       group: 'Editing',
@@ -709,26 +659,6 @@ export function useShortcuts(actions) {
       enabled: notReadOnly,
       preventDefault: false,
     },
-    ...[
-      ['Mod+Digit2', 'Bold'],
-      ['Mod+Digit3', 'Italic'],
-      ['Mod+Digit4', 'Underline'],
-      ['Mod+Digit5', 'Strikethrough'],
-    ].map(([combo, description]) => ({
-      combo,
-      description,
-      group: 'Formatting',
-      enabled: notReadOnly,
-      preventDefault: false,
-    })),
-    {
-      combo: 'Mod+Shift+Minus',
-      description: __('Remove borders'),
-      group: 'Formatting',
-      enabled: notReadOnly,
-      preventDefault: false,
-    },
-
     {
       combo: 'Ctrl+Shift+Digit1',
       description: 'Format as number',
@@ -807,7 +737,7 @@ export function useShortcuts(actions) {
     }
 
     if (readOnly() || inInput) return
-    const mod = e.metaKey || e.ctrlKey
+    const mod = isMod(e)
 
     if (mod && e.altKey && e.code === 'Equal') {
       e.preventDefault()
@@ -819,18 +749,10 @@ export function useShortcuts(actions) {
       deleteRowsCols?.()
       return
     }
-    if (mod && e.shiftKey && !e.altKey && e.code in NUMBER_FORMAT_KEYS) {
+    if (e.ctrlKey && !e.metaKey && e.shiftKey && !e.altKey && e.code in NUMBER_FORMAT_KEYS) {
       e.preventDefault()
       applyNumberFormat?.(NUMBER_FORMAT_KEYS[e.code])
       return
-    }
-    if (mod && !e.altKey && e.target === cellEditorEl?.()) {
-      const format = (e.shiftKey ? FORMAT_SHIFT_KEYS : FORMAT_KEYS)[e.code]
-      if (format) {
-        e.preventDefault()
-        format(actions)
-        return
-      }
     }
     if (isField(e.target) || e.shiftKey) return
     const run = optionLetterAction(e)
@@ -841,7 +763,7 @@ export function useShortcuts(actions) {
 
   function optionLetterAction(e) {
     if (e.metaKey && e.ctrlKey && !e.altKey && isLetter(e, 'r')) return openQuickFilterForActive
-    if (!(e.metaKey || e.ctrlKey) || !e.altKey) return null
+    if (!isMod(e) || !e.altKey) return null
     if (isLetter(e, 'm')) return openCommentPanel
     if (isLetter(e, 'v')) return () => pasteFormats?.()
     if (isLetter(e, 'r') && !onMac()) return openQuickFilterForActive
@@ -850,8 +772,8 @@ export function useShortcuts(actions) {
 
   function onGridKey(e) {
     if (readOnly()) return
-    if (!(e.metaKey || e.ctrlKey) || e.altKey) return
-    const excel = (e.shiftKey ? GRID_SHIFT_KEYS : GRID_KEYS)[e.code]
+    if (!isMod(e) || e.altKey) return
+    const excel = e.shiftKey ? GRID_SHIFT_KEYS[e.code] : null
     if (excel) {
       e.preventDefault()
       excel(actions)

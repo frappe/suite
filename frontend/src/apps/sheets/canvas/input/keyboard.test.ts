@@ -83,6 +83,20 @@ describe('moving', () => {
     expect(h.sel.anchor).toEqual({ r: 1, c: 1 })
   })
 
+  it('Alt+arrow leaves the selection alone, so it can switch sheets', () => {
+    const h = setup()
+    h.press('ArrowDown', { altKey: true })
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+  })
+
+  it('Cmd+Shift+PageDown / PageUp on a Mac leave the selection to the sheet switch', () => {
+    const h = setup({ onMac: () => true })
+    h.press('PageDown', { metaKey: true, shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 0, r1: 0 })
+    h.press('PageUp', { metaKey: true, shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 0, r1: 0 })
+  })
+
   it('arrows step over hidden rows', () => {
     const h = setup({ skipHiddenRow: (r, dr) => (r === 1 ? r + dr : r) })
     h.press('ArrowDown')
@@ -157,6 +171,18 @@ describe('moving', () => {
     const h = setup()
     h.press('•', { code: 'Digit8', altKey: true })
     expect(h.editor.open).toHaveBeenCalledWith('•')
+  })
+
+  it.each([
+    ['å', 'KeyA'],
+    ['∂', 'KeyD'],
+    ['©', 'KeyG'],
+    ['ß', 'KeyS'],
+    ['π', 'KeyP'],
+  ])('Option+letter on a Mac types %s into the cell', (char, code) => {
+    const h = setup({ onMac: () => true })
+    h.press(char, { code, altKey: true })
+    expect(h.editor.open).toHaveBeenCalledWith(char)
   })
 
   it('Tab, Tab, Enter returns to the column the run started in', () => {
