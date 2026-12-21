@@ -636,6 +636,17 @@ function blockForIframe(el, ctx) {
   })
 }
 
+function imageAlignment(el) {
+  return ALIGN_MAP[(el.getAttribute('data-align') || '').toLowerCase()] ?? AlignmentType.CENTER
+}
+
+async function blocksForFigure(img, caption, ctx) {
+  const image = await imageParagraph(img, ctx)
+  const text = new TextRun({ text: caption.textContent || '', font: ctx.defaultFont })
+  const captionParagraph = new Paragraph({ alignment: imageAlignment(img), children: [text] })
+  return image ? [image, captionParagraph] : [captionParagraph]
+}
+
 async function imageParagraph(el, ctx) {
   const src = el.getAttribute('src')
   if (!src) return null
@@ -690,16 +701,8 @@ async function imageParagraph(el, ctx) {
     })
   }
 
-  const alignAttr = (el.getAttribute('data-align') || 'center').toLowerCase()
-  const alignment =
-    alignAttr === 'left'
-      ? AlignmentType.LEFT
-      : alignAttr === 'right'
-        ? AlignmentType.RIGHT
-        : AlignmentType.CENTER
-
   return new Paragraph({
-    alignment,
+    alignment: imageAlignment(el),
     spacing: { before: IMG_SPACE_BEFORE, after: IMG_SPACE_AFTER },
     children: [new ImageRun({ ...image, transformation: { width, height } })],
   })
@@ -908,6 +911,9 @@ async function blocksFromNodes(nodeList, ctx) {
       numberingConfigs.push(...nested.numberingConfigs)
     } else if (tag === 'div' && el.getAttribute('data-type') === 'image-group') {
       out.push(...(await blocksForImageGroup(el, ctx)))
+    } else if (el.matches('figure:has(> img):has(> figcaption)')) {
+      const [img, caption] = ['img', 'figcaption'].map((name) => el.querySelector(name))
+      out.push(...(await blocksForFigure(img, caption, ctx)))
     } else if (tag === 'div' && el.hasAttribute('data-page-break')) {
       out.push(new Paragraph({ children: [new PageBreak()] }))
     } else if (tag === 'p') {
