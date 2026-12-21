@@ -192,185 +192,229 @@ export function isPictureNode(source: string): boolean {
   return PICTURE_NODE.test(source)
 }
 
-export function parseScene(value: unknown): Scene {
+export const SHAPE_LIMIT = 10000
+
+export class TooManyShapes extends Error {}
+
+export interface ReadableScene {
+  scene: Scene
+  skipped: string[]
+}
+
+type Root = 'rectangles' | 'lines'
+
+function sceneLists(value: unknown): Record<Root, unknown[]> {
   if (!value || typeof value !== 'object') throw new Error(__('Invalid drawing'))
-  // SAFETY: the parser validates shape identity, geometry, discriminator, and kind-specific fields before returning the scene.
-  const scene = JSON.parse(JSON.stringify(value)) as Scene
+  const rectangles = 'rectangles' in value ? value.rectangles : undefined
+  const lines = 'lines' in value ? value.lines : undefined
+  if (!Array.isArray(rectangles) || !Array.isArray(lines)) throw new Error(__('Invalid drawing'))
+  if (rectangles.length + lines.length > SHAPE_LIMIT)
+    throw new TooManyShapes(__('Too many objects'))
+  return { rectangles, lines }
+}
+
+function checkShape(shape: Shape, root: Root, ids: Set<string>) {
+  if (!shape || typeof shape !== 'object' || typeof shape.id !== 'string' || ids.has(shape.id))
+    throw new Error(__('Invalid object'))
+  if (shape.groupId !== undefined && typeof shape.groupId !== 'string')
+    throw new Error(__('Invalid group'))
+  if (shape.order !== undefined && !Number.isFinite(shape.order))
+    throw new Error(__('Invalid layer'))
+  validateLabels(shape)
   if (
-    !Array.isArray(scene.rectangles) ||
-    !Array.isArray(scene.lines) ||
-    scene.rectangles.length + scene.lines.length > 10000
+    'stroke' in shape &&
+    shape.stroke !== undefined &&
+    shape.stroke !== null &&
+    typeof shape.stroke !== 'string'
   )
-    throw new Error(__('Invalid drawing'))
+    throw new Error(__('Invalid stroke'))
+  if (isLine(shape) && shape.arrowHeadFill !== undefined && typeof shape.arrowHeadFill !== 'string')
+    throw new Error(__('Invalid arrow head fill'))
+  if (
+    isLine(shape) &&
+    [shape.startBinding, shape.endBinding].some(
+      (binding) =>
+        binding !== undefined &&
+        (!binding || typeof binding !== 'object' || typeof binding.id !== 'string'),
+    )
+  )
+    throw new Error(__('Invalid line attachment'))
+  if ('fill' in shape && shape.fill !== undefined && typeof shape.fill !== 'string')
+    throw new Error(__('Invalid fill'))
+  if (
+    'strokeWidth' in shape &&
+    shape.strokeWidth !== undefined &&
+    (!Number.isFinite(shape.strokeWidth) || shape.strokeWidth <= 0)
+  )
+    throw new Error(__('Invalid stroke width'))
+  if (
+    'strokeStyle' in shape &&
+    shape.strokeStyle !== undefined &&
+    !['solid', 'dashed', 'dotted'].includes(shape.strokeStyle)
+  )
+    throw new Error(__('Invalid stroke style'))
+  if (
+    'opacity' in shape &&
+    shape.opacity !== undefined &&
+    (!Number.isFinite(shape.opacity) || shape.opacity < 0 || shape.opacity > 1)
+  )
+    throw new Error(__('Invalid opacity'))
+  const curveNumbers = isLine(shape)
+    ? typeof shape.curve === 'number'
+      ? [shape.curve]
+      : shape.curve === undefined
+        ? []
+        : [shape.curve?.x, shape.curve?.y]
+    : []
+  const numbers = isLine(shape)
+    ? [shape.start?.x, shape.start?.y, shape.end?.x, shape.end?.y, ...curveNumbers]
+    : [shape.x, shape.y, shape.width, shape.height, shape.rotation, shape.cornerRadius]
+  if (!numbers.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8))
+    throw new Error(__('Invalid geometry'))
+  if (!isLine(shape) && (shape.width < 0 || shape.height < 0)) throw new Error(__('Invalid size'))
+  if (
+    'kind' in shape &&
+    !['diamond', 'ellipse', 'text', 'image', 'freedraw', 'line', 'arrow'].includes(
+      String(shape.kind),
+    )
+  )
+    throw new Error(__('Invalid shape'))
+  if (
+    isFreeDraw(shape) &&
+    (!Array.isArray(shape.points) ||
+      shape.points.length > 100000 ||
+      !shape.points.flatMap((point) => [point.x, point.y]).every(Number.isFinite))
+  )
+    throw new Error(__('Invalid free draw'))
+  if (isFreeDraw(shape)) {
+    const pressures = shape.pressures
+    if (pressures === undefined) {
+      shape.pressures = shape.points.map(() => DEFAULT_FREE_DRAW_PRESSURE)
+    } else if (
+      !Array.isArray(pressures) ||
+      pressures.length !== shape.points.length ||
+      !pressures.every(
+        (pressure) =>
+          typeof pressure === 'number' &&
+          Number.isFinite(pressure) &&
+          pressure >= 0 &&
+          pressure <= 1,
+      )
+    ) {
+      throw new Error(__('Invalid free draw pressure'))
+    }
+  }
+  if ('kind' in shape && shape.kind === 'text') {
+    const text = shape
+    if (['monday'].includes(text.fontFamily ?? '')) text.fontFamily = 'shantell'
+    if (typeof text.text !== 'string' || !Number.isFinite(text.fontSize) || text.fontSize <= 0)
+      throw new Error(__('Invalid text'))
+    if (
+      text.fontFamily !== undefined &&
+      !(['shantell', 'inter', 'georgia', 'mono'] satisfies TextFontFamily[]).includes(
+        text.fontFamily,
+      )
+    )
+      throw new Error(__('Invalid text font'))
+    if (text.backgroundColor !== undefined && typeof text.backgroundColor !== 'string')
+      throw new Error(__('Invalid text background color'))
+    if (
+      text.fontWeight !== undefined &&
+      !([400, 500, 600, 700] satisfies TextFontWeight[]).includes(text.fontWeight)
+    )
+      throw new Error(__('Invalid text weight'))
+    if (text.fontStyle !== undefined && !['normal', 'italic'].includes(text.fontStyle))
+      throw new Error(__('Invalid text style'))
+    if (
+      text.textDecoration !== undefined &&
+      !['none', 'underline', 'line-through'].includes(text.textDecoration)
+    )
+      throw new Error(__('Invalid text decoration'))
+    if (
+      text.textAlign !== undefined &&
+      !(['left', 'center', 'right', 'justify'] satisfies TextAlign[]).includes(text.textAlign)
+    )
+      throw new Error(__('Invalid text alignment'))
+  }
+  if ('kind' in shape && shape.kind === 'image') {
+    const image = shape
+    if (
+      typeof image.src !== 'string' ||
+      !(isPictureNode(image.src) || /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(image.src))
+    )
+      throw new Error(__('Invalid image'))
+    if (
+      (image.naturalWidth !== undefined || image.naturalHeight !== undefined) &&
+      (!Number.isFinite(image.naturalWidth) ||
+        !Number.isFinite(image.naturalHeight) ||
+        image.naturalWidth! <= 0 ||
+        image.naturalHeight! <= 0)
+    )
+      throw new Error(__('Invalid image size'))
+    if (
+      image.crop &&
+      (!image.naturalWidth ||
+        !image.naturalHeight ||
+        ![image.crop.x, image.crop.y, image.crop.width, image.crop.height].every(Number.isFinite) ||
+        image.crop.x < 0 ||
+        image.crop.y < 0 ||
+        image.crop.width <= 0 ||
+        image.crop.height <= 0 ||
+        image.crop.x + image.crop.width > image.naturalWidth ||
+        image.crop.y + image.crop.height > image.naturalHeight)
+    )
+      throw new Error(__('Invalid image crop'))
+  }
+  if (
+    'link' in shape &&
+    shape.link !== undefined &&
+    (typeof shape.link !== 'string' || shape.link.length > 2048)
+  )
+    throw new Error(__('Invalid link'))
+  if (isLine(shape) !== (root === 'lines')) throw new Error(__('Invalid shape list'))
+  ids.add(shape.id)
+}
+
+function parseShape(value: unknown, root: Root, ids: Set<string>): Shape {
+  if (!value || typeof value !== 'object') throw new Error(__('Invalid object'))
+  // SAFETY: the parser validates shape identity, geometry, discriminator, and kind-specific fields before returning the scene.
+  const shape = JSON.parse(JSON.stringify(value)) as Shape
+  checkShape(shape, root, ids)
+  return shape
+}
+
+function place(scene: Scene, shape: Shape) {
+  if (isLine(shape)) scene.lines.push(shape)
+  else scene.rectangles.push(shape)
+}
+
+const ROOTS: Root[] = ['rectangles', 'lines']
+
+export function readableScene(value: unknown): ReadableScene {
+  const lists = sceneLists(value)
+  const scene: Scene = { rectangles: [], lines: [] }
+  const skipped: string[] = []
   const ids = new Set<string>()
-  for (const shape of [...scene.rectangles, ...scene.lines]) {
-    if (!shape || typeof shape !== 'object' || typeof shape.id !== 'string' || ids.has(shape.id))
-      throw new Error(__('Invalid object'))
-    ids.add(shape.id)
-    if (shape.groupId !== undefined && typeof shape.groupId !== 'string')
-      throw new Error(__('Invalid group'))
-    if (shape.order !== undefined && !Number.isFinite(shape.order))
-      throw new Error(__('Invalid layer'))
-    validateLabels(shape)
-    if (
-      'stroke' in shape &&
-      shape.stroke !== undefined &&
-      shape.stroke !== null &&
-      typeof shape.stroke !== 'string'
-    )
-      throw new Error(__('Invalid stroke'))
-    if (
-      isLine(shape) &&
-      shape.arrowHeadFill !== undefined &&
-      typeof shape.arrowHeadFill !== 'string'
-    )
-      throw new Error(__('Invalid arrow head fill'))
-    if (
-      isLine(shape) &&
-      [shape.startBinding, shape.endBinding].some(
-        (binding) =>
-          binding !== undefined &&
-          (!binding || typeof binding !== 'object' || typeof binding.id !== 'string'),
-      )
-    )
-      throw new Error(__('Invalid line attachment'))
-    if ('fill' in shape && shape.fill !== undefined && typeof shape.fill !== 'string')
-      throw new Error(__('Invalid fill'))
-    if (
-      'strokeWidth' in shape &&
-      shape.strokeWidth !== undefined &&
-      (!Number.isFinite(shape.strokeWidth) || shape.strokeWidth <= 0)
-    )
-      throw new Error(__('Invalid stroke width'))
-    if (
-      'strokeStyle' in shape &&
-      shape.strokeStyle !== undefined &&
-      !['solid', 'dashed', 'dotted'].includes(shape.strokeStyle)
-    )
-      throw new Error(__('Invalid stroke style'))
-    if (
-      'opacity' in shape &&
-      shape.opacity !== undefined &&
-      (!Number.isFinite(shape.opacity) || shape.opacity < 0 || shape.opacity > 1)
-    )
-      throw new Error(__('Invalid opacity'))
-    const curveNumbers = isLine(shape)
-      ? typeof shape.curve === 'number'
-        ? [shape.curve]
-        : shape.curve === undefined
-          ? []
-          : [shape.curve?.x, shape.curve?.y]
-      : []
-    const numbers = isLine(shape)
-      ? [shape.start?.x, shape.start?.y, shape.end?.x, shape.end?.y, ...curveNumbers]
-      : [shape.x, shape.y, shape.width, shape.height, shape.rotation, shape.cornerRadius]
-    if (!numbers.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8))
-      throw new Error(__('Invalid geometry'))
-    if (!isLine(shape) && (shape.width < 0 || shape.height < 0)) throw new Error(__('Invalid size'))
-    if (
-      'kind' in shape &&
-      !['diamond', 'ellipse', 'text', 'image', 'freedraw', 'line', 'arrow'].includes(
-        String(shape.kind),
-      )
-    )
-      throw new Error(__('Invalid shape'))
-    if (
-      isFreeDraw(shape) &&
-      (!Array.isArray(shape.points) ||
-        shape.points.length > 100000 ||
-        !shape.points.flatMap((point) => [point.x, point.y]).every(Number.isFinite))
-    )
-      throw new Error(__('Invalid free draw'))
-    if (isFreeDraw(shape)) {
-      const pressures = shape.pressures
-      if (pressures === undefined) {
-        shape.pressures = shape.points.map(() => DEFAULT_FREE_DRAW_PRESSURE)
-      } else if (
-        !Array.isArray(pressures) ||
-        pressures.length !== shape.points.length ||
-        !pressures.every(
-          (pressure) =>
-            typeof pressure === 'number' &&
-            Number.isFinite(pressure) &&
-            pressure >= 0 &&
-            pressure <= 1,
-        )
-      ) {
-        throw new Error(__('Invalid free draw pressure'))
+  for (const root of ROOTS) {
+    for (const item of lists[root]) {
+      try {
+        place(scene, parseShape(item, root, ids))
+      } catch {
+        const found = item && typeof item === 'object' && 'id' in item ? item.id : ''
+        skipped.push(typeof found === 'string' ? found : '')
       }
     }
-    if ('kind' in shape && shape.kind === 'text') {
-      const text = shape
-      if (['monday'].includes(text.fontFamily ?? '')) text.fontFamily = 'shantell'
-      if (typeof text.text !== 'string' || !Number.isFinite(text.fontSize) || text.fontSize <= 0)
-        throw new Error(__('Invalid text'))
-      if (
-        text.fontFamily !== undefined &&
-        !(['shantell', 'inter', 'georgia', 'mono'] satisfies TextFontFamily[]).includes(
-          text.fontFamily,
-        )
-      )
-        throw new Error(__('Invalid text font'))
-      if (text.backgroundColor !== undefined && typeof text.backgroundColor !== 'string')
-        throw new Error(__('Invalid text background color'))
-      if (
-        text.fontWeight !== undefined &&
-        !([400, 500, 600, 700] satisfies TextFontWeight[]).includes(text.fontWeight)
-      )
-        throw new Error(__('Invalid text weight'))
-      if (text.fontStyle !== undefined && !['normal', 'italic'].includes(text.fontStyle))
-        throw new Error(__('Invalid text style'))
-      if (
-        text.textDecoration !== undefined &&
-        !['none', 'underline', 'line-through'].includes(text.textDecoration)
-      )
-        throw new Error(__('Invalid text decoration'))
-      if (
-        text.textAlign !== undefined &&
-        !(['left', 'center', 'right', 'justify'] satisfies TextAlign[]).includes(text.textAlign)
-      )
-        throw new Error(__('Invalid text alignment'))
-    }
-    if ('kind' in shape && shape.kind === 'image') {
-      const image = shape
-      if (
-        typeof image.src !== 'string' ||
-        !(isPictureNode(image.src) || /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(image.src))
-      )
-        throw new Error(__('Invalid image'))
-      if (
-        (image.naturalWidth !== undefined || image.naturalHeight !== undefined) &&
-        (!Number.isFinite(image.naturalWidth) ||
-          !Number.isFinite(image.naturalHeight) ||
-          image.naturalWidth! <= 0 ||
-          image.naturalHeight! <= 0)
-      )
-        throw new Error(__('Invalid image size'))
-      if (
-        image.crop &&
-        (!image.naturalWidth ||
-          !image.naturalHeight ||
-          ![image.crop.x, image.crop.y, image.crop.width, image.crop.height].every(
-            Number.isFinite,
-          ) ||
-          image.crop.x < 0 ||
-          image.crop.y < 0 ||
-          image.crop.width <= 0 ||
-          image.crop.height <= 0 ||
-          image.crop.x + image.crop.width > image.naturalWidth ||
-          image.crop.y + image.crop.height > image.naturalHeight)
-      )
-        throw new Error(__('Invalid image crop'))
-    }
-    if (
-      'link' in shape &&
-      shape.link !== undefined &&
-      (typeof shape.link !== 'string' || shape.link.length > 2048)
-    )
-      throw new Error(__('Invalid link'))
   }
-  if (scene.rectangles.some(isLine) || scene.lines.some((s) => !isLine(s)))
-    throw new Error(__('Invalid shape list'))
+  return { scene, skipped }
+}
+
+export function parseScene(value: unknown): Scene {
+  const lists = sceneLists(value)
+  const scene: Scene = { rectangles: [], lines: [] }
+  const ids = new Set<string>()
+  for (const root of ROOTS) {
+    for (const item of lists[root]) place(scene, parseShape(item, root, ids))
+  }
   return scene
 }
 

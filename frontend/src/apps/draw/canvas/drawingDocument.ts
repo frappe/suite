@@ -46,6 +46,7 @@ export interface DrawingDocument {
   redo: () => boolean
   flush: () => Promise<void>
   storePicture: (file: File) => Promise<string>
+  adoptPictures: (sources: readonly string[]) => Promise<Map<string, string>>
   pictureUrl: (source: string) => string
   pointAt: (point: Point | null) => void
   select: (ids: readonly string[]) => void

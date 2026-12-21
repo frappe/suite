@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref, type App, type Ref } from 'vue'
 
 import type { DocumentSession } from '@/apps/drive'
@@ -6,11 +6,18 @@ import { railHidden } from '@/platform/rail'
 
 import type { Scene } from '../canvas/selection'
 import DrawSurface from './DrawSurface.vue'
+import type { DraftOffer } from './oldDrafts'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 interface Opened {
   mode: Ref<string>
+  isUnreadable: Ref<boolean>
+  hasTooManyShapes: Ref<boolean>
+  skippedShapes: Ref<number>
+  refusedReason: Ref<string | null>
+  sizeLimit: Ref<'near' | 'full' | null>
+  restoreShapes: ReturnType<typeof vi.fn>
   readable: Ref<boolean>
   editable: Ref<boolean>
   writable: Ref<boolean>
@@ -163,6 +170,11 @@ vi.mock('../App.vue', () => ({
     },
   },
 }))
+const drafts = vi.hoisted(() => ({ offer: vi.fn(async (_offer: DraftOffer) => null) }))
+vi.mock('./oldDrafts', async (original) => ({
+  ...(await original<typeof import('./oldDrafts')>()),
+  offerOldDrafts: drafts.offer,
+}))
 vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: { render: () => null } }))
 vi.mock('./liveDrawing', async () => {
   const { ref } = await import('vue')
@@ -176,6 +188,11 @@ vi.mock('./liveDrawing', async () => {
         writable: ref(true),
         isPaused: ref(false),
         isUnreadable: ref(false),
+        hasTooManyShapes: ref(false),
+        skippedShapes: ref(0),
+        refusedReason: ref<string | null>(null),
+        sizeLimit: ref<'near' | 'full' | null>(null),
+        restoreShapes: vi.fn(async () => {}),
         hasUnsent: ref(false),
         saveState: ref('clean'),
         collaborators: ref([]),
@@ -615,4 +632,122 @@ it('tells a guest why they cannot edit and offers to sign in, and tells a signed
   await nextTick()
 
   expect(host.querySelector('[data-guest-notice]')).toBeNull()
+})
+
+it('says why a drawing opens read only or pauses, naming size and shape limits', async () => {
+  const opened = openDrawing()
+  opened.mode.value = 'refused'
+  opened.refusedReason.value = 'too_large'
+  await nextTick()
+  expect(host.textContent).toContain('larger than the {0} a drawing can hold for live editing')
+
+  opened.mode.value = 'live'
+  opened.isUnreadable.value = true
+  opened.hasTooManyShapes.value = true
+  await nextTick()
+  expect(host.textContent).toContain('more than {0} shapes, the most Draw can show')
+
+  opened.isUnreadable.value = false
+  opened.hasTooManyShapes.value = false
+  opened.sizeLimit.value = 'full'
+  opened.isPaused.value = true
+  await nextTick()
+  expect(host.textContent).toContain(
+    'reached its {0} size limit, so your last change was not saved. Reload',
+  )
+
+  opened.isPaused.value = false
+  opened.sizeLimit.value = 'near'
+  await nextTick()
+  expect(host.textContent).toContain('is at its {0} size limit. Delete shapes')
+
+  opened.sizeLimit.value = null
+  opened.skippedShapes.value = 2
+  await nextTick()
+  expect(host.textContent).toContain(
+    "{0} shapes in this drawing can't be shown in this version of Draw",
+  )
+})
+
+describe('unsaved changes the old editor kept on this device', () => {
+  const draft = {
+    key: 'ana:drawing-1:a',
+    scene: { rectangles: [{ ...BOX, x: 5 }], lines: [] },
+    content: { rectangles: [{ ...BOX, x: 5 }], lines: [] },
+    savedAt: 1,
+  }
+
+  async function asked() {
+    const opened = openDrawing()
+    await vi.waitFor(() => expect(drafts.offer).toHaveBeenCalledTimes(1))
+    const [offer] = drafts.offer.mock.lastCall!
+    const choice = offer.ask(draft)
+    const dialog = ui.confirm.mock.lastCall![0]
+    expect(dialog.title).toBe('Unsaved changes found')
+    const actions: { label: string; onClick: () => unknown }[] = dialog.actions
+    const press = (label: string) => actions.find((action) => action.label === label)!.onClick()
+    return { opened, choice, press }
+  }
+
+  it('offers the drafts once the drawing can be edited, and only once', async () => {
+    const opened = openDrawing()
+    await vi.waitFor(() => expect(drafts.offer).toHaveBeenCalledTimes(1))
+    opened.editable.value = false
+    await nextTick()
+    opened.editable.value = true
+    await nextTick()
+    expect(drafts.offer).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores them into the drawing on Restore', async () => {
+    const { opened, choice, press } = await asked()
+    expect(opened.restoreShapes).not.toHaveBeenCalled()
+
+    await press('Restore')
+
+    expect(opened.restoreShapes).toHaveBeenCalledWith(draft.scene)
+    expect(await choice).toBe('restored')
+  })
+
+  it('keeps the dialog open and the draft unhandled when the restore does not reach the server', async () => {
+    const { opened, choice, press } = await asked()
+    opened.restoreShapes.mockRejectedValueOnce(new Error('not saved'))
+
+    await expect(press('Restore')).rejects.toThrow('not saved')
+
+    const settled = await Promise.race([choice, Promise.resolve('pending')])
+    expect(settled).toBe('pending')
+  })
+
+  it('saves them as a file on Download, changing nothing', async () => {
+    const { opened, choice, press } = await asked()
+
+    await press('Download')
+
+    expect(exporting.save).toHaveBeenCalledWith(expect.any(Blob), 'Plan (unsaved changes).json')
+    expect(opened.restoreShapes).not.toHaveBeenCalled()
+    expect(await choice).toBe('downloaded')
+  })
+
+  it('keeps them on Later', async () => {
+    const { opened, choice, press } = await asked()
+
+    await press('Later')
+
+    expect(await choice).toBe('later')
+    expect(opened.restoreShapes).not.toHaveBeenCalled()
+  })
+
+  it('offers only Download for a draft that only removes shapes', async () => {
+    scene.value = { rectangles: [BOX, { ...BOX, id: 'later' }], lines: [] }
+    openDrawing()
+    await vi.waitFor(() => expect(drafts.offer).toHaveBeenCalledTimes(1))
+    const [offer] = drafts.offer.mock.lastCall!
+    void offer.ask({ ...draft, scene: { rectangles: [BOX], lines: [] } })
+
+    const dialog = ui.confirm.mock.lastCall![0]
+    const actions: { label: string }[] = dialog.actions
+    expect(actions.map((action) => action.label)).toEqual(['Download', 'Later'])
+    expect(dialog.message).toContain('They only remove shapes')
+  })
 })

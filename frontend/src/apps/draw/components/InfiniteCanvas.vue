@@ -98,8 +98,8 @@ import {
   isImage,
   isLine,
   isText,
-  parseScene,
   pointBounds,
+  readableScene,
   shapeBounds,
   transformShape,
   type Shape,
@@ -1052,6 +1052,21 @@ function insertScene(scene: SceneSnapshot, offset = 10, commit = true) {
   setSelection(shapes.map((s) => s.id))
   if (commit) commitScene()
 }
+async function pasteScene(scene: SceneSnapshot) {
+  const sources = scene.rectangles.flatMap((shape) => (isImage(shape) ? [shape.src] : []))
+  if (sources.length) {
+    const adopted = await drawing.adoptPictures(sources)
+    if (!editable.value) return
+    for (const shape of scene.rectangles) {
+      if (isImage(shape)) shape.src = adopted.get(shape.src) ?? shape.src
+    }
+    if (sources.some((source) => !adopted.has(source)))
+      toast.warning(
+        __('Some pictures could not be copied into this drawing, so others may not see them.'),
+      )
+  }
+  insertScene(scene)
+}
 function duplicateSelection(offset = 10, commit = true) {
   if (selectedShapeIds.value.length) insertScene(selectionScene(), offset, commit)
 }
@@ -1283,8 +1298,16 @@ function onClipboard(event: ClipboardEvent) {
     }
     if (data?.format === 'draw') {
       try {
-        insertScene(parseScene(data.scene))
+        const { scene, skipped } = readableScene(data.scene)
+        void pasteScene(scene)
         event.preventDefault()
+        if (skipped.length)
+          toast.warning(
+            __(
+              "{0} of the copied shapes can't be read by this version of Draw, so they were left out.",
+              [skipped.length],
+            ),
+          )
       } catch {
         liveMessage.value = __('Clipboard does not contain a valid Draw drawing.')
       }

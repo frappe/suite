@@ -1291,3 +1291,82 @@ describe('small keyboard and clipboard fixes', () => {
     expect(readScene(doc).rectangles[0]).toMatchObject({ x: 0, y: 0 })
   })
 })
+
+describe('pasting shapes copied from another drawing', () => {
+  function pasteEvent(scene: unknown) {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    const text = JSON.stringify({ format: 'draw', scene })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { items: [], getData: (type: string) => (type === 'text/plain' ? text : '') },
+    })
+    return event
+  }
+
+  const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+
+  it('adds a picture that names a file this drawing holds, not the other drawing', async () => {
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    const adoptPictures = vi.fn(
+      async (sources: readonly string[]) =>
+        new Map(sources.map((source) => [source, `here-${source}`])),
+    )
+    Object.assign(drawing, { adoptPictures })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [
+          { id: 'pic', kind: 'image', src: 'there-pic', ...geometry },
+          { id: 'box', ...geometry },
+        ],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(2))
+    expect(adoptPictures).toHaveBeenCalledWith(['there-pic'])
+    const sources = readScene(doc).rectangles.map((shape) => shape.src)
+    expect(sources).toContain('here-there-pic')
+    expect(sources).not.toContain('there-pic')
+  })
+
+  it('says when a picture could not be copied', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    Object.assign(drawing, { adoptPictures: vi.fn(async () => new Map()) })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [{ id: 'pic', kind: 'image', src: 'gone-pic', ...geometry }],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
+    expect(warning).toHaveBeenCalledWith(
+      'Some pictures could not be copied into this drawing, so others may not see them.',
+    )
+    warning.mockRestore()
+  })
+
+  it('pastes the shapes it can read and says how many it left out', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    Object.assign(drawing, { adoptPictures: vi.fn(async () => new Map()) })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [
+          { id: 'box', ...geometry },
+          { ...geometry, id: 'odd', x: 'left' },
+        ],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
+    expect(warning).toHaveBeenCalledWith(
+      "1 of the copied shapes can't be read by this version of Draw, so they were left out.",
+    )
+    warning.mockRestore()
+  })
+})

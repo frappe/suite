@@ -155,6 +155,8 @@ suite.drive.patches.cleanup
 # Draw: pictures a scene embeds become Drive files, once adoption has bound each
 # drawing to its node, and before any drawing converts.
 suite.draw.patches.store_pictures_in_drive
+# Draw: the same move again, for drawings the first run skipped or could not move.
+suite.draw.patches.store_remaining_pictures
 # The old Sheets tables go once Build has read them; refused, and tried again, until it has.
 suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
