@@ -99,7 +99,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           pip install pip-audit
-          pip-audit --desc on .
+          # Pillow ImageMath crash, fixed in 13.1.0 (due 2027-01-02). Nothing here uses ImageMath.
+          # Remove the ignore once 13.1.0 is on PyPI.
+          pip-audit --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .
 
   javascript-health:
     name: JavaScript Health Baseline
