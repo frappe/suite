@@ -4,7 +4,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import type { DocumentThread } from '@/apps/drive'
 import DriveCommentAuthor from '@/apps/drive/files/features/CommentAuthor.vue'
-import { agentAuthor } from '@/platform/collab/agentMark'
 import { dayOrTime } from '@/platform/collab/versionDates'
 import { confirm, toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
@@ -14,12 +13,16 @@ import CommentComposer from './CommentComposer.vue'
 import {
   authorImage,
   authorLabel,
+  authorText,
   commentExcerpt,
-  isEdited,
+  commentTime,
+  isOwnComment,
   lastComment,
   repliers,
   replies,
   repliesLabel,
+  resolveIcon,
+  resolveLabel,
 } from './commentDetails'
 import CommentDraftRow from './CommentDraftRow.vue'
 import { submitOnEnter } from './commentMentions'
@@ -475,22 +478,6 @@ async function toggleResolved(thread: DocumentThread) {
   }
 }
 
-function resolveLabel(thread: DocumentThread) {
-  if (thread.resolved) {
-    return __('Reopen')
-  }
-
-  return __('Resolve')
-}
-
-function resolveIcon(thread: DocumentThread) {
-  if (thread.resolved) {
-    return 'lucide-rotate-ccw'
-  }
-
-  return 'lucide-check'
-}
-
 async function deleteComment(comment: ThreadComment) {
   const excerpt = commentExcerpt(comment.content, comment.mentions, fullName)
   const isConfirmed = await confirm({
@@ -515,7 +502,7 @@ function canChange(comment: ThreadComment) {
     return false
   }
 
-  return !!user.value && user.value !== 'Guest' && comment.author === user.value
+  return isOwnComment(comment, user.value)
 }
 
 function isEditing(comment: ThreadComment) {
@@ -600,20 +587,6 @@ function dropDeletedEdit() {
 }
 
 watch(() => props.threads, dropDeletedEdit)
-
-function authorText(comment: ThreadComment) {
-  return agentAuthor(authorLabel(comment), comment.agent)
-}
-
-function commentTime(comment: ThreadComment) {
-  if (isEdited(comment)) {
-    const time = dayOrTime(comment)
-    const edited = __('(edited)')
-    return `${time} ${edited}`
-  }
-
-  return dayOrTime(comment)
-}
 
 function firstComment(thread: DocumentThread) {
   return thread.comments[0]

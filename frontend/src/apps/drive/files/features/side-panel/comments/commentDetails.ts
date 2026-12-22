@@ -1,4 +1,6 @@
 import type { DocumentThread } from '@/apps/drive'
+import { agentAuthor } from '@/platform/collab/agentMark'
+import { dayOrTime } from '@/platform/collab/versionDates'
 import { translate as __ } from '@/platform/translation'
 
 import { toParts } from './commentMentions'
@@ -80,4 +82,38 @@ export function authorImage(comment: ThreadComment) {
 
 export function authorLabel(comment: ThreadComment) {
   return comment.author_name?.trim() || comment.person?.full_name || comment.author || 'Someone'
+}
+
+export function authorText(comment: ThreadComment) {
+  return agentAuthor(authorLabel(comment), comment.agent)
+}
+
+export function commentTime(comment: ThreadComment) {
+  if (isEdited(comment)) {
+    const time = dayOrTime(comment)
+    const edited = __('(edited)')
+    return `${time} ${edited}`
+  }
+
+  return dayOrTime(comment)
+}
+
+export function isOwnComment(comment: ThreadComment, user: string | undefined) {
+  return !!user && user !== 'Guest' && comment.author === user
+}
+
+export function resolveLabel(thread: DocumentThread) {
+  if (thread.resolved) {
+    return __('Reopen')
+  }
+
+  return __('Resolve')
+}
+
+export function resolveIcon(thread: DocumentThread) {
+  if (thread.resolved) {
+    return 'lucide-rotate-ccw'
+  }
+
+  return 'lucide-check'
 }
