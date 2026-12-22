@@ -84,6 +84,15 @@ class TestHandlers(UnitTestCase):
         self.assertTrue(all(row["conferencing"] is None for row in rows))
 
     @patch.object(routes, "get_calendar_events")
+    @patch.object(routes, "_own_emails", return_value={"a1@example.com"})
+    @patch.object(routes, "_account_details", return_value={})
+    @patch.object(routes, "get_user_jmap_accounts", return_value=["a1"])
+    def test_the_rail_count_leaves_out_drafts(self, _accounts, _details, _emails, get_events):
+        get_events.return_value = [event(id="1"), event(id="2", draft=1)]
+        summary = routes.upcoming_summary(to="2026-09-15T23:59:59", **{"from": "2026-09-15T08:00:00"})
+        self.assertEqual(summary["upcoming"], 1)
+
+    @patch.object(routes, "get_calendar_events")
     @patch.object(routes, "get_user_jmap_accounts", return_value=["a1"])
     def test_recurrence_rule_is_an_object_or_null(self, _accounts, get_events):
         weekly = {"@type": "RecurrenceRule", "frequency": "weekly"}
