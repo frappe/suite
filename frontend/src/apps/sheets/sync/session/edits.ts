@@ -1,6 +1,6 @@
 import { fromRuns, toRuns, type Run } from '../ids'
-import type { Lists } from '../lists'
-import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
+import type { Lists, Tab } from '../lists'
+import { fromIds, isFormula, pointTo, toIds, type CellText, type Formula } from '../refs'
 import type { FormatStep, ObjectValue, Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
@@ -49,7 +49,7 @@ export function toForm(
         return [to === undefined ? form : { ...form, to }]
       }
       case 'tab':
-        if (edit.do === 'duplicate') own?.now.noteCopy(edit.sheet, edit.from)
+        own?.now.noteTab(edit)
         if (edit.do !== 'rename') return [edit]
         return [{ ...edit, was: lists.tab(edit.sheet)?.name ?? '' }]
       case 'put': {
@@ -84,16 +84,48 @@ function heldObject(
   return held?.[2] ?? null
 }
 
+type ObjectPlace = { sheet: string; type: string; id: string }
+
 function ownObject(
   workbook: SharedWorkbook,
-  put: { sheet: string; type: string; id: string },
+  put: ObjectPlace,
   own: Own | undefined,
 ): ObjectValue | null {
   const same = own?.now.objectOf(put)
   if (same) return same.value
-  const now = heldObject(workbook, put)
+  const now = workbook.lists.tab(put.sheet)
+    ? heldObject(workbook, put)
+    : copiedObject(workbook, put, own)
   const mine = own?.waiting.objectFor(put, now)
   return mine === undefined ? now : mine
+}
+
+function copiedObject(
+  workbook: SharedWorkbook,
+  put: ObjectPlace,
+  own: Own | undefined,
+): ObjectValue | null {
+  const { sheet, type, id } = put
+  const from = own?.now.copyOf(sheet)
+  const before = from === undefined ? own?.waiting.copyOf(sheet) : undefined
+  const source = from ?? before
+  if (!own || source === undefined) return null
+  const local = id.startsWith(`${sheet}/`) ? id.slice(sheet.length + 1) : id
+  const place = { sheet: source, type, id: local === type ? `${source}/${type}` : local }
+  const held = workbook.lists.tab(source)
+    ? heldObject(workbook, place)
+    : copiedObject(workbook, place, own)
+  const copied =
+    from === undefined
+      ? own.waiting.copiedObjectFor(sheet, place, held)
+      : own.now.copiedObject(sheet, place)
+  const mine =
+    copied !== undefined || from === undefined ? copied : own.waiting.objectFor(place, held)
+  const value = mine === undefined ? held : mine
+  const formula = value?.formula
+  return formula === undefined || !value
+    ? value
+    : { ...value, formula: pointTo(formula, source, sheet) }
 }
 
 interface Own {
@@ -118,11 +150,41 @@ function heldMeaning(
   r: string,
   c: string,
 ): CellText {
+  if (!own || workbook.lists.tab(sheet)) return workbook.cellMeaning(sheet, r, c) ?? ''
+  const { now, waiting } = own
+  const from = now.copyOf(sheet)
+  if (from !== undefined)
+    return (
+      now.copiedText(sheet, r, c) ??
+      waiting.waitingFor(workbook, from, r, c) ??
+      heldMeaning(workbook, own, from, r, c)
+    )
+  const before = waiting.copyOf(sheet)
+  if (before === undefined) return workbook.cellMeaning(sheet, r, c) ?? ''
+  return waiting.copiedFor(workbook, sheet, r, c) ?? heldMeaning(workbook, own, before, r, c)
+}
+
+function heldNumFmt(
+  workbook: SharedWorkbook,
+  own: Own | undefined,
+  sheet: string,
+  r: string,
+  c: string,
+): string {
+  const mine = own?.now.get(sheet, r, c)?.numFmt ?? own?.waiting.numFmtFor(workbook, sheet, r, c)
+  if (mine !== undefined) return mine
   const from = workbook.lists.tab(sheet)
     ? undefined
     : (own?.now.copyOf(sheet) ?? own?.waiting.copyOf(sheet))
-  if (from === undefined) return workbook.cellMeaning(sheet, r, c) ?? ''
-  return ownText(workbook, own, from, r, c) ?? heldMeaning(workbook, own, from, r, c)
+  return from === undefined ? workbook.numFmt(sheet, r, c) : heldNumFmt(workbook, own, from, r, c)
+}
+
+function tabOf(workbook: SharedWorkbook, own: Own | undefined, sheet: string): Tab | undefined {
+  const held = workbook.lists.tab(sheet)
+  if (held || !own) return held
+  const lists = workbook.lists.clone()
+  const isAdded = [own.waiting, own.now].map((texts) => texts.addTabs(lists)).some(Boolean)
+  return isAdded ? lists.tab(sheet) : undefined
 }
 
 function typedSteps(
@@ -139,7 +201,9 @@ function typedSteps(
     if (earlier?.cells === cells) steps.push({ op: 'set', sheet, cells: (cells = []) })
     const written = earlier?.text ?? own?.waiting.waitingFor(workbook, sheet, row, col)
     const cell = typedCell(sheet, typed, workbook, written, own)
-    own?.now.set(sheet, row, col, { text: cell.text, base: cell.before, cells })
+    const numFmt = cell.numFmt ?? earlier?.numFmt
+    const mine = { text: cell.text, base: cell.before, cells }
+    own?.now.set(sheet, row, col, numFmt === undefined ? mine : { ...mine, numFmt })
     cells.push(cell)
   }
   return steps
@@ -176,8 +240,8 @@ function movedCells(
   workbook: SharedWorkbook,
   own: Own | undefined,
 ) {
-  const source = workbook.lists.tab(from.sheet)
-  const target = workbook.lists.tab(to.sheet)
+  const source = tabOf(workbook, own, from.sheet)
+  const target = tabOf(workbook, own, to.sheet)
   if (!source || !target) return []
   const [top, left] = [target.rows.pos(to.row), target.cols.pos(to.col)]
   const places = new Map<string, { r: string; c: string }>()
@@ -205,7 +269,7 @@ function movedCells(
       const place = places.get(cellKey(from.sheet, r, c))
       if (!place) continue
       const held = read(from.sheet, r, c)
-      const numFmt = workbook.numFmt(from.sheet, r, c)
+      const numFmt = heldNumFmt(workbook, own, from.sheet, r, c)
       const { text: before, isAgain } = read(to.sheet, place.r, place.c)
       cells.push({
         ...place,
@@ -233,23 +297,62 @@ function movedCells(
       workbook,
       (key) => filled.has(key) || places.has(key),
       (ids, tab) => point(ids, tab, tab),
+      ownFormulas(workbook, own),
     ),
   ]
+}
+
+interface OwnFormula {
+  tab: string
+  r: string
+  c: string
+  ids: CellText
+  isAgain?: true
+}
+
+function ownFormulas(workbook: SharedWorkbook, own: Own | undefined): Map<string, OwnFormula> {
+  const formulas = new Map<string, OwnFormula>()
+  if (!own) return formulas
+  const texts = [own.waiting, own.now]
+  for (const [tab, from] of texts.flatMap((one) => [...one.copiedTabs()])) {
+    if (workbook.lists.tab(tab)) continue
+    const cells = new Map<string, [r: string, c: string]>()
+    for (const { tab: held, r, c } of workbook.formulas())
+      if (held === from) cells.set(cellKey(from, r, c), [r, c])
+    for (const one of texts)
+      for (const [r, c] of one.in(from)) cells.set(cellKey(from, r, c), [r, c])
+    for (const [r, c] of cells.values()) {
+      const ids = heldMeaning(workbook, own, tab, r, c)
+      if (typeof ids !== 'string')
+        formulas.set(cellKey(tab, r, c), { tab, r, c, ids: pointTo(ids, from, tab) })
+    }
+  }
+  for (const one of texts)
+    for (const [tab, r, c] of one.all()) {
+      const ids = ownText(workbook, own, tab, r, c)
+      if (ids !== undefined) formulas.set(cellKey(tab, r, c), { tab, r, c, ids, isAgain: true })
+    }
+  return formulas
 }
 
 function followersOf(
   workbook: SharedWorkbook,
   skips: (key: string, ids: CellText) => boolean,
   point: (ids: CellText, tab: string) => CellText,
+  own: ReadonlyMap<string, OwnFormula> = new Map(),
 ): WriteForm[] {
   const followers = new Map<string, FormCell[]>()
-  for (const { tab, r, c, ids } of workbook.formulas()) {
+  const formulas = function* (): Generator<OwnFormula> {
+    for (const one of workbook.formulas()) if (!own.has(cellKey(one.tab, one.r, one.c))) yield one
+    yield* own.values()
+  }
+  for (const { tab, r, c, ids, isAgain } of formulas()) {
     if (skips(cellKey(tab, r, c), ids)) continue
     const text = point(ids, tab)
     if (text === ids) continue
     const held = followers.get(tab) ?? []
     followers.set(tab, held)
-    held.push({ r, c, text, before: ids, numFmt: null })
+    held.push({ r, c, text, before: ids, numFmt: null, ...(isAgain && { isAgain }) })
   }
   return [...followers].map(([sheet, cells]) => ({ op: 'set', sheet, cells }))
 }
@@ -291,8 +394,9 @@ export function movedBack(
   const moved = new Set<string>()
   for (const { from, places } of moves)
     for (const [key, { r, c }] of places) moved.add(key).add(cellKey(from, r, c))
+  const left = new Map<string, string>()
   const isAsLeft = (sheet: string, { r, c, text, before }: FormCell) => {
-    const now = workbook.cellText(sheet, r, c) ?? ''
+    const now = left.get(cellKey(sheet, r, c)) ?? workbook.cellText(sheet, r, c) ?? ''
     return [before, text].some((one) => fromIds(one, sheet, lists) === now)
   }
   const written = new Set(moved)
@@ -308,6 +412,7 @@ export function movedBack(
       if (isAsLeft(step.sheet, cell)) {
         cells.push(cell)
         written.add(key)
+        left.set(key, fromIds(cell.text, step.sheet, lists))
       } else if (moved.has(key)) return null
     }
     if (cells.length) form.push({ ...step, cells })

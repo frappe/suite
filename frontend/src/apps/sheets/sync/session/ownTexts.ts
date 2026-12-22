@@ -1,12 +1,14 @@
+import type { Lists } from '../lists'
 import { canonical } from '../objects'
 import { fromIds, type CellText } from '../refs'
-import type { ObjectValue, PutStep } from '../steps'
+import type { ObjectValue, PutStep, TabStep } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import type { FormCell } from './forms'
 
 interface OwnText {
   text: CellText
   base: CellText
+  numFmt?: string
   cells?: FormCell[]
 }
 
@@ -15,18 +17,27 @@ interface OwnObject {
   base: ObjectValue | null
 }
 
+type Rows = Map<string, Map<string, OwnText>>
+
+interface Copy {
+  from: string
+  rows: Rows
+  objects: Map<string, OwnObject>
+}
+
 type Put = Pick<PutStep, 'sheet' | 'type' | 'id' | 'value' | 'before'>
+type ObjectPlace = Pick<Put, 'sheet' | 'type' | 'id'>
 
 export const isRetyped = (text: CellText): boolean =>
   typeof text !== 'string' || /^[=+-]/.test(text)
 
-const objectKey = ({ sheet, type, id }: Pick<Put, 'sheet' | 'type' | 'id'>) =>
-  `${sheet}|${type}|${id}`
+const objectKey = ({ sheet, type, id }: ObjectPlace) => `${sheet}|${type}|${id}`
 
 export class OwnTexts {
-  private readonly tabs = new Map<string, Map<string, Map<string, OwnText>>>()
+  private readonly tabs = new Map<string, Rows>()
   private readonly objects = new Map<string, OwnObject>()
-  private readonly copies = new Map<string, string>()
+  private readonly copies = new Map<string, Copy>()
+  private readonly added: TabStep[] = []
 
   get(sheet: string, r: string, c: string): OwnText | undefined {
     return this.tabs.get(sheet)?.get(r)?.get(c)
@@ -40,10 +51,11 @@ export class OwnTexts {
     cells.set(c, own)
   }
 
-  note(sheet: string, { r, c, text, before, isAgain }: FormCell): void {
+  note(sheet: string, { r, c, text, before, isAgain, numFmt }: FormCell): void {
     const held = isAgain ? this.get(sheet, r, c) : undefined
     const base = held ? held.base : before
-    this.set(sheet, r, c, { text, base })
+    const format = numFmt ?? held?.numFmt
+    this.set(sheet, r, c, format === undefined ? { text, base } : { text, base, numFmt: format })
   }
 
   notePut(put: Put): void {
@@ -53,12 +65,40 @@ export class OwnTexts {
     this.objects.set(key, { value: put.value, base: isAgain ? held.base : put.before })
   }
 
-  noteCopy(sheet: string, from: string): void {
-    this.copies.set(sheet, from)
+  noteTab(step: TabStep): void {
+    if (step.do !== 'add' && step.do !== 'duplicate') return
+    this.added.push(step)
+    if (step.do !== 'duplicate') return
+    const { from } = step
+    const rows: Rows = new Map()
+    for (const [r, cells] of this.tabs.get(from) ?? []) rows.set(r, new Map(cells))
+    const objects = new Map([...this.objects].filter(([key]) => key.startsWith(`${from}|`)))
+    this.copies.set(step.sheet, { from, rows, objects })
+  }
+
+  addTabs(lists: Lists): boolean {
+    for (const step of this.added) lists.apply(step)
+    return this.added.length > 0
   }
 
   copyOf(sheet: string): string | undefined {
-    return this.copies.get(sheet)
+    return this.copies.get(sheet)?.from
+  }
+
+  *copiedTabs(): Generator<[sheet: string, from: string]> {
+    for (const [sheet, { from }] of this.copies) yield [sheet, from]
+  }
+
+  copiedText(sheet: string, r: string, c: string): CellText | undefined {
+    return this.copies.get(sheet)?.rows.get(r)?.get(c)?.text
+  }
+
+  copiedObject(sheet: string, source: ObjectPlace): ObjectValue | null | undefined {
+    return this.copies.get(sheet)?.objects.get(objectKey(source))?.value
+  }
+
+  *all(): Generator<[sheet: string, r: string, c: string]> {
+    for (const sheet of this.tabs.keys()) for (const [r, c] of this.in(sheet)) yield [sheet, r, c]
   }
 
   *in(sheet: string): Generator<[r: string, c: string]> {
@@ -67,7 +107,45 @@ export class OwnTexts {
 
   waitingFor(workbook: SharedWorkbook, sheet: string, r: string, c: string): CellText | undefined {
     const own = this.get(sheet, r, c)
-    if (!own) return undefined
+    return own && this.isLanding(workbook, sheet, r, c, own) ? own.text : undefined
+  }
+
+  numFmtFor(workbook: SharedWorkbook, sheet: string, r: string, c: string): string | undefined {
+    const own = this.get(sheet, r, c)
+    return own && this.isLanding(workbook, sheet, r, c, own) ? own.numFmt : undefined
+  }
+
+  copiedFor(workbook: SharedWorkbook, sheet: string, r: string, c: string): CellText | undefined {
+    const copy = this.copies.get(sheet)
+    const own = copy?.rows.get(r)?.get(c)
+    return copy && own && this.isLanding(workbook, copy.from, r, c, own) ? own.text : undefined
+  }
+
+  objectFor(put: ObjectPlace, now: ObjectValue | null): ObjectValue | null | undefined {
+    const own = this.objectOf(put)
+    return own && canonical(own.base) === canonical(now) ? own.value : undefined
+  }
+
+  copiedObjectFor(
+    sheet: string,
+    source: ObjectPlace,
+    now: ObjectValue | null,
+  ): ObjectValue | null | undefined {
+    const own = this.copies.get(sheet)?.objects.get(objectKey(source))
+    return own && canonical(own.base) === canonical(now) ? own.value : undefined
+  }
+
+  objectOf(put: ObjectPlace): OwnObject | undefined {
+    return this.objects.get(objectKey(put))
+  }
+
+  private isLanding(
+    workbook: SharedWorkbook,
+    sheet: string,
+    r: string,
+    c: string,
+    own: OwnText,
+  ): boolean {
     const at = this.shownAs(workbook, sheet)
     const now = workbook.cellText(at, r, c) ?? ''
     const isNow = (text: CellText) => fromIds(text, at, workbook.lists) === now
@@ -75,23 +153,11 @@ export class OwnTexts {
       isNow(own.base) || !isRetyped(own.base)
         ? [own.base]
         : workbook.keptAs([{ sheet: at, r, c, text: own.base }])
-    return isNow(kept ?? own.base) ? own.text : undefined
-  }
-
-  objectFor(
-    put: Pick<Put, 'sheet' | 'type' | 'id'>,
-    now: ObjectValue | null,
-  ): ObjectValue | null | undefined {
-    const own = this.objectOf(put)
-    return own && canonical(own.base) === canonical(now) ? own.value : undefined
-  }
-
-  objectOf(put: Pick<Put, 'sheet' | 'type' | 'id'>): OwnObject | undefined {
-    return this.objects.get(objectKey(put))
+    return isNow(kept ?? own.base)
   }
 
   private shownAs(workbook: SharedWorkbook, sheet: string): string {
-    const from = workbook.lists.tab(sheet) ? undefined : this.copies.get(sheet)
+    const from = workbook.lists.tab(sheet) ? undefined : this.copyOf(sheet)
     return from === undefined ? sheet : this.shownAs(workbook, from)
   }
 }
