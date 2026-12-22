@@ -42,7 +42,12 @@ import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
 import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
-import { QUICK_ROW_ID, useQuickCreate } from '@/apps/calendar/composables/useQuickCreate'
+import {
+  isQuickRow,
+  QUICK_HELD_ID,
+  QUICK_ROW_ID,
+  useQuickCreate,
+} from '@/apps/calendar/composables/useQuickCreate'
 import { userStore } from '@/apps/calendar/stores/user'
 import { raiseToast } from '@/apps/calendar/utils'
 import {
@@ -533,16 +538,16 @@ const {
   slot: quickSlot,
   anchor: quickAnchor,
   opened: quickOpened,
-  row: quickRow,
+  rows: quickRows,
   open: openQuick,
   close: closeQuick,
+  hold: holdQuick,
+  release: releaseQuick,
   moveTo: moveQuick,
   draft: quickDraft,
 } = useQuickCreate(() => colorOf(store.calendars.data, `${FRAPPE_ACCOUNT}|${FRAPPE_LEAVE}`))
 
-const gridEvents = computed(() =>
-  quickRow.value ? [...visibleEvents.value, quickRow.value] : visibleEvents.value,
-)
+const gridEvents = computed(() => [...visibleEvents.value, ...quickRows.value])
 
 let popoverOpenAtPress = false
 useEventListener(
@@ -578,6 +583,15 @@ const openQuickCreate = (e: CalendarCellClickData) => {
 const quickSaved = async () => {
   await Promise.all([events.refetch(), todayEvents.refetch()]).catch(() => {})
   closeQuick()
+}
+
+const quickCreate = useTemplateRef('quickCreate')
+const keepQuickDraft = async () => {
+  const keeping = quickCreate.value?.keepAsDraft()
+  if (!keeping) return
+  holdQuick()
+  if (await keeping) await Promise.all([events.refetch(), todayEvents.refetch()]).catch(() => {})
+  releaseQuick()
 }
 
 const quickMoreOptions = ({
@@ -808,7 +822,7 @@ useKeyboardShortcut([
 ])
 
 const toggleEventDetail = (calendarEvent, anchor: Element | null = null, viaRail = false) => {
-  if (calendarEvent.id === QUICK_ROW_ID) return
+  if (isQuickRow(calendarEvent.id)) return
   clickedAnchor.value = anchor
   if (sameEvent(openEvent.value, calendarEvent)) return closeEventDetail()
   if (!viaRail) return handleEventClick({ calendarEvent })
@@ -1021,6 +1035,7 @@ watch([showRecurringEventModal, showNotifyModal], ([recurring, notify]) => {
 })
 
 const handleUpdate = (e) => {
+  if (e.id === QUICK_HELD_ID) return revertUpdate()
   if (e.id === QUICK_ROW_ID) {
     moveQuick(e)
     return anchorQuickToPill()
@@ -1320,10 +1335,12 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
         :anchor="quickAnchor"
         :side="quickSide"
         glides
+        @outside="keepQuickDraft"
         @close="closeQuick"
       >
         <QuickCreate
           v-if="quickSlot"
+          ref="quickCreate"
           :key="quickOpened"
           v-model="quickSlot"
           @saved="quickSaved"

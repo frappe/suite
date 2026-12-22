@@ -11,6 +11,7 @@
         :collision-padding="10"
         prioritize-position
         @interact-outside="onInteractOutside"
+        @pointer-down-outside="onPointerDownOutside"
         @focus-outside="onFocusOutside"
       >
         <div
@@ -44,7 +45,7 @@ const {
   glides?: boolean
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; outside: [] }>()
 
 const GLIDE = 'transform 500ms cubic-bezier(0.23, 1, 0.32, 1)'
 const DRAG_SLOP = 4
@@ -75,6 +76,11 @@ const onFocusOutside = (event: Event) => event.preventDefault()
 const onInteractOutside = (event: Event) => {
   const target = event.target instanceof Element ? event.target : null
   if (target && anchor?.contains(target)) event.preventDefault()
+}
+
+const onPointerDownOutside = (event: Event) => {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target || !anchor?.contains(target)) emit('outside')
 }
 
 const hideWhileDragged = (down: MouseEvent) => {

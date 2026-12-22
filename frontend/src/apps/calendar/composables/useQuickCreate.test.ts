@@ -18,6 +18,20 @@ describe('useQuickCreate', () => {
     })
   })
 
+  it('keeps the block on the grid after the popover closes, until the saved draft replaces it', () => {
+    const quick = useQuickCreate()
+    quick.open({ date: '2026-12-16', time: '14:00', allDay: false }, null)
+    quick.slot.value!.title = 'Design sync'
+    quick.hold()
+    quick.close()
+
+    expect(quick.rows.value).toMatchObject([
+      { title: 'Design sync', fromDate: '2026-12-16', fromTime: '14:00', isDraft: true },
+    ])
+    quick.release()
+    expect(quick.rows.value).toEqual([])
+  })
+
   it('draws the first block in the default calendar colour before the popover loads', () => {
     const quick = useQuickCreate()
     quick.open({ date: '2026-12-16', time: '14:00', allDay: false }, null, {
