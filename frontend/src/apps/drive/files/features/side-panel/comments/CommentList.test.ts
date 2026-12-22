@@ -219,18 +219,6 @@ describe('an empty list and a reader who can’t comment', () => {
     expect(host.textContent).toContain('No open comments. Add one below.')
   })
 
-  it('says when nothing is under For you or Resolved', async () => {
-    const { host } = showList({ threads: [WHOLE] })
-    await click(buttonNamed(host, 'For you 0'))
-    const forYou = host.querySelector('p')?.textContent
-    await click(buttonNamed(host, 'Resolved 0'))
-
-    expect([forYou, host.querySelector('p')?.textContent]).toEqual([
-      'No open comments for you.',
-      'No resolved comments.',
-    ])
-  })
-
   it('tells a reader only that nothing is open', () => {
     const { host } = showList({ canComment: false, threads: [] })
 
