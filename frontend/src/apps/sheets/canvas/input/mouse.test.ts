@@ -800,6 +800,22 @@ describe('double-click', () => {
     expect(h.opts.autoFitRow).toHaveBeenCalledWith(5)
   })
 
+  it('leaves sizes alone when the host does not allow resizing yet', () => {
+    const h = setup({}, { canResize: () => false })
+    const at = vi.spyOn(h.opts.hits, 'at')
+    h.hit({ kind: 'colHeader', col: 3 })
+    h.dbl()
+    h.hit({ kind: 'rowResize', row: 5 })
+    h.dbl()
+    h.down({ clientX: 300 })
+    expect(h.opts.autoFitCol).not.toHaveBeenCalled()
+    expect(h.opts.autoFitRow).not.toHaveBeenCalled()
+    expect(at).toHaveBeenLastCalledWith(300, expect.any(Number), expect.anything(), {
+      resize: false,
+      fill: true,
+    })
+  })
+
   it.each([
     { hit: { kind: 'rowResize', row: 5 }, fit: 'autoFitRow' },
     { hit: { kind: 'colResize', col: 5 }, fit: 'autoFitCol' },

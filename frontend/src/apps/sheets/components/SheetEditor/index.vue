@@ -804,6 +804,7 @@ import NamedRangesDialog from './NamedRangesDialog.vue'
 import { createNoteDrafts } from './noteDrafts'
 import NotePopover from './NotePopover.vue'
 import NotesPanel from './NotesPanel.vue'
+import { createOpeningEdits } from './openingEdits'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
@@ -839,7 +840,6 @@ import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
 import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
-import { useOpeningEdits } from './useOpeningEdits'
 import { usePersistence } from './usePersistence.js'
 import { usePhone } from './usePhone'
 import { usePivotIntegration } from './usePivotIntegration.js'
@@ -2040,19 +2040,22 @@ useFailureToasts(() => !!loadError.value)
 
 const phone = usePhone()
 const phoneMenu = computed(() => (phone.value ? phoneMenuItems(menuBar.value) : []))
+const isInitialLoad = ref(true)
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
 )
 const isOpening = computed(
   () =>
-    props.writable && collabState.value === 'pending' && collab.editingState.value === 'editing',
+    props.writable &&
+    isInitialLoad.value &&
+    collabState.value === 'pending' &&
+    collab.editingState.value === 'editing',
 )
 const viewOnly = computed(() => readOnly.value && !isOpening.value)
-const openingEdits = useOpeningEdits({
+const openingEdits = createOpeningEdits({
   isOpening: () => isOpening.value,
   mayEdit: () => !readOnly.value,
-  onDropped: () =>
-    toast.warning(__("What you changed while the sheet opened wasn't saved: it's view only now")),
+  onDropped: () => toast.warning(__("Changes made while the sheet was opening weren't saved")),
 })
 const whileOpening = openingEdits.hold
 function whenOpen(run, ...args) {
@@ -2085,7 +2088,6 @@ watch(
     immediate: true,
   },
 )
-const isInitialLoad = ref(true)
 _sheetTabs = useSheetTabs({
   names: () => _client()?.sheets ?? [currentSheet.value],
   run: (type, payload) => _dispatch(_command(type, payload)),
@@ -2760,7 +2762,8 @@ function _setupGridInstance() {
         if (readOnly.value) return
         doMoveRow(fromRow, toRow, count)
       }),
-      canEdit: () => !readOnly.value || isOpening.value,
+      canEdit: () => !viewOnly.value,
+      canResize: () => !readOnly.value,
     },
     lazyValues: true,
     onMac: isMacPlatform,
@@ -2906,6 +2909,7 @@ function _afterWorkbookLoaded() {
     !props.focused &&
     !props.followUser &&
     !grid.isEditing?.() &&
+    !openingEdits.hasHeld() &&
     last &&
     last !== currentSheet.value &&
     sheetNames.value.includes(last)
@@ -3376,7 +3380,7 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   insertRowsCols: whileOpening(() => _insertRowsColsFromSelection()),
   deleteRowsCols: whileOpening(() => _deleteRowsColsFromSelection()),
   applyNumberFormat: whileOpening((kind) => onNumberFormatChange(kind)),
-  pasteValues: () => doPasteSpecial('values'),
+  pasteValues: whileOpening(() => doPasteSpecial('values')),
   clearFormatting: heldTools.clearFormatting,
   hideRows: whileOpening(_atActiveCell(doHideRows)),
   hideCols: whileOpening(_atActiveCell(doHideCols)),
@@ -3387,7 +3391,7 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   applyBorder: heldTools.applyBorder,
   unhideRows: whileOpening(() => doUnhideAllRows()),
   unhideCols: whileOpening(() => doUnhideAllCols()),
-  pasteFormats: () => doPasteSpecial('formats'),
+  pasteFormats: whileOpening(() => doPasteSpecial('formats')),
   switchSheetBy: _switchSheetBy,
   addSheet: heldTools.addSheet,
   print: (kind) => print(kind),

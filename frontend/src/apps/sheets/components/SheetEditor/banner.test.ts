@@ -496,6 +496,25 @@ describe('opening a sheet', () => {
     expect(header.viewOnly).toBe(false)
   })
 
+  it.each([
+    { changed: false, restores: true },
+    { changed: true, restores: false },
+  ])(
+    'restores the last tab only when nothing was changed while it opened: changed $changed',
+    async ({ changed, restores }) => {
+      localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
+      const opening = openLater()
+      await mountEditor(false)
+      if (changed) tabsBar.addSheet()
+
+      opening.finish('live')
+      await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(sheetTabs.addSheet).toHaveBeenCalledTimes(changed ? 1 : 0))
+      if (restores) expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget')
+      else expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
+    },
+  )
+
   it('shows View only and inert tools from the first frame on a sheet you can only view', async () => {
     openLater()
     await mountEditor(false, null, true, false)

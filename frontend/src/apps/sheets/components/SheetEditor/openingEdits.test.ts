@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { useOpeningEdits } from './useOpeningEdits'
+import { createOpeningEdits } from './openingEdits'
 
 function setup() {
   let isOpening = true
   let mayEdit = true
   const onDropped = vi.fn()
-  const edits = useOpeningEdits({
+  const edits = createOpeningEdits({
     isOpening: () => isOpening,
     mayEdit: () => mayEdit,
     onDropped,
@@ -42,7 +42,7 @@ describe('edits made while a sheet opens', () => {
     expect(run).toHaveBeenCalledWith('B2')
   })
 
-  it('does not run them, and says how many, when the sheet opens view only', () => {
+  it('does not run them, and says so, when the sheet opens view only', () => {
     const { edits, onDropped, open } = setup()
     const run = vi.fn()
     edits.hold(run)()
@@ -50,7 +50,7 @@ describe('edits made while a sheet opens', () => {
 
     open(false)
     expect(run).not.toHaveBeenCalled()
-    expect(onDropped).toHaveBeenCalledExactlyOnceWith(2)
+    expect(onDropped).toHaveBeenCalledOnce()
   })
 
   it('says nothing when nothing waited', () => {

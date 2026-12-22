@@ -94,19 +94,19 @@ export function useClipboard({
     const kept = new Map(
       ['text/plain', 'text/html'].map((type) => [type, e.clipboardData?.getData(type) ?? '']),
     )
-    return { clipboardData: { getData: (type) => kept.get(type) ?? '' }, preventDefault() {} }
+    return { clipboardData: { getData: (type) => kept.get(type) ?? '' } }
   }
 
-  async function onDocPaste(e, isHeld = false) {
-    if (!isHeld && (!ownsKeyboard() || !_canvasActive('paste'))) return
-    if (readOnly.value) {
-      if (isHeld || !holdEdit || !isOpening()) return
-      e.preventDefault()
-      const kept = keptPaste(e)
-      holdEdit(() => void onDocPaste(kept, true))
-      return
-    }
+  function onDocPaste(e) {
+    if (!ownsKeyboard() || !_canvasActive('paste')) return
+    if (readOnly.value && !(holdEdit && isOpening())) return
     e.preventDefault()
+    if (!readOnly.value) return _pasteFrom(e)
+    const kept = keptPaste(e)
+    holdEdit(() => void _pasteFrom(kept))
+  }
+
+  async function _pasteFrom(e) {
     const destSel = getGrid().getSelection()
     const sn = currentSheet.value
 
