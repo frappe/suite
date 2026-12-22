@@ -70,6 +70,7 @@ import {
   type Edge,
 } from '../canvas/rectangle-interactions'
 import {
+  closedLoop,
   copyFreeDraw,
   createId,
   diamondFromPoints,
@@ -81,6 +82,7 @@ import {
   lineFromPoints,
   linePath,
   linePointAt,
+  LOOP_CLOSE_DISTANCE,
   moveFreeDraw,
   rectangleFromPoints,
   type FreeDrawShape,
@@ -3416,7 +3418,7 @@ function updateDraw(event: PointerEvent) {
   }
   const first = shape.points[0]!
   const last = shape.points.at(-1)!
-  if (shape.points.length > 2 && distance(first, last) * viewport.scale <= 12) {
+  if (shape.points.length > 2 && distance(first, last) * viewport.scale <= LOOP_CLOSE_DISTANCE) {
     shape.points[shape.points.length - 1] = { ...first }
   }
   Object.assign(shape, pointBounds(shape.points))
@@ -3425,10 +3427,14 @@ function updateDraw(event: PointerEvent) {
 function finishDraw(event: PointerEvent) {
   if (drawPointerId !== event.pointerId || !pendingDraw.value) return false
   if (event.type === 'pointerup') updateDraw(event)
+  const drawn = pendingDraw.value
+  const loop = closedLoop(drawn, LOOP_CLOSE_DISTANCE / latestViewport().scale)
+  const points = loop?.points ?? [...drawn.points]
   const shape = {
-    ...pendingDraw.value,
-    points: [...pendingDraw.value.points],
-    pressures: [...pendingDraw.value.pressures],
+    ...drawn,
+    ...pointBounds(points),
+    points,
+    pressures: loop?.pressures ?? [...drawn.pressures],
   }
   rectangles.value.push(shape)
   pendingDraw.value = undefined
