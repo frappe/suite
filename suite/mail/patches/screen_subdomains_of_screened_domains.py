@@ -2,6 +2,8 @@ import frappe
 
 from suite.mail.doctype.sieve_script.sieve_script import enqueue_automation_sieve_rebuilds
 
+ONLINE = True
+
 
 def execute() -> None:
     """Regenerate the automation Sieve script of every account that screens a whole domain, so an

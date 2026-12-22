@@ -24,6 +24,8 @@ from suite.mail.utils import log_mail_error
 from suite.mail.utils.user import get_account_emails
 from suite.utils import enqueue_job, user_context
 
+ONLINE = True
+
 BATCH_SIZE = 100
 
 JOB_TIMEOUT = 3600

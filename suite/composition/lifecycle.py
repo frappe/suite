@@ -95,6 +95,15 @@ def after_sync() -> None:
     clear_system_settings_cache()
 
 
+def online_expand() -> None:
+    """Make the tables the new release needs from its first request, while the old release still serves."""
+    from suite.content import ensure_tables as ensure_content_tables
+    from suite.sheets.sync.tables import ensure_tables as ensure_sync_tables
+
+    _run("content.ensure_tables", ensure_content_tables)
+    _run("sheets.sync.ensure_tables", ensure_sync_tables)
+
+
 def before_migrate() -> None:
     """Rebuild the module map from disk; the map cached from redis before a pull outlives clear_cache, and sync skips modules missing from it.
     Then rebuild content bundles a pull left out of date, before patches queue jobs that use them."""

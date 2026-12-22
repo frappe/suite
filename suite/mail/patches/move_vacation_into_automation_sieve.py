@@ -12,6 +12,8 @@ from suite.mail.utils import log_mail_error
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z
 from suite.utils import user_context
 
+ONLINE = True
+
 
 def execute() -> None:
     """Move each account's auto-reply from Stalwart's VacationResponse into a Vacation Response,

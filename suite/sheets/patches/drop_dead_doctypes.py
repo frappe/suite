@@ -17,6 +17,8 @@ patch is logged as skipped too and tried again on the next `migrate`.
 import frappe
 from frappe.modules.patch_handler import executed
 
+ONLINE = True
+
 DEAD_DOCTYPES = ("Sheet Op Log", "Sheet Collab State", "Sheet Seq", "Sheet Cell")
 DRIVE_MIGRATION_PATCHES = ("suite.drive.patches.build", "suite.drive.patches.cleanup")
 

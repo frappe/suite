@@ -8,6 +8,8 @@ drawing still in the trash moves when it is restored and opened (`suite.draw.pic
 
 from suite.draw.patches import store_pictures_in_drive
 
+ONLINE = True
+
 
 def execute() -> None:
     store_pictures_in_drive.execute()

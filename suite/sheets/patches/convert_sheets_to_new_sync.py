@@ -5,6 +5,8 @@ import frappe
 from suite.sheets.sync import converts
 from suite.sheets.sync.systems import new_sync_setting
 
+ONLINE = True
+
 
 def execute() -> None:
     """Queue the convert once migrate has committed this patch; a site set to `off` or `test` converts by hand."""

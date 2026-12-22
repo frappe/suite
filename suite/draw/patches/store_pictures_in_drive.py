@@ -13,6 +13,8 @@ from suite.content import log, tables
 from suite.draw.content import APP
 from suite.draw.pictures import store_pictures
 
+ONLINE = True
+
 
 def execute() -> None:
     retry = f"bench --site {frappe.local.site} execute suite.draw.patches.store_pictures_in_drive.execute"

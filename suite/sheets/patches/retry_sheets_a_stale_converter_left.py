@@ -10,6 +10,8 @@ from frappe.utils.logging import connection_for, log_table
 from suite.sheets.sync import converts
 from suite.sheets.sync.systems import new_sync_setting
 
+ONLINE = True
+
 STALE = "%: the converter failed: the built converter is of another version"
 
 
