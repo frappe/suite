@@ -53,6 +53,28 @@ describe('edits made while a sheet opens', () => {
     expect(onDropped).toHaveBeenCalledOnce()
   })
 
+  it('puts back what each edit was made on before running it', () => {
+    let place = 'A1'
+    const seen: string[] = []
+    const edits = createOpeningEdits({
+      isOpening: () => place !== 'open',
+      mayEdit: () => true,
+      onDropped: vi.fn(),
+      remember: () => {
+        const was = place
+        return () => (place = was)
+      },
+    })
+    const bold = edits.hold(() => seen.push(place))
+    bold()
+    place = 'C3'
+    bold()
+    place = 'open'
+    edits.release()
+    expect(seen).toEqual(['A1', 'C3'])
+    expect(place).toBe('open')
+  })
+
   it('says nothing when nothing waited', () => {
     const { onDropped, open } = setup()
     open(false)

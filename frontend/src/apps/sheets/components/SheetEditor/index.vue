@@ -2056,6 +2056,10 @@ const openingEdits = createOpeningEdits({
   isOpening: () => isOpening.value,
   mayEdit: () => !readOnly.value,
   onDropped: () => toast.warning(__("Changes made while the sheet was opening weren't saved")),
+  remember: () => {
+    const range = grid?.getSelection?.()
+    return () => range && grid?.setSelection?.(range)
+  },
 })
 const whileOpening = openingEdits.hold
 function whenOpen(run, ...args) {
