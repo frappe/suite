@@ -124,6 +124,32 @@ export class Grid {
     }
   }
 
+  typedBox(tab: TabView): [top: number, left: number, bottom: number, right: number] | null {
+    let box: [number, number, number, number] | null = null
+    for (const c of tab.content.usedCols) {
+      const col = tab.cols.pos(c)
+      if (col < 0) continue
+      const rows = Int32Array.from(this.engine.rowsWithData(tab.sheet, col)).sort()
+      const typed = (row: number) => {
+        const r = tab.rows.at(row)
+        return !!r && this.text({ tab, sheet: tab.sheet, r, c, row, col }) !== ''
+      }
+      const top = rows.findIndex(typed)
+      if (top < 0) continue
+      const bottom = rows.findLastIndex(typed)
+      const [first, last] = [rows[top]!, rows[bottom]!]
+      box = box
+        ? [
+            Math.min(box[0], first),
+            Math.min(box[1], col),
+            Math.max(box[2], last),
+            Math.max(box[3], col),
+          ]
+        : [first, col, last, col]
+    }
+    return box
+  }
+
   dataEnd(tab: TabView, saved = false): Record<Axis, number> {
     const end = { row: 0, col: 0 }
     const { usedCols, shownByPivot } = tab.content

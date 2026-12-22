@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { agentRequest } from './agentRequest'
+import { Grid } from './grid'
 import { packedFiles } from './nextCopy'
 import type { ObjectType, ObjectValue, Step } from './steps'
 import { DATA, MAIN, set, TestWorkbook } from './test-workbook'
@@ -162,6 +163,21 @@ describe('agentRequest describe', () => {
         },
       ],
     })
+  })
+
+  it('finds the used range of a 900 by 10 sheet without reading the text of every cell', async () => {
+    const cells: Record<string, string> = {}
+    for (let r = 2; r <= 901; r++) for (const c of 'BCDEFGHIJK') cells[`${c}${r}`] = `${c}${r}`
+    const parts = packedFiles(new TestWorkbook().do(set(cells)).save(1)).map((file) =>
+      Buffer.from(file, 'base64'),
+    )
+    const texts = vi.spyOn(Grid.prototype, 'text')
+
+    const answer = await ask('describe', {}, parts)
+
+    expect(answer).toMatchObject({ sheets: [{ name: 'Main', used: 'B2:K901' }, { used: null }] })
+    expect(texts.mock.calls.length).toBeLessThan(500)
+    texts.mockRestore()
   })
 })
 
