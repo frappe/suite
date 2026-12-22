@@ -46,6 +46,7 @@
       <Button
         v-if="page"
         size="lg"
+        :class="PHONE_ACTION"
         variant="solid"
         class="w-full"
         icon-left="lucide-link"
@@ -55,6 +56,7 @@
       <Button
         v-if="page"
         size="lg"
+        :class="PHONE_ACTION"
         class="w-full"
         icon-left="lucide-external-link"
         :label="__('Open page')"
@@ -79,6 +81,7 @@ import {
   type HostedBookingPage,
 } from '@/apps/calendar/utils/bookingPage'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { PHONE_ACTION } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const { page } = defineProps<{ page?: HostedBookingPage }>()

@@ -34,7 +34,7 @@ import { MeetIcon } from '@/apps/meet'
 import { refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
-import { useScreenSize } from '@/platform/phone-width'
+import { PHONE_ACTION, PHONE_ACTION_TABS, useScreenSize } from '@/platform/phone-width'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
@@ -464,6 +464,7 @@ const openInDesk = () =>
                 <Button
                   variant="subtle"
                   :size="variant === 'sheet' ? 'lg' : 'sm'"
+                  :class="PHONE_ACTION"
                   class="w-full"
                   :label="__('Join')"
                   @click="joinMeet"
@@ -685,6 +686,7 @@ const openInDesk = () =>
             <Button
               variant="solid"
               :size="variant === 'sheet' ? 'lg' : 'sm'"
+              :class="PHONE_ACTION"
               class="w-full"
               :label="__('Approve')"
               :loading="isApprovingLeave"
@@ -704,6 +706,7 @@ const openInDesk = () =>
           <span class="text-ink-gray-6 text-sm">{{ __('Going?') }}</span>
           <TabButtons
             class="w-full [&>div>[data-slot=tab-button]]:flex-1 [&>div]:w-full [&_[data-slot=tab-button]>span]:w-full"
+            :class="PHONE_ACTION_TABS"
             :size="variant === 'sheet' ? 'md' : 'sm'"
             :model-value="userResponse"
             :options="RSVP_OPTIONS"
@@ -740,6 +743,7 @@ const openInDesk = () =>
             <Button
               variant="subtle"
               :size="variant === 'sheet' ? 'lg' : 'md'"
+              :class="PHONE_ACTION"
               class="w-full"
               @click="emit('emailParticipants', participantsToEmail)"
             >

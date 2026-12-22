@@ -26,12 +26,14 @@
             :key="action.label"
             v-bind="action"
             size="lg"
+            :class="PHONE_ACTION"
             class="w-full"
             @click="run(action)"
           />
           <Button
             v-if="isQuestion"
             size="lg"
+            :class="PHONE_ACTION"
             class="w-full"
             :label="__('Cancel')"
             @click="run({ label: __('Cancel') })"
@@ -65,6 +67,7 @@ import { DialogTitle } from 'reka-ui'
 import { computed, reactive, useSlots } from 'vue'
 
 import { useScreenSize } from '@/composables/useScreenSize'
+import { PHONE_ACTION } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const props = withDefaults(defineProps<DialogProps>(), {
