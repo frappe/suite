@@ -1,7 +1,8 @@
+import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-import { confirmed } from './comment-list-fakes'
+import { confirmed, me } from './comment-list-fakes'
 import {
   buttonNamed,
   click,
@@ -17,6 +18,8 @@ import {
   showList,
   WHOLE,
 } from './comment-list-fixtures'
+import { keepDraft } from './commentDrafts'
+import { useCommentDrafts } from './useCommentDrafts'
 
 vi.mock('@/platform/session', async () => {
   const { fakeSession } = await import('./comment-list-fakes')
@@ -134,6 +137,35 @@ describe('comments not yet posted', () => {
       'Asha Rao Draft Half a thought',
       ['Half a thought'],
     ])
+  })
+
+  it('shows written comments kept from before a reload as draft rows, not in the box', async () => {
+    keepDraft(me.id, 'doc-1', {
+      clientId: 'a',
+      anchor: 'on-some-text',
+      text: 'First',
+      isSent: false,
+    })
+    keepDraft(me.id, 'doc-1', {
+      clientId: 'b',
+      anchor: 'on-some-text',
+      text: 'Second',
+      isSent: false,
+    })
+    const drafts = useCommentDrafts({
+      session: fromPartial({ nodeId: 'doc-1' }),
+      user: me.id,
+      room: () => null,
+      refreshThreads: async () => {},
+    })
+
+    const { host } = showList({ threads: [], drafts })
+    await settled()
+
+    expect([
+      host.querySelectorAll('textarea[aria-label="Add a comment on the text"]').length,
+      rows(host),
+    ]).toEqual([0, ['Asha Rao Draft First', 'Asha Rao Draft Second']])
   })
 
   it('posts from the box and retries from Retry, opening the thread once Drive takes it', async () => {

@@ -51,17 +51,26 @@ function keepShownDraft(
   keepDraft(user, node, { clientId, anchor, text, isSent })
 }
 
+function restored(draft: CommentDraft): ShownDraft {
+  return { ...draft, isPosting: false, isHeld: !!draft.text.trim() }
+}
+
+function hold(draft: ShownDraft) {
+  draft.isHeld = true
+}
+
+function release(draft: ShownDraft) {
+  draft.isHeld = false
+}
+
 function deviceDrafts(user: string, node: string) {
-  const kept = readDrafts(user, node).map((draft) => ({
-    ...draft,
-    isPosting: false,
-    isHeld: false,
-  }))
-  const drafts = ref<ShownDraft[]>(kept)
+  const drafts = ref<ShownDraft[]>(readDrafts(user, node).map(restored))
   followOtherTabs(user, node, drafts)
 
   return {
     drafts,
+    hold,
+    release,
     start(anchor: string) {
       const draft = newDraft(anchor)
       keepShownDraft(user, node, draft)
@@ -74,12 +83,6 @@ function deviceDrafts(user: string, node: string) {
     send(draft: ShownDraft) {
       draft.isSent = true
       keepShownDraft(user, node, draft)
-    },
-    hold(draft: ShownDraft) {
-      draft.isHeld = true
-    },
-    release(draft: ShownDraft) {
-      draft.isHeld = false
     },
     discard(draft: ShownDraft) {
       dropDraft(user, node, draft.clientId)
