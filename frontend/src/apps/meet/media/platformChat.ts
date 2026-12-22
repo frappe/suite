@@ -62,11 +62,13 @@ export function createPlatformChat(
       listener?.(value)
       return
     }
-    delivery = delivery.then(async () => {
-      const opened = await encryption.open(value)
-      if (opened === undefined || listeners.get(name) !== listener) return
-      listener(name === 'chat:snapshot' ? markUnavailable(value, opened) : opened)
-    })
+    delivery = delivery
+      .then(async () => {
+        const opened = await encryption.open(value)
+        if (opened === undefined || listeners.get(name) !== listener) return
+        listener(name === 'chat:snapshot' ? markUnavailable(value, opened) : opened)
+      })
+      .catch((error: unknown) => console.error('Failed to deliver a chat update:', error))
   }
 
   function markUnavailable(sealed: unknown, opened: unknown) {

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { bufferToBase64 } from '../utils/media/e2eePrimitives'
+import { bufferToBase64, bytesFromBase64 } from '../utils/media/e2eePrimitives'
 import { TsMlsEpochProtocolProvider } from '../utils/media/EpochProtocolProvider'
 import { createCallKeys, type CallKey, type CallKeyServer } from './callKeys'
 
@@ -51,12 +51,14 @@ function call() {
       },
       async changes({ after }) {
         const own = offers.get(participant)?.sender_id
+        const welcomed = epochs.findIndex(({ joined }) => own !== undefined && joined.includes(own))
+        const from = after || (welcomed < 0 ? epochs.length : welcomed)
         return {
           revision,
           epoch: epochs.length,
           members: members(),
-          epochs: epochs.slice(after).map(({ commit, welcome, joined }, index) => ({
-            epoch: after + index + 1,
+          epochs: epochs.slice(from).map(({ commit, welcome, joined }, index) => ({
+            epoch: from + index + 1,
             commit,
             joined,
             welcome: own !== undefined && joined.includes(own) ? welcome : undefined,
@@ -68,18 +70,20 @@ function call() {
 
   function join(name: string, overrides: Partial<CallKeyServer> = {}) {
     const adopted: CallKey[] = []
+    const onLost = vi.fn()
     const keys = createCallKeys({
       meetingId: 'room',
       participantId: () => name,
       server: { ...server(name), ...overrides },
       present: () => present,
       onKey: (key) => void adopted.push(key),
+      onLost,
     })
     open.push(keys)
     present.add(name)
     listeners.set(name, keys.update)
     changed()
-    return { adopted, keys }
+    return { adopted, keys, onLost }
   }
 
   function leave(name: string) {
@@ -89,7 +93,7 @@ function call() {
     changed()
   }
 
-  return { join, leave, server, present }
+  return { join, leave, server, present, changed }
 }
 
 const text = (key: CallKey | undefined) => key && `${key.version}:${key.secret.join()}`
@@ -179,4 +183,78 @@ it('leaves out a key package that claims to be someone else', async () => {
   await agreed([ann, ben], ['ann', 'ben'])
   const everAdded = ann.adopted.flatMap((key) => key.members.map((member) => member.senderId))
   expect(everAdded).not.toContain(5)
+})
+
+it('follows keys that changed before a newcomer first asked', async () => {
+  const { join, server } = call()
+  const ann = join('ann')
+  await agreed([ann], ['ann'])
+  const real = server('ben')
+  let offered = false
+  const ben = join('ben', {
+    async offer(input) {
+      offered = true
+      return real.offer(input)
+    },
+    async changes(input) {
+      if (offered) await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(3))
+      return real.changes(input)
+    },
+  })
+  await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(2))
+  const cal = join('cal')
+  const key = await agreed([ann, ben, cal], ['ann', 'ben', 'cal'])
+  expect(key.version).toBe(3)
+  expect(ben.onLost).not.toHaveBeenCalled()
+})
+
+it('gives up its key when others remove it, then gets a new one', async () => {
+  const { join, present, changed } = call()
+  const ann = join('ann')
+  const ben = join('ben')
+  await agreed([ann, ben], ['ann', 'ben'])
+  const before = ben.onLost.mock.calls.length
+  present.delete('ben')
+  changed()
+  await vi.waitFor(() => expect(ben.onLost).toHaveBeenCalledTimes(before + 1))
+  present.add('ben')
+  changed()
+  await agreed([ann, ben], ['ann', 'ben'])
+})
+
+it('does not trust a member someone added under another name', async () => {
+  const { join, server, present } = call()
+  const ann = join('ann')
+  await agreed([ann], ['ann'])
+  const mls = new TsMlsEpochProtocolProvider()
+  const packageFor = (userId: string, senderId: number) =>
+    mls.generateKeyPackage({
+      groupId: 'room',
+      userId,
+      deviceId: String(senderId),
+      senderId,
+      signingPubKey: `${userId}-${senderId}`,
+    })
+  const eve = await packageFor('eve', 5)
+  const eveServer = server('eve')
+  present.add('eve')
+  await eveServer.offer({
+    sender_id: 5,
+    key_package: bufferToBase64(mls.encodeKeyPackage(eve.publicPackage)),
+  })
+  await agreed([ann], ['ann', 'eve'])
+  const [added] = (await eveServer.changes({ after: 0 })).epochs
+  const welcome = mls.decodeWelcome(bytesFromBase64(added.welcome!))
+  const joined = await mls.joinFromWelcome(welcome, eve.publicPackage, eve.privatePackage)
+  const forged = await packageFor('ann', 6)
+  const { commit } = await mls.replaceMembers(joined.state, [forged.publicPackage], [])
+  const stored = await eveServer.commit({
+    epoch: added.epoch + 1,
+    commit: bufferToBase64(mls.encodeCommit(commit)),
+    joined: [],
+  })
+  expect(stored.accepted).toBe(true)
+  await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(added.epoch + 2))
+  const everTrusted = ann.adopted.flatMap((key) => key.members.map((member) => member.senderId))
+  expect(everTrusted).not.toContain(6)
 })

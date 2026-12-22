@@ -32,6 +32,11 @@ class TestCallKeys(AlternateCallTestCase):
         self.assertFalse(keys.commit(**second, epoch=2, joined=[], commit="outsider")["accepted"])
         self.assertFalse(keys.commit(**first, epoch=3, joined=[], commit="gap")["accepted"])
         self.assertFalse(keys.commit(**third, epoch=2, joined=[])["accepted"])
+        for joined in ([3], [1], [2, 2]):
+            with self.subTest(joined=joined):
+                self.assertFalse(
+                    keys.commit(**first, epoch=2, joined=joined, commit="add", welcome="hello")["accepted"]
+                )
         with patch("frappe.publish_realtime") as publish:
             accepted = keys.commit(**first, epoch=2, joined=[2], commit="add", welcome="hello")
         self.assertTrue(accepted["accepted"])
@@ -55,8 +60,12 @@ class TestCallKeys(AlternateCallTestCase):
         )
         with self.assertRaises(frappe.PermissionError):
             keys.changes(**second, after=0)
+        self.assertFalse(self.offer(third, 2))
         self.assertTrue(keys.commit(**first, epoch=3, joined=[], commit="remove")["accepted"])
-        self.assertTrue(keys.commit(**third, epoch=4, joined=[])["accepted"])
+        self.assertTrue(keys.commit(**first, epoch=4, joined=[3], commit="add", welcome="hi")["accepted"])
+        self.assertTrue(keys.commit(**first, epoch=5, joined=[], commit="update")["accepted"])
+        self.assertEqual([item["epoch"] for item in keys.changes(**third, after=0)["epochs"]], [4, 5])
+        self.assertTrue(keys.commit(**third, epoch=6, joined=[])["accepted"])
         self.assertEqual(self.keyed(first), {3})
 
     def test_encrypted_calls_refuse_plain_chat_and_polls_and_plain_calls_refuse_keys(self):

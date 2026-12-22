@@ -293,6 +293,9 @@ export function usePlatformConnection(
       participantId = response.chat?.participantId ?? ''
       await instance.join(signaling, grant)
       if (activation === epoch) await callEncryption?.start(ENCRYPTION_WAIT_MS)
+      const latest = instance.getSnapshot()
+      if (callEncryption && latest.state === 'closed' && latest.recovery !== 'recovering')
+        throw latest.error ?? new Error('The call closed while joining')
     }
   }
 

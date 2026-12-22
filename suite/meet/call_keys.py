@@ -1,7 +1,7 @@
 """Redis key exchange for encrypted alternate calls.
 
-Holds public key packages and MLS messages, never a key. Each epoch is written once, so
-participants who change keys at the same time agree on one result.
+Holds public key packages and MLS messages, never a key. Callers of `offer` and `commit` hold the
+room lock, so each epoch is written once and participants who change keys together agree on one result.
 """
 
 import json
@@ -49,10 +49,10 @@ class CallKeys:
             return int(query.hget(self.key, "revision").expire(self.key, IDLE_TTL).execute()[0] or 0)
 
     def offer(self, participant: str, sender_id: int, key_package: str) -> bool:
-        if any(
-            member["sender_id"] == sender_id and member["participant"] != participant
-            for member in self._members(self._epochs())
-        ):
+        epochs = self._epochs()
+        taken = [(member["participant"], member["sender_id"]) for member in self._members(epochs)]
+        taken += self._group(epochs).items()
+        if any(holder != participant and held == sender_id for holder, held in taken):
             return False
         member = {
             "endpoint": self.endpoints[participant],
@@ -60,6 +60,8 @@ class CallKeys:
             "key_package": key_package,
         }
         with frappe.cache.pipeline() as transaction:
+            for departed in set(self._names("member:")) - set(self.endpoints):
+                transaction.hdel(self.key, f"member:{departed}")
             transaction.hset(self.key, f"member:{participant}", json.dumps(member))
             self._touch(transaction)
         return True
@@ -75,13 +77,19 @@ class CallKeys:
         author = next((item for item in members if item["participant"] == participant), None)
         if not author or (commit is not None and not author["keyed"]):
             return False
-        group = [author["sender_id"]]
-        if commit is not None:
-            group = [item["sender_id"] for item in members if item["keyed"] or item["sender_id"] in joined]
-        entry = {"commit": commit, "welcome": welcome, "joined": joined, "group": group}
-        if not frappe.cache.hsetnx(self.key, f"epoch:{epoch}", json.dumps(entry)):
+        waiting = {item["sender_id"] for item in members if not item["keyed"]}
+        if len(joined) != len(set(joined)) or not waiting.issuperset(joined):
             return False
+        group = {participant: author["sender_id"]}
+        if commit is not None:
+            group = {
+                item["participant"]: item["sender_id"]
+                for item in members
+                if item["keyed"] or item["sender_id"] in joined
+            }
+        entry = {"commit": commit, "welcome": welcome, "joined": joined, "group": group}
         with frappe.cache.pipeline() as transaction:
+            transaction.hset(self.key, f"epoch:{epoch}", json.dumps(entry))
             transaction.hdel(self.key, f"epoch:{epoch - KEPT_EPOCHS}")
             self._touch(transaction)
         return True
@@ -93,8 +101,10 @@ class CallKeys:
         own = next((item["sender_id"] for item in members if item["participant"] == participant), None)
         newer = sorted(epoch for epoch in epochs if epoch > after)
         entries: list[KeyEpoch] = []
+        following = after > 0
         for epoch, entry in zip(newer, self._read([f"epoch:{epoch}" for epoch in newer]), strict=True):
-            if entry is None or (not after and own not in entry["joined"]):
+            following = following or (entry is not None and own in entry["joined"])
+            if entry is None or not following:
                 continue
             item: KeyEpoch = {"epoch": epoch, "commit": entry["commit"], "joined": entry["joined"]}
             if own in entry["joined"] and entry["welcome"]:
@@ -119,23 +129,28 @@ class CallKeys:
             values = query.hmget(self.key, fields).execute()[0]
         return [json.loads(value) if value else None for value in values]
 
-    def _epochs(self) -> list[int]:
+    def _names(self, prefix: str) -> list[str]:
         with frappe.cache.pipeline(transaction=False) as query:
-            fields = query.hkeys(self.key).execute()[0]
-        return [int(field.split(b":")[1]) for field in fields if field.startswith(b"epoch:")]
+            fields = [field.decode() for field in query.hkeys(self.key).execute()[0]]
+        return [field.removeprefix(prefix) for field in fields if field.startswith(prefix)]
+
+    def _epochs(self) -> list[int]:
+        return [int(name) for name in self._names("epoch:")]
+
+    def _group(self, epochs: list[int]) -> dict[str, int]:
+        head = self._read([f"epoch:{max(epochs, default=0)}"])[0]
+        return head["group"] if head else {}
 
     def _members(self, epochs: list[int]) -> list[KeyMember]:
         participants = list(self.endpoints)
-        head, *offers = self._read(
-            [f"epoch:{max(epochs, default=0)}", *(f"member:{participant}" for participant in participants)]
-        )
-        group = head["group"] if head else []
+        offers = self._read([f"member:{participant}" for participant in participants])
+        group = self._group(epochs)
         return [
             {
                 "participant": participant,
                 "sender_id": offer["sender_id"],
                 "key_package": offer["key_package"],
-                "keyed": offer["sender_id"] in group,
+                "keyed": group.get(participant) == offer["sender_id"],
             }
             for participant, offer in zip(participants, offers, strict=True)
             if offer and offer["endpoint"] == self.endpoints[participant]

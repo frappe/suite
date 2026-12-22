@@ -229,3 +229,25 @@ it('switches to encryption when the call it enters turns out to be encrypted', a
     vi.unstubAllGlobals()
   }
 })
+
+it('reports a call that closes while it waits for the first encryption key', async () => {
+  vi.stubGlobal('RTCRtpScriptTransform', class {})
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const joining = fixture(
+    async (emit) => {
+      emit({ state: 'joined' })
+      setTimeout(() => emit({ state: 'closed', error: new Error('dropped') }), 100)
+    },
+    { ...route, end_to_end_encrypted: true },
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(6000)
+    const { connection, stop } = await joining
+    expect(connection.state.value).toBe('preview')
+    expect(connection.error.value).not.toBe('')
+    stop()
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})

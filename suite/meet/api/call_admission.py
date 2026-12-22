@@ -24,10 +24,16 @@ class Admission:
 
 
 def admit(
-    meeting_id: str, call_id: str, connection_id: str, guest_id: str | None, guest_session_token: str | None
+    meeting_id: str,
+    call_id: str,
+    connection_id: str,
+    guest_id: str | None,
+    guest_session_token: str | None,
+    *,
+    lock: bool = False,
 ) -> Admission:
     _redact_guest_proof_from_request()
-    room = media.room_doc(meeting_id)
+    room = media.room_doc(meeting_id, lock=lock)
     call = media.current_call(room, call_id)
     user, lease, _ = media.admitted_connection(room, call, connection_id, guest_id, guest_session_token)
     name = lease.guest_name if lease else frappe.get_cached_value("User", user, "full_name") or user

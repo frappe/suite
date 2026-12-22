@@ -72,6 +72,10 @@ export function createCallEncryption(options: {
       state.setContextReady(fingerprint)
       for (const resolve of waiting) resolve()
     },
+    onLost() {
+      current = undefined
+      for (const worker of senders.values()) worker.postMessage({ type: 'wipe' })
+    },
   })
 
   const context = (key: CallKey) => ({
@@ -203,7 +207,10 @@ export function createCallEncryption(options: {
     update: () => void keys.update(),
     observe: keys.observe,
     snapshotChanged(next: MediaSnapshot) {
-      if (next.recovery === 'recovering' || next.state !== 'joined') return
+      if (next.recovery === 'recovering' || next.state !== 'joined') {
+        lastPresent = ''
+        return
+      }
       const published = new Set(next.publications.map((publication) => publication.id))
       for (const [producerId, receiver] of receivers) {
         if (!published.has(producerId)) {

@@ -13,6 +13,7 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 MAX_KEY_PACKAGE = 4 * 1024
 MAX_COMMIT = 64 * 1024
 MAX_WELCOME = 512 * 1024
+MAX_JOINS = 30
 
 
 class KeyResult(TypedDict):
@@ -20,9 +21,15 @@ class KeyResult(TypedDict):
 
 
 def _admitted(
-    meeting_id: str, call_id: str, connection_id: str, guest_id: str | None, guest_session_token: str | None
+    meeting_id: str,
+    call_id: str,
+    connection_id: str,
+    guest_id: str | None,
+    guest_session_token: str | None,
+    *,
+    lock: bool = False,
 ) -> tuple[Admission, CallKeys]:
-    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token, lock=lock)
     if not admitted.encrypted:
         media_route.access_denied()
     return admitted, CallKeys(call_id, admitted.connections)
@@ -47,7 +54,7 @@ def offer(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> KeyResult:
-    admitted, keys = _admitted(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    admitted, keys = _admitted(meeting_id, call_id, connection_id, guest_id, guest_session_token, lock=True)
     if not _valid_sender(sender_id) or not _valid_text(key_package, MAX_KEY_PACKAGE):
         frappe.throw(_("Invalid encryption key message"))
     accepted = keys.offer(admitted.participant, sender_id, key_package)
@@ -69,10 +76,11 @@ def commit(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> KeyResult:
-    admitted, keys = _admitted(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    admitted, keys = _admitted(meeting_id, call_id, connection_id, guest_id, guest_session_token, lock=True)
     if (
         type(epoch) is not int
         or not isinstance(joined, list)
+        or len(joined) > MAX_JOINS
         or not all(_valid_sender(item) for item in joined)
         or (commit is not None and not _valid_text(commit, MAX_COMMIT))
         or (welcome is not None and not _valid_text(welcome, MAX_WELCOME))

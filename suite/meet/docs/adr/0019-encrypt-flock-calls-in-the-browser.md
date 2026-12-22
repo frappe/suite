@@ -18,7 +18,10 @@ participant to commit and times them out, which needs a server that tracks who i
   waits 15 seconds, or finds nobody present with the key, starts over.
 - Joining or leaving changes the key. Browsers read frames under the old key for two seconds and switch
   what they send after half a second, so the change does not freeze video.
-- A track is read only with the signing key of the participant Flock says owns it.
+- A track is read only with the signing key of the participant Flock says owns it, and that key must match
+  the one Suite holds for that participant. Flock also says which track is a camera and which is a screen,
+  so a dishonest Flock could swap the two for one person.
+- A browser that loses its place in the group sends nothing until it has a new key.
 - A call keeps the encryption it started with. Turning encryption on during a call applies to the next one.
   Rooms with encryption on no longer fall back to the old SFU.
 - Chat and poll text is sealed as `e2ee:<epoch>:<base64>`, and Suite refuses plain text in an encrypted
