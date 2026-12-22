@@ -24,5 +24,8 @@ could forge and which stops when the Sharer's tab does.
   the recorder browser before the SFU, so no recorder meets a version it refuses.
 - Suite tells the card after each share change commits, and again on each keep-alive, so an SFU that
   restarts learns the card back within 30 seconds. Telling is best effort and never fails the share.
-- The recorder pins the card like the live tile. A call on the alternate media backend
-  (ADR 0016) has no SFU recorder; its recording shows no card.
+- The recorder pins the card like the live tile.
+- A call on Flock (ADR 0016) has Flock's own recorder. Suite tells Flock the same card through
+  `POST /v1/recording/content-share` with the site's Flock secret and the call's session, and Flock
+  drops it 90 seconds after it was last told. Flock gives a screen share the main tile over the card. A
+  site with recording off sends Flock no card, only removals.

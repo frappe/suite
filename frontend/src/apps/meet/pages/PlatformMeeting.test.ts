@@ -47,7 +47,10 @@ const guest: GuestState = vi.hoisted(() => {
     },
   }
 })
-const platform: { state: Ref<string> | null } = vi.hoisted(() => ({ state: null }))
+const platform: { state: Ref<string> | null; snapshot: Ref<unknown> | null } = vi.hoisted(() => ({
+  state: null,
+  snapshot: null,
+}))
 const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
 
 vi.mock('frappe-ui', async () => {
@@ -67,8 +70,18 @@ vi.mock('frappe-ui', async () => {
         () =>
           h('button', { ...attrs, onClick: () => emit('click') }, props.label),
     },
-    Dialog: empty,
-    toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn(), loading: vi.fn() },
+    Dialog: {
+      props: ['open', 'title'],
+      setup: (props: { open?: boolean; title?: string }) => () =>
+        props.open ? h('div', { role: 'dialog' }, props.title) : null,
+    },
+    toast: Object.assign(vi.fn(), {
+      error: vi.fn(),
+      success: vi.fn(),
+      info: vi.fn(),
+      dismiss: vi.fn(),
+      loading: vi.fn(),
+    }),
   }
 })
 vi.mock('@/api', () => ({
@@ -107,7 +120,7 @@ vi.mock('../media/usePlatformConnection', () => ({
   usePlatformConnection: () => ({
     client: shallowRef(undefined),
     sdk: shallowRef(undefined),
-    snapshot: shallowRef(undefined),
+    snapshot: (platform.snapshot = shallowRef()),
     state: (platform.state = ref('joined')),
     error: ref(''),
     closeCode: ref(''),
@@ -277,5 +290,29 @@ describe('guests on the alternate media backend', () => {
         guest_session_token: 'proof-1',
       }),
     )
+  })
+})
+
+describe('a call everyone else has left', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('asks after two minutes whether to stay, and stops asking when someone returns', async () => {
+    vi.useFakeTimers()
+    const me = { connection: 'me', subject: 'me', local: true }
+    const ana = { connection: 'ana', subject: 'ana' }
+    const root = mountPlatformMeeting()
+    const show = async (participants: object[]) => {
+      platform.snapshot!.value = { participants }
+      await settle()
+    }
+    await show([me, ana])
+    await show([me])
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(root.querySelector('[role=dialog]')).toBeNull()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(root.querySelector('[role=dialog]')?.textContent).toBe('You’re the only one here')
+
+    await show([me, ana])
+    expect(root.querySelector('[role=dialog]')).toBeNull()
   })
 })
