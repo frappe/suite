@@ -83,12 +83,16 @@ class AccountUpdate(TypedDict):
     get_started_hidden: NotRequired[bool]
 
 
+Weekday = Literal["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
 class Site(TypedDict):
     is_onboarded: bool
     can_onboard: bool
     workspace_name: str
     workspace_logo: str
     allow_public_links: bool
+    first_day_of_the_week: Weekday
 
 
 class CompleteOnboarding(TypedDict):
@@ -105,6 +109,7 @@ class UpdateSiteSettings(TypedDict):
     workspace_name: NotRequired[str]
     workspace_logo: NotRequired[str]
     allow_public_links: NotRequired[bool]
+    first_day_of_the_week: NotRequired[Weekday]
 
 
 class User(TypedDict):
@@ -516,6 +521,7 @@ def site_get() -> Site:
         **account.get_onboarding_state(),
         **account.get_workspace(),
         "allow_public_links": public_links_allowed(),
+        "first_day_of_the_week": account.get_week_start(),
     }
 
 
@@ -533,10 +539,11 @@ def site_patch(
     workspace_name: Given = None,
     workspace_logo: Given = None,
     allow_public_links: Given = None,
+    first_day_of_the_week: Given = None,
 ) -> Site:
     onboarding = is_onboarded is not None or timezone is not None
     branding = workspace_name is not None or workspace_logo is not None
-    settings = branding or allow_public_links is not None
+    settings = branding or allow_public_links is not None or first_day_of_the_week is not None
     if onboarding == settings:
         frappe.throw(_("Change onboarding or site settings in one request"), BadRequest)
     if onboarding:
@@ -546,6 +553,8 @@ def site_patch(
         return site_get()
     if allow_public_links is not None and not isinstance(allow_public_links, bool):
         frappe.throw(_("allow_public_links must be true or false"), BadRequest)
+    if first_day_of_the_week is not None and first_day_of_the_week not in account.WEEKDAYS:
+        frappe.throw(_("first_day_of_the_week must be a day of the week"), BadRequest)
     if branding:
         account.update_workspace(
             _required_text(workspace_name, "workspace_name"),
@@ -553,6 +562,8 @@ def site_patch(
         )
     if isinstance(allow_public_links, bool):
         account.update_public_links(allow_public_links)
+    if first_day_of_the_week is not None:
+        account.update_week_start(first_day_of_the_week)
     return site_get()
 
 

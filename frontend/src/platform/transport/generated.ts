@@ -805,6 +805,8 @@ export type SiteGetOutput = {
   workspace_name: string
   workspace_logo: string
   allow_public_links: boolean
+  first_day_of_the_week:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SiteGetError = never
@@ -853,6 +855,8 @@ export type SitePatchCompleteOnboardingOutput = {
   workspace_name: string
   workspace_logo: string
   allow_public_links: boolean
+  first_day_of_the_week:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SitePatchCompleteOnboardingError = 'BadRequest' | 'PermissionError'
@@ -880,6 +884,8 @@ export type SitePatchUpdateSiteSettingsInput = {
   workspace_name?: string
   workspace_logo?: string
   allow_public_links?: boolean
+  first_day_of_the_week?:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SitePatchUpdateSiteSettingsOutput = {
@@ -888,6 +894,8 @@ export type SitePatchUpdateSiteSettingsOutput = {
   workspace_name: string
   workspace_logo: string
   allow_public_links: boolean
+  first_day_of_the_week:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SitePatchUpdateSiteSettingsError = 'BadRequest' | 'PermissionError'

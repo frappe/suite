@@ -23,6 +23,7 @@ declare global {
     suite_allow_public_links?: boolean
     disable_slides_service_worker?: boolean
     max_file_size?: number
+    first_day_of_the_week?: string
     translatedMessages?: Record<string, string>
     __?: (message: string, replace?: Array<string | number>) => string
   }

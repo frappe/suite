@@ -1,29 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 
-import { localeWeekStart } from '@/apps/calendar/utils/weekStart'
+import dayjs from '@/apps/calendar/utils/dayjs'
+import { startOfWeek, weekdayInitials } from '@/apps/calendar/utils/weekStart'
+import { useWorkspace } from '@/platform/workspace'
 
-describe('localeWeekStart', () => {
-  afterEach(() => vi.unstubAllGlobals())
+it('starts every calendar week on the day the workspace picks', () => {
+  const wednesday = dayjs('2026-12-16')
+  expect(startOfWeek(wednesday).format('YYYY-MM-DD')).toBe('2026-12-13')
+  expect(weekdayInitials.value.join('')).toBe('SMTWTFS')
 
-  it('starts a Sunday locale on Sunday', () => {
-    expect(localeWeekStart('en-US')).toBe(0)
+  useWorkspace().setWorkspace({
+    workspace_name: '',
+    workspace_logo: '',
+    first_day_of_the_week: 'Monday',
   })
 
-  it('starts a Monday locale on Monday', () => {
-    expect(localeWeekStart('en-GB')).toBe(1)
-  })
-
-  it('reads the region when the browser has no week info', () => {
-    class LocaleWithoutWeek extends Intl.Locale {}
-    Object.defineProperties(LocaleWithoutWeek.prototype, {
-      getWeekInfo: { value: undefined },
-      weekInfo: { value: undefined },
-    })
-    vi.stubGlobal('Intl', { ...Intl, Locale: LocaleWithoutWeek })
-
-    expect(localeWeekStart('en-IN')).toBe(0)
-    expect(localeWeekStart('ar-EG')).toBe(6)
-    expect(localeWeekStart('de-DE')).toBe(1)
-    expect(localeWeekStart('en')).toBe(0)
-  })
+  expect(startOfWeek(wednesday).format('YYYY-MM-DD')).toBe('2026-12-14')
+  expect(weekdayInitials.value.join('')).toBe('MTWTFSS')
 })

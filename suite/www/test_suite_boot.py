@@ -30,6 +30,7 @@ class SuiteBoot(unittest.TestCase):
         self.public_links_allowed = self.enterContext(
             mock.patch("suite.www.suite.public_links_allowed", return_value=True)
         )
+        self.enterContext(mock.patch("suite.www.suite.get_week_start", return_value="Monday"))
         self.roots = {"personal": {"node": "root-1", "title": "My files"}, "organization": None}
         self.root_locations = self.enterContext(
             mock.patch("suite.www.suite.drive.root_locations", return_value=self.roots)

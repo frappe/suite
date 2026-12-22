@@ -155,7 +155,7 @@ const config = computed(() => {
     labelsOutsideBox: true,
     hideEmptyAllDay: true,
     eventIcons: timeOffIcons,
-    weekStart,
+    weekStart: weekStart.value,
   }
 })
 

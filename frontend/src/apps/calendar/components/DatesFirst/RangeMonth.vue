@@ -75,7 +75,7 @@ import PhoneMonth, { type MonthJump } from '@/apps/calendar/components/PhoneMont
 import dayjs from '@/apps/calendar/utils/dayjs'
 import type { DayRange } from '@/apps/calendar/utils/dayRange'
 import { monthCells } from '@/apps/calendar/utils/monthCells'
-import { weekdayInitials } from '@/apps/calendar/utils/weekStart'
+import { weekdayInitials as weekdays } from '@/apps/calendar/utils/weekStart'
 import { translate as __ } from '@/platform/translation'
 
 const {
@@ -84,8 +84,6 @@ const {
   disabled = false,
 } = defineProps<{ range: DayRange; touch?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ pick: [day: string] }>()
-
-const weekdays = weekdayInitials()
 
 const shown = ref(dayjs(range.first).startOf('month'))
 watch(

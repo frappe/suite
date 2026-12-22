@@ -8,7 +8,7 @@ from frappe.core.api.file import get_max_file_size
 from frappe.utils import get_url
 
 from suite import __version__, drive
-from suite.api.account import get_onboarding_state, get_workspace
+from suite.api.account import get_onboarding_state, get_week_start, get_workspace
 from suite.suite_core.utils import public_links_allowed
 
 no_cache = 1
@@ -146,5 +146,6 @@ def get_boot():
             "disable_slides_service_worker": bool(frappe.conf.get("disable_slides_service_worker")),
             "max_file_size": get_max_file_size(),
             "drive_roots": drive_roots,
+            "first_day_of_the_week": get_week_start(),
         }
     )
