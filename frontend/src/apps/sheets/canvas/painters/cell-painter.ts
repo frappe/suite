@@ -14,7 +14,7 @@ import type {
 } from '../types.js'
 import { createCellDecorations } from './cell-decorations.js'
 import { cellBox, cellText } from './cell-text-box.js'
-import { inkFor, setCellFont } from './cell-text-style.js'
+import { inkFor, onTheme, setCellFont } from './cell-text-style.js'
 import { cellMidY, centredBaseline, createCapHeight, firstLineMid } from './text-anchor.js'
 
 export interface CellPainter {
@@ -624,10 +624,11 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const right = xs[spanC]!
     const bottom = ys[spanR]!
 
-    if (borderTop) _drawBorderLine(_row(xs, ys[0]!), borderTop)
-    if (borderBottom) _drawBorderLine(_row(xs, bottom), borderBottom)
-    if (borderLeft) _drawBorderLine(_column(xs[0]!, ys), borderLeft)
-    if (borderRight) _drawBorderLine(_column(right, ys), borderRight)
+    const fill = fmt.backgroundColor
+    if (borderTop) _drawBorderLine(_row(xs, ys[0]!), borderTop, fill)
+    if (borderBottom) _drawBorderLine(_row(xs, bottom), borderBottom, fill)
+    if (borderLeft) _drawBorderLine(_column(xs[0]!, ys), borderLeft, fill)
+    if (borderRight) _drawBorderLine(_column(right, ys), borderRight, fill)
   }
 
   function _row(xs: number[], y: number): Point[] {
@@ -637,11 +638,11 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     return ys.map((y) => [x + 0.5, y + 0.5])
   }
 
-  function _drawBorderLine(points: Point[], border: BorderSpec): void {
+  function _drawBorderLine(points: Point[], border: BorderSpec, fill?: string): void {
     const { style = 'thin', color = COLORS.autoBorder } = border
     const dash = BORDER_DASH.get(style)
     const stops = dash ? points : [points[0]!, points[points.length - 1]!]
-    ctx.strokeStyle = color
+    ctx.strokeStyle = onTheme(color, fill, COLORS.autoBorder)
     ctx.lineWidth = style === 'thick' ? 3 : style === 'medium' ? 2 : 1
     if (dash) ctx.setLineDash(dash)
     ctx.beginPath()

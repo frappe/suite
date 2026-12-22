@@ -15,6 +15,24 @@ export function prefersLightInk(fill: unknown): boolean | null {
   return l == null ? null : l < INK_FLIP
 }
 
+const NEAR_BLACK = 0.1
+const NEUTRAL_SPREAD = 32
+const OKLCH = /^oklch\(\s*([\d.]+)(%?)\s/i
+const DARK_OKLCH_L = 0.6
+
+export function isDarkSurface(color: unknown): boolean {
+  const ok = typeof color === 'string' ? OKLCH.exec(color.trim()) : null
+  if (ok) return Number(ok[1]) / (ok[2] ? 100 : 1) < DARK_OKLCH_L
+  return prefersLightInk(color) === true
+}
+
+export function isNearBlack(color: unknown): boolean {
+  const rgb = _parseRgb(color)
+  if (!rgb) return false
+  const spread = Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b)
+  return spread <= NEUTRAL_SPREAD && (relativeLuminance(color) ?? 1) < NEAR_BLACK
+}
+
 const HEX3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i
 const HEX6 = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i
 const RGB = /^rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i
