@@ -217,6 +217,43 @@ describe(
       for (const editor of [ann, ben]) expect(await shownIn(editor, tab)).toEqual({ A1: 'old' })
     })
 
+    it('moves a cell on a copied tab and the copied formulas follow it', async () => {
+      const { sheet, ann, ben } = await two()
+      await type(ann, { C1: '=A1' })
+      await settle()
+      ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+      void ann.sync.commit()
+      const from = { sheet: 'Copy', r0: 0, c0: 0, r1: 0, c1: 0 }
+      ann.sync.server?.moveCells(from, { sheet: 'Copy', row: 0, col: 1 })
+      void ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')]) {
+        expect(await shownIn(editor, 'Copy', true)).toEqual({ B1: 'old old', C1: '=B1 old' })
+        expect(await shownIn(editor, 'Main', true)).toEqual({ A1: 'old old', C1: '=A1 old' })
+      }
+      expect(toast.info).not.toHaveBeenCalled()
+      await ann.sync.undo()
+      await settle(200)
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor, 'Copy', true)).toEqual({ A1: 'old old', C1: '=A1 old' })
+    })
+
+    it('moves a cell after typing over a formula that points at it', async () => {
+      const { sheet, ann, ben } = await two()
+      await type(ann, { C1: '=A1' })
+      await settle()
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      ann.sync.dispatch(command('setInput', { sheet: 'Main', row: 1, col: 3, input: 'mine' }))
+      void ann.sync.commit()
+      const from = { sheet: 'Main', r0: 0, c0: 0, r1: 0, c1: 0 }
+      ann.sync.server?.moveCells(from, { sheet: 'Main', row: 0, col: 1 })
+      void ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+        expect(await shownIn(editor)).toEqual({ B1: 'old', C1: 'mine' })
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
     it('clears the filled cells of a copied tab in the same action', async () => {
       const { sheet, ann, ben } = await two()
       ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))

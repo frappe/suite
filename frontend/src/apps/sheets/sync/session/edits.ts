@@ -312,11 +312,25 @@ interface OwnFormula {
 
 function ownFormulas(workbook: SharedWorkbook, own: Own | undefined): Map<string, OwnFormula> {
   const formulas = new Map<string, OwnFormula>()
-  for (const texts of own ? [own.waiting, own.now] : [])
-    for (const [tab, r, c] of texts.all()) {
+  if (!own) return formulas
+  const texts = [own.waiting, own.now]
+  for (const [tab, from] of texts.flatMap((one) => [...one.copiedTabs()])) {
+    if (workbook.lists.tab(tab)) continue
+    const cells = new Map<string, [r: string, c: string]>()
+    for (const { tab: held, r, c } of workbook.formulas())
+      if (held === from) cells.set(cellKey(from, r, c), [r, c])
+    for (const one of texts)
+      for (const [r, c] of one.in(from)) cells.set(cellKey(from, r, c), [r, c])
+    for (const [r, c] of cells.values()) {
+      const ids = heldMeaning(workbook, own, tab, r, c)
+      if (typeof ids !== 'string')
+        formulas.set(cellKey(tab, r, c), { tab, r, c, ids: pointTo(ids, from, tab) })
+    }
+  }
+  for (const one of texts)
+    for (const [tab, r, c] of one.all()) {
       const ids = ownText(workbook, own, tab, r, c)
-      if (ids !== undefined && typeof ids !== 'string')
-        formulas.set(cellKey(tab, r, c), { tab, r, c, ids, isAgain: true })
+      if (ids !== undefined) formulas.set(cellKey(tab, r, c), { tab, r, c, ids, isAgain: true })
     }
   return formulas
 }
@@ -336,9 +350,9 @@ function followersOf(
     if (skips(cellKey(tab, r, c), ids)) continue
     const text = point(ids, tab)
     if (text === ids) continue
-    const cells = followers.get(tab) ?? []
-    followers.set(tab, cells)
-    cells.push({ r, c, text, before: ids, numFmt: null, ...(isAgain && { isAgain }) })
+    const held = followers.get(tab) ?? []
+    followers.set(tab, held)
+    held.push({ r, c, text, before: ids, numFmt: null, ...(isAgain && { isAgain }) })
   }
   return [...followers].map(([sheet, cells]) => ({ op: 'set', sheet, cells }))
 }

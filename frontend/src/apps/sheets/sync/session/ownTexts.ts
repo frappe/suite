@@ -85,6 +85,10 @@ export class OwnTexts {
     return this.copies.get(sheet)?.from
   }
 
+  *copiedTabs(): Generator<[sheet: string, from: string]> {
+    for (const [sheet, { from }] of this.copies) yield [sheet, from]
+  }
+
   copiedText(sheet: string, r: string, c: string): CellText | undefined {
     return this.copies.get(sheet)?.rows.get(r)?.get(c)?.text
   }
