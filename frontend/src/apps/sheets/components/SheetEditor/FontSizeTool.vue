@@ -20,6 +20,7 @@
               :aria-label="__('Font size')"
               :model-value="typedSize ?? pt"
               :min="FONT_MIN"
+              step="0.5"
               :max="FONT_MAX"
               @click="sizesOpen = true"
               @input="typedSize = ($event.target as HTMLInputElement).value"
