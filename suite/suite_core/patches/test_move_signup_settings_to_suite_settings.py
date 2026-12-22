@@ -4,7 +4,12 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.suite_core.patches.move_signup_settings_to_suite_settings import FIELDS, execute
+from suite.suite_core.patches.move_signup_settings_to_suite_settings import (
+    FIELDS,
+    contract,
+    execute,
+    expand,
+)
 
 
 def set_legacy_values(**values: str) -> None:
@@ -34,3 +39,17 @@ class TestMoveSignupSettingsToSuiteSettings(IntegrationTestCase):
         execute()
 
         self.assertEqual(frappe.db.get_single_value("Suite Settings", "allow_signup"), 1)
+
+    def test_an_online_update_leaves_the_old_values_until_the_old_release_is_gone(self) -> None:
+        set_legacy_values(allow_signup="1", signup_domains="example.test")
+
+        expand()
+
+        self.assertEqual(frappe.db.get_single_value("Suite Settings", "signup_domains"), "example.test")
+        self.assertEqual(frappe.db.count("Singles", {"doctype": "Mail Settings", "field": ("in", FIELDS)}), 2)
+
+        frappe.db.set_single_value("Suite Settings", "signup_domains", "changed.test")
+        contract()
+
+        self.assertEqual(frappe.db.get_single_value("Suite Settings", "signup_domains"), "changed.test")
+        self.assertFalse(frappe.db.exists("Singles", {"doctype": "Mail Settings", "field": ("in", FIELDS)}))

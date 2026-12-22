@@ -37,3 +37,19 @@ class TestMoveSuiteCloudCredentialsToSiteConfig(IntegrationTestCase):
         moving.execute()
 
         self.assertEqual(self.written, {})
+
+    def test_an_online_update_keeps_the_saved_credentials_until_the_old_release_is_gone(self) -> None:
+        frappe.db.set_single_value(
+            SETTINGS, {"suite_cloud_tenant": "acme", moving.SECRET: "*" * 12}, update_modified=False
+        )
+        set_encrypted_password(SETTINGS, SETTINGS, "cloud-secret", moving.SECRET)
+
+        moving.expand()
+
+        self.assertEqual(self.written, {"suite_cloud_tenant": "acme", moving.SECRET: "cloud-secret"})
+        self.assertEqual(moving.read_secret(), "cloud-secret")
+
+        moving.contract()
+
+        self.assertFalse(frappe.db.exists("Singles", {"doctype": SETTINGS, "field": ("in", moving.KEYS)}))
+        self.assertFalse(frappe.db.exists("__Auth", {"doctype": SETTINGS, "fieldname": moving.SECRET}))

@@ -3,9 +3,15 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils.password import set_encrypted_password
+from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
-from suite.mail.patches.move_mailroom_connection_to_mail_settings import FIELDS, SECRET, execute
+from suite.mail.patches.move_mailroom_connection_to_mail_settings import (
+    FIELDS,
+    SECRET,
+    contract,
+    execute,
+    expand,
+)
 
 CONNECTION = {
     "mailroom_url": "https://mailroom.example.test",
@@ -41,3 +47,20 @@ class TestMoveMailroomConnectionToMailSettings(IntegrationTestCase):
         execute()
 
         self.assertFalse(frappe.db.get_single_value("Mail Settings", "mail_tenant"))
+
+    def test_an_online_update_leaves_both_releases_a_working_connection(self) -> None:
+        frappe.db.set_single_value("Suite Settings", CONNECTION, update_modified=False)
+        set_encrypted_password("Suite Settings", "Suite Settings", "mail-secret", SECRET)
+
+        expand()
+        expand()
+
+        for doctype in ("Suite Settings", "Mail Settings"):
+            self.assertEqual(get_decrypted_password(doctype, doctype, SECRET), "mail-secret")
+            self.assertEqual(frappe.db.count("Singles", {"doctype": doctype, "field": ("in", FIELDS)}), 4)
+
+        contract()
+
+        self.assertEqual(frappe.get_doc("Mail Settings").get_password(SECRET), "mail-secret")
+        self.assertFalse(frappe.db.exists("Singles", {"doctype": "Suite Settings", "field": ("in", FIELDS)}))
+        self.assertFalse(frappe.db.exists("__Auth", {"doctype": "Suite Settings", "fieldname": SECRET}))
