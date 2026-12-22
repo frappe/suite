@@ -1008,7 +1008,7 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
     """How many events are still to come in the window, across the user's accounts — for the
     rail's dot on Calendar. The window is the caller's (now to the end of their day); an event
     counts while any of it is left. A cancelled event is not to come, nor is one the viewer
-    declined, nor is time off: the same events the Upcoming events lists show."""
+    declined, nor a draft, nor time off: the same events the Upcoming events lists show."""
 
     from_value = _required_text(kwargs.get("from"), "from")
     to_value = _required_text(to, "to")
@@ -1019,7 +1019,7 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
         own_emails = _own_emails(account)
         upcoming = 0
         for event in get_calendar_events(account, from_value, to_value, get_system_timezone()):
-            if _gives_time_back(event, own_emails):
+            if _gives_time_back(event, own_emails) or event.get("draft"):
                 continue
             if TIME_OFF in event.get("keywords", ()):
                 continue
