@@ -65,6 +65,7 @@ export const mutationEffects = {
   invitations_post: {
     invalidates: ['invitations_get', 'users_get', 'people_get', 'people_lookup'],
   },
+  account_sessions_revoke: { invalidates: ['account_sessions_list'] },
 } as const
 
 export const registration: OwnerRegistration = {

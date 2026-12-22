@@ -23,6 +23,11 @@ const account = {
           keywords: () => __('frappe, hr, holidays, leave, connect'),
           condition: () => !!useSession().capabilities.value.frappeAccount,
         },
+        {
+          id: 'sessions',
+          label: () => __('Active sessions'),
+          keywords: () => __('sessions, devices, sign out, security'),
+        },
       ],
     },
     {

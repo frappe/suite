@@ -45,6 +45,11 @@ from suite.api.preferences import (
     languages,
     update_preferences,
 )
+from suite.api.sessions import ROUTES as SESSIONS_ROUTES
+from suite.api.sessions import (
+    account_sessions_list,
+    account_sessions_revoke,
+)
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
 from suite.suite_core import frappe_account
@@ -319,6 +324,7 @@ ROUTES = (
     *STORAGE_ROUTES,
     *ERROR_ROUTES,
     *FRAPPE_ACCOUNT_ROUTES,
+    *SESSIONS_ROUTES,
     Route(
         "GET",
         "preferences",
