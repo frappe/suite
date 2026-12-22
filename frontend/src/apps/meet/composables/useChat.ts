@@ -319,6 +319,7 @@ export function useChat(
       if (sfuClient) {
         void hydrateSnapshot()
       } else {
+        chatStore.hasUnavailableEncryptedHistory = value.unavailable === true
         for (const data of messages.values()) {
           chatStore.addMessage(toChatMessage(data, data.message, data.replyTo))
         }

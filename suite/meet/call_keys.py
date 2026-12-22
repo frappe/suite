@@ -13,7 +13,7 @@ import frappe
 from suite.meet.chat_history import IDLE_TTL
 from suite.meet.media_route import subject
 
-KEPT_EPOCHS = 100
+KEPT_EPOCHS = 50
 
 
 class KeyMember(TypedDict):
@@ -94,7 +94,7 @@ class CallKeys:
         newer = sorted(epoch for epoch in epochs if epoch > after)
         entries: list[KeyEpoch] = []
         for epoch, entry in zip(newer, self._read([f"epoch:{epoch}" for epoch in newer]), strict=True):
-            if entry is None:
+            if entry is None or (not after and own not in entry["joined"]):
                 continue
             item: KeyEpoch = {"epoch": epoch, "commit": entry["commit"], "joined": entry["joined"]}
             if own in entry["joined"] and entry["welcome"]:

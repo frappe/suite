@@ -134,7 +134,7 @@
           v-if="!isMobile"
           v-model:open="showMeetingInfo"
           :meeting-id="meetingId"
-          :allow-encryption="!mediaOnly"
+          :allow-encryption="!mediaOnly || mediaEncrypted"
           :show-tooltip="isVisible"
         />
 
@@ -189,7 +189,7 @@
       <MeetingInfoContent
         :meeting-id="meetingId"
         :show-heading="false"
-        :allow-encryption="!mediaOnly"
+        :allow-encryption="!mediaOnly || mediaEncrypted"
       />
     </template>
   </Dialog>
@@ -237,6 +237,7 @@ interface MoreOption {
 const props = defineProps<{
   isChatOpen: boolean
   mediaOnly?: boolean
+  mediaEncrypted?: boolean
   mediaChatEnabled?: boolean
   mediaActivityEnabled?: boolean
   isPeopleOpen?: boolean

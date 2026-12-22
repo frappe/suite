@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
   return {
     mutation: vi.fn(),
     loadSdk: vi.fn(),
+    sessionOptions: vi.fn(),
     scope,
     sentry: {
       withScope: vi.fn((cb: (s: typeof scope) => void) => cb(scope)),
@@ -24,7 +25,12 @@ const mocks = vi.hoisted(() => {
 vi.mock('@sentry/vue', () => mocks.sentry)
 vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
-  api: { meet: { media: { enter: 'enter', renew: 'renew' } } },
+  api: {
+    meet: {
+      media: { enter: 'enter', renew: 'renew' },
+      keys: { offer: 'offer', commit: 'commit', changes: 'changes' },
+    },
+  },
 }))
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ status: ref('authenticated') }),
@@ -42,7 +48,10 @@ const route: AlternateMediaRoute = {
   captions: false,
 }
 
-async function fixture(onJoin?: (emit: (patch: Partial<MediaSnapshot>) => void) => Promise<void>) {
+async function fixture(
+  onJoin?: (emit: (patch: Partial<MediaSnapshot>) => void) => Promise<void>,
+  admittedRoute = route,
+) {
   class AuthorizationError extends Error {
     constructor(
       readonly code: string,
@@ -69,7 +78,7 @@ async function fixture(onJoin?: (emit: (patch: Partial<MediaSnapshot>) => void) 
   mocks.mutation.mockReset()
   mocks.mutation.mockResolvedValueOnce({
     status: 'joined',
-    route,
+    route: admittedRoute,
     signaling_url: 'wss://example.invalid/signal',
     grant: {
       token: 'fixture',
@@ -85,6 +94,7 @@ async function fixture(onJoin?: (emit: (patch: Partial<MediaSnapshot>) => void) 
     MeetingSession: class {
       constructor(options: ConstructorParameters<PlatformSdk['MeetingSession']>[0]) {
         recovery = options.recovery
+        mocks.sessionOptions(options)
       }
       getSnapshot() {
         return snapshot
@@ -187,5 +197,35 @@ it('reports failed joins to Sentry with flock backend context and records join/h
     )
   } finally {
     stop()
+  }
+})
+
+it('refuses an encrypted call in a browser that cannot encrypt before asking to enter', async () => {
+  mocks.mutation.mockReset()
+  const scope = effectScope()
+  const encrypted = { ...route, end_to_end_encrypted: true }
+  const connection = scope.run(() => usePlatformConnection('test-room', encrypted, vi.fn()))!
+  await connection.enter()
+  expect(connection.state.value).toBe('preview')
+  expect(connection.error.value).toContain('Update your browser')
+  expect(mocks.mutation).not.toHaveBeenCalled()
+  scope.stop()
+})
+
+it('switches to encryption when the call it enters turns out to be encrypted', async () => {
+  vi.stubGlobal('RTCRtpScriptTransform', class {})
+  const { connection, stop } = await fixture(() => Promise.reject(new Error('stop here')), {
+    ...route,
+    end_to_end_encrypted: true,
+  })
+  try {
+    expect(connection.route.value.end_to_end_encrypted).toBe(true)
+    expect(mocks.sessionOptions.mock.calls.map(([options]) => options.videoCodec)).toEqual([
+      undefined,
+      'vp9',
+    ])
+  } finally {
+    stop()
+    vi.unstubAllGlobals()
   }
 })

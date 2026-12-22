@@ -4,6 +4,7 @@ import { api } from '@/api'
 import type { SocketLike } from '@/platform/realtime'
 import { TransportError } from '@/platform/transport'
 
+import { createCallEncryption, type CallEncryption } from './callEncryption'
 import { createPlatformChat } from './platformChat'
 
 const mutation = vi.hoisted(() => vi.fn())
@@ -36,7 +37,7 @@ const snapshot = {
   polls: [],
 }
 
-function setup() {
+function setup(encryption?: CallEncryption) {
   const listeners = new Map<string, (value?: unknown) => void>()
   const socket: SocketLike = {
     connected: true,
@@ -54,6 +55,7 @@ function setup() {
     ...createPlatformChat(
       () => connection,
       () => socket,
+      () => encryption,
     ),
     socket,
     receive: (event: string, value?: unknown) => listeners.get(event)?.(value),
@@ -297,4 +299,69 @@ it('emits the stock host-control error and normalizes raise-hand acknowledgments
     error: 'Participant does not have a raised hand',
     timestamp: expect.stringMatching(/^.+Z$/),
   })
+})
+
+it('seals what it sends and shows only text it can open, in order', async () => {
+  const offers: { sender_id: number; key_package: string }[] = []
+  let epoch = 0
+  const encryption = createCallEncryption({
+    meetingId: 'room',
+    participantId: () => 'guest',
+    snapshot: () => ({
+      state: 'joined',
+      participants: [{ connection: 'c', subject: 'guest' }],
+      publications: [],
+      remoteTracks: [],
+      localTracks: {},
+      visibleCameraLimit: 16,
+    }),
+    server: {
+      offer: async (offer) => ({ accepted: offers.push(offer) > 0 }),
+      commit: async (commit) => ({ accepted: (epoch = commit.epoch) > 0 }),
+      changes: async () => ({
+        revision: epoch,
+        epoch,
+        epochs: [],
+        members: offers.map((offer) => ({ participant: 'guest', ...offer, keyed: epoch > 0 })),
+      }),
+    },
+  })
+  await encryption.start(5000)
+  const { setAccess, transport, activity, receive } = setup(encryption)
+  const [history, message] = [vi.fn(), vi.fn()]
+  transport.on('chat:snapshot', history)
+  transport.on('chat:message', message)
+
+  await transport.sendChatMessage('Secret')
+  await activity.createPoll('Where?', [{ text: 'Here' }, { text: 'There' }]).catch(() => {})
+  const [[, sent], [, poll]] = mutation.mock.calls
+  for (const text of [sent.message, poll.question, ...poll.options])
+    expect(text).toMatch(/^e2ee:1:/)
+
+  const old = { messageId: 'old', message: `e2ee:0:${'A'.repeat(60)}` }
+  const first = { messageId: 'first', message: await encryption.seal('First') }
+  mutation.mockResolvedValue({ ...snapshot, messages: [old, first] })
+  setAccess(access)
+  await vi.waitFor(() =>
+    expect(history).toHaveBeenCalledWith({
+      ...chatSnapshot,
+      messages: [{ messageId: 'first', message: 'First' }],
+      unavailable: true,
+    }),
+  )
+  const reply = { ...first, messageId: 'reply', replyTo: old }
+  const plain = { messageId: 'plain', message: 'Injected by the server' }
+  for (const [index, item] of [reply, plain, { ...first, messageId: 'last' }].entries())
+    receive('meet_chat', {
+      channel: 'first',
+      revision: index + 1,
+      events: [['chat:message', item]],
+    })
+  await vi.waitFor(() => expect(message).toHaveBeenCalledTimes(2))
+  expect(message.mock.calls.map(([value]) => [value.messageId, value.message])).toEqual([
+    ['reply', 'First'],
+    ['last', 'First'],
+  ])
+  expect(message.mock.calls[0][0].replyTo.message).toBe('Earlier encrypted message unavailable')
+  encryption.close()
 })

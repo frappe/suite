@@ -1,0 +1,266 @@
+import type { api, InputOf, OutputOf } from '@/api'
+
+import { ed25519KeyPair, exportEd25519PublicKey } from '../utils/media/e2ee'
+import { bufferToBase64, bytesFromBase64 } from '../utils/media/e2eePrimitives'
+import {
+  TsMlsEpochProtocolProvider,
+  type EpochKeyPackage,
+  type EpochMember,
+  type EpochMemberInput,
+} from '../utils/media/EpochProtocolProvider'
+
+type KeyApi = typeof api.meet.keys
+type KeyInput<Action extends keyof KeyApi> = Omit<
+  InputOf<KeyApi[Action]>,
+  'meeting_id' | 'call_id' | 'connection_id' | 'guest_id' | 'guest_session_token'
+>
+type Changes = OutputOf<KeyApi['changes']>
+type EpochState = Awaited<ReturnType<TsMlsEpochProtocolProvider['processCommit']>>
+
+export interface CallKeyServer {
+  offer(input: KeyInput<'offer'>): Promise<{ accepted: boolean }>
+  commit(input: KeyInput<'commit'>): Promise<{ accepted: boolean }>
+  changes(input: KeyInput<'changes'>): Promise<Changes>
+}
+
+export interface CallKey {
+  version: number
+  secret: Uint8Array<ArrayBuffer>
+  senderId: number
+  signingKey: CryptoKey
+  members: EpochMember[]
+}
+
+interface Identity {
+  input: EpochMemberInput
+  signingKey: CryptoKey
+  keyPackage: EpochKeyPackage
+}
+
+const RETRY_MS = 500
+const COMMIT_TURN_MS = 2000
+const START_OVER_MS = 15_000
+const MAX_JOINS_PER_COMMIT = 30
+
+export function createCallKeys(options: {
+  meetingId: string
+  participantId: () => string
+  server: CallKeyServer
+  present: () => ReadonlySet<string> | undefined
+  onKey: (key: CallKey) => Promise<void> | void
+}) {
+  const { server, participantId } = options
+  const mls = new TsMlsEpochProtocolProvider()
+  let identity: Identity | undefined
+  let epoch: EpochState | undefined
+  let version = 0
+  let revision = -1
+  let offered: number | undefined
+  let ownCommit: { commit: string; epoch: EpochState } | undefined
+  let waitingSince: number | undefined
+  let unsettled = false
+  let running: Promise<void> | undefined
+  let requested = false
+  let closed = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+
+  async function createIdentity(): Promise<Identity> {
+    const pair = await ed25519KeyPair()
+    const senderId = crypto.getRandomValues(new Uint32Array(1))[0] || 1
+    const input = {
+      groupId: options.meetingId,
+      userId: participantId(),
+      deviceId: String(senderId),
+      senderId,
+      signingPubKey: await exportEd25519PublicKey(pair.publicKey),
+    }
+    return { input, signingKey: pair.privateKey, keyPackage: await mls.generateKeyPackage(input) }
+  }
+
+  function startOver() {
+    if (epoch) waitingSince = undefined
+    identity = undefined
+    epoch = undefined
+    ownCommit = undefined
+  }
+
+  async function adopt(next: EpochState, by: Identity) {
+    const members = mls.members(next.state)
+    if (!members.some((member) => member.senderId === by.input.senderId)) return startOver()
+    epoch = next
+    ownCommit = undefined
+    waitingSince = undefined
+    await options.onKey({
+      version,
+      secret: next.meetingSecret,
+      senderId: by.input.senderId,
+      signingKey: by.signingKey,
+      members,
+    })
+  }
+
+  async function follow(entry: Changes['epochs'][number], by: Identity) {
+    const previous = version
+    version = entry.epoch
+    if (epoch) {
+      if (entry.commit === null || entry.epoch !== previous + 1) return startOver()
+      const next =
+        ownCommit?.commit === entry.commit
+          ? ownCommit.epoch
+          : await mls.processCommit(epoch.state, mls.decodeCommit(bytesFromBase64(entry.commit)))
+      await adopt(next, by)
+    } else if (entry.welcome) {
+      const { publicPackage, privatePackage } = by.keyPackage
+      const welcome = mls.decodeWelcome(bytesFromBase64(entry.welcome))
+      await adopt(await mls.joinFromWelcome(welcome, publicPackage, privatePackage), by)
+    }
+  }
+
+  async function begin(by: Identity, head: number) {
+    const genesis = await mls.createGenesisEpoch(by.input)
+    const { accepted } = await server.commit({ epoch: head + 1, joined: [] })
+    if (!accepted || closed) return
+    version = head + 1
+    await adopt(genesis, by)
+  }
+
+  function keyPackageOf(member: Changes['members'][number]) {
+    try {
+      const keyPackage = mls.decodeKeyPackage(bytesFromBase64(member.key_package))
+      const claimed = mls.memberOf(keyPackage)
+      if (claimed.userId === member.participant && claimed.senderId === member.sender_id)
+        return [{ keyPackage, senderId: member.sender_id }]
+    } catch {}
+    return []
+  }
+
+  async function changeMembers(
+    current: EpochState,
+    by: Identity,
+    members: Changes['members'],
+    present: ReadonlySet<string>,
+  ) {
+    const live = new Map(
+      members
+        .filter((member) => present.has(member.participant))
+        .map((member) => [member.sender_id, member]),
+    )
+    const leaves = mls.members(current.state)
+    const staying = leaves.filter(
+      ({ senderId, userId }) =>
+        senderId === by.input.senderId || live.get(senderId)?.participant === userId,
+    )
+    const leaving = leaves.filter((leaf) => !staying.includes(leaf)).map((leaf) => leaf.leafIndex)
+    const joining = [...live.values()]
+      .filter((member) => !member.keyed)
+      .slice(0, MAX_JOINS_PER_COMMIT)
+      .flatMap(keyPackageOf)
+    if (!leaving.length && !joining.length) {
+      waitingSince = undefined
+      return
+    }
+    unsettled = true
+    waitingSince ??= Date.now()
+    const turn = staying.findIndex((leaf) => leaf.senderId === by.input.senderId)
+    if (Date.now() - waitingSince < turn * COMMIT_TURN_MS) return
+
+    const made = await mls.replaceMembers(
+      current.state,
+      joining.map((member) => member.keyPackage),
+      leaving,
+    )
+    const commit = bufferToBase64(mls.encodeCommit(made.commit))
+    ownCommit = { commit, epoch: made.epoch }
+    const { accepted } = await server.commit({
+      epoch: version + 1,
+      commit,
+      welcome: made.welcome && bufferToBase64(mls.encodeWelcome(made.welcome)),
+      joined: joining.map((member) => member.senderId),
+    })
+    if (accepted) requested = true
+  }
+
+  async function step() {
+    unsettled = true
+    const by = (identity ??= await createIdentity())
+    const changes = await server.changes({ after: version })
+    if (closed) return
+    revision = changes.revision
+    for (const entry of changes.epochs) {
+      try {
+        await follow(entry, by)
+      } catch (error) {
+        console.warn('Could not follow an encryption key change:', error)
+        startOver()
+      }
+      if (closed) return
+      if (!identity) break
+    }
+    version = Math.max(version, changes.epoch)
+    const own = changes.members.find((member) => member.participant === participantId())
+    if (own?.sender_id === by.input.senderId && own.keyed !== Boolean(epoch)) startOver()
+    if (!identity) {
+      requested = true
+      return
+    }
+    if (own?.sender_id !== by.input.senderId) {
+      const { accepted } = await server.offer({
+        sender_id: by.input.senderId,
+        key_package: bufferToBase64(mls.encodeKeyPackage(by.keyPackage.publicPackage)),
+      })
+      if (!accepted) startOver()
+      else if (offered !== by.input.senderId) requested = true
+      offered = by.input.senderId
+      return
+    }
+    const present = options.present()
+    if (!present) return
+    if (epoch) {
+      unsettled = false
+      await changeMembers(epoch, by, changes.members, present)
+      return
+    }
+    waitingSince ??= Date.now() + Math.random() * COMMIT_TURN_MS
+    const someoneCanAddUs = changes.members.some(
+      (member) => member.keyed && present.has(member.participant),
+    )
+    if (!someoneCanAddUs || Date.now() - waitingSince > START_OVER_MS) {
+      await begin(by, changes.epoch)
+      requested = true
+    }
+  }
+
+  async function run() {
+    clearTimeout(retry)
+    try {
+      while (requested && !closed) {
+        requested = false
+        await step()
+      }
+    } catch (error) {
+      unsettled = true
+      console.warn('Could not update the encryption key:', error)
+    } finally {
+      running = undefined
+      if (!closed && unsettled) retry = setTimeout(() => void update(), RETRY_MS)
+    }
+  }
+
+  function update(): Promise<void> {
+    if (closed) return Promise.resolve()
+    requested = true
+    return (running ??= run())
+  }
+
+  return {
+    update,
+    head: () => version,
+    observe(next: number | undefined) {
+      if (next !== undefined && next !== revision) void update()
+    },
+    close() {
+      closed = true
+      clearTimeout(retry)
+    },
+  }
+}

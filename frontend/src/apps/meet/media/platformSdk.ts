@@ -134,6 +134,12 @@ export interface PlatformSdk {
   MeetingSession: new (options: {
     iceTransportPolicy?: 'relay'
     turnTransport?: 'udp' | 'tcp'
+    videoCodec?: 'vp9'
+    onRtpSender?: (sender: RTCRtpSender, media: { source: Source }) => void
+    onRtpReceiver?: (
+      receiver: RTCRtpReceiver,
+      media: { producerId: string; kind: 'audio' | 'video'; connection?: string },
+    ) => void
     recovery: { recapture: boolean; freshGrant(): Promise<MediaGrant> }
   }) => PlatformSession
   attachTrack(

@@ -8,7 +8,7 @@ export type PreviewParticipant = Omit<ParticipantPreview, 'has_video' | 'has_aud
 export interface AlternateMediaRoute {
   backend: 'alternate'
   call: string | null
-  end_to_end_encrypted: false
+  end_to_end_encrypted: boolean
   e2ee_pending: boolean
   transport: 'direct-or-relay' | 'relay-udp' | 'relay-tcp'
   recording: boolean
@@ -54,7 +54,7 @@ export async function loadMeetingMediaRoute(
   if (data?.backend === 'meet') return { backend: 'meet' }
   if (
     data?.backend === 'alternate' &&
-    data.end_to_end_encrypted === false &&
+    typeof data.end_to_end_encrypted === 'boolean' &&
     typeof data.e2ee_pending === 'boolean' &&
     (data.transport === 'direct-or-relay' ||
       data.transport === 'relay-udp' ||

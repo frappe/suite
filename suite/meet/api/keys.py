@@ -12,7 +12,7 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 
 MAX_KEY_PACKAGE = 4 * 1024
 MAX_COMMIT = 64 * 1024
-MAX_WELCOME = 1024 * 1024
+MAX_WELCOME = 512 * 1024
 
 
 class KeyResult(TypedDict):

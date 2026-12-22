@@ -6,6 +6,7 @@ import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
+import { canEncryptCalls, createCallEncryption, type CallEncryption } from './callEncryption'
 import type { PlatformChatAccess } from './platformChat'
 import {
   loadPlatformSdk,
@@ -36,6 +37,7 @@ interface CallStatus {
   waiting?: { user_id: string; full_name: string; is_guest: boolean }[]
   participants?: Record<string, string>
   chatAvatars?: Record<string, string>
+  keys_revision?: number
 }
 
 export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
@@ -53,6 +55,7 @@ const messages = () => ({
   replacement_unavailable: __('The previous connection is still closing. Try again.'),
   room_full: __('This meeting is full.'),
   room_busy: __('The meeting is busy. Try again.'),
+  encryption_unsupported: __('Update your browser to join this end-to-end encrypted meeting.'),
 })
 
 export function usePlatformConnection(
@@ -66,6 +69,7 @@ export function usePlatformConnection(
   const sdk = shallowRef<Awaited<ReturnType<typeof loadPlatformSdk>>>()
   const client = shallowRef<PlatformSession>()
   const snapshot = shallowRef<MediaSnapshot>()
+  const encryption = shallowRef<CallEncryption>()
   const callState = shallowRef<CallStatus>()
   const chatAccess = shallowRef<PlatformChatAccess>()
   const state = ref<'preview' | 'connecting' | 'waiting' | 'joined' | 'conflict' | 'closed'>(
@@ -90,16 +94,20 @@ export function usePlatformConnection(
   } catch {
     sessionStorage.removeItem(guestKey)
   }
+  let participantId = ''
   let disposed = false
   let epoch = 0
   let muteCommand: string | undefined
   const WAITING_POLL_MS = 2000
   const JOINED_POLL_MS = 5000
+  const ENCRYPTION_WAIT_MS = 5000
   const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
-  const safeLeaveClient = () =>
-    Promise.resolve()
+  const safeLeaveClient = () => {
+    closeEncryption()
+    return Promise.resolve()
       .then(() => client.value?.leave())
       .catch(() => undefined)
+  }
   let poll: ReturnType<typeof setTimeout> | undefined
   let pollDelay = JOINED_POLL_MS
   let unsubscribe: (() => void) | undefined
@@ -142,7 +150,7 @@ export function usePlatformConnection(
       !incoming ||
       (route.value.call && route.value.call !== incoming.call) ||
       incoming.transport !== route.value.transport ||
-      incoming.end_to_end_encrypted !== false ||
+      incoming.end_to_end_encrypted !== route.value.end_to_end_encrypted ||
       !incoming.call
     ) {
       throw new Error('Meeting media route changed')
@@ -150,15 +158,49 @@ export function usePlatformConnection(
     route.value = { ...incoming, captions: incoming.captions === true }
   }
 
+  function createEncryption() {
+    const request = <Input extends object>(input: Input) => {
+      const { call_id, ...params } = callParams()
+      if (!call_id) throw new Error('Invalid meeting admission')
+      return { ...params, call_id, ...input }
+    }
+    const send = () => ({ silent: true, signal: AbortSignal.timeout(8000) })
+    return createCallEncryption({
+      meetingId,
+      participantId: () => participantId,
+      snapshot: () => snapshot.value,
+      server: {
+        offer: (input) => apiClient.mutation(suiteApi.meet.keys.offer, request(input), send()),
+        commit: (input) => apiClient.mutation(suiteApi.meet.keys.commit, request(input), send()),
+        changes: (input) => apiClient.mutation(suiteApi.meet.keys.changes, request(input), send()),
+      },
+    })
+  }
+
+  function closeEncryption() {
+    encryption.value?.close()
+    encryption.value = undefined
+  }
+
   async function prepareClient(activation: number) {
     sdk.value ??= await loadPlatformSdk()
     const platform = sdk.value
     if (disposed || activation !== epoch) return
     unsubscribe?.()
+    closeEncryption()
+    if (route.value.end_to_end_encrypted) {
+      if (!canEncryptCalls())
+        throw Object.assign(new Error('Encrypted calls need encoded transforms'), {
+          code: 'encryption_unsupported',
+        })
+      encryption.value = createEncryption()
+    }
+    const callEncryption = encryption.value
     let pinnedGrant: Omit<MediaGrant, 'token'> | undefined
     let pinnedSignaling: string | undefined
     const transport = route.value.transport
     const options: ConstructorParameters<typeof platform.MeetingSession>[0] = {
+      ...callEncryption?.sessionOptions,
       recovery: {
         recapture: true,
         async freshGrant() {
@@ -214,6 +256,7 @@ export function usePlatformConnection(
           ? { ...next, participants: previous.participants }
           : next
       telemetry.observeSnapshot(next)
+      callEncryption?.snapshotChanged(next)
       queueMicrotask(() => {
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
@@ -221,6 +264,7 @@ export function usePlatformConnection(
         telemetry.recordSessionCloseError(latest.error)
         closeCode.value = errorCodeOf(latest.error)
         state.value = 'closed'
+        closeEncryption()
         error.value = describeError(latest.error)
         clearTimeout(poll)
         if (closeCode.value === 'authority_closed') {
@@ -246,7 +290,9 @@ export function usePlatformConnection(
       if (!signaling || !grant || grant.protocol !== 1) throw new Error('Invalid meeting grant')
       pinnedGrant = grant
       pinnedSignaling = signaling
+      participantId = response.chat?.participantId ?? ''
       await instance.join(signaling, grant)
+      if (activation === epoch) await callEncryption?.start(ENCRYPTION_WAIT_MS)
     }
   }
 
@@ -268,7 +314,7 @@ export function usePlatformConnection(
     if (options.onJoined) onAdmitted = options.onJoined
     const switchFrom = options.switchHere ? conflict : undefined
     try {
-      const connect = await prepareClient(activation)
+      let connect = await prepareClient(activation)
       if (!connect) return
       const response = await api<Admission>('enter', {
         switch_from: switchFrom,
@@ -281,6 +327,12 @@ export function usePlatformConnection(
       if (response.status === 'route_changed') {
         reloadRoute()
         return
+      }
+      const encrypted = response.route?.end_to_end_encrypted
+      if (encrypted !== undefined && encrypted !== route.value.end_to_end_encrypted) {
+        route.value = { ...route.value, end_to_end_encrypted: encrypted }
+        connect = await prepareClient(activation)
+        if (!connect) return
       }
       applyRoute(response.route)
       if (response.guest_id && response.guest_session_token) {
@@ -355,6 +407,7 @@ export function usePlatformConnection(
     }
     callState.value = result
     chatAccess.value = result.chat
+    encryption.value?.observe(result.keys_revision)
     if (result.mute && result.mute !== muteCommand) {
       muteCommand = result.mute
       await client.value?.setSource('mic', false)
@@ -437,6 +490,7 @@ export function usePlatformConnection(
     client,
     sdk,
     snapshot,
+    encryption,
     state,
     error,
     closeCode,

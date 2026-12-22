@@ -42,6 +42,7 @@ class TestCallKeys(AlternateCallTestCase):
         joined = keys.changes(**second, after=1)
         self.assertEqual(joined["epochs"], [{"epoch": 2, "commit": "add", "joined": [2], "welcome": "hello"}])
         self.assertNotIn("welcome", keys.changes(**first, after=1)["epochs"][0])
+        self.assertEqual(keys.changes(**third, after=0)["epochs"], [])
         self.assertEqual(media.status(**first)["keys_revision"], joined["revision"])
 
         self.assertTrue(self.offer(third, 3))

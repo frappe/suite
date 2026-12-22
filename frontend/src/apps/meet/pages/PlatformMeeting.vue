@@ -45,6 +45,7 @@
             :is-cohost="isCohost"
             :is-guest="local.is_guest"
             :host-only-chat="chatStore.hostOnlyChat"
+            :has-unavailable-encrypted-history="chatStore.hasUnavailableEncryptedHistory"
             :pinned-message="chatStore.pinnedMessage"
             :edit-message="chat.editMessage"
             :send-message="chat.onSendChat"
@@ -79,6 +80,7 @@
           <MeetingToolbar
             v-model:is-reaction-picker-open="isReactionPickerOpen"
             media-only
+            :media-encrypted="route.end_to_end_encrypted"
             :media-chat-enabled="state === 'joined'"
             :media-activity-enabled="Boolean(chatAccess) && state === 'joined'"
             :is-hand-raised="isHandRaised"
@@ -341,6 +343,7 @@ const {
   leave: disconnect,
   isRecovering,
   guestProof,
+  encryption,
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
 
 const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
@@ -357,7 +360,7 @@ const local = computed(() => {
     is_guest: session.status.value !== 'authenticated',
   }
 })
-const platformChat = createPlatformChat(chatParams)
+const platformChat = createPlatformChat(chatParams, undefined, () => encryption.value)
 const chatUser = computed(() => ({
   user_id: chatAccess.value?.participantId,
   full_name: local.value.full_name,
