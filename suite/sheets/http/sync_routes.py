@@ -24,7 +24,7 @@ from suite.content.http.routes import (
     write_limit,
 )
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, fast_copies, followups, imports, reads, rows, saves, versions
+from suite.sheets.sync import converts, copies, fast_copies, followups, imports, reads, rows, saves, versions
 
 SID = re.compile(r"[0-9a-f]{32}")
 REV = re.compile(r"[0-9]{1,15}")
@@ -136,7 +136,10 @@ def sync_get(node: str) -> Response:
         check_access(node, drive.READ)
         doc = rows.find_doc(node)
         if doc is None:
-            state = imports.waiting_state(node) if imports.is_waiting(node) else "old"
+            if imports.is_waiting(node):
+                state = imports.waiting_state(node)
+            else:
+                state = "unmoved" if converts.is_given_up(node) else "old"
             return json_response(200, {"state": state})
 
         can_write = frappe.session.user != "Guest" and can_access(node, drive.EDIT)

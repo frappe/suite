@@ -18,6 +18,8 @@ HEAP_MB = 1024
 TIMEOUT_S = 240
 OUT_OF_MEMORY = re.compile(r"heap out of memory|allocation failed|out of memory", re.IGNORECASE)
 OUT_OF_DATE = "Sheets: the converter bundle is out of date, rebuild it"
+NO_OUTPUT = "the converter printed nothing"
+NO_ERROR_LINE = "no line of its output names an error"
 OUT_OF_DATE_KEY = "suite_sheets_converter_out_of_date"
 OUT_OF_DATE_EVERY_S = 60 * 60
 
@@ -99,7 +101,11 @@ def report_out_of_date(failed: ConverterOutOfDate) -> None:
 
 
 def reason_in(stderr: bytes) -> str:
-    """Answer the line of a crashed child's output that names its error, without what could quote a sheet."""
-    lines = stderr.decode(errors="replace").splitlines()
-    named = next((line for line in lines if "Error" in line or "FATAL" in line), "")
-    return checker.plain_reason(named)
+    """Answer the line of a crashed child's output that names its error, without what could quote a sheet; say so in
+    words when it printed nothing or no line names an error."""
+    text = stderr.decode(errors="replace")
+    if not text.strip():
+        return NO_OUTPUT
+
+    named = next((line for line in text.splitlines() if "Error" in line or "FATAL" in line), "")
+    return checker.plain_reason(named) or NO_ERROR_LINE

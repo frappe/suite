@@ -229,7 +229,7 @@ export interface SessionHost {
   joinRooms(rooms: RoomKeys): void
 }
 
-export type NotOpened = 'old' | 'preparing' | 'failed'
+export type NotOpened = 'old' | 'unmoved' | 'preparing' | 'failed'
 
 export type OpenedSheet = { state: 'open'; session: SheetSession } | { state: NotOpened }
 

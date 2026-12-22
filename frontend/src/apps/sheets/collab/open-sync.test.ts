@@ -31,6 +31,12 @@ it("opens today's sheets on today's sync once the new sync says they are old", a
   expect(openNewSync).toHaveBeenCalledOnce()
 })
 
+it("doesn't open a sheet the convert gave up on on today's sync, and passes the notice on", async () => {
+  openNewSync.mockResolvedValueOnce({ state: 'unmoved' })
+  expect(await open('given-up')).toEqual({ state: 'unmoved' })
+  expect(openYjsSync).not.toHaveBeenCalled()
+})
+
 it("without internet, tries today's sync for a sheet not known to be on the new sync", async () => {
   await open('new')
   openNewSync.mockRejectedValue(offline)
