@@ -1,7 +1,7 @@
 {
   "id": "/calendar",
-  "name": "Frappe Calendar",
-  "short_name": "Frappe Calendar",
+  "name": "Calendar",
+  "short_name": "Calendar",
   "description": "Calendar, powered by Frappe",
   "display": "standalone",
   "start_url": "/calendar",
