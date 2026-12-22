@@ -35,7 +35,7 @@ export function toForm(
       case 'set':
         return typedSteps(edit, workbook, own)
       case 'moveCells':
-        return movedCells(edit, workbook)
+        return movedCells(edit, workbook, own)
       case 'name': {
         const { name, to, formula } = edit
         const held = workbook.names().find((one) => one.name.toLowerCase() === name.toLowerCase())
@@ -49,6 +49,7 @@ export function toForm(
         return [to === undefined ? form : { ...form, to }]
       }
       case 'tab':
+        if (edit.do === 'duplicate') own?.now.noteCopy(edit.sheet, edit.from)
         if (edit.do !== 'rename') return [edit]
         return [{ ...edit, was: lists.tab(edit.sheet)?.name ?? '' }]
       case 'put': {
@@ -58,13 +59,15 @@ export function toForm(
         }
         const { saw, ...put } = edit
         const { sheet } = put
-        const seen = saw === undefined ? heldObject(workbook, edit) : saw
+        const seen = saw === undefined ? ownObject(workbook, edit, own) : saw
         const held = put.type === 'extent' && seen ? { rows: seen.rows, cols: seen.cols } : seen
         const ids = (value: ObjectValue | null) =>
           isFormula(value?.formula)
             ? { ...value, formula: toIds(value.formula, sheet, lists) }
             : value
-        return [{ ...put, value: ids(put.value), before: ids(held) }]
+        const form = { ...put, value: ids(put.value), before: ids(held) }
+        own?.now.notePut(form)
+        return [form]
       }
       default:
         return [edit]
@@ -81,9 +84,45 @@ function heldObject(
   return held?.[2] ?? null
 }
 
+function ownObject(
+  workbook: SharedWorkbook,
+  put: { sheet: string; type: string; id: string },
+  own: Own | undefined,
+): ObjectValue | null {
+  const same = own?.now.objectOf(put)
+  if (same) return same.value
+  const now = heldObject(workbook, put)
+  const mine = own?.waiting.objectFor(put, now)
+  return mine === undefined ? now : mine
+}
+
 interface Own {
   waiting: OwnTexts
   now: OwnTexts
+}
+
+function ownText(
+  workbook: SharedWorkbook,
+  own: Own | undefined,
+  sheet: string,
+  r: string,
+  c: string,
+): CellText | undefined {
+  return own?.now.get(sheet, r, c)?.text ?? own?.waiting.waitingFor(workbook, sheet, r, c)
+}
+
+function heldMeaning(
+  workbook: SharedWorkbook,
+  own: Own | undefined,
+  sheet: string,
+  r: string,
+  c: string,
+): CellText {
+  const from = workbook.lists.tab(sheet)
+    ? undefined
+    : (own?.now.copyOf(sheet) ?? own?.waiting.copyOf(sheet))
+  if (from === undefined) return workbook.cellMeaning(sheet, r, c) ?? ''
+  return ownText(workbook, own, from, r, c) ?? heldMeaning(workbook, own, from, r, c)
 }
 
 function typedSteps(
@@ -99,7 +138,7 @@ function typedSteps(
     const earlier = own?.now.get(sheet, row, col)
     if (earlier?.cells === cells) steps.push({ op: 'set', sheet, cells: (cells = []) })
     const written = earlier?.text ?? own?.waiting.waitingFor(workbook, sheet, row, col)
-    const cell = typedCell(sheet, typed, workbook, written)
+    const cell = typedCell(sheet, typed, workbook, written, own)
     own?.now.set(sheet, row, col, { text: cell.text, base: cell.before, cells })
     cells.push(cell)
   }
@@ -111,6 +150,7 @@ function typedCell(
   { row, col, text, numFmt, saw }: (Edit & { op: 'set' })['cells'][number],
   workbook: SharedWorkbook,
   written: CellText | undefined,
+  own: Own | undefined,
 ): FormCell {
   const typed = meantBy(text.toWellFormed(), sheet, workbook.lists)
   const cell = { r: row, c: col, text: typed, numFmt: numFmt ?? null }
@@ -118,7 +158,7 @@ function typedCell(
   const isOld = saw !== undefined && saw !== workbook.cellText(sheet, row, col)
   const before = isOld
     ? toIds(saw, sheet, workbook.lists)
-    : (workbook.cellMeaning(sheet, row, col) ?? '')
+    : heldMeaning(workbook, own, sheet, row, col)
   return { ...cell, before }
 }
 
@@ -131,7 +171,11 @@ export function textsIn(area: CellArea, workbook: SharedWorkbook): string[][] | 
   return rows.map((r) => cols.map((c) => workbook.cellText(area.sheet, r, c) ?? ''))
 }
 
-function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: SharedWorkbook) {
+function movedCells(
+  { from, to }: { from: CellArea; to: CellPlace },
+  workbook: SharedWorkbook,
+  own: Own | undefined,
+) {
   const source = workbook.lists.tab(from.sheet)
   const target = workbook.lists.tab(to.sheet)
   if (!source || !target) return []
@@ -139,7 +183,12 @@ function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: S
   const places = new Map<string, { r: string; c: string }>()
   const cells: FormCell[] = []
   const emptied: FormCell[] = []
-  const read = (sheet: string, r: string, c: string) => workbook.cellMeaning(sheet, r, c) ?? ''
+  const read = (sheet: string, r: string, c: string) => {
+    const mine = ownText(workbook, own, sheet, r, c)
+    return mine === undefined
+      ? { text: heldMeaning(workbook, own, sheet, r, c) }
+      : { text: mine, isAgain: true }
+  }
   const rows = fromRuns(from.rows)
   const cols = fromRuns(from.cols)
   for (const [i, r] of rows.entries())
@@ -157,17 +206,27 @@ function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: S
       if (!place) continue
       const held = read(from.sheet, r, c)
       const numFmt = workbook.numFmt(from.sheet, r, c)
-      const before = read(to.sheet, place.r, place.c)
+      const { text: before, isAgain } = read(to.sheet, place.r, place.c)
       cells.push({
         ...place,
-        text: point(held, from.sheet, to.sheet),
+        text: point(held.text, from.sheet, to.sheet),
         before,
         numFmt,
         from: { r, c },
+        ...(isAgain && { isAgain }),
       })
       if (!filled.has(cellKey(from.sheet, r, c)))
-        emptied.push({ r, c, text: '', before: held, numFmt: null })
+        emptied.push({
+          r,
+          c,
+          text: '',
+          before: held.text,
+          numFmt: null,
+          ...(held.isAgain && { isAgain: true }),
+        })
     }
+  for (const cell of cells) own?.now.note(to.sheet, cell)
+  for (const cell of emptied) own?.now.note(from.sheet, cell)
   return [
     { op: 'paste', sheet: to.sheet, cells, cut: { sheet: from.sheet, cells: emptied } },
     ...followersOf(

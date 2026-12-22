@@ -345,13 +345,7 @@ export class SyncHost {
       }
       case 'numFmt': {
         const { sheet, row, col } = edit
-        const own =
-          made.get(sheet, row, col)?.text ??
-          session.waitingTexts.waitingFor(workbook, sheet, row, col)
-        const text =
-          own === undefined
-            ? (workbook.cellText(sheet, row, col) ?? '')
-            : fromIds(own, sheet, workbook.lists)
+        const text = this.heldText(session, made, sheet, row, col)
         return [{ op: 'set', sheet, cells: [{ row, col, text, numFmt: savedNumFmt(edit.numFmt) }] }]
       }
       case 'set':
@@ -427,6 +421,32 @@ export class SyncHost {
         }),
       )
     })
+  }
+
+  private heldText(
+    session: SheetSession,
+    made: OwnTexts,
+    sheet: string,
+    row: string,
+    col: string,
+  ): string {
+    const { workbook } = session
+    const from = workbook.lists.tab(sheet) ? undefined : this.copiedFrom(sheet)
+    const own =
+      made.get(sheet, row, col)?.text ?? session.waitingTexts.waitingFor(workbook, sheet, row, col)
+    if (own !== undefined) return fromIds(own, this.shownTab(workbook, sheet), workbook.lists)
+    if (from !== undefined) return this.heldText(session, made, from, row, col)
+    return workbook.cellText(sheet, row, col) ?? ''
+  }
+
+  private copiedFrom(sheet: string): string | undefined {
+    const copy = this.waitingTabs.find((edit) => edit.sheet === sheet && edit.do === 'duplicate')
+    return copy?.do === 'duplicate' ? copy.from : undefined
+  }
+
+  private shownTab(workbook: SheetSession['workbook'], sheet: string): string {
+    const from = workbook.lists.tab(sheet) ? undefined : this.copiedFrom(sheet)
+    return from === undefined ? sheet : this.shownTab(workbook, from)
   }
 
   private lists({ workbook }: SheetSession): Lists {

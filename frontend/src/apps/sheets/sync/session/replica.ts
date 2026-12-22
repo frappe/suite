@@ -854,6 +854,9 @@ function writtenCells(form: readonly FormStep[]): { sheet: string; cell: FormCel
 
 function noteTexts(texts: OwnTexts, form: readonly FormStep[]): void {
   for (const { sheet, cell } of writtenCells(form)) texts.note(sheet, cell)
+  for (const step of form)
+    if (step.op === 'put' && step.sheet !== null) texts.notePut(step)
+    else if (step.op === 'tab' && step.do === 'duplicate') texts.noteCopy(step.sheet, step.from)
 }
 
 function droppedCells(form: readonly FormStep[]): DroppedCell[] {
