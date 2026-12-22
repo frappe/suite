@@ -348,6 +348,28 @@ describe('buildMenuBar', () => {
       expect(named(label).disabled).toBeFalsy()
   })
 
+  it('holds a write item picked while the sheet opens and runs it once open', () => {
+    const waiting: (() => unknown)[] = []
+    const holdEdit = vi.fn(
+      (run: (...a: unknown[]) => unknown) =>
+        (...args: unknown[]) =>
+          void waiting.push(() => run(...args)),
+    )
+    const { fns, args } = actions({ holdEdit })
+    const all = buildMenuBar(args).flatMap((m: Menu) => items(m.options))
+    const named = (label: string) => all.find((o: Option) => o.label === label)!
+    named('Bold').onClick!()
+    named('Number option').onClick!()
+    named('Zoom in').onClick!()
+    expect(fns.toggleFormat).not.toHaveBeenCalled()
+    expect(fns.numberFormats).not.toHaveBeenCalled()
+    expect(fns.zoomIn).toHaveBeenCalledOnce()
+    for (const run of waiting) run()
+    expect(fns.toggleFormat).toHaveBeenCalledOnce()
+    expect(fns.numberFormats).toHaveBeenCalledOnce()
+    expect(named('Bold').disabled).toBeFalsy()
+  })
+
   it('lists each currency once under Format', () => {
     const numberFormats = [
       { group: 'Number', options: [{ label: 'Decimal', onClick: vi.fn() }] },
