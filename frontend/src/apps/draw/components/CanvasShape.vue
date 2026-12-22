@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { shapeStyle, textInk } from '../canvas/appearance'
+import { drawnLine, type ShapeLookup } from '../canvas/binding'
 import { labelLayout, labelLineX, labelTextAlign, labelTextWidth } from '../canvas/labels'
 import { paletteColor } from '../canvas/palette'
 import { diamondPath, freeDrawPath, linePath } from '../canvas/scene'
@@ -23,9 +24,15 @@ const props = defineProps<{
   editing: boolean
   arrowScale: number
   pictureUrl: string
+  shapeOf?: ShapeLookup
 }>()
 
 const style = computed(() => shapeStyle(props.shape, props.dark))
+const line = computed(() => {
+  const shape = props.shape
+  if (!isLine(shape)) return undefined
+  return props.shapeOf ? drawnLine(shape, props.shapeOf, props.arrowScale) : shape
+})
 const textLayout = computed(() => {
   const shape = props.shape
   return isText(shape)
@@ -44,12 +51,12 @@ const label = computed(() => {
   <path v-if="isFreeDraw(shape)" :d="freeDrawPath(shape)" class="free-draw" :style="style" />
   <ArrowShape
     v-else-if="isLine(shape) && shape.kind === 'arrow'"
-    :shape="shape"
+    :shape="line ?? shape"
     :gradient-id="`canvas-arrow-${shape.id}`"
     :scale="arrowScale"
     :opacity="shape.opacity ?? 1"
   />
-  <path v-else-if="isLine(shape)" :d="linePath(shape)" class="drawn-line" :style="style" />
+  <path v-else-if="isLine(shape)" :d="linePath(line ?? shape)" class="drawn-line" :style="style" />
   <g
     v-else-if="isImage(shape)"
     :transform="`rotate(${shape.rotation} ${shape.x + shape.width / 2} ${shape.y + shape.height / 2})`"

@@ -11,6 +11,7 @@ import { shapeStyle, textInk } from '../canvas/appearance'
 import {
   createFollower,
   detachUnless,
+  drawnLine,
   isBindable,
   remapBindings,
   routeLine,
@@ -4463,6 +4464,7 @@ onBeforeUnmount(() => {
           :editing-id="textEditor?.shapeId"
           :dark="resolvedMode === 'dark'"
           :scale="viewport.scale"
+          :shape-of="shownShapeOf"
         />
         <path
           v-if="pendingRectangle && isDiamond(pendingRectangle)"
@@ -4489,12 +4491,16 @@ onBeforeUnmount(() => {
         />
         <ArrowShape
           v-if="pendingLine?.kind === 'arrow'"
-          :shape="pendingLine"
+          :shape="drawnLine(pendingLine, bindableById, viewport.scale)"
           :gradient-id="`canvas-arrow-${pendingLine.id}`"
           :scale="viewport.scale"
           :opacity="pendingLine.opacity ?? 1"
         />
-        <path v-else-if="pendingLine" :d="linePath(pendingLine)" class="drawn-line is-pending" />
+        <path
+          v-else-if="pendingLine"
+          :d="linePath(drawnLine(pendingLine, bindableById, viewport.scale))"
+          class="drawn-line is-pending"
+        />
         <path
           v-if="pendingDraw"
           :d="freeDrawPath(pendingDraw)"
