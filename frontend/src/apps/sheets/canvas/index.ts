@@ -466,11 +466,13 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
   let viewRestores = 0
   let wholeFits = 0
   const isUnsized = (r: number) => !(r in vm.rowH) && !vm.manualRows.has(r)
+  const isAutoSized = (r: number) => r in vm.rowH && !vm.manualRows.has(r)
+  const followsContent = (r: number) => !vm.manualRows.has(r)
   const isWrapped = (id: string) => isWrapText(cells.getStyle?.(id) || {})
   function rowsOfChangedCells(changedCells: readonly CellPos[]) {
     const rows = new Set<number>()
     for (const { row, col } of changedCells)
-      if (row in vm.fitRowH || (isUnsized(row) && isWrapped(cellId(row, col)))) rows.add(row)
+      if (row in vm.fitRowH || (followsContent(row) && isWrapped(cellId(row, col)))) rows.add(row)
     if (!rows.size) return { rows, ids: [] }
     if (!(lazy && cells.getUsedKeys)) {
       const ids = [...rows].flatMap((r) =>
@@ -486,7 +488,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const rows = new Set<number>()
     for (const id of cellIds()) {
       const r = parseCellId(id)?.row ?? -1
-      if (isUnsized(r) && isWrapped(id)) rows.add(r)
+      if (followsContent(r) && isWrapped(id)) rows.add(r)
     }
     for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
     const ids = rows.size ? cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)) : []
@@ -513,7 +515,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     let unfitted = false
     for (const k of Object.keys(vm.fitRowH)) {
       const r = Number(k)
-      if (!match(r) || measured.get(r)?.tall) continue
+      if (!match(r) || (measured.get(r)?.tall && !isAutoSized(r))) continue
       vm.setRowFit(r, null)
       unfitted = true
     }
@@ -522,7 +524,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
     const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
     if (!change) return null
-    for (const [r, h] of Object.entries(change.after)) vm.setRowHeight(Number(r), h)
+    for (const [r, h] of Object.entries(change.after)) {
+      vm.setRowFit(Number(r), null)
+      vm.setRowHeight(Number(r), h)
+    }
     relayout()
     return change
   }
@@ -538,13 +543,20 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     let changed = false
     for (const r of rows) {
       const m = measured.get(r)
-      const h = isUnsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
+      const h = fitFor(r, m)
       if ((vm.fitRowH[r] ?? null) === h) continue
       vm.setRowFit(r, h)
       changed = true
     }
     if (changed) relayout(false)
     return changed
+  }
+  function fitFor(r: number, m: { height: number; tall: boolean } | undefined): number | null {
+    const tall = m?.tall && m.height > vm.defaultRowHeight ? m.height : null
+    if (isUnsized(r)) return tall
+    if (!isAutoSized(r)) return null
+    const h = tall ?? vm.defaultRowHeight
+    return h === vm.rowH[r] ? null : h
   }
   function refitForCols(cols: ReadonlySet<number>): void {
     const rows = new Set(fit.wrappedRows(cols))

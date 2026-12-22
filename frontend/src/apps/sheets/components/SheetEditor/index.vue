@@ -2388,7 +2388,7 @@ const following = useFollowPerson({
   switchSheet,
   getGrid: () => grid,
   area: () => gridWrapRef.value,
-  keeps: '[data-follow-picker], .sn-tab-peer-dot, [data-following]',
+  keeps: '[data-follow-picker], [data-peer-pick], .sn-tab-peer-dot, [data-following]',
   shareFollowing: collab.shareFollowing,
   within: () => (props.focused ? sheetRoot.value : null),
 })
@@ -2400,9 +2400,10 @@ const askedToFollow = computed(() =>
 )
 watch(
   askedToFollow,
-  (user) => {
-    if (!user) following.stop()
-    else if (following.followed.value !== user) following.follow(user)
+  (user, was) => {
+    if (user) {
+      if (following.followed.value !== user) following.follow(user)
+    } else if (following.followed.value === was) following.stop()
   },
   { immediate: true },
 )

@@ -58,22 +58,22 @@ function readSelection(raw: unknown): PeerSelection | null {
 interface SharedCursor {
   selection: PeerSelection | null
   view: PeerSelection | null
-  following: number | null
 }
 
 function readCursor(raw: unknown): SharedCursor {
   const view = isObject(raw) && 'view' in raw ? raw.view : null
-  const following = isObject(raw) && 'following' in raw ? raw.following : null
-  return {
-    selection: readSelection(raw),
-    view: readSelection(view),
-    following: readCount(following),
-  }
+  return { selection: readSelection(raw), view: readSelection(view) }
 }
 
-function writeCursor({ selection, view, following }: SharedCursor): object | null {
-  if (!selection && !view && following === null) return null
-  return { ...selection, ...(view && { view }), ...(following !== null && { following }) }
+function readFollowing(state: { cursor?: unknown; following?: unknown } | undefined) {
+  const cursor = state?.cursor
+  const inCursor = isObject(cursor) && 'following' in cursor ? cursor.following : null
+  return readCount(state?.following) ?? readCount(inCursor)
+}
+
+function writeCursor({ selection, view }: SharedCursor): object | null {
+  if (!selection && !view) return null
+  return { ...selection, ...(view && { view }) }
 }
 
 function isObject(raw: unknown): raw is object {
@@ -146,7 +146,7 @@ export function pageHost(page: SheetPage, socket = getRealtimeSocket()): PageHos
 }
 
 function sheetPresence(presence: Live['presence']): SheetPresence {
-  const own: SharedCursor = { selection: null, view: null, following: null }
+  const own: SharedCursor = { selection: null, view: null }
   const share = (change: Partial<SharedCursor>) => {
     Object.assign(own, change)
     presence.awareness.setLocalStateField('cursor', writeCursor(own))
@@ -157,6 +157,7 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
       return presence.peers.map((peer): SheetPeer => ({
         ...peer,
         ...readCursor(states.get(peer.pid)?.cursor),
+        following: readFollowing(states.get(peer.pid)),
         typed: readCount(states.get(peer.pid)?.typed),
       }))
     },
@@ -172,7 +173,7 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
       presence.awareness.setLocalStateField('typed', typed + 1)
     },
     view: (view) => share({ view }),
-    follow: (following) => share({ following }),
+    follow: (following) => presence.awareness.setLocalStateField('following', following),
     onChange: (listener) => presence.onChange(listener),
   }
 }

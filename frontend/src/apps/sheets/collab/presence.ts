@@ -110,8 +110,40 @@ interface PeerFollow {
   following: number | null
 }
 
+interface PeopleRoom<Here extends Peer> {
+  readonly peers: readonly Here[]
+  ownPid: number
+  ownArrival: number | null
+}
+
+const tabMoves = new WeakMap<PeopleRoom<Peer>, Map<number, { key: string; at: number }>>()
+let movesSeen = 0
+
+function latestTabs<Here extends Peer>(
+  room: PeopleRoom<Here>,
+  keyOf: (peer: Here) => string,
+): Map<string, Here> {
+  const { peers } = room
+  const seen = tabMoves.get(room) ?? new Map<number, { key: string; at: number }>()
+  tabMoves.set(room, seen)
+  const here = new Set(peers.map((peer) => peer.pid))
+  for (const pid of seen.keys()) if (!here.has(pid)) seen.delete(pid)
+  const latest = new Map<string, { peer: Here; at: number }>()
+  for (const peer of peers) {
+    const key = keyOf(peer)
+    const was = seen.get(peer.pid)
+    if (!was) seen.set(peer.pid, { key, at: 0 })
+    else if (was.key !== key) seen.set(peer.pid, { key, at: ++movesSeen })
+    const at = seen.get(peer.pid)!.at
+    const person = personKey(peer.user, peer.pid)
+    const best = latest.get(person)
+    if (!best || at > best.at) latest.set(person, { peer, at })
+  }
+  return new Map([...latest].map(([person, { peer }]) => [person, peer]))
+}
+
 export function peopleHere<Here extends Peer>(
-  presence: { readonly peers: readonly Here[]; ownPid: number; ownArrival: number | null },
+  presence: PeopleRoom<Here>,
   me: string,
   person: (user: string) => Person,
   placeOf: (peer: Here) => PeerPlace | null,
@@ -133,8 +165,13 @@ export function peopleHere<Here extends Peer>(
   >()
   const seen = new Set<string>()
   let followers = 0
+  const places = new Map(peers.map((peer) => [peer.pid, placeOf(peer)]))
+  const follows = new Map(peers.map((peer) => [peer.pid, followOf(peer)]))
+  const latest = latestTabs(presence, ({ pid }) =>
+    JSON.stringify([places.get(pid)?.moveKey ?? null, follows.get(pid)?.view ?? null]),
+  )
   for (const peer of peers) {
-    const { view, following } = followOf(peer)
+    const { following } = follows.get(peer.pid)!
     if (following === presence.ownPid && peer.pid !== presence.ownPid) followers++
     if (peer.user === me && me !== GUEST_USER) continue
     const { fullName } = nameOf(peer.user, peer.pid, person)
@@ -142,7 +179,7 @@ export function peopleHere<Here extends Peer>(
     const colour = colours.get(peer.pid)!
     const key = personKey(peer.user, peer.pid)
     const idleSince = personIdleSince(peers, peer.pid)
-    const place = placeOf(peer)
+    const place = places.get(peer.pid)
     const sel = place?.selection
     if (sel) {
       const pid = String(peer.pid)
@@ -170,15 +207,18 @@ export function peopleHere<Here extends Peer>(
     }
     if (seen.has(key)) continue
     seen.add(key)
+    const tab = latest.get(key) ?? peer
+    const at = places.get(tab.pid)?.selection
+    const view = follows.get(tab.pid)?.view ?? null
     users.push({
       user: key,
-      pid: peer.pid,
+      pid: tab.pid,
       full_name: fullName,
       first_name: first,
       colour,
       idleSince,
-      sub_sheet: sel?.sheet ?? null,
-      cell: sel ? { row: sel.r0, col: sel.c0 } : null,
+      sub_sheet: at?.sheet ?? null,
+      cell: at ? { row: at.r0, col: at.c0 } : null,
       view: view && {
         sheet: view.sheet,
         row: view.r0,

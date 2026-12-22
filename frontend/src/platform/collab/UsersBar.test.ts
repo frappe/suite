@@ -128,4 +128,16 @@ describe('UsersBar', () => {
     bo.click()
     expect(onPick).toHaveBeenCalledExactlyOnceWith('bo@x.com')
   })
+  it('marks each person in the list as a pick, so the page can tell a pick from other clicks', () => {
+    const names = ['Ada Lovelace', 'Bo Chen', 'Cy Diaz', 'Di Evans']
+    const root = mount(
+      names.map((name, i) => ({ name, id: `p${i}@x.com`, color: '#000', idleSince: null })),
+      vi.fn(),
+    )
+
+    const picks = [...root.querySelectorAll('.menu li')].map(
+      (row) => row.querySelector('[data-peer-pick]')?.textContent ?? '',
+    )
+    expect(picks.map((text, i) => text.includes(names[i]!))).toEqual(names.map(() => true))
+  })
 })
