@@ -165,14 +165,19 @@ export function createCallKeys(options: {
     await adopt(genesis, by, offers)
   }
 
-  async function validOffers(offers: Offer[], by: Identity) {
+  async function validOffers(offers: Offer[], by: Identity, current: EpochState) {
     if (!offers.length) return []
+    const used = new Set(mls.keysIn(current.state))
     const trial = await mls.createGenesisEpoch(by.input)
     const valid: Offer[] = []
     for (const offer of offers) {
+      const keys = mls.keysOf(offer.keyPackage)
+      if (keys.some((key) => used.has(key))) continue
       try {
         await mls.replaceMembers(trial.state, [offer.keyPackage], [])
         valid.push(offer)
+        for (const key of keys) used.add(key)
+        if (valid.length === MAX_JOINS_PER_COMMIT) break
       } catch (error) {
         console.warn('Skipped an invalid key package:', error)
       }
@@ -191,7 +196,7 @@ export function createCallKeys(options: {
     const leaves = mls.members(current.state)
     const staying = leaves.filter((leaf) => leaf.leafKey === by.leafKey || isLive(leaf))
     const leaving = leaves.filter((leaf) => !staying.includes(leaf)).map((leaf) => leaf.leafIndex)
-    const waiting = live.filter((offer) => !offer.keyed).slice(0, MAX_JOINS_PER_COMMIT)
+    const waiting = live.filter((offer) => !offer.keyed)
     if (!leaving.length && !waiting.length) {
       waitingSince = undefined
       return
@@ -201,9 +206,10 @@ export function createCallKeys(options: {
     const turn = staying.findIndex((leaf) => leaf.leafKey === by.leafKey)
     if (Date.now() - waitingSince < turn * COMMIT_TURN_MS) return
 
-    const joining = await validOffers(waiting, by)
+    const joining = leaving.length ? [] : await validOffers(waiting, by, current)
     if (!leaving.length && !joining.length) {
       unsettled = false
+      waitingSince = undefined
       return
     }
     const made = await mls.replaceMembers(

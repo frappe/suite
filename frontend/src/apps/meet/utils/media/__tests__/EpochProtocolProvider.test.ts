@@ -232,4 +232,39 @@ describe('TsMlsEpochProtocolProvider', () => {
     expect([...removeBob.epoch.meetingSecret]).not.toEqual([...alice.meetingSecret])
     expect([...removeBob.epoch.meetingSecret]).not.toEqual([...addBob.epoch.meetingSecret])
   })
+
+  it.each([1, 2])(
+    'keeps the new secret from everyone when %i members are removed',
+    async (count) => {
+      const provider = new TsMlsEpochProtocolProvider()
+      const input = (senderId: number) => ({
+        groupId: 'meeting-vscl-sabe-ykvp',
+        userId: `user-${senderId}`,
+        deviceId: 'laptop',
+        senderId,
+        signingPubKey,
+      })
+      const alice = await provider.createGenesisEpoch(input(1))
+      const packages = await Promise.all(
+        [2, 3, 4].map((id) => provider.generateKeyPackage(input(id))),
+      )
+      const added = await provider.replaceMembers(
+        alice.state,
+        packages.map((item) => item.publicPackage),
+        [],
+      )
+      const [bob, , dave] = await Promise.all(
+        packages.map((item) =>
+          provider.joinFromWelcome(added.welcome!, item.publicPackage, item.privatePackage),
+        ),
+      )
+      const removed = await provider.replaceMembers(added.epoch.state, [], [1, 2].slice(0, count))
+      const secretFor = async (state: typeof bob.state) =>
+        (await provider.processCommit(state, removed.commit)).meetingSecret
+      expect(await secretFor(dave.state)).toEqual(removed.epoch.meetingSecret)
+      expect(await secretFor(bob.state).catch(() => undefined)).not.toEqual(
+        removed.epoch.meetingSecret,
+      )
+    },
+  )
 })

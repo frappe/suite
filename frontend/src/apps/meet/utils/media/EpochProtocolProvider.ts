@@ -224,6 +224,21 @@ export class TsMlsEpochProtocolProvider implements EpochProtocolProvider {
     return readMember(keyPackage.leafNode)
   }
 
+  keysOf({ leafNode }: KeyPackage): string[] {
+    return [leafNode.hpkePublicKey, leafNode.signaturePublicKey].map(bufferToBase64)
+  }
+
+  keysIn(state: ClientState): string[] {
+    return state.ratchetTree.flatMap((node) => {
+      if (!node) return []
+      const keys =
+        node.nodeType === 'leaf'
+          ? [node.leaf.hpkePublicKey, node.leaf.signaturePublicKey]
+          : [node.parent.hpkePublicKey]
+      return keys.map(bufferToBase64)
+    })
+  }
+
   members(state: ClientState): (EpochMember & { leafIndex: number })[] {
     return state.ratchetTree.flatMap((node, index) =>
       node?.nodeType === 'leaf' ? [{ ...readMember(node.leaf), leafIndex: index / 2 }] : [],

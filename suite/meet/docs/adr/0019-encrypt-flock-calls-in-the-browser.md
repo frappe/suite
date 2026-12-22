@@ -16,6 +16,10 @@ participant to commit and times them out, which needs a server that tracks who i
 - The first participant in the group commits a change. The next one steps in after two seconds, then the
   next. A browser that cannot follow a commit offers a new key package and is added again. A browser that
   waits 15 seconds, or finds nobody present with the key, starts over.
+- People who left are removed in their own commit, before anyone is added, so a bad key package cannot keep
+  them in the group. This needs `ts-mls` 1.6.4 or later: before that, someone removed alone could still work
+  out the next key. That version refuses some valid joins after people have left
+  ([#860](https://github.com/LukaJCB/ts-mls/issues/860)); the browser then offers a new package and joins.
 - Joining or leaving changes the key. Browsers read frames under the old key for two seconds and switch
   what they send after half a second, so the change does not freeze video.
 - A track is read only with the signing key of the participant Flock says owns it, and that key must match

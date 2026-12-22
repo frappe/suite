@@ -1,7 +1,14 @@
+import { getCiphersuiteFromName, getCiphersuiteImpl } from 'ts-mls'
+import { signKeyPackage } from 'ts-mls/keyPackage.js'
+import { signLeafNodeKeyPackage } from 'ts-mls/leafNode.js'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { bufferToBase64, bytesFromBase64 } from '../utils/media/e2eePrimitives'
-import { TsMlsEpochProtocolProvider } from '../utils/media/EpochProtocolProvider'
+import {
+  TsMlsEpochProtocolProvider,
+  type EpochKeyPackage,
+} from '../utils/media/EpochProtocolProvider'
+import { createCallEncryption } from './callEncryption'
 import { createCallKeys, type CallKey, type CallKeyServer } from './callKeys'
 
 type Changes = Awaited<ReturnType<CallKeyServer['changes']>>
@@ -123,6 +130,22 @@ async function agreed(
     { timeout },
   )
   return people[0].adopted.at(-1)!
+}
+
+async function copyKey(from: string, { publicPackage, privatePackage }: EpochKeyPackage) {
+  const { hpkePublicKey } = new TsMlsEpochProtocolProvider().decodeKeyPackage(
+    bytesFromBase64(from),
+  ).leafNode
+  const { signature } = await getCiphersuiteImpl(
+    getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
+  )
+  const key = privatePackage.signaturePrivateKey
+  const leafNode = await signLeafNodeKeyPackage(
+    { ...publicPackage.leafNode, hpkePublicKey },
+    key,
+    signature,
+  )
+  return signKeyPackage({ ...publicPackage, leafNode }, key, signature)
 }
 
 it('gives everyone who joins at once one key and replaces it when someone leaves', async () => {
@@ -277,27 +300,156 @@ it('neither trusts nor keeps a copy of someone that another member added', async
   )
 })
 
-it('still adds and removes people when someone offers a broken key package', async () => {
+it('still adds and removes people when others offer broken or copied keys', async () => {
   const { join, leave, server, present } = call()
   const ann = join('ann')
   const ben = join('ben')
   await agreed([ann, ben], ['ann', 'ben'])
   const mls = new TsMlsEpochProtocolProvider()
-  const broken = await mls.generateKeyPackage({
-    groupId: 'room',
-    userId: 'eve',
-    deviceId: '5',
-    senderId: 5,
-    signingPubKey: 'eve',
-  })
-  broken.publicPackage.signature[0] ^= 1
-  present.add('eve')
-  await server('eve').offer({
-    sender_id: 5,
-    key_package: bufferToBase64(mls.encodeKeyPackage(broken.publicPackage)),
-  })
+  const packageFor = (userId: string, senderId: number) =>
+    mls.generateKeyPackage({
+      groupId: 'room',
+      userId,
+      deviceId: 'device',
+      senderId,
+      signingPubKey: userId,
+    })
+  const broken = (await packageFor('eve', 5)).publicPackage
+  broken.signature[0] ^= 1
+  const { members } = await server('ann').changes({ after: 0 })
+  const copied = await copyKey(members[0].key_package, await packageFor('fay', 6))
+  for (const [name, sender_id, keyPackage] of [
+    ['eve', 5, broken],
+    ['fay', 6, copied],
+  ] as const) {
+    present.add(name)
+    await server(name).offer({
+      sender_id,
+      key_package: bufferToBase64(mls.encodeKeyPackage(keyPackage)),
+    })
+  }
   const cal = join('cal')
   await agreed([ann, ben, cal], ['ann', 'ben', 'cal'])
   leave('ben')
-  await agreed([ann, cal], ['ann', 'cal'])
+  await agreed([ann, cal], ['ann', 'cal', 'fay'])
+})
+
+it('keeps going when a member adds someone with a copied key', async () => {
+  const { join, server, present } = call()
+  const real = server('ann')
+  let paused = Promise.resolve()
+  const ann = join('ann', {
+    async changes(input) {
+      await paused
+      return real.changes(input)
+    },
+  })
+  await agreed([ann], ['ann'])
+  const mls = new TsMlsEpochProtocolProvider()
+  const packageFor = (userId: string, senderId: number) =>
+    mls.generateKeyPackage({
+      groupId: 'room',
+      userId,
+      deviceId: 'device',
+      senderId,
+      signingPubKey: userId,
+    })
+  const eve = await packageFor('eve', 5)
+  const eveServer = server('eve')
+  present.add('eve')
+  await eveServer.offer({
+    sender_id: 5,
+    key_package: bufferToBase64(mls.encodeKeyPackage(eve.publicPackage)),
+  })
+  await agreed([ann], ['ann', 'eve'])
+  const { epochs, members } = await eveServer.changes({ after: 0 })
+  const joined = await mls.joinFromWelcome(
+    mls.decodeWelcome(bytesFromBase64(epochs[0].welcome!)),
+    eve.publicPackage,
+    eve.privatePackage,
+  )
+  const signed = await copyKey(members[0].key_package, await packageFor('copy', 6))
+  const { commit } = await mls.replaceMembers(joined.state, [signed], [])
+  const resume = Promise.withResolvers<void>()
+  paused = resume.promise
+  await eveServer.commit({
+    epoch: epochs[0].epoch + 1,
+    commit: bufferToBase64(mls.encodeCommit(commit)),
+    joined: [],
+  })
+  const ben = join('ben')
+  await vi.waitFor(async () =>
+    expect((await eveServer.changes({ after: 0 })).members).toHaveLength(3),
+  )
+  resume.resolve()
+  await agreed([ann, ben], ['ann', 'ben', 'eve'])
+  expect(ann.onLost).not.toHaveBeenCalled()
+})
+
+it('settles after many people join and leave', async () => {
+  const { join, leave } = call()
+  const people = new Map<string, ReturnType<typeof join>>()
+  for (let index = 0; index < 6; index++) people.set(`p${index}`, join(`p${index}`))
+  const settled = () => agreed([...people.values()], [...people.keys()].sort(), 20_000)
+  await settled()
+  for (const [index, gone] of ['p2', 'p0', 'p4'].entries()) {
+    leave(gone)
+    people.delete(gone)
+    await settled()
+    for (const name of [`q${index}`, `r${index}`]) {
+      people.set(name, join(name))
+      await settled()
+    }
+  }
+}, 60_000)
+
+it('seals nothing until it has caught up with the newest key', async () => {
+  const { join, server, present, changed } = call()
+  const ann = join('ann')
+  await agreed([ann], ['ann'])
+  const real = server('ben')
+  present.add('ben')
+  const update = Promise.withResolvers<void>()
+  const process = TsMlsEpochProtocolProvider.prototype.processCommit
+  const ben = createCallEncryption({
+    meetingId: 'room',
+    participantId: () => 'ben',
+    snapshot: () => ({
+      state: 'joined',
+      participants: ['ann', 'ben', 'cal'].map((subject) => ({ connection: subject, subject })),
+      publications: [],
+      remoteTracks: [],
+      localTracks: {},
+      visibleCameraLimit: 16,
+    }),
+    server: {
+      ...real,
+      async offer(input) {
+        const result = await real.offer(input)
+        await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(2))
+        join('cal')
+        await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(3))
+        vi.spyOn(TsMlsEpochProtocolProvider.prototype, 'processCommit').mockImplementationOnce(
+          async function (this: TsMlsEpochProtocolProvider, ...args) {
+            await update.promise
+            return process.apply(this, args)
+          },
+        )
+        return result
+      },
+    },
+  })
+  open.push(ben)
+  changed()
+  void ben.start(5000)
+  const sealed = vi.fn()
+  await vi.waitFor(() =>
+    expect(TsMlsEpochProtocolProvider.prototype.processCommit).toHaveBeenCalled(),
+  )
+  void ben.seal('Hello').then(sealed)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(sealed).not.toHaveBeenCalled()
+  update.resolve()
+  await vi.waitFor(() => expect(sealed).toHaveBeenCalledWith(expect.stringMatching(/^e2ee:3:/)))
+  vi.restoreAllMocks()
 })

@@ -15,6 +15,7 @@ import type { MediaSnapshot, PlatformSdk } from './platformSdk'
 
 type SessionOptions = ConstructorParameters<PlatformSdk['MeetingSession']>[0]
 type SigningPubs = [number, CryptoKey][]
+type AdoptedKey = CallKey & { signingPubs: Map<number, CryptoKey> }
 type Receiver = { worker: Worker; connection?: string; senders: Set<number> }
 
 type OpenedValue =
@@ -38,7 +39,7 @@ export function createCallEncryption(options: {
   const receivers = new Map<string, Receiver>()
   const textKeys = new Map<number, CryptoKey>()
   const waiting = new Set<() => void>()
-  let current: (CallKey & { signingPubs: Map<number, CryptoKey> }) | undefined
+  let current: AdoptedKey | undefined
   let lastPresent = ''
   let closed = false
 
@@ -61,15 +62,16 @@ export function createCallEncryption(options: {
         ),
       ])
       if (closed) return
-      current = { ...key, signingPubs: new Map(signingPubs.flat()) }
+      const adopted = { ...key, signingPubs: new Map(signingPubs.flat()) }
+      current = key.latest ? adopted : undefined
       textKeys.set(key.version, textKey)
-      if (key.latest)
-        for (const worker of senders.values()) worker.postMessage(senderContext(current))
       for (const receiver of receivers.values()) {
-        const signingPubs = signingPubsFor(receiver.connection)
+        const signingPubs = signingPubsFor(receiver.connection, adopted)
         receiver.senders = new Set(signingPubs.map(([senderId]) => senderId))
-        receiver.worker.postMessage({ ...context(current), senderSigningPubs: signingPubs })
+        receiver.worker.postMessage({ ...context(adopted), senderSigningPubs: signingPubs })
       }
+      if (!key.latest) return
+      for (const worker of senders.values()) worker.postMessage(senderContext(adopted))
       state.setContextReady(fingerprint)
       for (const resolve of waiting) resolve()
     },
@@ -92,13 +94,13 @@ export function createCallEncryption(options: {
     senderSigningPubs: [],
   })
 
-  function signingPubsFor(connection: string | undefined): SigningPubs {
+  function signingPubsFor(connection: string | undefined, key = current): SigningPubs {
     const subject = options
       .snapshot()
       ?.participants.find((peer) => peer.connection === connection)?.subject
-    if (!current || !subject) return []
-    return current.members.flatMap((member) => {
-      const pub = current?.signingPubs.get(member.senderId)
+    if (!key || !subject) return []
+    return key.members.flatMap((member) => {
+      const pub = key.signingPubs.get(member.senderId)
       return member.userId === subject && pub ? [[member.senderId, pub]] : []
     })
   }

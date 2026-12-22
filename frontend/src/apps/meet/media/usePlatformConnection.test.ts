@@ -241,7 +241,7 @@ it('reports a call that closes while it waits for the first encryption key', asy
     { ...route, end_to_end_encrypted: true },
   )
   try {
-    await vi.advanceTimersByTimeAsync(6000)
+    await vi.advanceTimersByTimeAsync(200)
     const { connection, stop } = await joining
     expect(connection.state.value).toBe('preview')
     expect(connection.error.value).not.toBe('')
