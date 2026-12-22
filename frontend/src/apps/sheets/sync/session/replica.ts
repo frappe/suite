@@ -113,6 +113,7 @@ const PUSHED_CELLS = 20_000
 const TRIES_MAX = 30
 const PART_CHARS = 2 ** 20
 const HOLD_CELLS = 5_000
+const UNDO_STEPS = 1_000
 const NOTHING: Made = { state: 'nothing' }
 
 export const actionOf = ({ from, seq }: Pick<Unsent, 'from' | 'seq'>) => `${from.sid}:${seq}`
@@ -317,6 +318,7 @@ export class Replica {
     if (first.kind === 'edit') this.undone = []
     const stack = first.kind === 'undo' ? this.undone : this.done
     stack.push({ parts: alive, form: [], rev: 0, memo: first.memo, moves })
+    if (stack.length > UNDO_STEPS) stack.splice(0, stack.length - UNDO_STEPS)
   }
 
   next(kind: 'undo' | 'redo'): FormStep[] {

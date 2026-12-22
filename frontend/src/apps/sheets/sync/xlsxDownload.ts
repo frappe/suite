@@ -85,12 +85,12 @@ function sheetReads(
           r2: Math.min(r + step - 1, maxRow) + 1,
           c2: maxCol + 1,
           includeInputs: true,
-          includeStyles: true,
+          includeNumFmts: true,
           dayFirst,
         })
         inputs.push(...(res.inputs ?? []))
         displays.push(...res.values)
-        numFmts.push(...(res.styles ?? []).map((row) => row.map((s) => s.style.num_fmt)))
+        numFmts.push(...(res.numFmts ?? []))
       }
       inputs.forEach((row, i) =>
         row.forEach((input, j) => {

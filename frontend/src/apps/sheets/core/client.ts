@@ -54,6 +54,7 @@ export interface ViewportArgs {
   r2: number
   c2: number
   includeStyles?: boolean
+  includeNumFmts?: boolean
   includeInputs?: boolean
   includeNumbers?: boolean
   dayFirst?: boolean
@@ -62,6 +63,7 @@ export interface ViewportArgs {
 export interface ViewportResult {
   values: string[][]
   styles?: ExtendedCellStyle[][]
+  numFmts?: string[][]
   inputs?: string[][]
   numbers?: number[]
 }

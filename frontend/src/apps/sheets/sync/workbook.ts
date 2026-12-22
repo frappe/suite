@@ -129,11 +129,13 @@ export class SharedWorkbook {
   }
 
   rowsUsed(tab: string): number {
+    const box = this.typedBox(tab)
+    return box ? box[2] + 1 : 0
+  }
+
+  typedBox(tab: string): [top: number, left: number, bottom: number, right: number] | null {
     const view = this.grid.view(tab)
-    let used = 0
-    for (const place of view ? this.grid.filled(view) : [])
-      if (place.row >= used && this.grid.text(place) !== '') used = place.row + 1
-    return used
+    return view ? this.grid.typedBox(view) : null
   }
 
   *typedCells(tab: string): Generator<{ row: number; col: number; text: string }> {

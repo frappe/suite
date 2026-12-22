@@ -247,6 +247,24 @@ describe('a sheet on the new sync', () => {
     expect([tab.text('A1'), net.server.head]).toEqual(['', 2])
   })
 
+  it('keeps the last 1,000 undo steps and redoes them all', async () => {
+    const net = new Net()
+    const tab = await net.open()
+    const { session } = tab
+
+    for (let i = 1; i <= 1005; i++) tab.type('A1', `${i}`)
+    await until(() => session.status.unsent === 0, 10)
+
+    let undone = 0
+    while (session.undo().state !== 'nothing') undone++
+    await until(() => session.status.unsent === 0, 10)
+    expect([undone, tab.text('A1'), session.status.canUndo]).toEqual([1000, '5', false])
+
+    expect(session.redo().state).toBe('shown')
+    await until(() => session.status.unsent === 0, 10)
+    expect([tab.text('A1'), session.status.canRedo, net.server.head]).toEqual(['6', true, 2006])
+  }, 20_000)
+
   it('does not show an import again in full for each change someone else makes meanwhile', async () => {
     const net = new Net()
     const ada = await net.open()

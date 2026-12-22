@@ -294,14 +294,13 @@ export function useWorkbook({
         r2: Math.min(r + step - 1, rect.r1) + 1,
         c2: rect.c1 + 1,
         includeInputs: true,
-        includeStyles: wantFmts,
+        includeNumFmts: wantFmts,
         includeNumbers: wantNumbers,
         dayFirst: isDayFirst(),
       })
       inputs.push(...(res.inputs ?? []))
       displays.push(...res.values)
-      if (wantFmts)
-        numFmts.push(...(res.styles ?? []).map((row) => row.map((s) => s.style.num_fmt)))
+      if (wantFmts) numFmts.push(...(res.numFmts ?? []))
       const found = res.numbers ?? []
       for (let i = 0; i < found.length; i += 2)
         numbers.add(cellId(r + found[i], rect.c0 + found[i + 1]))
