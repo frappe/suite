@@ -33,10 +33,13 @@ def tell(room, card: dict | None) -> None:
     """Queue `card` for `room`'s call to its media backend once the caller's transaction commits; None clears it.
 
     The request runs in a short job, so a slow backend never holds up the caller. The sequence is in
-    microseconds, taken now, so of two changes the later one wins however the jobs run.
+    microseconds, taken now, so of two changes the later one wins however the jobs run. Flock gets no
+    card while recording is off for the site, so a document's title is not sent where nothing can show it.
     """
     call = media_route.load(room)
     if call and not call.get("session"):
+        return
+    if call and card and not frappe.get_cached_doc("Meet Settings").enable_recording:
         return
 
     target = {"project": call["project"], "session": call["session"]} if call else {"room": room.name}
