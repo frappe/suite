@@ -1,0 +1,120 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { command, openEditor, settle, Sheet, shownIn, type, type Editor } from './test-editors'
+
+const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
+vi.mock('frappe-ui', () => ({ toast }))
+
+async function two() {
+  const sheet = new Sheet()
+  const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+  await type(ann, { A1: 'old' })
+  await settle()
+  toast.info.mockClear()
+  return { sheet, ann, ben }
+}
+
+const reply = ({ stores }: Editor, text: string, sheet: string) =>
+  stores.comments.addReply('A1', { author: 'a', name: 'A', text, ts: 1 }, sheet)
+
+const repliesIn = ({ stores }: Editor, sheet: string) =>
+  stores.comments.getThread('A1', sheet)?.thread.map(({ text }) => text)
+
+describe(
+  'edits made while a tab add, delete or duplicate is still saving',
+  { timeout: 20_000 },
+  () => {
+    it('keeps a second reply on a note of a new tab', async () => {
+      const { sheet, ann, ben } = await two()
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      void ann.sync.commit()
+      reply(ann, 'first', 'Plan')
+      void ann.sync.commit()
+      reply(ann, 'second', 'Plan')
+      void ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+        expect(repliesIn(editor, 'Plan')).toEqual(['first', 'second'])
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it('writes a filled cell of a copied tab in the same action', async () => {
+      const { sheet, ann, ben } = await two()
+      ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+      ann.sync.dispatch(command('setInput', { sheet: 'Copy', row: 1, col: 1, input: 'new' }))
+      await ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')]) {
+        expect(await shownIn(editor, 'Copy')).toEqual({ A1: 'new' })
+        expect(await shownIn(editor)).toEqual({ A1: 'old' })
+      }
+      expect(toast.info).not.toHaveBeenCalled()
+      await ann.sync.undo()
+      await settle(200)
+      expect(ben.client.sheets).toEqual(['Main', 'Data'])
+    })
+
+    it.each([
+      { what: 'in later actions', isOne: false },
+      { what: 'in the same action', isOne: true },
+    ])(
+      'moves a cell typed after a tab delete $what, before the delete is saved',
+      async ({ isOne }) => {
+        const { sheet, ann, ben } = await two()
+        ann.sync.dispatch(command('deleteSheet', { sheet: 'Data' }))
+        if (!isOne) void ann.sync.commit()
+        ann.sync.dispatch(command('setInput', { sheet: 'Main', row: 1, col: 1, input: 'typed' }))
+        if (!isOne) void ann.sync.commit()
+        const from = { sheet: 'Main', r0: 0, c0: 0, r1: 0, c1: 0 }
+        ann.sync.server?.moveCells(from, { sheet: 'Main', row: 0, col: 1 })
+        void ann.sync.commit()
+        await settle(200)
+        for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+          expect(await shownIn(editor)).toEqual({ B1: 'typed' })
+        expect(toast.info).not.toHaveBeenCalled()
+        if (isOne) return
+        await ann.sync.undo()
+        await settle(200)
+        expect(await shownIn(ben)).toEqual({ A1: 'typed' })
+      },
+    )
+
+    it('writes a copied tab in later actions before the copy is saved', async () => {
+      const { sheet, ann, ben } = await two()
+      ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+      void ann.sync.commit()
+      void type(ann, { A1: 'new' }, 'Copy')
+      void type(ann, { A1: 'newer' }, 'Copy')
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+        expect(await shownIn(editor, 'Copy')).toEqual({ A1: 'newer' })
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it("keeps someone else's change that reaches a copied tab first, and tells the writer", async () => {
+      const { sheet, ann, ben } = await two()
+      let confirm = () => {}
+      const confirmed = new Promise<void>((resolve) => (confirm = resolve))
+      const request = sheet.request.bind(sheet)
+      let isHeld = true
+      sheet.request = async (asked) => {
+        if (asked.address === 'push' && isHeld) {
+          isHeld = false
+          await type(ben, { A1: 'theirs' })
+          await settle()
+          await confirmed
+        }
+        return request(asked)
+      }
+      ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+      ann.sync.dispatch(command('setInput', { sheet: 'Copy', row: 1, col: 1, input: 'new' }))
+      void ann.sync.commit()
+      await settle(100)
+      confirm()
+      await settle(200)
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor, 'Copy')).toEqual({ A1: 'theirs' })
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Someone else just changed'))
+    })
+  },
+)
