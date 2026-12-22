@@ -7,6 +7,7 @@ import {
   click,
   DONE,
   fakeDrafts,
+  mounted,
   ON_TEXT,
   openRows,
   pressedTab,
@@ -91,6 +92,7 @@ describe('comments not yet posted', () => {
     await click(buttonNamed(first, 'All comments'))
     await settled()
     const isRowFocused = document.activeElement === first.querySelector('[data-draft] button')
+    mounted!.unmount()
 
     const { host } = showList({ threads: [WHOLE], drafts: list })
     await settled()
@@ -112,7 +114,7 @@ describe('comments not yet posted', () => {
     ])
   })
 
-  it('holds only written comments when leaving one from Resolved, and shows them on Open', async () => {
+  it('holds only written comments when leaving a blank one from Resolved, and shows them on Open', async () => {
     const { list } = fakeDrafts()
     const { host } = showList({ threads: [WHOLE, DONE], drafts: list })
     await settled()
@@ -120,7 +122,7 @@ describe('comments not yet posted', () => {
     list.start('on-some-text')
     list.start('on-some-text')
     await settled()
-    list.write(list.drafts.value[1]!, 'Half a thought')
+    list.write(list.drafts.value[0]!, 'Half a thought')
 
     await click(buttonNamed(host, 'All comments'))
     await settled()

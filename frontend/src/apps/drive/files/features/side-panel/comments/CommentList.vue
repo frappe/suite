@@ -375,19 +375,13 @@ async function leaveDraft() {
     return
   }
 
-  for (const draft of [...textDrafts.value]) {
-    if (draft.text.trim()) {
-      props.drafts.hold(draft)
-    } else {
-      props.drafts.discard(draft)
-    }
+  const written = textDrafts.value.filter((draft) => draft.text.trim())
+  textDrafts.value.filter((draft) => !written.includes(draft)).forEach(props.drafts.discard)
+  written.forEach(props.drafts.hold)
+  if (written.length) {
+    filter.value = 'open'
   }
 
-  if (!left.text.trim()) {
-    return
-  }
-
-  filter.value = 'open'
   await nextTick()
   panel.value?.querySelector<HTMLElement>(`[data-draft="${left.clientId}"] button`)?.focus()
 }
