@@ -92,7 +92,7 @@ const textClass = computed(() => (props.isUnread ? 'text-ink-gray-9' : 'text-ink
     </button>
     <div
       v-if="canComment"
-      class="invisible absolute right-2 top-1.5 flex items-center group-focus-within:visible group-hover:visible"
+      class="invisible absolute right-2 top-1.5 flex items-center group-focus-within:visible group-hover:visible [@media(hover:none)]:visible"
     >
       <Dropdown v-if="menu" :options="menu" align="end">
         <Button
