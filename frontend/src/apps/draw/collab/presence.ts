@@ -41,7 +41,28 @@ export interface PeerFreedrawDraft {
   done?: boolean
 }
 
-export type PeerDraft = PeerBoxDraft | PeerLineDraft | PeerFreedrawDraft
+export interface PeerMoveDraft {
+  kind: 'move'
+  dx: number
+  dy: number
+  count: number
+  done?: boolean
+}
+
+export interface PeerReshapeDraft {
+  kind: 'reshape'
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+  done?: boolean
+}
+
+export type PeerEditDraft = PeerMoveDraft | PeerReshapeDraft
+
+export type PeerDraft = PeerBoxDraft | PeerLineDraft | PeerFreedrawDraft | PeerEditDraft
 
 export interface PeerLaser {
   id: string
@@ -68,7 +89,26 @@ interface FreedrawWire {
   done?: 1
 }
 
-type DraftWire = PeerBoxDraft | PeerLineDraft | FreedrawWire
+interface MoveWire {
+  kind: 'move'
+  dx: number
+  dy: number
+  count: number
+  done?: 1
+}
+
+interface ReshapeWire {
+  kind: 'reshape'
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+  done?: 1
+}
+
+type DraftWire = PeerBoxDraft | PeerLineDraft | FreedrawWire | MoveWire | ReshapeWire
 
 interface LaserWire {
   id: string
@@ -95,7 +135,7 @@ export interface DrawPosition {
 type HeardFreedraw = PeerFreedrawDraft & { from: number }
 
 interface HeardPosition extends Omit<DrawPosition, 'draft'> {
-  draft?: PeerBoxDraft | PeerLineDraft | HeardFreedraw
+  draft?: PeerBoxDraft | PeerLineDraft | HeardFreedraw | PeerEditDraft
 }
 
 interface OwnPosition {
@@ -208,6 +248,29 @@ function compactDraft(draft: PeerDraft, tailPoints: number): DraftWire {
       }
     case 'freedraw':
       return freedrawWire(draft, tailPoints)
+    case 'move': {
+      const wire: MoveWire = {
+        kind: 'move',
+        dx: roundTenth(draft.dx),
+        dy: roundTenth(draft.dy),
+        count: draft.count,
+      }
+      if (draft.done) wire.done = 1
+      return wire
+    }
+    case 'reshape': {
+      const wire: ReshapeWire = {
+        kind: 'reshape',
+        id: draft.id,
+        x: roundTenth(draft.x),
+        y: roundTenth(draft.y),
+        width: roundTenth(draft.width),
+        height: roundTenth(draft.height),
+        rotation: roundTenth(draft.rotation),
+      }
+      if (draft.done) wire.done = 1
+      return wire
+    }
     case 'rectangle':
     case 'ellipse':
     case 'diamond': {
@@ -322,7 +385,39 @@ function draftOf(raw: unknown): HeardPosition['draft'] | null {
     return { kind, start, end }
   }
   if (kind === 'freedraw') return freedrawOf(raw)
+  if (kind === 'move') return moveOf(raw)
+  if (kind === 'reshape') return reshapeOf(raw)
   return null
+}
+
+function isDone(raw: unknown): boolean {
+  return !!raw && typeof raw === 'object' && 'done' in raw && (raw.done === 1 || raw.done === true)
+}
+
+function moveOf(raw: unknown): PeerMoveDraft | null {
+  if (!raw || typeof raw !== 'object') return null
+  const dx = 'dx' in raw ? finiteNumber(raw.dx) : null
+  const dy = 'dy' in raw ? finiteNumber(raw.dy) : null
+  const count = 'count' in raw ? indexOf(raw.count) : null
+  if (dx === null || dy === null || !count || count > MAX_SHARED_SHAPES) return null
+  const draft: PeerMoveDraft = { kind: 'move', dx, dy, count }
+  if (isDone(raw)) draft.done = true
+  return draft
+}
+
+function reshapeOf(raw: unknown): PeerReshapeDraft | null {
+  if (!raw || typeof raw !== 'object') return null
+  const id = 'id' in raw ? idOf(raw.id) : null
+  const x = 'x' in raw ? finiteNumber(raw.x) : null
+  const y = 'y' in raw ? finiteNumber(raw.y) : null
+  const width = 'width' in raw ? finiteNumber(raw.width) : null
+  const height = 'height' in raw ? finiteNumber(raw.height) : null
+  const rotation = 'rotation' in raw ? finiteNumber(raw.rotation) : null
+  if (!id || x === null || y === null || rotation === null) return null
+  if (width === null || height === null || width < 0 || height < 0) return null
+  const draft: PeerReshapeDraft = { kind: 'reshape', id, x, y, width, height, rotation }
+  if (isDone(raw)) draft.done = true
+  return draft
 }
 
 function laserOf(raw: unknown): PeerLaser | null {

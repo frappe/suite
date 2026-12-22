@@ -143,6 +143,45 @@ export function routeLine(line: LineShape, shapeOf: ShapeLookup): LineShape {
   return { ...line, start, end, curve: carriedCurve(line, start, end) }
 }
 
+function borderReach(shape: RectangleShape, scale: number): number {
+  return shape.stroke === null ? 0 : (shape.strokeWidth ?? 2) / 2 / scale
+}
+
+function drawnEnd(
+  shape: RectangleShape | undefined,
+  binding: LineBinding | undefined,
+  end: Point,
+  aim: Point,
+  scale: number,
+): Point {
+  if (!shape || !binding) return end
+  const spot = spotOf(binding)
+  if (spot && !isOutlineSpot(shape, spot)) return end
+  const toward = spot ? spotPlace(shape, spot) : aim
+  const saved = strokeEdgePoint(shape, toward, (shape.strokeWidth ?? 2) / 2)
+  const drawn = strokeEdgePoint(shape, toward, borderReach(shape, scale))
+  return { x: end.x + drawn.x - saved.x, y: end.y + drawn.y - saved.y }
+}
+
+export function drawnLine(line: LineShape, shapeOf: ShapeLookup, scale: number): LineShape {
+  if (!line.startBinding && !line.endBinding) return line
+  const startShape = line.startBinding && shapeOf(line.startBinding.id)
+  const endShape = line.endBinding && shapeOf(line.endBinding.id)
+  if (!startShape && !endShape) return line
+  const startAim = startShape ? aimOf(startShape, line.startBinding!) : line.start
+  const endAim = endShape ? aimOf(endShape, line.endBinding!) : line.end
+  const start = drawnEnd(startShape, line.startBinding, line.start, endAim, scale)
+  const end = drawnEnd(endShape, line.endBinding, line.end, startAim, scale)
+  if (
+    start.x === line.start.x &&
+    start.y === line.start.y &&
+    end.x === line.end.x &&
+    end.y === line.end.y
+  )
+    return line
+  return { ...line, start, end }
+}
+
 export function withBinding(line: LineShape, end: LineEnd, target?: LineBinding): LineShape {
   const { [end]: _was, ...rest } = line
   return target ? { ...rest, [end]: { ...target } } : rest

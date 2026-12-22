@@ -723,7 +723,7 @@ describe('snapping while drawing and moving', () => {
       zoom = scale
       await nextTick()
     }
-    return { ...mounted, click, drag, shape, zoomTo }
+    return { ...mounted, at, click, drag, shape, zoomTo }
   }
 
   it('lines up the corner of a new rectangle with the edge of a shape nearby', async () => {
@@ -819,6 +819,67 @@ describe('snapping while drawing and moving', () => {
     expect(resized.y).toBeCloseTo(0)
     expect(resized.width).toBeCloseTo(80)
     expect(resized.height).toBeCloseTo(80)
+  })
+
+  it('lines up a text box drawn by dragging with the edge of a shape nearby', async () => {
+    const { at, canvas } = await mountView('text', [box('ref', 200, 0, 100, 50)])
+    const preview = () => canvas.querySelector('.text-box-preview')
+
+    at('pointerdown', { x: 0, y: 100 })
+    at('pointermove', { x: 100, y: 105 })
+    at('pointermove', { x: 197, y: 105 })
+    await nextTick()
+
+    expect(preview()?.getAttribute('x')).toBe('0')
+    expect(preview()?.getAttribute('width')).toBe('200')
+    expect(canvas.querySelectorAll('.snap-guide-line').length).toBeGreaterThan(0)
+  })
+
+  it('keeps a click with the text tool a click when it lands a few pixels from a shape edge', async () => {
+    const { at, canvas } = await mountView('text', [box('ref', 200, 0, 100, 50)])
+
+    at('pointerdown', { x: 195, y: 100 })
+    at('pointerup', { x: 195, y: 100 })
+    await nextTick()
+
+    const editor = canvas.querySelector('.text-editor')
+    expect(editor).not.toBeNull()
+    expect(editor?.classList.contains('is-wrapped-editor')).toBe(false)
+  })
+
+  it('snaps the corner of a single text box resized by its corner', async () => {
+    const text = {
+      ...box('t', 0, 100, 40, 25),
+      kind: 'text' as const,
+      text: 'Hi',
+      fontSize: 20,
+      wrap: true,
+    }
+    vi.stubGlobal(
+      'FormData',
+      class {
+        constructor(private form: HTMLFormElement) {}
+        get() {
+          return this.form.querySelector('textarea')?.value ?? ''
+        }
+      },
+    )
+    const { at, click, shape } = await mountView('select', [text, box('ref', 200, 0, 100, 50)])
+    await click({ x: 20, y: 110 })
+
+    at('pointerdown', { x: 43, y: 128 })
+    for (const point of [
+      { x: 60, y: 140 },
+      { x: 120, y: 180 },
+      { x: 216, y: 232 },
+    ])
+      at('pointermove', point)
+    at('pointerup', { x: 216, y: 232 })
+    await nextTick()
+
+    const resized = shape('t')!
+    expect(resized.x).toBeCloseTo(0)
+    expect(resized.x + resized.width).toBeCloseTo(200)
   })
 })
 
@@ -1089,6 +1150,50 @@ describe('arrows attached to shapes', () => {
     })
 
     expect(lines()).toEqual([stale, free])
+  })
+
+  it('lets a corner-to-corner line inside a shape follow the pointer across a shape nested in it', async () => {
+    const frame = { ...box('frame', -200, -150), width: 330, height: 304, cornerRadius: 12 }
+    const inner = { ...box('inner', -200, -150), width: 330, height: 304, kind: 'diamond' as const }
+    const across = {
+      id: 'across',
+      kind: 'line' as const,
+      start: { x: -200, y: 2 },
+      end: { x: 130, y: 2 },
+    }
+    const { at, canvas, lines } = await mountView('line', {
+      rectangles: [frame, inner],
+      lines: [across],
+    })
+    const pendingEnd = () => {
+      const d = canvas.querySelector('.drawn-line.is-pending')?.getAttribute('d') ?? ''
+      return d
+        .match(/-?[\d.]+/g)
+        ?.slice(-2)
+        .map(Number)
+    }
+
+    at('pointerdown', { x: -199, y: 153 })
+    const path = [
+      { x: -150, y: 107 },
+      { x: -90, y: 52 },
+      { x: -20, y: -12 },
+      { x: 40, y: -67 },
+      { x: 70, y: -95 },
+      { x: 100, y: -122 },
+    ]
+    for (const point of path) {
+      at('pointermove', point)
+      await nextTick()
+      expect(pendingEnd()).toEqual([point.x, point.y])
+    }
+    at('pointermove', { x: 128, y: -148 })
+    at('pointerup', { x: 128, y: -148 })
+    await nextTick()
+
+    const drawn = lines().find((line) => line.id !== 'across')
+    expect(drawn?.end).toEqual({ x: 130, y: -150 })
+    expect(drawn?.startBinding).toMatchObject({ id: 'frame', at: [0, 1] })
   })
 })
 
@@ -1368,5 +1473,222 @@ describe('pasting shapes copied from another drawing', () => {
       "1 of the copied shapes can't be read by this version of Draw, so they were left out.",
     )
     warning.mockRestore()
+  })
+})
+
+describe('hand-test fixes: pen loops, live drags, view-only zoom and pasted pictures', () => {
+  const VIEW = { width: 800, height: 600 }
+  const box = (id: string, x: number, y = 0) => ({
+    id,
+    x,
+    y,
+    width: 100,
+    height: 50,
+    rotation: 0,
+    cornerRadius: 0,
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function mountView(options: CanvasOptions) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, ...VIEW }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, ...options })
+    await nextTick()
+    const at = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      world: { x: number; y: number },
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: world.x + VIEW.width / 2,
+        clientY: world.y + VIEW.height / 2,
+        button: 0,
+      })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      Object.defineProperty(event, 'pressure', { value: 0.5 })
+      mounted.canvas.dispatchEvent(event)
+    }
+    const key = async (key: string) => {
+      mounted.canvas.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+      await nextTick()
+    }
+    return { ...mounted, at, key }
+  }
+
+  it('saves a pen loop drawn past its start as a closed loop, so its fill shows', async () => {
+    const { at, doc } = await mountView({ editable: true, activeTool: 'draw' })
+    at('pointerdown', { x: 0, y: 0 })
+    for (const point of [
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+      { x: 0, y: 30 },
+      { x: 0, y: -20 },
+    ])
+      at('pointermove', point)
+    at('pointerup', { x: 0, y: -20 })
+    await nextTick()
+
+    const stroke = readScene(doc).rectangles.find(
+      (shape): shape is FreeDrawShape => shape.kind === 'freedraw',
+    )
+    if (!stroke) throw new Error('the pen stroke was not saved')
+    const { points } = stroke
+    expect(points[0]).toEqual(points.at(-1))
+    expect(points.some((point) => point.y < 0)).toBe(false)
+    expect(stroke.pressures).toHaveLength(points.length)
+  })
+
+  it('shares a drag live as one move step and says when it is done', async () => {
+    const { at, drawing } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('a', 0)], lines: [] },
+    })
+    const sent = () => vi.mocked(drawing.preview).mock.calls
+
+    at('pointerdown', { x: 50, y: 25 })
+    at('pointermove', { x: 70, y: 35 })
+    at('pointermove', { x: 90, y: 45 })
+    await nextTick()
+    expect(sent().at(-1)?.[0]).toEqual({ kind: 'move', dx: 40, dy: 20, count: 1 })
+
+    at('pointerup', { x: 90, y: 45 })
+    await nextTick()
+    expect(sent().some(([draft, finished]) => draft === null && finished === true)).toBe(true)
+  })
+
+  it('drops the shared drag without a done step when it is cancelled with Esc', async () => {
+    const { at, key, drawing } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('a', 0)], lines: [] },
+    })
+    at('pointerdown', { x: 50, y: 25 })
+    at('pointermove', { x: 90, y: 45 })
+    await nextTick()
+    vi.mocked(drawing.preview).mockClear()
+
+    await key('Escape')
+
+    const calls = vi.mocked(drawing.preview).mock.calls
+    expect(calls.at(-1)).toEqual([null])
+    expect(calls.some(([, finished]) => finished)).toBe(false)
+  })
+
+  it("draws someone else's dragged shape and its attached line live, without storing them", async () => {
+    const rightMiddle: [number, number] = [1, 0.5]
+    const leftMiddle: [number, number] = [0, 0.5]
+    const tied = {
+      id: 'tie',
+      kind: 'line' as const,
+      start: { x: 100, y: 25 },
+      end: { x: 299, y: 25 },
+      startBinding: { id: 'a', at: rightMiddle },
+      endBinding: { id: 'b', at: leftMiddle },
+    }
+    const { canvas, doc, peers } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('a', 0), box('b', 300)], lines: [tied] },
+    })
+    const peer = {
+      pid: 9,
+      user: 'bea@example.com',
+      name: 'Bea',
+      colour: undefined,
+      pointer: null,
+      laser: null,
+      view: null,
+      selection: ['b'],
+    }
+
+    peers.value = [{ ...peer, draft: { kind: 'move', dx: 50, dy: 100, count: 1 } }]
+    await nextTick()
+    await nextTick()
+
+    const drawnBox = canvas.querySelector('[data-shape-id="b"] rect')
+    expect(drawnBox?.getAttribute('x')).toBe('350')
+    expect(drawnBox?.getAttribute('y')).toBe('100')
+    const line = canvas.querySelector('[data-shape-id="tie"] path')?.getAttribute('d') ?? ''
+    expect(line).toMatch(/349 125$/)
+    expect(readScene(doc).rectangles.find((shape) => shape.id === 'b')).toMatchObject({ x: 300 })
+    expect(readScene(doc).lines[0]).toMatchObject({ end: { x: 299, y: 25 } })
+
+    peers.value = [{ ...peer, draft: null }]
+    await nextTick()
+    await nextTick()
+    expect(canvas.querySelector('[data-shape-id="b"] rect')?.getAttribute('x')).toBe('300')
+  })
+
+  it('moves an attached arrow tip onto the outline when the shape loses its border', async () => {
+    const leftMiddle: [number, number] = [0, 0.5]
+    const tied = {
+      id: 'tie',
+      kind: 'line' as const,
+      start: { x: 100, y: 25 },
+      end: { x: 299, y: 25 },
+      endBinding: { id: 'b', at: leftMiddle },
+    }
+    const { canvas, doc } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('b', 300)], lines: [tied] },
+    })
+    const tip = () => canvas.querySelector('[data-shape-id="tie"] path')?.getAttribute('d') ?? ''
+    expect(tip()).toMatch(/299 25$/)
+
+    writeScene(doc, { rectangles: [{ ...box('b', 300), stroke: null }], lines: [tied] })
+    await nextTick()
+    await nextTick()
+
+    expect(tip()).toMatch(/300 25$/)
+  })
+
+  it('lets someone who can only view zoom with plain +, - and 0', async () => {
+    const { key, canvas } = await mountView({ editable: false })
+    const zoom = () => canvas.textContent?.match(/\d+%/)?.[0]
+
+    await key('+')
+    expect(zoom()).not.toBe('100%')
+    await key('0')
+    expect(zoom()).toBe('100%')
+  })
+
+  it('names how many pasted pictures were left out when only some are too big', async () => {
+    await mountView({ editable: true, activeTool: 'select' })
+    vi.mocked(toast.warning).mockClear()
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 10
+        naturalHeight = 10
+        onload: (() => void) | null = null
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const big = new File(['x'], 'big.png', { type: 'image/png' })
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+    const small = new File(['x'], 'small.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [big, small], configurable: true })
+    input.dispatchEvent(new Event('change'))
+
+    await vi.waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        '1 of 2 pictures was left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.',
+      ),
+    )
+    expect(toast.warning).toHaveBeenCalledOnce()
   })
 })

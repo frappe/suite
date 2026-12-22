@@ -121,6 +121,14 @@ describe('snapping a line end to other lines', () => {
     })
   })
 
+  it('lets a shape spot win over a free line end that is a few pixels closer', () => {
+    const target = box('b', 300, 0)
+    const loose = line('loose', { x: 0, y: 60 }, { x: 353, y: 25 })
+    const placed = placeLineEnd([target, loose], { x: 354, y: 25 }, 1)
+    expect(placed.binding).toEqual({ id: 'b', at: [0.5, 0.5] })
+    expect(placed.snap?.kind).toBe('center')
+  })
+
   it('uses the middle of the drawn curve of a bent line', () => {
     const bent = { ...other, curve: { x: 50, y: 100 } }
     close(nearestEndSnap([bent], { x: 50, y: 152 }, 1)?.point, 50, 150)
@@ -161,6 +169,21 @@ describe('placing a line end near a shape', () => {
     close(placed.point, -3, 26)
     expect(placed.binding?.id).toBe('a')
     expect(placed.binding?.at?.[0]).toBe(0)
+  })
+
+  it('with Shift, lands the attached end on its 15 degree step, at the outer edge of the border', () => {
+    const target = box('b', 300, -100, 100, 300)
+    const from = { x: 0, y: 0 }
+    const step = Math.tan((15 * Math.PI) / 180)
+    const pointer = { x: 296, y: 296 * step }
+    const placed = placeLineEnd([target], pointer, 1, { straight: true, from })
+    const routed = routeLine(
+      { ...line('x', from, placed.point), endBinding: placed.binding },
+      () => target,
+    )
+
+    close(routed.end, 299, 299 * step)
+    expect(Math.atan2(routed.end.y, routed.end.x)).toBeCloseTo((15 * Math.PI) / 180, 9)
   })
 
   it('lines a free end up with the given guides, but not with Shift held', () => {

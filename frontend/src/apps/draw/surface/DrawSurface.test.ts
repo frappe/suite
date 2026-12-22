@@ -634,6 +634,37 @@ it('tells a guest why they cannot edit and offers to sign in, and tells a signed
   expect(host.querySelector('[data-guest-notice]')).toBeNull()
 })
 
+it('shows a guest one notice at a time, a notice about what they see over the sign-in bar', async () => {
+  signedIn.user.value = null
+  const opened = openDrawing()
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).not.toBeNull()
+  expect(host.textContent).not.toContain('so it opens read only')
+
+  opened.mode.value = 'refused'
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).toBeNull()
+  expect(host.textContent).toContain(
+    'could not be upgraded for live editing, so it opens read only',
+  )
+
+  opened.mode.value = 'live'
+  opened.hasTooManyShapes.value = true
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).toBeNull()
+  expect(host.textContent).toContain('more than {0} shapes, the most Draw can show')
+
+  opened.hasTooManyShapes.value = false
+  opened.sizeLimit.value = 'near'
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).not.toBeNull()
+  expect(host.textContent).not.toContain('Delete shapes to free space')
+})
+
 it('says why a drawing opens read only or pauses, naming size and shape limits', async () => {
   const opened = openDrawing()
   opened.mode.value = 'refused'

@@ -163,6 +163,18 @@ describe('a pen stroke and the laser shown to others', () => {
     drawing.close()
   })
 
+  it('marks a finished move done, then clears it, so others keep it until the saved move arrives', async () => {
+    const drawing = await opened()
+    drawing.preview({ kind: 'move', dx: 40, dy: 20, count: 2 })
+    drawing.preview(null, true)
+
+    expect(shared.cursors.at(-1)).toMatchObject({
+      draft: { kind: 'move', dx: 40, dy: 20, count: 2, done: 1 },
+    })
+    await vi.waitFor(() => expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('draft'))
+    drawing.close()
+  })
+
   it('clears a cancelled stroke without marking it done', async () => {
     const drawing = await opened()
     drawing.preview({ kind: 'freedraw', id: 'draw-1', points: [{ x: 0, y: 0 }] })

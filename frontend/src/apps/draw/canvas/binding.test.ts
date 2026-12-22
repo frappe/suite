@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { bindTargetAt, createFollower, detachUnless, remapBindings, routeLine } from './binding'
+import {
+  bindTargetAt,
+  createFollower,
+  detachUnless,
+  drawnLine,
+  remapBindings,
+  routeLine,
+} from './binding'
 import { outlinePoint, strokeEdgePoint } from './outline'
 import type { DiamondShape, EllipseShape, LineShape, LineSpot, RectangleShape } from './scene'
 import type { Shape } from './selection'
@@ -233,5 +240,41 @@ describe('copying and moving attached lines', () => {
       endBinding: { id: 'b' },
     })
     expect(detachUnless(tied, () => true)).toBe(tied)
+  })
+})
+
+describe('drawing an attached end on the border at every zoom', () => {
+  const target = { ...box('b', 300, 0, 100, 50), cornerRadius: 0, strokeWidth: 4 }
+  const shapes = new Map<string, RectangleShape>([['b', target]])
+  const lookup = (id: string) => shapes.get(id)
+  const saved = routeLine(
+    { ...arrow({ x: 0, y: 25 }, { x: 0, y: 25 }), endBinding: { id: 'b', at: [0, 0.5] } },
+    lookup,
+  )
+
+  it('keeps the saved tip at 100%, and only moves it when drawn at other zooms', () => {
+    close(saved.end, 298, 25)
+    expect(drawnLine(saved, lookup, 1)).toBe(saved)
+    for (const scale of [0.5, 2, 6]) close(drawnLine(saved, lookup, scale).end, 300 - 2 / scale, 25)
+    expect(saved.end).toEqual({ x: 298, y: 25 })
+  })
+
+  it('touches the outline of a shape with no border, and leaves an end dropped inside alone', () => {
+    shapes.set('b', { ...target, stroke: null })
+    close(drawnLine(saved, lookup, 6).end, 300, 25)
+    shapes.set('b', target)
+
+    const spot: LineSpot = [0.2, 0.4]
+    const inside = { ...saved, end: { x: 320, y: 20 }, endBinding: { id: 'b', at: spot } }
+    expect(drawnLine(inside, lookup, 6).end).toEqual({ x: 320, y: 20 })
+  })
+
+  it('uses the same rule for an old end saved without a spot', () => {
+    const old = routeLine(
+      { ...arrow({ x: 0, y: 25 }, { x: 0, y: 0 }), endBinding: { id: 'b' } },
+      lookup,
+    )
+    close(old.end, 298, 25)
+    close(drawnLine(old, lookup, 6).end, 300 - 2 / 6, 25)
   })
 })
