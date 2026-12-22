@@ -291,8 +291,9 @@ export function movedBack(
   const moved = new Set<string>()
   for (const { from, places } of moves)
     for (const [key, { r, c }] of places) moved.add(key).add(cellKey(from, r, c))
+  const left = new Map<string, string>()
   const isAsLeft = (sheet: string, { r, c, text, before }: FormCell) => {
-    const now = workbook.cellText(sheet, r, c) ?? ''
+    const now = left.get(cellKey(sheet, r, c)) ?? workbook.cellText(sheet, r, c) ?? ''
     return [before, text].some((one) => fromIds(one, sheet, lists) === now)
   }
   const written = new Set(moved)
@@ -308,6 +309,7 @@ export function movedBack(
       if (isAsLeft(step.sheet, cell)) {
         cells.push(cell)
         written.add(key)
+        left.set(key, fromIds(cell.text, step.sheet, lists))
       } else if (moved.has(key)) return null
     }
     if (cells.length) form.push({ ...step, cells })
