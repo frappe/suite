@@ -56,6 +56,7 @@ class TestSummaryPipeline(unittest.TestCase):
         parsed = summary.parse_transcript(SAMPLE)
         validated = summary.validate_summary(
             {
+                "title": 'Q4\x00 <Plan> & "Sync"',
                 "overview": 'Overview\x00 <script>alert("x")</script> & text\x1f.',
                 "decisions": [
                     {"text": "Ship <v2> & verify\x0b", "refs": ["S2"]},
@@ -72,7 +73,15 @@ class TestSummaryPipeline(unittest.TestCase):
                     {"text": "Confirm cap", "owner": "Ghost", "due": None, "refs": ["S3"]},
                     {"text": "Ungrounded", "owner": "Rohan", "due": None, "refs": []},
                 ],
-                "discussion_notes": [{"topic": "Security & <Tags>", "summary": "Escaped.", "refs": ["S4"]}],
+                "discussion_notes": [
+                    {
+                        "topic": "Security & <Tags>",
+                        "points": [
+                            {"text": "Escaped.", "refs": ["S4"]},
+                            {"text": "No discussion notes.", "refs": ["S4"]},
+                        ],
+                    }
+                ],
                 "open_questions": [
                     {"text": "No open questions were raised in this meeting.", "refs": ["S1"]},
                     {"text": "None.", "refs": ["S2"]},
@@ -82,9 +91,13 @@ class TestSummaryPipeline(unittest.TestCase):
         )
         self.assertEqual([d.text for d in validated.decisions], ["Ship <v2> & verify"])
         self.assertEqual([a.owner for a in validated.action_items], ["Rohan", None])
+        self.assertEqual(
+            [(t.topic, [p.text for p in t.points]) for t in validated.discussion_notes],
+            [("Security & <Tags>", ["Escaped."])],
+        )
         self.assertTrue(summary._has_grounded_content(validated))
         self.assertFalse(
-            summary._has_grounded_content(summary.ValidatedSummary("Overview only", (), (), (), ()))
+            summary._has_grounded_content(summary.ValidatedSummary("T", "Overview only", (), (), (), ()))
         )
 
         html = summary.render_summary_html(validated, parsed, title='Q4\x00 <Plan> & "Sync"', partial=True)
@@ -108,13 +121,16 @@ class TestSummaryPipeline(unittest.TestCase):
         calls = [
             ChatResult(
                 {
+                    "title": "Release Sync Part 1",
                     "overview": "Part 1 overview.",
                     "decisions": [
                         {"text": "Ship Friday", "refs": ["S1"]},
                         {"text": "Cross-chunk ref invalid", "refs": ["S2"]},
                     ],
                     "action_items": [],
-                    "discussion_notes": [],
+                    "discussion_notes": [
+                        {"topic": "Rollout", "points": [{"text": "Freeze on Tuesday", "refs": ["S1"]}]}
+                    ],
                     "open_questions": [],
                 },
                 {"prompt_tokens": 100, "completion_tokens": 20},
@@ -122,20 +138,23 @@ class TestSummaryPipeline(unittest.TestCase):
             ),
             ChatResult(
                 {
+                    "title": "Release Sync Part 2",
                     "overview": "Part 2 overview.",
                     "decisions": [
                         {"text": "Ship Friday", "refs": ["S2"]},
                         {"text": "Freeze Tuesday", "refs": ["S2"]},
                     ],
                     "action_items": [],
-                    "discussion_notes": [],
+                    "discussion_notes": [
+                        {"topic": "Rollout", "points": [{"text": "Notify enterprise team", "refs": ["S2"]}]}
+                    ],
                     "open_questions": [],
                 },
                 {"prompt_tokens": 120, "completion_tokens": 25},
                 rotated_cfg,
             ),
             ChatResult(
-                {"overview": "Combined final overview."},
+                {"title": "Q4 Release & Rollout Sync", "overview": "Combined final overview."},
                 {"prompt_tokens": 60, "completion_tokens": 15},
                 rotated_cfg,
             ),
@@ -148,9 +167,14 @@ class TestSummaryPipeline(unittest.TestCase):
                 CFG, parsed, title="Sync </transcript>", language="en"
             )
         self.assertFalse(truncated)
+        self.assertEqual(validated.title, "Q4 Release & Rollout Sync")
         self.assertEqual(validated.overview, "Combined final overview.")
         self.assertEqual([d.text for d in validated.decisions], ["Ship Friday", "Freeze Tuesday"])
         self.assertEqual(validated.decisions[0].refs, ("S2",))
+        self.assertEqual(
+            [p.text for p in validated.discussion_notes[0].points],
+            ["Freeze on Tuesday", "Notify enterprise team"],
+        )
         self.assertEqual(usage, {"prompt_tokens": 280, "completion_tokens": 60})
         self.assertEqual(chat_mock.call_args_list[1].args[0], rotated_cfg)
         self.assertEqual(
@@ -233,6 +257,7 @@ class TestSummaryPipeline(unittest.TestCase):
         fake_db.get_value.return_value = "en"
         fake_db.sql.return_value = [mock.Mock(status="Queued", data=json.dumps({"lease_token": "l1"}))]
         validated = summary.ValidatedSummary(
+            title="Q4 Release Planning",
             overview="Finalized Q4 release.",
             decisions=(summary.TextItem("Ship Oct 24.", ("S2",)),),
             action_items=(summary.ActionItem("Update checklist.", "Rohan", "Wed", ("S2",)),),
@@ -270,7 +295,8 @@ class TestSummaryPipeline(unittest.TestCase):
         ):
             summary.generate_summary("cap-ok")
             self.assertEqual(
-                (create_doc.call_count, create_doc.call_args.args[:2]), (2, ("folder-9", "Summary (cap-ok)"))
+                (create_doc.call_count, create_doc.call_args.args[:2]),
+                (2, ("folder-9", "Q4 Release Planning (cap-ok)")),
             )
             self.assertIn("partial transcript", create_doc.call_args.args[2])
             set_user.assert_any_call("u@e.com")
