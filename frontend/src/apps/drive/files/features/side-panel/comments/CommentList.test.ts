@@ -240,13 +240,16 @@ describe('the list and the editor', () => {
     rowButton(host, text).parentElement!.dispatchEvent(new MouseEvent(event))
   }
 
-  it('lights a thread’s text while its row is pointed at, and clears it after', () => {
+  it('lights a thread’s text while its row is pointed at, and clears it after or once the row opens', async () => {
     const { host, lit } = showList()
 
     point(host, 'Is this right?', 'mouseenter')
     point(host, 'Is this right?', 'mouseleave')
+    point(host, 'Is this right?', 'mouseenter')
+    await click(rowButton(host, 'Is this right?'))
+    await click(buttonNamed(host, 'All comments'))
 
-    expect(lit).toEqual(['on-text', null])
+    expect(lit).toEqual(['on-text', null, 'on-text', null])
   })
 
   it('moves to Resolved behind a resolved thread opened from its text', async () => {

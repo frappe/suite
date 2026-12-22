@@ -234,6 +234,12 @@ function showOpenThread(name: string | null) {
 watch(openThread, showOpenThread, { immediate: true })
 
 watch(openThread, (name) => {
+  if (name) {
+    dimThread()
+  }
+})
+
+watch(openThread, (name) => {
   if (name && documentDraft.value && !documentDraft.value.text.trim()) {
     props.drafts.discard(documentDraft.value)
   }
