@@ -25,6 +25,7 @@
   </DefineMore>
   <DefineItem v-slot="{ person }">
     <div
+      data-peer-pick
       class="flex items-center gap-2 py-1.5 px-2 rounded-4 cursor-pointer hover:bg-surface-gray-1 focus:outline-none"
     >
       <Avatar v-if="person.avatar" :size="'md'" :image="person.avatar" :label="person.name" />

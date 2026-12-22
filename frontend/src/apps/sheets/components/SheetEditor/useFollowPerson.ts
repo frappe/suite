@@ -20,6 +20,7 @@ export interface FollowPersonOptions<Person extends FollowedPerson> {
 const GRID_MOVES = ['wheel', 'touchmove'] as const
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
 const BUTTON_KEYS = new Set(['Enter', ' '])
+const MENU_ITEM = '[role="menuitem"]'
 
 function isInView(cell: { row: number; col: number }, view: NonNullable<FollowedPerson['view']>) {
   return (
@@ -66,6 +67,7 @@ export function useFollowPerson<Person extends FollowedPerson>(
       programmatic = sheet
       options.switchSheet(sheet)
       await nextTick()
+      if (programmatic === sheet) programmatic = null
     }
     if (followed.value !== them.user) return
     const grid = options.getGrid()
@@ -94,10 +96,13 @@ export function useFollowPerson<Person extends FollowedPerson>(
     },
   )
 
-  watch(options.currentSheet, (sheet) => {
+  watch(options.currentSheet, (sheet, was) => {
     const isOurs = programmatic === sheet
     programmatic = null
-    if (!isOurs) stop()
+    if (isOurs) return
+    const them = person.value
+    if (them && !options.sheetNames.value.includes(was)) void show(them)
+    else stop()
   })
 
   function isKept(event: Event) {
@@ -114,6 +119,7 @@ export function useFollowPerson<Person extends FollowedPerson>(
   }
 
   function onOwnKey(event: KeyboardEvent) {
+    if (isKept(event) && event.target instanceof Element && event.target.closest(MENU_ITEM)) return
     const onButton = event.target instanceof Element && event.target.closest('button')
     const pressesButton = onButton && BUTTON_KEYS.has(event.key)
     if (!MODIFIER_KEYS.has(event.key) && !pressesButton && !isElsewhere(event)) stop()

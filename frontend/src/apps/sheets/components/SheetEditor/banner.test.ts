@@ -201,6 +201,7 @@ vi.mock('./useCollabRoom', async () => {
 })
 interface TabsBarSeen {
   click: (name: string, e: MouseEvent) => void
+  peerClick: (user: string) => void
   addSheet: () => void
   readOnly: boolean | null
 }
@@ -212,6 +213,7 @@ interface HeaderSeen {
 }
 const tabsBar = vi.hoisted((): TabsBarSeen => ({
   click: () => {},
+  peerClick: () => {},
   addSheet: () => {},
   readOnly: null,
 }))
@@ -247,10 +249,11 @@ vi.mock('./SheetTabsBar.vue', async () => {
     default: defineComponent({
       name: 'SheetTabsBar',
       props: { readOnly: Boolean },
-      emits: ['tab-click', 'add-sheet'],
+      emits: ['tab-click', 'add-sheet', 'peer-click'],
       setup(props, { emit }) {
         tabsBar.click = (name, e) => emit('tab-click', name, e)
         tabsBar.addSheet = () => emit('add-sheet')
+        tabsBar.peerClick = (user) => emit('peer-click', user)
         return () => {
           tabsBar.readOnly = props.readOnly
           return null
@@ -463,6 +466,37 @@ describe('following someone from a call', () => {
     root.firstElementChild!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await nextTick()
     expect(unfollowed).toHaveBeenCalled()
+  })
+
+  it('lets an avatar follow replace the call follow, and stops it on a tab you pick', async () => {
+    const { unfollowed } = await mountEditor(true, 'ana@example.com', false)
+    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+    const someone = (user: string, pid: number, sheet: string) => ({
+      user,
+      pid,
+      full_name: user,
+      first_name: user,
+      colour: 'blue',
+      idleSince: null,
+      sub_sheet: sheet,
+      cell: { row: 1, col: 1 },
+      view: null,
+    })
+    collab.users.value = [
+      someone('ana@example.com', 7, 'Budget'),
+      someone('ben@example.com', 9, 'Sheet1'),
+    ]
+    await vi.waitFor(() => expect(collab.shareFollowing).toHaveBeenLastCalledWith(7))
+
+    tabsBar.peerClick('ben@example.com')
+    await vi.waitFor(() => expect(sheetTabs.switchSheet).toHaveBeenLastCalledWith('Sheet1'))
+    expect(collab.shareFollowing).toHaveBeenLastCalledWith(9)
+    expect(unfollowed).toHaveBeenCalled()
+
+    sheetTabs.setCurrentSheet('Budget')
+    await nextTick()
+    await nextTick()
+    expect(collab.shareFollowing).toHaveBeenLastCalledWith(null)
   })
 })
 

@@ -517,6 +517,44 @@ test("a room shows at most fifty carets", async () => {
 	}
 });
 
+test("past fifty carets a tab still tells the room whom it follows, and a follower with no caret takes no caret slot", async () => {
+	const nsp = fakeSite();
+	const watcher = connect(nsp, "watcher@example.com");
+	await watcher.joinRooms([roomA]);
+	const tabs = Array.from({ length: 50 }, (_, index) => connect(nsp, `user${index}@example.com`));
+	for (const tab of tabs) {
+		await tab.joinRooms([roomA]);
+		tab.sendPresence([roomA], { cursor: { anchor: 1, head: 1 } });
+	}
+
+	const follower = connect(nsp, "follower@example.com");
+	await follower.joinRooms([roomA]);
+	follower.sendPresence([roomA], { cursor: null, following: 7 });
+	const late = connect(nsp, "late@example.com");
+	await late.joinRooms([roomA]);
+	late.sendPresence([roomA], { cursor: { anchor: 2, head: 2 }, following: 7 });
+	await waitForFlush();
+
+	const states = watcher.heard("suite_collab_presence").flatMap((batch) => batch.states);
+	const stateOf = (user) => states.findLast((state) => state.user === user)?.state;
+	assert.deepEqual(stateOf("follower@example.com"), { cursor: null, following: 7 });
+	assert.deepEqual(stateOf("late@example.com"), { cursor: null, following: 7 });
+
+	tabs[0].sendPresence([roomA], { cursor: null });
+	await waitForFlush();
+	late.sendPresence([roomA], { cursor: { anchor: 3, head: 3 }, following: 7 });
+	await waitForFlush();
+	const after = watcher.heard("suite_collab_presence").flatMap((batch) => batch.states);
+	assert.deepEqual(after.findLast((state) => state.user === "late@example.com")?.state, {
+		cursor: { anchor: 3, head: 3 },
+		following: 7,
+	});
+
+	for (const tab of [watcher, follower, late, ...tabs]) {
+		tab.close();
+	}
+});
+
 test("a room named over and over or a huge state is turned away before any work, and a room named twice counts once", async () => {
 	const nsp = fakeSite();
 	const flooder = connect(nsp);
