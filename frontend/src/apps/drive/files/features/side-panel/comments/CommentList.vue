@@ -93,7 +93,18 @@ const openPosition = computed(() => {
 })
 const boxDrafts = computed(() => props.drafts.drafts.value.filter((draft) => !draft.isSent))
 const documentDraft = computed(() => boxDrafts.value.find(isOnDocument))
-const textDraft = computed(() => boxDrafts.value.findLast((draft) => !isOnDocument(draft)))
+const textDrafts = computed(() => boxDrafts.value.filter((draft) => !isOnDocument(draft)))
+const heldIds = ref<string[]>([])
+const textDraft = computed(() =>
+  textDrafts.value.findLast((draft) => !heldIds.value.includes(draft.clientId)),
+)
+const heldDrafts = computed(() => {
+  if (filter.value !== 'open') {
+    return []
+  }
+
+  return textDrafts.value.filter((draft) => heldIds.value.includes(draft.clientId))
+})
 const sentDrafts = computed(() => props.drafts.drafts.value.filter((draft) => draft.isSent))
 const listedDrafts = computed(() => {
   if (filter.value !== 'open') {
@@ -102,7 +113,9 @@ const listedDrafts = computed(() => {
 
   return sentDrafts.value
 })
-const isEmpty = computed(() => !shownRows.value.length && !listedDrafts.value.length)
+const isEmpty = computed(
+  () => !shownRows.value.length && !listedDrafts.value.length && !heldDrafts.value.length,
+)
 const emptyText = computed(() => {
   if (filter.value === 'mine') {
     return __('No open comments for you.')
@@ -355,7 +368,23 @@ async function discardDocumentDraft() {
 }
 
 async function leaveDraft() {
-  await discardDraft(textDraft.value)
+  const left = textDraft.value
+  if (!left) {
+    return
+  }
+
+  if (isDraftBlank.value) {
+    props.drafts.discard(left)
+    return
+  }
+
+  heldIds.value = textDrafts.value.map((draft) => draft.clientId)
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>(`[data-draft="${left.clientId}"] button`)?.focus()
+}
+
+function openHeldDraft(draft: ShownDraft) {
+  heldIds.value = heldIds.value.filter((id) => id !== draft.clientId)
 }
 
 function mayMention(text: string, mentionedBefore?: string[]) {
@@ -580,6 +609,16 @@ defineExpose({ startDocumentComment })
       <div class="min-h-0 flex-1 overflow-y-auto pb-2">
         <p v-if="isEmpty" class="px-4 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
         <ul>
+          <CommentDraftRow
+            v-for="draft in heldDrafts"
+            :key="draft.clientId"
+            :data-draft="draft.clientId"
+            :draft
+            :quote="drafts.quoteOf(draft.anchor)"
+            is-held
+            @open="openHeldDraft(draft)"
+            @discard="discardDraft(draft)"
+          />
           <CommentDraftRow
             v-for="draft in listedDrafts"
             :key="draft.clientId"

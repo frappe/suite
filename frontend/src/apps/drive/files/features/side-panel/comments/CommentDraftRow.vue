@@ -10,8 +10,8 @@ import CommentText from './CommentText.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import type { ShownDraft } from './useCommentDrafts'
 
-const props = defineProps<{ draft: ShownDraft; quote: string }>()
-const emit = defineEmits<{ retry: []; discard: [] }>()
+const props = defineProps<{ draft: ShownDraft; quote: string; isHeld?: boolean }>()
+const emit = defineEmits<{ retry: []; discard: []; open: [] }>()
 
 const me = useSession().user
 const myUser = computed(() => me.value?.id ?? 'Guest')
@@ -21,6 +21,7 @@ const sentAt = dayOrTime({ creation: new Date().toISOString() })
 const isOpen = ref(false)
 const isMenuOpen = ref(false)
 const isNotPosted = computed(() => !props.draft.isPosting)
+const isExpanded = computed(() => (props.isHeld ? undefined : isOpen.value))
 const textClass = computed(() => (isOpen.value ? 'whitespace-pre-wrap' : 'line-clamp-2'))
 const menuClass = computed(() => {
   if (isMenuOpen.value) {
@@ -34,7 +35,11 @@ const actions: DropdownOptions = [
 ]
 
 function toggle() {
-  isOpen.value = !isOpen.value
+  if (props.isHeld) {
+    emit('open')
+  } else {
+    isOpen.value = !isOpen.value
+  }
 }
 
 function noteMenu(isShown: boolean) {
@@ -51,12 +56,13 @@ function noteMenu(isShown: boolean) {
           <button
             type="button"
             class="min-w-0 truncate text-left text-sm-medium text-ink-gray-8"
-            :aria-expanded="isOpen"
+            :aria-expanded="isExpanded"
             @click="toggle"
           >
             {{ myName }}
           </button>
-          <template v-if="isNotPosted">
+          <span v-if="isHeld" class="shrink-0">{{ __('Draft') }}</span>
+          <template v-else-if="isNotPosted">
             <span class="shrink-0">{{ __('Not posted ·') }}</span>
             <button
               type="button"
