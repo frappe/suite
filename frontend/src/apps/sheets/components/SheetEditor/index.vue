@@ -17,6 +17,9 @@
         <template v-else-if="loadError.kind === 'unmoved'">{{
           __("This sheet couldn't be moved to the new version")
         }}</template>
+        <template v-else-if="loadError.kind === 'moving'">{{
+          __('This sheet is still being moved to the new version')
+        }}</template>
         <template v-else>{{ __("Couldn't open this sheet") }}</template>
       </h2>
       <p class="sn-load-error-sub">
@@ -32,10 +35,13 @@
         <template v-else-if="loadError.kind === 'unmoved'">{{
           __('Download it as Excel, then import it again to keep working on it.')
         }}</template>
+        <template v-else-if="loadError.kind === 'moving'">{{
+          __('This can take up to an hour. Reload to try again.')
+        }}</template>
         <template v-else>{{ loadError.message }}</template>
       </p>
       <Button
-        v-if="loadError.kind === 'crashed' || loadError.kind === 'collab'"
+        v-if="['crashed', 'collab', 'moving'].includes(loadError.kind)"
         variant="solid"
         @click="reloadPage"
         >{{ __('Reload') }}</Button
@@ -49,7 +55,9 @@
       >
       <Button
         v-if="!focused"
-        :variant="['crashed', 'collab', 'unmoved'].includes(loadError.kind) ? 'subtle' : 'solid'"
+        :variant="
+          ['crashed', 'collab', 'unmoved', 'moving'].includes(loadError.kind) ? 'subtle' : 'solid'
+        "
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
       >
@@ -2919,7 +2927,7 @@ async function _openCollab() {
   }
   collabState.value = state
   if (state === 'old' || state === 'unmoved') {
-    loadError.value = { kind: 'unmoved', message: '' }
+    loadError.value = { kind: state === 'old' ? 'moving' : 'unmoved', message: '' }
     return true
   }
   if (state !== 'live') return false

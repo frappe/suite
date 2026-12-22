@@ -393,16 +393,25 @@ describe('the sheet error and paused banners', () => {
     expect(closed).toHaveBeenCalledOnce()
   })
 
-  it('says a sheet still on the old sync could not be moved, and opens nothing in its place', async () => {
+  it('says a sheet the convert gave up on could not be moved, and offers its Excel file', async () => {
+    collab.open.mockImplementation(async () => 'unmoved')
+    const { root } = await mountEditor(false)
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain("This sheet couldn't be moved to the new version"),
+    )
+    expect(button(root, 'Download .xlsx')).toBeDefined()
+    expect(button(root, 'Back to home')).toBeDefined()
+  })
+
+  it('says a sheet still on the old sync is being moved, and opens nothing in its place', async () => {
     collab.open.mockImplementation(async () => 'old')
     const { root } = await mountEditor(false)
     await vi.waitFor(() =>
-      expect(root.textContent).toContain(
-        "This sheet couldn't be moved to the new version of Sheets",
-      ),
+      expect(root.textContent).toContain('This sheet is still being moved to the new version'),
     )
-    expect(root.textContent).toContain('Sheets can no longer open sheets in the old format.')
-    expect(button(root, 'Reload')).toBeUndefined()
+    expect(root.textContent).toContain('This can take up to an hour. Reload to try again.')
+    expect(button(root, 'Reload')).toBeDefined()
+    expect(button(root, 'Download .xlsx')).toBeUndefined()
     expect(button(root, 'Back to home')).toBeDefined()
   })
 })
