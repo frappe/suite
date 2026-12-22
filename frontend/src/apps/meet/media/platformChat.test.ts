@@ -37,7 +37,7 @@ const snapshot = {
   polls: [],
 }
 
-function setup(encryption?: CallEncryption) {
+function setup(getEncryption: () => CallEncryption | undefined = () => undefined) {
   const listeners = new Map<string, (value?: unknown) => void>()
   const socket: SocketLike = {
     connected: true,
@@ -55,7 +55,7 @@ function setup(encryption?: CallEncryption) {
     ...createPlatformChat(
       () => connection,
       () => socket,
-      () => encryption,
+      getEncryption,
     ),
     socket,
     receive: (event: string, value?: unknown) => listeners.get(event)?.(value),
@@ -327,7 +327,8 @@ it('seals what it sends and shows only text it can open, in order', async () => 
     },
   })
   await encryption.start(5000)
-  const { setAccess, transport, activity, receive } = setup(encryption)
+  let current: CallEncryption | undefined = encryption
+  const { setAccess, transport, activity, receive } = setup(() => current)
   const [history, message] = [vi.fn(), vi.fn()]
   message.mockImplementationOnce(() => {
     throw new Error('listener failed')
@@ -336,7 +337,10 @@ it('seals what it sends and shows only text it can open, in order', async () => 
   transport.on('chat:message', message)
 
   await transport.sendChatMessage('Secret')
-  await activity.createPoll('Where?', [{ text: 'Here' }, { text: 'There' }]).catch(() => {})
+  const creating = activity.createPoll('Where?', [{ text: 'Here' }, { text: 'There' }])
+  current = undefined
+  await creating.catch(() => {})
+  current = encryption
   const [[, sent], [, poll]] = mutation.mock.calls
   for (const text of [sent.message, poll.question, ...poll.options])
     expect(text).toMatch(/^e2ee:1:/)

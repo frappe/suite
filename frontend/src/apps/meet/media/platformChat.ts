@@ -288,17 +288,14 @@ export function createPlatformChat(
       }
     },
     async createPoll(question: string, options: { text: string }[]) {
+      const texts = options.map((option) => option.text)
+      const [sealedQuestion, ...sealedOptions] = await Promise.all([question, ...texts].map(seal))
       const poll = await client.mutation(
         api.meet.activity.create_poll,
-        {
-          ...params(),
-          question: await seal(question),
-          options: await Promise.all(options.map((option) => seal(option.text))),
-        },
+        { ...params(), question: sealedQuestion, options: sealedOptions },
         { silent: true },
       )
       if (!getEncryption()) return poll
-      const texts = options.map((option) => option.text)
       return {
         ...poll,
         question,

@@ -420,6 +420,31 @@ it('settles after many people join and leave', async () => {
   }
 }, 60_000)
 
+it('starts over when it cannot change the group, unless the call has closed', async () => {
+  const { join, leave } = call()
+  const ann = join('ann')
+  await agreed([ann], ['ann'])
+  const ben = join('ben')
+  join('cal')
+  await agreed([ann, ben], ['ann', 'ben', 'cal'])
+  const replace = vi.spyOn(TsMlsEpochProtocolProvider.prototype, 'replaceMembers')
+  replace.mockRejectedValueOnce(new Error('Broken group'))
+  leave('cal')
+  await vi.waitFor(() => expect(ann.onLost).toHaveBeenCalledOnce())
+  await agreed([ann, ben], ['ann', 'ben'], 15_000)
+
+  const failing = Promise.withResolvers<never>()
+  replace.mockClear()
+  replace.mockReturnValueOnce(failing.promise)
+  leave('ben')
+  await vi.waitFor(() => expect(replace).toHaveBeenCalled(), 5000)
+  ann.keys.close()
+  failing.reject(new Error('Broken group'))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(ann.onLost).toHaveBeenCalledOnce()
+  vi.restoreAllMocks()
+}, 30_000)
+
 it('seals nothing until it has caught up with the newest key', async () => {
   const { join, server, present, changed } = call()
   const ann = join('ann')

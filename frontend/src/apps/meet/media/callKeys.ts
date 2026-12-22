@@ -91,7 +91,7 @@ export function createCallKeys(options: {
   function startOver() {
     if (epoch) {
       waitingSince = undefined
-      options.onLost()
+      if (!closed) options.onLost()
     }
     identity = undefined
     epoch = undefined
@@ -211,6 +211,7 @@ export function createCallKeys(options: {
     if (Date.now() - waitingSince < turn * COMMIT_TURN_MS) return
 
     const joining = leaving.length ? [] : await validOffers(waiting, by)
+    if (closed) return
     if (!leaving.length && !joining.length) {
       unsettled = false
       waitingSince = undefined
@@ -218,7 +219,7 @@ export function createCallKeys(options: {
     }
     const packages = joining.map((member) => member.keyPackage)
     const made = await mls.replaceMembers(current.state, packages, leaving).catch(startOver)
-    if (!made) return
+    if (!made || closed) return
     const commit = bufferToBase64(mls.encodeCommit(made.commit))
     ownCommit = { commit, epoch: made.epoch }
     const { accepted } = await server.commit({
@@ -249,6 +250,7 @@ export function createCallKeys(options: {
     }
     if (epoch && version !== changes.epoch) startOver()
     version = changes.epoch
+    if (changes.epochs.some((entry) => entry.commit === null)) waitingSince = undefined
     const own = changes.members.find((member) => member.participant === participantId())
     if (own?.sender_id === by.input.senderId && own.keyed !== Boolean(epoch)) startOver()
     if (!identity) {
@@ -272,7 +274,6 @@ export function createCallKeys(options: {
       await changeMembers(epoch, by, offers, present)
       return
     }
-    if (changes.epochs.some((entry) => entry.commit === null)) waitingSince = undefined
     waitingSince ??= Date.now() + Math.random() * COMMIT_TURN_MS
     const someoneCanAddUs = changes.members.some(
       (member) => member.keyed && present.has(member.participant),
