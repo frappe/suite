@@ -164,6 +164,24 @@ describe('editing and deleting a comment', () => {
     ])
   })
 
+  it('opens the thread to edit from a row’s ⋯, with the words and the cursor in the box', async () => {
+    const { host, opened } = showList()
+    const row = rowButton(host, 'Is this right?').closest('li')!
+
+    await click(labelled(row, 'More comment actions'))
+    const edit = [...row.querySelectorAll('[role="menuitem"]')].find(
+      (element) => element.textContent === 'Edit',
+    )
+    await click(requireTestElement(edit, HTMLElement))
+    await settled()
+
+    expect([opened, editBox()?.value, document.activeElement === editBox()]).toEqual([
+      ['on-text'],
+      'Is this right?',
+      true,
+    ])
+  })
+
   it('cancels an edit on Esc, sending nothing and keeping the thread open', async () => {
     const { host, asked } = showList()
     await click(rowButton(host, 'Is this right?'))
