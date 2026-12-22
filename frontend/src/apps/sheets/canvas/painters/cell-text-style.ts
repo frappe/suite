@@ -1,10 +1,16 @@
-import { prefersLightInk } from '../../utils/contrast.js'
+import { isNearBlack, prefersLightInk } from '../../utils/contrast.js'
 import { applyCellFont } from '../chip-geometry.js'
-import { COLORS } from '../constants.js'
+import { COLORS, isThemeToken } from '../constants.js'
+import { isDarkTheme } from '../theme-watch.js'
 import type { CellFormat } from '../types.js'
 
+export function vanishesInDark(colour: string, fill: string | undefined): boolean {
+  if (fill && !isThemeToken(fill)) return false
+  return isDarkTheme() && isNearBlack(colour)
+}
+
 export function inkFor(fmt: CellFormat): string {
-  if (fmt.color) return fmt.color
+  if (fmt.color) return vanishesInDark(fmt.color, fmt.backgroundColor) ? COLORS.cellText : fmt.color
   if (fmt.hyperlink) return COLORS.hyperlink
   const light = prefersLightInk(fmt.backgroundColor)
   if (light == null) return COLORS.cellText

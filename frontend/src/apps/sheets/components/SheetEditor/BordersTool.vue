@@ -177,6 +177,15 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
     0 0 0 2px var(--surface-base),
     0 0 0 3px var(--outline-gray-4);
 }
+[data-theme='dark'] .sn-borders-dot {
+  box-shadow: inset 0 0 0 1px var(--outline-gray-3);
+}
+[data-theme='dark'] .sn-borders-dot.sel {
+  box-shadow:
+    inset 0 0 0 1px var(--outline-gray-3),
+    0 0 0 2px var(--surface-base),
+    0 0 0 3px var(--outline-gray-4);
+}
 .sn-borders-dot:focus-visible,
 .sn-borders-custom:focus-within {
   outline: 2px solid var(--outline-gray-3);

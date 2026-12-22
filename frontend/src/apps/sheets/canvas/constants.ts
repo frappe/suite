@@ -43,6 +43,10 @@ function _token(name: string, fallback: string): string {
 
 const CSS_VAR = /^var\((--[\w-]+)\)$/
 
+export function isThemeToken(colour: string): boolean {
+  return CSS_VAR.test(colour)
+}
+
 export function cssColor(colour: string, fallback: string): string {
   const name = CSS_VAR.exec(colour)?.[1]
   return name ? _token(name, fallback) : colour
