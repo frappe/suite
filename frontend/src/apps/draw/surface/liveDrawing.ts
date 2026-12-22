@@ -596,7 +596,11 @@ export function createLiveDrawing(
     },
     preview(next, finished = false) {
       if (!next && !draft) return
-      if (!next && finished && draft?.kind === 'freedraw') {
+      if (
+        !next &&
+        finished &&
+        (draft?.kind === 'freedraw' || draft?.kind === 'move' || draft?.kind === 'reshape')
+      ) {
         draft = { ...draft, done: true }
         sendLastThen(() => (draft = null))
         return

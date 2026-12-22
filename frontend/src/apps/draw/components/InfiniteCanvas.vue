@@ -54,6 +54,7 @@ import {
   type LineHandle,
 } from '../canvas/line-interactions'
 import { paletteColor } from '../canvas/palette'
+import { createPeerEdits } from '../canvas/peerEdits'
 import {
   containsPoint,
   moveRectangle,
@@ -120,7 +121,7 @@ import {
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
 import type { DrawingTool } from '../canvas/tools'
-import type { PeerDraft } from '../collab/presence'
+import type { PeerDraft, PeerEditDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
 import CanvasShapes from './CanvasShapes.vue'
@@ -215,6 +216,7 @@ const pendingRectangle = ref<RectangleShape>()
 const pendingLine = ref<LineShape>()
 const pendingText = ref<RectangleShape>()
 const pendingDraw = ref<FreeDrawShape>()
+const gestureEdit = ref<PeerEditDraft>()
 const erasedShapeIds = ref<string[]>([])
 const drawStyle = reactive<
   Pick<RectangleShape, 'stroke'> &
@@ -292,9 +294,42 @@ const armedTextStyle = reactive<
 const allShapes = computed(() =>
   [...lines.value, ...rectangles.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
 )
+const peerEdits = createPeerEdits()
+const peerEditTick = ref(0)
+let peerEditTimer: ReturnType<typeof setTimeout> | undefined
+function hearPeerEdits() {
+  if (peerEdits.hear(peers.value, allShapes.value, Date.now())) peerEditTick.value++
+  clearTimeout(peerEditTimer)
+  const expiry = peerEdits.nextExpiry()
+  peerEditTimer =
+    expiry === undefined ? undefined : setTimeout(hearPeerEdits, Math.max(0, expiry - Date.now()))
+}
+watch(peers, hearPeerEdits)
+const peerEditedShapes = computed(() => {
+  void peerEditTick.value
+  return peerEdits.shown(allShapes.value)
+})
+const shownShapes = computed(() => {
+  const edited = peerEditedShapes.value
+  return edited.size
+    ? allShapes.value.map((shape) => edited.get(shape.id) ?? shape)
+    : allShapes.value
+})
+let shownById = new Map<string, Shape>()
+watch(
+  shownShapes,
+  (shapes) => {
+    shownById = new Map(shapes.map((shape) => [shape.id, toRaw(shape)]))
+  },
+  { immediate: true, flush: 'sync' },
+)
+function shownShapeOf(id: string): BindableShape | undefined {
+  const shape = shownById.get(id)
+  return shape && isBindable(shape) ? shape : undefined
+}
 const DRAWN_MARGIN = 0.5
 const drawnShapes = computed<readonly { shape: Shape; index: number }[]>((previous) => {
-  const shapes = allShapes.value
+  const shapes = shownShapes.value
   const drawn =
     size.x <= 0 || size.y <= 0
       ? shapes.map((shape, index) => ({ shape, index }))
@@ -1965,6 +2000,7 @@ watch(
 )
 
 function activePeerDraft(): PeerDraft | null {
+  if (gestureEdit.value) return gestureEdit.value
   const rectangle = pendingRectangle.value
   if (rectangle) {
     return {
@@ -1994,9 +2030,53 @@ function activePeerDraft(): PeerDraft | null {
   return null
 }
 
-watch([pendingRectangle, pendingLine, () => pendingDraw.value?.points.length ?? 0], () =>
-  drawing.preview(activePeerDraft()),
+watch(
+  [pendingRectangle, pendingLine, () => pendingDraw.value?.points.length ?? 0, gestureEdit],
+  () => drawing.preview(activePeerDraft()),
 )
+
+function shareGestureEdit() {
+  gestureEdit.value = currentGestureEdit()
+}
+
+function currentGestureEdit(): PeerEditDraft | undefined {
+  const ids = selectedShapeIds.value
+  const gesture = selectionGesture ?? lineSelectionGesture
+  if (!gesture || !ids.length) return undefined
+  if (gesture.kind === 'move') {
+    const delta = movedSince(gesture.originalScene, new Set(ids))
+    if (!delta || (!delta.x && !delta.y)) return undefined
+    return { kind: 'move', dx: delta.x, dy: delta.y, count: ids.length }
+  }
+  if (selectionGesture?.kind !== 'resize' && selectionGesture?.kind !== 'rotate') return undefined
+  const shape = ids.length === 1 ? bindableById(ids[0]!) : undefined
+  if (!shape || isText(shape)) return undefined
+  const { id, x, y, width, height, rotation } = shape
+  const before = selectionGesture.original
+  if (
+    before.x === x &&
+    before.y === y &&
+    before.width === width &&
+    before.height === height &&
+    before.rotation === rotation
+  )
+    return undefined
+  return { kind: 'reshape', id, x, y, width, height, rotation }
+}
+
+function movedSince(scene: SceneSnapshot, ids: ReadonlySet<string>): Point | undefined {
+  for (const shape of rectangles.value) {
+    if (!ids.has(shape.id)) continue
+    const before = scene.rectangles.find((candidate) => candidate.id === shape.id)
+    if (before) return { x: shape.x - before.x, y: shape.y - before.y }
+  }
+  for (const line of lines.value) {
+    if (!ids.has(line.id)) continue
+    const before = scene.lines.find((candidate) => candidate.id === line.id)
+    if (before) return { x: line.start.x - before.start.x, y: line.start.y - before.start.y }
+  }
+  return undefined
+}
 
 function beginPropertyToolbarInteraction() {
   propertyToolbarInteracting.value = true
@@ -2412,6 +2492,11 @@ function startSelection(event: PointerEvent, point: Point) {
 }
 
 function updateSelection(point: Point, constrainProportions = isShiftPressed.value) {
+  applySelectionUpdate(point, constrainProportions)
+  shareGestureEdit()
+}
+
+function applySelectionUpdate(point: Point, constrainProportions: boolean) {
   const gesture = selectionGesture ?? lineSelectionGesture
   if (gesture?.kind === 'move') {
     if (distance(screenToWorld(point, latestViewport()), gesture.start) * viewport.scale < 3) return
@@ -2631,6 +2716,7 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
     latestGesturePoint.value = undefined
     clearSnapFeedback()
     if (!restore) commitScene()
+    endGestureEdit(!restore)
     releasePointer(event.pointerId)
     return true
   }
@@ -2645,8 +2731,15 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
   isRotating.value = false
   clearSnapFeedback()
   if (!restore) commitScene()
+  endGestureEdit(!restore)
   releasePointer(event.pointerId)
   return true
+}
+
+function endGestureEdit(committed: boolean) {
+  if (!gestureEdit.value) return
+  gestureEdit.value = undefined
+  drawing.preview(null, committed)
 }
 
 function selectionHandleAt(point: Point): SelectionHandle | undefined {
@@ -3906,6 +3999,7 @@ function cancelGesture() {
   pendingLine.value = undefined
   drawing.preview(null)
   lineGesture = undefined
+  gestureEdit.value = undefined
   pendingText.value = undefined
   textGesture = undefined
   if (selectionGesture)
@@ -4267,6 +4361,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(peerEditTimer)
   document.removeEventListener('keydown', onKeyDown)
   document.removeEventListener('copy', onClipboard)
   document.removeEventListener('cut', onClipboard)
@@ -4583,7 +4678,7 @@ onBeforeUnmount(() => {
         </template>
         <PeerPointers
           :peers="peers"
-          :shapes="allShapes"
+          :shapes="shownShapes"
           :scale="viewport.scale"
           :paint-color="displayColor"
         />
