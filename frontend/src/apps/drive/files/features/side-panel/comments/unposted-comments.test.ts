@@ -223,6 +223,17 @@ describe('comments not yet posted', () => {
     expect([posted, opened]).toEqual([['draft-0', 'draft-1'], ['thread-9']])
   })
 
+  it('puts the cursor on All comments in the thread a comment on text opens once Drive takes it', async () => {
+    const { list } = fakeDrafts([{ text: 'New words' }], [WHOLE.name])
+    const { host } = showList({ threads: [WHOLE], drafts: list })
+    await settled()
+
+    host.querySelector('form')!.requestSubmit()
+    await settled()
+
+    expect(document.activeElement?.textContent).toBe('All comments')
+  })
+
   it('leaves another thread open when a new comment reaches Drive', async () => {
     const { list } = fakeDrafts([{ text: 'New words' }], ['thread-9'])
     const { host, opened } = showList({ drafts: list, openThread: 'whole' })

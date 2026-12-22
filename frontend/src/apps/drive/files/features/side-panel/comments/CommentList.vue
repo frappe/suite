@@ -329,11 +329,19 @@ async function sendDraft(draft: ShownDraft, announce: () => void, afterSend = ()
   afterSend()
   const thread = await posting
   if (thread) {
-    if (isOnText) {
-      openThread.value ??= thread
+    if (isOnText && !openThread.value) {
+      await showPostedThread(thread)
     }
 
     announce()
+  }
+}
+
+async function showPostedThread(thread: string) {
+  openThread.value = thread
+  await nextTick()
+  if (document.activeElement === document.body) {
+    backButton.value?.$el.focus()
   }
 }
 
