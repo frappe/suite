@@ -80,14 +80,16 @@ describe('editing and deleting a comment', () => {
     await nextTick()
   }
 
-  async function pick(host: Element, text: string, item: string) {
+  async function openMenu(host: Element, text: string) {
     const owner = [...host.querySelectorAll('[data-open-thread] li')].find(
       (element) => element.querySelector(':scope > p:not(.flex)')?.textContent?.trim() === text,
     )!
     await click(labelled(owner, 'More comment actions'))
-    const option = [...owner.querySelectorAll('[role="menuitem"]')].find(
-      (element) => element.textContent === item,
-    )
+    return [...owner.querySelectorAll('[role="menuitem"]')]
+  }
+
+  async function pick(host: Element, text: string, item: string) {
+    const option = (await openMenu(host, text)).find((element) => element.textContent === item)
     await click(requireTestElement(option, HTMLElement))
     await nextTick()
   }
@@ -97,9 +99,9 @@ describe('editing and deleting a comment', () => {
     await settled()
   }
 
-  it('offers ⋯ on comments, listed or in an open thread, only to their author', async () => {
+  it('offers ⋯ on comments, listed or in an open thread, to their author and to someone who can share', async () => {
     const seen: number[] = []
-    for (const options of [{}, { canComment: false }]) {
+    for (const options of [{ canShare: false }, {}, { canComment: false }]) {
       const { host } = showList({ threads: [ON_TEXT], ...options })
       seen.push(menus(host))
       await click(rowButton(host, 'Is this right?'))
@@ -108,7 +110,20 @@ describe('editing and deleting a comment', () => {
       document.body.replaceChildren()
     }
 
-    expect(seen).toEqual([1, 2, 0, 0])
+    expect(seen).toEqual([1, 2, 1, 3, 0, 0])
+  })
+
+  it('offers someone who can share only Delete on another’s comment, and deletes it', async () => {
+    const { host, asked } = showList({ threads: [ON_TEXT] })
+    await click(rowButton(host, 'Is this right?'))
+
+    const items = await openMenu(host, 'Yes')
+    const offered = items.map((item) => item.textContent)
+    confirmed.answer = true
+    await click(requireTestElement(items.at(-1), HTMLElement))
+    await settled()
+
+    expect([offered, asked]).toEqual([['Delete'], ['remove c2']])
   })
 
   it('names the author above every comment in an open thread', async () => {
@@ -141,7 +156,7 @@ describe('editing and deleting a comment', () => {
       ...WHOLE,
       comments: [comment('c9', 'Guest', 'From a guest')],
     })
-    const { host } = showList({ threads: [byGuest] })
+    const { host } = showList({ threads: [byGuest], canShare: false })
 
     await click(rowButton(host, 'From a guest'))
 
@@ -236,7 +251,7 @@ describe('editing and deleting a comment', () => {
   })
 
   it('hides ⋯ on the comment being edited, and Cancel closes the box sending nothing', async () => {
-    const { host, asked } = showList({ threads: [ON_TEXT] })
+    const { host, asked } = showList({ threads: [ON_TEXT], canShare: false })
     await click(rowButton(host, 'Is this right?'))
     await pick(host, 'Thanks', 'Edit')
     await type('Changed my mind')

@@ -8,7 +8,7 @@ import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import CommentComposer from './CommentComposer.vue'
-import { canChangeComment, commentExcerpt, commentMenu } from './commentDetails'
+import { commentExcerpt, commentMenu } from './commentDetails'
 import CommentDraftRow from './CommentDraftRow.vue'
 import { fitsInComment } from './commentLength'
 import { submitOnEnter } from './commentMentions'
@@ -539,14 +539,13 @@ function rowMenu(thread: DocumentThread) {
   const first = thread.comments[0]
   const rights = {
     canComment: props.canComment,
+    canShare: props.canShare,
     user: user.value,
     isUnsent: props.actions.isUnsent,
   }
-  if (!canChangeComment(first, rights)) {
-    return null
-  }
-
   return commentMenu(
+    first,
+    rights,
     () => editFromRow(thread, first),
     () => deleteComment(first),
   )
@@ -594,6 +593,7 @@ defineExpose({ startDocumentComment })
           :row="openRow"
           :position="openPosition"
           :can-comment
+          :can-share
           :actions
           :guest
           :me

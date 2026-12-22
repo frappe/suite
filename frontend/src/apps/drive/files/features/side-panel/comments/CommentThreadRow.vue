@@ -26,7 +26,7 @@ const props = defineProps<{
   row: ThreadRow
   isUnread: boolean
   canComment: boolean
-  menu: DropdownOptions | null
+  menu: DropdownOptions | undefined
 }>()
 const emit = defineEmits<{ open: []; resolve: [] }>()
 

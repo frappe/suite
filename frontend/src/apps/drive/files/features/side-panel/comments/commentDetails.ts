@@ -102,6 +102,7 @@ export function commentTime(comment: ThreadComment) {
 
 interface ChangeRights {
   canComment: boolean
+  canShare: boolean
   user: string | undefined
   isUnsent: (name: string) => boolean
 }
@@ -110,15 +111,26 @@ function isOwnComment(comment: ThreadComment, user: string | undefined) {
   return !!user && user !== 'Guest' && comment.author === user
 }
 
-export function canChangeComment(comment: ThreadComment, rights: ChangeRights) {
-  return rights.canComment && isOwnComment(comment, rights.user) && !rights.isUnsent(comment.name)
-}
+export function commentMenu(
+  comment: ThreadComment,
+  rights: ChangeRights,
+  onEdit: () => void,
+  onDelete: () => void,
+): DropdownOptions | undefined {
+  if (!rights.canComment || rights.isUnsent(comment.name)) {
+    return undefined
+  }
 
-export function commentMenu(onEdit: () => void, onDelete: () => void): DropdownOptions {
-  return [
-    { label: __('Edit'), icon: 'lucide-pencil', onClick: onEdit },
-    { label: __('Delete'), icon: 'lucide-trash-2', onClick: onDelete },
-  ]
+  const remove = { label: __('Delete'), icon: 'lucide-trash-2', onClick: onDelete }
+  if (isOwnComment(comment, rights.user)) {
+    return [{ label: __('Edit'), icon: 'lucide-pencil', onClick: onEdit }, remove]
+  }
+
+  if (rights.canShare) {
+    return [remove]
+  }
+
+  return undefined
 }
 
 export function resolveLabel(thread: DocumentThread) {

@@ -530,7 +530,7 @@ def delete_comment_row(
 
 
 def delete_comment(principals: Principals, comment: str) -> None:
-    """Delete a comment as its attributed author.
+    """Delete a comment as its attributed author or someone who may share the document.
 
     A thread is a group of comments (`CONTEXT.md`, Comment), so one that loses
     its last comment goes with it: `threads` never lists an empty thread, and
@@ -543,7 +543,8 @@ def delete_comment(principals: Principals, comment: str) -> None:
         via_link = require(node, READ, principals)
         _require_document(node)
         _require_active(node)
-        _require_author(principals, comment_row, via_link)
+        if not can_share(node, principals):
+            _require_author(principals, comment_row, via_link)
         delete_comment_row(principals, comment_row, node, via_link)
     except Exception as exc:
         rollback_savepoint(savepoint, exc)

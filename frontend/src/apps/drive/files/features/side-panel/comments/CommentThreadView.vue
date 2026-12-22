@@ -14,7 +14,6 @@ import {
   authorImage,
   authorLabel,
   authorText,
-  canChangeComment,
   commentMenu,
   commentTime,
   resolveIcon,
@@ -35,6 +34,7 @@ const props = defineProps<{
   row: ThreadRow
   position: string
   canComment: boolean
+  canShare: boolean
   actions: ThreadActions
   guest: GuestCommentName
   me: { user: string; name: string; image?: string }
@@ -81,12 +81,7 @@ function isEditing(comment: ThreadComment) {
 }
 
 function hasMenu(comment: ThreadComment) {
-  const rights = {
-    canComment: props.canComment,
-    user: props.me.user,
-    isUnsent: props.actions.isUnsent,
-  }
-  return canChangeComment(comment, rights) && !isEditing(comment)
+  return !!commentActions(comment) && !isEditing(comment)
 }
 
 function menuClass(comment: ThreadComment) {
@@ -106,7 +101,15 @@ function noteMenu(comment: ThreadComment, isMenuOpen: boolean) {
 }
 
 function commentActions(comment: ThreadComment) {
+  const rights = {
+    canComment: props.canComment,
+    canShare: props.canShare,
+    user: props.me.user,
+    isUnsent: props.actions.isUnsent,
+  }
   return commentMenu(
+    comment,
+    rights,
     () => startEdit(comment),
     () => emit('delete', comment),
   )

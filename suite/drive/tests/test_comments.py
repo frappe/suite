@@ -599,7 +599,7 @@ class TestCommentWorkflows(IntegrationTestCase):
         with patch.object(comments.content, "registry", return_value={"Comment Test Doc": app}):
             yield
 
-    def test_only_the_author_edits_or_deletes_even_at_read_and_not_the_owner(self):
+    def test_only_the_author_edits_and_only_the_author_or_a_manager_deletes(self):
         thread = create_thread(self.commenter, self.document.name, "anchor", "Original").name
         comment = frappe.db.get_value("Drive Comment", {"thread": thread}, "name")
         grant(self.document.name, COMMENTER, READ, self.admin)
@@ -612,13 +612,10 @@ class TestCommentWorkflows(IntegrationTestCase):
         with self.assertRaises(DriveForbidden):
             edit_comment(self.owner, comment, "Owner's words")
 
-        with self.assertRaises(DriveForbidden):
-            delete_comment(self.owner, comment)
-
-        grant(self.document.name, OUTSIDER, READ, self.admin)
+        grant(self.document.name, OUTSIDER, EDIT, self.admin)
         with self.assertRaises(DriveForbidden):
             delete_comment(self.outsider, comment)
-        delete_comment(self.commenter, comment)
+        delete_comment(self.owner, comment)
         self.assertFalse(frappe.db.exists("Drive Comment", comment))
 
     def test_deleting_the_last_comment_removes_its_thread(self):
