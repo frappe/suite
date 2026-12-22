@@ -302,6 +302,7 @@ function isOnDocument(draft: ShownDraft) {
 
 async function startDocumentComment() {
   closeThread()
+  await leaveDraft()
   await nextTick()
   documentBox.value?.focus()
 }

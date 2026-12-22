@@ -185,6 +185,19 @@ describe('commenting on the whole document', () => {
     ])
   })
 
+  it('puts the cursor in the box when asked from a comment on text, keeping its words as a draft row', async () => {
+    const { list } = fakeDrafts([{ text: 'Half a thought' }])
+    const { host, start } = showStartableList(list)
+
+    await start()
+    await settled()
+
+    expect([document.activeElement === documentBox(), rows(host)]).toEqual([
+      true,
+      ['Asha Rao Draft Half a thought'],
+    ])
+  })
+
   it('keeps one box, putting the cursor back in it with its words when asked again', async () => {
     const { list } = fakeDrafts()
     const { host, start } = showStartableList(list)
