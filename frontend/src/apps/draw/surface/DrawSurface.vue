@@ -130,11 +130,7 @@ const notice = computed(() => {
 })
 
 const asksGuestToSignIn = computed(
-  () =>
-    !userSession.user.value &&
-    readable.value &&
-    mode.value !== 'failed' &&
-    mode.value !== 'refused',
+  () => !userSession.user.value && readable.value && mode.value !== 'failed' && !notice.value,
 )
 
 function signInHref() {

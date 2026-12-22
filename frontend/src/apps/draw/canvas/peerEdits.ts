@@ -21,7 +21,7 @@ interface PeerEdit {
 
 export interface PeerEdits {
   hear: (peers: readonly PeerEditSource[], shapes: readonly Shape[], now: number) => boolean
-  shown: (shapes: readonly Shape[], skipped?: ReadonlySet<string>) => Map<string, Shape>
+  shown: (shapes: readonly Shape[]) => Map<string, Shape>
   nextExpiry: () => number | undefined
 }
 
@@ -89,6 +89,13 @@ export function createPeerEdits(): PeerEdits {
           (draft.kind === 'reshape' &&
             known.draft.kind === 'reshape' &&
             known.draft.id !== draft.id)
+        if (fresh && draft.done) {
+          if (known) {
+            byPid.delete(peer.pid)
+            changed = true
+          }
+          continue
+        }
         const selection = [...peer.selection]
         byPid.set(peer.pid, {
           draft,
@@ -118,7 +125,7 @@ export function createPeerEdits(): PeerEdits {
     return changed
   }
 
-  function shown(shapes: readonly Shape[], skipped: ReadonlySet<string> = new Set()) {
+  function shown(shapes: readonly Shape[]) {
     const current = new Map(shapes.map((shape) => [shape.id, shape]))
     const result = new Map<string, Shape>()
     for (const edit of byPid.values()) {
@@ -127,7 +134,7 @@ export function createPeerEdits(): PeerEdits {
       const moved = new Map<string, Shape>()
       for (const id of ids) {
         const before = edit.baseline.get(id)
-        if (!before || current.get(id) !== before || skipped.has(id)) continue
+        if (!before || current.get(id) !== before) continue
         if (edit.draft.kind === 'reshape' && !canReshape(before)) continue
         moved.set(id, edited(before, edit.draft, selected))
       }
@@ -138,8 +145,7 @@ export function createPeerEdits(): PeerEdits {
       }
       for (const [id, shape] of moved) result.set(id, shape)
       for (const [id, before] of edit.baseline) {
-        if (!isLine(before) || selected.has(id) || current.get(id) !== before || skipped.has(id))
-          continue
+        if (!isLine(before) || selected.has(id) || current.get(id) !== before) continue
         const ends = [before.startBinding, before.endBinding]
         if (!ends.some((binding) => binding && moved.has(binding.id))) continue
         result.set(id, routeLine(before, lookup))

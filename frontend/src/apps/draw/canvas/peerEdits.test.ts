@@ -110,6 +110,15 @@ describe('showing a shape someone else is dragging', () => {
     expect(edits.shown(saved).size).toBe(0)
   })
 
+  it('never moves a quick drag twice when its saved move arrives before its only draft', () => {
+    const edits = createPeerEdits()
+    const movedB = { ...b, x: 350, y: 10 }
+    const saved = [a, movedB, routeLine(tied, (id) => (id === 'a' ? a : movedB))]
+    edits.hear([peer(move(50, { done: true }))], saved, 0)
+
+    expect(edits.shown(saved).size).toBe(0)
+  })
+
   it('keeps a finished move until the saved one arrives or a moment passes', () => {
     const edits = createPeerEdits()
     edits.hear([peer(move(50))], scene, 0)

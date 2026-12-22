@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { Button, LoadingIndicator, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowReactive,
+  toRaw,
+  watch,
+} from 'vue'
 
 import { toast } from '@/platform/feedback'
 import { useTheme } from '@/platform/theme'
@@ -318,11 +328,18 @@ const shownShapes = computed(() => {
     ? allShapes.value.map((shape) => edited.get(shape.id) ?? shape)
     : allShapes.value
 })
-let shownById = new Map<string, Shape>()
+const shownById = shallowReactive(new Map<string, Shape>())
 watch(
   shownShapes,
   (shapes) => {
-    shownById = new Map(shapes.map((shape) => [shape.id, toRaw(shape)]))
+    const known = toRaw(shownById)
+    const ids = new Set<string>()
+    for (const shape of shapes) {
+      ids.add(shape.id)
+      const raw = toRaw(shape)
+      if (known.get(shape.id) !== raw) shownById.set(shape.id, raw)
+    }
+    for (const id of known.keys()) if (!ids.has(id)) shownById.delete(id)
   },
   { immediate: true, flush: 'sync' },
 )
@@ -1247,10 +1264,15 @@ async function insertImages(files: Iterable<File>, point = center()) {
   }
   const skipped = offered.length - imageFiles.length
   if (skipped) {
-    const message = __(
-      '{0} of {1} pictures were left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.',
-      [skipped, offered.length],
-    )
+    const message =
+      skipped === 1
+        ? __('1 of {0} pictures was left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.', [
+            offered.length,
+          ])
+        : __('{0} of {1} pictures were left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.', [
+            skipped,
+            offered.length,
+          ])
     liveMessage.value = message
     toast.warning(message)
   }
@@ -1718,10 +1740,7 @@ function beginText(event: PointerEvent, point: Point) {
   }
   clearSelection()
   modifiers.bypass = event.ctrlKey || event.metaKey
-  textGesture = {
-    pointerId: event.pointerId,
-    start: modifiers.bypass ? start : snapPoint(start, snapTargets([]), viewport.scale).point,
-  }
+  textGesture = { pointerId: event.pointerId, start }
   root.value?.setPointerCapture(event.pointerId)
   event.preventDefault()
 }
@@ -1736,13 +1755,16 @@ function updateText(event: PointerEvent) {
     return
   }
   const references = modifiers.bypass ? [] : snapTargets([])
+  const anchor = references.length
+    ? snapPoint(textGesture.start, references, viewport.scale).point
+    : textGesture.start
   const snapped = references.length
-    ? snapNewShape(textGesture.start, end, references, viewport.scale, {
+    ? snapNewShape(anchor, end, references, viewport.scale, {
         square: false,
         fromCenter: false,
-        shape: rectangleFromPoints(textGesture.start, textGesture.start, 'pending-text'),
+        shape: rectangleFromPoints(anchor, anchor, 'pending-text'),
       })
-    : { start: textGesture.start, end }
+    : { start: anchor, end }
   const draft = rectangleFromPoints(snapped.start, snapped.end, 'pending-text')
   pendingText.value = { ...draft, width: Math.max(24, draft.width), height: 20 }
   alignmentGuides.value = references.length

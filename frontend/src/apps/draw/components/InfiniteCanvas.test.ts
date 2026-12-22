@@ -835,6 +835,18 @@ describe('snapping while drawing and moving', () => {
     expect(canvas.querySelectorAll('.snap-guide-line').length).toBeGreaterThan(0)
   })
 
+  it('keeps a click with the text tool a click when it lands a few pixels from a shape edge', async () => {
+    const { at, canvas } = await mountView('text', [box('ref', 200, 0, 100, 50)])
+
+    at('pointerdown', { x: 195, y: 100 })
+    at('pointerup', { x: 195, y: 100 })
+    await nextTick()
+
+    const editor = canvas.querySelector('.text-editor')
+    expect(editor).not.toBeNull()
+    expect(editor?.classList.contains('is-wrapped-editor')).toBe(false)
+  })
+
   it('snaps the corner of a single text box resized by its corner', async () => {
     const text = {
       ...box('t', 0, 100, 40, 25),
@@ -1617,6 +1629,30 @@ describe('hand-test fixes: pen loops, live drags, view-only zoom and pasted pict
     expect(canvas.querySelector('[data-shape-id="b"] rect')?.getAttribute('x')).toBe('300')
   })
 
+  it('moves an attached arrow tip onto the outline when the shape loses its border', async () => {
+    const leftMiddle: [number, number] = [0, 0.5]
+    const tied = {
+      id: 'tie',
+      kind: 'line' as const,
+      start: { x: 100, y: 25 },
+      end: { x: 299, y: 25 },
+      endBinding: { id: 'b', at: leftMiddle },
+    }
+    const { canvas, doc } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('b', 300)], lines: [tied] },
+    })
+    const tip = () => canvas.querySelector('[data-shape-id="tie"] path')?.getAttribute('d') ?? ''
+    expect(tip()).toMatch(/299 25$/)
+
+    writeScene(doc, { rectangles: [{ ...box('b', 300), stroke: null }], lines: [tied] })
+    await nextTick()
+    await nextTick()
+
+    expect(tip()).toMatch(/300 25$/)
+  })
+
   it('lets someone who can only view zoom with plain +, - and 0', async () => {
     const { key, canvas } = await mountView({ editable: false })
     const zoom = () => canvas.textContent?.match(/\d+%/)?.[0]
@@ -1650,7 +1686,7 @@ describe('hand-test fixes: pen loops, live drags, view-only zoom and pasted pict
 
     await vi.waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        '1 of 2 pictures were left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.',
+        '1 of 2 pictures was left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.',
       ),
     )
     expect(toast.warning).toHaveBeenCalledOnce()
