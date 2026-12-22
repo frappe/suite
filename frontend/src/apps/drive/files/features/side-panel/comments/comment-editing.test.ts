@@ -182,6 +182,41 @@ describe('editing and deleting a comment', () => {
     ])
   })
 
+  it('keeps a half-done edit when another thread is opened, changes, and back', async () => {
+    const { host, listed } = showList()
+    await click(rowButton(host, 'Is this right?'))
+    await pick(host, 'Thanks', 'Edit')
+    await type('Changed my mind')
+
+    await click(buttonNamed(host, 'All comments'))
+    await click(rowButton(host, 'Looks good overall'))
+    const otherBox = editBox()
+    listed.value = [ON_TEXT, { ...WHOLE, comments: [...WHOLE.comments] }]
+    await nextTick()
+    await click(buttonNamed(host, 'All comments'))
+    await click(rowButton(host, 'Is this right?'))
+
+    expect([otherBox, editBox()?.value, warnings]).toEqual([null, 'Changed my mind', []])
+  })
+
+  it('keeps a half-done edit when Edit on its row’s ⋯ brings it back', async () => {
+    const { host } = showList()
+    await click(rowButton(host, 'Is this right?'))
+    await pick(host, 'Is this right?', 'Edit')
+    await type('Changed my mind')
+
+    await click(buttonNamed(host, 'All comments'))
+    const row = rowButton(host, 'Is this right?').closest('li')!
+    await click(labelled(row, 'More comment actions'))
+    const edit = [...row.querySelectorAll('[role="menuitem"]')].find(
+      (element) => element.textContent === 'Edit',
+    )
+    await click(requireTestElement(edit, HTMLElement))
+    await settled()
+
+    expect(editBox()?.value).toBe('Changed my mind')
+  })
+
   it('cancels an edit on Esc, sending nothing and keeping the thread open', async () => {
     const { host, asked } = showList()
     await click(rowButton(host, 'Is this right?'))
@@ -403,6 +438,20 @@ describe('an edit while someone else changes the comment', () => {
     await nextTick()
     listed.value = [{ ...ON_TEXT, comments: ON_TEXT.comments.slice(2) }]
     await nextTick()
+
+    expect([editBox(), warnings]).toEqual([
+      null,
+      ["This comment was deleted, so your edit wasn't saved"],
+    ])
+  })
+
+  it('says the edit wasn’t saved on coming back to a thread whose comment was deleted meanwhile', async () => {
+    const { host, listed } = await startEditing()
+    await click(buttonNamed(host, 'All comments'))
+
+    listed.value = [{ ...ON_TEXT, comments: ON_TEXT.comments.slice(1) }, WHOLE]
+    await nextTick()
+    await click(rowButton(host, 'Yes'))
 
     expect([editBox(), warnings]).toEqual([
       null,

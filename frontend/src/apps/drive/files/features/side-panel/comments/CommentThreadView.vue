@@ -49,8 +49,8 @@ const emit = defineEmits<{
 }>()
 
 const isReplyBoxFocused = ref(false)
-const editingComment = ref<string | null>(null)
-const editText = ref('')
+const editingComment = defineModel<string | null>('editingComment', { required: true })
+const editText = defineModel<string>('editText', { required: true })
 const editBoxes = ref<{ focus(): void }[]>([])
 const menuComment = ref<string | null>(null)
 
@@ -114,8 +114,11 @@ function commentActions(comment: ThreadComment) {
 
 async function startEdit(comment: ThreadComment) {
   menuComment.value = null
-  editingComment.value = comment.name
-  editText.value = comment.content
+  if (!isEditing(comment)) {
+    editingComment.value = comment.name
+    editText.value = comment.content
+  }
+
   await nextTick()
   editBoxes.value[0]?.focus()
 }
@@ -162,7 +165,7 @@ function dropDeletedEdit(comments: ThreadComment[]) {
   toast.warning(__("This comment was deleted, so your edit wasn't saved"))
 }
 
-watch(() => thread.value.comments, dropDeletedEdit)
+watch(() => thread.value.comments, dropDeletedEdit, { immediate: true })
 
 defineExpose({ startEdit })
 </script>

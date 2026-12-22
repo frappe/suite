@@ -54,6 +54,8 @@ const draftBox = ref<Focusable>(null)
 const isDocumentBoxFocused = ref(false)
 const threadView = ref<InstanceType<typeof CommentThreadView> | null>(null)
 const replyTexts = ref<Record<string, string>>({})
+const editingComments = ref<Record<string, string | null>>({})
+const editTexts = ref<Record<string, string>>({})
 const changingThreads = new Set<string>()
 let isSendingReply = false
 let isMounted = false
@@ -153,6 +155,22 @@ const replyText = computed({
   set: (text: string) => {
     if (openThread.value) {
       replyTexts.value[openThread.value] = text
+    }
+  },
+})
+const editingComment = computed({
+  get: () => editingComments.value[openThread.value ?? ''] ?? null,
+  set: (name: string | null) => {
+    if (openThread.value) {
+      editingComments.value[openThread.value] = name
+    }
+  },
+})
+const editText = computed({
+  get: () => editTexts.value[openThread.value ?? ''] ?? '',
+  set: (text: string) => {
+    if (openThread.value) {
+      editTexts.value[openThread.value] = text
     }
   },
 })
@@ -571,6 +589,8 @@ defineExpose({ startDocumentComment })
           :key="openRow.thread.name"
           ref="threadView"
           v-model:reply-text="replyText"
+          v-model:editing-comment="editingComment"
+          v-model:edit-text="editText"
           :row="openRow"
           :position="openPosition"
           :can-comment
