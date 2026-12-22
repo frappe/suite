@@ -4,7 +4,14 @@ import { createApp, defineComponent, h, reactive, type App } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 import { followRouteAccount } from '@/apps/calendar/router'
+import { routes } from '@/apps/calendar/routes'
 import { userStore } from '@/apps/calendar/stores/user'
+import { rememberCalendarView } from '@/apps/calendar/utils/lastView'
+
+vi.mock('@/apps/calendar/pages/CalendarLayout.vue', () => ({
+  default: { render: () => h(RouterView) },
+}))
+vi.mock('@/apps/calendar/pages/CalendarView.vue', () => ({ default: { render: () => null } }))
 
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
@@ -68,5 +75,26 @@ describe('switching accounts inside Calendar', () => {
     await router.push({ name: 'calendar-month', params: { accountId: 'team' } })
 
     expect(store.accountId).toBe('team')
+  })
+})
+
+describe('opening a link to an event', () => {
+  const follow = async (link: string) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/calendar', children: routes }],
+    })
+    await router.push(link)
+    return router.currentRoute.value
+  }
+
+  it('opens the event on its day in the view used last', async () => {
+    rememberCalendarView('calendar-week')
+
+    const shown = await follow('/calendar/account/mine/2026/12/22?event=evt-1&recurrence=r1')
+
+    expect(shown.name).toBe('calendar-week')
+    expect(shown.params).toMatchObject({ accountId: 'mine', year: '2026', month: '12', day: '22' })
+    expect(shown.query).toEqual({ event: 'evt-1', recurrence: 'r1' })
   })
 })

@@ -28,15 +28,15 @@ export const eventStartLocal = (event: EventTiming & { time_zone?: string | null
     : dayjs(event.start)
 
 /**
- * Calendar's day view of the day an event starts, in the person's zone, with the event open.
+ * The day an event starts, in the person's zone, with the event open, in whichever view they last used.
  * @param event the event, or the occurrence of one
  * @param account the account it belongs to
  */
-export const eventDayRoute = (
+export const eventRoute = (
   event: EventTiming & { id: string; time_zone?: string | null; recurrence_id?: string | null },
   account: string,
 ) => ({
-  path: `/calendar/account/${encodeURIComponent(account)}/day/${eventStartLocal(event).format('YYYY/M/D')}`,
+  path: `/calendar/account/${encodeURIComponent(account)}/${eventStartLocal(event).format('YYYY/M/D')}`,
   query: { event: event.id, recurrence: event.recurrence_id || undefined },
 })
 

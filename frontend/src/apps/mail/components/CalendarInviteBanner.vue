@@ -66,8 +66,8 @@ import { api, useMutation, useQuery, type OutputOf } from '@/api'
 import DateChip from '@/apps/calendar/components/DateChip.vue'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
-  eventDayRoute,
   eventLastDay,
+  eventRoute,
   formatEventWhen,
   isAllDayEvent,
 } from '@/apps/calendar/utils/eventTime'
@@ -226,7 +226,7 @@ const handleRsvp = (response?: string | number) => {
 const canViewEvent = computed(() => !!invite.value?.exists && !!invite.value.event.id)
 const viewInCalendar = () => {
   const event = invite.value?.event
-  if (canViewEvent.value && event) router.push(eventDayRoute(event, account))
+  if (canViewEvent.value && event) router.push(eventRoute(event, account))
 }
 
 const isOpen = computed(
@@ -236,7 +236,7 @@ const isOpen = computed(
 const openEventDetail = (e: MouseEvent) => {
   const event = invite.value?.event
   if (!canViewEvent.value || !event) return
-  if (isMobile.value) router.push(eventDayRoute(event, account))
+  if (isMobile.value) router.push(eventRoute(event, account))
   else if (isOpen.value) selectedEvent.value = null
   else if (e.currentTarget instanceof Element)
     openEvent(
