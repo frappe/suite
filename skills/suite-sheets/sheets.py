@@ -339,7 +339,7 @@ class Font(Style):
         if self.underline is not None:
             out["underline"] = None if self.underline in (False, "none", "") else True
         if self.size is not None:
-            out["fontSize"] = round(float(self.size) * 4 / 3)
+            out["fontSize"] = round(float(self.size) * 400 / 3) / 100
         if self.name is not None:
             out["fontFamily"] = self.name
         if self.color is not None and self.color.rgb is not None:

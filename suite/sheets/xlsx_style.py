@@ -457,7 +457,8 @@ def style_from_xlsx(style: dict | None, theme: list[str], base: dict) -> dict:
         if font.get("strike"):
             fmt["strikethrough"] = True
         if font.get("size") and font.get("size") != base.get("size"):
-            fmt["fontSize"] = round_half_up(font["size"] * 4 / 3)
+            px = round_half_up(font["size"] * 400 / 3) / 100
+            fmt["fontSize"] = int(px) if px == int(px) else px
         if font.get("name") and font.get("name") != base.get("name"):
             fmt["fontFamily"] = _font_stack(font["name"])
         ink = _hex_color(font.get("color"), theme)

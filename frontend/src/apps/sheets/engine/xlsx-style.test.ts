@@ -26,7 +26,7 @@ describe('styleToXlsx / styleFromXlsx', () => {
       italic: true,
       underline: true,
       strikethrough: true,
-      fontSize: 21,
+      fontSize: 21.33,
       fontFamily: FONT_FAMILY_STACK.serif,
       color: '#ff0000',
       backgroundColor: '#cfe2f3',
@@ -79,7 +79,12 @@ describe('styleToXlsx / styleFromXlsx', () => {
         { font },
       ),
     ).toEqual({ bold: true })
-    expect(styleFromXlsx({ font: { name: 'Arial', size: 16 } }, { font })).toEqual({ fontSize: 21 })
+    expect(styleFromXlsx({ font: { name: 'Arial', size: 16 } }, { font })).toEqual({
+      fontSize: 21.33,
+    })
+    expect(styleFromXlsx({ font: { name: 'Arial', size: 14 } }, { font })).toEqual({
+      fontSize: 18.67,
+    })
     expect(styleFromXlsx({ font: { name: 'Comic Sans MS' } }, { font }).fontFamily).toBe(
       `"Comic Sans MS", ${FONT_FAMILY_STACK.inter}`,
     )

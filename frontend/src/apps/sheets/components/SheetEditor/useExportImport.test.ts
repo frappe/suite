@@ -299,7 +299,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
   const header = { bold: true, backgroundColor: '#cfe2f3' }
   const total = { bold: true, italic: true, color: '#ff0000' }
   const title = {
-    fontSize: 21,
+    fontSize: 21.33,
     underline: true,
     strikethrough: true,
     align: 'center',
@@ -468,7 +468,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       valign: 'bottom',
     })
     expect(back.formats.get('A2', 'Sales')).toEqual({ valign: 'bottom' })
-    expect(back.formats.get('A4', 'Sales')).toEqual({ fontSize: 21, valign: 'bottom' })
+    expect(back.formats.get('A4', 'Sales')).toEqual({ fontSize: 21.33, valign: 'bottom' })
     expect(back.state.views.Sales).toMatchObject({ colW: { 0: 158 }, freezeRows: 1, freezeCols: 0 })
   })
 

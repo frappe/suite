@@ -789,6 +789,7 @@ import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/
 import { readImportPreview } from '../../sync/editor/importPreview'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
+import { ptToPx, pxToPt } from '../../utils/font-points.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
 import { applyNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
 import { AC_FUN_KEYS } from '../../utils/formula-ac.js'
@@ -4068,12 +4069,12 @@ function setFontFamily(keyOrStack) {
 }
 const _clampFont = (v) => Math.max(8, Math.min(72, v))
 function adjustFontSize(delta) {
-  const next = (size) => _clampFont(size + delta)
+  const next = (size) => _clampFont(ptToPx(pxToPt(size) + delta))
   formatOp('adjustFontSize', [delta], fontSizeOps(formats, next))
 }
 
 function setFontSize(px) {
-  const n = _clampFont(parseInt(px, 10) || DEFAULT_FONT_SIZE)
+  const n = _clampFont(Number(px) || DEFAULT_FONT_SIZE)
   formatOp(
     'setFontSize',
     [n],

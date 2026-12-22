@@ -1,4 +1,5 @@
 import { cellId, parseCellId } from '../utils/cells.js'
+import { ptToPx } from '../utils/font-points.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../utils/font-stacks.js'
 import { displayNumber } from '../utils/format-number.js'
 import { isBorderStyle } from './borders.js'
@@ -259,7 +260,7 @@ export function styleFromXlsx(
     if (font.italic) fmt.italic = true
     if (font.underline && font.underline !== 'none') fmt.underline = true
     if (font.strike) fmt.strikethrough = true
-    if (font.size && font.size !== base.size) fmt.fontSize = Math.round((font.size * 4) / 3)
+    if (font.size && font.size !== base.size) fmt.fontSize = ptToPx(font.size)
     if (font.name && font.name !== base.name) fmt.fontFamily = _fontStack(font.name)
     const ink = _hex(font.color, theme)
     if (ink && ink !== '#000000') fmt.color = ink
