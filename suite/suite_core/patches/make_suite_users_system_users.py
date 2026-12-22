@@ -1,11 +1,12 @@
 import frappe
-from frappe.sessions import clear_sessions
+
+ONLINE = True
 
 ROLES = ("Suite User", "Suite Admin")
 
 
 def execute() -> None:
-    """Give the Suite roles Desk access, sign their Website Users out, then make them System Users."""
+    """Give the Suite roles Desk access, then make their Website Users System Users, who stay signed in."""
 
     frappe.db.set_value("Role", {"name": ("in", ROLES)}, "desk_access", 1, update_modified=False)
 
@@ -24,10 +25,29 @@ def execute() -> None:
     )
 
     for name in website_users:
-        clear_sessions(user=name, force=True)
         frappe.db.set_value("User", name, "user_type", "System User", update_modified=False)
+        update_sessions(name)
         frappe.db.commit()
         frappe.clear_cache(user=name)
 
     moved = len(website_users)
     print(f"Suite: Website Users made System Users: {moved}")
+
+
+def update_sessions(user: str) -> None:
+    """Store the new type in the user's sessions, which copied it at sign-in. Desk and realtime read the copy."""
+    sessions = frappe.qb.DocType("Sessions")
+    for sid, stored in (
+        frappe.qb.from_(sessions)
+        .select(sessions.sid, sessions.sessiondata)
+        .where(sessions.user == user)
+        .run()
+    ):
+        data = frappe.parse_json(stored or "{}")
+        data["user_type"] = "System User"
+        frappe.qb.update(sessions).set(sessions.sessiondata, frappe.as_json(data, indent=None)).where(
+            sessions.sid == sid
+        ).run()
+        if cached := frappe.cache.hget("session", sid):
+            cached["user_type"] = "System User"
+            frappe.cache.hset("session", sid, cached)
