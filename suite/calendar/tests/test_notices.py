@@ -90,7 +90,7 @@ class TestCalendarNotices(IntegrationTestCase):
                 "subject": "{0} invited you to {1}",
                 "names": ["Priya Shah", "Design review"],
                 "detail": "Thu 2 Jul 2099, 5:30 AM",
-                "path": f"/calendar/account/{ACCOUNT}/day/2099/7/2?event={EVENT}",
+                "path": f"/calendar/account/{ACCOUNT}/2099/7/2?event={EVENT}",
                 "read": 0,
             },
         )

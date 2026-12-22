@@ -40,7 +40,7 @@
 import { computed, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { eventDayRoute } from '@/apps/calendar'
+import { eventRoute } from '@/apps/calendar'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
 import dayjs from '@/apps/calendar/utils/dayjs'
@@ -91,7 +91,7 @@ watch(isSearchRoute, (active) => {
 provide('$dayjs', dayjs)
 
 const openEventInCalendar = () => {
-  const target = eventDayRoute(selectedEvent.value, store.accountId)
+  const target = eventRoute(selectedEvent.value, store.accountId)
   selectedEvent.value = null
   const { event, recurrence, ...query } = target.query
   router.push({ ...target, query: { ...query, edit: event, editRecurrence: recurrence } })

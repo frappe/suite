@@ -225,7 +225,7 @@ async function mountPalette(
       { path: '/home', component: page, meta: { area: 'home' } },
       { path: '/contacts', component: page, meta: { area: 'people' } },
       { path: '/contacts/account/:accountId/contacts/:contactName', component: page },
-      { path: '/calendar/account/:accountId/month/:year/:month/:day', component: page },
+      { path: '/calendar/account/:accountId/:year/:month/:day', component: page },
       { path: '/meet/:meetingId', component: page },
       { path: '/d/:node/:slug?', component: page },
       { path: '/drive/f/:node/:slug?', component: page, meta: { area: 'files' } },
@@ -369,7 +369,7 @@ describe('Suite command palette', () => {
     ])
     rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() =>
-      expect(router.currentRoute.value.path).toBe('/calendar/account/acc/month/2026/12/9'),
+      expect(router.currentRoute.value.path).toBe('/calendar/account/acc/2026/12/9'),
     )
   })
 
