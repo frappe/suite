@@ -89,7 +89,7 @@ function menuClass(comment: ThreadComment) {
     return ''
   }
 
-  return 'invisible group-hover/comment:visible group-focus-within/comment:visible [@media(hover:none)]:visible'
+  return 'opacity-0 focus-within:opacity-100 group-hover/comment:opacity-100 group-focus-within/comment:opacity-100 [@media(hover:none)]:opacity-100'
 }
 
 function noteMenu(comment: ThreadComment, isMenuOpen: boolean) {

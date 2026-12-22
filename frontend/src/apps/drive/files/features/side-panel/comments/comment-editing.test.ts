@@ -66,7 +66,7 @@ describe('editing and deleting a comment', () => {
 
   function alwaysShown(host: Element) {
     return [...host.querySelectorAll('button[aria-label="More comment actions"]')].filter(
-      (button) => !button.closest('.invisible'),
+      (button) => !button.closest('.opacity-0'),
     ).length
   }
 
