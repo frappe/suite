@@ -89,12 +89,11 @@ function ownObject(
   put: { sheet: string; type: string; id: string },
   own: Own | undefined,
 ): ObjectValue | null {
+  const same = own?.now.objectOf(put)
+  if (same) return same.value
   const now = heldObject(workbook, put)
-  for (const texts of own ? [own.now, own.waiting] : []) {
-    const mine = texts.objectFor(put, now)
-    if (mine !== undefined) return mine
-  }
-  return now
+  const mine = own?.waiting.objectFor(put, now)
+  return mine === undefined ? now : mine
 }
 
 interface Own {

@@ -345,13 +345,14 @@ export class SyncHost {
       }
       case 'numFmt': {
         const { sheet, row, col } = edit
+        const at = this.shownTab(workbook, sheet)
         const own =
           made.get(sheet, row, col)?.text ??
           session.waitingTexts.waitingFor(workbook, sheet, row, col)
         const text =
           own === undefined
-            ? (workbook.cellText(sheet, row, col) ?? '')
-            : fromIds(own, sheet, workbook.lists)
+            ? (workbook.cellText(at, row, col) ?? '')
+            : fromIds(own, at, workbook.lists)
         return [{ op: 'set', sheet, cells: [{ row, col, text, numFmt: savedNumFmt(edit.numFmt) }] }]
       }
       case 'set':
@@ -427,6 +428,12 @@ export class SyncHost {
         }),
       )
     })
+  }
+
+  private shownTab(workbook: SheetSession['workbook'], sheet: string): string {
+    if (workbook.lists.tab(sheet)) return sheet
+    const copy = this.waitingTabs.find((edit) => edit.sheet === sheet && edit.do === 'duplicate')
+    return copy?.do === 'duplicate' ? this.shownTab(workbook, copy.from) : sheet
   }
 
   private lists({ workbook }: SheetSession): Lists {

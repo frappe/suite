@@ -82,8 +82,12 @@ export class OwnTexts {
     put: Pick<Put, 'sheet' | 'type' | 'id'>,
     now: ObjectValue | null,
   ): ObjectValue | null | undefined {
-    const own = this.objects.get(objectKey(put))
+    const own = this.objectOf(put)
     return own && canonical(own.base) === canonical(now) ? own.value : undefined
+  }
+
+  objectOf(put: Pick<Put, 'sheet' | 'type' | 'id'>): OwnObject | undefined {
+    return this.objects.get(objectKey(put))
   }
 
   private shownAs(workbook: SharedWorkbook, sheet: string): string {
