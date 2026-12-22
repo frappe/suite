@@ -439,8 +439,8 @@ describe('Suite PWA', () => {
   })
 
   it.each([
-    ['mail', 'Frappe Mail'],
-    ['calendar', 'Frappe Calendar'],
+    ['mail', 'Mail'],
+    ['calendar', 'Calendar'],
   ])('ships %s a manifest of its own, kept to its own pages', (app, name) => {
     const dir = resolve(__dirname, `../../../public/pwa/${app}`)
     const manifest = fromPartial<
