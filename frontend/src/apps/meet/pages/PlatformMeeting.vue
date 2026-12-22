@@ -223,6 +223,18 @@
       :recording="recording.state.value"
       @confirm="stopRecording"
     />
+    <Dialog
+      :open="aloneCallReminder.open.value"
+      :title="__('You’re the only one here')"
+      :message="__('Do you want to stay in the meeting?')"
+      size="sm"
+      :dismissible="false"
+      :show-close-button="false"
+      :actions="[
+        { label: __('Stay'), onClick: aloneCallReminder.stay },
+        { label: __('Leave'), theme: 'red', variant: 'solid', onClick: leave },
+      ]"
+    />
     <Dialog v-model:open="departureOpen" :title="__('Leave meeting?')">
       <template #body-content>{{ __('You will be disconnected from the meeting.') }}</template>
       <template #actions>
@@ -272,6 +284,7 @@ import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
 import ShareDocumentDialog from '../components/ShareDocumentDialog.vue'
 import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
+import { useAloneCallReminder } from '../composables/useAloneCallReminder'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
 import { provideContentShare } from '../composables/useContentShare'
@@ -607,6 +620,12 @@ watch(remoteAudioBlocked, (blocked) => {
       action: { label: __('Enable audio'), onClick: resumeRemoteAudio },
     })
   else toast.dismiss(AUDIO_BLOCKED_TOAST_ID)
+})
+
+const aloneCallReminder = useAloneCallReminder(() => {
+  if (state.value !== 'joined') return 'inactive'
+  if (isRecovering.value) return 'reconnecting'
+  return peers.value.some((peer) => !peer.local) ? 'shared' : 'alone'
 })
 
 watch([peers, state], ([current, currentState], [previous, previousState]) => {
