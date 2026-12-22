@@ -1,57 +1,28 @@
 <template>
-  <div class="cv-wrap" :style="_wrapStyle">
-    <VChart
-      v-if="option"
-      :key="config.chartType"
-      class="cv-chart"
-      :option="option"
-      :update-options="UPDATE_OPTS"
-      autoresize
-    />
-    <div v-else class="cv-empty">{{ __('No data') }}</div>
+  <div
+    class="cv-wrap"
+    :class="{ 'cv-no-legend': config.options?.showLegend === false }"
+    :style="_wrapStyle"
+  >
+    <component :is="CHARTS[built.kind]" v-if="built" v-bind="built.props" />
   </div>
 </template>
 
 <script setup>
-import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts'
-import {
-  DataZoomComponent,
-  GridComponent,
-  LegendComponent,
-  TitleComponent,
-  TooltipComponent,
-} from 'echarts/components'
-import { use as echartsUse } from 'echarts/core'
-import { CanvasRenderer } from 'echarts/renderers'
-import {
-  computed,
-  defineAsyncComponent,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  watch,
-} from 'vue'
+import { AreaChart, BarChart, DonutChart, LineChart, ScatterChart } from 'frappe-ui/charts'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 
-import { watchTheme } from '../../canvas/theme-watch.js'
-import { buildOption, chartTheme } from '../../engine/chart-data.js'
+import { chartProps } from '../../engine/chart-data.js'
+
+const CHARTS = {
+  bar: BarChart,
+  line: LineChart,
+  area: AreaChart,
+  scatter: ScatterChart,
+  donut: DonutChart,
+}
 
 const _toCssDim = (v) => (v === 'auto' || v == null ? '100%' : typeof v === 'number' ? v + 'px' : v)
-
-echartsUse([
-  CanvasRenderer,
-  LineChart,
-  BarChart,
-  PieChart,
-  ScatterChart,
-  TitleComponent,
-  TooltipComponent,
-  LegendComponent,
-  GridComponent,
-  DataZoomComponent,
-])
-
-const VChart = defineAsyncComponent(() => import('vue-echarts'))
 
 const props = defineProps({
   config: { type: Object, required: true },
@@ -66,55 +37,31 @@ const _wrapStyle = computed(() => ({
   height: _toCssDim(props.height),
 }))
 
-const themeFlips = ref(0)
-
-let _stopWatchingTheme = null
-
-onMounted(() => {
-  _stopWatchingTheme = watchTheme(() => themeFlips.value++)
-})
-
-const UPDATE_OPTS = { notMerge: true, lazyUpdate: false }
-
-const option = shallowRef(null)
+const built = shallowRef(null)
 let _rafId = 0
 
 watch(
-  [() => props.config, () => props.matrix, () => props.numFmts, themeFlips],
+  [() => props.config, () => props.matrix, () => props.numFmts],
   () => {
     cancelAnimationFrame(_rafId)
     _rafId = requestAnimationFrame(() => {
-      option.value = buildOption(props.config, props.matrix, chartTheme(), props.numFmts)
+      built.value = chartProps(props.config, props.matrix, props.numFmts)
     })
   },
   { immediate: true, deep: true },
 )
 
-onBeforeUnmount(() => {
-  cancelAnimationFrame(_rafId)
-  _stopWatchingTheme?.()
-})
+onBeforeUnmount(() => cancelAnimationFrame(_rafId))
 </script>
 
 <style scoped>
 .cv-wrap {
-  @apply rounded-4;
+  @apply rounded-4 p-3;
   position: relative;
   background: var(--surface-base);
   overflow: hidden;
 }
-.cv-chart {
-  width: 100%;
-  height: 100%;
-}
-.cv-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  color: var(--ink-gray-4);
-  @apply text-xs leading-none;
-  font-family: InterVar, Inter, ui-sans-serif, system-ui, sans-serif;
+.cv-no-legend :deep([data-slot='chart-legend']) {
+  display: none;
 }
 </style>

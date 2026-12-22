@@ -45,7 +45,7 @@ from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFoun
 from suite.drive._core.nodes import _link_document, copy, create_file, create_folder, purge, update
 from suite.drive._core.nodes import create_document as create_document_node
 from suite.drive._core.principals import Principals
-from suite.drive._core.roles import COMMENT, EDIT, READ, UPLOAD
+from suite.drive._core.roles import COMMENT, EDIT, NONE, READ, UPLOAD
 from suite.drive._core.roots import create_root, purge_root, update_root
 from suite.drive._core.versions import restore_version, take_version
 from suite.hooks import doc_events, scheduler_events
@@ -1442,6 +1442,7 @@ class TestContentWorkflows(IntegrationTestCase):
             picture = self._media(document, "picture.png", b"picture-bytes")
             self._name_media(document, [logo, picture])
             folder = create_folder(self.admin, self.root.name, "Copies")
+            grant(folder, "$GENERAL", NONE, self.admin)
             grant(folder, USER, UPLOAD, self.admin)
             copied = copy(self.person, document, folder)
 

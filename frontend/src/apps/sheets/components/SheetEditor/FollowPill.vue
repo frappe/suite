@@ -34,7 +34,6 @@ const emit = defineEmits<{ stop: [] }>()
   background-color: var(--peer-solid);
   @apply rounded-full;
   flex-shrink: 0;
-  height: 8px;
-  width: 8px;
+  @apply size-2;
 }
 </style>

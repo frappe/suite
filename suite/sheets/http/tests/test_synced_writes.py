@@ -485,6 +485,162 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
 
         self.assertEqual((self.head(node), self.cells(node)["Data"]), (head, {"A1": "b", "B1": "person"}))
 
+    def undo_while_a_person_saves(self, node: str, rev: int, *ops: dict) -> int:
+        """Undo the agent's change at `rev`, with a tab saving `ops` after the undo is first worked out and before it is
+        saved; answer how often it was worked out, raising what the undo raises."""
+        ask = node_child.ask
+        saved: list[dict] = []
+
+        def ask_while_a_person_saves(*args):
+            answer = ask(*args)
+            if not saved:
+                saved.append(self.save(*ops))
+
+            return answer
+
+        try:
+            with patch.object(node_child, "ask", side_effect=ask_while_a_person_saves) as asked:
+                routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+        finally:
+            if saved:
+                self.assertIn("rev", saved[0])
+
+        self.assertTrue(saved)
+        return asked.call_count
+
+    def test_an_undo_of_formats_a_person_changes_while_it_is_saved_is_refused_not_half_done(self):
+        node = self.create([{"name": "Data", "rows": [["a", "b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node, [{"op": "format", "range": "Data!A1:B1", "set": {"bold": True}}]
+        )["rev"]
+        unbold_a1 = {
+            "op": "format",
+            "sheet": "0.1",
+            "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]],
+            "unset": ["bold"],
+        }
+
+        with self.assertRaisesRegex(agent.WriteRefused, r"^CHANGED: someone changed how cells on Data look"):
+            self.undo_while_a_person_saves(node, rev, {**unbold_a1, "set": {}})
+
+        formats = routes.spreadsheet_read(node, "Data!A1:B1", "formats")["sheets"][0]["formats"]
+        self.assertEqual(formats, {"B1": {"bold": True}})
+
+    def test_an_undo_of_number_formats_over_a_cell_a_person_clears_while_it_is_saved_is_worked_out_again(
+        self,
+    ):
+        node = self.create([{"name": "Data", "rows": [[1], [2]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node, [{"op": "format", "range": "Data!A1:A2", "set": {"numberFormat": "0.00"}}]
+        )["rev"]
+
+        tries = self.undo_while_a_person_saves(node, rev, typed(A1=""))
+
+        formats = routes.spreadsheet_read(node, "Data!A1:A2", "formats")["sheets"][0]["formats"]
+        self.assertEqual((tries, formats, self.cells(node)["Data"]), (2, {}, {"A2": "2"}))
+
+    def test_an_undo_of_sizes_a_person_changes_while_it_is_saved_is_worked_out_again_and_refused_whole(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "height", "range": "Data!1:2", "size": 40}])["rev"]
+        row_1 = {"op": "size", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]]}
+
+        with self.assertRaisesRegex(agent.WriteRefused, r"^CHANGED: row 1 on Data was resized"):
+            self.undo_while_a_person_saves(node, rev, {**row_1, "set": {"size": 60, "manual": True}})
+
+        sizes = routes.spreadsheet_read(node, "Data!A1:A2", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual(
+            sizes["rows"], {"1": {"size": 60, "manual": True}, "2": {"size": 40, "manual": True}}
+        )
+
+    def test_an_undo_of_a_width_a_person_set_since_is_refused_naming_the_column(self):
+        node = self.create([{"name": "Data", "rows": [["a", "b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "width", "range": "Data!B:B", "size": 200}])["rev"]
+        self.save({"op": "size", "sheet": "0.1", "axis": "col", "ids": [[0, 2, 1]], "set": {"size": 150}})
+        head = self.head(node)
+
+        with self.assertRaisesRegex(
+            agent.WriteRefused,
+            r"^CHANGED: column B on Data was resized after the change you undo",
+        ):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        sizes = routes.spreadsheet_read(node, "Data", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual((self.head(node), sizes["cols"]), (head, {"B": {"size": 150}}))
+
+    def test_an_undo_of_a_height_a_person_set_since_is_refused_naming_the_row(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "height", "range": "Data!2:2", "size": 40}])["rev"]
+        row_2 = {"op": "size", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}
+        self.save({**row_2, "set": {"size": 60, "manual": True}})
+
+        with self.assertRaisesRegex(agent.WriteRefused, r"^CHANGED: row 2 on Data was resized"):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        sizes = routes.spreadsheet_read(node, "Data", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual(sizes["rows"], {"2": {"size": 60, "manual": True}})
+
+    def test_an_undo_of_a_width_and_a_height_no_person_changed_since_puts_them_back(self):
+        node = self.create([{"name": "Data", "rows": [["a", "b"], ["c", "d"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node,
+            [
+                {"op": "width", "range": "Data!B:B", "size": 200},
+                {"op": "height", "range": "Data!2:2", "size": 40},
+            ],
+        )["rev"]
+        self.save(typed(A1="a person's text"))
+
+        routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        sizes = routes.spreadsheet_read(node, "Data", "sizes")["sheets"][0]["sizes"]
+        self.assertEqual((sizes["rows"], sizes["cols"]), ({}, {}))
+
+    def test_an_undo_of_a_dropdown_a_person_changes_while_it_is_saved_is_refused_not_half_done(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node,
+            [
+                {"op": "format", "range": "Data!A1", "set": {"bold": True}},
+                {"op": "set_validation", "range": "Data!C2", "type": "list", "options": ["Open", "Done"]},
+            ],
+        )["rev"]
+        [put] = [op for op in rows.load_change(self.doc_id, rev)[1]["ops"] if op["op"] == "put"]
+        changed = {**put["value"], "options": ["Open", "Done", "Late"]}
+
+        with self.assertRaisesRegex(agent.WriteRefused, r"^CHANGED: someone changed how cells on Data look"):
+            self.undo_while_a_person_saves(node, rev, {**put, "value": changed, "before": put["value"]})
+
+        [dropdown] = routes.spreadsheet_read(node, "Data", "objects")["sheets"][0]["objects"]
+        self.assertEqual(dropdown["value"]["options"], ["Open", "Done", "Late"])
+        formats = routes.spreadsheet_read(node, "Data!A1", "formats")["sheets"][0]["formats"]
+        self.assertEqual(formats, {"A1": {"bold": True}})
+
+    def test_an_undo_of_looks_that_no_person_changes_lands_whole(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(
+            node,
+            [
+                {"op": "format", "range": "Data!A1:B1", "set": {"bold": True}},
+                {"op": "height", "range": "Data!1:1", "size": 40},
+                {"op": "set_validation", "range": "Data!C2", "type": "list", "options": ["Open", "Done"]},
+            ],
+        )["rev"]
+
+        tries = self.undo_while_a_person_saves(node, rev, typed(A2="a person's text"))
+
+        self.assertEqual(tries, 1)
+        read = routes.spreadsheet_read(node, "Data", "formats,sizes,objects")["sheets"][0]
+        self.assertEqual((read["formats"], read["sizes"]["rows"], read["objects"]), ({}, {}, []))
+        self.assertEqual(self.cells(node)["Data"], {"A1": "a", "A2": "a person's text"})
+
     def test_an_undo_of_a_change_older_than_the_kept_copies_or_undone_already_is_refused(self):
         node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
         self.open_in_a_tab(node)

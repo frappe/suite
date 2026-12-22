@@ -178,4 +178,41 @@ describe('text sink', () => {
     insertText(el, 'x')
     expect(onText).not.toHaveBeenCalled()
   })
+  it('hands AltGr to the grid as AltGr, and lets the character through', () => {
+    const { canvas, el, onText } = setup()
+    const seen: KeyboardEvent[] = []
+    canvas.addEventListener('keydown', (e) => seen.push(e))
+    const down = new KeyboardEvent('keydown', {
+      key: '@',
+      code: 'KeyQ',
+      ctrlKey: true,
+      altKey: true,
+      modifierAltGraph: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    el.dispatchEvent(down)
+    insertText(el, '@')
+    expect(seen).toHaveLength(1)
+    expect(seen[0].getModifierState('AltGraph')).toBe(true)
+    expect(down.defaultPrevented).toBe(false)
+    expect(onText).toHaveBeenCalledWith('@')
+  })
+
+  it('does not mark a plain Ctrl+Alt key as AltGr', () => {
+    const { canvas, el } = setup()
+    const seen: KeyboardEvent[] = []
+    canvas.addEventListener('keydown', (e) => seen.push(e))
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: '9',
+        code: 'Digit9',
+        ctrlKey: true,
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    expect(seen[0].getModifierState('AltGraph')).toBe(false)
+  })
 })

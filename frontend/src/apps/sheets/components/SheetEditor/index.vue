@@ -137,6 +137,7 @@
           >
             <template #menus>
               <SheetMenuBar
+                ref="menuBarRef"
                 :menus="menuBar"
                 :open-comments="openComments"
                 @item-ran="_refocusGridAfterDialog"
@@ -443,6 +444,9 @@
         :locked="tabMenuSheetLocked()"
         :can-delete="sheetNames.length > 1"
         :color="tabColors.get(tabMenu.name) ?? ''"
+        :peers="peersBySubSheet.get(tabMenu.name) ?? []"
+        :read-only="readOnly"
+        @go-to="goToPeerFromTabMenu"
         @rename="startTabRename(tabMenu.name)"
         @duplicate="doDuplicateSheet(tabMenu.name)"
         @toggle-protect="toggleSheetProtection(tabMenu.name)"
@@ -513,6 +517,7 @@
         :pivot-id="pivotEditId"
         :existing-config="pivotEditConfig"
         @confirm="onPivotConfirm"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <ChartDialog
@@ -524,6 +529,7 @@
         :chart-id="chartEditId"
         :existing-config="chartEditConfig"
         @confirm="onChartConfirm"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <NamedRangesDialog
@@ -532,21 +538,13 @@
         :sheet-names="sheetNames"
         :current-sheet="currentSheet"
         @changed="_onNamedRangesChanged"
+        @after-leave="_refocusGridAfterDialog"
       />
 
-      <AISettingsDialog v-model="aiSettingsOpen" @saved="onAiSettingsSaved" />
-
-      <AskBar
-        v-if="askOpen"
-        :busy="askBusy"
-        :selection-label="askSelectionLabel"
-        :error="askError"
-        :answer="askAnswer"
-        :pending="aiPending"
-        @submit="onAskSubmit"
-        @keep="onAskKeep"
-        @undo="onAskUndo"
-        @close="closeAskBar"
+      <AISettingsDialog
+        v-model="aiSettingsOpen"
+        @saved="onAiSettingsSaved"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <FindReplace
@@ -563,19 +561,35 @@
         @navigate-to="onNavigateTo"
       />
 
-      <SortDialog ref="sortDialogRef" @apply="applySort" />
+      <AskBar
+        v-if="askOpen"
+        :busy="askBusy"
+        :selection-label="askSelectionLabel"
+        :error="askError"
+        :answer="askAnswer"
+        :pending="aiPending"
+        @submit="onAskSubmit"
+        @keep="onAskKeep"
+        @undo="onAskUndo"
+        @close="closeAskBar"
+      />
 
+      <SortDialog ref="sortDialogRef" @apply="applySort" @after-leave="_refocusGridAfterDialog" />
+
+      <ImportLocationDialog ref="importLocationRef" @after-leave="_refocusGridAfterDialog" />
       <HyperlinkDialog
         ref="hyperlinkDialogRef"
         :has-link="hasActiveHyperlink"
         @apply="confirmHyperlink"
         @remove="removeHyperlink"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <ValidationDialog
         ref="validationDialogRef"
         @apply="_applyValidation"
         @remove="removeValidation"
+        @after-leave="_refocusGridAfterDialog"
       />
 
       <Dialog
@@ -617,7 +631,7 @@
           <DialogDescription class="sr-only">{{
             __('Type a number format code and check the preview.')
           }}</DialogDescription>
-          <div class="sn-form-stack">
+          <div class="flex flex-col gap-4">
             <FormControl
               v-model="customFormatDialog.pattern"
               :label="__('Format code')"
@@ -628,7 +642,7 @@
               {{ __('Preview:') }}
               <span class="font-medium text-ink-gray-9">{{ customFormatPreview || '—' }}</span>
             </div>
-            <div class="text-xs text-ink-gray-5 leading-relaxed">
+            <div class="text-p-sm text-ink-gray-6">
               <code>0</code> {{ __('padded digit ·') }} <code>#</code> {{ __('optional digit ·') }}
               <code>,</code> {{ __('thousands ·') }} <code>.</code> {{ __('decimal ·') }}
               <code>%</code> {{ __('percent ·') }} <code>{{ __('"text"') }}</code>
@@ -693,10 +707,11 @@
         :render-version="renderVersion"
         @before-change="history.push()"
         @changed="_onCfChanged"
+        @after-leave="_refocusGridAfterDialog"
       />
     </template>
 
-    <ShortcutsDialog v-model:open="showShortcutsHelp" />
+    <ShortcutsDialog v-model:open="showShortcutsHelp" @after-leave="_refocusGridAfterDialog" />
   </div>
 </template>
 
@@ -781,6 +796,7 @@ import FollowFrame from './FollowFrame.vue'
 import FollowPill from './FollowPill.vue'
 import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
+import ImportLocationDialog from './ImportLocationDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 import { numberFormatMark } from './menuMarks'
@@ -812,7 +828,7 @@ import { useAiAssist } from './useAiAssist.js'
 import { useChartIntegration } from './useChartIntegration.js'
 import { useClipboard } from './useClipboard.js'
 import { useCollabRoom } from './useCollabRoom'
-import { useContextMenu } from './useContextMenu.js'
+import { focusReturner, useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
@@ -881,7 +897,7 @@ const props = defineProps({
     default: false,
   },
 })
-const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
+const emit = defineEmits(['close', 'notes-opened', 'open-versions', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
@@ -931,7 +947,6 @@ const {
   usedCells: _usedCells,
   readSourceRange: _readSourceRange,
   clearRect: _clearRect,
-  clearSheet: _clearSheet,
 } = useWorkbook({
   currentSheet,
   namedRanges: () => namedRanges,
@@ -1218,6 +1233,7 @@ const gridWrapRef = ref(null)
 const formulaInputRef = ref(null)
 const csvInputRef = ref(null)
 const xlsxInputRef = ref(null)
+const importLocationRef = ref(null)
 const activeCell = ref('A1')
 const nameBox = ref('A1')
 const nameBoxRef = ref(null)
@@ -1549,7 +1565,6 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
     readSheet: _readWholeSheet,
     write: _writeInputs,
     formulas: () => _readFormulas(),
-    clear: _clearSheet,
     addSheet: (name) => _dispatch(_command('addSheet', { name })),
     extent: _sheetExtent,
     usedCells: _usedCells,
@@ -1581,6 +1596,13 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   isDayFirst: () => isDayFirst.value,
   openAt: (at, active) => _openAt(at, active),
   holdSaves: (run) => collab.holdCommits(run),
+  askLocation: (file) => importLocationRef.value?.ask(file) ?? Promise.resolve(null),
+  deleteSheet: (name) => deleteSheetAndNames(name),
+  clearLooks: (name, { names = false } = {}) => {
+    _sheetTabs.clearLooks(name)
+    if (names) dropSheetNames(name)
+  },
+  getActiveCell: () => parseCellId(grid?.getActiveCell?.() || 'A1'),
   flush: async () => {
     await flushSave()
     const reason = unsavedReason({
@@ -2087,7 +2109,9 @@ const {
   contextMenu,
   tabMenu,
   openCanvasContextMenu: onCanvasContextMenu,
+  openContextMenuAtActiveCell,
   openTabMenu,
+  openTabMenuAt,
 } = useContextMenu({
   getGrid: () => grid,
   refocusGrid: () => _refocusGridAfterDialog(),
@@ -2098,9 +2122,39 @@ function _onCanvasContextMenu(e) {
   onCanvasContextMenu(e)
 }
 
-function _onTabMenu(e, name) {
+function _openContextMenuAtCell() {
   if (readOnly.value) return
+  openContextMenuAtActiveCell(canvasRef.value)
+}
+
+function _canOpenTabMenu(name) {
+  return !readOnly.value || !!peersBySubSheet.value.get(name)?.length
+}
+
+function _onTabMenu(e, name) {
+  if (!_canOpenTabMenu(name)) return
   openTabMenu(e, name)
+}
+
+const menuBarRef = ref(null)
+
+function _openTabMenuByKey(tabCell) {
+  const cells = [...(tabsBarRef.value?.$el?.querySelectorAll?.('[data-sheet-tab]') ?? [])]
+  const cell = tabCell ?? cells.find((el) => el.dataset.sheetTab === currentSheet.value)
+  const name = cell?.dataset.sheetTab
+  if (!cell || !name || !_canOpenTabMenu(name)) return
+  openTabMenuAt(cell.querySelector('[role="tab"]') ?? cell, name, _focusReturner())
+}
+
+function _focusReturner() {
+  const focused = document.activeElement
+  const inGrid = !focused || focused === document.body || gridWrapRef.value?.contains(focused)
+  return focusReturner(inGrid ? null : focused, _refocusGridIfIdle)
+}
+
+function goToPeerFromTabMenu(user) {
+  tabMenu.open = false
+  following.follow(user)
 }
 
 const renderVersion = ref(0)
@@ -3296,6 +3350,10 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   addSheet,
   print: (kind) => print(kind),
   insertChart: () => openChartDialog(),
+  openVersionHistory: () => emit('open-versions'),
+  openContextMenuAtCell: _openContextMenuAtCell,
+  openMenu: (key) => menuBarRef.value?.openByKey(key, _focusReturner()) ?? false,
+  openTabMenuByKey: _openTabMenuByKey,
   readOnly: () => readOnly.value,
 })
 
@@ -3809,11 +3867,18 @@ function setTabColor(name, color) {
   tabColors.set(name, color || null)
   markEdited()
 }
+function dropSheetNames(name) {
+  namedRanges.deleteSheet(name)
+  _syncDefinedNames()
+}
+function deleteSheetAndNames(name) {
+  if (!_deleteSheet(name)) return false
+  dropSheetNames(name)
+  return true
+}
 function doDeleteSheet(name) {
   tabMenu.open = false
-  if (_deleteSheet(name)) {
-    namedRanges.deleteSheet(name)
-    _syncDefinedNames()
+  if (deleteSheetAndNames(name)) {
     history.push()
     isDirty.value = true
   }

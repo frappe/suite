@@ -456,13 +456,13 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers['onUpdate:borderStyle']).toHaveBeenCalledWith('thick')
   })
 
-  it('starts the border colour on Automatic, which saves no colour', async () => {
+  it('starts the border colour on Default, which saves no colour', async () => {
     const { root, handlers } = mountRow({ borderColor: '' })
     button(root, 'Borders').click()
     await settle()
     const panel = document.querySelector<HTMLElement>('.sn-borders')!
     const dots = [...panel.querySelectorAll<HTMLButtonElement>('.sn-borders-colours button')]
-    expect(dots[0]!.getAttribute('aria-label')).toBe('Automatic')
+    expect(dots[0]!.getAttribute('aria-label')).toBe('Default border color')
     expect(dots.filter((d) => d.getAttribute('aria-pressed') === 'true')).toEqual([dots[0]])
     panel.querySelector<HTMLButtonElement>('button[aria-label="Border colour #dc2626"]')!.click()
     dots[0]!.click()

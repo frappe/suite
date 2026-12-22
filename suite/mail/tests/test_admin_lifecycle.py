@@ -26,6 +26,8 @@ from suite.mail.api.account import create_account as accept_invitation
 from suite.mail.api.account import get_account_request, set_reset_password_key
 from suite.mail.api.admin import (
     add_member,
+    convert_group_to_member,
+    convert_member_to_group,
     disable_members,
     enable_members,
     get_account_requests,
@@ -63,6 +65,7 @@ class Provider:
 
     def __init__(self):
         self.accounts = {}
+        self.groups = {}
         self.emails = []
         self.created = 0
         self.fail = None
@@ -93,8 +96,17 @@ class Provider:
         if method == "mail.accounts.get_quotas":
             return {email: {"used_disk_bytes": self.used_bytes.get(email, 0)} for email in args["emails"]}
         email = args.get("email")
+        if method == "mail.groups.create_group":
+            if email in self.accounts or email in self.groups:
+                raise frappe.DuplicateEntryError
+            self.groups[email] = dict(args)
+            return dict(self.groups[email])
+        if method in ("mail.groups.get_group", "mail.groups.delete_group"):
+            if email not in self.groups:
+                frappe.throw(f"Group {email} was not found.", frappe.DoesNotExistError)
+            return dict(self.groups[email]) if method.endswith("get_group") else self.groups.pop(email)
         if method == "mail.accounts.create_account":
-            if email in self.accounts:
+            if email in self.accounts or email in self.groups:
                 raise frappe.DuplicateEntryError
             self.created += 1
             self.accounts[email] = {
@@ -140,6 +152,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.provider = Provider()
         for target in (
             "suite.mail.directory.get_client",
+            "suite.mail.api.admin.get_client",
             "suite.mail.account_lifecycle.get_client",
             "suite.mail.suite_cloud.get_client",
             "suite.mail.mailroom.get_client",
@@ -708,6 +721,89 @@ class TestAdminLifecycle(IntegrationTestCase):
         result = mail.administer_account("recreate", user=first["user"], address=self.address)
         self.assertTrue(result["success"], result)
         self.assertEqual(frappe.db.get_value("User", first["user"], "enabled"), 0)
+
+    def group(self) -> str:
+        """A group at the address, with one alias the way Mailroom answers it."""
+        alias = f"help-{self.username}@company.frappe.cloud"
+        self.provider.groups[self.address] = {
+            "email": self.address,
+            "aliases": [{"email": alias, "enabled": True, "description": None}],
+        }
+        return alias
+
+    def test_converting_a_group_gives_its_addresses_to_a_new_member(self):
+        alias = self.group()
+        result = convert_group_to_member(self.address, "Support")
+        self.assertTrue(result["success"], result)
+        self.assertNotIn(self.address, self.provider.groups)
+        self.assertEqual(self.provider.accounts[self.address]["aliases"], [alias])
+        user = result["user"]
+        self.assertEqual(check_password(user, result["temporary_password"]), user)
+        self.assertNotIn("Suite Admin", frappe.get_roles(user))
+        self.assertEqual(frappe.db.get_value("User", user, "first_name"), "Support")
+
+    def test_a_group_conversion_whose_account_setup_fails_can_be_retried(self):
+        self.group()
+        self.provider.fail = "mail.accounts.create_account"
+        failed = convert_group_to_member(self.address, "Support")
+        self.provider.fail = None
+        self.assertFalse(failed["success"])
+        self.assertEqual(failed["status"], "Setup failed")
+        name = frappe.db.get_value("Mail Account Request", {"account": self.address}, "name")
+        self.assertTrue(retry_account_creation(name)["success"])
+        self.assertIn(self.address, self.provider.accounts)
+
+    def test_a_group_whose_address_has_a_pending_invitation_is_not_converted(self):
+        add_member(self.username, "company.frappe.cloud", False, True, "contact@example.test")
+        self.group()
+        with self.assertRaises(frappe.ValidationError):
+            convert_group_to_member(self.address, "Support")
+        self.assertIn(self.address, self.provider.groups)
+        self.assertNotIn(self.address, self.provider.accounts)
+
+    def test_converting_a_disabled_members_account_gives_its_addresses_to_a_group(self):
+        user = self.create()["user"]
+        aliases = [{"email": f"billing-{self.address}", "enabled": False, "description": "Billing"}]
+        self.provider.accounts[self.address]["aliases"] = aliases
+        update_user(user, enabled=False)
+        result = convert_member_to_group(user, self.address)
+        self.assertTrue(result["success"], result)
+        self.assertNotIn(self.address, self.provider.accounts)
+        group = self.provider.groups[self.address]
+        self.assertEqual((group["description"], group["aliases"]), ("Employee", aliases))
+        self.assertEqual(frappe.db.get_value("User", user, "enabled"), 0)
+        self.assertEqual(read(user)["status"], "Deleted")
+
+    def test_an_enabled_members_account_is_not_converted(self):
+        user = self.create()["user"]
+        with self.assertRaises(frappe.ValidationError):
+            convert_member_to_group(user, self.address)
+        self.assertIn(self.address, self.provider.accounts)
+        self.assertEqual(self.provider.groups, {})
+
+    def test_a_group_that_cannot_be_created_keeps_the_account_deletion_and_says_so(self):
+        user = self.create()["user"]
+        update_user(user, enabled=False)
+        self.provider.fail = "mail.groups.create_group"
+        result = convert_member_to_group(user, self.address)
+        self.assertFalse(result["success"])
+        self.assertEqual(result["status"], "Deleted")
+        self.assertIn("group could not be created", result["error"])
+        self.assertEqual(read(user)["status"], "Deleted")
+        self.assertNotIn(self.address, self.provider.accounts)
+
+    def test_a_normal_user_cannot_convert_a_group_or_an_account(self):
+        user = self.create()["user"]
+        update_user(user, enabled=False)
+        self.group()
+        normal = f"normal-{frappe.generate_hash(length=8)}@example.test"
+        ensure_user(normal)
+        with self.set_user(normal):
+            with self.assertRaises(frappe.PermissionError):
+                convert_member_to_group(user, self.address)
+            with self.assertRaises(frappe.PermissionError):
+                convert_group_to_member(self.address, "Support")
+        self.assertIn(self.address, self.provider.accounts)
 
     def test_normal_user_cannot_issue_credentials_or_recreate_or_delete_mail(self):
         normal = f"normal-{frappe.generate_hash(length=8)}@example.test"

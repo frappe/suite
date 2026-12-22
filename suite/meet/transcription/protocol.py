@@ -7,29 +7,15 @@ import re
 
 from suite.meet.speech_context import CURRENT_VERSION, validate_hints, validate_names
 
+DEFAULT_TRANSCRIPTION_MODEL = "morph/transcribe"
+
 MODEL = {
-    "identifier": "Trelis/whisper-hinglish-preview",
-    "revision": "eab1188fd2d0e91f2584229b32b3bfe1901c896c",
-    "precision": "float16",
+    "identifier": DEFAULT_TRANSCRIPTION_MODEL,
     "configuration": {
         "language": "auto",
-        "task": "transcribe",
-        "mixedcode_token_id": 51866,
         "sample_rate": 24000,
-        "inference_sample_rate": 16000,
         "encoding": "pcm_s16le",
-        "decoding_version": "trelis-auto-mixedcode-greedy-hints-filter-v2",
-        "no_speech_threshold": 0.6,
-        "logprob_threshold": -1.0,
-        "hallucination_logprob_threshold": -1.5,
-        "compression_ratio_threshold": 2.4,
-        "repetition_fraction_threshold": 0.6,
         "vocabulary_version": CURRENT_VERSION,
-        "max_hint_tokens": 64,
-        "max_new_tokens": 440,
-        "num_beams": 1,
-        "do_sample": False,
-        "condition_on_prev_tokens": False,
     },
 }
 MAX_DURATION_MS = 14400000

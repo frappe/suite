@@ -115,6 +115,7 @@ export const operationSpreadsheetCreate: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -181,6 +182,7 @@ export const operationSpreadsheetCreate: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -221,6 +223,7 @@ export const operationSpreadsheetCreate: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -289,6 +292,7 @@ export const operationSpreadsheetCellsWrite: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -355,6 +359,7 @@ export const operationSpreadsheetCellsWrite: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -395,6 +400,7 @@ export const operationSpreadsheetCellsWrite: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -461,6 +467,7 @@ export const operationSpreadsheetRowsAppend: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -527,6 +534,7 @@ export const operationSpreadsheetRowsAppend: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -567,6 +575,7 @@ export const operationSpreadsheetRowsAppend: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -633,6 +642,7 @@ export const operationSpreadsheetSheetAdd: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -699,6 +709,7 @@ export const operationSpreadsheetSheetAdd: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -739,6 +750,7 @@ export const operationSpreadsheetSheetAdd: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -796,6 +808,7 @@ export const operationSpreadsheetRowHeightsSet: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -862,6 +875,7 @@ export const operationSpreadsheetRowHeightsSet: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -902,6 +916,7 @@ export const operationSpreadsheetRowHeightsSet: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -957,6 +972,7 @@ export const operationSpreadsheetStepsApply: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -1023,6 +1039,7 @@ export const operationSpreadsheetStepsApply: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -1063,6 +1080,7 @@ export const operationSpreadsheetStepsApply: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',
@@ -1386,6 +1404,7 @@ export const operationSpreadsheetXlsxSave: Validators<
             properties: {
               role: { title: 'Role', type: 'integer' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
+              own_role: { title: 'Own Role', type: 'integer' },
               source_node: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Source Node' },
               source_principal: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -1451,6 +1470,7 @@ export const operationSpreadsheetXlsxSave: Validators<
           root: { title: 'Root', type: 'string' },
           state: { title: 'State', type: 'string' },
           trash_root: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash Root' },
+          trashed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trashed At' },
           size: { title: 'Size', type: 'integer' },
           mime: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mime' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
@@ -1490,6 +1510,7 @@ export const operationSpreadsheetXlsxSave: Validators<
           'root',
           'state',
           'trash_root',
+          'trashed_at',
           'size',
           'mime',
           'url',

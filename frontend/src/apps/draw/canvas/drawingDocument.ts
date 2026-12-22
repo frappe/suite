@@ -34,6 +34,7 @@ export interface PeerOnCanvas {
 export interface DrawingDocument {
   readonly loading: Readonly<Ref<boolean>>
   readonly editable: Readonly<Ref<boolean>>
+  readonly mayEdit: Readonly<Ref<boolean>>
   readonly canUndo: Readonly<Ref<boolean>>
   readonly canRedo: Readonly<Ref<boolean>>
   readonly peers: Readonly<Ref<readonly PeerOnCanvas[]>>
@@ -45,6 +46,7 @@ export interface DrawingDocument {
   redo: () => boolean
   flush: () => Promise<void>
   storePicture: (file: File) => Promise<string>
+  adoptPictures: (sources: readonly string[]) => Promise<Map<string, string>>
   pictureUrl: (source: string) => string
   pointAt: (point: Point | null) => void
   select: (ids: readonly string[]) => void

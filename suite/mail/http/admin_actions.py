@@ -118,6 +118,17 @@ class ChangeMemberPasswordInput(TypedDict):
     new_password: str
 
 
+class ConvertGroupToMemberInput(TypedDict):
+    group_id: str
+    first_name: str
+    last_name: NotRequired[str | None]
+
+
+class ConvertMemberToGroupInput(TypedDict):
+    member_id: str
+    confirmation: str
+
+
 class DeleteAccountRequestsInput(TypedDict):
     names: list[str]
 
@@ -333,6 +344,20 @@ _OPERATIONS: tuple[tuple[Callable[..., object], RouteKind, str, object, object],
         "admin.members.changePassword",
         ChangeMemberPasswordInput,
         type(None),
+    ),
+    (
+        admin.convert_group_to_member,
+        "mutation",
+        "admin.groups.convertToAccount",
+        ConvertGroupToMemberInput,
+        CreationResult,
+    ),
+    (
+        admin.convert_member_to_group,
+        "mutation",
+        "admin.members.convertToGroup",
+        ConvertMemberToGroupInput,
+        CreationResult,
     ),
     (
         admin.delete_account_requests,

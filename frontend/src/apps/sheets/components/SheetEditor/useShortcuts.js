@@ -64,6 +64,31 @@ const NUMBER_FORMAT_KEYS = {
   Backquote: '',
 }
 
+const MENU_KEYS = [
+  ['KeyF', 'file', () => __('Open the File menu')],
+  ['KeyE', 'edit', () => __('Open the Edit menu')],
+  ['KeyV', 'view', () => __('Open the View menu')],
+  ['KeyI', 'insert', () => __('Open the Insert menu')],
+  ['KeyO', 'format', () => __('Open the Format menu')],
+  ['KeyD', 'data', () => __('Open the Data menu')],
+]
+
+function isFirefox() {
+  return /Firefox\//.test(navigator.userAgent)
+}
+
+function menuKey(e) {
+  const menu = MENU_KEYS.find(([code]) => code === e.code)?.[1]
+  if (!menu || !e.altKey || e.metaKey) return null
+  if (onMac()) return e.ctrlKey && !e.shiftKey ? menu : null
+  if (e.ctrlKey) return null
+  return e.shiftKey || !isFirefox() ? menu : null
+}
+
+function isTabMenuKey(e) {
+  return e.code === 'KeyS' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey
+}
+
 const GRID_SHIFT_KEYS = {
   Digit9: (a) => a.unhideRows?.(),
   Digit0: (a) => a.unhideCols?.(),
@@ -71,6 +96,10 @@ const GRID_SHIFT_KEYS = {
 
 function isMod(e) {
   return onMac() ? e.metaKey : e.ctrlKey
+}
+
+function isAltGr(e) {
+  return !onMac() && !!e.getModifierState?.('AltGraph')
 }
 
 function isLetter(e, letter) {
@@ -101,6 +130,24 @@ function whenTyped(characters, run) {
   }
 }
 
+function usesCtrlAlt(combo) {
+  return typeof combo === 'string' && /\bAlt\b/.test(combo) && /\b(Mod|Ctrl)\b/.test(combo)
+}
+
+function leavingAltGr(shortcut) {
+  if (!shortcut.handler || !usesCtrlAlt(shortcut.combo)) return shortcut
+  const { handler, preventDefault } = shortcut
+  return {
+    ...shortcut,
+    preventDefault: false,
+    handler: (e) => {
+      if (isAltGr(e)) return
+      if (preventDefault !== false) e.preventDefault()
+      handler(e)
+    },
+  }
+}
+
 function scopedTo(ownsKeyboard, shortcuts) {
   if (!ownsKeyboard) return shortcuts
   return shortcuts.map((shortcut) => ({
@@ -112,7 +159,8 @@ function scopedTo(ownsKeyboard, shortcuts) {
 }
 
 export function useShortcuts(actions) {
-  const register = (shortcuts) => useKeyboardShortcut(scopedTo(actions.ownsKeyboard, shortcuts))
+  const register = (shortcuts) =>
+    useKeyboardShortcut(scopedTo(actions.ownsKeyboard, shortcuts.map(leavingAltGr)))
   const {
     formulaInputEl,
     cellEditorEl,
@@ -156,6 +204,10 @@ export function useShortcuts(actions) {
     addSheet,
     print,
     insertChart,
+    openVersionHistory,
+    openContextMenuAtCell,
+    openMenu,
+    openTabMenuByKey,
     readOnly = () => false,
   } = actions
 
@@ -184,6 +236,12 @@ export function useShortcuts(actions) {
 
   function cellStyle(style) {
     return whileEditing(() => toggleFmt(style))
+  }
+
+  function openContextMenuAtFocus() {
+    const tab = document.activeElement?.closest?.('[data-sheet-tab]')
+    if (tab && openTabMenuByKey) openTabMenuByKey(tab)
+    else openContextMenuAtCell?.()
   }
 
   function openFind() {
@@ -441,6 +499,23 @@ export function useShortcuts(actions) {
       ...whileEditing(() => clearFormatting(), { typed: ['\\'] }),
     },
     {
+      combo: 'Mod+Shift+Backslash',
+      description: __('Open the context menu'),
+      group: 'Editing',
+      preventDefault: false,
+      handler: (e) => {
+        if (!['|', '\\'].includes(e.key)) return
+        e.preventDefault()
+        openContextMenuAtFocus()
+      },
+    },
+    {
+      combo: 'Shift+F10',
+      description: __('Open the context menu'),
+      group: 'Editing',
+      handler: openContextMenuAtFocus,
+    },
+    {
       combo: 'Alt+Shift+Digit5',
       description: 'Strikethrough',
       group: 'Formatting',
@@ -569,7 +644,7 @@ export function useShortcuts(actions) {
     { combo: 'Tab', description: 'Commit + move right', group: 'Editing', preventDefault: false },
     {
       combo: 'Alt+Enter',
-      description: 'New line in cell',
+      description: __('Open the link in a cell, or start a new line while editing'),
       group: 'Editing',
       enabled: notReadOnly,
       preventDefault: false,
@@ -636,6 +711,36 @@ export function useShortcuts(actions) {
       description: __('Unhide columns'),
       group: 'Editing',
       enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Alt+Shift+H',
+      description: __('Version history'),
+      group: 'View',
+      enabled: () => !!openVersionHistory,
+      preventDefault: false,
+    },
+    ...MENU_KEYS.flatMap(([code, , describe]) => {
+      const letter = code.slice(3)
+      const combos = onMac()
+        ? [`Ctrl+Alt+${letter}`]
+        : isFirefox()
+          ? [`Alt+Shift+${letter}`]
+          : [`Alt+${letter}`, `Alt+Shift+${letter}`]
+      const description = describe()
+      return combos.map((combo) => ({
+        combo,
+        description,
+        group: 'View',
+        enabled: () => !!openMenu,
+        preventDefault: false,
+      }))
+    }),
+    {
+      combo: 'Alt+Shift+S',
+      description: __('Open the sheet tab menu'),
+      group: 'View',
+      enabled: () => !!openTabMenuByKey,
       preventDefault: false,
     },
     {
@@ -736,8 +841,27 @@ export function useShortcuts(actions) {
       return
     }
 
-    if (readOnly() || inInput) return
+    if (inInput || isAltGr(e)) return
+    const menu = menuKey(e)
+    if (menu) {
+      if (openMenu?.(menu)) e.preventDefault()
+      return
+    }
+    if (isTabMenuKey(e) && !isField(e.target)) {
+      if (!openTabMenuByKey) return
+      e.preventDefault()
+      openTabMenuByKey(null)
+      return
+    }
     const mod = isMod(e)
+
+    if (mod && e.altKey && e.shiftKey && isLetter(e, 'h') && !isField(e.target)) {
+      if (!openVersionHistory) return
+      e.preventDefault()
+      openVersionHistory()
+      return
+    }
+    if (readOnly()) return
 
     if (mod && e.altKey && e.code === 'Equal') {
       e.preventDefault()

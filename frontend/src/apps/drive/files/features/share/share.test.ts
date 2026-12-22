@@ -41,6 +41,7 @@ const node = (kind: string, role = 50) => ({
   root: 'root',
   state: 'Active',
   trash_root: null,
+  trashed_at: null,
   size: 0,
   mime: null,
   url: null,
@@ -142,6 +143,7 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
         source_title: 'My files',
       },
     ],
+    access: [],
     owner: null,
   }
 
@@ -166,6 +168,7 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
       {
         grants: [grant('$GENERAL', 40, { expires_on: endOfDay(2026, 9, 1) })],
         inherited: list.inherited,
+        access: [],
         owner: null,
       },
       'document',
@@ -179,7 +182,7 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
     })
   })
 
-  it('folds inherited grants per ancestor, and offers Deny only where it can apply', () => {
+  it('folds inherited grants per ancestor, and leaves out a group already denied here', () => {
     const sections = shareSections(list, 'document', NOW)
 
     expect(
@@ -192,7 +195,6 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
         'Launch',
         [
           ['$PUBLIC', true],
-          ['$GROUP:Design team', false],
           ['$LINK:launchlinklaunchlink12', true],
         ],
       ],
@@ -203,6 +205,61 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
           ['$GENERAL', true],
         ],
       ],
+    ])
+  })
+
+  it('gives each person and group one row with the access they really have', () => {
+    const from = (principal: string, role: number, node: string) => ({
+      grant: grant(principal, role, { node }),
+      redacted: false,
+      source_node: node,
+      source_title: node,
+    })
+    const real = (principal: string, role: number, source: string, node: string) => ({
+      principal,
+      role,
+      source_principal: source,
+      source_node: node,
+      source_title: node,
+    })
+    const viaFinance = real('asha@example.com', 50, '$GROUP:Finance', 'Budgets')
+    const viaTeam = real('theo@example.com', 40, 'theo@example.com', 'Team')
+    const sections = shareSections(
+      {
+        grants: [grant('asha@example.com', 40), grant('bo@example.com', 20)],
+        inherited: [
+          from('$GROUP:Finance', 50, 'Budgets'),
+          from('theo@example.com', 10, 'Budgets'),
+          from('asha@example.com', 10, 'Team'),
+          from('theo@example.com', 40, 'Team'),
+        ],
+        access: [
+          viaFinance,
+          real('bo@example.com', 20, 'bo@example.com', 'doc'),
+          real('$GROUP:Finance', 50, '$GROUP:Finance', 'Budgets'),
+          viaTeam,
+        ],
+        owner: null,
+      },
+      'document',
+      NOW,
+    )
+
+    expect(sections.people.map((row) => [row.grant.principal, row.higher, row.deniable])).toEqual([
+      ['asha@example.com', viaFinance, true],
+      ['bo@example.com', null, false],
+    ])
+    expect(
+      sections.inherited.flatMap((part) =>
+        part.rows.map((row) => [
+          row.entry.grant.principal,
+          row.access.role,
+          row.access.source_node,
+        ]),
+      ),
+    ).toEqual([
+      ['$GROUP:Finance', 50, 'Budgets'],
+      ['theo@example.com', 40, 'Team'],
     ])
   })
 
@@ -227,6 +284,7 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
             source_title: 'Launch',
           },
         ],
+        access: [],
         owner,
       },
       'document',
@@ -237,14 +295,18 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
     expect(inFolder.people.map((row) => row.grant.principal)).toEqual(['asha@example.com'])
     expect(inFolder.inherited.map((part) => part.title)).toEqual(['Launch'])
 
-    const onRoot = shareSections({ grants: [ownGrant('root')], inherited: [], owner }, 'root', NOW)
+    const onRoot = shareSections(
+      { grants: [ownGrant('root')], inherited: [], access: [], owner },
+      'root',
+      NOW,
+    )
     expect(onRoot.owner).toEqual(owner)
     expect(onRoot.people).toEqual([])
   })
 
   it('hides Public on the web and Share links on a root', () => {
     const sections = shareSections(
-      { grants: [grant('$GENERAL', 30)], inherited: [], owner: null },
+      { grants: [grant('$GENERAL', 30)], inherited: [], access: [], owner: null },
       'root',
       NOW,
     )
@@ -270,7 +332,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
         local = null
         return { count: 1 }
       }
-      return { grants: local ? [local] : [], inherited: [] }
+      return { grants: local ? [local] : [], inherited: [], access: [] }
     })
     const share = useShare('doc', { client: testClient(server.transport) })
     await share.load()
@@ -293,7 +355,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       call.id === 'node_get'
         ? node('document')
         : call.id === 'node_grants'
-          ? { grants: [local], inherited: [] }
+          ? { grants: [local], inherited: [], access: [] }
           : local,
     )
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -314,7 +376,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       call.id === 'node_get'
         ? node('document')
         : call.id === 'node_grants'
-          ? { grants: [link], inherited: [] }
+          ? { grants: [link], inherited: [], access: [] }
           : link,
     )
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -372,7 +434,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
           },
         }
       }
-      return { grants, inherited: [] }
+      return { grants, inherited: [], access: [] }
     })
     const share = useShare('doc', { client: testClient(server.transport) })
     share.rememberName('asha@example.com', 'Asha')
@@ -398,6 +460,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
         : {
             grants: [grant(asha.id, 40, { person: asha })],
             inherited: [],
+            access: [],
             owner: {
               id: 'faris@example.com',
               full_name: 'Faris Ansari',
@@ -454,7 +517,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       if (call.id === 'node_get') return node('document')
       if (call.id === 'node_put_grant') return new Error('That user does not exist')
       reads += 1
-      return { grants: [grant('asha@example.com', 10)], inherited: [] }
+      return { grants: [grant('asha@example.com', 10)], inherited: [], access: [] }
     })
     const share = useShare('doc', { client: testClient(server.transport) })
     await share.load()
@@ -471,7 +534,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       call.id === 'node_get'
         ? node('document')
         : call.id === 'node_grants'
-          ? { grants: [], inherited: [] }
+          ? { grants: [], inherited: [], access: [] }
           : grant('$LINK:new', 40, { url: '/l/new' }),
     )
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -504,7 +567,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       call.id === 'node_get'
         ? node('document')
         : call.id === 'node_grants'
-          ? { grants: [], inherited: [] }
+          ? { grants: [], inherited: [], access: [] }
           : grant('$LINK:new', 10, { url: '/l/new' }),
     )
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -523,7 +586,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       call.id === 'node_get'
         ? node('folder')
         : call.id === 'node_grants'
-          ? { grants: [], inherited: [] }
+          ? { grants: [], inherited: [], access: [] }
           : grant('x', 10),
     )
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -545,7 +608,8 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
     const reading = new Promise<void>((resolve) => (answer = resolve))
     const server = fakeServer((call) => {
       if (call.id === 'node_get') return node('document')
-      if (call.id === 'node_grants') return reading.then(() => ({ grants: [], inherited: [] }))
+      if (call.id === 'node_grants')
+        return reading.then(() => ({ grants: [], inherited: [], access: [] }))
       return { grant: grant('asha@example.com', 20) }
     })
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -566,7 +630,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       if (call.id === 'node_get') return node('document')
       if (call.id === 'node_grants' && call.input.principal) return new Error('Unknown')
       if (call.id === 'node_grants')
-        return { grants: [grant('asha@example.com', 20)], inherited: [] }
+        return { grants: [grant('asha@example.com', 20)], inherited: [], access: [] }
       if (call.id === 'node_delete_grant') return { count: 1 }
       return connected ? { grant: grant('asha@example.com', 20) } : new Error('Connection lost')
     })
@@ -595,7 +659,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
       if (call.id === 'node_put_grant' && call.input.principal !== 'leah@example.com')
         return new Error('That user is disabled')
       return call.id === 'node_grants'
-        ? { grants: [], inherited: [] }
+        ? { grants: [], inherited: [], access: [] }
         : { grant: grant('leah@example.com', 20) }
     })
     const share = useShare('doc', { client: testClient(server.transport) })
@@ -648,7 +712,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
       if (call.id === 'node_get') return node('document')
       if (call.id === 'node_grants' && call.input.principal)
         return { explain: { role: 50, source, rows } }
-      if (call.id === 'node_grants') return { grants: local, inherited: [] }
+      if (call.id === 'node_grants') return { grants: local, inherited: [], access: [] }
       if (call.id === 'node_delete_grant') return { count: 3 }
       return { grant: local[0] }
     })
@@ -770,12 +834,14 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
     expect(writes()).toEqual([])
   })
 
-  it('still asks when everyone at the org would lower the caller outside their own Drive', async () => {
+  it('asks before denying everyone cuts off Manage from above, never before a lower share', async () => {
     const { share, asked } = setup([], [row('root', 0, ME, 50)], { personalRoot: 'elsewhere' })
     await share.load()
 
     await share.setGeneral('$GENERAL', 10)
-    expect(asked).toEqual([10])
+    expect(asked).toEqual([])
+    await share.deny('$GENERAL')
+    expect(asked).toEqual([0])
   })
 
   it('keeps the org-wide expiry on a role change, and counts only the items inside', async () => {
@@ -806,7 +872,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
           return removed && loses
             ? new TransportError({ type: 'DriveNotFound', message: 'Not found', status: 404 })
             : node('document')
-        if (call.id === 'node_grants') return { grants: [grant(ME, 50)], inherited: [] }
+        if (call.id === 'node_grants') return { grants: [grant(ME, 50)], inherited: [], access: [] }
         removed = true
         return { count: 1 }
       })
@@ -837,7 +903,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
                 answer = resolve
               }),
             )
-          : fromAny(Promise.resolve({ grants: [], inherited: [] })),
+          : fromAny(Promise.resolve({ grants: [], inherited: [], access: [] })),
     }
     const share = useShare('doc', { client: testClient(transport) })
     const first = share.load()
@@ -856,7 +922,8 @@ describe('opening the share dialog fast', () => {
     const transport: Transport = {
       request: (operation) => {
         asked.push(operation.id)
-        const value = operation.id === 'node_get' ? node('folder') : { grants: [], inherited: [] }
+        const value =
+          operation.id === 'node_get' ? node('folder') : { grants: [], inherited: [], access: [] }
         return new Promise((resolve) => {
           release.set(operation.id, () => resolve(fromAny(value)))
         })
@@ -885,6 +952,7 @@ describe('opening the share dialog fast', () => {
         return {
           grants: [grant('asha@example.com', 20), grant('theo@example.com', 10)],
           inherited: [],
+          access: [],
         }
       return grant('asha@example.com', 20)
     })
@@ -893,7 +961,11 @@ describe('opening the share dialog fast', () => {
       reads: {
         node: Promise.resolve(fromAny(node('folder'))),
         list: Promise.resolve(
-          fromPartial<GrantList>({ grants: [grant('asha@example.com', 40)], inherited: [] }),
+          fromPartial<GrantList>({
+            grants: [grant('asha@example.com', 40)],
+            inherited: [],
+            access: [],
+          }),
         ),
       },
     })
@@ -929,7 +1001,7 @@ describe('document session share (spec §8.6, §8.8)', () => {
     const server = fakeServer((call) => {
       if (call.id === 'node_get') return node('document', role)
       if (call.id === 'node_grants')
-        return { grants: [grant('asha@example.com', 50)], inherited: [] }
+        return { grants: [grant('asha@example.com', 50)], inherited: [], access: [] }
       if (call.id === 'node_put_grant') role = 40
       return grant('asha@example.com', 40)
     })
@@ -961,7 +1033,7 @@ describe('share dialog words (spec §7.3)', () => {
     const said = async (grants: DriveGrant[]) => {
       const server = fakeServer((call) => {
         if (call.id === 'node_get') return node('document')
-        if (call.id === 'node_grants') return { grants, inherited: [] }
+        if (call.id === 'node_grants') return { grants, inherited: [], access: [] }
         return null
       })
       const state = useShare('doc', { client: testClient(server.transport) })

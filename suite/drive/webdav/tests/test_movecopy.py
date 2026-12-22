@@ -268,9 +268,8 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
     def test_move_needs_edit_on_the_source(self):
         """§12.1: MOVE is EDIT on the resource it unmaps.
 
-        The row names `$GENERAL`, which the caller carries as well: §11.2
-        refuses a row naming the Personal Root's own user inside it, and
-        §5.1's nearest-wins makes the deeper row the answer.
+        `restrict_owner` cuts off the caller's Manage from the root and gives
+        them Read on the file alone.
         """
         restrict_owner(self.file.name, READ)
         self.assert_refused(403, self._move, self._path("b.txt"), self._path("sub", "b.txt"))

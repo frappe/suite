@@ -227,6 +227,11 @@
       <ErrorMessage :message="deletionError || deleteMember.error?.message" />
     </template>
   </Dialog>
+  <ConvertAccountToGroupModal
+    v-model="showConvertToGroup"
+    :member-id="accountId"
+    :address="accountAddress ?? ''"
+  />
   <Dialog
     v-model:open="showTemporaryPassword"
     :title="__('One-time temporary password')"
@@ -306,6 +311,7 @@ import DashboardDetailHeaderSkeleton from '@/apps/mail/components/DashboardDetai
 import AddAccountEmailModal from '@/apps/mail/components/Modals/AddAccountEmailModal.vue'
 import AddAccountGroupsModal from '@/apps/mail/components/Modals/AddAccountGroupsModal.vue'
 import AddAccountMailingListsModal from '@/apps/mail/components/Modals/AddAccountMailingListsModal.vue'
+import ConvertAccountToGroupModal from '@/apps/mail/components/Modals/ConvertAccountToGroupModal.vue'
 import EditAccountModal from '@/apps/mail/components/Modals/EditAccountModal.vue'
 import EditAccountQuotaModal from '@/apps/mail/components/Modals/EditAccountQuotaModal.vue'
 import { useAccountOptions } from '@/apps/mail/composables/useAccountOptions'
@@ -354,6 +360,7 @@ const { accountId } = defineProps<{
 const router = useRouter()
 const { localeLabel } = useAccountOptions()
 const showDeleteMember = ref(false)
+const showConvertToGroup = ref(false)
 const deletionConfirmation = ref('')
 const showResetPassword = ref(false)
 const showTemporaryPassword = ref(false)
@@ -377,7 +384,7 @@ const member = useQuery(api.mail.admin.members.get, () => ({
 watch(
   () => member.error,
   (error) => {
-    if (!error) return
+    if (!error || showConvertToGroup.value) return
     raiseError(error)
     router.replace({
       name: 'mail-accounts',
@@ -711,6 +718,12 @@ const dropdownOptions = computed(() => [
         icon: 'lucide-folder-output',
         condition: () => !data.value?.enabled,
         route: `/admin/users?action=transfer&user=${encodeURIComponent(accountId)}`,
+      },
+      {
+        label: __('Convert to group'),
+        icon: 'lucide-users',
+        disabled: !!data.value?.enabled,
+        onClick: () => (showConvertToGroup.value = true),
       },
       {
         label: __('Delete Mail account'),

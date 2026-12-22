@@ -8,7 +8,7 @@ The steps use `frappectl`.
 
 ## The loop
 
-Sign in as the user the agent works for. Ask the user for a frappectl profile of the site. If there is none, ask them to run `frappectl auth login https://suite.example.com` in their own terminal. Pass the profile as `-s <profile>` on every call. History and versions name that user, and the agent beside them.
+Sign in as the user the agent works for. Find the user's frappectl profile of the site with `frappectl auth list --json`. Pass the profile as `-s <profile>` on every call. When there is no profile and `frappectl auth whoami` answers `"source": "env"`, frappectl signs in from environment variables: leave out `-s <profile>`. If there is neither, ask the user to run `frappectl auth login https://suite.example.com` in their own terminal. History and versions name that user, and the agent beside them.
 
 ```sh
 frappectl -s <profile> auth whoami
@@ -263,7 +263,7 @@ Both reads take two optional query fields. Without them, a read answers as above
 
 - `range` reads one sheet, or a part of one: `Costs`, `Costs!B2:D10`, `Costs!C5`, `Costs!A:C` (whole columns) or `Costs!2:5` (whole rows). Put a sheet name with spaces in quotes: `'Q1 costs'!A1:B9`. The answer has that one sheet, with `start`, the cell its first row and column begin at. `rows` count from `start`, not from A1.
 - `include` adds how the cells look, as a comma-separated list: `formats`, `sizes`, `merges`, `objects`. Each one is a field of the sheet:
-  - `formats`: each cell with a look, by its address, such as `{"B2": {"bold": true, "numberFormat": "0.00%"}}`. [data-model.md](data-model.md) names the fields. One call answers formats for up to 100,000 cells: send a smaller `range` for more.
+  - `formats`: each cell with a look, by its address, such as `{"B2": {"bold": true, "numberFormat": "0.00%"}}`. [data-model.md](data-model.md) names the fields. A read of a whole sheet covers the cells with values and also the looks beyond them: a cell, row or column with a look outside the values extends the area, so a filled empty column is answered down to the last row and a bold empty row across the last column. A `range` answers its own cells only. One call answers formats for up to 100,000 cells: send a smaller `range` for more.
   - `sizes`: rows and columns with their own size, or hidden: `{"rows": {"2": {"size": 40, "manual": true}}, "cols": {"B": {"hidden": true}}}`.
   - `merges`: the merged ranges that meet the range, such as `["A1:C1"]`.
   - `objects`: everything on the sheet that meets the range other than merges, such as conditional formats, validation, filters, charts and the sheet's settings: `{"id", "type", "range", "value"}`. `range` is missing for a setting of the whole sheet, such as `freeze`.

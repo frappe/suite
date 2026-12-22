@@ -32,7 +32,7 @@ const HIDDEN = [
   'white-space:pre',
   'pointer-events:none',
   'outline:none',
-  'z-index:-1',
+  'z-index:var(--sn-z-behind)',
 ].join(';')
 
 function isImeKey(e: KeyboardEvent): boolean {
@@ -65,6 +65,7 @@ export function createTextSink(o: TextSinkOptions): TextSink {
       shiftKey: e.shiftKey,
       altKey: e.altKey,
       metaKey: e.metaKey,
+      modifierAltGraph: e.getModifierState('AltGraph'),
       bubbles: true,
       cancelable: true,
     })
@@ -105,7 +106,7 @@ export function createTextSink(o: TextSinkOptions): TextSink {
     el.style.letterSpacing = trackingPx(size) * zoom + 'px'
     el.style.background = 'var(--surface-base, #FFFFFF)'
     el.style.opacity = '1'
-    el.style.zIndex = '10'
+    el.style.zIndex = 'var(--sn-z-grid-editor)'
   }
 
   function onCompositionEnd(e: CompositionEvent): void {

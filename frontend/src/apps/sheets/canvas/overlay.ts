@@ -61,7 +61,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     'overflow:hidden',
     '-webkit-appearance:none',
     'appearance:none',
-    'z-index:10',
+    'z-index:var(--sn-z-grid-editor)',
   ].join(';')
   parent.appendChild(el)
 

@@ -1,7 +1,8 @@
 <template>
-  <div
+  <FloatingPanel
     ref="root"
-    class="sn-filter-panel flex w-[264px] flex-col rounded-4 border border-outline-gray-2 bg-surface-base p-1 shadow-xl outline-none"
+    kind="popup"
+    class="sn-filter-panel flex w-66 flex-col p-1 outline-none"
     role="dialog"
     tabindex="-1"
     :aria-label="__('Filter column {0}', [colLabel(col)])"
@@ -21,7 +22,7 @@
       :label="__('Sort Z → A')"
       @click="emit('sort', 'desc')"
     />
-    <div class="sn-fp-divider my-1 border-t border-outline-gray-1" />
+    <div class="sn-fp-divider my-1 border-t border-outline-elevation-2" />
 
     <div class="flex flex-col gap-2 p-1.5">
       <TabButtons v-model="panel.mode" :options="modeOptions" />
@@ -92,12 +93,12 @@
     </div>
 
     <div
-      class="sn-fp-actions mt-1 flex items-center justify-between border-t border-outline-gray-1 p-1.5 pt-2"
+      class="sn-fp-actions mt-1 flex items-center justify-between border-t border-outline-elevation-2 p-1.5 pt-2"
     >
       <Button variant="ghost" :label="__('Clear filter')" @click="emit('clear')" />
       <Button variant="solid" :label="__('Apply')" @click="applyFilter" />
     </div>
-  </div>
+  </FloatingPanel>
 </template>
 
 <script setup lang="ts">
@@ -107,6 +108,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, useTemplateRef } from '
 import { translate as __ } from '@/platform/translation'
 
 import { colLabel } from '../../utils/cells.js'
+import FloatingPanel from './FloatingPanel.vue'
 
 type FilterSpec = { operator: string; value?: string; values?: string[] }
 
@@ -187,7 +189,8 @@ function applyFilter() {
   }
 }
 
-const root = useTemplateRef<HTMLElement>('root')
+const root = useTemplateRef<{ $el: HTMLElement }>('root')
+const panelEl = () => root.value?.$el
 const NAV = '.sn-fp-sort, input[type="text"], .sn-fp-check input'
 
 function onKeydown(e: KeyboardEvent) {
@@ -211,9 +214,9 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
   if (t.closest('[role="radiogroup"]')) return
-  const stops = [...(root.value?.querySelectorAll<HTMLElement>(NAV) ?? [])]
+  const stops = [...(panelEl()?.querySelectorAll<HTMLElement>(NAV) ?? [])]
   const at = stops.indexOf(t)
-  if (at < 0 && t !== root.value) return
+  if (at < 0 && t !== panelEl()) return
   const next = at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)
   if (next < 0 || next >= stops.length) return
   e.preventDefault()
@@ -233,18 +236,11 @@ let focusBefore: Element | null = null
 onMounted(() => {
   focusBefore = document.activeElement
   document.addEventListener('mousedown', _filterPanelOutsideClick, true)
-  root.value?.focus({ preventScroll: true })
+  panelEl()?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', _filterPanelOutsideClick, true)
-  if (!root.value?.contains(document.activeElement)) return
+  if (!panelEl()?.contains(document.activeElement)) return
   if (focusBefore instanceof HTMLElement && focusBefore.isConnected) focusBefore.focus()
 })
 </script>
-
-<style scoped>
-.sn-filter-panel {
-  position: absolute;
-  z-index: 100;
-}
-</style>

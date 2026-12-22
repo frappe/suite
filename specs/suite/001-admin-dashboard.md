@@ -100,6 +100,13 @@ Expose **Delete Mail account**, never Delete Suite user. Require a disabled Suit
 - Recreating the mailbox does not reactivate the Suite user. Its setup reaches only that user's own new account. Reactivation is separate and readiness-gated.
 - Partial failure reports Deletion failed, identifies completed effects, permits retry, and keeps the user disabled until consistent.
 
+### 4.4 Converting between a Mail account and a group
+
+Mailroom has no conversion of its own, so Suite deletes one and creates the other at the same primary address and aliases. Mail never moves across: both dialogs warn that it is deleted and tell the Admin to back it up first and import it afterwards.
+
+- **Convert to group** (user details) is Mail account deletion followed by a new group, so it keeps §4.3's rules: a disabled Suite user, typed-address confirmation, and the Suite identity and Drive data stay. The group takes the account's aliases, with their enabled states, and its display name as description; it starts with no members. If the group cannot be created after the deletion, the outcome says so and the Admin adds the group from Groups.
+- **Convert to account** (group details) deletes the group, with its mail and its members' access, and creates a user directly (§4.1) as a Member with a one-time temporary password; the Admin gives a first name. Every refusal (a claimed address, a pending creation request for it, a missing first name) comes before the group is deleted. A setup that fails afterwards is an ordinary failed direct creation, with Retry and Remove in Invitations.
+
 Current `suite/mail/api/admin.py:delete_members()` deletes the Frappe User and triggers cross-product deletion hooks. It is **not** the required mailbox-only operation and must not be exposed by the new dashboard.
 
 ## 5. Disabled-user Drive transfer

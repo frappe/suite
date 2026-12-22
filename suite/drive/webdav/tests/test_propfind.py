@@ -153,8 +153,8 @@ class TestWebDAVPropfind(IntegrationTestCase):
 
         The mount is the caller's own Personal Root, and §11.2 refuses a deny
         that names that root's own user inside it. The deny therefore names
-        `$GENERAL`, which the caller carries as well: nearest depth beats
-        identity tier (§5.1), so the child answers NONE while `PropDocs` above
+        `$GENERAL`, which the caller carries as well: a deny cuts off
+        what the folders above give (§5.1), so the child answers NONE while `PropDocs` above
         it stays READ and the mount is unchanged.
         """
         hidden = file_node(OWNER, self.docs, "hidden.txt", b"no")

@@ -40,6 +40,7 @@ vi.mock('frappe-ui', async () => {
   return {
     Button: passthrough('Button', 'button'),
     Icon: passthrough('Icon'),
+    LoadingIndicator: passthrough('LoadingIndicator'),
     Select: passthrough('Select'),
     TextInput: passthrough('TextInput', 'input'),
     Tooltip: passthrough('Tooltip'),
@@ -72,7 +73,6 @@ vi.mock('./LaserTrail.vue', async () => {
 })
 vi.mock('./PeerPointers.vue', () => ({ default: empty('PeerPointers') }))
 vi.mock('./ShapeColorPicker.vue', () => ({ default: empty('ShapeColorPicker') }))
-vi.mock('./SnapGuides.vue', () => ({ default: empty('SnapGuides') }))
 
 let app: App | null = null
 let host: HTMLElement | null = null
@@ -112,6 +112,8 @@ interface CanvasOptions {
   initial?: Scene
   capturesPointer?: boolean
   phone?: boolean
+  loading?: boolean
+  fitted?: boolean
 }
 
 async function mountCanvas(options: CanvasOptions = {}) {
@@ -123,15 +125,16 @@ async function mountCanvas(options: CanvasOptions = {}) {
   const doc = new Y.Doc()
   const editable = ref(options.editable ?? false)
   const peers = ref<PeerOnCanvas[]>([])
+  const loading = ref(options.loading ?? false)
   let live: LiveScene | null = null
   const settle = vi.fn(() => live?.settle())
   const drawing = fromPartial<DrawingDocument>({
-    loading: ref(false),
+    loading,
     editable,
     canUndo: ref(false),
     canRedo: ref(false),
     peers,
-    followedView: ref(null),
+    followedView: ref(options.fitted ? null : { x: 0, y: 0, scale: 1 }),
     attach: (canvasHost: CanvasHost) => {
       if (!options.liveScene) return () => {}
       if (options.initial) writeScene(doc, options.initial)
@@ -198,7 +201,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
           hasPointerCapture: vi.fn(() => false),
         },
   )
-  return { canvas, unfollow, doc, settle, editable, drawing, peers }
+  return { canvas, unfollow, doc, settle, editable, drawing, peers, loading }
 }
 
 describe('showing a pen stroke and the laser to others while they happen', () => {
@@ -282,7 +285,7 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
     )
-    const mounted = await mountCanvas({ liveScene: true, initial: wide, phone })
+    const mounted = await mountCanvas({ liveScene: true, initial: wide, phone, fitted: true })
     const zoom = () => mounted.canvas.querySelector('.zoom-label')?.textContent
     const tap = (x: number, y: number) => {
       mounted.canvas.dispatchEvent(pointerEvent('pointerdown', 1, x, y))
@@ -293,19 +296,80 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  it('opens fitted to the whole drawing on a phone, and only on a phone', async () => {
+  it('opens fitted to the whole drawing, on a phone and on a larger screen', async () => {
     const { zoom, canvas } = await mountPhoneCanvas(true)
-    expect(zoom()).toBe('16%')
+    expect(zoom()).toBe('18%')
     expect(canvas.querySelector('.history-controls')).toBeNull()
     app?.unmount()
     host?.remove()
 
     const larger = await mountPhoneCanvas(false)
-    larger.tap(200, 300)
-    larger.tap(204, 302)
-    await nextTick()
-    expect(larger.zoom()).toBe('100%')
+    expect(larger.zoom()).toBe('18%')
     expect(larger.canvas.querySelector('.history-controls')).not.toBeNull()
+  })
+
+  it('opens at 1280x800 fitted with a 5% margin, never past 100%, and an empty one centred at 100%', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1280, height: 800 }),
+    )
+    const view = (canvas: Element) =>
+      canvas.querySelector('svg g[transform]')?.getAttribute('transform')
+    const label = (canvas: Element) => canvas.querySelector('.zoom-label')?.textContent
+    const hidden = (canvas: Element) =>
+      canvas.querySelector('.canvas-surface')?.classList.contains('is-hidden')
+
+    const blank = await mountCanvas({
+      liveScene: true,
+      initial: { rectangles: [], lines: [] },
+      fitted: true,
+    })
+    expect(label(blank.canvas)).toBe('100%')
+    expect(view(blank.canvas)).toBe('translate(640 400) scale(1)')
+    expect(hidden(blank.canvas)).toBe(false)
+    app?.unmount()
+    host?.remove()
+
+    const small = await mountCanvas({
+      fitted: true,
+      liveScene: true,
+      initial: {
+        rectangles: [{ id: 's', x: 0, y: 0, width: 40, height: 20, rotation: 0, cornerRadius: 0 }],
+        lines: [],
+      },
+    })
+    expect(label(small.canvas)).toBe('100%')
+    expect(view(small.canvas)).toBe('translate(620 390) scale(1)')
+    app?.unmount()
+    host?.remove()
+
+    const large = await mountCanvas({ fitted: true, liveScene: true, initial: wide })
+    expect(label(large.canvas)).toBe('58%')
+    expect(view(large.canvas)).toBe('translate(64 112) scale(0.576)')
+  })
+
+  it('shows a loading indicator, not the board, until the drawing has loaded and been fitted', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 700 }),
+    )
+    const { canvas, loading } = await mountCanvas({
+      liveScene: true,
+      fitted: true,
+      initial: wide,
+      loading: true,
+    })
+    const surface = () => canvas.querySelector('.canvas-surface')
+    expect(canvas.querySelector('.canvas-loading')).not.toBeNull()
+    expect(surface()?.classList.contains('is-hidden')).toBe(true)
+
+    expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(true)
+    loading.value = false
+    await nextTick()
+    await nextTick()
+
+    expect(canvas.querySelector('.canvas-loading')).toBeNull()
+    expect(surface()?.classList.contains('is-hidden')).toBe(false)
+    expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(false)
+    expect(canvas.querySelector('.zoom-label')?.textContent).toBe('18%')
   })
 
   it('fits the whole drawing on screen after a double tap', async () => {
@@ -316,15 +380,15 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
     canvas.dispatchEvent(pointerEvent('pointerup', 1, 0, 300))
     canvas.dispatchEvent(pointerEvent('pointerup', 2, 200, 300))
     await nextTick()
-    expect(zoom()).toBe('33%')
+    expect(zoom()).toBe('35%')
 
     tap(200, 300)
     await nextTick()
-    expect(zoom()).toBe('33%')
+    expect(zoom()).toBe('35%')
     tap(204, 302)
     await nextTick()
 
-    expect(zoom()).toBe('16%')
+    expect(zoom()).toBe('18%')
   })
 
   it('leaves the view alone for taps far apart or after a drag', async () => {
@@ -833,7 +897,7 @@ describe('arrows attached to shapes', () => {
     }
     const lines = () => readScene(mounted.doc).lines
     const shape = (id: string) => readScene(mounted.doc).rectangles.find((s) => s.id === id)
-    return { ...mounted, drag, click, key, lines, shape }
+    return { ...mounted, at, drag, click, key, lines, shape }
   }
 
   it('attaches both ends of a new arrow to the shapes it joins, lighting them up', async () => {
@@ -842,17 +906,68 @@ describe('arrows attached to shapes', () => {
       lines: [],
     })
 
-    const highlighted = await drag({ x: 50, y: 25 }, { x: 350, y: 25 })
+    const highlighted = await drag({ x: 53, y: 27 }, { x: 347, y: 22 })
 
     expect(highlighted).toBe(2)
     expect(lines()).toMatchObject([
       {
-        start: { x: 100, y: 25 },
-        end: { x: 300, y: 25 },
-        startBinding: { id: 'a' },
-        endBinding: { id: 'b' },
+        start: { x: 50, y: 25 },
+        end: { x: 350, y: 25 },
+        startBinding: { id: 'a', at: [0.5, 0.5] },
+        endBinding: { id: 'b', at: [0.5, 0.5] },
       },
     ])
+  })
+
+  it('shows the spot an end will snap to, and lands the arrowhead on the outer edge of the border', async () => {
+    const { canvas, lines, at } = await mountView('arrow', {
+      rectangles: [box('b', 300, 0)],
+      lines: [],
+    })
+    const spot = () => canvas.querySelector('[data-testid="snap-spot"]')
+
+    at('pointerdown', { x: 100, y: 60 })
+    at('pointermove', { x: 200, y: 40 })
+    at('pointermove', { x: 296, y: 28 })
+    await nextTick()
+    expect(spot()?.getAttribute('data-kind')).toBe('middle')
+    expect([spot()?.getAttribute('cx'), spot()?.getAttribute('cy')]).toEqual(['300', '25'])
+    at('pointerup', { x: 296, y: 28 })
+    await nextTick()
+
+    expect(spot()).toBeNull()
+    expect(lines()[0]).toMatchObject({
+      end: { x: 299, y: 25 },
+      endBinding: { id: 'b', at: [0, 0.5] },
+    })
+  })
+
+  it('puts the tip at the same place whether the end is dragged or the whole line is moved', async () => {
+    const { click, drag, lines } = await mountView('select', {
+      rectangles: [box('b', 300, 0)],
+      lines: [
+        { id: 'dragged', kind: 'arrow', start: { x: 100, y: 100 }, end: { x: 200, y: 100 } },
+        {
+          id: 'moved',
+          kind: 'arrow',
+          start: { x: 100, y: 200 },
+          end: { x: 299, y: 40 },
+          endBinding: { id: 'b', at: [0, 0.8] },
+        },
+      ],
+    })
+
+    await click({ x: 150, y: 100 })
+    await drag({ x: 200, y: 100 }, { x: 296, y: 28 })
+    await drag({ x: 199.5, y: 120 }, { x: 196.5, y: 103 })
+
+    const line = (id: string) => lines().find((candidate) => candidate.id === id)
+    expect(line('dragged')).toMatchObject({
+      end: { x: 299, y: 25 },
+      endBinding: { id: 'b', at: [0, 0.5] },
+    })
+    expect(line('moved')?.end).toEqual(line('dragged')?.end)
+    expect(line('moved')?.endBinding).toEqual(line('dragged')?.endBinding)
   })
 
   it('attaches an end dropped within 8 pixels of a shape, and never while Ctrl is held', async () => {
@@ -861,11 +976,14 @@ describe('arrows attached to shapes', () => {
       lines: [],
     })
 
-    await drag({ x: 0, y: 25 }, { x: 293, y: 25 })
+    await drag({ x: 0, y: 25 }, { x: 293, y: 10 })
     await drag({ x: 0, y: 125 }, { x: 350, y: 25 }, { ctrlKey: true })
 
     const [near, bypassed] = lines()
-    expect(near).toMatchObject({ end: { x: 300, y: 25 }, endBinding: { id: 'b' } })
+    const crossing = 25 - (15 * 50) / 57
+    expect(near!.endBinding).toEqual({ id: 'b', at: [0, crossing / 50] })
+    expect(near!.end.x).toBeCloseTo(299)
+    expect(near!.end.y).toBeCloseTo(crossing - 15 / 57)
     expect(bypassed).toMatchObject({ end: { x: 350, y: 25 } })
     expect(bypassed).not.toHaveProperty('endBinding')
     expect(bypassed).not.toHaveProperty('startBinding')
@@ -885,8 +1003,8 @@ describe('arrows attached to shapes', () => {
 
     expect(shape('b')).toMatchObject({ x: 300, y: 200 })
     const [moved] = lines()
-    expect(moved!.end.y).toBeCloseTo(200)
-    expect(moved!.start.y).toBeCloseTo(50)
+    expect(moved!.end.y).toBeCloseTo(199)
+    expect(moved!.start.y).toBeCloseTo(51)
     expect(moved).toMatchObject({ startBinding: { id: 'a' }, endBinding: { id: 'b' } })
 
     steps.undo()
@@ -931,8 +1049,8 @@ describe('arrows attached to shapes', () => {
 
     const copyOf = (x: number) => readScene(doc).rectangles.find((s) => s.x === x + 10)!.id
     expect(lines().find((line) => line.id !== 'arrow-1')).toMatchObject({
-      start: { x: 110, y: 35 },
-      end: { x: 310, y: 35 },
+      start: { x: 111, y: 35 },
+      end: { x: 309, y: 35 },
       startBinding: { id: copyOf(0) },
       endBinding: { id: copyOf(300) },
     })
@@ -1171,5 +1289,84 @@ describe('small keyboard and clipboard fixes', () => {
 
     drawing.undo()
     expect(readScene(doc).rectangles[0]).toMatchObject({ x: 0, y: 0 })
+  })
+})
+
+describe('pasting shapes copied from another drawing', () => {
+  function pasteEvent(scene: unknown) {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    const text = JSON.stringify({ format: 'draw', scene })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { items: [], getData: (type: string) => (type === 'text/plain' ? text : '') },
+    })
+    return event
+  }
+
+  const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+
+  it('adds a picture that names a file this drawing holds, not the other drawing', async () => {
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    const adoptPictures = vi.fn(
+      async (sources: readonly string[]) =>
+        new Map(sources.map((source) => [source, `here-${source}`])),
+    )
+    Object.assign(drawing, { adoptPictures })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [
+          { id: 'pic', kind: 'image', src: 'there-pic', ...geometry },
+          { id: 'box', ...geometry },
+        ],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(2))
+    expect(adoptPictures).toHaveBeenCalledWith(['there-pic'])
+    const sources = readScene(doc).rectangles.map((shape) => shape.src)
+    expect(sources).toContain('here-there-pic')
+    expect(sources).not.toContain('there-pic')
+  })
+
+  it('says when a picture could not be copied', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    Object.assign(drawing, { adoptPictures: vi.fn(async () => new Map()) })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [{ id: 'pic', kind: 'image', src: 'gone-pic', ...geometry }],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
+    expect(warning).toHaveBeenCalledWith(
+      'Some pictures could not be copied into this drawing, so others may not see them.',
+    )
+    warning.mockRestore()
+  })
+
+  it('pastes the shapes it can read and says how many it left out', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    const { doc, drawing } = await mountCanvas({ editable: true, liveScene: true })
+    Object.assign(drawing, { adoptPictures: vi.fn(async () => new Map()) })
+
+    document.dispatchEvent(
+      pasteEvent({
+        rectangles: [
+          { id: 'box', ...geometry },
+          { ...geometry, id: 'odd', x: 'left' },
+        ],
+        lines: [],
+      }),
+    )
+
+    await vi.waitFor(() => expect(readScene(doc).rectangles).toHaveLength(1))
+    expect(warning).toHaveBeenCalledWith(
+      "1 of the copied shapes can't be read by this version of Draw, so they were left out.",
+    )
+    warning.mockRestore()
   })
 })

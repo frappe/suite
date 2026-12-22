@@ -800,7 +800,7 @@ class TemplateTest(unittest.TestCase):
             [(issue.source, issue.reason) for issue in result.issues],
         )
 
-    def test_a_link_or_share_on_a_folder_above_gives_no_more_than_read(self):
+    def test_a_link_or_share_on_a_folder_above_reaches_the_deck_and_its_media(self):
         deck = presentation_template("deck-template")
         source = FakeContent(
             documents=[deck],
@@ -831,7 +831,8 @@ class TemplateTest(unittest.TestCase):
         places = {"deck": ["old-folder", node], "media": ["old-folder", node, media]}
         for (label, person), (place, chain) in product(people.items(), places.items()):
             with self.subTest(label, place=place):
-                self.assertEqual(self.role_down(target, chain, person), READ)
+                self.assertEqual(self.role_down(target, chain, person), EDIT)
+        self.assertEqual(target.grant_roles(node, (GENERAL, PUBLIC)), {GENERAL: READ})
 
         self.assertEqual(
             self.role_down(target, ["old-folder", node], Principals(OWNER, (OWNER, GENERAL), (PUBLIC,))),

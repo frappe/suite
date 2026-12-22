@@ -36,16 +36,23 @@ export interface ISttClient {
 	destroy?(): void;
 }
 
+const DEFAULT_STT_MODEL = 'morph/transcribe-live';
 export const MAX_STT_UTTERANCE_MS = 15_000;
 export class SttCapacityError extends Error {}
 const MAX_WEBSOCKET_BUFFERED_BYTES = 1024 * 1024;
 const MAX_PENDING_COMMITS = 8;
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
-const STT_KEEPALIVE_INTERVAL_MS = 15_000;
+
+interface RealtimeTranscriptionConfig {
+	language?: string;
+	names: string[];
+	vocabulary_version?: string;
+	title?: string;
+}
 
 type RealtimeClientEvent =
 	| { type: 'input_audio_buffer.append'; audio: string }
-	| { type: 'input_audio_buffer.commit' | 'session.ping' }
+	| { type: 'input_audio_buffer.commit' }
 	| {
 			type: 'session.update';
 			session: {
@@ -53,7 +60,7 @@ type RealtimeClientEvent =
 				audio: {
 					input: {
 						format: { type: 'audio/pcm'; rate: number };
-						transcription: { model: string; language: string; names: string[] };
+						transcription: RealtimeTranscriptionConfig;
 						turn_detection: null;
 					};
 				};
@@ -103,8 +110,8 @@ function isRealtimeServerMessage(
 export class SttClient implements ISttClient {
 	private serverUrl: string;
 	private apiKey?: string;
+	private model: string;
 	private available = false;
-	private supportsSessionPing = false;
 	private healthCheckInFlight = false;
 	private healthCheckTimer: NodeJS.Timeout | null = null;
 	private healthCheckController: AbortController | null = null;
@@ -112,9 +119,10 @@ export class SttClient implements ISttClient {
 	private readonly healthCheckIntervalMs = 10_000;
 	private destroyed = false;
 
-	constructor(serverUrl: string, apiKey?: string) {
+	constructor(serverUrl: string, apiKey?: string, model?: string) {
 		this.serverUrl = serverUrl.replace(/\/$/, '');
 		this.apiKey = apiKey?.trim() || undefined;
+		this.model = model?.trim() || DEFAULT_STT_MODEL;
 		this.checkHealth();
 		this.startHealthCheckLoop();
 	}
@@ -134,15 +142,41 @@ export class SttClient implements ISttClient {
 			() => controller.abort(),
 			HEALTH_CHECK_TIMEOUT_MS,
 		);
-		fetch(`${this.serverUrl}/health`, {
+		const base = this.serverUrl.replace(/\/v1$/, '');
+		const healthUrl = `${base}/v1/models`;
+		fetch(healthUrl, {
 			headers: this.authHeaders(),
 			signal: controller.signal,
 		})
-			.then((res) => {
+			.then(async (res) => {
 				if (this.destroyed) return;
+				let healthy = false;
+				let parseFailed = false;
 				if (res.ok) {
-					this.supportsSessionPing =
-						res.headers?.get('X-STT-Session-Ping') === '1';
+					try {
+						const body: unknown = await res.json();
+						if (this.destroyed) return;
+						if (
+							typeof body === 'object' &&
+							body !== null &&
+							'data' in body &&
+							Array.isArray(body.data)
+						) {
+							healthy = body.data.some(
+								(entry) =>
+									typeof entry === 'object' &&
+									entry !== null &&
+									'id' in entry &&
+									entry.id === this.model,
+							);
+						}
+					} catch {
+						if (this.destroyed) return;
+						parseFailed = true;
+						healthy = false;
+					}
+				}
+				if (healthy) {
 					const recovered = !this.available;
 					this.available = true;
 					loggers.stt.info('STT server reachable at %s', this.serverUrl);
@@ -151,10 +185,23 @@ export class SttClient implements ISttClient {
 					}
 				} else {
 					this.available = false;
-					loggers.stt.warn(
-						'STT server health check failed (status %d)',
-						res.status,
-					);
+					if (parseFailed) {
+						loggers.stt.warn(
+							'STT health check returned invalid JSON from %s',
+							healthUrl,
+						);
+					} else if (res.ok) {
+						loggers.stt.warn(
+							'STT model %s not listed by %s',
+							this.model,
+							healthUrl,
+						);
+					} else {
+						loggers.stt.warn(
+							'STT server health check failed (status %d)',
+							res.status,
+						);
+					}
 				}
 			})
 			.catch((err) => {
@@ -200,12 +247,7 @@ export class SttClient implements ISttClient {
 		const socket = new WebSocket(this.getStreamUrl(), {
 			headers: this.authHeaders(),
 		});
-		const stream = new SttStream(
-			socket,
-			metadata,
-			onTranscript,
-			this.supportsSessionPing,
-		);
+		const stream = new SttStream(socket, metadata, onTranscript, this.model);
 		try {
 			await stream.connect();
 			return stream;
@@ -221,10 +263,9 @@ export class SttClient implements ISttClient {
 	}
 
 	private getStreamUrl(): string {
-		const wsBase = this.serverUrl
-			.replace(/^http:/, 'ws:')
-			.replace(/^https:/, 'wss:');
-		return `${wsBase}/v1/realtime`;
+		const base = this.serverUrl.replace(/\/v1$/, '');
+		const wsBase = base.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
+		return `${wsBase}/v1/realtime?intent=transcription&model=${encodeURIComponent(this.model)}`;
 	}
 }
 
@@ -239,9 +280,9 @@ class SttStream implements ISttStream {
 	private pendingWaiters = new Set<() => void>();
 	private readyResolve: (() => void) | null = null;
 	private readyReject: ((error: Error) => void) | null = null;
+	private sessionUpdateSent = false;
 	private ready = false;
 	private closeRequested = false;
-	private keepaliveTimer: NodeJS.Timeout | null = null;
 	private unexpectedlyClosed = false;
 	private unexpectedCloseDelivered = false;
 	private unexpectedCloseListener: (() => void) | null = null;
@@ -250,12 +291,16 @@ class SttStream implements ISttStream {
 		private socket: WebSocket,
 		private metadata: SttStreamMetadata,
 		private onTranscript: (event: SttTranscriptEvent) => void,
-		private supportsSessionPing: boolean,
+		private model: string,
 	) {
+		this.socket.on('open', () => {
+			if (!this.closeRequested && !this.sessionUpdateSent) {
+				this.sendInitialSessionUpdate();
+			}
+		});
 		this.socket.on('message', (data) => this.handleMessage(data.toString()));
 		this.socket.on('error', (error) => this.readyReject?.(error));
 		this.socket.on('close', (code, reason) => {
-			this.stopKeepalive();
 			const wasReady = this.ready;
 			this.ready = false;
 			const message = `STT stream closed before setup (${code}: ${reason.toString()})`;
@@ -354,7 +399,6 @@ class SttStream implements ISttStream {
 
 	async close(): Promise<void> {
 		this.closeRequested = true;
-		this.stopKeepalive();
 		if (this.isSocketClosed()) return;
 		await this.waitForPendingCommits();
 		if (this.isSocketClosed()) return;
@@ -390,22 +434,15 @@ class SttStream implements ISttStream {
 		}
 
 		if (message.type === 'session.created') {
-			const names = this.metadata.getNames?.() ?? [];
-			this.lastNames = JSON.stringify(names);
-			this.sendSessionUpdate(names);
+			if (!this.sessionUpdateSent) {
+				this.sendInitialSessionUpdate();
+			}
 			return;
 		}
 		if (message.type === 'session.updated') {
 			this.readyResolve?.();
 			this.readyResolve = null;
 			this.readyReject = null;
-			if (this.supportsSessionPing && !this.keepaliveTimer) {
-				this.keepaliveTimer = setInterval(
-					() => this.sendEvent({ type: 'session.ping' }),
-					STT_KEEPALIVE_INTERVAL_MS,
-				);
-				this.keepaliveTimer.unref();
-			}
 			return;
 		}
 		if (message.type === 'error') {
@@ -453,39 +490,45 @@ class SttStream implements ISttStream {
 		}
 	}
 
-	private sendSessionUpdate(names: string[]): void {
-		const model =
-			process.env.NEMOTRON_MODEL || 'nemotron-3.5-asr-streaming-0.6b';
-		const language = this.metadata.language || 'en-US';
-		if (
-			this.sendEvent({
-				type: 'session.update',
-				session: {
-					type: 'transcription',
-					audio: {
-						input: {
-							format: { type: 'audio/pcm', rate: this.metadata.sampleRate },
-							transcription: {
-								model,
-								language,
-								names,
-								...(this.metadata.getSpeechContext?.() ?? {
-									vocabulary_version: LEGACY_VOCABULARY_VERSION,
-									title: '',
-								}),
-							},
-							turn_detection: null,
-						},
+	private sendInitialSessionUpdate(): void {
+		const names = this.metadata.getNames?.() ?? [];
+		this.lastNames = JSON.stringify(names);
+		if (this.sendSessionUpdate(names)) {
+			this.sessionUpdateSent = true;
+		}
+	}
+
+	private sendSessionUpdate(names: string[]): boolean {
+		const language = this.metadata.language;
+		const transcription: RealtimeTranscriptionConfig = {
+			names,
+			...(this.metadata.getSpeechContext?.() ?? {
+				vocabulary_version: LEGACY_VOCABULARY_VERSION,
+				title: '',
+			}),
+		};
+		if (language) transcription.language = language;
+		const sent = this.sendEvent({
+			type: 'session.update',
+			session: {
+				type: 'transcription',
+				audio: {
+					input: {
+						format: { type: 'audio/pcm', rate: this.metadata.sampleRate },
+						transcription,
+						turn_detection: null,
 					},
 				},
-			})
-		)
+			},
+		});
+		if (sent)
 			this.metadata.diagnostics?.event('stt.session.update.sent', {
-				model,
+				model: this.model,
 				language,
 				sampleRate: this.metadata.sampleRate,
 				names,
 			});
+		return sent;
 	}
 
 	private emitTranscript(
@@ -526,18 +569,12 @@ class SttStream implements ISttStream {
 
 	private fail(error: Error): void {
 		if (this.closeRequested || this.unexpectedlyClosed) return;
-		this.stopKeepalive();
 		loggers.stt.warn('%s', error.message);
 		this.ready = false;
 		this.unexpectedlyClosed = true;
 		this.resolvePendingWaiters();
 		this.deliverUnexpectedClose();
 		this.socket.terminate();
-	}
-
-	private stopKeepalive(): void {
-		if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
-		this.keepaliveTimer = null;
 	}
 
 	private isSocketClosed(): boolean {

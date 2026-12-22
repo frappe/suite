@@ -120,15 +120,15 @@ function applyTypedSize() {
 .sn-font-size {
   display: flex;
   align-items: center;
-  gap: 2px;
+  @apply gap-0.5;
   flex-shrink: 0;
 }
 .sn-font-size-field {
-  width: 38px;
+  @apply w-9.5;
   flex-shrink: 0;
 }
 .sn-font-size :deep(input) {
-  padding-inline: 2px;
+  @apply px-0.5;
   text-align: center;
   font-variant-numeric: tabular-nums;
   -moz-appearance: textfield;
@@ -142,8 +142,7 @@ function applyTypedSize() {
 .sn-font-sizes {
   display: flex;
   flex-direction: column;
-  min-width: 56px;
-  padding: 4px;
+  @apply min-w-14 p-1;
 }
 .sn-font-size :deep(input::-webkit-outer-spin-button),
 .sn-font-size :deep(input::-webkit-inner-spin-button) {

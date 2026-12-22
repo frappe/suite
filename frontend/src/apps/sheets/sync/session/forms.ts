@@ -35,6 +35,7 @@ export interface FormCell {
   numFmt: string | null
   numFmtNow?: string
   from?: { r: string; c: string }
+  isAgain?: boolean
 }
 
 export interface WriteForm {
@@ -135,6 +136,9 @@ function writeParts(step: WriteForm, most: number): [WriteForm, number][] {
   if (cells.length) parts.push([{ ...step, cells }, size])
   return parts
 }
+
+export const writesAgain = (form: readonly FormStep[]): boolean =>
+  form.some((step) => isWrite(step) && step.cells.some(({ isAgain }) => isAgain))
 
 export const isWrite = (step: FormStep): step is WriteForm =>
   step.op === 'set' || step.op === 'paste'

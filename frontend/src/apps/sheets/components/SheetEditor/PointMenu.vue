@@ -46,13 +46,39 @@ function intoView(start: number, end: number, size: number) {
   return Math.max(0, EDGE_GAP - start) - Math.max(0, end - (size - EDGE_GAP))
 }
 
+function parentMenuOf(content: HTMLElement) {
+  if (!content.id) return null
+  for (const trigger of host.value?.querySelectorAll('[aria-controls]') ?? [])
+    if (trigger.getAttribute('aria-controls') === content.id)
+      return trigger.closest<HTMLElement>('[role="menu"]')
+  return null
+}
+
+function flipLeftOfParent(content: HTMLElement, box: DOMRect) {
+  if (content.dataset.side !== 'right' && content.dataset.snFlipped === undefined) return null
+  const parent = parentMenuOf(content)?.getBoundingClientRect()
+  if (!parent) return null
+  const left = parent.left - (box.left - parent.right) - (box.right - box.left)
+  return left < EDGE_GAP ? null : left - box.left
+}
+
+function markFlipped(content: HTMLElement, flipped: boolean) {
+  if (flipped === (content.dataset.snFlipped !== undefined)) return
+  if (flipped) content.dataset.snFlipped = ''
+  else delete content.dataset.snFlipped
+  content.dataset.side = flipped ? 'left' : 'right'
+}
+
 function keepOffEdges() {
   const wrappers = host.value?.querySelectorAll<HTMLElement>('[data-reka-popper-content-wrapper]')
   for (const wrapper of wrappers ?? []) {
     const content = wrapper.firstElementChild
     if (!(content instanceof HTMLElement)) continue
     const box = wrapper.getBoundingClientRect()
-    const dx = intoView(box.left, box.right, window.innerWidth)
+    let dx = intoView(box.left, box.right, window.innerWidth)
+    const flip = dx < 0 ? flipLeftOfParent(content, box) : null
+    if (flip !== null) dx = flip
+    markFlipped(content, flip !== null)
     const dy = intoView(box.top, box.bottom, window.innerHeight)
     const placed = wrapper.style.transform !== UNPLACED
     const shift = placed && (dx || dy) ? `${dx}px ${dy}px` : ''
@@ -83,14 +109,13 @@ onBeforeUnmount(() => {
 <style scoped>
 .sn-ctx-menu {
   position: fixed;
-  z-index: 9000;
+  z-index: var(--sn-z-menu);
   width: 0;
   height: 0;
 }
 .sn-ctx-anchor {
   display: block;
-  width: 1px;
-  height: 1px;
+  @apply size-px;
   pointer-events: none;
 }
 .sn-ctx-menu :deep([data-slot='content']) {
@@ -99,8 +124,7 @@ onBeforeUnmount(() => {
 }
 .sn-ctx-menu :deep([data-slot='group-label']) {
   height: auto;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  @apply py-1;
 }
 </style>
 

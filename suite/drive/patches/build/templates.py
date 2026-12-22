@@ -362,11 +362,14 @@ def missing_public_grant(env: BuildEnvironment, node: str) -> list[dict]:
 def hold_template_decks_read_only(
     env: BuildEnvironment, result: ContentConversion, batch_size: int = BUILD_BATCH_SIZE
 ) -> None:
-    """Lower every grant above read on a template deck and its media, but the owner's."""
+    """Lower every grant above read on a template deck and its media, but the owner's.
+
+    Only grants on the deck itself: whoever holds more on a folder above it
+    keeps that on the deck too, as the highest grant wins (ADR 0003).
+    """
     source, target = _ports(env)
     for row in (row for kind, row in _template_rows(source, batch_size) if kind == "presentation"):
         lowered = lower_to_read(target, row)
-        capped = cap_inherited_links(env, row)
         if lowered and row.name not in result.templates_lowered:
             result.record_issue(
                 f"Presentation:{row.name}",
@@ -377,7 +380,7 @@ def hold_template_decks_read_only(
             result.templates_lowered.append(row.name)
             env.state.put_content(result)
 
-        if lowered or capped:
+        if lowered:
             target.commit()
 
 
@@ -393,18 +396,6 @@ def lower_to_read(target: ContentTarget, row: ContentRow) -> int:
         target.set_grant_role(grant["node"], grant["principal"], READ)
 
     return len(above)
-
-
-def cap_inherited_links(env: BuildEnvironment, row: ContentRow) -> int:
-    """Stop a link on a folder above giving more than read, and answer how many decks needed it."""
-    target = env.content_target
-    capped = 0
-    for deck in target.content_nodes("Presentation", row.name):
-        if PUBLIC not in target.grant_roles(deck["name"], (PUBLIC,)):
-            target.insert_grants([_grant_row(env, deck["name"], PUBLIC, READ)])
-            capped += 1
-
-    return capped
 
 
 def _valid_owner(env, owner):

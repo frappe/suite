@@ -19,6 +19,8 @@ const props = defineProps<{
   locked: boolean
   color: string
   canDelete: boolean
+  peers?: { user: string; full_name: string }[]
+  readOnly?: boolean
 }>()
 const emit = defineEmits<{
   rename: []
@@ -27,6 +29,7 @@ const emit = defineEmits<{
   close: []
   'toggle-protect': []
   delete: []
+  'go-to': [user: string]
 }>()
 
 const TAB_COLOURS: [string, string][] = [
@@ -56,6 +59,20 @@ const options = computed(() => {
     slots: { prefix: dot(colour) },
     onClick: () => emit('set-color', colour),
   })
+  const peerGroup = props.peers?.length
+    ? [
+        {
+          group: '',
+          hideLabel: true,
+          options: props.peers.map((p) => ({
+            label: __('Go to {0}', [p.full_name]),
+            icon: 'lucide-user',
+            onClick: () => emit('go-to', p.user),
+          })),
+        },
+      ]
+    : []
+  if (props.readOnly) return peerGroup
   return [
     {
       group: '',
@@ -91,16 +108,15 @@ const options = computed(() => {
         },
       ],
     },
+    ...peerGroup,
   ]
 })
 </script>
 
 <style scoped>
 .sn-ctx-menu :deep(.sn-tab-dot) {
-  @apply rounded-full;
-  width: 14px;
-  height: 14px;
+  @apply rounded-full size-3.5;
   flex-shrink: 0;
-  border: 1px solid var(--outline-gray-2);
+  @apply border border-outline-gray-2;
 }
 </style>

@@ -9,6 +9,7 @@ import {
   type GrantExplanation,
   type GrantList,
   type InheritedGrant,
+  type PrincipalAccess,
   type PrincipalKind,
 } from '@/apps/drive/client/grants'
 import { DRIVE_ROLES, type DrivePerson } from '@/apps/drive/client/types'
@@ -19,11 +20,14 @@ export interface LocalRow {
   kind: PrincipalKind
   expired: boolean
   denied: boolean
+  higher: PrincipalAccess | null
+  deniable: boolean
 }
 
 export interface InheritedRow {
   entry: InheritedGrant
   kind: PrincipalKind
+  access: PrincipalAccess
   deniable: boolean
 }
 
@@ -60,20 +64,39 @@ export interface ShareSections {
 export function shareSections(list: GrantList, nodeKind: string, now = new Date()): ShareSections {
   const isRoot = nodeKind === 'root'
   const owner = list.owner?.id ?? null
-  const local = list.grants.map((grant): LocalRow => ({
-    grant,
-    kind: principalKind(grant.principal),
-    expired: isExpired(grant, now),
-    denied: grant.role <= 0,
-  }))
+  const access = new Map(list.access.map((entry) => [entry.principal, entry]))
+  const local = list.grants.map((grant): LocalRow => {
+    const kind = principalKind(grant.principal)
+    const expired = isExpired(grant, now)
+    const denied = grant.role <= 0
+    const real = access.get(grant.principal)
+    const higher = !expired && !denied && real && real.role > grant.role ? real : null
+    const isInherited = list.inherited.some(
+      (entry) => entry.grant.principal === grant.principal && entry.grant.role > 0,
+    )
+    return {
+      grant,
+      kind,
+      expired,
+      denied,
+      higher,
+      deniable: kind !== 'link' && kind !== 'public' && (higher !== null || isInherited),
+    }
+  })
   const localPrincipals = new Set(list.grants.map((grant) => grant.principal))
+  const shown = new Set(local.filter((row) => !row.expired).map((row) => row.grant.principal))
 
   const parts = new Map<string, InheritedPart>()
   for (const entry of list.inherited) {
     if (entry.grant.principal === owner) continue
     const kind = principalKind(entry.grant.principal)
+    if (kind === 'user' || kind === 'group') {
+      if (shown.has(entry.grant.principal)) continue
+      shown.add(entry.grant.principal)
+    }
+    const real = access.get(entry.grant.principal) ?? inheritedAccess(entry)
     const deniable =
-      entry.grant.role > 0 &&
+      real.role > 0 &&
       !entry.redacted &&
       !(isRoot && kind === 'public') &&
       !localPrincipals.has(entry.grant.principal)
@@ -82,7 +105,7 @@ export function shareSections(list: GrantList, nodeKind: string, now = new Date(
       title: entry.source_title,
       rows: [],
     }
-    part.rows.push({ entry, kind, deniable })
+    part.rows.push({ entry, kind, access: real, deniable })
     parts.set(entry.source_node, part)
   }
 
@@ -91,8 +114,8 @@ export function shareSections(list: GrantList, nodeKind: string, now = new Date(
     people: local.filter(
       (row) => (row.kind === 'user' || row.kind === 'group') && row.grant.principal !== owner,
     ),
-    organization: generalAccess(GENERAL, local, list.inherited),
-    public: isRoot ? null : generalAccess(PUBLIC, local, list.inherited),
+    organization: generalAccess(GENERAL, local, list),
+    public: isRoot ? null : generalAccess(PUBLIC, local, list),
     links: isRoot ? null : local.filter((row) => row.kind === 'link'),
     inherited: [...parts.values()],
   }
@@ -113,18 +136,28 @@ export function isOpen(access: GeneralAccess | null): boolean {
   )
 }
 
-function generalAccess(
-  principal: string,
-  local: LocalRow[],
-  inherited: InheritedGrant[],
-): GeneralAccess {
+function generalAccess(principal: string, local: LocalRow[], list: GrantList): GeneralAccess {
   const row = local.find((candidate) => candidate.grant.principal === principal)
-  const nearest = inherited.find((entry) => entry.grant.principal === principal)
-  const applies = nearest && nearest.grant.role > 0 ? nearest : null
+  const real = list.access.find((entry) => entry.principal === principal)
+  const deciding = list.inherited.find(
+    (entry) =>
+      entry.grant.principal === principal && (!real || entry.source_node === real.source_node),
+  )
+  const applies = deciding && deciding.grant.role > 0 ? deciding : null
   if (row?.expired) return { state: 'expired', row, entry: applies }
   if (row?.denied) return { state: 'denied', row }
   if (row) return { state: 'local', row }
   return applies ? { state: 'inherited', entry: applies } : { state: 'off' }
+}
+
+function inheritedAccess(entry: InheritedGrant): PrincipalAccess {
+  return {
+    principal: entry.grant.principal,
+    role: entry.grant.role,
+    source_principal: entry.grant.principal,
+    source_node: entry.source_node,
+    source_title: entry.source_title,
+  }
 }
 
 export interface GrantChange {
@@ -158,24 +191,44 @@ export function roleAfter(
 
 const OWN_TIER: Partial<Record<PrincipalKind, number>> = { user: 0, group: 1, general: 2 }
 
-function resolveRole(rows: { principal: string; role: number; depth: number }[]): number {
-  let own: number | null = null
-  let ownDepth = -1
-  let ownTier = 9
-  let open: number | null = null
-  let openDepth = -1
-  for (const { principal, role, depth } of rows) {
-    const tier = OWN_TIER[principalKind(principal)]
-    if (tier === undefined) {
-      if (depth > openDepth) [open, openDepth] = [role, depth]
-      else if (depth === openDepth && role > (open ?? 0)) open = role
-    } else if (depth > ownDepth || (depth === ownDepth && tier < ownTier)) {
-      ;[own, ownDepth, ownTier] = [role, depth, tier]
-    } else if (depth === ownDepth && tier === ownTier) {
-      own = own === 0 || role === 0 ? 0 : Math.max(own ?? 0, role)
-    }
-  }
-  return own === 0 ? 0 : Math.max(own ?? 0, open ?? 0)
+interface Offer {
+  principal: string
+  role: number
+  depth: number
+}
+
+function resolveRole(rows: Offer[]): number {
+  const tierOf = (row: Offer) => OWN_TIER[principalKind(row.principal)]
+  const own = rows.filter((row) => tierOf(row) !== undefined)
+  const open = rows.filter((row) => tierOf(row) === undefined)
+  const byTier = (row: Offer) => -(tierOf(row) ?? 0)
+  const byRole = (row: Offer) => (row.role > 0 ? 1 : 0)
+
+  const held = decide(own, byTier)
+  if (held?.role !== 0) return Math.max(held?.role ?? 0, decide(open, byRole)?.role ?? 0)
+  const named = own.filter((row) => row.principal !== GENERAL)
+  if (decide(named, byTier)?.role === 0) return 0
+  return (
+    decide(
+      open.filter((row) => row.depth > held.depth),
+      byRole,
+    )?.role ?? 0
+  )
+}
+
+function decide(rows: Offer[], order: (row: Offer) => number): Offer | null {
+  const isAhead = (row: Offer, other: Offer) =>
+    row.depth !== other.depth ? row.depth > other.depth : order(row) > order(other)
+  const denies = rows.filter((row) => row.role === 0)
+  const deny = denies.reduce<Offer | null>(
+    (top, row) => (top && !isAhead(row, top) ? top : row),
+    null,
+  )
+  const standing = rows.filter((row) => row.role > 0 && (!deny || isAhead(row, deny)))
+  return standing.reduce<Offer | null>(
+    (top, row) => (top && top.role >= row.role ? top : row),
+    deny,
+  )
 }
 
 export function remainingAccess(
@@ -202,19 +255,14 @@ export function sharedWith(
 ): string[] {
   const sections = shareSections(list, nodeKind, now)
   const gives = (grant: DriveGrant) => grant.role > 0 && !isExpired(grant, now)
-  const local = new Set(list.grants.map((grant) => grant.principal))
   const named = [
-    ...sections.people.map((row) => row.grant),
+    ...sections.people.map((row) => row.grant).filter(gives),
     ...sections.inherited.flatMap((part) =>
-      part.rows.flatMap((row) => {
-        if (row.kind !== 'user' && row.kind !== 'group') return []
-        const grant = row.entry.grant
-        return !local.has(grant.principal) ? [grant] : []
-      }),
+      part.rows
+        .filter((row) => (row.kind === 'user' || row.kind === 'group') && row.access.role > 0)
+        .map((row) => row.entry.grant),
     ),
-  ].flatMap((grant) =>
-    gives(grant) ? [grant.person?.full_name ?? principalLabel(grant.principal)] : [],
-  )
+  ].map((grant) => grant.person?.full_name ?? principalLabel(grant.principal))
   const links = [
     ...(sections.links ?? []).map((row) => row.grant),
     ...list.inherited

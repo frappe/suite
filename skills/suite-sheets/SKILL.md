@@ -1,6 +1,6 @@
 ---
 name: suite-sheets
-description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use whenever asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use whenever asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, change looks, rows, sheets and charts with openpyxl-style Python, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Sheets spreadsheets in Suite
@@ -8,6 +8,28 @@ description: Create, read and write Frappe Suite Sheets spreadsheets through fra
 A spreadsheet is a node in Drive. The node's `name` is the id that every call takes. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into cells as a user would.
 
 Read and change spreadsheets with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
+
+## Change a spreadsheet with Python first
+
+When you can run Python 3.10 or newer, change a spreadsheet with [sheets.py](sheets.py), the helper in this folder. It takes openpyxl's names, such as `ws["A1"].font = Font(bold=True)`, `ws.append`, `ws.insert_rows`, `ws.merge_cells`, `ws.add_chart` and `ws.title`. `save()` sends every change as one steps call with the `rev` it read, so a person's edit made meanwhile is kept and your change lands on the cells you read.
+
+```python
+import sys
+
+sys.path.insert(0, "<this skill's folder>")
+from sheets import Font, load_workbook
+
+wb = load_workbook("<site>/d/<node>")
+ws = wb["Sales"]
+ws["A1"].font = Font(bold=True)
+ws.append(["West", 120])
+print(wb.save())
+```
+
+- It signs in from `FRAPPE_SITE`, `FRAPPE_API_KEY` and `FRAPPE_API_SECRET`, as frappectl does when `auth whoami` answers `"source": "env"`. With a profile, pass `load_workbook(<link>, profile="<profile>")`.
+- [sheets-helper.md](sheets-helper.md) lists what it covers and where it differs from openpyxl. Something it does not cover raises `NotCovered`, which names the step page to use.
+- When you cannot open the file, save it with `frappectl -s <profile> skill show suite/suite-sheets --file sheets.py > sheets.py`.
+- Without Python, use the calls in this file.
 
 This skill is for Sheets API version 4. `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md` prints the site's own guide. Its first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
 
@@ -19,6 +41,7 @@ Open the page you need, when you need it:
 
 | To | Open |
 | --- | --- |
+| Change cells, looks, rows, sheets, rules, dropdowns or charts from Python | [sheets-helper.md](sheets-helper.md) |
 | Learn the parts, the format fields and the object types | [data-model.md](data-model.md) |
 | Make a call: every field, limit and refusal | [agent-guide.md](agent-guide.md) |
 | Change looks, rows and columns, merges, freeze, sheets, sort or filter | [agent-guide.md](agent-guide.md#apply-steps), then the page for the step |
@@ -36,13 +59,17 @@ When you cannot open a page, run `frappectl -s <profile> skill show suite/suite-
 
 When you have Frappe's MCP tools and no `frappectl`, skip this section. Use [Without frappectl](#without-frappectl).
 
-List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. Otherwise ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
+List the frappectl profiles with `frappectl auth list --json`. When the user named a site, take its profile. When only one profile exists, take that one. When there are several, ask the user which one. Pass the profile as `-s <profile>` on every call. Check it first:
 
 ```sh
 frappectl -s <profile> auth whoami
 ```
 
-The answer names the `site` and the `user` you act as. If there is no profile, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
+The answer names the `site` and the `user` you act as.
+
+When there is no profile, run `frappectl auth whoami` without `-s`. When its answer has `"source": "env"`, frappectl signs in from environment variables. Leave out `-s <profile>` on every call, and work on the `site` it names.
+
+If there is no profile and no `env` sign-in, stop. Ask the user to run `frappectl auth login <site>` in their own terminal. Never ask for a password or a key in the chat, because the sign-in happens there.
 
 Call a method from the table in [Calls](#calls) like this:
 
@@ -85,7 +112,8 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - Create and each write answer the spreadsheet's row and `rev`. The row's `name` is the spreadsheet's node.
 - Both reads answer `{"sheets": [{"name", "rows"}], "rev"}`.
 - Both reads take `range`, such as `Costs!A1:D20`, and `include`, such as `formats,merges`.
-- Send a read's `rev` as `base_rev` in a cell write or a row height set. It is a number: `-F base_rev:=<rev>`.
+- Send a read's `rev` as `base_rev` in a cell write, a steps call or a row height set. It is a number: `-F base_rev:=<rev>`. The step pages show steps without it, but a steps call from a read takes it too. An `undo` step is the one that goes without it.
+- After a steps call, read the range back with `include=formats` or `include=objects` to check that the change is where you meant it.
 - Send a `key` of your own in any write that you may send again. See the guide's [Write from a read](agent-guide.md#write-from-a-read).
 - An .xlsx copy goes in the spreadsheet's folder in Drive unless you send `parent`. `frappectl file download` puts the file on the user's computer, and [download.md](download.md) shows the call. "My current folder" is the folder you work in on their computer, so download there.
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
@@ -147,6 +175,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 ## Traps
 
 - A read and a write back of the whole sheet loses what a person types in between.
+- A steps call without `base_rev` works on the rows as they are when it arrives. When a person inserted a row after your read, your format, chart, dropdown or sort lands one row off.
 - Write from what the typed read gives, never from the values. A result written back replaces its formula.
 - A refusal about a cell, a sheet or a value gets the same answer every time. Change the call.
 - A refusal that says the spreadsheet is busy asks for the same call again in a moment.

@@ -1,10 +1,13 @@
 """The §11.3 node shape, the §11.4 page, and query-string coercion.
 
 One serialiser answers both a list row and a detail fetch, so the two cannot
-drift. It publishes seventeen fields and deliberately drops four that `_core`
-rows carry: `path`, `trashed_at`, `blob`, and `modified_by`. The first two are
-tree bookkeeping a client never addresses, `blob` is a storage id no client may
-name (§8.4), and `modified_by` is the framework's row author, not Drive's.
+drift. It publishes eighteen fields and deliberately drops three that `_core`
+rows carry: `path`, `blob`, and `modified_by`. `path` is tree bookkeeping a
+client never addresses, `blob` is a storage id no client may name (§8.4), and
+`modified_by` is the framework's row author, not Drive's.
+
+`trashed_at` is published because Trash lists by it, newest first, and shows
+it as the date column so the order can be read.
 
 `trash_root` is published because a client addresses it: a trashed folder
 opens read-only, and only its trash root can be restored or deleted forever,
@@ -438,12 +441,23 @@ class ExplainShape(TypedDict):
     rows: list[ExplainRowShape]
 
 
+class PrincipalAccessShape(TypedDict):
+    """The role one listed principal really holds on the node, and the grant that gives it."""
+
+    principal: str
+    role: int
+    source_principal: str | None
+    source_node: str | None
+    source_title: str | None
+
+
 class GrantsShape(TypedDict):
     """`GET /nodes/<id>/grants`: the local rows, who owns the tree, and the asked-for extras."""
 
     grants: list[GrantShape]
     owner: Person | None
     inherited: NotRequired[list[InheritedGrantShape]]
+    access: NotRequired[list[PrincipalAccessShape]]
     explain: NotRequired[ExplainShape]
 
 
@@ -724,6 +738,7 @@ def node_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> NodeS
         "root": nodes.root_id(row),
         "state": row.get("state"),
         "trash_root": row.get("trash_root"),
+        "trashed_at": stamp(row.get("trashed_at")),
         "size": int(row.get("size") or 0),
         "mime": row.get("mime"),
         "url": row.get("url"),
@@ -905,9 +920,20 @@ def grants_shape(answer: Mapping) -> GrantsShape:
     }
     if inherited is not None:
         shaped["inherited"] = [inherited_grant_shape(row, known) for row in inherited]
+        shaped["access"] = [principal_access_shape(row) for row in answer["access"]]
     if "explain" in answer:
         shaped["explain"] = explain_shape(answer["explain"])
     return shaped
+
+
+def principal_access_shape(row: Mapping) -> PrincipalAccessShape:
+    return {
+        "principal": row["principal"],
+        "role": row["role"],
+        "source_principal": row["source_principal"],
+        "source_node": row["source_node"],
+        "source_title": row["source_title"],
+    }
 
 
 def grant_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> GrantShape:

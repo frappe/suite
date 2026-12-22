@@ -34,7 +34,9 @@ export type DiamondShape = RectangleShape & {
   kind: 'diamond'
 }
 
-export type LineBinding = { id: string }
+export type LineSpot = [number, number]
+
+export type LineBinding = { id: string; at?: LineSpot }
 
 export type LineShape = {
   id: string
@@ -261,6 +263,19 @@ export function linePointAt(line: LineShape, t: number): Point {
   }
 }
 
+export const ANGLE_STEP = 15
+
+export function lineExtremes(line: LineShape): Point[] {
+  const control = lineControlPoint(line)
+  const turns = (['x', 'y'] as const).flatMap((axis) => {
+    const bend = line.start[axis] - 2 * control[axis] + line.end[axis]
+    if (!bend) return []
+    const t = (line.start[axis] - control[axis]) / bend
+    return t > 0 && t < 1 ? [linePointAt(line, t)] : []
+  })
+  return [line.start, line.end, ...turns]
+}
+
 export function squareEndPoint(start: Point, end: Point): Point {
   const deltaX = end.x - start.x
   const deltaY = end.y - start.y
@@ -276,7 +291,7 @@ function angleConstrainedEndPoint(start: Point, end: Point): Point {
   const deltaY = end.y - start.y
   const length = Math.hypot(deltaX, deltaY)
   if (length === 0) return end
-  const angle = Math.round((Math.atan2(deltaY, deltaX) * 180) / Math.PI / 45) * 45
+  const angle = Math.round((Math.atan2(deltaY, deltaX) * 180) / Math.PI / ANGLE_STEP) * ANGLE_STEP
   const radians = (angle * Math.PI) / 180
   return { x: start.x + length * Math.cos(radians), y: start.y + length * Math.sin(radians) }
 }

@@ -88,8 +88,7 @@ const recentRow = () =>
 const FILL = {
   title: 'Fill colour',
   allowDefault: true,
-  defaultLabel: 'No fill',
-  defaultText: 'None',
+  defaultLabel: 'Default fill',
   fallback: '#ffffff',
 }
 const TEXT = {
@@ -128,10 +127,10 @@ describe('ColorPicker', () => {
     expect(fill.model.value).toBe('#ffffff')
   })
 
-  it('shows a visible None label on the fill picker that clears the fill', async () => {
+  it('shows a visible Default label on the fill picker that clears the fill', async () => {
     const fill = await openPicker({ ...FILL, modelValue: '#fde047' })
-    const none = document.querySelector<HTMLButtonElement>('button[aria-label="No fill"]')!
-    expect(none.textContent?.trim()).toBe('None')
+    const none = document.querySelector<HTMLButtonElement>('button[aria-label="Default fill"]')!
+    expect(none.textContent?.trim()).toBe('Default')
     none.click()
     await settle()
     expect(fill.model.value).toBe('')
@@ -183,9 +182,9 @@ describe('ColorPicker', () => {
     expect(fill.model.value).toBe('#12ab34')
   })
 
-  it('does not add None to Recent', async () => {
+  it('does not add Default to Recent', async () => {
     await openPicker({ ...FILL, modelValue: '#fde047' })
-    document.querySelector<HTMLButtonElement>('button[aria-label="No fill"]')!.click()
+    document.querySelector<HTMLButtonElement>('button[aria-label="Default fill"]')!.click()
     await settle()
     expect(recentColours.value).toEqual([])
   })
@@ -193,7 +192,7 @@ describe('ColorPicker', () => {
   it('draws its check, reset and custom icons with lucide classes', async () => {
     await openPicker({ ...FILL, modelValue: '#fde047' })
     expect(swatch('#fde047')?.querySelector('.lucide-check')).not.toBeNull()
-    expect(document.querySelector('button[aria-label="No fill"] .lucide-slash')).not.toBeNull()
+    expect(document.querySelector('button[aria-label="Default fill"] .lucide-slash')).not.toBeNull()
     expect(document.querySelector('.sn-cp-iconbtn .lucide-plus')).not.toBeNull()
     expect(document.querySelector('.sn-cp-pop svg')).toBeNull()
   })

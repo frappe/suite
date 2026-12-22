@@ -9,7 +9,7 @@ import DrawingToolbar from './components/DrawingToolbar.vue'
 import InfiniteCanvas from './components/InfiniteCanvas.vue'
 
 const props = defineProps<{ phone?: boolean }>()
-const { editable, ownsKeyboard } = useDrawingDocument()
+const { editable, mayEdit, ownsKeyboard } = useDrawingDocument()
 const canvas = ref<InstanceType<typeof InfiniteCanvas> | null>(null)
 const activeTool = ref<DrawingTool | null>('select')
 let lastTool: DrawingTool = 'select'
@@ -77,6 +77,16 @@ function zoomShortcut(event: KeyboardEvent) {
   else canvas.value?.stepZoom(['-', 'Subtract'].includes(event.key) ? -1 : 1)
 }
 
+function onFitShortcut(event: KeyboardEvent) {
+  if (event.code !== 'Digit1' || !event.shiftKey) return
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (!ownsKeyboard()) return
+  const target = event.target instanceof HTMLElement ? event.target : null
+  if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+  event.preventDefault()
+  canvas.value?.fitAll()
+}
+
 function preventPageZoom(event: WheelEvent | KeyboardEvent) {
   if (!ownsKeyboard()) return
   if (event instanceof WheelEvent) {
@@ -96,6 +106,7 @@ onMounted(() => {
   window.addEventListener('wheel', preventPageZoom, { capture: true, passive: false })
   window.addEventListener('keydown', preventPageZoom, true)
   window.addEventListener('keydown', onToolShortcut, true)
+  window.addEventListener('keydown', onFitShortcut, true)
   window.addEventListener('gesturestart', preventPagePinch, { passive: false })
   window.addEventListener('gesturechange', preventPagePinch, { passive: false })
 })
@@ -104,6 +115,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('wheel', preventPageZoom, true)
   window.removeEventListener('keydown', preventPageZoom, true)
   window.removeEventListener('keydown', onToolShortcut, true)
+  window.removeEventListener('keydown', onFitShortcut, true)
   window.removeEventListener('gesturestart', preventPagePinch)
   window.removeEventListener('gesturechange', preventPagePinch)
 })
@@ -122,7 +134,7 @@ onBeforeUnmount(() => {
       @line-created="finishTool"
     />
     <DrawingToolbar
-      v-if="!props.phone"
+      v-if="!props.phone && mayEdit"
       :active-tool="activeTool"
       :inert="!editable || undefined"
       @select="selectTool"

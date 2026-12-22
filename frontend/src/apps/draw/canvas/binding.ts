@@ -1,9 +1,17 @@
 import type { Point } from './geometry'
-import { containsPoint, rectangleCenter, rotatePoint } from './rectangle-interactions'
-import type { FreeDrawShape, LineBinding, LineShape, RectangleShape } from './scene'
+import { edgeScale, localOffset, outlineDistance, outlinePoint, strokeEdgePoint } from './outline'
+import { rectangleCenter, rotatePoint } from './rectangle-interactions'
+import {
+  type FreeDrawShape,
+  type LineBinding,
+  type LineShape,
+  type LineSpot,
+  type RectangleShape,
+} from './scene'
 import { isDiamond, isEllipse, isFreeDraw, isLine, type Shape } from './selection'
 
-const BIND_DISTANCE = 8
+export const BIND_DISTANCE = 8
+const SPOT_EPSILON = 1e-9
 
 export type BindableShape = Exclude<Shape, LineShape | FreeDrawShape>
 export type LineEnd = 'startBinding' | 'endBinding'
@@ -11,7 +19,7 @@ export type ShapeLookup = (id: string) => RectangleShape | undefined
 
 const ENDS: readonly LineEnd[] = ['startBinding', 'endBinding']
 
-type Geometry = readonly [number, number, number, number, number, string]
+type Geometry = readonly [number, number, number, number, number, string, number, number]
 
 interface FollowedShapes {
   lines?: LineShape[]
@@ -27,82 +35,86 @@ export function isBindable(shape: Shape): shape is BindableShape {
   return !isLine(shape) && !isFreeDraw(shape)
 }
 
-function localOffset(shape: RectangleShape, point: Point): Point {
-  const center = rectangleCenter(shape)
-  const local = rotatePoint(point, center, -shape.rotation)
-  return { x: local.x - center.x, y: local.y - center.y }
-}
-
-function edgeScale(shape: RectangleShape, offset: Point): number | undefined {
-  if (offset.x === 0 && offset.y === 0) return undefined
-  const halfWidth = shape.width / 2
-  const halfHeight = shape.height / 2
-  if (halfWidth <= 0 || halfHeight <= 0) return 0
-  if (isEllipse(shape))
-    return 1 / Math.sqrt((offset.x / halfWidth) ** 2 + (offset.y / halfHeight) ** 2)
-  if (isDiamond(shape))
-    return 1 / (Math.abs(offset.x) / halfWidth + Math.abs(offset.y) / halfHeight)
-  return Math.min(
-    offset.x ? halfWidth / Math.abs(offset.x) : Infinity,
-    offset.y ? halfHeight / Math.abs(offset.y) : Infinity,
-  )
-}
-
-function segmentDistance(point: Point, from: Point, to: Point): number {
-  const span = { x: to.x - from.x, y: to.y - from.y }
-  const length = span.x * span.x + span.y * span.y
-  const along = length
-    ? Math.max(0, Math.min(1, ((point.x - from.x) * span.x + (point.y - from.y) * span.y) / length))
-    : 0
-  return Math.hypot(point.x - from.x - along * span.x, point.y - from.y - along * span.y)
-}
-
-function outlineDistance(shape: RectangleShape, point: Point): number {
-  if (containsPoint(shape, point)) return 0
-  const offset = localOffset(shape, point)
-  const halfWidth = shape.width / 2
-  const halfHeight = shape.height / 2
-  if (isEllipse(shape)) {
-    const scale = edgeScale(shape, offset) ?? 0
-    return Math.hypot(offset.x, offset.y) * Math.max(0, 1 - scale)
-  }
-  if (isDiamond(shape))
-    return segmentDistance(
-      { x: Math.abs(offset.x), y: Math.abs(offset.y) },
-      { x: halfWidth, y: 0 },
-      { x: 0, y: halfHeight },
-    )
-  return Math.hypot(
-    Math.max(0, Math.abs(offset.x) - halfWidth),
-    Math.max(0, Math.abs(offset.y) - halfHeight),
-  )
-}
-
 export function bindTargetAt(
   shapes: readonly Shape[],
   point: Point,
   scale: number,
-  excluded?: string,
+  excluded: readonly string[] = [],
 ): BindableShape | undefined {
   const reach = BIND_DISTANCE / scale
   for (let index = shapes.length - 1; index >= 0; index--) {
     const shape = shapes[index]!
-    if (!isBindable(shape) || shape.id === excluded) continue
+    if (!isBindable(shape) || excluded.includes(shape.id)) continue
     if (outlineDistance(shape, point) <= reach) return shape
   }
   return undefined
 }
 
-export function outlinePoint(shape: RectangleShape, aim: Point): Point {
-  const center = rectangleCenter(shape)
-  const offset = localOffset(shape, aim)
+function spotOf(binding: LineBinding | undefined): LineSpot | undefined {
+  const at: unknown = binding?.at
+  if (!Array.isArray(at) || at.length !== 2) return undefined
+  const x: unknown = at[0]
+  const y: unknown = at[1]
+  return isFraction(x) && isFraction(y) ? [x, y] : undefined
+}
+
+function isFraction(value: unknown): value is number {
+  return typeof value === 'number' && value >= -SPOT_EPSILON && value <= 1 + SPOT_EPSILON
+}
+
+export function outlineSpotToward(shape: RectangleShape, point: Point): LineSpot {
+  const offset = localOffset(shape, point)
   const scale = edgeScale(shape, offset)
-  if (scale === undefined) return center
+  if (scale === undefined || !shape.width || !shape.height) return [0.5, 0.5]
+  return [
+    (offset.x * scale + shape.width / 2) / shape.width,
+    (offset.y * scale + shape.height / 2) / shape.height,
+  ]
+}
+
+export function spotAt(shape: RectangleShape, point: Point): LineSpot {
+  const center = rectangleCenter(shape)
+  const local = rotatePoint(point, center, -shape.rotation)
+  return [
+    shape.width ? (local.x - shape.x) / shape.width : 0.5,
+    shape.height ? (local.y - shape.y) / shape.height : 0.5,
+  ]
+}
+
+function spotPlace(shape: RectangleShape, spot: LineSpot): Point {
+  const center = rectangleCenter(shape)
   return rotatePoint(
-    { x: center.x + offset.x * scale, y: center.y + offset.y * scale },
+    { x: shape.x + spot[0] * shape.width, y: shape.y + spot[1] * shape.height },
     center,
     shape.rotation,
   )
+}
+
+function isOutlineSpot(shape: RectangleShape, spot: LineSpot): boolean {
+  const across = Math.abs(2 * spot[0] - 1)
+  const down = Math.abs(2 * spot[1] - 1)
+  const reach = isEllipse(shape)
+    ? Math.hypot(across, down)
+    : isDiamond(shape)
+      ? across + down
+      : Math.max(across, down)
+  return Math.abs(reach - 1) <= SPOT_EPSILON
+}
+
+export function spotPoint(shape: RectangleShape, spot: LineSpot): Point {
+  const place = spotPlace(shape, spot)
+  return isOutlineSpot(shape, spot) ? outlinePoint(shape, place) : place
+}
+
+function aimOf(shape: RectangleShape, binding: LineBinding): Point {
+  const spot = spotOf(binding)
+  return spot ? spotPlace(shape, spot) : rectangleCenter(shape)
+}
+
+function attachedEnd(shape: RectangleShape, binding: LineBinding, aim: Point): Point {
+  const spot = spotOf(binding)
+  if (spot && !isOutlineSpot(shape, spot)) return spotPlace(shape, spot)
+  return strokeEdgePoint(shape, spot ? spotPlace(shape, spot) : aim, (shape.strokeWidth ?? 2) / 2)
 }
 
 function carriedCurve(line: LineShape, start: Point, end: Point): LineShape['curve'] {
@@ -124,16 +136,16 @@ export function routeLine(line: LineShape, shapeOf: ShapeLookup): LineShape {
   const startShape = line.startBinding && shapeOf(line.startBinding.id)
   const endShape = line.endBinding && shapeOf(line.endBinding.id)
   if (!startShape && !endShape) return line
-  const startAim = startShape ? rectangleCenter(startShape) : line.start
-  const endAim = endShape ? rectangleCenter(endShape) : line.end
-  const start = startShape ? outlinePoint(startShape, endAim) : { ...line.start }
-  const end = endShape ? outlinePoint(endShape, startAim) : { ...line.end }
+  const startAim = startShape ? aimOf(startShape, line.startBinding!) : line.start
+  const endAim = endShape ? aimOf(endShape, line.endBinding!) : line.end
+  const start = startShape ? attachedEnd(startShape, line.startBinding!, endAim) : { ...line.start }
+  const end = endShape ? attachedEnd(endShape, line.endBinding!, startAim) : { ...line.end }
   return { ...line, start, end, curve: carriedCurve(line, start, end) }
 }
 
-export function withBinding(line: LineShape, end: LineEnd, target?: string): LineShape {
+export function withBinding(line: LineShape, end: LineEnd, target?: LineBinding): LineShape {
   const { [end]: _was, ...rest } = line
-  return target ? { ...rest, [end]: { id: target } } : rest
+  return target ? { ...rest, [end]: { ...target } } : rest
 }
 
 export function detachUnless(line: LineShape, keep: (id: string) => boolean): LineShape {
@@ -149,7 +161,9 @@ export function remapBindings(line: LineShape, ids: ReadonlyMap<string, string>)
   let result = { ...line }
   for (const end of ENDS) {
     const binding = line[end]
-    if (binding) result = withBinding(result, end, ids.get(binding.id))
+    if (!binding) continue
+    const id = ids.get(binding.id)
+    result = withBinding(result, end, id === undefined ? undefined : { ...binding, id })
   }
   return result
 }
@@ -169,6 +183,8 @@ function shapeGeometry(shapes: readonly Shape[]): Map<string, Geometry> {
       shape.height,
       shape.rotation,
       kindOf(shape),
+      shape.cornerRadius,
+      shape.strokeWidth ?? 2,
     ])
   }
   return geometry

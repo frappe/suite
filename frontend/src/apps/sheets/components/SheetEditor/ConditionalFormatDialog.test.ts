@@ -12,6 +12,14 @@ vi.mock('reka-ui', async (original) => ({
 }))
 
 vi.mock('frappe-ui', () => ({
+  FormLabel: defineComponent({
+    props: { label: String },
+    setup: (props) => () => h('label', props.label),
+  }),
+  ErrorMessage: defineComponent({
+    props: { message: null },
+    setup: (props) => () => (props.message ? h('p', { role: 'alert' }, props.message) : null),
+  }),
   Dialog: defineComponent({
     props: { open: Boolean },
     setup:
@@ -87,7 +95,7 @@ const underline = (root: HTMLElement, title: string) =>
   root.querySelector<HTMLElement>(`[data-picker="${title}"] .sn-swatch-underline`)
 
 describe('ConditionalFormatDialog', () => {
-  it('draws the Automatic text swatch and the No fill swatch with theme tokens', async () => {
+  it('draws the Default text swatch and the Default fill swatch with theme tokens', async () => {
     const root = await openDialog()
     expect(underline(root, 'Text colour')?.style.background).toBe('var(--ink-gray-7)')
 
@@ -96,14 +104,17 @@ describe('ConditionalFormatDialog', () => {
     expect(underline(root, 'Fill colour')?.style.background).toBe('var(--surface-base)')
   })
 
-  it('translates the Automatic and No fill reset labels', async () => {
-    setCatalog({ Automatic: 'Automatique', 'No fill': 'Sans remplissage' })
+  it('translates the Default text and Default fill reset labels', async () => {
+    setCatalog({
+      'Default text color': 'Couleur de texte par défaut',
+      'Default fill': 'Remplissage par défaut',
+    })
     try {
       const root = await openDialog()
       const label = (title: string) =>
         root.querySelector<HTMLElement>(`[data-picker="${title}"]`)?.dataset.defaultLabel
-      expect(label('Text colour')).toBe('Automatique')
-      expect(label('Fill colour')).toBe('Sans remplissage')
+      expect(label('Text colour')).toBe('Couleur de texte par défaut')
+      expect(label('Fill colour')).toBe('Remplissage par défaut')
     } finally {
       setCatalog({})
     }

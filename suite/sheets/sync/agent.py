@@ -19,7 +19,7 @@ from suite.sheets.sync import contents, copies, fast_copies, followups, node, pl
 
 WAIT_S = 10
 TRIES = 4
-PASSING = {"a", "b", "c", "d", "e", "behind", "epoch", "frame", "restore", "version", "written"}
+PASSING = {"a", "b", "c", "d", "e", "behind", "epoch", "frame", "looks", "restore", "version", "written"}
 
 
 class CellsRefused(Exception):

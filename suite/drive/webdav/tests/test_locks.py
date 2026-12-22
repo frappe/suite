@@ -145,8 +145,8 @@ class TestWebDAVLocks(IntegrationTestCase):
 
         §11.2 refuses a deny that names a Personal Root's own owner inside it,
         so the deny names `$GENERAL`, which the caller carries as well.
-        Nearest depth beats identity tier (§5.1), so the node answers NONE
-        while the folder above it stays readable.
+        A deny cuts off what the folders above give (§5.1), so the node
+        answers NONE while the folder above it stays readable.
         """
         restrict_owner(node, NONE)
 
@@ -242,8 +242,8 @@ class TestWebDAVLocks(IntegrationTestCase):
         the server MUST return a Multi-Status response ... Either the entire
         hierarchy is locked or no resources are locked."
 
-        §5.1's nearest-wins lets a deeper `$GENERAL` row lower the caller
-        inside their own root, so EDIT on the collection alone handed out a
+        A deny on a member cuts off what the collection gives the caller
+        there (§5.1), so EDIT on the collection alone handed out a
         lock over a member the very next PUT would refuse.
         """
         collection = self._node_at(self.base).name

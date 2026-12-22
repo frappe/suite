@@ -201,6 +201,7 @@
     :current-ids="currentMemberIds"
     @reload="member.refetch().catch(() => {})"
   />
+  <ConvertGroupToAccountModal v-model="showConvert" :group-id="groupId" />
 </template>
 <script setup lang="ts">
 import {
@@ -222,6 +223,7 @@ import DashboardDetailHeader from '@/apps/mail/components/DashboardDetailHeader.
 import DashboardDetailHeaderSkeleton from '@/apps/mail/components/DashboardDetailHeaderSkeleton.vue'
 import AddGroupEmailModal from '@/apps/mail/components/Modals/AddGroupEmailModal.vue'
 import AddGroupMembersModal from '@/apps/mail/components/Modals/AddGroupMembersModal.vue'
+import ConvertGroupToAccountModal from '@/apps/mail/components/Modals/ConvertGroupToAccountModal.vue'
 import EditGroupModal from '@/apps/mail/components/Modals/EditGroupModal.vue'
 import type { QuotaUsage } from '@/apps/mail/types'
 import { raiseError, raiseToast } from '@/apps/mail/utils'
@@ -264,6 +266,7 @@ const router = useRouter()
 const showEdit = ref(false)
 const showAddEmail = ref(false)
 const showAddMembers = ref(false)
+const showConvert = ref(false)
 const memberSearch = ref('')
 
 const deleting = ref(false)
@@ -275,7 +278,7 @@ usePageMeta(() => appPageMeta((member.data as GroupData | undefined)?.email || g
 watch(
   () => member.error,
   (error) => {
-    if (!error || deleting.value) return
+    if (!error || deleting.value || showConvert.value) return
     raiseError(error)
     router.replace({
       name: 'mail-groups',
@@ -394,6 +397,11 @@ const dropdownOptions = computed(() => [
             icon: 'lucide-mail-x',
             onClick: confirmToggleReceiving,
           },
+      {
+        label: __('Convert to account'),
+        icon: 'lucide-user-plus',
+        onClick: () => (showConvert.value = true),
+      },
       {
         label: __('Delete group'),
         icon: 'lucide-trash-2',

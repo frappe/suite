@@ -178,6 +178,9 @@ const versionHistory = computed(() =>
       ]
     : [],
 )
+function openVersions() {
+  if (props.session.panels.value.includes('versions')) showPanel('versions')
+}
 const fileActions = computed(() => ({
   copy: documentActions.value.file,
   document: [
@@ -446,6 +449,7 @@ useDocumentLeaveGuard(
         @unfollow="emit('update:follow', null)"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
+        @open-versions="openVersions"
       >
         <template #header="{ viewOnly, phoneMenu, status: EditorStatus, actions: EditorActions }">
           <div v-if="focused" class="hidden">
@@ -530,6 +534,8 @@ useDocumentLeaveGuard(
   </div>
 </template>
 
+<style src="../layers.css"></style>
+
 <style scoped>
 :deep(.sn-root) {
   height: 100%;
@@ -541,7 +547,7 @@ useDocumentLeaveGuard(
   justify-content: space-between;
   background: var(--sn-bar-bg);
   position: relative;
-  z-index: 10;
+  z-index: var(--sn-z-topbar);
 }
 .sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);

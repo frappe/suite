@@ -41,7 +41,21 @@ const press = async (key: string) => {
   await settle()
 }
 
-async function mountMenu({ locked = false, canDelete = true, color = '' } = {}) {
+type Peer = { user: string; full_name: string }
+
+async function mountMenu({
+  locked = false,
+  canDelete = true,
+  color = '',
+  peers = [],
+  readOnly = false,
+}: {
+  locked?: boolean
+  canDelete?: boolean
+  color?: string
+  peers?: Peer[]
+  readOnly?: boolean
+} = {}) {
   const root = document.createElement('div')
   document.body.append(root)
   const on = {
@@ -51,10 +65,19 @@ async function mountMenu({ locked = false, canDelete = true, color = '' } = {}) 
     onClose: vi.fn(),
     onToggleProtect: vi.fn(),
     onDelete: vi.fn(),
+    onGoTo: vi.fn(),
   }
   const app = createApp({
     setup: () => () =>
-      h(SheetTabMenu, { menu: { x: 20, bottom: 40 }, locked, canDelete, color, ...on }),
+      h(SheetTabMenu, {
+        menu: { x: 20, bottom: 40 },
+        locked,
+        canDelete,
+        color,
+        peers,
+        readOnly,
+        ...on,
+      }),
   })
   app.mount(root)
   cleanup = () => {
@@ -141,5 +164,28 @@ describe('SheetTabMenu', () => {
     await press('Escape')
     expect(on.onClose).toHaveBeenCalled()
     expect(on.onDelete).not.toHaveBeenCalled()
+  })
+
+  it('offers Go to <person> for each person on the tab, by keyboard', async () => {
+    const on = await mountMenu({
+      peers: [
+        { user: 'a@x.com', full_name: 'Asha Rao' },
+        { user: 'b@x.com', full_name: 'Ben Ito' },
+      ],
+    })
+    expect(groups()).toEqual([
+      ['Rename', 'Duplicate', 'Tab colour', 'Protect sheet'],
+      ['Delete'],
+      ['Go to Asha Rao', 'Go to Ben Ito'],
+    ])
+    for (let i = 0; i < 7; i++) await press('ArrowDown')
+    expect(label(document.activeElement!)).toBe('Go to Ben Ito')
+    await press('Enter')
+    expect(on.onGoTo).toHaveBeenCalledWith('b@x.com')
+  })
+
+  it('shows only the people in a read-only sheet', async () => {
+    await mountMenu({ readOnly: true, peers: [{ user: 'a@x.com', full_name: 'Asha Rao' }] })
+    expect(groups()).toEqual([['Go to Asha Rao']])
   })
 })

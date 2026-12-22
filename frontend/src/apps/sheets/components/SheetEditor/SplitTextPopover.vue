@@ -172,11 +172,11 @@ const style = computed(() => {
   height: 0;
 }
 .sn-sp-menu :deep([data-slot='content']) {
-  min-width: 232px;
+  @apply min-w-58;
 }
 .sn-sp-custom {
   display: flex;
   align-items: center;
-  gap: 8px;
+  @apply gap-2;
 }
 </style>

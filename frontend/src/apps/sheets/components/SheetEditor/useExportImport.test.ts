@@ -1102,12 +1102,12 @@ describe('Sheets: import, export and print say how they went', () => {
     await importCSV(csv('name,age\nAda,36\nAlan,41'))
     expect(toast.loading).toHaveBeenCalledWith('Importing people.csv…')
     expect(toast.success).toHaveBeenCalledWith('Imported 3 rows', { id: 'busy' })
-    expect(workbook.get('Sheet1')).toMatchObject({ A1: 'name', B3: '41' })
+    expect(workbook.get('people')).toMatchObject({ A1: 'name', B3: '41' })
   })
 
   it('says why a CSV import failed', async () => {
     const { importCSV } = io({
-      clear: async () => {
+      write: () => {
         throw new Error('IronCalc is not running')
       },
     })

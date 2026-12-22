@@ -25,15 +25,26 @@ Always import a file that the user gives. Typing its rows into a create keeps th
 
 Adding rows puts them below the sheet's last used row. When the last row is a total, the new rows land under it. The total's formula does not grow to take them.
 
-1. Read the sheet as typed to find the total row.
-2. In one cell write, put the new rows where the total was, and the total below them:
+1. Read the sheet as typed with `include=formats`, to find the total row, its formula and its look.
+2. Send one steps call with the read's `rev` as `base_rev`. Each step works on the sheet as the steps before it left it:
+   1. Insert the new rows where the total row is. The total row moves down and keeps its look.
+   2. The new rows take the total row's look. Clear the fields that the rows above them do not have, such as `bold`.
+   3. Put the new rows' values in.
+   4. Write the total's formula again, so that it takes the new rows.
 
    ```sh
-   frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Budget -f start=A6 \
-     -F 'rows:=[["Gym", 50], ["Phone", 30], ["Total", "=SUM(B2:B7)"]]'
+   frappectl -s <profile> method call suite.sheets.http.routes.spreadsheet_steps_apply -f node=<node> -F base_rev:=41 \
+     -F 'steps:=[
+       {"op": "insert_rows", "range": "Budget!6:7"},
+       {"op": "format", "range": "Budget!6:7", "clear": ["bold"]},
+       {"op": "set", "range": "Budget!A6", "rows": [["Gym", 50], ["Phone", 30]]},
+       {"op": "set", "range": "Budget!B8", "rows": [["=SUM(B2:B7)"]]}
+     ]'
    ```
 
 3. Check the new total with a read as shown.
+
+Do not write the new rows over the total row and the total below them. That loses the total row's look, and moves the total away from a person's notes beside it.
 
 ## Change a number that a formula uses
 

@@ -32,6 +32,8 @@ from suite.mail.api.admin import (
     add_member_to_groups,
     add_member_to_mailing_lists,
     change_member_password,
+    convert_group_to_member,
+    convert_member_to_group,
     delete_account_requests,
     delete_domain,
     delete_groups,

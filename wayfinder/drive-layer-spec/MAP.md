@@ -30,7 +30,7 @@ and Node-only grant/activity targets.
   [`references/drive-file-layer-designs.md`](references/drive-file-layer-designs.md).
   The engine: new Drive
   Node doctype with `path` column; `Drive Grant` is the only permission
-  table, read batched, nearest-wins in Python; deny = role 0; per-token
+  table, read batched, highest-wins in Python (ADR 0003); deny = role 0; per-token
   link principals. Prototype: `suite/drive/webdav/perms.py`.
 - Related storage design:
   [`references/frappe-file-storage-v2-spec.md`](references/frappe-file-storage-v2-spec.md)
@@ -117,7 +117,7 @@ and Node-only grant/activity targets.
   22-char token in `$LINK:<token>`, many per node; stateless
   `X-Drive-Links` header, no cookie; password unlock returns an HMAC ticket
   bound to token and hash, 30 days, no server state; two-pass resolution:
-  own principals first and a deny is final, else max with nearest-wins over
+  own principals first and a deny is final, else max with highest-wins over
   `$PUBLIC` and links; no creator grant on link uploads; actor stays
   `Guest` with `via_link` on activity; collab socket re-checks on an
   interval; `expires_on` on every grant, `password_hash` on links only,

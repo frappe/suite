@@ -95,6 +95,8 @@ REASONS = {
     "you still want it changed",
     "undo_looks": "CHANGED: someone changed how cells on {sheet} look after the change you undo. Read them, and set "
     "the looks yourself",
+    "undo_size": "CHANGED: {cell} on {sheet} was resized after the change you undo. Read its size, and set it "
+    "yourself if you still want it changed",
     "undo_gone": "GONE: rows, columns or a sheet that the change you undo wrote, on {sheet}, were deleted after it. "
     "Read the spreadsheet again",
     "cant_undo": "CANT_UNDO: the change can't be undone any more: someone typed in the rows, columns or sheet it "
@@ -117,6 +119,7 @@ CONFLICTS = {
     "undo_old",
     "undo_changed",
     "undo_looks",
+    "undo_size",
     "undo_gone",
     "undo_nothing",
     "cant_undo",

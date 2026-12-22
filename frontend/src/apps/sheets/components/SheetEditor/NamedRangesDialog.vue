@@ -4,84 +4,90 @@
       <DialogDescription class="sr-only">{{
         __('Add, edit or remove names for cell ranges.')
       }}</DialogDescription>
-      <div class="nr-section">
-        <p class="nr-label">{{ editing ? __('Edit named range') : __('Add named range') }}</p>
-        <div class="nr-form">
-          <FormControl
-            v-model="form.name"
-            type="text"
-            :label="__('Name')"
-            :placeholder="__('e.g. Revenue')"
-            class="nr-form-input"
-          />
-          <FormControl
-            type="select"
-            :label="__('Sheet')"
-            :model-value="form.sheet"
-            :options="sheetOptions"
-            @update:model-value="(v) => (form.sheet = v)"
-            class="nr-form-sheet"
-          />
-          <FormControl
-            v-model="form.range"
-            type="text"
-            :label="__('Range')"
-            :placeholder="__('e.g. B2:B100')"
-            class="nr-form-range"
-          />
-          <div class="nr-form-actions">
-            <Button v-if="editing" @click="_resetForm">{{ __('Cancel') }}</Button>
-            <Button variant="solid" :disabled="!_canSubmit" @click="_submit">
-              {{ editing ? __('Save') : __('Add') }}
-            </Button>
+      <div class="flex flex-col gap-5">
+        <div class="flex flex-col gap-2">
+          <h3 class="text-base-medium text-ink-gray-8">
+            {{ editing ? __('Edit named range') : __('Add named range') }}
+          </h3>
+          <div class="grid grid-cols-[1.2fr_1fr_1fr_auto] items-end gap-2.5">
+            <FormControl
+              v-model="form.name"
+              type="text"
+              :label="__('Name')"
+              :placeholder="__('e.g. Revenue')"
+            />
+            <FormControl
+              type="select"
+              :label="__('Sheet')"
+              :model-value="form.sheet"
+              :options="sheetOptions"
+              @update:model-value="(v) => (form.sheet = v)"
+            />
+            <FormControl
+              v-model="form.range"
+              type="text"
+              :label="__('Range')"
+              :placeholder="__('e.g. B2:B100')"
+            />
+            <div class="flex gap-1.5">
+              <Button v-if="editing" @click="_resetForm">{{ __('Cancel') }}</Button>
+              <Button variant="solid" :disabled="!_canSubmit" @click="_submit">
+                {{ editing ? __('Save') : __('Add') }}
+              </Button>
+            </div>
           </div>
+          <ErrorMessage :message="formError" />
+          <p class="text-p-sm text-ink-gray-6">
+            {{
+              __(
+                'Names must start with a letter or "_" and contain only letters, digits, and "_". They can\'t look like cell references or collide with built-in functions.',
+              )
+            }}
+          </p>
         </div>
-        <p v-if="formError" class="nr-error">{{ formError }}</p>
-        <p class="nr-hint">
-          {{
-            __(
-              'Names must start with a letter or "_" and contain only letters, digits, and "_". They can\'t look like cell references or collide with built-in functions.',
-            )
-          }}
-        </p>
-      </div>
 
-      <div class="nr-section">
-        <p class="nr-label">{{ __('Existing') }}</p>
-        <div v-if="!entries.length" class="nr-empty">{{ __('No named ranges defined yet.') }}</div>
-        <div v-else class="nr-list">
-          <div class="nr-row nr-row--head">
-            <div>{{ __('Name') }}</div>
-            <div>{{ __('Sheet') }}</div>
-            <div>{{ __('Range') }}</div>
-            <div></div>
+        <div class="flex flex-col gap-2">
+          <h3 class="text-base-medium text-ink-gray-8">{{ __('Existing') }}</h3>
+          <div
+            v-if="!entries.length"
+            class="rounded-4 bg-surface-gray-1 p-4 text-center text-sm text-ink-gray-5"
+          >
+            {{ __('No named ranges defined yet.') }}
           </div>
-          <div v-for="e in entries" :key="e.name" class="nr-row">
-            <div class="nr-name">
-              <code>{{ e.name }}</code>
+          <div v-else class="overflow-hidden rounded-4 border border-outline-gray-2">
+            <div class="nr-row bg-surface-gray-1 text-sm text-ink-gray-5">
+              <div>{{ __('Name') }}</div>
+              <div>{{ __('Sheet') }}</div>
+              <div>{{ __('Range') }}</div>
+              <div></div>
             </div>
-            <div class="nr-sheet">{{ e.sheet || __('(current)') }}</div>
-            <div class="nr-range">
-              <code>{{ e.range }}</code>
-            </div>
-            <div class="nr-row-actions">
-              <Button
-                :aria-label="__('Edit {0}', [String(e.name)])"
-                size="sm"
-                variant="ghost"
-                icon="lucide-edit-2"
-                @click="_edit(e)"
-                :tooltip="__('Edit')"
-              />
-              <Button
-                :aria-label="__('Delete {0}', [String(e.name)])"
-                size="sm"
-                variant="ghost"
-                icon="lucide-trash-2"
-                @click="_delete(e)"
-                theme="red"
-                :tooltip="__('Delete')"
-              />
+            <div v-for="e in entries" :key="e.name" class="nr-row text-sm text-ink-gray-8">
+              <div>
+                <code class="font-mono text-xs text-ink-gray-9">{{ e.name }}</code>
+              </div>
+              <div class="text-ink-gray-7">{{ e.sheet || __('(current)') }}</div>
+              <div>
+                <code class="font-mono text-xs text-ink-gray-9">{{ e.range }}</code>
+              </div>
+              <div class="flex justify-end gap-1">
+                <Button
+                  :aria-label="__('Edit {0}', [String(e.name)])"
+                  size="sm"
+                  variant="ghost"
+                  icon="lucide-edit-2"
+                  @click="_edit(e)"
+                  :tooltip="__('Edit')"
+                />
+                <Button
+                  :aria-label="__('Delete {0}', [String(e.name)])"
+                  size="sm"
+                  variant="ghost"
+                  icon="lucide-trash-2"
+                  @click="_delete(e)"
+                  theme="red"
+                  :tooltip="__('Delete')"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -97,7 +103,7 @@
 </template>
 
 <script setup>
-import { Button, Dialog, dialog, FormControl } from 'frappe-ui'
+import { Button, Dialog, dialog, ErrorMessage, FormControl } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
@@ -189,85 +195,7 @@ function _submit() {
 </script>
 
 <style scoped>
-.nr-section {
-  margin-bottom: 20px;
-}
-.nr-label {
-  @apply text-2xs;
-  font-weight: 600;
-  color: var(--ink-gray-6);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin: 0 0 6px;
-}
-.nr-hint {
-  @apply text-xs;
-  color: var(--ink-gray-5);
-  margin: 8px 0 0;
-  line-height: 1.5;
-}
-.nr-error {
-  @apply text-xs;
-  color: var(--ink-red-5);
-  margin: 8px 0 0;
-}
-.nr-empty {
-  @apply text-sm rounded-4;
-  color: var(--ink-gray-5);
-  padding: 16px;
-  text-align: center;
-  background: var(--surface-gray-1);
-}
-
-.nr-form {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr auto;
-  gap: 10px;
-  align-items: end;
-}
-.nr-form-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.nr-list {
-  @apply rounded-4;
-  border: 1px solid var(--outline-gray-2);
-  overflow: hidden;
-}
 .nr-row {
-  @apply text-sm;
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr auto;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--outline-gray-2);
-  color: var(--ink-gray-8);
-}
-.nr-row:last-child {
-  border-bottom: 0;
-}
-.nr-row--head {
-  @apply text-2xs;
-  font-weight: 600;
-  color: var(--ink-gray-5);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: var(--surface-gray-1);
-}
-.nr-name code,
-.nr-range code {
-  @apply text-xs;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  color: var(--ink-gray-9);
-}
-.nr-sheet {
-  color: var(--ink-gray-7);
-}
-.nr-row-actions {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
+  @apply grid grid-cols-[1.2fr_1fr_1fr_auto] items-center gap-3 border-b border-outline-gray-2 px-3 py-2 last:border-b-0;
 }
 </style>
