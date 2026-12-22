@@ -1235,7 +1235,8 @@ function cropMaskPath(image: ImageShape, frame: RectangleShape) {
 }
 async function insertImages(files: Iterable<File>, point = center()) {
   if (!editable.value) return
-  const imageFiles = [...files].filter(
+  const offered = [...files]
+  const imageFiles = offered.filter(
     (file) => IMAGE_TYPES.has(file.type) && file.size <= MAX_IMAGE_BYTES,
   )
   if (!imageFiles.length) {
@@ -1243,6 +1244,15 @@ async function insertImages(files: Iterable<File>, point = center()) {
     liveMessage.value = message
     toast.error(message)
     return
+  }
+  const skipped = offered.length - imageFiles.length
+  if (skipped) {
+    const message = __(
+      '{0} of {1} pictures were left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.',
+      [skipped, offered.length],
+    )
+    liveMessage.value = message
+    toast.warning(message)
   }
   const start = screenToWorld(point, latestViewport())
   const added: ImageShape[] = []
@@ -4090,7 +4100,10 @@ function onKeyDown(event: KeyboardEvent) {
   if (!(checkedEventTarget instanceof Element)) return
   if (!drawing.ownsKeyboard()) return
 
-  if (!editable.value) return
+  if (!editable.value) {
+    if (!drawingLoading.value && !editableTarget(event.target)) zoomKey(event)
+    return
+  }
   if (checkedEventTarget?.closest('button, a') && [' ', 'Enter', 'Tab'].includes(event.key)) return
   if (
     drawingLoading.value ||
@@ -4188,15 +4201,8 @@ function onKeyDown(event: KeyboardEvent) {
   if (event.code === 'Space') {
     isSpacePressed.value = true
     event.preventDefault()
-  } else if (event.key === '+' || event.key === '=') {
-    stepZoom(1)
-    event.preventDefault()
-  } else if (event.key === '-') {
-    stepZoom(-1)
-    event.preventDefault()
-  } else if (event.key === '0') {
-    resetZoom()
-    event.preventDefault()
+  } else if (zoomKey(event)) {
+    return
   } else if (
     key === 'f' &&
     !event.ctrlKey &&
@@ -4213,6 +4219,17 @@ function onKeyDown(event: KeyboardEvent) {
     root.value?.focus()
     emit('cancelTool')
   }
+}
+
+function zoomKey(event: KeyboardEvent): boolean {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.defaultPrevented)
+    return false
+  if (event.key === '+' || event.key === '=') stepZoom(1)
+  else if (event.key === '-') stepZoom(-1)
+  else if (event.key === '0') resetZoom()
+  else return false
+  event.preventDefault()
+  return true
 }
 
 function onDoubleClick(event: MouseEvent) {

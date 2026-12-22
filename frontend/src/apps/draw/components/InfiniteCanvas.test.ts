@@ -1419,3 +1419,196 @@ describe('pasting shapes copied from another drawing', () => {
     warning.mockRestore()
   })
 })
+
+describe('hand-test fixes: pen loops, live drags, view-only zoom and pasted pictures', () => {
+  const VIEW = { width: 800, height: 600 }
+  const box = (id: string, x: number, y = 0) => ({
+    id,
+    x,
+    y,
+    width: 100,
+    height: 50,
+    rotation: 0,
+    cornerRadius: 0,
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function mountView(options: CanvasOptions) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, ...VIEW }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, ...options })
+    await nextTick()
+    const at = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      world: { x: number; y: number },
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: world.x + VIEW.width / 2,
+        clientY: world.y + VIEW.height / 2,
+        button: 0,
+      })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      Object.defineProperty(event, 'pressure', { value: 0.5 })
+      mounted.canvas.dispatchEvent(event)
+    }
+    const key = async (key: string) => {
+      mounted.canvas.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+      await nextTick()
+    }
+    return { ...mounted, at, key }
+  }
+
+  it('saves a pen loop drawn past its start as a closed loop, so its fill shows', async () => {
+    const { at, doc } = await mountView({ editable: true, activeTool: 'draw' })
+    at('pointerdown', { x: 0, y: 0 })
+    for (const point of [
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+      { x: 0, y: 30 },
+      { x: 0, y: -20 },
+    ])
+      at('pointermove', point)
+    at('pointerup', { x: 0, y: -20 })
+    await nextTick()
+
+    const stroke = readScene(doc).rectangles.find(
+      (shape): shape is FreeDrawShape => shape.kind === 'freedraw',
+    )
+    if (!stroke) throw new Error('the pen stroke was not saved')
+    const { points } = stroke
+    expect(points[0]).toEqual(points.at(-1))
+    expect(points.some((point) => point.y < 0)).toBe(false)
+    expect(stroke.pressures).toHaveLength(points.length)
+  })
+
+  it('shares a drag live as one move step and says when it is done', async () => {
+    const { at, drawing } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('a', 0)], lines: [] },
+    })
+    const sent = () => vi.mocked(drawing.preview).mock.calls
+
+    at('pointerdown', { x: 50, y: 25 })
+    at('pointermove', { x: 70, y: 35 })
+    at('pointermove', { x: 90, y: 45 })
+    await nextTick()
+    expect(sent().at(-1)?.[0]).toEqual({ kind: 'move', dx: 40, dy: 20, count: 1 })
+
+    at('pointerup', { x: 90, y: 45 })
+    await nextTick()
+    expect(sent().some(([draft, finished]) => draft === null && finished === true)).toBe(true)
+  })
+
+  it('drops the shared drag without a done step when it is cancelled with Esc', async () => {
+    const { at, key, drawing } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('a', 0)], lines: [] },
+    })
+    at('pointerdown', { x: 50, y: 25 })
+    at('pointermove', { x: 90, y: 45 })
+    await nextTick()
+    vi.mocked(drawing.preview).mockClear()
+
+    await key('Escape')
+
+    const calls = vi.mocked(drawing.preview).mock.calls
+    expect(calls.at(-1)).toEqual([null])
+    expect(calls.some(([, finished]) => finished)).toBe(false)
+  })
+
+  it("draws someone else's dragged shape and its attached line live, without storing them", async () => {
+    const rightMiddle: [number, number] = [1, 0.5]
+    const leftMiddle: [number, number] = [0, 0.5]
+    const tied = {
+      id: 'tie',
+      kind: 'line' as const,
+      start: { x: 100, y: 25 },
+      end: { x: 299, y: 25 },
+      startBinding: { id: 'a', at: rightMiddle },
+      endBinding: { id: 'b', at: leftMiddle },
+    }
+    const { canvas, doc, peers } = await mountView({
+      editable: true,
+      activeTool: 'select',
+      initial: { rectangles: [box('a', 0), box('b', 300)], lines: [tied] },
+    })
+    const peer = {
+      pid: 9,
+      user: 'bea@example.com',
+      name: 'Bea',
+      colour: undefined,
+      pointer: null,
+      laser: null,
+      view: null,
+      selection: ['b'],
+    }
+
+    peers.value = [{ ...peer, draft: { kind: 'move', dx: 50, dy: 100, count: 1 } }]
+    await nextTick()
+    await nextTick()
+
+    const drawnBox = canvas.querySelector('[data-shape-id="b"] rect')
+    expect(drawnBox?.getAttribute('x')).toBe('350')
+    expect(drawnBox?.getAttribute('y')).toBe('100')
+    const line = canvas.querySelector('[data-shape-id="tie"] path')?.getAttribute('d') ?? ''
+    expect(line).toMatch(/349 125$/)
+    expect(readScene(doc).rectangles.find((shape) => shape.id === 'b')).toMatchObject({ x: 300 })
+    expect(readScene(doc).lines[0]).toMatchObject({ end: { x: 299, y: 25 } })
+
+    peers.value = [{ ...peer, draft: null }]
+    await nextTick()
+    await nextTick()
+    expect(canvas.querySelector('[data-shape-id="b"] rect')?.getAttribute('x')).toBe('300')
+  })
+
+  it('lets someone who can only view zoom with plain +, - and 0', async () => {
+    const { key, canvas } = await mountView({ editable: false })
+    const zoom = () => canvas.textContent?.match(/\d+%/)?.[0]
+
+    await key('+')
+    expect(zoom()).not.toBe('100%')
+    await key('0')
+    expect(zoom()).toBe('100%')
+  })
+
+  it('names how many pasted pictures were left out when only some are too big', async () => {
+    await mountView({ editable: true, activeTool: 'select' })
+    vi.mocked(toast.warning).mockClear()
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 10
+        naturalHeight = 10
+        onload: (() => void) | null = null
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const big = new File(['x'], 'big.png', { type: 'image/png' })
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+    const small = new File(['x'], 'small.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [big, small], configurable: true })
+    input.dispatchEvent(new Event('change'))
+
+    await vi.waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        '1 of 2 pictures were left out. Use PNG, JPEG, GIF, or WebP images up to 10 MB.',
+      ),
+    )
+    expect(toast.warning).toHaveBeenCalledOnce()
+  })
+})

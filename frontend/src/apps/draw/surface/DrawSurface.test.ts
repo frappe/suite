@@ -634,6 +634,23 @@ it('tells a guest why they cannot edit and offers to sign in, and tells a signed
   expect(host.querySelector('[data-guest-notice]')).toBeNull()
 })
 
+it('shows a guest one notice at a time, the read-only reason when the drawing cannot go live', async () => {
+  signedIn.user.value = null
+  const opened = openDrawing()
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).not.toBeNull()
+  expect(host.textContent).not.toContain('so it opens read only')
+
+  opened.mode.value = 'refused'
+  await nextTick()
+
+  expect(host.querySelector('[data-guest-notice]')).toBeNull()
+  expect(host.textContent).toContain(
+    'could not be upgraded for live editing, so it opens read only',
+  )
+})
+
 it('says why a drawing opens read only or pauses, naming size and shape limits', async () => {
   const opened = openDrawing()
   opened.mode.value = 'refused'

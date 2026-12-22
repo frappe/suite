@@ -130,7 +130,11 @@ const notice = computed(() => {
 })
 
 const asksGuestToSignIn = computed(
-  () => !userSession.user.value && readable.value && mode.value !== 'failed',
+  () =>
+    !userSession.user.value &&
+    readable.value &&
+    mode.value !== 'failed' &&
+    mode.value !== 'refused',
 )
 
 function signInHref() {
@@ -410,7 +414,7 @@ onBeforeUnmount(() => {
         </a>
       </div>
       <div
-        v-if="notice"
+        v-if="notice && !asksGuestToSignIn"
         class="flex flex-wrap items-center gap-2 border-b border-outline-gray-2 px-3 py-2 text-sm"
         role="status"
       >
