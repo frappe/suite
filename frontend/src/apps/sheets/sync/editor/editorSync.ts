@@ -113,6 +113,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private sent = 0
   private isActing = false
   private ownTabs: { n: number; edit: TabEdit }[] = []
+  private copiedTabs = new Set<string>()
   private arranging: ((isShown: boolean) => void)[] = []
   private readonly undoing = new Set<{
     before: Set<string>
@@ -216,6 +217,9 @@ export class EditorSync implements SheetSync, ServerEdits {
   private changeTab(edit: TabEdit): void {
     this.ownTabs.push({ n: this.sent + 1, edit })
     this.showTab(edit)
+    if (edit.do !== 'duplicate') return
+    this.copiedTabs.add(edit.sheet)
+    this.edits.ids.copy(edit.from, edit.sheet)
   }
 
   private showTab(edit: TabEdit): void {
@@ -244,10 +248,11 @@ export class EditorSync implements SheetSync, ServerEdits {
   }
 
   private changedStores(): PageEdit[] {
-    const copied = this.ownTabs.flatMap(({ edit }) => (edit.do === 'duplicate' ? edit.sheet : []))
+    const copied = this.copiedTabs
+    this.copiedTabs = new Set()
     return this.edits
       .take(this.lists)
-      .filter((edit) => !('sheet' in edit && edit.sheet && copied.includes(edit.sheet)))
+      .filter((edit) => !('sheet' in edit && edit.sheet && copied.has(edit.sheet)))
   }
 
   private sendUnsaid(): void {
@@ -552,6 +557,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     writeObjects(stores, this.lists, states)
     stores.namedRanges?.restore({ entries: entriesOf(names) })
     this.edits.settle(this.lists)
+    this.copiedTabs.clear()
     const isDayFirst = dateOrder === 'dmy'
     if (isDayFirst === this.isDayFirst) return
     this.isDayFirst = isDayFirst

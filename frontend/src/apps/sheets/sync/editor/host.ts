@@ -332,12 +332,14 @@ export class SyncHost {
       case 'clear': {
         const rows = new Set(fromRuns(edit.rows))
         const filled = new OwnTexts()
-        for (const [row, col] of workbook.filled(edit.sheet, { axis: 'col', ids: edit.cols }))
-          filled.set(edit.sheet, row, col, NO_TEXT)
         const cols = new Set(fromRuns(edit.cols))
-        for (const texts of [session.waitingTexts, made])
-          for (const [row, col] of texts.in(edit.sheet))
-            if (cols.has(col)) filled.set(edit.sheet, row, col, NO_TEXT)
+        for (const tab of this.shownTabs(workbook, edit.sheet)) {
+          for (const [row, col] of workbook.filled(tab, { axis: 'col', ids: edit.cols }))
+            filled.set(edit.sheet, row, col, NO_TEXT)
+          for (const texts of [session.waitingTexts, made])
+            for (const [row, col] of texts.in(tab))
+              if (cols.has(col)) filled.set(edit.sheet, row, col, NO_TEXT)
+        }
         const cells = [...filled.in(edit.sheet)].flatMap(([row, col]) =>
           rows.has(row) ? [this.asSeen(session, edit.sheet, { row, col, text: '' })] : [],
         )
@@ -360,8 +362,17 @@ export class SyncHost {
         this.waitingTabs.push(step)
         return [step]
       }
-      case 'put':
-        return edit.type === 'extent' ? this.grown(workbook, edit) : [edit]
+      case 'put': {
+        if (edit.type === 'extent') return this.grown(workbook, edit)
+        const [tab, ...rest] = edit.id.split('/')
+        const isCopied = tab?.startsWith('new:') && rest.length
+        return [isCopied ? { ...edit, id: [this.idOf(session, tab), ...rest].join('/') } : edit]
+      }
+      case 'moveCells': {
+        const { from, to } = edit
+        const [source, target] = [this.idOf(session, from.sheet), this.idOf(session, to.sheet)]
+        return [{ ...edit, from: { ...from, sheet: source }, to: { ...to, sheet: target } }]
+      }
       default:
         return [edit]
     }
@@ -445,8 +456,12 @@ export class SyncHost {
   }
 
   private shownTab(workbook: SheetSession['workbook'], sheet: string): string {
+    return this.shownTabs(workbook, sheet).at(-1) ?? sheet
+  }
+
+  private shownTabs(workbook: SheetSession['workbook'], sheet: string): string[] {
     const from = workbook.lists.tab(sheet) ? undefined : this.copiedFrom(sheet)
-    return from === undefined ? sheet : this.shownTab(workbook, from)
+    return from === undefined ? [sheet] : [sheet, ...this.shownTabs(workbook, from)]
   }
 
   private lists({ workbook }: SheetSession): Lists {
