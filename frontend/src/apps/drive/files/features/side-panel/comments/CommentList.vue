@@ -186,7 +186,11 @@ async function leaveThread() {
   const isFocusInside = !!panel.value?.contains(document.activeElement)
   closeThread()
   await nextTick()
-  const items = [...(panel.value?.querySelectorAll<HTMLElement>('li[data-thread]') ?? [])]
+  if (!panel.value) {
+    return
+  }
+
+  const items = Array.from(panel.value.querySelectorAll<HTMLElement>('li[data-thread]'))
   const item = items.find((element) => element.dataset.thread === left)
   item?.scrollIntoView({ block: 'nearest' })
   if (isFocusInside) {
@@ -231,19 +235,19 @@ function showOpenThread(name: string | null) {
   }
 }
 
-watch(openThread, showOpenThread, { immediate: true })
-
-watch(openThread, (name) => {
-  if (name) {
-    dimThread()
+function onThreadOpened(name: string | null) {
+  showOpenThread(name)
+  if (!name) {
+    return
   }
-})
 
-watch(openThread, (name) => {
-  if (name && documentDraft.value && !documentDraft.value.text.trim()) {
+  dimThread()
+  if (documentDraft.value && !documentDraft.value.text.trim()) {
     props.drafts.discard(documentDraft.value)
   }
-})
+}
+
+watch(openThread, onThreadOpened, { immediate: true })
 
 watch(
   () => textDraft.value?.clientId,
@@ -376,8 +380,14 @@ async function leaveDraft() {
   }
 
   const written = textDrafts.value.filter((draft) => draft.text.trim())
-  textDrafts.value.filter((draft) => !written.includes(draft)).forEach(props.drafts.discard)
-  written.forEach(props.drafts.hold)
+  for (const draft of textDrafts.value.filter((shown) => !written.includes(shown))) {
+    props.drafts.discard(draft)
+  }
+
+  for (const draft of written) {
+    props.drafts.hold(draft)
+  }
+
   if (written.length) {
     filter.value = 'open'
   }

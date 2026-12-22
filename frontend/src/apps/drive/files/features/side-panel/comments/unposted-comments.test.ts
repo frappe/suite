@@ -96,9 +96,10 @@ describe('comments not yet posted', () => {
 
     const { host } = showList({ threads: [WHOLE], drafts: list })
     await settled()
+    const [firstRow] = rows(host)
     const onList = [
       host.querySelectorAll('textarea[aria-label="Add a comment on the text"]').length,
-      rows(host)[0],
+      firstRow,
     ]
     host.querySelector<HTMLElement>('button[aria-label="Open draft: Half a thought"]')?.click()
     await settled()
@@ -127,7 +128,8 @@ describe('comments not yet posted', () => {
     await click(buttonNamed(host, 'All comments'))
     await settled()
 
-    expect([pressedTab(host), rows(host)[0], list.drafts.value.map(({ text }) => text)]).toEqual([
+    const [firstRow] = rows(host)
+    expect([pressedTab(host), firstRow, list.drafts.value.map(({ text }) => text)]).toEqual([
       'Open 1',
       'Asha Rao Draft Half a thought',
       ['Half a thought'],
@@ -219,7 +221,9 @@ describe('comments not yet posted', () => {
 
     function state() {
       const name = buttonNamed(host, 'Asha Rao')
-      const words = [...host.querySelectorAll('li p')].find((p) => p.textContent === 'Refused')!
+      const words = [...host.querySelectorAll('li p')].find(
+        (line) => line.textContent === 'Refused',
+      )!
       return [name?.getAttribute('aria-expanded'), words.classList.contains('line-clamp-2')]
     }
 

@@ -51,9 +51,13 @@ describe('resolving and reopening a thread', () => {
     const { host, listed } = showList()
 
     await click(rowButton(host, 'Is this right?'))
-    listed.value = listed.value.map((thread) =>
-      thread.name === 'whole' ? { ...thread, resolved: true } : thread,
-    )
+    listed.value = listed.value.map((thread) => {
+      if (thread.name !== 'whole') {
+        return thread
+      }
+
+      return { ...thread, resolved: true }
+    })
     await settled()
 
     expect(openRows(host)).toEqual(['on-text'])

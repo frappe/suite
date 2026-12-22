@@ -94,7 +94,10 @@ describe('the comments list', () => {
     const { host } = showList({ threads: [ON_TEXT, WHOLE, DONE, replied, mentioned] })
 
     await click(buttonNamed(host, 'For you 3'))
-    const shown = rows(host).map((row) => row.match(/Is this right|Which date|Can/)?.[0])
+    const shown = rows(host).map((row) => {
+      const [question] = row.match(/Is this right|Which date|Can/) ?? []
+      return question
+    })
     await click(rowButton(host, 'Which date?'))
 
     expect([shown, host.textContent?.includes('2 of 3')]).toEqual([
@@ -398,10 +401,13 @@ describe('a comment kept from the old Drive', () => {
 
   function avatars(host: Element) {
     return [...host.querySelectorAll('[data-open-thread] :is([data-avatar], [data-initials])')].map(
-      (avatar) =>
-        avatar.hasAttribute('data-initials')
-          ? ['initials', avatar.getAttribute('data-initials')]
-          : [avatar.getAttribute('data-avatar'), avatar.getAttribute('data-image')],
+      (avatar) => {
+        if (avatar.hasAttribute('data-initials')) {
+          return ['initials', avatar.getAttribute('data-initials')]
+        }
+
+        return [avatar.getAttribute('data-avatar'), avatar.getAttribute('data-image')]
+      },
     )
   }
 

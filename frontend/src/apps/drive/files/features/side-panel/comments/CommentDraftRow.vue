@@ -21,7 +21,13 @@ const sentAt = dayOrTime({ creation: new Date().toISOString() })
 const isOpen = ref(false)
 const isMenuOpen = ref(false)
 const isNotPosted = computed(() => !props.draft.isPosting)
-const isExpanded = computed(() => (props.isHeld ? undefined : isOpen.value))
+const isExpanded = computed(() => {
+  if (props.isHeld) {
+    return undefined
+  }
+
+  return isOpen.value
+})
 const openLabel = computed(() => {
   if (props.isHeld) {
     return __('Open draft: {0}', [props.draft.text])
