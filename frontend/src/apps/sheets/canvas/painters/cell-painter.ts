@@ -14,7 +14,7 @@ import type {
 } from '../types.js'
 import { createCellDecorations } from './cell-decorations.js'
 import { cellBox, cellText } from './cell-text-box.js'
-import { inkFor, onTheme, setCellFont } from './cell-text-style.js'
+import { inkFor, setCellFont, vanishesInDark } from './cell-text-style.js'
 import { cellMidY, centredBaseline, createCapHeight, firstLineMid } from './text-anchor.js'
 
 export interface CellPainter {
@@ -639,10 +639,10 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   }
 
   function _drawBorderLine(points: Point[], border: BorderSpec, fill?: string): void {
-    const { style = 'thin', color = COLORS.autoBorder } = border
+    const { style = 'thin', color } = border
     const dash = BORDER_DASH.get(style)
     const stops = dash ? points : [points[0]!, points[points.length - 1]!]
-    ctx.strokeStyle = onTheme(color, fill, COLORS.autoBorder)
+    ctx.strokeStyle = !color || vanishesInDark(color, fill) ? COLORS.autoBorder : color
     ctx.lineWidth = style === 'thick' ? 3 : style === 'medium' ? 2 : 1
     if (dash) ctx.setLineDash(dash)
     ctx.beginPath()
