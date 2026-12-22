@@ -53,7 +53,7 @@ describe('on the new sync, a day-first sheet', { timeout: 20_000 }, () => {
   })
 
   it.fails(
-    'finds dates as they are shown (new sync: reads.ts findInputs ignores the day-first order)',
+    'finds dates as they are shown (L-187: reads.ts findInputs ignores the day-first order)',
     async () => {
       const { book, type } = await editor('dmy')
       await type({ A1: '25/12/2026' })
@@ -163,7 +163,7 @@ describe('on the new sync, changing the date order', { timeout: 20_000 }, () => 
   )
 
   it.fails(
-    'keeps a date that undo brings back (new sync: undo takes back the date order change first)',
+    'keeps a date that undo brings back (L-187: undo takes back the date order change first)',
     async () => {
       const ann = await editor('mdy')
       await ann.type({ A1: '3/4/2026' })

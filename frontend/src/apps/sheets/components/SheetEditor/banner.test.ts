@@ -156,6 +156,15 @@ vi.mock('./usePersistence.js', async () => {
     }),
   }
 })
+const exporter = vi.hoisted(() => ({
+  exportCSV: vi.fn(async () => {}),
+  exportXLSX: vi.fn(async () => {}),
+  print: vi.fn(async () => {}),
+  importCSV: vi.fn(),
+  importXLSX: vi.fn(),
+}))
+vi.mock('./useExportImport.js', () => ({ useExportImport: () => exporter }))
+
 vi.mock('./useCollabRoom', async () => {
   const { computed, ref } = await import('vue')
   return {
@@ -418,6 +427,28 @@ describe('a version from before the move to the new sync', () => {
     )
     expect(root.querySelector('[data-bar]')).not.toBeNull()
     expect(root.querySelector('.sn-load-error')).toBeNull()
+  })
+
+  it('refuses to download it, and says to make a copy', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    const version = new TextEncoder().encode('{"schema":"sheets-document/2","codec":"yjs1"}')
+    const editor = ref<{ exportXLSX(): Promise<void>; whenLoaded(): Promise<void> } | null>(null)
+    app = createApp({
+      setup: () => () => h(SheetEditor, { id: 'sheet-1', version, ref: editor }),
+    })
+    app.use(createPinia())
+    app.mount(host)
+    const root = host
+    await vi.waitFor(() => expect(root.querySelector('.sn-version-notice')).not.toBeNull())
+    const { toast } = await import('frappe-ui')
+
+    await editor.value?.exportXLSX()
+
+    expect(exporter.exportXLSX).not.toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalledWith(
+      'This version is from before Sheets moved to its new format. Make a copy to see it.',
+    )
   })
 })
 

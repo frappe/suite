@@ -158,7 +158,7 @@ describe(
     })
 
     it.fails(
-      'keep every digit of 0.30000000000000004 when pasted (new sync: the paste writes 0.3)',
+      'keep every digit of 0.30000000000000004 when pasted (L-187: the paste writes 0.3)',
       async () => {
         const all = await copiedAfterEdit()
         expect(await everywhere(all)).toEqual(thrice({ ...shown, C3: '55.511151231' }))

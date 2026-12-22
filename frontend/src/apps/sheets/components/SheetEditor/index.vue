@@ -1570,7 +1570,7 @@ const hAlignIcon = computed(() => {
 
 const { user: userId, fullName: userFullName } = useCurrentUser()
 
-const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
+const exporter = useExportImport({
   cells: {
     readSheet: _readWholeSheet,
     readUsedSheet: _readUsedSheet,
@@ -1624,6 +1624,21 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
     if (reason) throw new Error(reason)
   },
 })
+const { importCSV, importXLSX } = exporter
+function _isOldVersion() {
+  if (!versionNotice.value) return false
+  toast.warning(versionNotice.value)
+  return true
+}
+async function exportCSV() {
+  if (!_isOldVersion()) await exporter.exportCSV()
+}
+async function exportXLSX() {
+  if (!_isOldVersion()) await exporter.exportXLSX()
+}
+async function print(kind) {
+  if (!_isOldVersion()) await exporter.print(kind)
+}
 
 let grid = null
 watch(activeCell, (id) => {
