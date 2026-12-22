@@ -58,6 +58,7 @@ defineExpose({ focus: () => box.value?.focus() })
         v-model="text"
         v-bind="$attrs"
         :rows
+        is-list-above
         :class="boxClass"
         @focus="noteFocus(true)"
         @blur="noteFocus(false)"
