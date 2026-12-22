@@ -613,6 +613,65 @@ const operationFrappeAccountDelete: MutationRef<
   loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
 }
 
+export type AccountSessionsListOutputSessionInfo = {
+  sid: string
+  device: string
+  device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown'
+  ip_address: string | null
+  last_active: string
+  is_current: boolean
+}
+
+export type AccountSessionsListInput = Record<string, never>
+
+export type AccountSessionsListOutput = Array<AccountSessionsListOutputSessionInfo>
+
+export type AccountSessionsListError = never
+
+const operationAccountSessionsList: QueryRef<
+  AccountSessionsListInput,
+  AccountSessionsListOutput,
+  AccountSessionsListError
+> = {
+  id: 'account_sessions_list',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'account.listSessions',
+  method: 'GET',
+  path: 'account/sessions',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationAccountSessionsList,
+}
+
+export type AccountSessionsRevokeInput = { session_id?: string | null }
+
+export type AccountSessionsRevokeOutput = { count: number }
+
+export type AccountSessionsRevokeError = 'BadRequest' | 'DoesNotExistError' | 'PermissionError'
+
+const operationAccountSessionsRevoke: MutationRef<
+  AccountSessionsRevokeInput,
+  AccountSessionsRevokeOutput,
+  AccountSessionsRevokeError
+> = {
+  id: 'account_sessions_revoke',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'account.revokeSessions',
+  method: 'POST',
+  path: 'account/sessions/revoke',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'DoesNotExistError', 'PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationAccountSessionsRevoke,
+}
+
 export type GetPreferencesInput = Record<string, never>
 
 export type GetPreferencesOutput = {
@@ -1442,6 +1501,15 @@ export const api = {
     connect: operationFrappeAccountConnect,
     disconnect: operationFrappeAccountDelete,
   },
+  account: {
+    listSessions: operationAccountSessionsList,
+    revokeSessions: operationAccountSessionsRevoke,
+    get: operationAccountGet,
+    update: operationAccountPatch,
+    resetPassword: operationFrappeUserResetPassword,
+    changePassword: operationFrappeUserUpdatePassword,
+    generateKeys: operationSuiteGenerateUserKeys,
+  },
   preferences: {
     get: operationGetPreferences,
     update: operationUpdatePreferences,
@@ -1450,13 +1518,6 @@ export const api = {
   locales: {
     languages: operationLanguages,
     timezones: operationFrappeUserGetTimezones,
-  },
-  account: {
-    get: operationAccountGet,
-    update: operationAccountPatch,
-    resetPassword: operationFrappeUserResetPassword,
-    changePassword: operationFrappeUserUpdatePassword,
-    generateKeys: operationSuiteGenerateUserKeys,
   },
   invitations: {
     list: operationInvitationsGet,

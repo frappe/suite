@@ -1966,6 +1966,132 @@
       "bytes": false
     },
     {
+      "id": "account_sessions_list",
+      "kind": "query",
+      "publicName": "account.listSessions",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "account/sessions",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "SessionInfo": {
+            "properties": {
+              "sid": {
+                "title": "Sid",
+                "type": "string"
+              },
+              "device": {
+                "title": "Device",
+                "type": "string"
+              },
+              "device_type": {
+                "enum": [
+                  "desktop",
+                  "mobile",
+                  "tablet",
+                  "unknown"
+                ],
+                "title": "Device Type",
+                "type": "string"
+              },
+              "ip_address": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Ip Address"
+              },
+              "last_active": {
+                "title": "Last Active",
+                "type": "string"
+              },
+              "is_current": {
+                "title": "Is Current",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sid",
+              "device",
+              "device_type",
+              "ip_address",
+              "last_active",
+              "is_current"
+            ],
+            "title": "SessionInfo",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/SessionInfo"
+        },
+        "type": "array"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "account_sessions_revoke",
+      "kind": "mutation",
+      "publicName": "account.revokeSessions",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "account/sessions/revoke",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "title": "RevokeSessionsInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "CountOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "get_preferences",
       "kind": "query",
       "publicName": "preferences.get",

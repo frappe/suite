@@ -9,6 +9,7 @@ import { api as sheets } from '@/apps/sheets/client/api'
 import { api as slides } from '@/apps/slides/client/api'
 import { api as writer } from '@/apps/writer/client/api'
 import { subscribeDriveChanges } from '@/composition/driveChanges'
+import { subscribeSessionRevocation } from '@/composition/sessionRevocation'
 import { realtime } from '@/platform/realtime'
 import { createApiClient } from '@/platform/server-state'
 import { registerAccountReader, useSession } from '@/platform/session'
@@ -38,6 +39,7 @@ export const engine = createApiClient(
 if (import.meta.env.MODE !== 'test') {
   subscribeDriveChanges(realtime, engine.invalidate)
   subscribeCalendarChanges(realtime, engine.invalidate)
+  subscribeSessionRevocation(realtime, engine.invalidate, session)
 }
 
 watch(
@@ -45,7 +47,10 @@ watch(
   () => engine.resetIdentity(),
   { flush: 'sync' },
 )
-session.onLogout(() => engine.resetIdentity())
+session.onLogout(() => {
+  realtime.close()
+  engine.resetIdentity()
+})
 
 registerAccountReader(() => engine.client.query(api.suite.account.get))
 

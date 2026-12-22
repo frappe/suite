@@ -7,6 +7,10 @@ import type {
   AccountGetOutput,
   AccountPatchInput,
   AccountPatchOutput,
+  AccountSessionsListInput,
+  AccountSessionsListOutput,
+  AccountSessionsRevokeInput,
+  AccountSessionsRevokeOutput,
   AdminHealthGetInput,
   AdminHealthGetOutput,
   ErrorsPostInput,
@@ -1006,6 +1010,81 @@ export const operationFrappeAccountDelete: Validators<
         type: 'object',
       },
       'frappe_account_delete output',
+    )
+  },
+}
+
+export const operationAccountSessionsList: Validators<
+  AccountSessionsListInput,
+  AccountSessionsListOutput
+> = {
+  validateInput(value: unknown): asserts value is AccountSessionsListInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'account_sessions_list input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is AccountSessionsListOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          SessionInfo: {
+            properties: {
+              sid: { title: 'Sid', type: 'string' },
+              device: { title: 'Device', type: 'string' },
+              device_type: {
+                enum: ['desktop', 'mobile', 'tablet', 'unknown'],
+                title: 'Device Type',
+                type: 'string',
+              },
+              ip_address: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Ip Address' },
+              last_active: { title: 'Last Active', type: 'string' },
+              is_current: { title: 'Is Current', type: 'boolean' },
+            },
+            required: ['sid', 'device', 'device_type', 'ip_address', 'last_active', 'is_current'],
+            title: 'SessionInfo',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/SessionInfo' },
+        type: 'array',
+      },
+      'account_sessions_list output',
+    )
+  },
+}
+
+export const operationAccountSessionsRevoke: Validators<
+  AccountSessionsRevokeInput,
+  AccountSessionsRevokeOutput
+> = {
+  validateInput(value: unknown): asserts value is AccountSessionsRevokeInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          session_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Session Id' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'account_sessions_revoke input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is AccountSessionsRevokeOutput {
+    assertSchema(
+      value,
+      {
+        properties: { count: { title: 'Count', type: 'integer' } },
+        required: ['count'],
+        title: 'CountOutput',
+        type: 'object',
+      },
+      'account_sessions_revoke output',
     )
   },
 }
