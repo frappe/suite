@@ -408,8 +408,8 @@ frontend/src/
 
 ## Checks
 
-Frontend commands and `knip` run from the repository root; Python commands
-run from the app directory inside a bench. A count baseline lives under
+Every command runs from the repository root, which `pilot dev setup` links
+into its bench. A count baseline lives under
 `baselines/` and is rewritten by the check's
 `--update-baseline` flag.
 
@@ -417,7 +417,7 @@ run from the app directory inside a bench. A count baseline lives under
 |---|---|---|
 | Python format | `ruff format --check .` | enforced |
 | Python lint | `ruff check .` | enforced |
-| Python types | `mypy` (`suite/drive`, `suite/composition`) | module list in `pyproject.toml` only shrinks |
+| Python types | mypy, with the command in `suite/AGENTS.md` (`suite/drive`, `suite/composition`) | module list in `pyproject.toml` only shrinks |
 | Architecture (imports, Drive table writes) | `pilot frappe --site <site> run-tests --module suite.tests.test_architecture` | exact baseline |
 | Backend tests | `pilot frappe --site <site> run-tests --app suite` | enforced |
 | HTTP contract, Python to JSON | `pilot frappe --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
