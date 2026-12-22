@@ -23,10 +23,10 @@ from frappe.utils.synchronization import filelock
 
 from suite import content, drive
 from suite.content import ChainBroken, checker, convert, jobs
-from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR, readable_xlsx
+from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
 from suite.sheets.sync import agent as sync_agent
-from suite.sheets.sync import converts, downloads
+from suite.sheets.sync import converts, downloads, readable_xlsx
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync import rows as sync_rows
 from suite.sheets.sync.contents import CopyFailed

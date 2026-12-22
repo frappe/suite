@@ -3,7 +3,7 @@ import io
 import openpyxl
 from frappe.tests import UnitTestCase
 
-from suite.sheets.content import readable_xlsx
+from suite.sheets.sync import readable_xlsx
 
 
 def read(html: str) -> openpyxl.Workbook:
