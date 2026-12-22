@@ -4,6 +4,7 @@ import { appUrl, expect, joinFromPreview, joinHostAndGuest, test } from "../fixt
 import { meetHostName } from "../helpers/auth";
 import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
+import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 async function expectParticipantsAndVideo(hostPage: Page, guestPage: Page, guestName: string): Promise<void> {
 	await Promise.all([
@@ -66,13 +67,6 @@ async function expectScreenShareReceiving(page: Page): Promise<void> {
 	await expect(tile).toHaveCount(1, { timeout: 45_000 });
 	await expect(page.getByText(`${meetHostName}'s screen`)).toBeVisible();
 	await expectVideoReceiving(tile.locator("video").first());
-}
-
-async function clickScreenShare(page: Page): Promise<void> {
-	await page.locator('button[aria-label="Toggle screen share"]').evaluate((button) => {
-		if (!(button instanceof HTMLButtonElement)) throw new Error("Expected a screen share button");
-		button.click();
-	});
 }
 
 async function forceSFUReconnect(page: Page): Promise<void> {
@@ -238,10 +232,10 @@ test.describe("E2EE", () => {
 
 				const hostErrors = capturePageErrors(hostPage, ["request_consumer_keyframe"]);
 				const guestErrors = capturePageErrors(guest.page, ["request_consumer_keyframe"]);
-				await clickScreenShare(hostPage);
+				await startScreenShare(hostPage);
 
 				await expectScreenShareReceiving(guest.page);
-				await clickScreenShare(hostPage);
+				await stopScreenShare(hostPage);
 				await expect(guest.page.locator("[data-tile-id^='screenshare-']")).toHaveCount(0);
 				hostErrors.assertNoErrors();
 				guestErrors.assertNoErrors();
