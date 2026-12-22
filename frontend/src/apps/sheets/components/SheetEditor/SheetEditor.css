@@ -24,6 +24,17 @@
   z-index: var(--sn-z-raised);
   pointer-events: none;
 }
+.sn-version-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @apply px-6;
+  text-align: center;
+  background: var(--surface-base);
+  z-index: var(--sn-z-raised);
+}
 .sn-canvas-loading-spinner {
   color: var(--ink-gray-5);
 }

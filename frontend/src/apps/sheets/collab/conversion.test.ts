@@ -15,13 +15,13 @@ import { createFormatsEngine } from '../engine/formats'
 import { createMergeEngine } from '../engine/merge'
 import { createNamedRanges, definedNameChanges } from '../engine/named-ranges'
 import { createSlicerEngine } from '../engine/slicers'
+import { makeStores } from '../sync/editor/test-stores'
 import { parseCellId } from '../utils/cells'
 import { applyNumberFmt } from '../utils/format-number'
 import { convertSheetsData, OPEN_KEY } from './conversion'
 import { buildWorkbookFromDoc, glueBatch, glueCommand, readSheetInputs } from './load'
 import { isDocDayFirst, ROOT, roots, stateKey } from './schema'
 import { docSheets } from './stores'
-import { makeStores } from './test-tabs'
 
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })

@@ -20,8 +20,6 @@ import {
   type Axis,
 } from './schema'
 
-export { STORE_NAMES, type StoreName } from '../sync/editor/glueStores'
-
 export interface SheetRef {
   id: string
   name: string

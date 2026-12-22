@@ -392,9 +392,32 @@ describe('the sheet error and paused banners', () => {
         "This sheet couldn't be moved to the new version of Sheets",
       ),
     )
-    expect(root.textContent).toContain("It can't be opened in this version of Sheets.")
+    expect(root.textContent).toContain('Sheets can no longer open sheets in the old format.')
     expect(button(root, 'Reload')).toBeUndefined()
     expect(button(root, 'Back to home')).toBeDefined()
+  })
+})
+
+describe('a version from before the move to the new sync', () => {
+  it('says to make a copy in place of the grid, and keeps the version bar', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    const version = new TextEncoder().encode('{"schema":"sheets-document/2","codec":"yjs1"}')
+    app = createApp({
+      setup: () => () =>
+        h(SheetEditor, { id: 'sheet-1', version }, { banner: () => h('div', { 'data-bar': '' }) }),
+    })
+    app.use(createPinia())
+    app.mount(host)
+    const root = host
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('.sn-version-notice')?.textContent).toContain(
+        'This version is from before Sheets moved to its new format. Make a copy to see it.',
+      ),
+    )
+    expect(root.querySelector('[data-bar]')).not.toBeNull()
+    expect(root.querySelector('.sn-load-error')).toBeNull()
   })
 })
 

@@ -36,7 +36,6 @@ const LEGACY_NODE_THREADS = [
   'src/apps/sheets/collab/agent.test.ts',
   'src/apps/sheets/collab/check.test.ts',
   'src/apps/sheets/collab/encode.test.ts',
-  'src/apps/sheets/collab/glue.test.ts',
   'src/apps/sheets/collab/history.test.ts',
   'src/apps/sheets/collab/index.test.ts',
   'src/apps/sheets/collab/limits.test.ts',

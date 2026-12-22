@@ -30,8 +30,6 @@ function fakePort() {
   return port
 }
 
-export { makeStores }
-
 export type Stores = ReturnType<typeof makeStores>
 
 export interface Tab {

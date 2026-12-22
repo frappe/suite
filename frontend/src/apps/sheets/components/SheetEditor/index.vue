@@ -278,6 +278,10 @@
               <Spinner class="sn-canvas-loading-spinner" />
             </div>
 
+            <div v-if="versionNotice" class="sn-version-notice" role="status">
+              <p class="text-p-base text-ink-gray-7">{{ versionNotice }}</p>
+            </div>
+
             <div v-if="pivotBuilding" class="sn-pivot-building" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
               <span>{{ __('Building pivot…') }}</span>
@@ -782,7 +786,7 @@ import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
 import { readImportPreview } from '../../sync/editor/importPreview'
 import { changedCellMap } from '../../sync/editor/sheetSync'
-import { isOnNewSync, oldVersionText } from '../../sync/versionKind'
+import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { ptToPx, pxToPt } from '../../utils/font-points.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -2959,9 +2963,13 @@ async function _fitWrappedRows() {
   await grid?.fitWrappedRows?.()
 }
 
+const versionNotice = ref(null)
 async function _openVersion() {
   if (!isOnNewSync(props.version)) {
-    loadError.value = { kind: 'other', message: oldVersionText() }
+    await _startEngine()
+    versionNotice.value = __(
+      'This version is from before Sheets moved to its new format. Make a copy to see it.',
+    )
     return
   }
   try {

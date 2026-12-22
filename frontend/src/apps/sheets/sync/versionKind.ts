@@ -1,5 +1,3 @@
-import { translate as __ } from '@/platform/translation'
-
 export const NEWLINE = 10
 const SCHEMA = 'sheets-sync/1'
 
@@ -13,12 +11,3 @@ export function isOnNewSync(bytes: Uint8Array): boolean {
     return false
   }
 }
-
-const SAVED_COPY_START = new TextEncoder().encode('{"head":')
-
-export function isSavedCopy(bytes: Uint8Array): boolean {
-  return SAVED_COPY_START.every((byte, i) => bytes[i] === byte)
-}
-
-export const oldVersionText = () =>
-  __('This version is from before Sheets moved to its new format. Make a copy to see it.')
