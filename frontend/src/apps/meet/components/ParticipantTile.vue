@@ -52,27 +52,6 @@
       </div>
     </div>
 
-    <NamePill :name="resolvedDisplayName" :size="labelSize" :position="labelPosition">
-      <span v-if="isVideoPaused" role="img" :aria-label="__('Video paused')" class="shrink-0">
-        <span class="lucide-pause block size-3" aria-hidden="true" />
-      </span>
-      <template v-if="showAudioState">
-        <AudioIndicator
-          v-if="isAudioEnabled && audioStream"
-          :media-stream="audioStream"
-          :is-active="true"
-          :max-height="12"
-          :sensitivity="3.0"
-          active-color-class="bg-white"
-        />
-        <span
-          v-else-if="!isAudioEnabled"
-          class="lucide-mic-off w-3 h-3 shrink-0 -scale-x-100 text-white"
-          aria-hidden="true"
-        />
-      </template>
-    </NamePill>
-
     <div
       v-if="showReaction && currentReaction"
       class="absolute top-1 px-2 py-1 rounded-4 text-2xl pointer-events-none animate-pop"
@@ -103,77 +82,100 @@
       :is-local="isLocal"
     />
 
-    <div
-      v-if="showActionToolbar"
-      class="absolute bottom-2 right-2 flex items-center gap-0.5 rounded-full bg-gray-700 p-0.5 text-white opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-70 has-[:focus-visible]:!opacity-100 hover:!opacity-100 transition-opacity ring-1 ring-gray-800"
-      :class="{ '!opacity-100': isTileMenuOpen }"
-      @click.stop
-    >
-      <Button
-        v-if="canShowPinButton"
-        variant="ghost"
-        size="xs"
-        class="!rounded-full !text-white hover:!bg-gray-600"
-        :class="{ '!bg-gray-600': isPinned }"
-        :tooltip="
-          isTileHovered ? (isPinned ? __('Unpin participant') : __('Pin participant')) : undefined
-        "
-        @click="togglePin"
-      >
-        <template #icon>
-          <span-off v-if="isPinned" class="lucide-pin w-3.5 h-3.5" aria-hidden="true" />
-          <span v-else class="lucide-pin w-3.5 h-3.5" aria-hidden="true" />
+    <div class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center gap-2">
+      <NamePill :name="resolvedDisplayName" :size="labelSize">
+        <span v-if="isVideoPaused" role="img" :aria-label="__('Video paused')" class="shrink-0">
+          <span class="lucide-pause block size-3" aria-hidden="true" />
+        </span>
+        <template v-if="showAudioState">
+          <AudioIndicator
+            v-if="isAudioEnabled && audioStream"
+            :media-stream="audioStream"
+            :is-active="true"
+            :max-height="12"
+            :sensitivity="3.0"
+            active-color-class="bg-white"
+          />
+          <span
+            v-else-if="!isAudioEnabled"
+            class="lucide-mic-off w-3 h-3 shrink-0 -scale-x-100 text-white"
+            aria-hidden="true"
+          />
         </template>
-      </Button>
-      <Button
-        v-if="canResumeVideo"
-        variant="ghost"
-        size="xs"
-        icon="lucide-play"
-        class="!rounded-full !text-white hover:!bg-gray-600"
-        :aria-label="__('Resume video')"
-        @click="emit('toggle-video-pause')"
-      />
-      <Button
-        v-if="canShowHostControls && isAudioEnabled"
-        variant="ghost"
-        size="xs"
-        class="!rounded-full !text-white hover:!bg-gray-600"
-        :tooltip="isTileHovered ? __('Mute participant') : undefined"
-        @click="handleMute"
-      >
-        <template #icon>
-          <span class="lucide-mic-off w-3.5 h-3.5 -scale-x-100" aria-hidden="true" />
-        </template>
-      </Button>
-      <Button
-        v-if="canShowHostControls"
-        variant="ghost"
-        size="xs"
-        class="!rounded-full !text-white hover:!bg-gray-600"
-        :tooltip="isTileHovered ? __('Remove participant') : undefined"
-        @click="confirmRemove"
-      >
-        <template #icon>
-          <span class="lucide-user-x w-3.5 h-3.5" aria-hidden="true" />
-        </template>
-      </Button>
-      <Dropdown
-        v-if="tileActions.length"
-        v-model:open="isTileMenuOpen"
-        :options="tileActions"
-        side="top"
-        align="end"
+      </NamePill>
+
+      <div
+        v-if="showActionToolbar"
+        class="pointer-events-auto ml-auto flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-black/60 p-0.5 text-white opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 has-[:focus-visible]:!opacity-100 transition-opacity"
+        :class="{ '!opacity-100': isTileMenuOpen }"
+        @click.stop
       >
         <Button
+          v-if="canShowPinButton && !isToolbarFolded"
           variant="ghost"
           size="xs"
-          icon="lucide-ellipsis"
-          class="!rounded-full !text-white hover:!bg-gray-600"
-          :aria-label="__('Tile options for {0}', [resolvedDisplayName])"
+          :class="[toolbarButtonClass, { '!bg-white/20': isPinned }]"
+          :tooltip="
+            isTileHovered ? (isPinned ? __('Unpin participant') : __('Pin participant')) : undefined
+          "
+          @click="togglePin"
+        >
+          <template #icon>
+            <span v-if="isPinned" class="lucide-pin-off w-3.5 h-3.5" aria-hidden="true" />
+            <span v-else class="lucide-pin w-3.5 h-3.5" aria-hidden="true" />
+          </template>
+        </Button>
+        <Button
+          v-if="canResumeVideo && !isToolbarFolded"
+          variant="ghost"
+          size="xs"
+          icon="lucide-play"
+          :class="toolbarButtonClass"
+          :aria-label="__('Resume video')"
+          @click="emit('toggle-video-pause')"
         />
-      </Dropdown>
+        <Button
+          v-if="canMute && !isToolbarFolded"
+          variant="ghost"
+          size="xs"
+          :class="toolbarButtonClass"
+          :tooltip="isTileHovered ? __('Mute participant') : undefined"
+          @click="handleMute"
+        >
+          <template #icon>
+            <span class="lucide-mic-off w-3.5 h-3.5 -scale-x-100" aria-hidden="true" />
+          </template>
+        </Button>
+        <Button
+          v-if="canShowHostControls && !isToolbarFolded"
+          variant="ghost"
+          size="xs"
+          :class="toolbarButtonClass"
+          :tooltip="isTileHovered ? __('Remove participant') : undefined"
+          @click="confirmRemove"
+        >
+          <template #icon>
+            <span class="lucide-user-x w-3.5 h-3.5" aria-hidden="true" />
+          </template>
+        </Button>
+        <Dropdown
+          v-if="menuActions.length"
+          v-model:open="isTileMenuOpen"
+          :options="menuActions"
+          side="top"
+          align="end"
+        >
+          <Button
+            variant="ghost"
+            size="xs"
+            icon="lucide-ellipsis"
+            :class="toolbarButtonClass"
+            :aria-label="__('Tile options for {0}', [resolvedDisplayName])"
+          />
+        </Dropdown>
+      </div>
     </div>
+
     <Button
       v-if="isFullscreen"
       class="exit-tile-fullscreen absolute right-3 top-3"
@@ -186,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { useEventListener } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
 import { Button, Dropdown, toast, type DropdownActionOption } from 'frappe-ui'
 import { computed, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 
@@ -206,7 +208,6 @@ import NamePill from './NamePill.vue'
 import NetworkIndicator from './NetworkIndicator.vue'
 
 type TileSize = 'xs' | 'sm' | 'md'
-type TilePosition = 'bottom-left' | 'top-left' | 'top-right' | 'bottom-right'
 
 interface Props {
   participant: Participant
@@ -218,7 +219,6 @@ interface Props {
   isActiveSpeaker?: boolean
   videoRef: (el: unknown) => void
   labelSize?: TileSize
-  labelPosition?: TilePosition
   pinType?: 'screenshare' | 'participant'
   pinId?: string | null
   showPinButton?: boolean
@@ -242,7 +242,6 @@ const props = withDefaults(defineProps<Props>(), {
   isAudioEnabled: true,
   isActiveSpeaker: false,
   labelSize: 'md',
-  labelPosition: 'bottom-left',
   pinType: 'participant',
   pinId: null,
   showPinButton: true,
@@ -357,13 +356,6 @@ const tileActions = computed(() => {
   return actions
 })
 
-watch(
-  () => tileActions.value.length,
-  (length) => {
-    if (length === 0) isTileMenuOpen.value = false
-  },
-)
-
 const meetingCtx = useMeetingContext()
 const stage = useMeetingStage()
 const grid = stage?.grid ?? meetingCtx?.gridLayout
@@ -445,13 +437,7 @@ const canShowHostControls = computed(() => {
 
 const canResumeVideo = computed(() => props.interactive && props.isVideoPaused)
 
-const showActionToolbar = computed(
-  () =>
-    canShowPinButton.value ||
-    canResumeVideo.value ||
-    canShowHostControls.value ||
-    tileActions.value.length > 0,
-)
+const canMute = computed(() => canShowHostControls.value && props.isAudioEnabled)
 
 const handleMute = () => {
   hostControls?.muteParticipant(props.participant.user_id)
@@ -463,6 +449,56 @@ const confirmRemove = () =>
     canBan: props.participant.is_guest === true,
     remove: (ban) => hostControls?.kickParticipant(props.participant.user_id, ban),
   })
+
+const foldableActions = computed(() => {
+  const actions: DropdownActionOption[] = []
+  if (canShowPinButton.value) {
+    actions.push({
+      label: isPinned.value ? __('Unpin participant') : __('Pin participant'),
+      icon: isPinned.value ? 'lucide-pin-off' : 'lucide-pin',
+      onClick: togglePin,
+    })
+  }
+  if (canResumeVideo.value) {
+    actions.push({
+      label: __('Resume video'),
+      icon: 'lucide-play',
+      onClick: () => emit('toggle-video-pause'),
+    })
+  }
+  if (canMute.value) {
+    actions.push({ label: __('Mute participant'), icon: 'lucide-mic-off', onClick: handleMute })
+  }
+  if (canShowHostControls.value) {
+    actions.push({
+      label: __('Remove participant'),
+      icon: 'lucide-user-x',
+      onClick: confirmRemove,
+    })
+  }
+  return actions
+})
+
+const toolbarButtonClass =
+  '!rounded-full !text-white hover:!bg-white/20 active:!bg-white/30 data-[state=open]:!bg-white/20'
+
+const COMPACT_TILE_WIDTH = 240
+const { width: tileWidth } = useElementSize(tile)
+const actionCount = computed(() => foldableActions.value.length + tileActions.value.length)
+const isToolbarFolded = computed(
+  () => tileWidth.value > 0 && tileWidth.value < COMPACT_TILE_WIDTH && actionCount.value > 1,
+)
+const menuActions = computed(() =>
+  isToolbarFolded.value ? [...foldableActions.value, ...tileActions.value] : tileActions.value,
+)
+const showActionToolbar = computed(() => actionCount.value > 0)
+
+watch(
+  () => menuActions.value.length,
+  (length) => {
+    if (length === 0) isTileMenuOpen.value = false
+  },
+)
 </script>
 
 <style scoped>

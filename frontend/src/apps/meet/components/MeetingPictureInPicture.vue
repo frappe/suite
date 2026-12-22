@@ -25,7 +25,11 @@
               size="2xl"
             />
             <MeetCameraOffIcon v-else-if="!videoAvailable" class="size-10 text-ink-gray-5" />
-            <NamePill :name="participantName || __('Meeting')" role="status">
+            <NamePill
+              class="absolute bottom-2 left-2 !max-w-[calc(100%-1rem)]"
+              :name="participantName || __('Meeting')"
+              role="status"
+            >
               <span
                 v-if="!micOn"
                 class="lucide-mic-off size-3 shrink-0 -scale-x-100"
@@ -54,7 +58,11 @@
               class="h-full w-full object-cover"
             />
             <MeetAvatar v-else :image="secondAvatar" :label="secondAvatarLabel" size="2xl" />
-            <NamePill :name="secondName" role="status">
+            <NamePill
+              class="absolute bottom-2 left-2 !max-w-[calc(100%-1rem)]"
+              :name="secondName"
+              role="status"
+            >
               <span
                 v-if="remoteMuted"
                 class="lucide-mic-off size-3 shrink-0 -scale-x-100"
@@ -84,7 +92,11 @@
             :class="{ 'blur-md': presentation.local }"
           />
           <LocalScreenShareCover v-if="presentation.local" show-copy video-already-blurred />
-          <NamePill :name="presentation.label" role="status" />
+          <NamePill
+            class="absolute bottom-2 left-2 !max-w-[calc(100%-1rem)]"
+            :name="presentation.label"
+            role="status"
+          />
         </div>
       </div>
       <div

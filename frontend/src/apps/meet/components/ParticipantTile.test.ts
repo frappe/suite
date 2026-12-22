@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick, provide, ref } from 'vue'
 
 import { defaultVideoFit } from '../data/mediaPreferences'
 import ParticipantTile from './ParticipantTile.vue'
@@ -10,13 +10,19 @@ vi.mock('frappe-ui', async (importOriginal) => {
   return {
     ...original,
     Dropdown: defineComponent({
-      props: { open: Boolean },
+      props: { open: Boolean, options: { type: Array<{ label: string }>, default: () => [] } },
       emits: ['update:open'],
       setup(props, { emit }) {
         return () =>
           h('div', [
             h('button', { onClick: () => emit('update:open', true) }, 'Open tile menu'),
-            props.open ? h('div', { role: 'menu' }) : null,
+            props.open
+              ? h(
+                  'div',
+                  { role: 'menu' },
+                  props.options.map((option) => h('span', option.label)),
+                )
+              : null,
           ])
       },
     }),
@@ -42,19 +48,25 @@ afterEach(() => {
   defaultVideoFit.value = undefined
 })
 
-function mountTile(options: { screenShare?: boolean; interactive?: boolean } = {}) {
+function mountTile(options: { screenShare?: boolean; interactive?: boolean; host?: boolean } = {}) {
   const videoEnabled = ref(true)
   const root = document.createElement('div')
   const app = createApp({
-    setup: () => () =>
-      h(ParticipantTile, {
-        participant: { user_id: 'alice', user_name: 'Alice' },
-        interactive: options.interactive !== false,
-        pinType: options.screenShare ? 'screenshare' : 'participant',
-        isVideoEnabled: videoEnabled.value,
-        showNetworkState: false,
-        videoRef: () => {},
-      }),
+    setup() {
+      if (options.host) {
+        provide('isCurrentUserHost', ref(true))
+        provide('hostControls', { muteParticipant() {}, kickParticipant() {} })
+      }
+      return () =>
+        h(ParticipantTile, {
+          participant: { user_id: 'alice', user_name: 'Alice' },
+          interactive: options.interactive !== false,
+          pinType: options.screenShare ? 'screenshare' : 'participant',
+          isVideoEnabled: videoEnabled.value,
+          showNetworkState: false,
+          videoRef: () => {},
+        })
+    },
   })
   app.mount(root)
   cleanups.push(() => app.unmount())
@@ -90,6 +102,30 @@ describe('Participant tile', () => {
     await nextTick()
     expect(root.querySelector('button')).not.toBeNull()
     expect(root.querySelector('[role="menu"]')).toBeNull()
+  })
+
+  it('folds host controls into the menu on a phone-sized tile', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly notify: (entries: unknown[]) => void) {}
+        observe() {
+          this.notify([{ contentRect: { width: 120, height: 120 } }])
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    cleanups.push(() => vi.unstubAllGlobals())
+    const { root } = mountTile({ host: true })
+    await nextTick()
+
+    expect(root.querySelectorAll('button')).toHaveLength(1)
+    root.querySelector('button')?.click()
+    await nextTick()
+    const menu = tileElement(root, '[role="menu"]').textContent
+    expect(menu).toContain('Mute participant')
+    expect(menu).toContain('Remove participant')
   })
 
   it('zooms from the pointer only until the frame is reset', async () => {
