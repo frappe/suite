@@ -34,7 +34,7 @@ Sets or clears how cells look. A tab's format menu does the same.
 | Field | Value |
 | --- | --- |
 | `bold`, `italic`, `underline`, `strikethrough` | `true`. `false` clears it |
-| `fontSize` | pixels, 6 to 400 |
+| `fontSize` | pixels, 6 to 400 (the toolbar shows points: 13 px is 10 pt, 14 px is 10.5 pt) |
 | `fontFamily` | a font name, 1 to 200 characters |
 | `color` | text color, `#rrggbb` |
 | `backgroundColor` | fill color, `#rrggbb` |

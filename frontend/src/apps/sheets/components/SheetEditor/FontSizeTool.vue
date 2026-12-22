@@ -6,7 +6,7 @@
       size="sm"
       icon="lucide-minus"
       :tooltip="__('Decrease font size')"
-      :disabled="size <= FONT_MIN"
+      :disabled="pt <= FONT_MIN"
       @click="emit('adjust', -1)"
     />
     <Popover v-model:open="sizesOpen" trigger="manual" :auto-focus="false" align="center">
@@ -18,7 +18,7 @@
               size="sm"
               variant="ghost"
               :aria-label="__('Font size')"
-              :model-value="typedSize ?? size"
+              :model-value="typedSize ?? pt"
               :min="FONT_MIN"
               :max="FONT_MAX"
               @click="sizesOpen = true"
@@ -42,9 +42,9 @@
           as="button"
           type="button"
           class="text-center tabular-nums"
-          :selected="marked && n === size"
+          :selected="marked && n === pt"
           :active="n === hoveredSize"
-          :aria-current="(marked && n === size) || undefined"
+          :aria-current="(marked && n === pt) || undefined"
           @mouseenter="hoveredSize = n"
           @mouseleave="hoveredSize = null"
           @mousedown.prevent
@@ -60,7 +60,7 @@
       size="sm"
       icon="lucide-plus"
       :tooltip="__('Increase font size')"
-      :disabled="size >= FONT_MAX"
+      :disabled="pt >= FONT_MAX"
       @click="emit('adjust', 1)"
     />
   </div>
@@ -68,9 +68,11 @@
 
 <script setup lang="ts">
 import { Button, ItemListRow, Popover, TextInput, Tooltip } from 'frappe-ui'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
+
+import { ptToPx, pxToPt } from '../../utils/font-points.js'
 
 const props = withDefaults(
   defineProps<{
@@ -84,9 +86,10 @@ const emit = defineEmits<{
   set: [px: number]
 }>()
 
-const FONT_MIN = 8
-const FONT_MAX = 72
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
+const FONT_MIN = 6
+const FONT_MAX = 54
+const FONT_SIZES = [6, 7, 8, 9, 10, 11, 12, 14, 18, 24, 36, 48]
+const pt = computed(() => pxToPt(props.size))
 const sizesOpen = ref(false)
 const hoveredSize = ref<number | null>(null)
 const typedSize = ref<string | null>(null)
@@ -96,7 +99,7 @@ let picked = false
 function setSize(n: number) {
   typedSize.value = null
   sizesOpen.value = false
-  if (n !== props.size) emit('set', n)
+  if (n !== pt.value) emit('set', ptToPx(n))
 }
 function pickSize(n: number) {
   picked = true
@@ -110,9 +113,9 @@ function leaveField() {
 function applyTypedSize() {
   sizesOpen.value = false
   if (typedSize.value === null) return
-  const n = parseInt(typedSize.value, 10)
+  const n = Math.round(parseFloat(typedSize.value) * 2) / 2
   if (Number.isFinite(n)) setSize(Math.max(FONT_MIN, Math.min(FONT_MAX, n)))
-  else setSize(props.size)
+  else setSize(pt.value)
 }
 </script>
 
