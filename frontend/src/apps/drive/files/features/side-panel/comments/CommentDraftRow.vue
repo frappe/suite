@@ -24,7 +24,7 @@ const isNotPosted = computed(() => !props.draft.isPosting)
 const isExpanded = computed(() => (props.isHeld ? undefined : isOpen.value))
 const openLabel = computed(() => {
   if (props.isHeld) {
-    return __('Open draft')
+    return __('Open draft: {0}', [props.draft.text])
   }
 
   return undefined
