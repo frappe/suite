@@ -220,6 +220,48 @@ describe('comments not yet posted', () => {
     expect(document.activeElement?.textContent).toBe('All comments')
   })
 
+  it.each([
+    [
+      'on text',
+      'Add a comment on the text',
+      (list: ReturnType<typeof fakeDrafts>['list']) => list.start('on-some-text'),
+    ],
+    [
+      'on the whole document',
+      'Add a comment',
+      () => {
+        const box = document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Add a comment"]',
+        )!
+        box.focus()
+        box.value = 'Another thought'
+        box.dispatchEvent(new Event('input'))
+      },
+    ],
+  ])('stays in a comment %s started while the last one posts', async (_, box, start) => {
+    const { list } = fakeDrafts([{ text: 'New words' }])
+    const answer = Promise.withResolvers<string>()
+    list.post = async (draft) => {
+      draft.isSent = true
+      const thread = await answer.promise
+      list.discard(draft)
+
+      return thread
+    }
+
+    const { host } = showList({ threads: [WHOLE], drafts: list })
+    await settled()
+    host.querySelector('form')!.requestSubmit()
+    await settled()
+    start(list)
+    await settled()
+
+    answer.resolve(WHOLE.name)
+    await settled()
+
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(box)
+  })
+
   it('leaves another thread open when a new comment reaches Drive', async () => {
     const { list } = fakeDrafts([{ text: 'New words' }], ['thread-9'])
     const { host, opened } = showList({ drafts: list, openThread: 'whole' })
