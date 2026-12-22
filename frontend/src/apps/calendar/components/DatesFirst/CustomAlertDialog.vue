@@ -62,7 +62,14 @@
         />
       </div>
       <p class="text-p-sm text-ink-gray-6">{{ formatAlertPhrase(draft) }}</p>
-      <Button v-if="isMobile" variant="solid" size="lg" :label="__('Done')" @click="done" />
+      <Button
+        v-if="isMobile"
+        variant="solid"
+        size="lg"
+        :class="PHONE_ACTION"
+        :label="__('Done')"
+        @click="done"
+      />
     </div>
     <template v-if="!isMobile" #actions>
       <div class="flex justify-end gap-2">
@@ -85,7 +92,7 @@ import {
 } from '@/apps/calendar/utils/eventOptions'
 import { morningAlert, offsetAlert, type FormAlert } from '@/apps/calendar/utils/eventWrite'
 import { formatAlertPhrase } from '@/apps/calendar/utils/format'
-import { useScreenSize } from '@/platform/phone-width'
+import { PHONE_ACTION, useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const { alert, startDate } = defineProps<{ alert: FormAlert | null; startDate: string }>()

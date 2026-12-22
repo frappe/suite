@@ -34,21 +34,24 @@
     <div class="flex shrink-0 items-center justify-end sm:ml-auto">
       <Button
         v-if="!invite.exists"
-        class="max-sm:!h-10 max-sm:w-full"
+        class="max-sm:w-full"
+        :class="PHONE_ACTION"
         :label="__('Add to Calendar')"
         :loading="addInvite.isPending"
         @click="addInviteSubmit()"
       />
       <TabButtons
         v-else-if="invite.participant"
-        class="max-sm:w-full max-sm:[&>div>[data-slot=tab-button]]:flex-1 max-sm:[&>div]:w-full max-sm:[&>div]:p-0.5 max-sm:[&_[data-slot=tab-button]>span]:h-10 max-sm:[&_[data-slot=tab-button]>span]:w-full"
+        class="max-sm:w-full max-sm:[&>div>[data-slot=tab-button]]:flex-1 max-sm:[&>div]:w-full max-sm:[&_[data-slot=tab-button]>span]:w-full"
+        :class="PHONE_ACTION_TABS"
         :options="RSVP_OPTIONS"
         :model-value="selectedResponse"
         @update:model-value="handleRsvp"
       />
       <Button
         v-else
-        class="max-sm:!h-10 max-sm:w-full"
+        class="max-sm:w-full"
+        :class="PHONE_ACTION"
         variant="outline"
         :label="__('View in Calendar')"
         @click="viewInCalendar"
@@ -75,6 +78,7 @@ import { useUpcomingEvents } from '@/apps/mail/composables/useUpcomingEvents'
 import type { Attachment } from '@/apps/mail/types'
 import { raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
+import { PHONE_ACTION, PHONE_ACTION_TABS } from '@/platform/phone-width'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 

@@ -4,6 +4,7 @@
       v-if="touch"
       variant="solid"
       size="lg"
+      :class="PHONE_ACTION"
       :label="touchLabel ?? label"
       :disabled
       :loading
@@ -28,6 +29,8 @@
 
 <script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
+
+import { PHONE_ACTION } from '@/platform/phone-width'
 
 const {
   to,
