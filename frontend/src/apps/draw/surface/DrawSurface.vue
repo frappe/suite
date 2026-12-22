@@ -129,8 +129,20 @@ const notice = computed(() => {
   return ''
 })
 
+const explainsWhatShows = computed(
+  () =>
+    mode.value === 'refused' ||
+    hasTooManyShapes.value ||
+    isUnreadable.value ||
+    skippedShapes.value > 0,
+)
+
 const asksGuestToSignIn = computed(
-  () => !userSession.user.value && readable.value && mode.value !== 'failed' && !notice.value,
+  () =>
+    !userSession.user.value &&
+    readable.value &&
+    mode.value !== 'failed' &&
+    !explainsWhatShows.value,
 )
 
 function signInHref() {
