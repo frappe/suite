@@ -59,6 +59,7 @@ export function createCallKeys(options: {
 }) {
   const { server, participantId } = options
   const mls = new TsMlsEpochProtocolProvider()
+  const seenKeys = new Set<string>()
   let identity: Identity | undefined
   let epoch: EpochState | undefined
   let version = 0
@@ -102,7 +103,8 @@ export function createCallKeys(options: {
       try {
         const keyPackage = mls.decodeKeyPackage(bytesFromBase64(key_package))
         const claimed = mls.memberOf(keyPackage)
-        if (claimed.userId === participant && claimed.senderId === sender_id)
+        const usable = keyPackage.leafNode.capabilities.credentials.includes('basic')
+        if (usable && claimed.userId === participant && claimed.senderId === sender_id)
           return [{ ...claimed, keyPackage, keyed }]
       } catch {}
       return []
@@ -122,6 +124,7 @@ export function createCallKeys(options: {
     const members = mls.members(next.state)
     if (!members.some((member) => member.leafKey === by.leafKey)) return startOver()
     epoch = next
+    for (const key of mls.keysIn(next.state)) seenKeys.add(key)
     ownCommit = undefined
     waitingSince = undefined
     await options.onKey({
@@ -165,16 +168,17 @@ export function createCallKeys(options: {
     await adopt(genesis, by, offers)
   }
 
-  async function validOffers(offers: Offer[], by: Identity, current: EpochState) {
+  async function validOffers(offers: Offer[], by: Identity) {
     if (!offers.length) return []
-    const used = new Set(mls.keysIn(current.state))
+    const used = new Set(seenKeys)
     const trial = await mls.createGenesisEpoch(by.input)
     const valid: Offer[] = []
     for (const offer of offers) {
       const keys = mls.keysOf(offer.keyPackage)
       if (keys.some((key) => used.has(key))) continue
       try {
-        await mls.replaceMembers(trial.state, [offer.keyPackage], [])
+        const { epoch: joined } = await mls.replaceMembers(trial.state, [offer.keyPackage], [])
+        await mls.replaceMembers(joined.state, [], [])
         valid.push(offer)
         for (const key of keys) used.add(key)
         if (valid.length === MAX_JOINS_PER_COMMIT) break
@@ -206,17 +210,15 @@ export function createCallKeys(options: {
     const turn = staying.findIndex((leaf) => leaf.leafKey === by.leafKey)
     if (Date.now() - waitingSince < turn * COMMIT_TURN_MS) return
 
-    const joining = leaving.length ? [] : await validOffers(waiting, by, current)
+    const joining = leaving.length ? [] : await validOffers(waiting, by)
     if (!leaving.length && !joining.length) {
       unsettled = false
       waitingSince = undefined
       return
     }
-    const made = await mls.replaceMembers(
-      current.state,
-      joining.map((member) => member.keyPackage),
-      leaving,
-    )
+    const packages = joining.map((member) => member.keyPackage)
+    const made = await mls.replaceMembers(current.state, packages, leaving).catch(startOver)
+    if (!made) return
     const commit = bufferToBase64(mls.encodeCommit(made.commit))
     ownCommit = { commit, epoch: made.epoch }
     const { accepted } = await server.commit({
@@ -270,6 +272,7 @@ export function createCallKeys(options: {
       await changeMembers(epoch, by, offers, present)
       return
     }
+    if (changes.epochs.some((entry) => entry.commit === null)) waitingSince = undefined
     waitingSince ??= Date.now() + Math.random() * COMMIT_TURN_MS
     const someoneCanAddUs = changes.members.some(
       (member) => member.keyed && present.has(member.participant),

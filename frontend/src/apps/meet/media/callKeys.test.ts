@@ -132,20 +132,21 @@ async function agreed(
   return people[0].adopted.at(-1)!
 }
 
-async function copyKey(from: string, { publicPackage, privatePackage }: EpochKeyPackage) {
-  const { hpkePublicKey } = new TsMlsEpochProtocolProvider().decodeKeyPackage(
-    bytesFromBase64(from),
-  ).leafNode
+async function changeLeaf(
+  { publicPackage, privatePackage }: EpochKeyPackage,
+  changes: Partial<EpochKeyPackage['publicPackage']['leafNode']>,
+) {
   const { signature } = await getCiphersuiteImpl(
     getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
   )
   const key = privatePackage.signaturePrivateKey
-  const leafNode = await signLeafNodeKeyPackage(
-    { ...publicPackage.leafNode, hpkePublicKey },
-    key,
-    signature,
-  )
+  const leaf = { ...publicPackage.leafNode, ...changes }
+  const leafNode = await signLeafNodeKeyPackage(leaf, key, signature)
   return signKeyPackage({ ...publicPackage, leafNode }, key, signature)
+}
+
+function leafOf(keyPackage: string) {
+  return new TsMlsEpochProtocolProvider().decodeKeyPackage(bytesFromBase64(keyPackage)).leafNode
 }
 
 it('gives everyone who joins at once one key and replaces it when someone leaves', async () => {
@@ -317,10 +318,17 @@ it('still adds and removes people when others offer broken or copied keys', asyn
   const broken = (await packageFor('eve', 5)).publicPackage
   broken.signature[0] ^= 1
   const { members } = await server('ann').changes({ after: 0 })
-  const copied = await copyKey(members[0].key_package, await packageFor('fay', 6))
+  const [annKey, benKey] = members.map((member) => leafOf(member.key_package).hpkePublicKey)
+  const copied = await changeLeaf(await packageFor('fay', 6), { hpkePublicKey: annKey })
+  const zero = await changeLeaf(await packageFor('gus', 7), { hpkePublicKey: new Uint8Array(32) })
+  const hal = await packageFor('hal', 8)
+  const { capabilities } = hal.publicPackage.leafNode
+  const unable = await changeLeaf(hal, { capabilities: { ...capabilities, credentials: [] } })
   for (const [name, sender_id, keyPackage] of [
     ['eve', 5, broken],
     ['fay', 6, copied],
+    ['gus', 7, zero],
+    ['hal', 8, unable],
   ] as const) {
     present.add(name)
     await server(name).offer({
@@ -331,7 +339,15 @@ it('still adds and removes people when others offer broken or copied keys', asyn
   const cal = join('cal')
   await agreed([ann, ben, cal], ['ann', 'ben', 'cal'])
   leave('ben')
-  await agreed([ann, cal], ['ann', 'cal', 'fay'])
+  await agreed([ann, cal], ['ann', 'cal'])
+  const reused = await changeLeaf(await packageFor('ivy', 9), { hpkePublicKey: benKey })
+  present.add('ivy')
+  await server('ivy').offer({
+    sender_id: 9,
+    key_package: bufferToBase64(mls.encodeKeyPackage(reused)),
+  })
+  const dan = join('dan')
+  await agreed([ann, cal, dan], ['ann', 'cal', 'dan'])
 })
 
 it('keeps going when a member adds someone with a copied key', async () => {
@@ -368,7 +384,8 @@ it('keeps going when a member adds someone with a copied key', async () => {
     eve.publicPackage,
     eve.privatePackage,
   )
-  const signed = await copyKey(members[0].key_package, await packageFor('copy', 6))
+  const { hpkePublicKey } = leafOf(members[0].key_package)
+  const signed = await changeLeaf(await packageFor('copy', 6), { hpkePublicKey })
   const { commit } = await mls.replaceMembers(joined.state, [signed], [])
   const resume = Promise.withResolvers<void>()
   paused = resume.promise

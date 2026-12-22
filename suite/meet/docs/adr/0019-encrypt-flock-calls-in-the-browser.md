@@ -20,6 +20,8 @@ participant to commit and times them out, which needs a server that tracks who i
   them in the group. This needs `ts-mls` 1.6.4 or later: before that, someone removed alone could still work
   out the next key. That version refuses some valid joins after people have left
   ([#860](https://github.com/LukaJCB/ts-mls/issues/860)); the browser then offers a new package and joins.
+- A key package is tried in a throwaway group first, and one that reuses a key the group has seen is refused.
+  If a change still cannot be made, the group starts over.
 - Joining or leaving changes the key. Browsers read frames under the old key for two seconds and switch
   what they send after half a second, so the change does not freeze video.
 - A track is read only with the signing key of the participant Flock says owns it, and that key must match

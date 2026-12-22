@@ -4,6 +4,7 @@ import { appUrl, expect, joinFromPreview, joinHostAndGuest, test as base } from 
 import { meetHostName } from "../helpers/auth";
 import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
+import { clearMeetingRateLimits } from "../helpers/meeting";
 import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 const test = base.extend({
@@ -195,6 +196,7 @@ test.describe("E2EE", () => {
 				]);
 
 				await guest.page.goto(appUrl("/meet/"));
+				await clearMeetingRateLimits(hostPage.request);
 				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(1, {
 					timeout: 30_000,
 				});
@@ -242,6 +244,7 @@ test.describe("E2EE", () => {
 				]);
 
 				await hostPage.goto(appUrl("/meet/"));
+				await clearMeetingRateLimits(hostPage.request);
 
 				await expect(guest.page.locator("[data-participant-id]:not(audio)")).toHaveCount(1, {
 					timeout: 30_000,
