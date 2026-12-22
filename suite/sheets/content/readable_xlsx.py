@@ -21,6 +21,10 @@ class NothingToExport(Exception):
     """The sheet has no readable copy to build a file from."""
 
 
+class TooLarge(Exception):
+    """The readable copy holds more cells than a file is built from here."""
+
+
 def tab_title(name: str, taken: set[str]) -> str:
     """Answer `name` as an Excel tab name that no name in `taken` (compared in lower case) already uses."""
     base = TITLE_FORBIDDEN.sub(" ", name).strip().strip("'").strip()[:TITLE_MAX] or "Sheet"
@@ -42,11 +46,14 @@ def typed_value(text: str) -> str | int | float:
     return float(text) if "." in text else int(text)
 
 
-def xlsx(html: str | None) -> bytes:
+def xlsx(html: str | None, max_cells: int) -> bytes:
     """Answer the .xlsx file of a readable copy: one tab per table, each cell as it was typed; raise
-    `NothingToExport` when there is no copy."""
+    `NothingToExport` when there is no copy, `TooLarge` when it holds more than `max_cells` cells."""
     if not html or "<table" not in html:
         raise NothingToExport
+
+    if html.count("<td") > max_cells:
+        raise TooLarge
 
     book = openpyxl.Workbook()
     book.remove(book.active)

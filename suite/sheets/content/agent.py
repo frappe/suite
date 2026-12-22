@@ -477,9 +477,13 @@ def unmoved_xlsx(node: str) -> tuple[str, bytes]:
     """Answer the file name and the .xlsx file of a sheet the convert gave up on, built from its readable copy: what
     was typed in each tab, with no looks."""
     try:
-        data = readable_xlsx.xlsx(frappe.db.get_value("Sheet", {"node": node}, "html"))
+        data = readable_xlsx.xlsx(
+            frappe.db.get_value("Sheet", {"node": node}, "html"), downloads.LIMITS["cells"]
+        )
     except readable_xlsx.NothingToExport:
         raise SheetsRefused(download_words(downloads.NO_COPY)) from None
+    except readable_xlsx.TooLarge:
+        raise SheetsRefused(download_words(downloads.TOO_LARGE)) from None
 
     return xlsx_name(drive.node_title(node)), data
 

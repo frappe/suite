@@ -12,6 +12,10 @@ class TestReasonIn(UnitTestCase):
         stderr = b"file:///bundle.js:10\n  throw x\n  ^\n\nTypeError: x is not a function\n    at run (bundle.js:1:1)\n"
         self.assertEqual(node.reason_in(stderr), "TypeError: x is not a function")
 
+    def test_a_tab_indented_source_line_that_throws_an_error_is_not_the_reason(self):
+        stderr = b'bundle.cjs:2\n\tif (true) throw new Error("boom");\n^\n\nError: boom\n    at run (bundle.cjs:2:1)\n'
+        self.assertEqual(node.reason_in(stderr), "Error: boom")
+
     def test_a_child_that_printed_nothing_is_named_so(self):
         self.assertEqual(node.reason_in(b""), node.NO_OUTPUT)
         self.assertEqual(node.reason_in(b" \n\n"), node.NO_OUTPUT)

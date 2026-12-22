@@ -11,7 +11,7 @@ from frappe.utils import get_test_client
 from frappe.utils.logging import connection_for
 
 from suite import drive
-from suite.sheets.sync import converts
+from suite.sheets.sync import converts, downloads
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync, remove_test_users
 from suite.tests.utils import ensure_user, session_for
 
@@ -59,7 +59,7 @@ class TestUnmovedSheet(IntegrationTestCase):
         connection_for("Error Log").delete("Error Log", {"reference_name": self.node})
         frappe.db.commit()
 
-    def fail(self, times: int) -> None:
+    def fail_convert(self, times: int) -> None:
         for _ in range(times):
             converts.log_outcome({}, {self.node: "the converter failed: exit 1: boom"})
         frappe.db.commit()
@@ -89,22 +89,22 @@ class TestUnmovedSheet(IntegrationTestCase):
         self.assertFalse(converts.is_given_up(self.node))
         self.assertEqual(json.loads(self.ask(OWNER, "{node}/sync").get_data()), {"state": "old"})
 
-        self.fail(converts.MAX_TRIES - 1)
+        self.fail_convert(converts.MAX_TRIES - 1)
         self.assertFalse(converts.is_given_up(self.node))
         self.assertEqual(json.loads(self.ask(OWNER, "{node}/sync").get_data()), {"state": "old"})
 
-        self.fail(1)
+        self.fail_convert(1)
         self.assertTrue(converts.is_given_up(self.node))
         self.assertEqual(json.loads(self.ask(OWNER, "{node}/sync").get_data()), {"state": "unmoved"})
 
     def test_a_reader_is_told_it_is_unmoved_and_an_outsider_is_not(self):
-        self.fail(converts.MAX_TRIES)
+        self.fail_convert(converts.MAX_TRIES)
         self.share(READER)
         self.assertEqual(json.loads(self.ask(READER, "{node}/sync").get_data()), {"state": "unmoved"})
         self.assertIn(self.ask(OUTSIDER, "{node}/sync").status_code, (403, 404))
 
     def test_the_file_of_an_unmoved_sheet_holds_what_was_typed_one_tab_each(self):
-        self.fail(converts.MAX_TRIES)
+        self.fail_convert(converts.MAX_TRIES)
         response = self.ask(OWNER, "spreadsheets/{node}/xlsx")
 
         self.assertEqual(response.status_code, 200, response.get_data()[:300])
@@ -119,22 +119,29 @@ class TestUnmovedSheet(IntegrationTestCase):
         self.assertEqual(book["Notes"]["B2"].value, "a & b")
 
     def test_the_file_needs_read_access_and_a_reader_gets_it(self):
-        self.fail(converts.MAX_TRIES)
+        self.fail_convert(converts.MAX_TRIES)
         self.assertIn(self.ask(OUTSIDER, "spreadsheets/{node}/xlsx").status_code, (403, 404))
         self.share(READER)
         self.assertEqual(self.ask(READER, "spreadsheets/{node}/xlsx").status_code, 200)
 
     def test_a_sheet_still_trying_to_convert_is_not_built_from_its_copy(self):
-        self.fail(converts.MAX_TRIES - 1)
+        self.fail_convert(converts.MAX_TRIES - 1)
         response = self.ask(OWNER, "spreadsheets/{node}/xlsx")
         self.assertNotEqual(response.status_code, 200)
         self.assertIn("NEW_SYNC_ONLY", response.get_data(as_text=True))
 
     def test_an_unmoved_sheet_with_no_readable_copy_is_refused_in_words(self):
-        self.fail(converts.MAX_TRIES)
+        self.fail_convert(converts.MAX_TRIES)
         docname = frappe.db.get_value("Drive Node", self.node, "content_docname")
         frappe.db.set_value("Sheet", docname, "html", "")
         frappe.db.commit()
         response = self.ask(OWNER, "spreadsheets/{node}/xlsx")
         self.assertNotEqual(response.status_code, 200)
         self.assertIn("NO_COPY", response.get_data(as_text=True))
+
+    def test_an_unmoved_sheet_with_too_many_cells_is_refused_as_too_large(self):
+        self.fail_convert(converts.MAX_TRIES)
+        with patch.dict(downloads.LIMITS, cells=1):
+            response = self.ask(OWNER, "spreadsheets/{node}/xlsx")
+        self.assertNotEqual(response.status_code, 200)
+        self.assertIn("TOO_LARGE", response.get_data(as_text=True))

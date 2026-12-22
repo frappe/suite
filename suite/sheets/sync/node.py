@@ -18,6 +18,7 @@ HEAP_MB = 1024
 TIMEOUT_S = 240
 OUT_OF_MEMORY = re.compile(r"heap out of memory|allocation failed|out of memory", re.IGNORECASE)
 OUT_OF_DATE = "Sheets: the converter bundle is out of date, rebuild it"
+ERROR_LINE = re.compile(r"\s*(\w*Error|FATAL)\b")
 NO_OUTPUT = "the converter printed nothing"
 NO_ERROR_LINE = "no line of its output names an error"
 OUT_OF_DATE_KEY = "suite_sheets_converter_out_of_date"
@@ -107,5 +108,5 @@ def reason_in(stderr: bytes) -> str:
     if not text.strip():
         return NO_OUTPUT
 
-    named = next((line for line in text.splitlines() if "Error" in line or "FATAL" in line), "")
+    named = next((line.strip() for line in text.splitlines() if ERROR_LINE.match(line)), "")
     return checker.plain_reason(named) or NO_ERROR_LINE

@@ -3,6 +3,8 @@ import { translate as __ } from '@/platform/translation'
 
 import { withProgress } from './feedback'
 
+const REVOKE_MS = 60_000
+
 export async function downloadUnmoved(
   node: string,
   title: string,
@@ -14,10 +16,9 @@ export async function downloadUnmoved(
     __('Preparing {0}…', [name]),
     async () => {
       const blob = await ask(node)
-      Object.assign(document.createElement('a'), {
-        href: URL.createObjectURL(blob),
-        download: name,
-      }).click()
+      const href = URL.createObjectURL(blob)
+      Object.assign(document.createElement('a'), { href, download: name }).click()
+      setTimeout(() => URL.revokeObjectURL(href), REVOKE_MS)
       return true
     },
     { failed: __("Couldn't download {0}", [name]) },
