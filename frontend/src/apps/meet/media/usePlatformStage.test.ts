@@ -38,14 +38,76 @@ function mountDemandStage(
   })
   const app = createApp({
     components: { Stage },
-    template: '<Stage />',
     setup() {
       usePlatformStage(snapshot, ref({ user_id: 'local' }), () => () => {}, client)
     },
+    template: '<Stage />',
   })
   app.mount(document.createElement('div'))
   return { snapshot, setReceiverDemand, unmount: () => app.unmount() }
 }
+
+it.each([
+  [319, 0],
+  [320, 1],
+  [370, 1],
+  [479, 1],
+  [480, 1],
+  [639, 1],
+  [640, 2],
+  [720, 2],
+  [960, 2],
+])('selects the gallery layer for a %i px tile', async (width, spatialLayer) => {
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    (stage) => {
+      const tile = document.createElement('video')
+      Object.defineProperty(tile, 'clientWidth', { value: width })
+      stage.video.remote('remote', tile)
+      stage.setVisibleParticipants(['remote'])
+    },
+  )
+  try {
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [{ producerId: 'camera', spatialLayer, temporalLayer: 2 }],
+      pins: [],
+    })
+  } finally {
+    unmount()
+  }
+})
+
+it('adapts a 468 px camera when the gallery crosses nine visible cameras without a resize', async () => {
+  const ids = Array.from({ length: 10 }, (_, i) => 'camera-' + i)
+  let show!: (ids: string[]) => void
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    ids.map((connection) => ({ id: connection, connection, source: 'camera', kind: 'video' })),
+    (stage) => {
+      show = stage.setVisibleParticipants
+      const tile = document.createElement('video')
+      Object.defineProperty(tile, 'clientWidth', { value: 468 })
+      stage.video.remote(ids[0], tile)
+    },
+  )
+  try {
+    for (const [count, layer] of [
+      [9, 1],
+      [10, 0],
+      [9, 1],
+    ]) {
+      show(ids.slice(0, count))
+      await nextTick()
+      expect(setReceiverDemand.mock.lastCall?.[1].visible[0]).toEqual({
+        producerId: ids[0],
+        spatialLayer: layer,
+        temporalLayer: 2,
+      })
+    }
+  } finally {
+    unmount()
+  }
+})
 
 it('requests full quality for a pinned camera within the automatic camera budget', async () => {
   const { setReceiverDemand, unmount } = mountDemandStage(

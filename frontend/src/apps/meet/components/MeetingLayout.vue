@@ -86,7 +86,7 @@
         :style="{ ...tileStyle, order: slot + 1 }"
       />
 
-      <template v-for="participant in allParticipants" :key="`group-${participant.user_id}`">
+      <template v-for="participant in renderedParticipants" :key="`group-${participant.user_id}`">
         <ParticipantTile
           v-bind="getParticipantTileBindings(participant)"
           @toggle-video-pause="toggleVideoPause(participant.user_id)"
@@ -403,18 +403,20 @@ const {
   { localTileCount: props.showLocalTile ? 1 : 0 },
 )
 
+const visibleParticipants = computed(() =>
+  allParticipants.value.filter(
+    (participant) =>
+      participant.isVisible ||
+      isPinnedParticipant(participant.user_id) ||
+      fullscreenCameraId.value === participant.user_id,
+  ),
+)
+const renderedParticipants = stage ? visibleParticipants : allParticipants
+
 watch(
   [
     () => sfuManager?.value ?? null,
-    () =>
-      allParticipants.value
-        .filter(
-          (participant) =>
-            participant.isVisible ||
-            isPinnedParticipant(participant.user_id) ||
-            fullscreenCameraId.value === participant.user_id,
-        )
-        .map((participant) => participant.user_id),
+    () => visibleParticipants.value.map((participant) => participant.user_id),
     () => [...pausedVideoParticipants.value],
   ],
   ([manager, participantIds, pausedParticipantIds]) => {
