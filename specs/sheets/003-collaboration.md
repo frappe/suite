@@ -1,6 +1,6 @@
 # Sheets: editing together
 
-Status: superseded. Sheets collaborates through Yjs on the Drive content layer (frappe/suite#963): see `frontend/src/apps/sheets/collab/room.ts` and `SheetEditor/useCollabRoom.ts`. The Hocuspocus server this spec builds on, and the realtime relay files it names (`collab/frappe-provider.js`, `collab/awareness.js`), have been removed.
+Status: superseded. Sheets collaborates through its own sync: see `frontend/src/apps/sheets/sync/editor/` and `SheetEditor/useCollabRoom.ts`. The Hocuspocus server this spec builds on, and the realtime relay files it names (`collab/frappe-provider.js`, `collab/awareness.js`), have been removed.
 
 ## Current document identity
 

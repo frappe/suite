@@ -1,7 +1,7 @@
 import { computed, nextTick, onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue'
 
 import type { Grid } from '../../canvas/types'
-import type { PresentUser } from '../../collab/presence'
+import type { PresentUser } from '../../sync/editor/presence'
 
 export type FollowedPerson = Pick<PresentUser, 'user' | 'pid' | 'sub_sheet' | 'cell' | 'view'>
 

@@ -45,20 +45,13 @@ const LEGACY_NODE_THREADS = [
   'src/apps/sheets/collab/split.test.ts',
   'src/apps/sheets/collab/state.test.ts',
   'src/apps/sheets/collab/types.test.ts',
-  'src/apps/sheets/collab/undo.fuzz.test.ts',
   'src/apps/writer/collab/bundles.test.ts',
 ]
 
 const LEGACY_NATIVE_THREADS = [
   'src/apps/sheets/collab/bundles.test.ts',
   'src/apps/sheets/collab/conversion.test.ts',
-  'src/apps/sheets/collab/cut-paste.test.ts',
-  'src/apps/sheets/collab/engine-cache.test.ts',
   'src/apps/sheets/collab/html.test.ts',
-  'src/apps/sheets/collab/messages.test.ts',
-  'src/apps/sheets/collab/open-sync.test.ts',
-  'src/apps/sheets/collab/restore.test.ts',
-  'src/apps/sheets/collab/room.test.ts',
   'src/apps/sheets/sync/session/**/*.test.{js,ts}',
   'src/apps/sheets/sync/versionFile.test.ts',
   'src/router/staticRoutes.test.ts',

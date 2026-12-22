@@ -743,9 +743,7 @@ import {
 } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import * as Y from 'yjs'
 
-import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
@@ -755,10 +753,6 @@ import { translate as __ } from '@/platform/translation'
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
 import { lineModeOf } from '../../canvas/selection'
-import { changedCellMap } from '../../collab/changes'
-import { buildWorkbookFromDoc } from '../../collab/load'
-import { readStoredVersion } from '../../collab/restore'
-import { isDocDayFirst } from '../../collab/schema'
 import { fromDayFirst, toDayFirst } from '../../core/date-order'
 import { borderFrom, drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
@@ -787,7 +781,8 @@ import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
 import { readImportPreview } from '../../sync/editor/importPreview'
-import { isOnNewSync } from '../../sync/versionKind'
+import { changedCellMap } from '../../sync/editor/sheetSync'
+import { isOnNewSync, oldVersionText } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { ptToPx, pxToPt } from '../../utils/font-points.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -1099,12 +1094,6 @@ const collab = useCollabRoom({
   onReopen: () => emit('reopen'),
   onStillPreparing: () => void _showPreview(),
   startEngine: _startEngineOn,
-  readConversion: () =>
-    client.query(
-      api.sheets.documents.conversion,
-      { name: props.id },
-      { context: props.requestContext },
-    ),
 })
 async function _startEngineOn(port) {
   await _startEngine(null, port)
@@ -2025,35 +2014,34 @@ const menuBar = computed(() =>
 
 let _sheetTabs = null
 const saveError = ref('')
-const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJson } =
-  usePersistence({
-    engine: {
-      start: _startEngine,
-      toBytes: _engineBytes,
-      client: _client,
-      syncDefinedNames: _syncDefinedNames,
-    },
-    formats,
-    merge,
-    comments,
-    validation,
-    protection,
-    condFormat,
-    sortFilter,
-    slicers,
-    pivot,
-    charts,
-    namedRanges,
-    getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
-    applyViewState: (s) => {
-      if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
-      else grid?.viewRestore?.(s)
-      _fitWrappedRowsSoon()
-    },
-    currentTitle,
-    requestContext: props.requestContext,
-    isDayFirst: () => isDayFirst.value,
-  })
+const { loadError, legacyCurrent, importedFrom, loadSheet, workbookJson } = usePersistence({
+  engine: {
+    start: _startEngine,
+    toBytes: _engineBytes,
+    client: _client,
+    syncDefinedNames: _syncDefinedNames,
+  },
+  formats,
+  merge,
+  comments,
+  validation,
+  protection,
+  condFormat,
+  sortFilter,
+  slicers,
+  pivot,
+  charts,
+  namedRanges,
+  getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
+  applyViewState: (s) => {
+    if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
+    else grid?.viewRestore?.(s)
+    _fitWrappedRowsSoon()
+  },
+  currentTitle,
+  requestContext: props.requestContext,
+  isDayFirst: () => isDayFirst.value,
+})
 useFailureToasts(() => !!loadError.value)
 
 const phone = usePhone()
@@ -2900,7 +2888,7 @@ async function _openCollab() {
   await _startEngine()
   let state
   try {
-    state = await collab.open(_client())
+    state = await collab.open()
   } catch (error) {
     console.error('[sheets] could not open the live room', error)
     collabState.value = 'failed'
@@ -2911,7 +2899,7 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
-  if (state === 'unmoved') {
+  if (state === 'old' || state === 'unmoved') {
     loadError.value = { kind: 'unmoved', message: '' }
     return true
   }
@@ -2972,36 +2960,20 @@ async function _fitWrappedRows() {
 }
 
 async function _openVersion() {
+  if (!isOnNewSync(props.version)) {
+    loadError.value = { kind: 'other', message: oldVersionText() }
+    return
+  }
   try {
-    if (isOnNewSync(props.version)) {
-      const { showVersion } = await import('../../sync/editor/versions')
-      const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
-      isDayFirst.value = shown.isDayFirst
-      _afterWorkbookLoaded()
-      return
-    }
-    const stored = await readStoredVersion(props.version)
-    if (!stored) throw new Error('unreadable version')
-    if ('body' in stored) await loadBody(stored.body, { inDrive: true })
-    else await _buildFromState(stored.state)
+    const { showVersion } = await import('../../sync/editor/versions')
+    const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
+    isDayFirst.value = shown.isDayFirst
   } catch (error) {
     console.error('[sheets] could not show a version', error)
     loadError.value = { kind: 'other', message: __("This version can't be shown.") }
     return
   }
   _afterWorkbookLoaded()
-  void _recomputeAllPivots()
-}
-async function _buildFromState(state) {
-  await _startEngine()
-  const doc = new Y.Doc()
-  try {
-    Y.applyUpdate(doc, state)
-    isDayFirst.value = isDocDayFirst(doc)
-    await buildWorkbookFromDoc(doc, _client(), _glueStores())
-  } finally {
-    doc.destroy()
-  }
 }
 function showChanges(cells) {
   grid?.setDiffOverlay(cells ? changedCellMap(cells) : null)

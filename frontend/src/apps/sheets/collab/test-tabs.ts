@@ -5,16 +5,7 @@ import * as Y from 'yjs'
 
 import { createWorkbookClient, type WorkbookClient } from '../core/client'
 import { createWorkerHost } from '../core/worker'
-import { createChartEngine } from '../engine/charts'
-import { createCommentsEngine } from '../engine/comments'
-import { createCondFormatEngine } from '../engine/cond-format'
-import { createFormatsEngine } from '../engine/formats'
-import { createMergeEngine } from '../engine/merge'
-import { createNamedRanges } from '../engine/named-ranges'
-import { createPivotEngine } from '../engine/pivot'
-import { createProtectionEngine } from '../engine/protection'
-import { createSlicerEngine } from '../engine/slicers'
-import { createValidationEngine } from '../engine/validation'
+import { makeStores } from '../sync/editor/test-stores'
 import { cellId, parseCellId } from '../utils/cells'
 import { createGlue, type Glue } from './glue'
 import { axis, parseCellKey, roots } from './schema'
@@ -39,25 +30,7 @@ function fakePort() {
   return port
 }
 
-export function makeStores() {
-  let view: Record<string, unknown> = {}
-  return {
-    formats: createFormatsEngine(),
-    comments: createCommentsEngine(),
-    validation: createValidationEngine(),
-    merge: createMergeEngine(),
-    protection: createProtectionEngine(),
-    view: {
-      snapshot: () => structuredClone(view),
-      restore: (v: Record<string, unknown>) => (view = v),
-    },
-    condFormat: createCondFormatEngine(),
-    slicers: createSlicerEngine(),
-    charts: createChartEngine(),
-    pivot: createPivotEngine(),
-    namedRanges: createNamedRanges(),
-  }
-}
+export { makeStores }
 
 export type Stores = ReturnType<typeof makeStores>
 

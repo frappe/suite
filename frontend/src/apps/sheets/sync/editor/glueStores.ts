@@ -32,6 +32,25 @@ export interface GlueStores {
   namedRanges?: Store<NamedRangesSnapshot>
 }
 
+export type StoreName = keyof GlueStores
+
+export const STORE_NAMES: readonly StoreName[] = [
+  'formats',
+  'comments',
+  'validation',
+  'merge',
+  'protection',
+  'sortFilter',
+  'view',
+  'hiddenGridlines',
+  'tabColors',
+  'condFormat',
+  'slicers',
+  'charts',
+  'pivot',
+  'namedRanges',
+]
+
 export function heldStore<Snapshot>(first: Snapshot): Store<Snapshot> {
   let value = first
   return { snapshot: () => structuredClone(value), restore: (next) => (value = next) }

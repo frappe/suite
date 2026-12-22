@@ -1,7 +1,7 @@
-import type { LineChange } from '../../collab/sheet-sync'
 import type { NonBatchCommand } from '../../core/commands'
 import type { Lists, Tab } from '../lists'
 import type { PageEdit } from './messages'
+import type { LineChange } from './sheetSync'
 
 let newTabs = 0
 

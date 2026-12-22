@@ -1,5 +1,3 @@
-import type { SheetSync, SyncEvents } from '../../collab/sheet-sync'
-import { makeStores } from '../../collab/test-tabs'
 import { createWorkbookClient, type WorkbookClient } from '../../core/client'
 import { createSheetValues } from '../../engine/sheet-values'
 import type { SortFilterSnapshot } from '../../engine/sortFilter'
@@ -15,6 +13,8 @@ import type { PreparedRestore } from './editorSync'
 import { SyncHost } from './host'
 import type { FromWorker, ToWorker } from './messages'
 import { openEditorSync, type WorkerLink } from './open'
+import type { SheetSync, SyncEvents } from './sheetSync'
+import { makeStores } from './test-stores'
 import { isRecord } from './values'
 
 export function allStores() {

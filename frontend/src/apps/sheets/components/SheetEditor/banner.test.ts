@@ -165,7 +165,6 @@ vi.mock('./useCollabRoom', async () => {
       preparing: ref(false),
       isDayFirst: ref(false),
       setDayFirst: vi.fn(),
-      conversion: ref(null),
       showFailedImport: vi.fn(),
       dispatch: vi.fn(),
       server: () => null,
@@ -383,6 +382,19 @@ describe('the sheet error and paused banners', () => {
 
     expect(reopened).not.toHaveBeenCalled()
     expect(closed).toHaveBeenCalledOnce()
+  })
+
+  it('says a sheet still on the old sync could not be moved, and opens nothing in its place', async () => {
+    collab.open.mockImplementation(async () => 'old')
+    const { root } = await mountEditor(false)
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain(
+        "This sheet couldn't be moved to the new version of Sheets",
+      ),
+    )
+    expect(root.textContent).toContain("It can't be opened in this version of Sheets.")
+    expect(button(root, 'Reload')).toBeUndefined()
+    expect(button(root, 'Back to home')).toBeDefined()
   })
 })
 

@@ -14,7 +14,6 @@ import {
   type DocumentSession,
   type DocumentVersion,
 } from '@/apps/drive'
-import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
 import SheetNotice from '@/apps/sheets/components/SheetEditor/SheetNotice.vue'
 import { usePhone } from '@/apps/sheets/components/SheetEditor/usePhone'
@@ -24,6 +23,7 @@ import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
+import type { ChangedCell } from '../sync/editor/sheetSync'
 import { createSheetAccess } from './access'
 import { cellCommentAnchors } from './commentPlaces'
 import { useDocumentLeaveGuard, type DocumentSaveState } from './navigation'
@@ -322,10 +322,8 @@ function makeCopy(version: DocumentVersion) {
     ],
     confirmLabel: __('Make a copy'),
     onConfirm: async ({ values }) => {
-      const shown = preview.value?.version.seq === version.seq ? preview.value.bytes : null
-      const bytes = shown ?? (await fetchVersion(props.session, version.seq))
       const title = String(values.title ?? '').trim()
-      const copy = await copyFromVersion(props.session, folder.name, bytes, title, version.seq)
+      const copy = await copyFromVersion(props.session, folder.name, title, version.seq)
       toast.success(__('Copy made'), {
         action: {
           label: __('Open'),
