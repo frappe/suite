@@ -111,6 +111,16 @@ describe('auto row heights keep fitting their wrapped cells', () => {
     expect(g.getRowHeight(3)).toBe(40)
   })
 
+  it('shows the saved height at once when a row fitted on open is typed taller', async () => {
+    const { g, values } = grid({ A4: LONG }, new Set(['A4']))
+    await g.fitWrappedRows()
+    expect(g.getRowHeight(3)).toBe(FOUR_LINES)
+
+    values.set('A4', 'a\nb\nc\nd\ne\nf')
+    g.refitRowsFor({ A4: 'a\nb\nc\nd\ne\nf' })
+    expect(g.getRowHeight(3)).toBe(SIX_LINES)
+  })
+
   it('saves the measured height when a fitted auto row is typed in', async () => {
     const { g, values } = grid({ A4: LONG, B4: '' }, new Set(['A4', 'B4']))
     g.refitRowsFor({ A4: LONG })

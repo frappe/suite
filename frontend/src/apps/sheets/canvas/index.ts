@@ -524,7 +524,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
     const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
     if (!change) return null
-    for (const [r, h] of Object.entries(change.after)) vm.setRowHeight(Number(r), h)
+    for (const [r, h] of Object.entries(change.after)) {
+      vm.setRowFit(Number(r), null)
+      vm.setRowHeight(Number(r), h)
+    }
     relayout()
     return change
   }

@@ -2400,9 +2400,10 @@ const askedToFollow = computed(() =>
 )
 watch(
   askedToFollow,
-  (user) => {
-    if (!user) following.stop()
-    else if (following.followed.value !== user) following.follow(user)
+  (user, was) => {
+    if (user) {
+      if (following.followed.value !== user) following.follow(user)
+    } else if (following.followed.value === was) following.stop()
   },
   { immediate: true },
 )

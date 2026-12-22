@@ -314,6 +314,7 @@ async function mountEditor(
   followUser: string | null = null,
   withCollab = true,
   writable = true,
+  asked = ref(followUser),
 ) {
   const reopened = vi.fn()
   const closed = vi.fn()
@@ -328,7 +329,7 @@ async function mountEditor(
           id: 'sheet-1',
           collabSession: withCollab ? { nodeId: 'node-1' } : null,
           focused,
-          followUser,
+          followUser: asked.value,
           writable,
           onReopen: reopened,
           onClose: closed,
@@ -469,7 +470,9 @@ describe('following someone from a call', () => {
   })
 
   it('lets an avatar follow replace the call follow, and stops it on a tab you pick', async () => {
-    const { unfollowed } = await mountEditor(true, 'ana@example.com', false)
+    const asked = ref<string | null>('ana@example.com')
+    const { unfollowed } = await mountEditor(true, null, false, true, asked)
+    unfollowed.mockImplementation(() => (asked.value = null))
     await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
     const someone = (user: string, pid: number, sheet: string) => ({
       user,
@@ -490,8 +493,11 @@ describe('following someone from a call', () => {
 
     tabsBar.peerClick('ben@example.com')
     await vi.waitFor(() => expect(sheetTabs.switchSheet).toHaveBeenLastCalledWith('Sheet1'))
-    expect(collab.shareFollowing).toHaveBeenLastCalledWith(9)
     expect(unfollowed).toHaveBeenCalled()
+    await nextTick()
+    await nextTick()
+    expect(asked.value).toBeNull()
+    expect(collab.shareFollowing).toHaveBeenLastCalledWith(9)
 
     sheetTabs.setCurrentSheet('Budget')
     await nextTick()
