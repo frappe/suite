@@ -68,3 +68,59 @@ describe('refitting the rows of changed cells', () => {
     expect([...(cells.readDisplays.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['B3', 'D3', 'F3'])
   })
 })
+
+describe('auto row heights keep fitting their wrapped cells', () => {
+  const TWO_LINES = 2 * 16 + 6
+  const SIX_LINES = 6 * 16 + 6
+
+  it('grows and shrinks a height saved by typing when a wrapped formula changes, view untouched', async () => {
+    const { g, values } = grid({ A4: 'x', B4: '' }, new Set(['A4', 'B4']))
+    values.set('A4', LONG)
+    g.refitRowsFor({ A4: LONG })
+    const saved = g.viewSnapshot().rowH
+    expect(saved[3]).toBe(FOUR_LINES)
+
+    values.set('A4', 'a\nb')
+    expect(await g.fitWrappedRows([{ row: 3, col: 0 }])).toBe(true)
+    expect(g.getRowHeight(3)).toBe(TWO_LINES)
+
+    values.set('A4', 'a\nb\nc\nd\ne\nf')
+    await g.fitWrappedRows([{ row: 3, col: 0 }])
+    expect(g.getRowHeight(3)).toBe(SIX_LINES)
+
+    values.set('A4', 'x')
+    await g.fitWrappedRows([{ row: 3, col: 0 }])
+    expect(g.getRowHeight(3)).toBe(26)
+    expect(g.viewSnapshot().rowH).toEqual(saved)
+  })
+
+  it('fits saved auto heights when the whole sheet is fitted', async () => {
+    const { g, values } = grid({ A4: 'x' }, new Set(['A4']))
+    g.viewRestore({ rowH: { 3: FOUR_LINES }, manualRows: [] })
+    values.set('A4', 'a\nb')
+    await g.fitWrappedRows()
+    expect(g.getRowHeight(3)).toBe(TWO_LINES)
+  })
+
+  it('keeps a hand-set height', async () => {
+    const { g, values } = grid({ A4: 'x' }, new Set(['A4']))
+    g.viewRestore({ rowH: { 3: 40 }, manualRows: [3] })
+    values.set('A4', LONG)
+    expect(await g.fitWrappedRows([{ row: 3, col: 0 }])).toBe(false)
+    await g.fitWrappedRows()
+    expect(g.getRowHeight(3)).toBe(40)
+  })
+
+  it('saves the measured height when a fitted auto row is typed in', async () => {
+    const { g, values } = grid({ A4: LONG, B4: '' }, new Set(['A4', 'B4']))
+    g.refitRowsFor({ A4: LONG })
+    values.set('A4', 'a\nb')
+    await g.fitWrappedRows([{ row: 3, col: 0 }])
+    values.set('B4', 'short')
+    expect(g.refitRowsFor({ B4: 'short' })).toEqual({
+      before: { 3: FOUR_LINES },
+      after: { 3: TWO_LINES },
+    })
+    expect(g.getRowHeight(3)).toBe(TWO_LINES)
+  })
+})

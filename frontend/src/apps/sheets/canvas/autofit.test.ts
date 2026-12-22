@@ -521,10 +521,10 @@ describe('fitting wrapped rows when a sheet opens', () => {
     return g
   }
 
-  it('grows a wrapped row that has no saved height, and only that row', async () => {
+  it('fits every wrapped row except one sized by hand', async () => {
     const g = grid()
     expect(await g.fitWrappedRows()).toBe(true)
-    expect([0, 1, 2, 3].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, 26, 50, 40])
+    expect([0, 1, 2, 3].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, 26, FOUR_LINES, 40])
   })
 
   it('reports no change once the rows fit', async () => {
