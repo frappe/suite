@@ -2,7 +2,17 @@ import { translate as __ } from '@/platform/translation'
 
 const item = (label, icon, onClick, extra = {}) => ({ label, icon, onClick, ...extra })
 
-function forAccess(groups, { mayEdit, readOnly, canArrange }) {
+function heldOption(o, holdEdit) {
+  const onClick = o.onClick && holdEdit(o.onClick)
+  const submenu = o.submenu?.map((entry) =>
+    Array.isArray(entry.options)
+      ? { ...entry, options: entry.options.map((child) => heldOption(child, holdEdit)) }
+      : heldOption(entry, holdEdit),
+  )
+  return { ...o, ...(onClick && { onClick }), ...(submenu && { submenu }) }
+}
+
+function forAccess(groups, { mayEdit, readOnly, canArrange, holdEdit }) {
   return groups
     .map((g) => ({
       ...g,
@@ -10,7 +20,8 @@ function forAccess(groups, { mayEdit, readOnly, canArrange }) {
         .filter((o) => mayEdit || !o.write)
         .map((o) => {
           const isBlocked = (o.write && readOnly) || (o.arranges && canArrange === false)
-          return isBlocked ? { ...o, disabled: true } : o
+          if (isBlocked) return { ...o, disabled: true }
+          return o.write && holdEdit ? heldOption(o, holdEdit) : o
         }),
     }))
     .filter((g) => g.options.length > 0)

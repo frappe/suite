@@ -101,7 +101,7 @@
 
       <slot
         name="header"
-        :view-only="readOnly"
+        :view-only="viewOnly"
         :phone-menu="phoneMenu"
         :status="ReuseTopbarStatus"
         :actions="ReuseTopbarActions"
@@ -114,7 +114,7 @@
             v-model:show-sort-filter="showSortFilter"
             v-model:border-color="borderColor"
             v-model:border-style="borderStyle"
-            :read-only="readOnly"
+            :read-only="viewOnly"
             :active-format="activeFormat"
             :number-format-dropdown-options="numberFormatDropdownOptions"
             :number-format-label="numberFormatLabel"
@@ -133,18 +133,18 @@
             :font-family-names="FONT_FAMILY_NAMES"
             :font-size-mixed="menuMarks.fontSize === null"
             :open-comments="openComments"
-            @number-format="toggleNumberFmt"
-            @adjust-decimals="adjustDecimals"
-            @adjust-font-size="adjustFontSize"
-            @set-font-size="setFontSize"
-            @toggle-format="toggleFmt"
-            @set-color="setColor"
+            @number-format="heldTools.toggleNumberFmt"
+            @adjust-decimals="heldTools.adjustDecimals"
+            @adjust-font-size="heldTools.adjustFontSize"
+            @set-font-size="heldTools.setFontSize"
+            @toggle-format="heldTools.toggleFmt"
+            @set-color="heldTools.setColor"
             @undo="undo"
             @redo="redo"
             @toggle-format-painter="toggleFormatPainter"
-            @merge="toggleMerge"
-            @apply-border="applyBorder"
-            @clear-formatting="clearFormatting"
+            @merge="heldTools.toggleMerge"
+            @apply-border="heldTools.applyBorder"
+            @clear-formatting="heldTools.clearFormatting"
             @insert-link="openHyperlinkDialog()"
             @insert-chart="openChartDialog()"
           >
@@ -194,8 +194,8 @@
                   :rows="formulaRows"
                   wrap="off"
                   :value="formulaValue"
-                  :readonly="readOnly"
-                  :placeholder="readOnly ? '' : __('Enter value or formula')"
+                  :readonly="viewOnly"
+                  :placeholder="viewOnly ? '' : __('Enter value or formula')"
                   spellcheck="false"
                   autocomplete="off"
                   @input="onFormulaInput"
@@ -426,7 +426,7 @@
 
           <SheetTabsBar
             ref="tabsBarRef"
-            :read-only="readOnly"
+            :read-only="viewOnly"
             :sheet-names="sheetNames"
             :current-sheet="currentSheet"
             :is-pivot-sheet="isPivotSheet"
@@ -435,8 +435,8 @@
             :peers-by-sub-sheet="peersBySubSheet"
             :selection-stats="selectionStats"
             :tab-color="tabColors.get"
-            :rename-sheet="renameSheetInPlace"
-            @add-sheet="addSheet"
+            :rename-sheet="renameSheetSoon"
+            @add-sheet="heldTools.addSheet"
             @drag-start="onTabDragStart"
             @drag-end="onTabDragEnd"
             @drag-over="onTabDragOver"
@@ -458,14 +458,14 @@
         :can-delete="sheetNames.length > 1"
         :color="tabColors.get(tabMenu.name) ?? ''"
         :peers="peersBySubSheet.get(tabMenu.name) ?? []"
-        :read-only="readOnly"
+        :read-only="viewOnly"
         @go-to="goToPeerFromTabMenu"
         @rename="startTabRename(tabMenu.name)"
-        @duplicate="doDuplicateSheet(tabMenu.name)"
-        @toggle-protect="toggleSheetProtection(tabMenu.name)"
-        @set-color="setTabColor(tabMenu.name, $event)"
+        @duplicate="whenOpen(doDuplicateSheet, tabMenu.name)"
+        @toggle-protect="whenOpen(toggleSheetProtection, tabMenu.name)"
+        @set-color="whenOpen(setTabColor, tabMenu.name, $event)"
         @close="tabMenu.open = false"
-        @delete="doDeleteSheet(tabMenu.name)"
+        @delete="whenOpen(doDeleteSheet, tabMenu.name)"
       />
 
       <SheetContextMenu
@@ -817,6 +817,7 @@ import NamedRangesDialog from './NamedRangesDialog.vue'
 import { createNoteDrafts } from './noteDrafts'
 import NotePopover from './NotePopover.vue'
 import NotesPanel from './NotesPanel.vue'
+import { createOpeningEdits } from './openingEdits'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
@@ -1923,7 +1924,8 @@ function _clearContents() {
 const menuBar = computed(() =>
   buildMenuBar({
     mayEdit: props.writable,
-    readOnly: readOnly.value,
+    readOnly: viewOnly.value,
+    holdEdit: isOpening.value ? whileOpening : null,
     canArrange: collab.canArrange.value,
     file: props.fileActions,
     importCSV: () => csvInputRef.value?.click(),
@@ -2052,9 +2054,48 @@ useFailureToasts(() => !!loadError.value)
 
 const phone = usePhone()
 const phoneMenu = computed(() => (phone.value ? phoneMenuItems(menuBar.value) : []))
+const isInitialLoad = ref(true)
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
 )
+const isOpening = computed(
+  () =>
+    props.writable &&
+    isInitialLoad.value &&
+    collabState.value === 'pending' &&
+    collab.editingState.value === 'editing',
+)
+const viewOnly = computed(() => readOnly.value && !isOpening.value)
+const openingEdits = createOpeningEdits({
+  isOpening: () => isOpening.value,
+  mayEdit: () => !readOnly.value,
+  onDropped: () => toast.warning(__("Changes made while the sheet was opening weren't saved")),
+  remember: () => {
+    const range = grid?.getSelection?.()
+    return () => range && grid?.setSelection?.(range)
+  },
+})
+const whileOpening = openingEdits.hold
+function whenOpen(run, ...args) {
+  return whileOpening(run)(...args)
+}
+const heldTools = {
+  toggleNumberFmt: whileOpening((...a) => toggleNumberFmt(...a)),
+  adjustDecimals: whileOpening((...a) => adjustDecimals(...a)),
+  adjustFontSize: whileOpening((...a) => adjustFontSize(...a)),
+  setFontSize: whileOpening((...a) => setFontSize(...a)),
+  toggleFmt: whileOpening((...a) => toggleFmt(...a)),
+  setColor: whileOpening((...a) => setColor(...a)),
+  toggleMerge: whileOpening((...a) => toggleMerge(...a)),
+  applyBorder: whileOpening((...a) => applyBorder(...a)),
+  clearFormatting: whileOpening((...a) => clearFormatting(...a)),
+  addSheet: whileOpening(() => addSheet()),
+}
+function renameSheetSoon(oldName, newName) {
+  if (!isOpening.value) return renameSheetInPlace(oldName, newName)
+  whenOpen(renameSheetInPlace, oldName, newName)
+  return true
+}
 const saveState = computed(() => collab.saveState.value ?? 'clean')
 watch(
   () => props.title,
@@ -2065,7 +2106,6 @@ watch(
     immediate: true,
   },
 )
-const isInitialLoad = ref(true)
 _sheetTabs = useSheetTabs({
   names: () => _client()?.sheets ?? [currentSheet.value],
   run: (type, payload) => _dispatch(_command(type, payload)),
@@ -2564,7 +2604,7 @@ function _setupGridInstance() {
         _paintTargetPicked = true
         _shareCursor(id)
       },
-      onCommit(id, value, isTypedOver) {
+      onCommit: whileOpening(function (id, value, isTypedOver) {
         const homeSheet = editingHomeSheet.value
         const writeSheet =
           homeSheet && homeSheet !== currentSheet.value ? homeSheet : currentSheet.value
@@ -2645,7 +2685,7 @@ function _setupGridInstance() {
         syncFlags()
         isDirty.value = true
         recomputePivotsForSheet(writeSheet)
-      },
+      }),
       onInput(id, value) {
         formulaValue.value = value
         _setTypedCell({
@@ -2670,9 +2710,7 @@ function _setupGridInstance() {
       onDropdownClick(id, rule, pos) {
         openDropdown(id, rule, pos)
       },
-      onCheckboxToggle(id) {
-        toggleCheckbox(id)
-      },
+      onCheckboxToggle: whileOpening((id) => toggleCheckbox(id)),
       onPivotDrill(r, c) {
         return drillDownAt(r, c)
       },
@@ -2687,13 +2725,13 @@ function _setupGridInstance() {
       },
       onBlockedEdit: () => _flashProtected(currentSheet.value),
       cellEditPlace,
-      onFill(src, total, { withModifier = false } = {}) {
+      onFill: whileOpening(function (src, total, { withModifier = false } = {}) {
         if (_fillDestBlocked(src, total)) return
         _fillFromHandle(src, total, withModifier).catch((e) =>
           showFailure(__("Couldn't fill the cells"), e),
         )
-      },
-      onBatchCommit(cells) {
+      }),
+      onBatchCommit: whileOpening(function (cells) {
         if (_cellsBlocked(cells.map((c) => c.id))) return
         const { before, after, refs } = diffCells(cells, (id) => _inputAt(id) ?? '')
         _writeInputs(
@@ -2729,20 +2767,21 @@ function _setupGridInstance() {
         syncFlags()
         isDirty.value = true
         recomputePivotsForSheet(currentSheet.value)
-      },
+      }),
       onResizeEnd() {
         history.push()
         isDirty.value = true
       },
-      onColMove(fromCol, toCol, count) {
+      onColMove: whileOpening((fromCol, toCol, count) => {
         if (readOnly.value) return
         doMoveCol(fromCol, toCol, count)
-      },
-      onRowMove(fromRow, toRow, count) {
+      }),
+      onRowMove: whileOpening((fromRow, toRow, count) => {
         if (readOnly.value) return
         doMoveRow(fromRow, toRow, count)
-      },
-      canEdit: () => !readOnly.value,
+      }),
+      canEdit: () => !viewOnly.value,
+      canResize: () => !readOnly.value,
     },
     lazyValues: true,
     onMac: isMacPlatform,
@@ -2901,6 +2940,8 @@ function _afterWorkbookLoaded() {
   if (
     !props.focused &&
     !props.followUser &&
+    !grid.isEditing?.() &&
+    !openingEdits.hasHeld() &&
     last &&
     last !== currentSheet.value &&
     sheetNames.value.includes(last)
@@ -2989,6 +3030,7 @@ onMounted(async () => {
   } finally {
     isInitialLoad.value = false
     _markLoaded()
+    openingEdits.release()
   }
   refocusIfIdle()
 })
@@ -3191,7 +3233,7 @@ function onFormulaKey(e) {
   }
   if (e.key === 'Enter' || e.key === 'Tab') {
     e.preventDefault()
-    _commitFormulaBar()
+    _commitFormulaBarSoon()
     canvasRef.value?.focus()
   }
   if (e.key === 'Escape') {
@@ -3200,6 +3242,14 @@ function onFormulaKey(e) {
   }
 }
 
+function _commitFormulaBarSoon() {
+  if (!isOpening.value) return _commitFormulaBar()
+  const value = formulaValue.value
+  whenOpen(() => {
+    formulaValue.value = value
+    _commitFormulaBar()
+  })
+}
 function _commitFormulaBar() {
   const homeSheet = editingHomeSheet.value
   const homeCell = editingHomeCell.value
@@ -3339,8 +3389,8 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   undo,
   redo,
   onSave,
-  toggleFmt,
-  repeatLast,
+  toggleFmt: heldTools.toggleFmt,
+  repeatLast: whileOpening(() => repeatLast()),
   toggleShowFormulas,
   showFindReplace,
   openFindReplace,
@@ -3357,32 +3407,32 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   clipboard,
   clipboardHas,
   setMarchingAnts: (v) => grid?.setMarchingAnts(v),
-  fillDown,
-  fillRight,
-  insertRowsCols: _insertRowsColsFromSelection,
-  deleteRowsCols: _deleteRowsColsFromSelection,
-  applyNumberFormat: onNumberFormatChange,
-  pasteValues: () => doPasteSpecial('values'),
-  clearFormatting,
-  hideRows: _atActiveCell(doHideRows),
-  hideCols: _atActiveCell(doHideCols),
+  fillDown: whileOpening(() => fillDown()),
+  fillRight: whileOpening(() => fillRight()),
+  insertRowsCols: whileOpening(() => _insertRowsColsFromSelection()),
+  deleteRowsCols: whileOpening(() => _deleteRowsColsFromSelection()),
+  applyNumberFormat: whileOpening((kind) => onNumberFormatChange(kind)),
+  pasteValues: whileOpening(() => doPasteSpecial('values')),
+  clearFormatting: heldTools.clearFormatting,
+  hideRows: whileOpening(_atActiveCell(doHideRows)),
+  hideCols: whileOpening(_atActiveCell(doHideCols)),
   enterText: (text) => grid?.enterText(text),
   shortcutsOpen: showShortcutsHelp,
   focusNameBox: () => nameBoxRef.value?.focus(),
-  setAlign,
-  applyBorder,
-  unhideRows: doUnhideAllRows,
-  unhideCols: doUnhideAllCols,
-  pasteFormats: () => doPasteSpecial('formats'),
+  setAlign: whileOpening((...a) => setAlign(...a)),
+  applyBorder: heldTools.applyBorder,
+  unhideRows: whileOpening(() => doUnhideAllRows()),
+  unhideCols: whileOpening(() => doUnhideAllCols()),
+  pasteFormats: whileOpening(() => doPasteSpecial('formats')),
   switchSheetBy: _switchSheetBy,
-  addSheet,
+  addSheet: heldTools.addSheet,
   print: (kind) => print(kind),
   insertChart: () => openChartDialog(),
   openVersionHistory: () => emit('open-versions'),
   openContextMenuAtCell: _openContextMenuAtCell,
   openMenu: (key) => menuBarRef.value?.openByKey(key, _focusReturner()) ?? false,
   openTabMenuByKey: _openTabMenuByKey,
-  readOnly: () => readOnly.value,
+  readOnly: () => viewOnly.value,
 })
 
 const {
@@ -3398,6 +3448,8 @@ const {
   formulaInputRef,
   gridWrapRef,
   readOnly,
+  isOpening: () => isOpening.value,
+  holdEdit: (run) => whenOpen(run),
   currentSheet,
   activeCell,
   clipboardHas,

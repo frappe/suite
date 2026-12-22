@@ -116,6 +116,7 @@ export interface GridHost {
   onRowMove?(fromRow: number, toRow: number, count: number): void
 
   canEdit?(): boolean
+  canResize?(): boolean
   getSheetNames?(): string[]
   getCurrentSheet?(): string
   getEditingHomeSheet?(): string | null | undefined
