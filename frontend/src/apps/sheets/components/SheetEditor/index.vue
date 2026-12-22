@@ -794,7 +794,7 @@ import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
 import { readImportPreview } from '../../sync/editor/importPreview'
 import { changedCellMap } from '../../sync/editor/sheetSync'
-import { isOnNewSync } from '../../sync/versionKind'
+import { isOnNewSync, readSheetBody } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { ptToPx, pxToPt } from '../../utils/font-points.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -2041,34 +2041,35 @@ const menuBar = computed(() =>
 
 let _sheetTabs = null
 const saveError = ref('')
-const { loadError, legacyCurrent, importedFrom, loadSheet, workbookJson } = usePersistence({
-  engine: {
-    start: _startEngine,
-    toBytes: _engineBytes,
-    client: _client,
-    syncDefinedNames: _syncDefinedNames,
-  },
-  formats,
-  merge,
-  comments,
-  validation,
-  protection,
-  condFormat,
-  sortFilter,
-  slicers,
-  pivot,
-  charts,
-  namedRanges,
-  getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
-  applyViewState: (s) => {
-    if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
-    else grid?.viewRestore?.(s)
-    _fitWrappedRowsSoon()
-  },
-  currentTitle,
-  requestContext: props.requestContext,
-  isDayFirst: () => isDayFirst.value,
-})
+const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJson } =
+  usePersistence({
+    engine: {
+      start: _startEngine,
+      toBytes: _engineBytes,
+      client: _client,
+      syncDefinedNames: _syncDefinedNames,
+    },
+    formats,
+    merge,
+    comments,
+    validation,
+    protection,
+    condFormat,
+    sortFilter,
+    slicers,
+    pivot,
+    charts,
+    namedRanges,
+    getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
+    applyViewState: (s) => {
+      if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
+      else grid?.viewRestore?.(s)
+      _fitWrappedRowsSoon()
+    },
+    currentTitle,
+    requestContext: props.requestContext,
+    isDayFirst: () => isDayFirst.value,
+  })
 useFailureToasts(() => !!loadError.value)
 
 const phone = usePhone()
@@ -2988,6 +2989,13 @@ async function _fitWrappedRows() {
 
 const versionNotice = ref(null)
 async function _openVersion() {
+  const body = isOnNewSync(props.version) ? null : readSheetBody(props.version)
+  if (body) {
+    await loadBody(body, { inDrive: true })
+    _afterWorkbookLoaded()
+    void _recomputeAllPivots()
+    return
+  }
   if (!isOnNewSync(props.version)) {
     await _startEngine()
     versionNotice.value = __(

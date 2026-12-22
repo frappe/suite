@@ -143,6 +143,7 @@ vi.mock('./useWorkbook.js', () => ({
       },
     ),
 }))
+const loadBody = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('./usePersistence.js', async () => {
   const { ref } = await import('vue')
   return {
@@ -151,7 +152,7 @@ vi.mock('./usePersistence.js', async () => {
       legacyCurrent: ref(null),
       importedFrom: ref(null),
       loadSheet: vi.fn(async () => null),
-      loadBody: vi.fn(async () => {}),
+      loadBody,
       workbookJson: vi.fn(async () => '{}'),
     }),
   }
@@ -458,6 +459,24 @@ describe('a version from before the move to the new sync', () => {
     expect(toast.warning).toHaveBeenCalledWith(
       'This version is from before Sheets moved to its new format. Make a copy to see it.',
     )
+  })
+})
+
+describe('a version from before editing together', () => {
+  it('shows its cells, with no notice', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    const body = { sheet: { cells: { A1: 'Tea' } } }
+    const version = new TextEncoder().encode(
+      JSON.stringify({ schema: 'sheet/1', sheets_data: JSON.stringify(body), head_seq: 3 }),
+    )
+    app = createApp({ setup: () => () => h(SheetEditor, { id: 'sheet-1', version }) })
+    app.use(createPinia())
+    app.mount(host)
+
+    await vi.waitFor(() => expect(loadBody).toHaveBeenCalledWith(body, { inDrive: true }))
+    expect(host.querySelector('.sn-version-notice')).toBeNull()
+    expect(host.querySelector('.sn-load-error')).toBeNull()
   })
 })
 
