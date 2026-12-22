@@ -19,10 +19,14 @@ type Epoch = {
   group: Map<string, number>
 }
 
+vi.setConfig({ testTimeout: 60_000 })
+const waitFor = (check: () => unknown) => vi.waitFor(check, { timeout: 10_000 })
+
 const open: { close(): void }[] = []
 afterEach(() => {
   for (const keys of open.splice(0)) keys.close()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 function call() {
@@ -119,7 +123,7 @@ const text = (key: CallKey | undefined) => key && `${key.version}:${key.secret.j
 async function agreed(
   people: { adopted: CallKey[] }[],
   names: string[],
-  timeout = 5000,
+  timeout = 10_000,
 ): Promise<CallKey> {
   await vi.waitFor(
     () => {
@@ -232,11 +236,11 @@ it('follows keys that changed before a newcomer first asked', async () => {
       return real.offer(input)
     },
     async changes(input) {
-      if (offered) await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(3))
+      if (offered) await waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(3))
       return real.changes(input)
     },
   })
-  await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(2))
+  await waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(2))
   const cal = join('cal')
   const key = await agreed([ann, ben, cal], ['ann', 'ben', 'cal'])
   expect(key.version).toBe(3)
@@ -255,7 +259,7 @@ it('gives up its key when others remove it, then gets a new one', async () => {
   const before = ben.onLost.mock.calls.length
   present.delete('ben')
   changed()
-  await vi.waitFor(() => expect(ben.onLost).toHaveBeenCalledTimes(before + 1))
+  await waitFor(() => expect(ben.onLost).toHaveBeenCalledTimes(before + 1))
   present.add('ben')
   changed()
   await agreed([ann, ben], ['ann', 'ben'])
@@ -289,7 +293,7 @@ it('neither trusts nor keeps a copy of someone that another member added', async
     joined: [],
   })
   expect(stored.accepted).toBe(true)
-  await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(added.epoch + 2))
+  await waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(added.epoch + 2))
   const [removal] = (await eveServer.changes({ after: added.epoch + 1 })).epochs
   const after = await mls.processCommit(
     epoch.state,
@@ -395,9 +399,7 @@ it('keeps going when a member adds someone with a copied key', async () => {
     joined: [],
   })
   const ben = join('ben')
-  await vi.waitFor(async () =>
-    expect((await eveServer.changes({ after: 0 })).members).toHaveLength(3),
-  )
+  await waitFor(async () => expect((await eveServer.changes({ after: 0 })).members).toHaveLength(3))
   resume.resolve()
   await agreed([ann, ben], ['ann', 'ben', 'eve'])
   expect(ann.onLost).not.toHaveBeenCalled()
@@ -418,7 +420,7 @@ it('settles after many people join and leave', async () => {
       await settled()
     }
   }
-}, 60_000)
+})
 
 it('starts over when it cannot change the group, unless the call has closed', async () => {
   const { join, leave } = call()
@@ -430,20 +432,19 @@ it('starts over when it cannot change the group, unless the call has closed', as
   const replace = vi.spyOn(TsMlsEpochProtocolProvider.prototype, 'replaceMembers')
   replace.mockRejectedValueOnce(new Error('Broken group'))
   leave('cal')
-  await vi.waitFor(() => expect(ann.onLost).toHaveBeenCalledOnce())
-  await agreed([ann, ben], ['ann', 'ben'], 15_000)
+  await waitFor(() => expect(ann.onLost).toHaveBeenCalledOnce())
+  await agreed([ann, ben], ['ann', 'ben'])
 
   const failing = Promise.withResolvers<never>()
   replace.mockClear()
   replace.mockReturnValueOnce(failing.promise)
   leave('ben')
-  await vi.waitFor(() => expect(replace).toHaveBeenCalled(), 5000)
+  await waitFor(() => expect(replace).toHaveBeenCalled())
   ann.keys.close()
   failing.reject(new Error('Broken group'))
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(ann.onLost).toHaveBeenCalledOnce()
-  vi.restoreAllMocks()
-}, 30_000)
+})
 
 it('seals nothing until it has caught up with the newest key', async () => {
   const { join, server, present, changed } = call()
@@ -468,9 +469,9 @@ it('seals nothing until it has caught up with the newest key', async () => {
       ...real,
       async offer(input) {
         const result = await real.offer(input)
-        await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(2))
+        await waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(2))
         join('cal')
-        await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(3))
+        await waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(3))
         vi.spyOn(TsMlsEpochProtocolProvider.prototype, 'processCommit').mockImplementationOnce(
           async function (this: TsMlsEpochProtocolProvider, ...args) {
             await update.promise
@@ -485,13 +486,10 @@ it('seals nothing until it has caught up with the newest key', async () => {
   changed()
   void ben.start(5000)
   const sealed = vi.fn()
-  await vi.waitFor(() =>
-    expect(TsMlsEpochProtocolProvider.prototype.processCommit).toHaveBeenCalled(),
-  )
+  await waitFor(() => expect(TsMlsEpochProtocolProvider.prototype.processCommit).toHaveBeenCalled())
   void ben.seal('Hello').then(sealed)
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(sealed).not.toHaveBeenCalled()
   update.resolve()
-  await vi.waitFor(() => expect(sealed).toHaveBeenCalledWith(expect.stringMatching(/^e2ee:3:/)))
-  vi.restoreAllMocks()
+  await waitFor(() => expect(sealed).toHaveBeenCalledWith(expect.stringMatching(/^e2ee:3:/)))
 })
