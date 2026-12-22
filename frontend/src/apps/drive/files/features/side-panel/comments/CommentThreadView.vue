@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Dropdown, type DropdownOptions } from 'frappe-ui'
+import { Button, Dropdown } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
 import type { DocumentThread } from '@/apps/drive'
@@ -14,8 +14,9 @@ import {
   authorImage,
   authorLabel,
   authorText,
+  canChangeComment,
+  commentMenu,
   commentTime,
-  isOwnComment,
   resolveIcon,
   resolveLabel,
 } from './commentDetails'
@@ -80,12 +81,12 @@ function isEditing(comment: ThreadComment) {
 }
 
 function hasMenu(comment: ThreadComment) {
-  return (
-    props.canComment &&
-    isOwnComment(comment, props.me.user) &&
-    !isEditing(comment) &&
-    !props.actions.isUnsent(comment.name)
-  )
+  const rights = {
+    canComment: props.canComment,
+    user: props.me.user,
+    isUnsent: props.actions.isUnsent,
+  }
+  return canChangeComment(comment, rights) && !isEditing(comment)
 }
 
 function menuClass(comment: ThreadComment) {
@@ -104,11 +105,11 @@ function noteMenu(comment: ThreadComment, isMenuOpen: boolean) {
   }
 }
 
-function commentActions(comment: ThreadComment): DropdownOptions {
-  return [
-    { label: __('Edit'), icon: 'lucide-pencil', onClick: () => startEdit(comment) },
-    { label: __('Delete'), icon: 'lucide-trash-2', onClick: () => emit('delete', comment) },
-  ]
+function commentActions(comment: ThreadComment) {
+  return commentMenu(
+    () => startEdit(comment),
+    () => emit('delete', comment),
+  )
 }
 
 async function startEdit(comment: ThreadComment) {

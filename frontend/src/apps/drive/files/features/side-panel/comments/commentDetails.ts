@@ -1,3 +1,5 @@
+import type { DropdownOptions } from 'frappe-ui'
+
 import type { DocumentThread } from '@/apps/drive'
 import { agentAuthor } from '@/platform/collab/agentMark'
 import { dayOrTime } from '@/platform/collab/versionDates'
@@ -98,8 +100,25 @@ export function commentTime(comment: ThreadComment) {
   return dayOrTime(comment)
 }
 
-export function isOwnComment(comment: ThreadComment, user: string | undefined) {
+interface ChangeRights {
+  canComment: boolean
+  user: string | undefined
+  isUnsent: (name: string) => boolean
+}
+
+function isOwnComment(comment: ThreadComment, user: string | undefined) {
   return !!user && user !== 'Guest' && comment.author === user
+}
+
+export function canChangeComment(comment: ThreadComment, rights: ChangeRights) {
+  return rights.canComment && isOwnComment(comment, rights.user) && !rights.isUnsent(comment.name)
+}
+
+export function commentMenu(onEdit: () => void, onDelete: () => void): DropdownOptions {
+  return [
+    { label: __('Edit'), icon: 'lucide-pencil', onClick: onEdit },
+    { label: __('Delete'), icon: 'lucide-trash-2', onClick: onDelete },
+  ]
 }
 
 export function resolveLabel(thread: DocumentThread) {

@@ -8,7 +8,7 @@ import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import CommentComposer from './CommentComposer.vue'
-import { commentExcerpt, isOwnComment } from './commentDetails'
+import { canChangeComment, commentExcerpt, commentMenu } from './commentDetails'
 import CommentDraftRow from './CommentDraftRow.vue'
 import { fitsInComment } from './commentLength'
 import { submitOnEnter } from './commentMentions'
@@ -488,16 +488,19 @@ async function deleteComment(comment: ThreadComment) {
 
 function rowMenu(thread: DocumentThread) {
   const first = thread.comments[0]
-  const canChange =
-    props.canComment && isOwnComment(first, user.value) && !props.actions.isUnsent(first.name)
-  if (!canChange) {
+  const rights = {
+    canComment: props.canComment,
+    user: user.value,
+    isUnsent: props.actions.isUnsent,
+  }
+  if (!canChangeComment(first, rights)) {
     return null
   }
 
-  return [
-    { label: __('Edit'), icon: 'lucide-pencil', onClick: () => editFromRow(thread, first) },
-    { label: __('Delete'), icon: 'lucide-trash-2', onClick: () => deleteComment(first) },
-  ]
+  return commentMenu(
+    () => editFromRow(thread, first),
+    () => deleteComment(first),
+  )
 }
 
 async function editFromRow(thread: DocumentThread, comment: ThreadComment) {
