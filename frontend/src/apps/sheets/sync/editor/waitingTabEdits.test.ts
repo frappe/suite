@@ -122,11 +122,44 @@ describe(
       await settle()
       confirm()
       await settle(200)
-      const shown = repliesIn(ben, 'Main')
-      expect(shown?.[0]).toBe('theirs')
-      expect(shown).not.toContain('first')
-      expect(repliesIn(ann, 'Main')).toEqual(shown)
+      for (const editor of [ann, ben])
+        expect(repliesIn(editor, 'Main')).toEqual(['theirs', 'second'])
       expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Someone else just changed'))
+    })
+
+    it('formats a copied cell whose source text is still waiting', async () => {
+      const { sheet, ann, ben } = await two()
+      await type(ann, { A1: '0.5' })
+      await settle()
+      let confirm = () => {}
+      const confirmed = new Promise<void>((resolve) => (confirm = resolve))
+      const request = sheet.request.bind(sheet)
+      let isHeld = true
+      sheet.request = async (asked) => {
+        if (asked.address === 'push' && isHeld) {
+          isHeld = false
+          await confirmed
+        }
+        return request(asked)
+      }
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      ann.sync.dispatch(command('setInput', { sheet: 'Main', row: 1, col: 1, input: '0.25' }))
+      void ann.sync.commit()
+      await settle()
+      ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+      const range = { r1: 1, c1: 1, r2: 1, c2: 1 }
+      ann.sync.dispatch(
+        command('setRangeStyle', { sheet: 'Copy', range, style: { num_fmt: '0%' } }),
+      )
+      void ann.sync.commit()
+      await settle()
+      confirm()
+      await settle(200)
+      for (const editor of [ann, ben]) {
+        expect(await shownIn(editor, 'Copy')).toEqual({ A1: '25%' })
+        expect(await shownIn(editor)).toEqual({ A1: '0.25' })
+      }
+      expect(toast.info).not.toHaveBeenCalled()
     })
 
     it('writes a copied tab in later actions before the copy is saved', async () => {
