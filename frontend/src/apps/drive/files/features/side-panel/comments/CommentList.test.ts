@@ -133,14 +133,18 @@ describe('the comments list', () => {
     expect(seen).toEqual([['whole'], [], ['on-text'], []])
   })
 
-  it('closes the open thread once another tab deletes it', async () => {
+  it('closes the open thread once another tab deletes it, without moving focus to another row', async () => {
     const { host, opened, listed } = showList()
 
     await click(rowButton(host, 'Is this right?'))
+    host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply"]')!.focus()
     listed.value = [WHOLE, DONE]
-    await nextTick()
+    await settled()
 
-    expect(opened).toEqual(['on-text', null])
+    expect([opened, document.activeElement?.closest('li[data-thread]') ?? null]).toEqual([
+      ['on-text', null],
+      null,
+    ])
   })
 
   it('closes the open thread once another tab resolves it', async () => {

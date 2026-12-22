@@ -190,8 +190,7 @@ async function leaveThread() {
   const item = items.find((element) => element.dataset.thread === left)
   item?.scrollIntoView({ block: 'nearest' })
   if (isFocusInside) {
-    const shown = item ?? items[0]
-    shown?.querySelector('button')?.focus()
+    item?.querySelector('button')?.focus()
   }
 }
 
@@ -261,7 +260,7 @@ function hasThread(shown: ThreadRow[], name: string | null) {
 
 watch(shownRows, (shown, before) => {
   if (hasThread(before, openThread.value) && !hasThread(shown, openThread.value)) {
-    void leaveThread()
+    closeThread()
   }
 })
 
