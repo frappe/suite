@@ -98,7 +98,7 @@ describe('comments not yet posted', () => {
       host.querySelectorAll('textarea[aria-label="Add a comment on the text"]').length,
       rows(host)[0],
     ]
-    host.querySelector<HTMLElement>('[data-draft] button')?.click()
+    host.querySelector<HTMLElement>('button[aria-label="Open draft"]')?.click()
     await settled()
     const box = host.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Add a comment on the text"]',

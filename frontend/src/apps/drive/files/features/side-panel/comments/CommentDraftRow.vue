@@ -22,6 +22,13 @@ const isOpen = ref(false)
 const isMenuOpen = ref(false)
 const isNotPosted = computed(() => !props.draft.isPosting)
 const isExpanded = computed(() => (props.isHeld ? undefined : isOpen.value))
+const openLabel = computed(() => {
+  if (props.isHeld) {
+    return __('Open draft')
+  }
+
+  return undefined
+})
 const textClass = computed(() => (isOpen.value ? 'whitespace-pre-wrap' : 'line-clamp-2'))
 const menuClass = computed(() => {
   if (isMenuOpen.value) {
@@ -57,6 +64,7 @@ function noteMenu(isShown: boolean) {
             type="button"
             class="min-w-0 truncate text-left text-sm-medium text-ink-gray-8"
             :aria-expanded="isExpanded"
+            :aria-label="openLabel"
             @click="toggle"
           >
             {{ myName }}
