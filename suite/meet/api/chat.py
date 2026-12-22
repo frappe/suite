@@ -55,7 +55,12 @@ def _restricted(admitted: Admission) -> bool:
 def _validate_message(admitted: Admission, message: str) -> None:
     if not isinstance(message, str):
         frappe.throw(_("Invalid chat message"))
-    if _utf8_size_as_encoded_by_javascript(message) > chat_history.MAX_TEXT_BYTES:
+    limit = chat_history.MAX_TEXT_BYTES
+    if admitted.encrypted:
+        limit = chat_history.encrypted_size(limit)
+        if not chat_history.CIPHERTEXT.fullmatch(message):
+            frappe.throw(_("Invalid chat message"))
+    if _utf8_size_as_encoded_by_javascript(message) > limit:
         frappe.throw(_("This message is too long. Shorten it and try again."))
     if not message.strip(JS_STRING_TRIM_WHITESPACE) or not admitted.name:
         frappe.throw(_("Invalid chat message"))

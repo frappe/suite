@@ -20,6 +20,7 @@ class Admission:
     name: str
     is_guest: bool
     can_moderate: bool
+    encrypted: bool
 
 
 def admit(
@@ -41,4 +42,5 @@ def admit(
         name,
         lease is not None,
         lease is None and room.is_host_or_cohost(user),
+        bool(call.get("encrypted")),
     )
