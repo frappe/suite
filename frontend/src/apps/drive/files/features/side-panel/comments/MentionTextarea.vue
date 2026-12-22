@@ -23,7 +23,7 @@ const MAX_LINES = 5
 defineOptions({ inheritAttrs: false })
 
 const text = defineModel<string>({ required: true })
-const props = defineProps<{ mentions?: string[] }>()
+const props = defineProps<{ mentions?: string[]; rows?: number }>()
 
 const field = ref<{ focus(): void; inputElement: HTMLTextAreaElement | null } | null>(null)
 const { users, answeredQuery } = useUsers()
@@ -178,7 +178,7 @@ function fitHeight() {
   }
 }
 
-watch(shown, fitHeight, { flush: 'post' })
+watch([shown, () => props.rows], fitHeight, { flush: 'post' })
 onMounted(fitHeight)
 
 defineExpose({ focus })
@@ -189,6 +189,7 @@ defineExpose({ focus })
     <Textarea
       ref="field"
       v-bind="$attrs"
+      :rows
       class="resize-none"
       :model-value="shown"
       role="combobox"
