@@ -5,9 +5,11 @@ import { confirmed } from './comment-list-fakes'
 import {
   buttonNamed,
   click,
+  DONE,
   fakeDrafts,
   ON_TEXT,
   openRows,
+  pressedTab,
   rowButton,
   rows,
   settled,
@@ -107,6 +109,26 @@ describe('comments not yet posted', () => {
       [0, 'Asha Rao Draft Half a thought'],
       'Half a thought',
       true,
+    ])
+  })
+
+  it('holds only written comments when leaving one from Resolved, and shows them on Open', async () => {
+    const { list } = fakeDrafts()
+    const { host } = showList({ threads: [WHOLE, DONE], drafts: list })
+    await settled()
+    await click(buttonNamed(host, 'Resolved 1'))
+    list.start('on-some-text')
+    list.start('on-some-text')
+    await settled()
+    list.write(list.drafts.value[1]!, 'Half a thought')
+
+    await click(buttonNamed(host, 'All comments'))
+    await settled()
+
+    expect([pressedTab(host), rows(host)[0], list.drafts.value.map(({ text }) => text)]).toEqual([
+      'Open 1',
+      'Asha Rao Draft Half a thought',
+      ['Half a thought'],
     ])
   })
 
