@@ -18,7 +18,7 @@ import {
   showList,
   WHOLE,
 } from './comment-list-fixtures'
-import { keepDraft } from './commentDrafts'
+import { keepDraft, readDrafts } from './commentDrafts'
 import { useCommentDrafts } from './useCommentDrafts'
 
 vi.mock('@/platform/session', async () => {
@@ -169,7 +169,7 @@ describe('comments not yet posted', () => {
     },
   )
 
-  it('shows written comments kept from before a reload as draft rows, not in the box', async () => {
+  it('shows written comments kept from before a reload as draft rows, not in the box, and drops blank ones', async () => {
     keepDraft(me.id, 'doc-1', {
       clientId: 'a',
       anchor: 'on-some-text',
@@ -180,6 +180,12 @@ describe('comments not yet posted', () => {
       clientId: 'b',
       anchor: 'on-some-text',
       text: 'Second',
+      isSent: false,
+    })
+    keepDraft(me.id, 'doc-1', {
+      clientId: 'c',
+      anchor: 'on-some-text',
+      text: ' ',
       isSent: false,
     })
     const drafts = useCommentDrafts({
@@ -195,7 +201,8 @@ describe('comments not yet posted', () => {
     expect([
       host.querySelectorAll('textarea[aria-label="Add a comment on the text"]').length,
       rows(host),
-    ]).toEqual([0, ['Asha Rao Draft First', 'Asha Rao Draft Second']])
+      readDrafts(me.id, 'doc-1').map(({ text }) => text),
+    ]).toEqual([0, ['Asha Rao Draft First', 'Asha Rao Draft Second'], ['First', 'Second']])
   })
 
   it('posts from the box and retries from Retry, opening the thread once Drive takes it', async () => {
