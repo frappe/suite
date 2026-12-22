@@ -125,7 +125,7 @@ export function usePlatformStage(
   const cameraTiles = new Map<Element, string>()
   function measureTile(id: string, width: number, height: number) {
     const dimension = Math.max(width, height)
-    tileLayers.set(id, dimension >= 960 ? 2 : dimension >= 480 ? 1 : 0)
+    tileLayers.set(id, dimension >= 640 ? 2 : dimension >= 480 ? 1 : 0)
   }
   const tileObserver =
     typeof ResizeObserver === 'undefined'

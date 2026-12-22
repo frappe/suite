@@ -50,7 +50,9 @@ function mountDemandStage(
 it.each([
   [360, 0],
   [480, 1],
-  [720, 1],
+  [639, 1],
+  [640, 2],
+  [720, 2],
   [960, 2],
 ])('selects the gallery layer for a %i px tile', async (width, spatialLayer) => {
   const { setReceiverDemand, unmount } = mountDemandStage(
