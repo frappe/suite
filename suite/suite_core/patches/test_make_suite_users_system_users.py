@@ -1,17 +1,18 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-from unittest.mock import DEFAULT, patch
+import json
+from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
 from frappe.core.doctype.data_import.data_import import import_doc
-from frappe.sessions import delete_session
 from frappe.tests import IntegrationTestCase
 
 from suite.suite_core.patches.make_suite_users_system_users import execute
 
 SUITE_ROLES = ("Suite User", "Suite Admin")
+SESSION_DATA = {"user_type": "Website User", "csrf_token": "kept"}
 
 
 class Interrupted(Exception):
@@ -32,14 +33,19 @@ def make_user(*roles: str, sessions: int = 0) -> str:
         (
             frappe.qb.into(table)
             .columns(table.user, table.sid, table.sessiondata, table.status)
-            .insert(user.name, uuid4().hex, "{}", "Active")
+            .insert(user.name, uuid4().hex, json.dumps(SESSION_DATA), "Active")
         ).run()
 
     return user.name
 
 
-def session_count(user: str) -> int:
-    return frappe.db.count("Sessions", {"user": user})
+def session_types(user: str) -> list[str]:
+    """The user type each session of the user holds, and proof that the rest of it is still there."""
+    table = frappe.qb.DocType("Sessions")
+    stored = frappe.qb.from_(table).select(table.sessiondata).where(table.user == user).run(pluck=True)
+    data = [json.loads(row) for row in stored]
+    assert all(row["csrf_token"] == "kept" for row in data)
+    return [row["user_type"] for row in data]
 
 
 def user_type(user: str) -> str:
@@ -75,7 +81,9 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
 
         for user in (member, admin, unsaveable, disabled):
             self.assertEqual(user_type(user), "System User")
-            self.assertEqual(session_count(user), 0)
+
+        for user in (member, admin, disabled):
+            self.assertEqual(session_types(user), ["System User"])
 
         self.assertIn("Desk User", frappe.get_roles(member))
         frappe.get_doc("User", admin).save(ignore_permissions=True)
@@ -85,22 +93,30 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
 
         self.assertEqual(user_type(admin), "System User")
         self.assertEqual(frappe.db.get_value("User", member, "modified"), modified)
-        self.assertEqual(session_count(system_manager), 1)
+        self.assertEqual(session_types(system_manager), ["Website User"])
         for user, kept_type in ((outsider, "Website User"), (on_custom_type, "Custom Type")):
             self.assertEqual(user_type(user), kept_type)
-            self.assertEqual(session_count(user), 1)
+            self.assertEqual(session_types(user), ["Website User"])
 
-    def test_retry_finishes_a_run_that_died_between_a_users_sessions(self) -> None:
-        member = make_user(sessions=2)
-
-        with patch(
-            "frappe.sessions.delete_session", wraps=delete_session, side_effect=(DEFAULT, Interrupted)
-        ):
-            self.assertRaises(Interrupted, execute)
-
-        self.assertEqual(session_count(member), 1)
+    def test_a_session_in_the_cache_gets_the_new_type_too(self) -> None:
+        member = make_user(sessions=1)
+        table = frappe.qb.DocType("Sessions")
+        sid = frappe.qb.from_(table).select(table.sid).where(table.user == member).run(pluck=True)[0]
+        frappe.cache.hset("session", sid, {"user": member, "user_type": "Website User"})
+        self.addCleanup(frappe.cache.hdel, "session", sid)
 
         execute()
 
-        self.assertEqual(user_type(member), "System User")
-        self.assertEqual(session_count(member), 0)
+        self.assertEqual(frappe.cache.hget("session", sid), {"user": member, "user_type": "System User"})
+
+    def test_retry_finishes_a_run_that_died_between_users(self) -> None:
+        members = [make_user(sessions=1) for _ in range(2)]
+
+        with patch.object(frappe, "clear_cache", side_effect=Interrupted):
+            self.assertRaises(Interrupted, execute)
+
+        execute()
+
+        for member in members:
+            self.assertEqual(user_type(member), "System User")
+            self.assertEqual(session_types(member), ["System User"])
