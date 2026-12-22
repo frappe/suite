@@ -48,7 +48,10 @@ function mountDemandStage(
 }
 
 it.each([
-  [360, 0],
+  [319, 0],
+  [320, 1],
+  [370, 1],
+  [479, 1],
   [480, 1],
   [639, 1],
   [640, 2],
@@ -70,6 +73,37 @@ it.each([
       visible: [{ producerId: 'camera', spatialLayer, temporalLayer: 2 }],
       pins: [],
     })
+  } finally {
+    unmount()
+  }
+})
+
+it('adapts a 468 px camera when the gallery crosses nine visible cameras without a resize', async () => {
+  const ids = Array.from({ length: 10 }, (_, i) => 'camera-' + i)
+  let show!: (ids: string[]) => void
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    ids.map((connection) => ({ id: connection, connection, source: 'camera', kind: 'video' })),
+    (stage) => {
+      show = stage.setVisibleParticipants
+      const tile = document.createElement('video')
+      Object.defineProperty(tile, 'clientWidth', { value: 468 })
+      stage.video.remote(ids[0], tile)
+    },
+  )
+  try {
+    for (const [count, layer] of [
+      [9, 1],
+      [10, 0],
+      [9, 1],
+    ]) {
+      show(ids.slice(0, count))
+      await nextTick()
+      expect(setReceiverDemand.mock.lastCall?.[1].visible[0]).toEqual({
+        producerId: ids[0],
+        spatialLayer: layer,
+        temporalLayer: 2,
+      })
+    }
   } finally {
     unmount()
   }

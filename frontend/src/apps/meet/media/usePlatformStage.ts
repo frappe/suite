@@ -121,11 +121,14 @@ export function usePlatformStage(
       map.delete(id)
     }
   }
-  const tileLayers = shallowReactive(new Map<string, number>())
+  const tileLayers = shallowReactive(new Map<string, number | 'adaptive'>())
   const cameraTiles = new Map<Element, string>()
   function measureTile(id: string, width: number, height: number) {
     const dimension = Math.max(width, height)
-    tileLayers.set(id, dimension >= 640 ? 2 : dimension >= 480 ? 1 : 0)
+    tileLayers.set(
+      id,
+      dimension >= 640 ? 2 : dimension >= 480 ? 1 : dimension >= 320 ? 'adaptive' : 0,
+    )
   }
   const tileObserver =
     typeof ResizeObserver === 'undefined'
@@ -233,14 +236,23 @@ export function usePlatformStage(
     )
     if (pipParticipant.value) pins.add(pipParticipant.value)
     const cameras = publications.value.filter((item) => item.source === 'camera')
+    const visibleIds = new Set(visible.value)
+    const gallery = cameras
+      .flatMap(({ id, connection }) =>
+        connection && visibleIds.has(connection) && !pins.has(connection)
+          ? [{ id, connection }]
+          : [],
+      )
+      .slice(0, snapshot.value?.visibleCameraLimit)
     return {
-      visible: cameras
-        .flatMap(({ id, connection }) =>
-          connection && visible.value.includes(connection) && !pins.has(connection)
-            ? [{ producerId: id, spatialLayer: tileLayers.get(connection) ?? 1, temporalLayer: 2 }]
-            : [],
-        )
-        .slice(0, snapshot.value?.visibleCameraLimit),
+      visible: gallery.map(({ id, connection }) => {
+        const layer = tileLayers.get(connection) ?? 1
+        return {
+          producerId: id,
+          spatialLayer: layer === 'adaptive' ? (gallery.length > 9 ? 0 : 1) : layer,
+          temporalLayer: 2,
+        }
+      }),
       pins: cameras.flatMap(({ id, connection }) =>
         connection && pins.has(connection)
           ? [{ producerId: id, spatialLayer: 2, temporalLayer: 2 }]
