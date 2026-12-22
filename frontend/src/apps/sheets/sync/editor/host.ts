@@ -441,13 +441,17 @@ export class SyncHost {
     row: string,
     col: string,
   ): string {
-    const { workbook } = session
+    const { workbook, waitingTexts } = session
     const from = workbook.lists.tab(sheet) ? undefined : this.copiedFrom(sheet)
+    const isCopyWaiting = waitingTexts.copyOf(sheet) !== undefined
     const own =
-      made.get(sheet, row, col)?.text ?? session.waitingTexts.waitingFor(workbook, sheet, row, col)
+      made.get(sheet, row, col)?.text ??
+      waitingTexts.waitingFor(workbook, sheet, row, col) ??
+      (isCopyWaiting ? waitingTexts.copiedFor(workbook, sheet, row, col) : undefined)
     if (own !== undefined) return fromIds(own, this.shownTab(workbook, sheet), workbook.lists)
-    if (from !== undefined) return this.heldText(session, made, from, row, col)
-    return workbook.cellText(sheet, row, col) ?? ''
+    if (from === undefined) return workbook.cellText(sheet, row, col) ?? ''
+    if (!isCopyWaiting) return this.heldText(session, made, from, row, col)
+    return workbook.cellText(this.shownTab(workbook, from), row, col) ?? ''
   }
 
   private copiedFrom(sheet: string): string | undefined {

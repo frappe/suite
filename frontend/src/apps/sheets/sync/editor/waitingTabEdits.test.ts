@@ -306,6 +306,43 @@ describe(
       expect(await shownIn(ben)).toEqual({ A1: 'old' })
     })
 
+    it('formats a copied cell after changing its source in the same action', async () => {
+      const { sheet, ann, ben } = await two()
+      await type(ann, { A1: '0.5' })
+      await settle()
+      ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+      ann.sync.dispatch(command('setInput', { sheet: 'Main', row: 1, col: 1, input: '0.25' }))
+      const range = { r1: 1, c1: 1, r2: 1, c2: 1 }
+      ann.sync.dispatch(
+        command('setRangeStyle', { sheet: 'Copy', range, style: { num_fmt: '0%' } }),
+      )
+      await ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')]) {
+        expect(await shownIn(editor, 'Copy')).toEqual({ A1: '50%' })
+        expect(await shownIn(editor)).toEqual({ A1: '0.25' })
+      }
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it('points a waiting formula at a cell moved before it is saved', async () => {
+      const { sheet, ann, ben } = await two()
+      ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+      ann.sync.dispatch(command('setInput', { sheet: 'Main', row: 1, col: 3, input: '=A1' }))
+      void ann.sync.commit()
+      const from = { sheet: 'Main', r0: 0, c0: 0, r1: 0, c1: 0 }
+      ann.sync.server?.moveCells(from, { sheet: 'Main', row: 0, col: 1 })
+      void ann.sync.commit()
+      await settle(200)
+      for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+        expect(await shownIn(editor, 'Main', true)).toEqual({ B1: 'old old', C1: '=B1 old' })
+      expect(toast.info).not.toHaveBeenCalled()
+      await ann.sync.undo()
+      await settle(200)
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor, 'Main', true)).toEqual({ A1: 'old old', C1: '=A1 old' })
+    })
+
     it("keeps someone else's change that reaches a copied tab first, and tells the writer", async () => {
       const { sheet, ann, ben } = await two()
       let confirm = () => {}

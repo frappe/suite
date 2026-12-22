@@ -297,23 +297,48 @@ function movedCells(
       workbook,
       (key) => filled.has(key) || places.has(key),
       (ids, tab) => point(ids, tab, tab),
+      ownFormulas(workbook, own),
     ),
   ]
+}
+
+interface OwnFormula {
+  tab: string
+  r: string
+  c: string
+  ids: CellText
+  isAgain?: true
+}
+
+function ownFormulas(workbook: SharedWorkbook, own: Own | undefined): Map<string, OwnFormula> {
+  const formulas = new Map<string, OwnFormula>()
+  for (const texts of own ? [own.waiting, own.now] : [])
+    for (const [tab, r, c] of texts.all()) {
+      const ids = ownText(workbook, own, tab, r, c)
+      if (ids !== undefined && typeof ids !== 'string')
+        formulas.set(cellKey(tab, r, c), { tab, r, c, ids, isAgain: true })
+    }
+  return formulas
 }
 
 function followersOf(
   workbook: SharedWorkbook,
   skips: (key: string, ids: CellText) => boolean,
   point: (ids: CellText, tab: string) => CellText,
+  own: ReadonlyMap<string, OwnFormula> = new Map(),
 ): WriteForm[] {
   const followers = new Map<string, FormCell[]>()
-  for (const { tab, r, c, ids } of workbook.formulas()) {
+  const formulas = function* (): Generator<OwnFormula> {
+    for (const one of workbook.formulas()) if (!own.has(cellKey(one.tab, one.r, one.c))) yield one
+    yield* own.values()
+  }
+  for (const { tab, r, c, ids, isAgain } of formulas()) {
     if (skips(cellKey(tab, r, c), ids)) continue
     const text = point(ids, tab)
     if (text === ids) continue
-    const held = followers.get(tab) ?? []
-    followers.set(tab, held)
-    held.push({ r, c, text, before: ids, numFmt: null })
+    const cells = followers.get(tab) ?? []
+    followers.set(tab, cells)
+    cells.push({ r, c, text, before: ids, numFmt: null, ...(isAgain && { isAgain }) })
   }
   return [...followers].map(([sheet, cells]) => ({ op: 'set', sheet, cells }))
 }

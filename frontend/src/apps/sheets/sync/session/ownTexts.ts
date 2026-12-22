@@ -93,6 +93,10 @@ export class OwnTexts {
     return this.copies.get(sheet)?.objects.get(objectKey(source))?.value
   }
 
+  *all(): Generator<[sheet: string, r: string, c: string]> {
+    for (const sheet of this.tabs.keys()) for (const [r, c] of this.in(sheet)) yield [sheet, r, c]
+  }
+
   *in(sheet: string): Generator<[r: string, c: string]> {
     for (const [r, cells] of this.tabs.get(sheet) ?? []) for (const c of cells.keys()) yield [r, c]
   }
