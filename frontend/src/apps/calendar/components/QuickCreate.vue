@@ -182,7 +182,7 @@
 
 <script setup lang="ts">
 import { Button, Switch, TabButtons, TimePicker, toast } from 'frappe-ui'
-import { computed, provide, ref, useTemplateRef, watch } from 'vue'
+import { computed, effectScope, onScopeDispose, provide, ref, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
 import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
@@ -193,6 +193,7 @@ import type { Kind } from '@/apps/calendar/components/DatesFirst/kinds'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import QuickDates from '@/apps/calendar/components/QuickDates.vue'
 import { useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
+import { useDraftSaved } from '@/apps/calendar/composables/useDraftSaved'
 import { useEventMeet } from '@/apps/calendar/composables/useEventMeet'
 import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import {
@@ -333,17 +334,25 @@ const inviteeStatus = useInviteeStatus({
   ownEmails: () => (store.participantIdentities.data ?? []).map((own) => own.email),
 })
 
+const writes = effectScope(true)
+let keeping = false
+onScopeDispose(() => {
+  if (!keeping) writes.stop()
+})
+
 const {
   meetOn,
   setMeet,
   mintMeetLink,
   newEventLink,
   choice: meetChoice,
-} = useEventMeet({
-  account: () => store.accountId,
-  title: () => slot.value.title,
-  invited: () => guests.value.length > 0,
-})
+} = writes.run(() =>
+  useEventMeet({
+    account: () => store.accountId,
+    title: () => slot.value.title,
+    invited: () => guests.value.length > 0,
+  }),
+)!
 
 const facts = computed(() =>
   timeOff.value
@@ -362,38 +371,62 @@ const moreOptions = () =>
     meet: meetChoice(),
   })
 
-const create = useMutation(api.calendar.events.create, { silent: true })
+const create = writes.run(() => useMutation(api.calendar.events.create, { silent: true }))!
 const saving = ref(false)
 
-async function save() {
+async function eventInput(draft: boolean) {
   const organizer = store.organizerIdentity
-  if (saving.value || !organizer) return
+  if (!organizer) return undefined
+  const { title, isAllDay, date } = slot.value
+  const fields = {
+    times: times.value,
+    title,
+    organizer,
+    user: store.userResource.data,
+    calendarId: calendarId.value,
+    guests: [...guests.value],
+    locations: [],
+    alerts: [defaultAlert(isAllDay, date)],
+    freeBusy: defaultFreeBusy(isAllDay),
+    privacy: 'Public',
+  }
+  const account = store.accountId
+  await mintMeetLink()
+  const form = newEventForm({ ...fields, meeting: newEventLink() })
+  return {
+    account,
+    ...formEventFields(form, { scope: 'series' }),
+    draft,
+    send_scheduling_messages: !draft && fields.guests.length > 0,
+  }
+}
+
+async function save() {
+  if (saving.value || !store.organizerIdentity) return
   saving.value = true
-  const invited = guests.value.length > 0
-  const sending = (async () => {
-    await mintMeetLink()
-    const form = newEventForm({
-      times: times.value,
-      title: slot.value.title,
-      organizer,
-      user: store.userResource.data,
-      calendarId: calendarId.value,
-      guests: guests.value,
-      locations: [],
-      meeting: newEventLink(),
-      alerts: [defaultAlert(slot.value.isAllDay, slot.value.date)],
-      freeBusy: defaultFreeBusy(slot.value.isAllDay),
-      privacy: 'Public',
-    })
-    return create.run({
-      account: store.accountId,
-      ...formEventFields(form, { scope: 'series' }),
-      draft: false,
-      send_scheduling_messages: invited,
-    })
-  })()
+  const sending = eventInput(false).then((input) => input && create.run(input))
   await sent(sending, { loading: __('Creating event…'), success: __('Event created') })
 }
+
+const typed = computed(
+  () => kind.value === 'event' && (slot.value.title.trim() !== '' || guests.value.length > 0),
+)
+
+const draftSaved = useDraftSaved()
+
+function keepAsDraft(): Promise<boolean> | undefined {
+  if (saving.value || !typed.value || !store.organizerIdentity) return undefined
+  saving.value = true
+  keeping = true
+  const kept = draftSaved(
+    store.accountId,
+    eventInput(true).then((input) => input && create.run(input)),
+  )
+  void kept.finally(() => writes.stop())
+  return kept
+}
+
+defineExpose({ keepAsDraft })
 
 async function sent(sending: Promise<unknown>, words: { loading: string; success: string }) {
   toast.promise(sending, {

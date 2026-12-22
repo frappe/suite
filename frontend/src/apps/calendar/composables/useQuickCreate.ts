@@ -8,6 +8,9 @@ import { endAfter } from '@/apps/calendar/utils/scheduleTime'
 import { translate as __ } from '@/platform/translation'
 
 export const QUICK_ROW_ID = 'quick-create'
+export const QUICK_HELD_ID = 'quick-create-held'
+
+export const isQuickRow = (id: unknown) => id === QUICK_ROW_ID || id === QUICK_HELD_ID
 
 export interface QuickSlot {
   date: string
@@ -87,6 +90,13 @@ export function useQuickCreate(leaveColor: () => string | undefined = () => unde
     }
   })
 
+  const held = shallowRef<NonNullable<typeof row.value> | null>(null)
+  const hold = () => {
+    held.value = row.value && { ...row.value, id: QUICK_HELD_ID }
+  }
+  const release = () => (held.value = null)
+  const rows = computed(() => [held.value, row.value].filter((made) => made !== null))
+
   const moveTo = (moved: {
     fromDate?: string
     toDate?: string
@@ -116,5 +126,5 @@ export function useQuickCreate(leaveColor: () => string | undefined = () => unde
     }
   }
 
-  return { slot, anchor, opened, row, open, close, moveTo, draft }
+  return { slot, anchor, opened, row, rows, open, close, hold, release, moveTo, draft }
 }
