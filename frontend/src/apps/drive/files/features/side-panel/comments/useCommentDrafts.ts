@@ -21,6 +21,7 @@ import { WHOLE_DOCUMENT, type CommentAnchors } from './places'
 
 export interface ShownDraft extends CommentDraft {
   isPosting: boolean
+  isHeld: boolean
 }
 
 interface DraftOptions {
@@ -38,6 +39,7 @@ function newDraft(anchor: string): ShownDraft {
     text: '',
     isSent: false,
     isPosting: false,
+    isHeld: false,
   }
 }
 
@@ -50,7 +52,11 @@ function keepShownDraft(
 }
 
 function deviceDrafts(user: string, node: string) {
-  const kept = readDrafts(user, node).map((draft) => ({ ...draft, isPosting: false }))
+  const kept = readDrafts(user, node).map((draft) => ({
+    ...draft,
+    isPosting: false,
+    isHeld: false,
+  }))
   const drafts = ref<ShownDraft[]>(kept)
   followOtherTabs(user, node, drafts)
 
@@ -68,6 +74,12 @@ function deviceDrafts(user: string, node: string) {
     send(draft: ShownDraft) {
       draft.isSent = true
       keepShownDraft(user, node, draft)
+    },
+    hold(draft: ShownDraft) {
+      draft.isHeld = true
+    },
+    release(draft: ShownDraft) {
+      draft.isHeld = false
     },
     discard(draft: ShownDraft) {
       dropDraft(user, node, draft.clientId)

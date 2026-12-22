@@ -82,29 +82,31 @@ describe('comments not yet posted', () => {
     ])
   })
 
-  it('keeps a written comment on text as a draft row on All comments, and brings it back on a click', async () => {
+  it('keeps a written comment on text as a draft row on All comments, even after the panel reopens, and brings it back on a click', async () => {
     const { list } = fakeDrafts([{ text: 'Half a thought' }])
-    const { host } = showList({ threads: [WHOLE], drafts: list })
+    const first = showList({ threads: [WHOLE], drafts: list }).host
     await settled()
+    await click(buttonNamed(first, 'All comments'))
+    await settled()
+    const isRowFocused = document.activeElement === first.querySelector('[data-draft] button')
 
-    await click(buttonNamed(host, 'All comments'))
+    const { host } = showList({ threads: [WHOLE], drafts: list })
     await settled()
     const onList = [
       host.querySelectorAll('textarea[aria-label="Add a comment on the text"]').length,
       rows(host)[0],
-      document.activeElement === host.querySelector('[data-draft] button'),
     ]
-    await click(host.querySelector<HTMLElement>('[data-draft] button')!)
+    host.querySelector<HTMLElement>('[data-draft] button')?.click()
     await settled()
     const box = host.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Add a comment on the text"]',
     )
 
-    expect([onList, box?.value, document.activeElement === box, list.drafts.value.length]).toEqual([
-      [0, 'Asha Rao Draft Half a thought', true],
+    expect([isRowFocused, onList, box?.value, document.activeElement === box]).toEqual([
+      true,
+      [0, 'Asha Rao Draft Half a thought'],
       'Half a thought',
       true,
-      1,
     ])
   })
 

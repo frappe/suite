@@ -94,16 +94,13 @@ const openPosition = computed(() => {
 const boxDrafts = computed(() => props.drafts.drafts.value.filter((draft) => !draft.isSent))
 const documentDraft = computed(() => boxDrafts.value.find(isOnDocument))
 const textDrafts = computed(() => boxDrafts.value.filter((draft) => !isOnDocument(draft)))
-const heldIds = ref<string[]>([])
-const textDraft = computed(() =>
-  textDrafts.value.findLast((draft) => !heldIds.value.includes(draft.clientId)),
-)
+const textDraft = computed(() => textDrafts.value.findLast((draft) => !draft.isHeld))
 const heldDrafts = computed(() => {
   if (filter.value !== 'open') {
     return []
   }
 
-  return textDrafts.value.filter((draft) => heldIds.value.includes(draft.clientId))
+  return textDrafts.value.filter((draft) => draft.isHeld)
 })
 const sentDrafts = computed(() => props.drafts.drafts.value.filter((draft) => draft.isSent))
 const listedDrafts = computed(() => {
@@ -378,13 +375,13 @@ async function leaveDraft() {
     return
   }
 
-  heldIds.value = textDrafts.value.map((draft) => draft.clientId)
+  textDrafts.value.forEach(props.drafts.hold)
   await nextTick()
   panel.value?.querySelector<HTMLElement>(`[data-draft="${left.clientId}"] button`)?.focus()
 }
 
 function openHeldDraft(draft: ShownDraft) {
-  heldIds.value = heldIds.value.filter((id) => id !== draft.clientId)
+  props.drafts.release(draft)
 }
 
 function mayMention(text: string, mentionedBefore?: string[]) {

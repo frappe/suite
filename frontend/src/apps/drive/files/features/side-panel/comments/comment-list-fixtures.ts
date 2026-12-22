@@ -88,6 +88,7 @@ export function fakeDrafts(
       text: '',
       isSent: false,
       isPosting: false,
+      isHeld: false,
       ...draft,
     }
   }
@@ -101,6 +102,12 @@ export function fakeDrafts(
     },
     write: (draft: ShownDraft, text: string) => {
       draft.text = text
+    },
+    hold: (draft: ShownDraft) => {
+      draft.isHeld = true
+    },
+    release: (draft: ShownDraft) => {
+      draft.isHeld = false
     },
     discard: (draft: ShownDraft) => {
       drafts.value = drafts.value.filter((kept) => kept.clientId !== draft.clientId)
