@@ -257,6 +257,8 @@ export function usePlatformConnection(
           : next
       telemetry.observeSnapshot(next)
       callEncryption?.snapshotChanged(next)
+      if (state.value === 'connecting' && next.state === 'closed' && next.recovery !== 'recovering')
+        callEncryption?.close()
       queueMicrotask(() => {
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()

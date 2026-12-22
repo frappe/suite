@@ -63,7 +63,8 @@ export function createCallEncryption(options: {
       if (closed) return
       current = { ...key, signingPubs: new Map(signingPubs.flat()) }
       textKeys.set(key.version, textKey)
-      for (const worker of senders.values()) worker.postMessage(senderContext(current))
+      if (key.latest)
+        for (const worker of senders.values()) worker.postMessage(senderContext(current))
       for (const receiver of receivers.values()) {
         const signingPubs = signingPubsFor(receiver.connection)
         receiver.senders = new Set(signingPubs.map(([senderId]) => senderId))
@@ -74,6 +75,7 @@ export function createCallEncryption(options: {
     },
     onLost() {
       current = undefined
+      state.reset()
       for (const worker of senders.values()) worker.postMessage({ type: 'wipe' })
     },
   })
@@ -251,6 +253,7 @@ export function createCallEncryption(options: {
     open,
     close() {
       closed = true
+      current = undefined
       keys.close()
       for (const worker of senders.values()) worker.terminate()
       for (const { worker } of receivers.values()) worker.terminate()

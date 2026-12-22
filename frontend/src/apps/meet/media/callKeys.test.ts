@@ -5,7 +5,12 @@ import { TsMlsEpochProtocolProvider } from '../utils/media/EpochProtocolProvider
 import { createCallKeys, type CallKey, type CallKeyServer } from './callKeys'
 
 type Changes = Awaited<ReturnType<CallKeyServer['changes']>>
-type Epoch = { commit: string | null; welcome?: string; joined: number[]; group: number[] }
+type Epoch = {
+  commit: string | null
+  welcome?: string
+  joined: number[]
+  group: Map<string, number>
+}
 
 const open: { close(): void }[] = []
 afterEach(() => {
@@ -30,7 +35,7 @@ function call() {
       [...offers].map(([name, offer]) => ({
         participant: name,
         ...offer,
-        keyed: epochs.at(-1)?.group.includes(offer.sender_id) ?? false,
+        keyed: epochs.at(-1)?.group.get(name) === offer.sender_id,
       }))
     return {
       async offer(input) {
@@ -39,13 +44,19 @@ function call() {
         return { accepted: true }
       },
       async commit({ epoch, commit = null, welcome, joined }) {
-        const own = members().find((member) => member.participant === participant)
+        const listed = members()
+        const own = listed.find((member) => member.participant === participant)
         if (epoch !== epochs.length + 1 || !own || (commit !== null && !own.keyed))
           return { accepted: false }
-        const group = members()
-          .filter((member) => member.keyed || joined.includes(member.sender_id))
-          .map((member) => member.sender_id)
-        epochs.push({ commit, welcome, joined, group: commit === null ? [own.sender_id] : group })
+        const group = listed.filter((member) =>
+          commit === null ? member === own : member.keyed || joined.includes(member.sender_id),
+        )
+        epochs.push({
+          commit,
+          welcome,
+          joined,
+          group: new Map(group.map((member) => [member.participant, member.sender_id])),
+        })
         changed()
         return { accepted: true }
       },
@@ -206,6 +217,10 @@ it('follows keys that changed before a newcomer first asked', async () => {
   const key = await agreed([ann, ben, cal], ['ann', 'ben', 'cal'])
   expect(key.version).toBe(3)
   expect(ben.onLost).not.toHaveBeenCalled()
+  expect(ben.adopted.map(({ version, latest }) => [version, latest])).toEqual([
+    [2, false],
+    [3, true],
+  ])
 })
 
 it('gives up its key when others remove it, then gets a new one', async () => {
@@ -222,20 +237,14 @@ it('gives up its key when others remove it, then gets a new one', async () => {
   await agreed([ann, ben], ['ann', 'ben'])
 })
 
-it('does not trust a member someone added under another name', async () => {
+it('neither trusts nor keeps a copy of someone that another member added', async () => {
   const { join, server, present } = call()
   const ann = join('ann')
   await agreed([ann], ['ann'])
   const mls = new TsMlsEpochProtocolProvider()
-  const packageFor = (userId: string, senderId: number) =>
-    mls.generateKeyPackage({
-      groupId: 'room',
-      userId,
-      deviceId: String(senderId),
-      senderId,
-      signingPubKey: `${userId}-${senderId}`,
-    })
-  const eve = await packageFor('eve', 5)
+  const packageFor = (member: { userId: string; senderId: number; signingPubKey: string }) =>
+    mls.generateKeyPackage({ groupId: 'room', deviceId: 'device', ...member })
+  const eve = await packageFor({ userId: 'eve', senderId: 5, signingPubKey: 'eve' })
   const eveServer = server('eve')
   present.add('eve')
   await eveServer.offer({
@@ -246,8 +255,10 @@ it('does not trust a member someone added under another name', async () => {
   const [added] = (await eveServer.changes({ after: 0 })).epochs
   const welcome = mls.decodeWelcome(bytesFromBase64(added.welcome!))
   const joined = await mls.joinFromWelcome(welcome, eve.publicPackage, eve.privatePackage)
-  const forged = await packageFor('ann', 6)
-  const { commit } = await mls.replaceMembers(joined.state, [forged.publicPackage], [])
+  const [real] = ann.adopted.at(-1)!.members
+  const copy = await packageFor(real)
+  const { commit, epoch } = await mls.replaceMembers(joined.state, [copy.publicPackage], [])
+  expect(mls.members(epoch.state)).toHaveLength(3)
   const stored = await eveServer.commit({
     epoch: added.epoch + 1,
     commit: bufferToBase64(mls.encodeCommit(commit)),
@@ -255,6 +266,38 @@ it('does not trust a member someone added under another name', async () => {
   })
   expect(stored.accepted).toBe(true)
   await vi.waitFor(() => expect(ann.adopted.at(-1)?.version).toBe(added.epoch + 2))
-  const everTrusted = ann.adopted.flatMap((key) => key.members.map((member) => member.senderId))
-  expect(everTrusted).not.toContain(6)
+  const [removal] = (await eveServer.changes({ after: added.epoch + 1 })).epochs
+  const after = await mls.processCommit(
+    epoch.state,
+    mls.decodeCommit(bytesFromBase64(removal.commit!)),
+  )
+  expect(mls.members(after.state).map((member) => member.userId)).toEqual(['ann', 'eve'])
+  expect(ann.adopted.at(-2)?.members.map((member) => member.leafKey)).not.toContain(
+    mls.memberOf(copy.publicPackage).leafKey,
+  )
+})
+
+it('still adds and removes people when someone offers a broken key package', async () => {
+  const { join, leave, server, present } = call()
+  const ann = join('ann')
+  const ben = join('ben')
+  await agreed([ann, ben], ['ann', 'ben'])
+  const mls = new TsMlsEpochProtocolProvider()
+  const broken = await mls.generateKeyPackage({
+    groupId: 'room',
+    userId: 'eve',
+    deviceId: '5',
+    senderId: 5,
+    signingPubKey: 'eve',
+  })
+  broken.publicPackage.signature[0] ^= 1
+  present.add('eve')
+  await server('eve').offer({
+    sender_id: 5,
+    key_package: bufferToBase64(mls.encodeKeyPackage(broken.publicPackage)),
+  })
+  const cal = join('cal')
+  await agreed([ann, ben, cal], ['ann', 'ben', 'cal'])
+  leave('ben')
+  await agreed([ann, cal], ['ann', 'cal'])
 })

@@ -402,12 +402,11 @@ self.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
   }
   if (event.data.type === 'prewarm') {
     const incoming = event.data
-    if (recvState) {
+    const state = recvState
+    if (state) {
       void (async () => {
-        await Promise.all(
-          incoming.senderSigningPubs.map(([, pub]) => recvState?.warmSigningPub(pub)),
-        )
-        await recvState.prewarmFrameKeys(incoming.mediaType)
+        await Promise.all(incoming.senderSigningPubs.map(([, pub]) => state.warmSigningPub(pub)))
+        await state.prewarmFrameKeys(incoming.mediaType)
       })()
       return
     }

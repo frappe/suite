@@ -29,6 +29,7 @@ export interface CallKey {
   senderId: number
   signingKey: CryptoKey
   members: EpochMember[]
+  latest: boolean
 }
 
 type Offer = EpochMember & {
@@ -40,6 +41,7 @@ interface Identity {
   input: EpochMemberInput
   signingKey: CryptoKey
   keyPackage: EpochKeyPackage
+  leafKey: string
 }
 
 const RETRY_MS = 500
@@ -80,7 +82,9 @@ export function createCallKeys(options: {
       senderId,
       signingPubKey: await exportEd25519PublicKey(pair.publicKey),
     }
-    return { input, signingKey: pair.privateKey, keyPackage: await mls.generateKeyPackage(input) }
+    const keyPackage = await mls.generateKeyPackage(input)
+    const { leafKey } = mls.memberOf(keyPackage.publicPackage)
+    return { input, signingKey: pair.privateKey, keyPackage, leafKey }
   }
 
   function startOver() {
@@ -107,15 +111,16 @@ export function createCallKeys(options: {
 
   const offeredBy = (offers: Offer[]) => (member: EpochMember) =>
     offers.some(
-      ({ userId, senderId, signingPubKey }) =>
+      ({ userId, senderId, signingPubKey, leafKey }) =>
         userId === member.userId &&
         senderId === member.senderId &&
-        signingPubKey === member.signingPubKey,
+        signingPubKey === member.signingPubKey &&
+        leafKey === member.leafKey,
     )
 
-  async function adopt(next: EpochState, by: Identity, offers: Offer[]) {
+  async function adopt(next: EpochState, by: Identity, offers: Offer[], latest = true) {
     const members = mls.members(next.state)
-    if (!members.some((member) => member.senderId === by.input.senderId)) return startOver()
+    if (!members.some((member) => member.leafKey === by.leafKey)) return startOver()
     epoch = next
     ownCommit = undefined
     waitingSince = undefined
@@ -125,10 +130,16 @@ export function createCallKeys(options: {
       senderId: by.input.senderId,
       signingKey: by.signingKey,
       members: members.filter(offeredBy(offers)),
+      latest,
     })
   }
 
-  async function follow(entry: Changes['epochs'][number], by: Identity, offers: Offer[]) {
+  async function follow(
+    entry: Changes['epochs'][number],
+    by: Identity,
+    offers: Offer[],
+    latest: boolean,
+  ) {
     const previous = version
     version = entry.epoch
     if (epoch) {
@@ -137,20 +148,36 @@ export function createCallKeys(options: {
         ownCommit?.commit === entry.commit
           ? ownCommit.epoch
           : await mls.processCommit(epoch.state, mls.decodeCommit(bytesFromBase64(entry.commit)))
-      await adopt(next, by, offers)
+      await adopt(next, by, offers, latest)
     } else if (entry.welcome) {
       const { publicPackage, privatePackage } = by.keyPackage
       const welcome = mls.decodeWelcome(bytesFromBase64(entry.welcome))
-      await adopt(await mls.joinFromWelcome(welcome, publicPackage, privatePackage), by, offers)
+      const joined = await mls.joinFromWelcome(welcome, publicPackage, privatePackage)
+      await adopt(joined, by, offers, latest)
     }
   }
 
   async function begin(by: Identity, head: number, offers: Offer[]) {
-    const genesis = await mls.createGenesisEpoch(by.input)
+    const genesis = await mls.createGenesisEpoch(by.input, by.keyPackage)
     const { accepted } = await server.commit({ epoch: head + 1, joined: [] })
     if (!accepted || closed) return
     version = head + 1
     await adopt(genesis, by, offers)
+  }
+
+  async function validOffers(offers: Offer[], by: Identity) {
+    if (!offers.length) return []
+    const trial = await mls.createGenesisEpoch(by.input)
+    const valid: Offer[] = []
+    for (const offer of offers) {
+      try {
+        await mls.replaceMembers(trial.state, [offer.keyPackage], [])
+        valid.push(offer)
+      } catch (error) {
+        console.warn('Skipped an invalid key package:', error)
+      }
+    }
+    return valid
   }
 
   async function changeMembers(
@@ -162,18 +189,23 @@ export function createCallKeys(options: {
     const live = offers.filter((offer) => present.has(offer.userId))
     const isLive = offeredBy(live)
     const leaves = mls.members(current.state)
-    const staying = leaves.filter((leaf) => leaf.senderId === by.input.senderId || isLive(leaf))
+    const staying = leaves.filter((leaf) => leaf.leafKey === by.leafKey || isLive(leaf))
     const leaving = leaves.filter((leaf) => !staying.includes(leaf)).map((leaf) => leaf.leafIndex)
-    const joining = live.filter((offer) => !offer.keyed).slice(0, MAX_JOINS_PER_COMMIT)
-    if (!leaving.length && !joining.length) {
+    const waiting = live.filter((offer) => !offer.keyed).slice(0, MAX_JOINS_PER_COMMIT)
+    if (!leaving.length && !waiting.length) {
       waitingSince = undefined
       return
     }
     unsettled = true
     waitingSince ??= Date.now()
-    const turn = staying.findIndex((leaf) => leaf.senderId === by.input.senderId)
+    const turn = staying.findIndex((leaf) => leaf.leafKey === by.leafKey)
     if (Date.now() - waitingSince < turn * COMMIT_TURN_MS) return
 
+    const joining = await validOffers(waiting, by)
+    if (!leaving.length && !joining.length) {
+      unsettled = false
+      return
+    }
     const made = await mls.replaceMembers(
       current.state,
       joining.map((member) => member.keyPackage),
@@ -199,7 +231,7 @@ export function createCallKeys(options: {
     const offers = offersOf(changes.members)
     for (const entry of changes.epochs) {
       try {
-        await follow(entry, by, offers)
+        await follow(entry, by, offers, entry.epoch === changes.epoch)
       } catch (error) {
         console.warn('Could not follow an encryption key change:', error)
         startOver()

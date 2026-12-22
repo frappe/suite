@@ -329,6 +329,9 @@ it('seals what it sends and shows only text it can open, in order', async () => 
   await encryption.start(5000)
   const { setAccess, transport, activity, receive } = setup(encryption)
   const [history, message] = [vi.fn(), vi.fn()]
+  message.mockImplementationOnce(() => {
+    throw new Error('listener failed')
+  })
   transport.on('chat:snapshot', history)
   transport.on('chat:message', message)
 

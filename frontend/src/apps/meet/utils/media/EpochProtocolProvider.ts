@@ -25,6 +25,7 @@ import { decodeMlsMessage, encodeMlsMessage } from 'ts-mls/message.js'
 import { decodeWelcome, encodeWelcome } from 'ts-mls/welcome.js'
 
 import { isUnknownRecord } from '../../types'
+import { bufferToBase64 } from './e2eePrimitives'
 
 const MEET_MLS_CIPHERSUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'
 const MEET_MLS_MEETING_SECRET_LABEL = 'meet-e2ee|meeting-secret|v1'
@@ -37,9 +38,13 @@ export type EpochMemberInput = {
   signingPubKey: string
 }
 
-export type EpochMember = Pick<EpochMemberInput, 'userId' | 'senderId' | 'signingPubKey'>
+export type EpochMember = Pick<EpochMemberInput, 'userId' | 'senderId' | 'signingPubKey'> & {
+  leafKey: string
+}
 
-function readMember(credential: Credential): EpochMember {
+type LeafIdentity = Pick<KeyPackage['leafNode'], 'credential' | 'signaturePublicKey'>
+
+function readMember({ credential, signaturePublicKey }: LeafIdentity): EpochMember {
   if (credential.credentialType !== 'basic') throw new Error('Invalid MLS credential')
   const identity: unknown = JSON.parse(new TextDecoder().decode(credential.identity))
   if (
@@ -50,7 +55,7 @@ function readMember(credential: Credential): EpochMember {
   )
     throw new Error('Invalid MLS credential')
   const { userId, senderId, signingPubKey } = identity
-  return { userId, senderId, signingPubKey }
+  return { userId, senderId, signingPubKey, leafKey: bufferToBase64(signaturePublicKey) }
 }
 
 type EpochStateResult = {
@@ -99,9 +104,12 @@ export interface EpochProtocolProvider {
 }
 
 export class TsMlsEpochProtocolProvider implements EpochProtocolProvider {
-  async createGenesisEpoch(input: EpochMemberInput): Promise<EpochStateResult> {
+  async createGenesisEpoch(
+    input: EpochMemberInput,
+    offered?: EpochKeyPackage,
+  ): Promise<EpochStateResult> {
     const cipherSuite = await this.getCipherSuite()
-    const keyPackage = await this.generateKeyPackage(input)
+    const keyPackage = offered ?? (await this.generateKeyPackage(input))
     const state = await createGroup(
       new TextEncoder().encode(input.groupId),
       keyPackage.publicPackage,
@@ -213,14 +221,12 @@ export class TsMlsEpochProtocolProvider implements EpochProtocolProvider {
   }
 
   memberOf(keyPackage: KeyPackage): EpochMember {
-    return readMember(keyPackage.leafNode.credential)
+    return readMember(keyPackage.leafNode)
   }
 
   members(state: ClientState): (EpochMember & { leafIndex: number })[] {
     return state.ratchetTree.flatMap((node, index) =>
-      node?.nodeType === 'leaf'
-        ? [{ ...readMember(node.leaf.credential), leafIndex: index / 2 }]
-        : [],
+      node?.nodeType === 'leaf' ? [{ ...readMember(node.leaf), leafIndex: index / 2 }] : [],
     )
   }
 
