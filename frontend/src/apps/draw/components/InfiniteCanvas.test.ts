@@ -1139,6 +1139,50 @@ describe('arrows attached to shapes', () => {
 
     expect(lines()).toEqual([stale, free])
   })
+
+  it('lets a corner-to-corner line inside a shape follow the pointer across a shape nested in it', async () => {
+    const frame = { ...box('frame', -200, -150), width: 330, height: 304, cornerRadius: 12 }
+    const inner = { ...box('inner', -200, -150), width: 330, height: 304, kind: 'diamond' as const }
+    const across = {
+      id: 'across',
+      kind: 'line' as const,
+      start: { x: -200, y: 2 },
+      end: { x: 130, y: 2 },
+    }
+    const { at, canvas, lines } = await mountView('line', {
+      rectangles: [frame, inner],
+      lines: [across],
+    })
+    const pendingEnd = () => {
+      const d = canvas.querySelector('.drawn-line.is-pending')?.getAttribute('d') ?? ''
+      return d
+        .match(/-?[\d.]+/g)
+        ?.slice(-2)
+        .map(Number)
+    }
+
+    at('pointerdown', { x: -199, y: 153 })
+    const path = [
+      { x: -150, y: 107 },
+      { x: -90, y: 52 },
+      { x: -20, y: -12 },
+      { x: 40, y: -67 },
+      { x: 70, y: -95 },
+      { x: 100, y: -122 },
+    ]
+    for (const point of path) {
+      at('pointermove', point)
+      await nextTick()
+      expect(pendingEnd()).toEqual([point.x, point.y])
+    }
+    at('pointermove', { x: 128, y: -148 })
+    at('pointerup', { x: 128, y: -148 })
+    await nextTick()
+
+    const drawn = lines().find((line) => line.id !== 'across')
+    expect(drawn?.end).toEqual({ x: 130, y: -150 })
+    expect(drawn?.startBinding).toMatchObject({ id: 'frame', at: [0, 1] })
+  })
 })
 
 describe('a big drawing', () => {
