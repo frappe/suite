@@ -1,4 +1,5 @@
-from unittest.mock import patch
+import json
+from unittest.mock import MagicMock, patch
 
 import frappe
 import jwt
@@ -6,7 +7,7 @@ import requests
 from frappe.tests import IntegrationTestCase
 
 from suite import drive
-from suite.meet import content_share, recorder_card
+from suite.meet import content_share, flock, recorder_card
 from suite.tests.utils import ensure_user
 
 SHARER = "recorder-card-sharer@example.com"
@@ -68,6 +69,30 @@ class TestRecorderCard(IntegrationTestCase):
         with patch.object(requests, "post", Posted()) as never:
             self.assertFalse(recorder_card.send("room-1", None, 1))
         self.assertEqual(never.calls, [])
+
+    def test_a_call_on_flock_tells_its_session_and_never_the_sfu(self):
+        room = frappe._dict(
+            name="room-1", media_call=json.dumps({"project": "p-1", "session": "s-1", "state": "active"})
+        )
+        card = recorder_card.card("Plan", "Ana", "Drawing")
+        with patch.object(frappe, "enqueue") as enqueue:
+            recorder_card.tell(room, card)
+            room.media_call = json.dumps({"project": "p-1", "state": "starting"})
+            recorder_card.tell(room, card)
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.args[0], "suite.meet.recorder_card.send_to_flock")
+        self.assertTrue(enqueue.call_args.kwargs["enqueue_after_commit"])
+
+        client = MagicMock(connection={"flock_project": "p-1"})
+        with patch.object(flock, "get_client", return_value=client):
+            self.assertTrue(recorder_card.send_to_flock("p-1", "s-1", card, 42))
+            client.call.assert_called_once_with(
+                "recording/content-share", {"session": "s-1", "share": card, "sequence": 42}
+            )
+            self.assertFalse(recorder_card.send_to_flock("another-project", "s-1", card, 43))
+            client.call.assert_called_once()
+            client.call.side_effect = flock.FlockRefusedError("not_found", 403)
+            self.assertFalse(recorder_card.send_to_flock("p-1", "s-1", card, 44))
 
     def test_starting_and_stopping_a_share_tell_the_card_then_clear_it(self):
         ensure_user(SHARER)
