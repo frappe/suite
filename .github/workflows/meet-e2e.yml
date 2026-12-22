@@ -51,7 +51,7 @@ on:
       - "pnpm-workspace.yaml"
       - "pyproject.toml"
       - ".github/workflows/meet-e2e.yml"
-  pull_request_target:
+  pull_request:
     paths:
       - "suite/meet/**"
       - "suite/api/**"
@@ -104,7 +104,7 @@ concurrency:
 
 jobs:
   e2e:
-    runs-on: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'suite-e2e-meet' }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'suite-e2e-meet' }}
     name: E2E Tests (${{ matrix.backend }})
     timeout-minutes: 60
     strategy:
@@ -127,9 +127,7 @@ jobs:
       - name: Clone
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-          allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository }}
 
       - name: Clone Flock
         if: matrix.backend == 'flock'
@@ -220,7 +218,7 @@ jobs:
 
       - parallel:
           - name: Save built frontend assets cache
-            if: steps.e2e-assets-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request_target'
+            if: steps.e2e-assets-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request'
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
@@ -235,7 +233,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Save E2E site snapshot cache
-            if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule' && github.event_name != 'pull_request_target' && matrix.backend == 'sfu'
+            if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule' && github.event_name != 'pull_request' && matrix.backend == 'sfu'
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
@@ -257,7 +255,7 @@ jobs:
           yarn playwright install-deps firefox
 
       - name: Save Playwright Firefox cache
-        if: steps.firefox-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request_target'
+        if: steps.firefox-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
@@ -299,7 +297,7 @@ jobs:
           yarn --ignore-engines build
 
       - name: Save Flock caches
-        if: matrix.backend == 'flock' && steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request_target'
+        if: matrix.backend == 'flock' && steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: |
