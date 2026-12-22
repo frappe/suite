@@ -983,9 +983,12 @@ def _escape_sieve_string(value: str) -> str:
 def _sender_match_condition(value: str) -> str | None:
     """Return the Sieve `address` test that matches a screened value, or None when it is blank.
 
-    A `@domain` entry matches every sender from that domain (`address :domain :is "from" "example.com"`);
-    anything else is matched as a full address (`address :is "from" "john@example.com"`). Values are
-    escaped before being embedded so a stray quote or backslash can't corrupt the generated script.
+    A `@domain` entry matches every sender from that domain and its subdomains
+    (`address :domain :matches "from" ["example.com", "*.example.com"]`), as `matches_screened_value`
+    does; anything else is matched as a full address (`address :is "from" "john@example.com"`). Values
+    are escaped before being embedded so a stray quote or backslash can't corrupt the generated script,
+    and a domain's `*`, `?` and backslash are escaped for `:matches` (RFC 5228 §2.7.1), so a value
+    carrying one can only ever match itself.
     """
 
     from suite.mail.utils.validation import is_domain_entry
@@ -995,8 +998,11 @@ def _sender_match_condition(value: str) -> str | None:
         return None
 
     if is_domain_entry(value):
-        domain = value[1:].strip()
-        return f'address :domain :is "from" "{_escape_sieve_string(domain)}"' if domain else None
+        domain = re.sub(r"([*?\\])", r"\\\1", value[1:].strip())
+        if not domain:
+            return None
+        keys = f'"{_escape_sieve_string(domain)}", "{_escape_sieve_string("*." + domain)}"'
+        return f'address :domain :matches "from" [{keys}]'
 
     return f'address :is "from" "{_escape_sieve_string(value)}"'
 

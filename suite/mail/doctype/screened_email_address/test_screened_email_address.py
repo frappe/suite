@@ -75,9 +75,12 @@ class IntegrationTestScreenedEmailAddress(IntegrationTestCase):
         self.assertTrue(is_globally_accepted("anyone@trusted.com"))
         self.assertTrue(is_globally_accepted("Anyone@Trusted.COM"))
         self.assertTrue(is_globally_accepted("Someone@accepted.com"))
+        self.assertTrue(is_globally_accepted("anyone@mail.trusted.com"))
 
         self.assertFalse(is_globally_accepted("other@accepted.com"))
         self.assertFalse(is_globally_accepted("anyone@blocked.com"))
+        self.assertFalse(is_globally_accepted("anyone@untrusted.com"))
+        self.assertFalse(is_globally_accepted("anyone@trusted.com.example"))
 
     def test_duplicate_global_screened_email(self):
         self._insert_global_rule("dup@example.com", "Spam")

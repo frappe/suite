@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   push: vi.fn(),
   createDocument: vi.fn(),
   canCreate: true,
+  member: true,
   showSchedule: vi.fn(),
   events: fromPartial<
     | (Partial<Omit<CalendarEvent, 'participants'>> & {
@@ -136,6 +137,7 @@ vi.mock('@/platform/session', async (importOriginal) => {
     useSession: () => ({
       ...original.useSession(),
       user: { value: { id: 'u7k2m9p4qx', email: 'me@example.com' } },
+      capabilities: { value: { jmap: true, systemManager: false, member: state.member } },
     }),
   }
 })
@@ -250,6 +252,7 @@ afterEach(() => {
   state.push.mockReset()
   state.createDocument.mockReset()
   state.canCreate = true
+  state.member = true
   state.recentFails = true
   state.upcomingPending = false
   state.events = null
@@ -477,6 +480,17 @@ describe('Home page', () => {
       state.canCreate = false
       expect(newSection(mount())).toBeNull()
     })
+  })
+
+  it('shows a Guest without My files nothing to create, schedule or start', () => {
+    state.canCreate = false
+    state.member = false
+    const root = mount()
+    const buttons = [...root.querySelectorAll('button')].map((button) => button.textContent?.trim())
+    expect(buttons).not.toContain('New')
+    expect(buttons).not.toContain('Meet')
+    expect(buttons).not.toContain('Schedule')
+    expect(root.textContent).not.toContain('Upcoming')
   })
 })
 function mount(onError?: (error: unknown) => void): HTMLElement {

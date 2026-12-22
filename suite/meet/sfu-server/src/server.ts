@@ -75,6 +75,7 @@ export class SFUServer {
 		this.sttManager = new SttManager({
 			sttServerUrl: config.stt.serverUrl,
 			sttApiKey: config.stt.apiKey,
+			sttModel: config.stt.model,
 			allowMockFallback: config.stt.allowMockFallback,
 			onAudioSent: (seconds) => this.telemetry.sttAudioSeconds.inc(seconds),
 		});

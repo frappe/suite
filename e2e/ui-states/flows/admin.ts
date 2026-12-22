@@ -219,7 +219,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { formerly: ["bulkRefused"], description: "Both users disabled: one line per user says Disabled, and only Close is left." },
 		},
 		invite: {
-			meta: { description: "Invite users: the same box as setup, taking addresses separated by commas or new lines, and Send invitations off until a valid address is typed." },
+			meta: { description: "Invite users: an Email addresses box taking addresses separated by commas or new lines, then Invite as with two radio options, Member (selected) and Guest, each with a line saying who it is for. Send invitations is off until a valid address is typed." },
 			on: { TYPE_EMAILS: "inviteFilled", SEND_INVALID: "inviteFailed" },
 		},
 		inviteFilled: {
@@ -227,13 +227,13 @@ const machine = setupFlow<Event>().createMachine({
 			on: { SEND_SLOW: "inviteBusy", SEND: "inviteRefused" },
 		},
 		inviteBusy: {
-			meta: { description: "Send pressed and the invitation still out: the button spins and Cancel is off." },
+			meta: { description: "Send pressed and the invitation still out: the button spins, and the address box, the Invite as options and Cancel are off." },
 		},
 		inviteFailed: {
-			meta: { description: "One address that is not valid among good ones: the box names it under the field before anything is sent, and the dialog stays open." },
+			meta: { description: "One address that is not valid among good ones: a message under the Email addresses box names it before anything is sent, and the dialog stays open." },
 		},
 		inviteRefused: {
-			meta: { description: "A valid address, but the site has no outgoing email account: “Outgoing email is not set up. Ask your system administrator to set it up.” shows under the field." },
+			meta: { description: "A valid address, but the site has no outgoing email account: “Outgoing email is not set up. Ask your system administrator to set it up.” shows under the Invite as options, above the buttons." },
 		},
 		inviteSent: {
 			meta: {

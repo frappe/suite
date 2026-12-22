@@ -1,4 +1,5 @@
-from unittest.mock import patch
+import json
+from unittest.mock import MagicMock, patch
 
 import frappe
 import jwt
@@ -6,7 +7,7 @@ import requests
 from frappe.tests import IntegrationTestCase
 
 from suite import drive
-from suite.meet import content_share, recorder_card
+from suite.meet import content_share, flock, recorder_card
 from suite.tests.utils import ensure_user
 
 SHARER = "recorder-card-sharer@example.com"
@@ -68,6 +69,46 @@ class TestRecorderCard(IntegrationTestCase):
         with patch.object(requests, "post", Posted()) as never:
             self.assertFalse(recorder_card.send("room-1", None, 1))
         self.assertEqual(never.calls, [])
+
+    def test_a_call_on_flock_tells_its_session_and_never_the_sfu(self):
+        room = frappe._dict(
+            name="room-1", media_call=json.dumps({"project": "p-1", "session": "s-1", "state": "active"})
+        )
+        card = recorder_card.card("Plan", "Ana", "Drawing")
+        settings = frappe._dict(enable_recording=1)
+        with (
+            patch.object(frappe, "get_cached_doc", return_value=settings),
+            patch.object(frappe, "enqueue") as enqueue,
+        ):
+            recorder_card.tell(room, card)
+            settings.enable_recording = 0
+            recorder_card.tell(room, card)
+            recorder_card.tell(room, None)
+            room.media_call = json.dumps({"project": "p-1", "state": "starting"})
+            recorder_card.tell(room, None)
+            room.media_call = None
+            recorder_card.tell(room, card)
+        shown, cleared, on_sfu = enqueue.call_args_list
+        self.assertEqual(on_sfu.args[0], "suite.meet.recorder_card.send")
+        self.assertEqual((on_sfu.kwargs["room"], on_sfu.kwargs["card"]), ("room-1", card))
+
+        client = MagicMock(connection={"flock_project": "p-1"})
+        with patch.object(flock, "get_client", return_value=client):
+            for queued, share in ((shown, card), (cleared, None)):
+                self.assertEqual(queued.args[0], "suite.meet.recorder_card.send_to_flock")
+                job = dict(queued.kwargs)
+                self.assertEqual((job.pop("queue"), job.pop("enqueue_after_commit")), ("short", True))
+                client.call.reset_mock()
+                self.assertTrue(recorder_card.send_to_flock(**job))
+                client.call.assert_called_once_with(
+                    "recording/content-share",
+                    {"session": "s-1", "share": share, "sequence": job["sequence"]},
+                )
+            self.assertFalse(recorder_card.send_to_flock("another-project", "s-1", card, 43))
+            client.call.assert_called_once()
+            for error in (flock.FlockRefusedError("not_found", 404), flock.FlockUnavailableError()):
+                client.call.side_effect = error
+                self.assertFalse(recorder_card.send_to_flock("p-1", "s-1", card, 44))
 
     def test_starting_and_stopping_a_share_tell_the_card_then_clear_it(self):
         ensure_user(SHARER)

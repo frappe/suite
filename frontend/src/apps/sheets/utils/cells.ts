@@ -33,11 +33,20 @@ export function firstKeyAt(keys: Float64Array, key: number): number {
 }
 
 export function parseCellId(id: string): { row: number; col: number } | null {
-  const m = id.match(/^([A-Z]+)(\d+)$/)
-  if (!m) return null
-  const [, letters = '', digits = ''] = m
-  return {
-    row: parseInt(digits) - 1,
-    col: letters.split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1,
+  const n = id.length
+  let i = 0
+  let col = 0
+  for (; i < n; i++) {
+    const ch = id.charCodeAt(i)
+    if (ch < 65 || ch > 90) break
+    col = col * 26 + ch - 64
   }
+  if (i === 0 || i === n) return null
+  let row = 0
+  for (let j = i; j < n; j++) {
+    const ch = id.charCodeAt(j)
+    if (ch < 48 || ch > 57) return null
+    row = row * 10 + ch - 48
+  }
+  return { row: row - 1, col: col - 1 }
 }

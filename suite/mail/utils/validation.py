@@ -50,6 +50,24 @@ def is_domain_entry(value: str) -> bool:
     return (value or "").startswith("@")
 
 
+def matches_screened_value(email: str, value: str) -> bool:
+    """Whether a sender's address is covered by a screened value: the exact address, or, for an
+    '@domain' entry, any address at that domain or at one of its subdomains. A domain that only ends
+    the same way ('evilexample.com' for '@example.com') is not covered."""
+
+    email = (email or "").strip().lower()
+    value = (value or "").strip().lower()
+    if not email or not value:
+        return False
+
+    if is_domain_entry(value):
+        domain = value[1:]
+        host = email.rpartition("@")[2]
+        return bool(domain) and (host == domain or host.endswith("." + domain))
+
+    return email == value
+
+
 def normalize_screened_value(value: str) -> str:
     """Normalise a screened value: trim it, and lowercase the domain of a '@domain' entry so that
     '@Example.com' and '@example.com' collapse to a single rule."""

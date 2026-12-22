@@ -87,6 +87,12 @@ describe('opening a sheet that is being prepared', () => {
   })
 })
 
+it("tells the page a sheet the convert gave up on couldn't be moved, so it shows the notice", async () => {
+  const { open } = waitingSheet([{ kind: 'notOpened', state: 'unmoved' }])
+
+  expect(await open()).toEqual({ state: 'unmoved' })
+})
+
 it("tells the page a sheet is still on today's sync, so the page opens it there", async () => {
   const { open } = waitingSheet([{ kind: 'notOpened', state: 'old' }])
 

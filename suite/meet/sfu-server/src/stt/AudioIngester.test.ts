@@ -7,7 +7,7 @@ import type { SpeechDetector } from './SpeechDetector';
 import * as detectorModule from './SpeechDetector';
 import type { ISttClient, ISttStream } from './SttClient';
 
-const FRAME_BYTES = 4800;
+const FRAME_BYTES = 1536;
 
 function speechFrame(): Buffer {
 	const frame = Buffer.alloc(FRAME_BYTES);
@@ -76,18 +76,9 @@ describe('AudioIngester', () => {
 	});
 	it('uses detector speech decisions rather than amplitude while preserving pre-roll and short-utterance silence', async () => {
 		const decisions = [
-			false,
-			false,
-			false,
-			true,
-			true,
-			false,
-			false,
-			false,
-			false,
-			false,
-			false,
-			false,
+			...Array<boolean>(3).fill(false),
+			...Array<boolean>(7).fill(true),
+			...Array<boolean>(22).fill(false),
 		];
 		const detector: SpeechDetector = {
 			mode: 'test',
@@ -100,7 +91,7 @@ describe('AudioIngester', () => {
 		});
 		const internals = ingester;
 		internals.sttStream = stream;
-		const audio = Array.from({ length: 12 }, (_, index) =>
+		const audio = Array.from({ length: decisions.length }, (_, index) =>
 			silenceFrame(index + 1),
 		);
 		internals.handleDecodedAudio(Buffer.concat(audio));
@@ -108,7 +99,7 @@ describe('AudioIngester', () => {
 		expect(
 			Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
 		).toEqual(Buffer.concat(audio));
-		expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(1200);
+		expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(1024);
 	});
 
 	it.each([
@@ -122,7 +113,7 @@ describe('AudioIngester', () => {
 		const detector: SpeechDetector = {
 			mode: 'test',
 			reset: vi.fn(),
-			detect: async () => ({ speech: ++calls > 19 }),
+			detect: async () => ({ speech: ++calls > 62 }),
 		};
 		const stream = testStream();
 		const ingester = testIngester({
@@ -130,29 +121,76 @@ describe('AudioIngester', () => {
 		});
 		const internals = ingester;
 		internals.sttStream = stream;
-		const softPrefix = Array.from({ length: 19 }, (_, index) => {
+		const softPrefix = Array.from({ length: 62 }, (_, index) => {
 			const frame = Buffer.alloc(FRAME_BYTES);
 			for (let offset = 0; offset < frame.length; offset += 2)
 				frame.writeInt16LE(20 + index, offset);
 			return frame;
 		});
-		const positiveFrame = speechFrame();
+		const positiveFrames = Array.from({ length: 7 }, speechFrame);
 		internals.handleDecodedAudio(
-			Buffer.concat([...softPrefix, positiveFrame, positiveFrame]),
+			Buffer.concat([...softPrefix, ...positiveFrames]),
 		);
 		await internals.runVadCheck();
 		const expectedPrefix =
 			override === undefined
 				? softPrefix
 				: override === '1000'
-					? softPrefix.slice(-10)
+					? softPrefix.slice(-32)
 					: override === '300'
-						? softPrefix.slice(-3)
+						? softPrefix.slice(-10)
 						: [];
 		expect(
 			Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
-		).toEqual(Buffer.concat([...expectedPrefix, positiveFrame, positiveFrame]));
+		).toEqual(Buffer.concat([...expectedPrefix, ...positiveFrames]));
 		expect(stream.markFinal).not.toHaveBeenCalled();
+	});
+
+	it('trims leading dead silence from pre-roll while preserving soft onset and lead-in in one coalesced send', async () => {
+		const probabilities = [
+			...Array<number>(40).fill(0.005),
+			...Array<number>(6).fill(0.08),
+			0.9,
+		];
+		let callIndex = 0;
+		const detector: SpeechDetector = {
+			mode: 'test',
+			reset: vi.fn(),
+			detect: async () => {
+				const probability = probabilities[callIndex++] ?? 0;
+				return { speech: probability >= 0.5, probability };
+			},
+		};
+		const stream = testStream();
+		const ingester = testIngester({ speechDetector: detector });
+		const internals = ingester;
+		internals.sttStream = stream;
+		const frames = probabilities.map((_, index) => silenceFrame(index + 1));
+		internals.handleDecodedAudio(Buffer.concat(frames));
+		await internals.runVadCheck();
+
+		expect(stream.sendAudio).toHaveBeenCalledOnce();
+		expect(stream.sendAudio.mock.calls[0]?.[0]).toEqual(
+			Buffer.concat(frames.slice(32)),
+		);
+		expect(stream.markFinal).not.toHaveBeenCalled();
+	});
+
+	it('runs VAD immediately when decoded audio arrives without waiting for an idle timer', async () => {
+		vi.useFakeTimers();
+		const detector = fixtureDetector();
+		const detectSpy = vi.spyOn(detector, 'detect');
+		const stream = testStream();
+		const ingester = testIngester({ speechDetector: detector });
+		const internals = ingester;
+		internals['running'] = true;
+		internals.sttStream = stream;
+		internals['startVadLoop']();
+
+		internals.handleDecodedAudio(silenceFrame(1));
+		await vi.waitFor(() => expect(detectSpy).toHaveBeenCalledOnce());
+		expect(vi.getTimerCount()).toBe(1);
+		await ingester.stop();
 	});
 
 	it('does not send a stale speech decision after stop during inference', async () => {
@@ -341,16 +379,16 @@ describe('AudioIngester', () => {
 		await internals.runVadCheck();
 		await internals.runVadCheck();
 		expect(detector.reset).toHaveBeenCalledOnce();
-		internals.handleDecodedAudio(speechFrame());
-		internals.handleDecodedAudio(speechFrame());
+		const sevenSpeech = Array.from({ length: 7 }, speechFrame);
+		for (const frame of sevenSpeech) internals.handleDecodedAudio(frame);
 		await internals.runVadCheck();
 		expect(
 			Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
-		).toEqual(Buffer.concat([speechFrame(), speechFrame()]));
-		for (let index = 0; index < 7; index++)
+		).toEqual(Buffer.concat(sevenSpeech));
+		for (let index = 0; index < 22; index++)
 			internals.handleDecodedAudio(silenceFrame());
 		await internals.runVadCheck();
-		expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(900);
+		expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(928);
 		stream.sendAudio.mockClear();
 		internals.handleDecodedAudio(silenceFrame(123));
 		await internals.runVadCheck();
@@ -360,12 +398,11 @@ describe('AudioIngester', () => {
 		vi.advanceTimersByTime(1);
 		await internals.runVadCheck();
 		expect(detector.reset).toHaveBeenCalledTimes(2);
-		internals.handleDecodedAudio(speechFrame());
-		internals.handleDecodedAudio(speechFrame());
+		for (const frame of sevenSpeech) internals.handleDecodedAudio(frame);
 		await internals.runVadCheck();
 		expect(
 			Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
-		).toEqual(Buffer.concat([speechFrame(), speechFrame()]));
+		).toEqual(Buffer.concat(sevenSpeech));
 	});
 
 	it.each([
@@ -381,7 +418,10 @@ describe('AudioIngester', () => {
 		const internals = ingester;
 		internals['running'] = true;
 		internals.sttStream = stream;
-		if (withPreRoll) internals.handleDecodedAudio(silenceFrame(32));
+		if (withPreRoll) {
+			for (let index = 0; index < 6; index++)
+				internals.handleDecodedAudio(silenceFrame(32 + index));
+		}
 		internals.handleDecodedAudio(speechFrame());
 		await internals.runVadCheck();
 		vi.advanceTimersByTime(699);
@@ -391,14 +431,16 @@ describe('AudioIngester', () => {
 		vi.advanceTimersByTime(1);
 		await internals.runVadCheck();
 		if (withPreRoll) {
-			expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(200);
+			expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(224);
 			expect(stream.close).not.toHaveBeenCalled();
 			expect(onFailure).not.toHaveBeenCalled();
 			stream.sendAudio.mockClear();
-			internals.handleDecodedAudio(speechFrame());
-			internals.handleDecodedAudio(speechFrame());
+			for (let index = 0; index < 7; index++)
+				internals.handleDecodedAudio(speechFrame());
 			await internals.runVadCheck();
-			expect(stream.sendAudio).toHaveBeenCalledTimes(2);
+			expect(
+				Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
+			).toEqual(Buffer.concat(Array.from({ length: 7 }, speechFrame)));
 			await ingester.stop();
 		} else {
 			expect(stream.markFinal).not.toHaveBeenCalled();
@@ -407,14 +449,15 @@ describe('AudioIngester', () => {
 			expect(onFailure).not.toHaveBeenCalled();
 			const nextSpeech = Buffer.from(speechFrame());
 			nextSpeech.writeInt16LE(123, 2);
-			internals.handleDecodedAudio(Buffer.concat([nextSpeech, nextSpeech]));
+			const sevenNext = Array.from({ length: 7 }, () => nextSpeech);
+			internals.handleDecodedAudio(Buffer.concat(sevenNext));
 			await internals.runVadCheck();
 			vi.advanceTimersByTime(700);
 			await internals.runVadCheck();
 			expect(
 				Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
-			).toEqual(Buffer.concat([nextSpeech, nextSpeech]));
-			expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(200);
+			).toEqual(Buffer.concat(sevenNext));
+			expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(224);
 			expect(stream.close).not.toHaveBeenCalled();
 			expect(onFailure).not.toHaveBeenCalled();
 			await ingester.stop();
@@ -434,7 +477,7 @@ describe('AudioIngester', () => {
 			sttClient,
 			onAudioSent,
 		});
-		const silences = Array.from({ length: 5 }, (_, index) =>
+		const silences = Array.from({ length: 12 }, (_, index) =>
 			silenceFrame(index + 1),
 		);
 		const speech1 = speechFrame();
@@ -450,20 +493,19 @@ describe('AudioIngester', () => {
 		await internals.runVadCheck();
 
 		expect(stream.sendAudio.mock.calls.map(([frame]) => frame)).toEqual([
-			...silences.slice(-3),
-			speech1,
+			Buffer.concat([...silences.slice(-10), speech1]),
 			speechSilence,
 			speech2,
 		]);
 		expect(stream.markFinal).not.toHaveBeenCalled();
-		expect(onAudioSent).toHaveBeenCalledTimes(6);
+		expect(onAudioSent).toHaveBeenCalledTimes(3);
 		expect(
 			onAudioSent.mock.calls.reduce((sum, [seconds]) => sum + seconds, 0),
-		).toBeCloseTo(0.6);
+		).toBeCloseTo(13 * 0.032);
 		stream.sendAudio.mockReturnValueOnce(false);
 		internals.handleDecodedAudio(speechFrame());
 		await internals.runVadCheck();
-		expect(onAudioSent).toHaveBeenCalledTimes(6);
+		expect(onAudioSent).toHaveBeenCalledTimes(3);
 	});
 
 	it('commits DTX inactivity before teardown, retains a real partial tail, and starts fresh on resumed speech', async () => {
@@ -472,10 +514,10 @@ describe('AudioIngester', () => {
 		const ingester = testIngester();
 		const internals = ingester;
 		internals.sttStream = stream;
-		for (let frame = 0; frame < 6; frame++) {
+		for (let frame = 0; frame < 19; frame++) {
 			internals.handleDecodedAudio(speechFrame());
 			await internals.runVadCheck();
-			vi.advanceTimersByTime(100);
+			vi.advanceTimersByTime(32);
 			expect(stream.markFinal).not.toHaveBeenCalled();
 		}
 		const realTail = speechFrame().subarray(0, FRAME_BYTES / 2);
@@ -486,23 +528,25 @@ describe('AudioIngester', () => {
 		expect(stream.markFinal).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(1);
 		await internals.runVadCheck();
-		expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(650);
+		expect(stream.markFinal).toHaveBeenCalledExactlyOnceWith(624);
 		expect(
 			Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
 		).toEqual(
-			Buffer.concat([...Array.from({ length: 6 }, speechFrame), realTail]),
+			Buffer.concat([...Array.from({ length: 19 }, speechFrame), realTail]),
 		);
 		stream.sendAudio.mockClear();
-		internals.handleDecodedAudio(speechFrame());
-		internals.handleDecodedAudio(speechFrame());
+		for (let index = 0; index < 7; index++)
+			internals.handleDecodedAudio(speechFrame());
 		await internals.runVadCheck();
 		vi.advanceTimersByTime(699);
 		await internals.runVadCheck();
 		expect(stream.markFinal).toHaveBeenCalledTimes(1);
 		vi.advanceTimersByTime(1);
 		await internals.runVadCheck();
-		expect(stream.markFinal.mock.calls).toEqual([[650], [200]]);
-		expect(stream.sendAudio).toHaveBeenCalledTimes(2);
+		expect(stream.markFinal.mock.calls).toEqual([[624], [224]]);
+		expect(
+			Buffer.concat(stream.sendAudio.mock.calls.map(([frame]) => frame)),
+		).toEqual(Buffer.concat(Array.from({ length: 7 }, speechFrame)));
 	});
 
 	it('finalizes continuous speech at the maximum utterance duration', async () => {
@@ -510,7 +554,7 @@ describe('AudioIngester', () => {
 		const ingester = testIngester();
 		const internals = ingester;
 		internals.sttStream = stream;
-		for (let index = 0; index < 151; index++) {
+		for (let index = 0; index < 470; index++) {
 			internals.handleDecodedAudio(speechFrame());
 			await internals.runVadCheck();
 		}

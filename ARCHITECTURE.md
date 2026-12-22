@@ -329,7 +329,7 @@ measuring again for a minute; a successful one does not.
 1. The module interface is the primary test surface.
 2. Tests MUST assert observable outcomes, documented errors, and invariants through the same interface callers use.
 3. HTTP and WebDAV adapter tests MUST verify translation and protocol behavior; Drive policy is tested through the Drive interface.
-4. Internal tests MAY cover complex algorithms such as nearest-grant resolution or subtree path rewrites.
+4. Internal tests MAY cover complex algorithms such as grant resolution or subtree path rewrites.
 5. Tests MUST NOT require a public seam solely to reach private implementation.
 6. When interface tests replace tests of shallow legacy modules, the legacy tests SHOULD be deleted rather than layered indefinitely.
 7. Migration tests MUST prove reruns, partial progress, and failure safety.

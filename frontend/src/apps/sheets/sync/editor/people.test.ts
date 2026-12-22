@@ -99,3 +99,34 @@ it('counts the people following me, and only them', async () => {
   ann.sync.shareFollowing(7)
   expect(sheet.followingBy.get('ann')).toBe(7)
 })
+
+it('shows a person with two tabs where they last moved, and the first tab until one moves', async () => {
+  const sheet = new Sheet()
+  const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+  ben.sync.shareSelection({ sheet: 'Main', r0: 1, c0: 1, r1: 1, c1: 1 })
+  const here = sheet.selectedBy.get('ben') ?? null
+  ben.sync.shareSelection({ sheet: 'Main', r0: 30, c0: 2, r1: 30, c1: 2 })
+  const there = sheet.selectedBy.get('ben') ?? null
+  ben.sync.shareSelection({ sheet: 'Main', r0: 50, c0: 4, r1: 50, c1: 4 })
+  const further = sheet.selectedBy.get('ben') ?? null
+  const tab = (pid: number, selection: typeof here) => ({
+    pid,
+    user: 'ben',
+    arrival: pid,
+    idleSince: null,
+    selection,
+    typed: 0,
+    view: null,
+    following: null,
+  })
+  const shown = (first: typeof here, second: typeof here) => {
+    sheet.peersSeenBy.set('ann', [tab(7, first), tab(8, second)])
+    const [person] = ann.sync.people('ann', (user) => ({ fullName: user })).users
+    return [person?.pid, person?.cell?.row]
+  }
+
+  expect(shown(here, there)).toEqual([7, 1])
+  expect(shown(here, further)).toEqual([8, 50])
+  expect(shown(here, further)).toEqual([8, 50])
+  expect(shown(there, further)).toEqual([7, 30])
+})

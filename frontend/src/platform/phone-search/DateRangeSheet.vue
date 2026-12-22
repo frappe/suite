@@ -95,7 +95,8 @@
       <Button
         variant="solid"
         size="lg"
-        class="mt-4 w-full !rounded-full"
+        :class="PHONE_ACTION"
+        class="mt-4 w-full"
         :label="__('Apply')"
         :disabled="mode === 'between' ? !from : !single"
         @click="apply"
@@ -110,6 +111,7 @@ import { BottomSheet, Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { searchChip, type DateMode, type HeldDates } from '@/platform/phone-search'
+import { PHONE_ACTION } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const {

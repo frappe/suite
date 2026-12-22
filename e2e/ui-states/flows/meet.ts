@@ -422,8 +422,8 @@ async function openSchedule(page: Page) {
 	await expect(page.getByRole("dialog", { name: "Schedule meet" })).toBeVisible();
 }
 
-async function moreItem(page: Page, label: string) {
-	await button(page, "More options").click();
+async function menuItem(page: Page, menu: string, label: string) {
+	await button(page, menu).click();
 	await page.getByRole("menuitem", { name: label }).click();
 }
 
@@ -642,7 +642,7 @@ export const meet = defineFlow<Event, BaseScene>({
 		},
 		async SHARE_SCREEN(scene) {
 			await scene.page.waitForTimeout(3_000);
-			await button(scene.page, "Toggle screen share").click();
+			await menuItem(scene.page, "Present", "Share screen");
 			await expect(scene.page.getByText("You are sharing your screen")).toBeVisible({ timeout: 20_000 });
 		},
 		async CAMERA_OFF(scene) {
@@ -706,11 +706,11 @@ export const meet = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByText(/Morning! I'll share the Q3/)).toBeVisible({ timeout: 20_000 });
 		},
 		async LEO_SHARES(scene) {
-			await button(leo.get(scene), "Toggle screen share").click();
+			await menuItem(leo.get(scene), "Present", "Share screen");
 			await expect(scene.page.getByText("Leo Park's screen")).toBeVisible({ timeout: 20_000 });
 		},
 		async OPEN_CHAT_PHONE(scene) {
-			await moreItem(scene.page, "Chat");
+			await menuItem(scene.page, "More options", "Chat");
 			await expect(scene.page.getByPlaceholder("Type a message")).toBeVisible();
 		},
 	},

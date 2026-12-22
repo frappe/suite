@@ -14,6 +14,7 @@ from suite.sheets.sync import agent, node, rows
 TIMEOUT_S = 90
 LIMITS = {"cells": 200_000, "box": 1_000_000, "ms": 60_000}
 OLD_FORMAT = "download_old_format"
+NO_COPY = "download_no_copy"
 TOO_LARGE = "download_too_large"
 TOO_SLOW = "download_too_slow"
 FAILED = "download_failed"

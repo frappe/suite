@@ -212,7 +212,7 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers.onAdjustDecimals).toHaveBeenCalledWith(-1)
   })
 
-  it('steps the font size by 1 with − and +, and stops at 8 and 72', () => {
+  it('steps the font size by 1 pt with − and +, and stops at 6 and 54 pt', () => {
     const { root, handlers } = mountRow({ activeFormat: { fontSize: 13 } })
     button(root, 'Decrease font size').click()
     button(root, 'Increase font size').click()
@@ -227,13 +227,16 @@ describe('SheetToolbar (row 2)', () => {
   })
 
   it('lists common font sizes when the size field is clicked, and keeps the caret there', async () => {
-    const { root, handlers } = mountRow({ activeFormat: { fontSize: 14 } })
+    const { root, handlers } = mountRow({ activeFormat: { fontSize: 16 } })
     const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    expect(field.value).toBe('12')
     field.focus()
     field.click()
     await settle()
     const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
     expect(sizes.map((o) => o.textContent?.trim())).toEqual([
+      '6',
+      '7',
       '8',
       '9',
       '10',
@@ -243,14 +246,15 @@ describe('SheetToolbar (row 2)', () => {
       '18',
       '24',
       '36',
+      '48',
     ])
     expect(sizes.find((o) => o.getAttribute('aria-current') === 'true')?.textContent?.trim()).toBe(
-      '14',
+      '12',
     )
     expect(document.activeElement).toBe(field)
     sizes.find((o) => o.textContent?.trim() === '18')!.click()
     await settle()
-    expect(handlers.onSetFontSize.mock.calls).toEqual([[18]])
+    expect(handlers.onSetFontSize.mock.calls).toEqual([[24]])
     expect(document.querySelector('.sn-font-sizes')).toBeNull()
   })
 
@@ -261,7 +265,7 @@ describe('SheetToolbar (row 2)', () => {
     field.click()
     await settle()
     const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
-    expect(sizes).toHaveLength(9)
+    expect(sizes).toHaveLength(12)
     expect(sizes.filter((o) => o.getAttribute('aria-current') === 'true')).toEqual([])
   })
 
@@ -323,7 +327,26 @@ describe('SheetToolbar (row 2)', () => {
     expect(down.defaultPrevented).toBe(true)
     size24.click()
     field.dispatchEvent(new Event('change', { bubbles: true }))
-    expect(handlers.onSetFontSize.mock.calls).toEqual([[24]])
+    expect(handlers.onSetFontSize.mock.calls).toEqual([[32]])
+  })
+
+  it('stores a typed 12 as 16 px, and a typed 10.5 as 14 px', () => {
+    const { root, handlers } = mountRow({ activeFormat: { fontSize: 13 } })
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    for (const text of ['12', '10.5']) {
+      field.value = text
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    expect(handlers.onSetFontSize.mock.calls).toEqual([[16], [14]])
+  })
+
+  it('shows a pixel size as points, and a 14 px cell as 10.5', () => {
+    expect(
+      mountRow({ activeFormat: { fontSize: 14 } }).root.querySelector<HTMLInputElement>(
+        'input[aria-label="Font size"]',
+      )!.value,
+    ).toBe('10.5')
   })
 
   it('shows the size of the next selection after an edit that changed nothing', async () => {
@@ -334,7 +357,7 @@ describe('SheetToolbar (row 2)', () => {
     field.value = '13'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     field.dispatchEvent(new Event('blur'))
-    activeFormat.value = { fontSize: 24 }
+    activeFormat.value = { fontSize: 32 }
     await settle()
     expect(field.value).toBe('24')
   })
@@ -412,7 +435,7 @@ describe('SheetToolbar (row 2)', () => {
     const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
     sizes.find((o) => o.textContent?.trim() === '18')!.click()
     await settle()
-    expect(handlers.onSetFontSize.mock.calls).toEqual([[18]])
+    expect(handlers.onSetFontSize.mock.calls).toEqual([[24]])
     await vi.waitFor(() => expect(document.activeElement).not.toBe(field))
   })
 
@@ -456,13 +479,13 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers['onUpdate:borderStyle']).toHaveBeenCalledWith('thick')
   })
 
-  it('starts the border colour on Automatic, which saves no colour', async () => {
+  it('starts the border colour on Default, which saves no colour', async () => {
     const { root, handlers } = mountRow({ borderColor: '' })
     button(root, 'Borders').click()
     await settle()
     const panel = document.querySelector<HTMLElement>('.sn-borders')!
     const dots = [...panel.querySelectorAll<HTMLButtonElement>('.sn-borders-colours button')]
-    expect(dots[0]!.getAttribute('aria-label')).toBe('Automatic')
+    expect(dots[0]!.getAttribute('aria-label')).toBe('Default border color')
     expect(dots.filter((d) => d.getAttribute('aria-pressed') === 'true')).toEqual([dots[0]])
     panel.querySelector<HTMLButtonElement>('button[aria-label="Border colour #dc2626"]')!.click()
     dots[0]!.click()

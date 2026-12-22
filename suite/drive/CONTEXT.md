@@ -278,8 +278,11 @@ _Avoid_: Deletion, Ownership transfer, Handover
   good.
 - Creating a node gives its creator an Edit **Grant** on it, unless
   something higher already reaches them there.
-- The **Grant** nearest a node on its path decides a right. A **Deny** nearer
-  than a grant refuses the right.
+- A person holds the highest **Role** that any **Grant** on the node or on a
+  folder above it gives them, whether it names them, their group, or everyone.
+- A **Deny** cuts off the grants on the folders above it, and the grants beside
+  it that name the same or a wider audience. A grant below it, or a narrower
+  one beside it, still counts (ADR 0003).
 - A **Grant** on a **Root Node** reaches every node in its Drive Root.
 - A **Published** node is read by anyone. Nothing above Read ever reaches
   the **Public**; anything more for a visitor comes through a **Share

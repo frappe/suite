@@ -21,7 +21,7 @@ function person(overrides: Partial<FollowedPerson> = {}): FollowedPerson {
 
 function setup() {
   const users = ref<FollowedPerson[]>([person()])
-  const sheetNames = ref(['Sheet1', 'Sheet2'])
+  const sheetNames = ref(['Sheet1', 'Sheet2', 'Sheet3'])
   const currentSheet = ref('Sheet1')
   const area = document.body.appendChild(document.createElement('div'))
   const picker = document.body.appendChild(document.createElement('button'))
@@ -50,6 +50,7 @@ function setup() {
   const startEditing = () => (isEditing = true)
   return {
     users,
+    sheetNames,
     currentSheet,
     area,
     picker,
@@ -248,5 +249,60 @@ describe('stopping', () => {
 
     expect(h.follow.followed.value).toBeNull()
     expect(h.shareFollowing).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('tabs changing under you', () => {
+  beforeEach(async () => {
+    h.follow.follow('ben@example.com')
+    await settle()
+  })
+
+  it('keeps following when the tab you are on is renamed', async () => {
+    h.sheetNames.value = ['Sheet1', 'Plan', 'Sheet3']
+    h.currentSheet.value = 'Plan'
+    h.users.value = [person({ sub_sheet: 'Plan' })]
+    await settle()
+
+    expect(h.follow.followed.value).toBe('ben@example.com')
+  })
+
+  it('keeps following and goes back to them when the tab you are on is deleted', async () => {
+    h.sheetNames.value = ['Sheet1', 'Sheet3']
+    h.currentSheet.value = 'Sheet1'
+    h.users.value = [person({ sub_sheet: 'Sheet3' })]
+    await settle()
+
+    expect(h.follow.followed.value).toBe('ben@example.com')
+    expect(h.switchSheet).toHaveBeenLastCalledWith('Sheet3')
+  })
+
+  it('still stops when you switch tabs yourself after a switch that did not happen', async () => {
+    h.switchSheet.mockImplementationOnce(() => {})
+    h.users.value = [person({ sub_sheet: 'Sheet3' })]
+    await settle()
+    expect(h.currentSheet.value).toBe('Sheet2')
+
+    h.currentSheet.value = 'Sheet3'
+    await settle()
+
+    expect(h.follow.followed.value).toBeNull()
+  })
+})
+
+describe('the people menu', () => {
+  it('leaves keys on a person in the menu to the menu, so picking them again can stop', async () => {
+    h.follow.follow('ben@example.com')
+    await settle()
+    const item = document.body.appendChild(document.createElement('div'))
+    item.dataset.followPicker = ''
+    item.setAttribute('role', 'menuitem')
+
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(h.follow.followed.value).toBe('ben@example.com')
+
+    h.follow.follow('ben@example.com')
+    expect(h.follow.followed.value).toBeNull()
   })
 })

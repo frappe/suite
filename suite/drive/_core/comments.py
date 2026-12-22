@@ -17,6 +17,7 @@ from suite.drive._core import content
 from suite.drive._core.access import (
     _principal_kind,
     _tree,
+    can_share,
     check,
     grant,
     is_blocked,
@@ -34,7 +35,7 @@ from suite.drive._core.errors import (
 from suite.drive._core.nodes import MAX_PAGE_SIZE, node_owner
 from suite.drive._core.people import MAX_MENTIONS, people
 from suite.drive._core.principals import Principals, agent_columns
-from suite.drive._core.roles import COMMENT, EDIT, MANAGE, READ
+from suite.drive._core.roles import COMMENT, EDIT, READ
 from suite.drive._core.roots import lock_trees
 
 _BRACKET_MENTION = re.compile(r"@\[([^\]\r\n]{1,140})\]")
@@ -707,7 +708,7 @@ def _locked_comment(comment: str) -> tuple[frappe._dict, frappe._dict]:
 def lock_tree_to_share(principals: Principals, node: str, text: str) -> None:
     """A manager's `@[…]` may grant, and a grant takes the tree lock before any row of the tree."""
     row = _comment_node(node)
-    if _BRACKET_MENTION.search(text) and check(row, MANAGE, principals):
+    if _BRACKET_MENTION.search(text) and can_share(row, principals):
         lock_trees(_tree(row))
 
 
@@ -724,8 +725,8 @@ def reach_mentioned(
     """
     from suite.drive.framework import principals_for
 
-    may_reach_outsiders = bool(users) and has_own_comment_access(node, principals)
-    manages = may_reach_outsiders and check(node, MANAGE, principals)
+    may_reach_outsiders = bool(users) and not principals.is_guest and has_own_comment_access(node, principals)
+    manages = may_reach_outsiders and can_share(node, principals)
     reached: dict[str, str | None] = {}
     told = 0
     for user in users:

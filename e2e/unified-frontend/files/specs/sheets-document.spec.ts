@@ -700,25 +700,25 @@ test("font size steps with − and +, takes a typed size and lists common sizes,
 	await openSheet(page);
 	const size = page.getByRole("spinbutton", { name: "Font size" });
 	const undo = page.getByRole("button", { name: "Undo", exact: true });
-	await expect(size).toHaveValue("13");
+	await expect(size).toHaveValue("10");
 
 	await page.getByRole("button", { name: "Increase font size" }).click();
-	await expect(size).toHaveValue("14");
+	await expect(size).toHaveValue("11");
 	await undo.click();
-	await expect(size).toHaveValue("13");
+	await expect(size).toHaveValue("10");
 
 	await size.fill("20");
 	await size.press("Enter");
 	await expect(size).toHaveValue("20");
 	await undo.click();
-	await expect(size).toHaveValue("13");
+	await expect(size).toHaveValue("10");
 
 	await size.click();
 	await page.getByRole("button", { name: "24", exact: true }).click();
 	await expect(size).toHaveValue("24");
 	await expect(page.locator(".sn-font-sizes")).toHaveCount(0);
 	await undo.click();
-	await expect(size).toHaveValue("13");
+	await expect(size).toHaveValue("10");
 });
 
 test("changing the font, size or number format moves no toolbar tool", async ({ page }) => {
@@ -741,7 +741,7 @@ test("changing the font, size or number format moves no toolbar tool", async ({ 
 	for (const width of [1440, 1024]) {
 		await page.setViewportSize({ width, height: 800 });
 		await expect(fontButton).toHaveAccessibleName("Font: Inter");
-		await expect(size).toHaveValue("13");
+		await expect(size).toHaveValue("10");
 		const start = await tools();
 		expect(start.length).toBeGreaterThan(10);
 		for (const font of ["Mono", "Serif", "System", "Inter"]) {
@@ -751,9 +751,9 @@ test("changing the font, size or number format moves no toolbar tool", async ({ 
 		}
 		for (const [typed, shown] of [
 			["9", "9"],
-			["72", "72"],
-			["100", "72"],
-			["13", "13"],
+			["54", "54"],
+			["100", "54"],
+			["10", "10"],
 		]) {
 			await size.fill(typed);
 			await size.press("Enter");

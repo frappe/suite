@@ -123,8 +123,8 @@
             <template v-for="group in mailsByDay" :key="group.date">
               <div
                 v-if="daysHeaded"
-                class="text-ink-gray-5 text-sm-medium pb-1 max-sm:px-4"
-                :class="{ 'pt-3': group !== mailsByDay[0] }"
+                class="text-ink-gray-5 text-xs-medium max-sm:px-4"
+                :class="{ 'pt-4': group !== mailsByDay[0] }"
               >
                 {{ getFormattedDate(group.date) }}
               </div>
@@ -155,7 +155,7 @@
                   :data-mail-name="mail.name"
                   class="group/card"
                   :class="{
-                    'bg-surface-base mx-3 rounded-7 border px-3':
+                    'bg-surface-base mx-3 rounded-6 border px-3':
                       isMobile && (thread.length > 1 || mail.draft),
                     'px-4 pt-1': isMobile && thread.length === 1 && !mail.draft,
                     'pb-3.5 pt-2.5':
@@ -163,7 +163,7 @@
                     'pb-4': isMobile && thread.length === 1 && !mail.draft,
                     'py-2.5': isMobile && isCollapsed(mail),
                     'bg-surface-gray-2': pressedDraft === mail.name,
-                    'sm:rounded-7': thread.length > 1 || mail.draft,
+                    'sm:rounded-6': thread.length > 1 || mail.draft,
                     'sm:px-4 sm:py-3': thread.length > 1 && !mail.draft && !isCollapsed(mail),
                     'sm:hover:bg-surface-gray-1 sm:px-4 sm:py-3':
                       thread.length > 1 && isCollapsed(mail),
@@ -260,10 +260,8 @@
                                   @click="toggleSenderCard(mail, $event)"
                                 >
                                   <span
-                                    class="max-w-full shrink-0 truncate text-[15px] !font-semibold"
-                                    :class="{
-                                      'leading-5': !isMobile,
-                                    }"
+                                    class="text-md-semibold max-w-full shrink-0 truncate"
+                                    :class="{ 'leading-5': !isMobile }"
                                   >
                                     {{ mail.from_name || mail.from_email }}
                                   </span>
@@ -271,9 +269,7 @@
                                     v-if="!isMobile && !isCollapsed(mail)"
                                     class="text-ink-gray-5 flex min-w-0 leading-4"
                                   >
-                                    <span class="shrink-0">&lt;</span>
                                     <span class="truncate">{{ mail.from_email }}</span>
-                                    <span class="shrink-0">&gt;</span>
                                   </span>
                                 </div>
                               </template>
@@ -321,7 +317,7 @@
                           <div
                             v-if="!isCollapsed(mail) && recipientsSummary(mail)"
                             class="flex items-center space-x-1.5 truncate"
-                            :class="isMobile ? 'h-5 leading-5' : 'h-4 leading-4'"
+                            :class="isMobile ? 'h-5 leading-5' : 'mt-0.5 h-4 leading-4'"
                           >
                             <span class="truncate">
                               {{ recipientsSummary(mail) }}
@@ -354,7 +350,7 @@
                           </span>
                           <span
                             v-if="isCollapsed(mail) && !isMobile"
-                            class="text-ink-gray-7 min-w-0 flex-1 truncate leading-5"
+                            class="text-ink-gray-5 min-w-0 flex-1 truncate leading-5"
                           >
                             {{ mail.preview }}
                           </span>
@@ -390,9 +386,7 @@
                               :class="
                                 isCollapsed(mail)
                                   ? 'absolute right-0 top-1/2 hidden h-5 -translate-y-1/2 items-center gap-1 sm:group-hover/card:flex sm:group-has-[[data-state=open]]/card:flex'
-                                  : thread.length > 1 || mail.draft
-                                    ? 'isolate flex gap-1'
-                                    : 'isolate flex gap-1 sm:-mr-1.5'
+                                  : 'isolate flex gap-1 sm:-mr-1.5'
                               "
                             >
                               <LockedActions :locked="!!acting">
@@ -460,7 +454,7 @@
                           </div>
                           <div
                             v-if="isCollapsed(mail) && !readonly && !mail.draft && !isMobile"
-                            class="flex h-5 items-center"
+                            class="!-mr-1.5 flex h-5 items-center"
                           >
                             <LockedActions :locked="!!acting">
                               <Button
@@ -664,7 +658,7 @@
 
                 <div
                   v-else-if="!collapsedMailNames.has(mail.name)"
-                  class="text-ink-gray-8 rounded-7 border px-5 py-3 text-sm"
+                  class="text-ink-gray-8 rounded-6 border px-5 py-3 text-sm"
                 >
                   {{ __('This draft is open in another window.') }}
                   <button
@@ -1571,11 +1565,9 @@ const showImagesOf = (mail: Mail) =>
   (imagesShownIn.value = new Set([...imagesShownIn.value, mail.name]))
 const trustHere = (email: string) =>
   (trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()]))
-const domainOf = (email?: string) => `@${(email ?? '').split('@').pop()?.toLowerCase()}`
 const isBlocked = (mail: Mail) =>
   !imagesShownIn.value.has(mail.name) &&
-  !trustedHere.value.has(mail.from_email?.toLowerCase()) &&
-  !trustedHere.value.has(domainOf(mail.from_email)) &&
+  ![...trustedHere.value].some((value) => matchesScreenedValue(mail.from_email, value)) &&
   shouldBlockImages(mail)
 const hiddenImagesByMail = computed(() => {
   const held = new Map<string, number>()

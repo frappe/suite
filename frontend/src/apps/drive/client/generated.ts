@@ -4,6 +4,7 @@ import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
 export type NodeCreateCreateFolderOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -26,6 +27,7 @@ export type NodeCreateCreateFolderOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateFolderOutputPreviewShape = { url: string; expires: number }
@@ -40,6 +42,7 @@ export type NodeCreateCreateFolderOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -83,6 +86,7 @@ const operationNodeCreateCreateFolder: MutationRef<
 export type NodeCreateCreateFileOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -105,6 +109,7 @@ export type NodeCreateCreateFileOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateFileOutputPreviewShape = { url: string; expires: number }
@@ -127,6 +132,7 @@ export type NodeCreateCreateFileOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -170,6 +176,7 @@ const operationNodeCreateCreateFile: MutationRef<
 export type NodeCreateCreateLinkOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -192,6 +199,7 @@ export type NodeCreateCreateLinkOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateLinkOutputPreviewShape = { url: string; expires: number }
@@ -211,6 +219,7 @@ export type NodeCreateCreateLinkOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -254,6 +263,7 @@ const operationNodeCreateCreateLink: MutationRef<
 export type NodeCreateCreateDocumentOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -276,6 +286,7 @@ export type NodeCreateCreateDocumentOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCreateCreateDocumentOutputPreviewShape = { url: string; expires: number }
@@ -298,6 +309,7 @@ export type NodeCreateCreateDocumentOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -402,6 +414,7 @@ const operationNodeBatchPurge: MutationRef<
 export type NodeGetOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -424,6 +437,7 @@ export type NodeGetOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeGetOutputPreviewShape = { url: string; expires: number }
@@ -438,6 +452,7 @@ export type NodeGetOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -477,6 +492,7 @@ const operationNodeGet: QueryRef<NodeGetInput, NodeGetOutput, NodeGetError> = {
 export type NodePatchRenameOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -499,6 +515,7 @@ export type NodePatchRenameOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchRenameOutputPreviewShape = { url: string; expires: number }
@@ -513,6 +530,7 @@ export type NodePatchRenameOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -573,6 +591,7 @@ const operationNodePatchRename: MutationRef<
 export type NodePatchMoveOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -595,6 +614,7 @@ export type NodePatchMoveOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchMoveOutputPreviewShape = { url: string; expires: number }
@@ -609,6 +629,7 @@ export type NodePatchMoveOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -669,6 +690,7 @@ const operationNodePatchMove: MutationRef<
 export type NodePatchTrashOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -691,6 +713,7 @@ export type NodePatchTrashOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchTrashOutputPreviewShape = { url: string; expires: number }
@@ -705,6 +728,7 @@ export type NodePatchTrashOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -765,6 +789,7 @@ const operationNodePatchTrash: MutationRef<
 export type NodePatchRestoreOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -787,6 +812,7 @@ export type NodePatchRestoreOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchRestoreOutputPreviewShape = { url: string; expires: number }
@@ -801,6 +827,7 @@ export type NodePatchRestoreOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -861,6 +888,7 @@ const operationNodePatchRestore: MutationRef<
 export type NodePatchStampOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -883,6 +911,7 @@ export type NodePatchStampOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePatchStampOutputPreviewShape = { url: string; expires: number }
@@ -897,6 +926,7 @@ export type NodePatchStampOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -965,6 +995,7 @@ export type NodeMovePreviewOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeMovePreviewInput = { parent_node: string; node: string }
@@ -1022,6 +1053,7 @@ const operationNodePurge: MutationRef<NodePurgeInput, NodePurgeOutput, NodePurge
 export type NodeChildrenOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -1047,6 +1079,7 @@ export type NodeChildrenOutputNodeShape = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -1071,6 +1104,7 @@ export type NodeChildrenOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeChildrenOutputPreviewShape = { url: string; expires: number }
@@ -1117,6 +1151,7 @@ const operationNodeChildren: PageRef<
 export type NodeCopyOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -1139,6 +1174,7 @@ export type NodeCopyOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeCopyOutputPreviewShape = { url: string; expires: number }
@@ -1153,6 +1189,7 @@ export type NodeCopyOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -1205,6 +1242,7 @@ const operationNodeCopy: MutationRef<NodeCopyInput, NodeCopyOutput, NodeCopyErro
 export type NodePutContentOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -1227,6 +1265,7 @@ export type NodePutContentOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePutContentOutputPreviewShape = { url: string; expires: number }
@@ -1246,6 +1285,7 @@ export type NodePutContentOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -1480,6 +1520,7 @@ const operationUploadChunk: MutationRef<UploadChunkInput, UploadChunkOutput, Upl
 export type UploadFinishOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -1502,6 +1543,7 @@ export type UploadFinishOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type UploadFinishOutputPreviewShape = { url: string; expires: number }
@@ -1523,6 +1565,7 @@ export type UploadFinishOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -1570,6 +1613,7 @@ const operationUploadFinish: MutationRef<UploadFinishInput, UploadFinishOutput, 
 export type UploadFromFileOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -1592,6 +1636,7 @@ export type UploadFromFileOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type UploadFromFileOutputPreviewShape = { url: string; expires: number }
@@ -1606,6 +1651,7 @@ export type UploadFromFileOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -1816,6 +1862,15 @@ export type NodeGrantsOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
+}
+
+export type NodeGrantsOutputPrincipalAccessShape = {
+  principal: string
+  role: number
+  source_principal: string | null
+  source_node: string | null
+  source_title: string | null
 }
 
 export type NodeGrantsOutputRedactedGrantShape = {
@@ -1832,6 +1887,7 @@ export type NodeGrantsOutput = {
   grants: Array<NodeGrantsOutputGrantShape>
   owner: NodeGrantsOutputPerson | null
   inherited?: Array<NodeGrantsOutputInheritedGrantShape>
+  access?: Array<NodeGrantsOutputPrincipalAccessShape>
   explain?: NodeGrantsOutputExplainShape
 }
 
@@ -1858,6 +1914,7 @@ export type NodePutGrantOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodePutGrantInput = {
@@ -1932,6 +1989,7 @@ export type GrantPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type GrantPatchInput = {
@@ -1996,6 +2054,7 @@ export type GrantRotateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type GrantRotateInput = { grant: string }
@@ -2085,6 +2144,7 @@ const operationViewClearRecents: MutationRef<
 export type ViewListOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -2117,6 +2177,7 @@ export type ViewListOutputNodeShape = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -2141,6 +2202,7 @@ export type ViewListOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type ViewListOutputPreviewShape = { url: string; expires: number }
@@ -2191,6 +2253,7 @@ export type NodeVersionsOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionsOutputVersionShape = {
@@ -2246,6 +2309,7 @@ export type NodeVersionCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionCreateInput = {
@@ -2298,6 +2362,7 @@ export type NodeVersionPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionPatchInput = { label?: string; pinned?: boolean; node: string; seq: string }
@@ -2399,6 +2464,7 @@ export type NodeVersionRestoreOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeVersionRestoreOutputVersionShape = {
@@ -2463,6 +2529,7 @@ export type NodeThreadsOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeThreadsOutputThreadShape = {
@@ -2519,6 +2586,7 @@ export type NodeThreadCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeThreadCreateInput = {
@@ -2583,6 +2651,7 @@ export type NodeThreadsReanchorOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NodeThreadsReanchorOutputThreadShape = {
@@ -2643,6 +2712,7 @@ export type ThreadPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type ThreadPatchInput = { resolved: boolean; thread: string }
@@ -2682,6 +2752,7 @@ export type ThreadCommentCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type ThreadCommentCreateInput = {
@@ -2733,6 +2804,7 @@ export type CommentPatchOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type CommentPatchInput = { text: string; comment: string }
@@ -2870,6 +2942,7 @@ export type NotificationsListOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type NotificationsListInput = { limit?: number; cursor?: string; unread?: boolean }
@@ -3081,7 +3154,7 @@ export type RootsDiscoverOutputRootLocation = { node: string; title: string }
 export type RootsDiscoverInput = Record<string, never>
 
 export type RootsDiscoverOutput = {
-  personal: RootsDiscoverOutputRootLocation
+  personal: RootsDiscoverOutputRootLocation | null
   organization: RootsDiscoverOutputRootLocation | null
 }
 

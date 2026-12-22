@@ -1,11 +1,12 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { chipColor, chipListInk, chipPaletteColor } from './chip-geometry.js'
 import { createCellDecorations } from './painters/cell-decorations.js'
+import { createCellPainter } from './painters/cell-painter.js'
 import { inkFor } from './painters/cell-text-style.js'
-import { createMockCtx } from './painters/test-utils.js'
-import type { ValidationRule } from './types.js'
+import { createMockCtx, createMockGeo } from './painters/test-utils.js'
+import type { CellFormat, ValidationRule } from './types.js'
 
 const DARK = {
   '--surface-red-2': '#3b1414',
@@ -107,4 +108,88 @@ describe('canvas marks use theme tokens', () => {
   it('hyperlink text', () => {
     expect(inkFor({ hyperlink: 'https://frappe.io' })).toBe('#60a5fa')
   })
+})
+
+const OKLCH_DARK = {
+  '--surface-base': 'oklch(0.205 0 0)',
+  '--ink-gray-8': 'oklch(0.885 0 0)',
+  '--ink-gray-9': 'oklch(0.979 0 0)',
+}
+const OKLCH_LIGHT = {
+  '--surface-base': 'oklch(1 0 0)',
+  '--ink-gray-8': 'oklch(0.205 0 0)',
+  '--ink-gray-9': 'oklch(0.168 0 0)',
+}
+
+function setOklchTheme(tokens: Record<string, string>) {
+  setTheme(tokens)
+  document.documentElement.setAttribute('data-theme', tokens === OKLCH_DARK ? 'dark' : 'light')
+}
+
+function borderColour(fmt: CellFormat) {
+  const ctx = createMockCtx()
+  const colours: string[] = []
+  ctx.stroke.mockImplementation(() => void colours.push(String(ctx.strokeStyle)))
+  createCellPainter(fromPartial(ctx), createMockGeo()).drawRegionBorders(0, 0, 0, 0, {
+    getStyle: (id) => (id === 'A1' ? fmt : undefined),
+  })
+  return colours[0]
+}
+
+describe('black ink on an unfilled cell in dark mode', () => {
+  beforeEach(() => setOklchTheme(OKLCH_DARK))
+
+  it('paints black text in the theme ink, so it stays readable', () => {
+    expect(inkFor({ color: '#000000' })).toBe(OKLCH_DARK['--ink-gray-8'])
+    expect(inkFor({ color: '#000' })).toBe(OKLCH_DARK['--ink-gray-8'])
+  })
+
+  it('treats the picker dark greys like black', () => {
+    expect(inkFor({ color: '#1f2937' })).toBe(OKLCH_DARK['--ink-gray-8'])
+    expect(inkFor({ color: '#4b5563' })).toBe(OKLCH_DARK['--ink-gray-8'])
+  })
+
+  it('keeps a mid grey and any real colour the user chose', () => {
+    expect(inkFor({ color: '#6b7280' })).toBe('#6b7280')
+    expect(inkFor({ color: '#7f1d1d' })).toBe('#7f1d1d')
+    expect(inkFor({ color: '#2563eb' })).toBe('#2563eb')
+  })
+
+  it('keeps black text on a filled cell, where it reads against the fill', () => {
+    expect(inkFor({ color: '#000000', backgroundColor: '#fef08a' })).toBe('#000000')
+  })
+
+  it('paints black text in the theme ink on a dropdown chip, whose fill follows the theme', () => {
+    expect(inkFor({ color: '#000000', backgroundColor: 'var(--surface-red-2)' })).toBe(
+      OKLCH_DARK['--ink-gray-8'],
+    )
+  })
+
+  it('paints a black border in the automatic border colour', () => {
+    expect(borderColour({ borderTop: { style: 'thin', color: '#000000' } })).toBe(
+      OKLCH_DARK['--ink-gray-9'],
+    )
+  })
+
+  it('keeps a coloured border, and a black one on a filled cell', () => {
+    expect(borderColour({ borderTop: { style: 'thin', color: '#dc2626' } })).toBe('#dc2626')
+    expect(
+      borderColour({ backgroundColor: '#ffffff', borderTop: { style: 'thin', color: '#000000' } }),
+    ).toBe('#000000')
+  })
+})
+
+describe('black ink in light mode', () => {
+  beforeEach(() => setOklchTheme(OKLCH_LIGHT))
+
+  it('stays exactly as the user set it', () => {
+    expect(inkFor({ color: '#000000' })).toBe('#000000')
+    expect(inkFor({ color: '#1f2937' })).toBe('#1f2937')
+    expect(borderColour({ borderTop: { style: 'thin', color: '#000000' } })).toBe('#000000')
+  })
+})
+
+afterAll(() => {
+  document.documentElement.removeAttribute('style')
+  document.documentElement.setAttribute('data-theme', 'light')
 })

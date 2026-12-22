@@ -24,6 +24,6 @@ const emit = defineEmits<{ close: [] }>()
 <style scoped>
 .sn-import-banner {
   flex-shrink: 0;
-  margin: 8px 16px 0;
+  @apply mt-2 mx-4 mb-0;
 }
 </style>

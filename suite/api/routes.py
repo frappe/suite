@@ -45,12 +45,17 @@ from suite.api.preferences import (
     languages,
     update_preferences,
 )
+from suite.api.sessions import ROUTES as SESSIONS_ROUTES
+from suite.api.sessions import (
+    account_sessions_list,
+    account_sessions_revoke,
+)
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
 from suite.suite_core import frappe_account
 from suite.suite_core.push import PushResult, subscribe, unsubscribe
 from suite.suite_core.utils import public_links_allowed
-from suite.utils.user import generate_user_keys
+from suite.utils.user import GUEST_ROLE, generate_user_keys
 
 Given = str | int | float | bool | list | dict | None
 
@@ -58,6 +63,7 @@ Given = str | int | float | bool | list | dict | None
 class AccountRoles(TypedDict):
     system_manager: bool
     suite_admin: bool
+    suite_guest: bool
 
 
 class Account(TypedDict):
@@ -82,12 +88,16 @@ class AccountUpdate(TypedDict):
     get_started_hidden: NotRequired[bool]
 
 
+Weekday = Literal["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
 class Site(TypedDict):
     is_onboarded: bool
     can_onboard: bool
     workspace_name: str
     workspace_logo: str
     allow_public_links: bool
+    first_day_of_the_week: Weekday
 
 
 class CompleteOnboarding(TypedDict):
@@ -104,6 +114,7 @@ class UpdateSiteSettings(TypedDict):
     workspace_name: NotRequired[str]
     workspace_logo: NotRequired[str]
     allow_public_links: NotRequired[bool]
+    first_day_of_the_week: NotRequired[Weekday]
 
 
 class User(TypedDict):
@@ -112,6 +123,7 @@ class User(TypedDict):
     full_name: str
     user_image: str | None
     is_admin: bool
+    is_guest: bool
     enabled: bool
     account: str | None
     setup_status: str
@@ -121,6 +133,7 @@ class User(TypedDict):
 class UserChanges(TypedDict):
     user: str
     is_admin: NotRequired[bool]
+    is_guest: NotRequired[bool]
     enabled: NotRequired[bool]
     full_name: NotRequired[str]
 
@@ -135,6 +148,8 @@ class Invitation(TypedDict):
 
 class InviteUsers(TypedDict):
     emails: str
+    guest: NotRequired[bool]
+    drive_bytes: NotRequired[int | None]
 
 
 class SignupRequest(TypedDict):
@@ -319,6 +334,7 @@ ROUTES = (
     *STORAGE_ROUTES,
     *ERROR_ROUTES,
     *FRAPPE_ACCOUNT_ROUTES,
+    *SESSIONS_ROUTES,
     Route(
         "GET",
         "preferences",
@@ -464,7 +480,8 @@ def account_get() -> Account | None:
     from suite.suite_core.account_state import read
 
     lifecycle = read(row["name"])
-    configured = mail.is_directory_configured() and row["name"] != "Administrator"
+    suite_guest = row["name"] != "Administrator" and GUEST_ROLE in row.get("roles", [])
+    configured = mail.is_directory_configured() and row["name"] != "Administrator" and not suite_guest
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
@@ -481,6 +498,7 @@ def account_get() -> Account | None:
         "roles": {
             "system_manager": "System Manager" in row.get("roles", []),
             "suite_admin": row["name"] == "Administrator" or "Suite Admin" in row.get("roles", []),
+            "suite_guest": suite_guest,
         },
     }
 
@@ -509,6 +527,7 @@ def site_get() -> Site:
         **account.get_onboarding_state(),
         **account.get_workspace(),
         "allow_public_links": public_links_allowed(),
+        "first_day_of_the_week": account.get_week_start(),
     }
 
 
@@ -526,10 +545,11 @@ def site_patch(
     workspace_name: Given = None,
     workspace_logo: Given = None,
     allow_public_links: Given = None,
+    first_day_of_the_week: Given = None,
 ) -> Site:
     onboarding = is_onboarded is not None or timezone is not None
     branding = workspace_name is not None or workspace_logo is not None
-    settings = branding or allow_public_links is not None
+    settings = branding or allow_public_links is not None or first_day_of_the_week is not None
     if onboarding == settings:
         frappe.throw(_("Change onboarding or site settings in one request"), BadRequest)
     if onboarding:
@@ -539,6 +559,8 @@ def site_patch(
         return site_get()
     if allow_public_links is not None and not isinstance(allow_public_links, bool):
         frappe.throw(_("allow_public_links must be true or false"), BadRequest)
+    if first_day_of_the_week is not None and first_day_of_the_week not in account.WEEKDAYS:
+        frappe.throw(_("first_day_of_the_week must be a day of the week"), BadRequest)
     if branding:
         account.update_workspace(
             _required_text(workspace_name, "workspace_name"),
@@ -546,6 +568,8 @@ def site_patch(
         )
     if isinstance(allow_public_links, bool):
         account.update_public_links(allow_public_links)
+    if first_day_of_the_week is not None:
+        account.update_week_start(first_day_of_the_week)
     return site_get()
 
 
@@ -557,10 +581,22 @@ def users_get() -> list[User]:
 @frappe.whitelist(methods=["PATCH"])
 @refusals_as_bad_request
 def users_patch(
-    user: Given = None, is_admin: Given = None, enabled: Given = None, full_name: Given = None
+    user: Given = None,
+    is_admin: Given = None,
+    is_guest: Given = None,
+    enabled: Given = None,
+    full_name: Given = None,
 ) -> list[User]:
     from suite.suite_core.administration import update_user
 
+    if is_guest is not None:
+        if not isinstance(is_guest, bool) or any(
+            value is not None for value in (is_admin, enabled, full_name)
+        ):
+            frappe.throw(_("Change a person to Guest or Member on its own"), BadRequest)
+        from suite.composition.guests import set_guest
+
+        return set_guest(_required_text(user, "user"), is_guest)
     if (is_admin is None and enabled is None and full_name is None) or any(
         value is not None and not isinstance(value, bool) for value in (is_admin, enabled)
     ):
@@ -579,7 +615,20 @@ def invitations_get() -> list[Invitation]:
 
 
 @frappe.whitelist(methods=["POST"])
-def invitations_post(emails: Given = None) -> InvitationResult:
+@refusals_as_bad_request
+def invitations_post(
+    emails: Given = None, guest: Given = None, drive_bytes: Given = None
+) -> InvitationResult:
+    if guest is not None and not isinstance(guest, bool):
+        frappe.throw(_("Suite argument guest is invalid"), BadRequest)
+    if drive_bytes is not None and (
+        not guest or isinstance(drive_bytes, bool) or not isinstance(drive_bytes, int)
+    ):
+        frappe.throw(_("Only a Guest invitation takes a My Drive storage limit"), BadRequest)
+    if guest:
+        from suite.composition.guests import invite
+
+        return invite(_required_text(emails, "emails"), drive_bytes)
     return account.invite_users(_required_text(emails, "emails"))
 
 

@@ -118,7 +118,7 @@ const net = vi.hoisted(() => {
     full_name: 'Maya',
     avatar: null,
     time_zone: null,
-    roles: { system_manager: false, suite_admin: false },
+    roles: { system_manager: false, suite_admin: false, suite_guest: false },
     is_jmap_configured: true,
     is_mail_server_configured: true,
     is_mail_directory_configured: false,
@@ -142,13 +142,20 @@ const net = vi.hoisted(() => {
     root: personalRoot,
     state: 'Active',
     trash_root: null,
+    trashed_at: null,
     size: 0,
     mime: null,
     url: null,
     content_doctype: contentDoctype,
     content_docname: contentDoctype ? `${name}-content` : null,
     is_template: 0,
-    owner: { id: 'me@example.com', full_name: 'Me', user_image: null, email: null },
+    owner: {
+      id: 'me@example.com',
+      full_name: 'Me',
+      user_image: null,
+      email: null,
+      is_guest: false,
+    },
     creation: null,
     modified: null,
     content_modified: null,
@@ -218,7 +225,7 @@ async function mountPalette(
       { path: '/home', component: page, meta: { area: 'home' } },
       { path: '/contacts', component: page, meta: { area: 'people' } },
       { path: '/contacts/account/:accountId/contacts/:contactName', component: page },
-      { path: '/calendar/account/:accountId/month/:year/:month/:day', component: page },
+      { path: '/calendar/account/:accountId/:year/:month/:day', component: page },
       { path: '/meet/:meetingId', component: page },
       { path: '/d/:node/:slug?', component: page },
       { path: '/drive/f/:node/:slug?', component: page, meta: { area: 'files' } },
@@ -362,7 +369,7 @@ describe('Suite command palette', () => {
     ])
     rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() =>
-      expect(router.currentRoute.value.path).toBe('/calendar/account/acc/month/2026/12/9'),
+      expect(router.currentRoute.value.path).toBe('/calendar/account/acc/2026/12/9'),
     )
   })
 

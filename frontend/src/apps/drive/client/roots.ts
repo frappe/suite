@@ -18,12 +18,13 @@ export function readRootUsage(root: string, signal?: AbortSignal): Promise<RootU
 
 export function bootRoots(): RootsDiscoverOutput | null {
   const boot = window.drive_roots
-  if (!isRecord(boot) || !isLocation(boot.personal)) return null
+  if (!isRecord(boot)) return null
+  if (!isLocation(boot.personal) && boot.personal !== null) return null
   const organization = isLocation(boot.organization) ? boot.organization : null
   return { personal: boot.personal, organization }
 }
 
-function isLocation(value: unknown): value is RootsDiscoverOutput['personal'] {
+function isLocation(value: unknown): value is NonNullable<RootsDiscoverOutput['personal']> {
   return isRecord(value) && typeof value.node === 'string' && typeof value.title === 'string'
 }
 

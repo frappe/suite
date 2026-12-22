@@ -32,11 +32,16 @@ const shared: {
   onClose: null,
 }))
 
-const nodes = vi.hoisted(() => ({ query: vi.fn() }))
+const nodes = vi.hoisted(() => ({ query: vi.fn(), upload: vi.fn() }))
 vi.mock('@/api', () => ({
-  api: { drive: { nodes: { get: 'drive.nodes.get' } } },
+  api: {
+    drive: {
+      nodes: { get: 'drive.nodes.get', download: 'drive.nodes.download' },
+      uploads: { transfer: 'drive.uploads.transfer' },
+    },
+  },
   client: { query: nodes.query },
-  useUpload: () => ({}),
+  useUpload: () => ({ run: nodes.upload }),
 }))
 vi.mock('@/platform/collab/peers', () => ({
   peerName: () => 'Ana',
@@ -158,6 +163,18 @@ describe('a pen stroke and the laser shown to others', () => {
     drawing.close()
   })
 
+  it('marks a finished move done, then clears it, so others keep it until the saved move arrives', async () => {
+    const drawing = await opened()
+    drawing.preview({ kind: 'move', dx: 40, dy: 20, count: 2 })
+    drawing.preview(null, true)
+
+    expect(shared.cursors.at(-1)).toMatchObject({
+      draft: { kind: 'move', dx: 40, dy: 20, count: 2, done: 1 },
+    })
+    await vi.waitFor(() => expect(shared.cursors.at(-1) ?? {}).not.toHaveProperty('draft'))
+    drawing.close()
+  })
+
   it('clears a cancelled stroke without marking it done', async () => {
     const drawing = await opened()
     drawing.preview({ kind: 'freedraw', id: 'draw-1', points: [{ x: 0, y: 0 }] })
@@ -257,31 +274,51 @@ describe('a whiteboard joining a call', () => {
     drawing.close()
   })
 
-  it('keeps the last scene and pauses editing when the merged scene cannot be drawn', async () => {
+  it('skips a shape it cannot read, keeps editing, and leaves that shape in the drawing', async () => {
     const doc = new Y.Doc()
     shared.doc = doc
     const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
     doc.getMap('rectangles').set(...box('kept', geometry))
     const drawing = createLiveDrawing(session())
-    const shown: unknown[] = []
+    let canvas: Scene = { rectangles: [], lines: [] }
     drawing.attach({
-      scene: () => ({ rectangles: [], lines: [] }),
-      show: (scene) => shown.push(scene),
+      scene: () => canvas,
+      show: (scene) => (canvas = scene),
       isBusy: () => false,
     })
     await drawing.open()
-    expect([drawing.editable.value, shown.length]).toEqual([true, 2])
 
     const remote = new Y.Doc()
     Y.applyUpdate(remote, Y.encodeStateAsUpdate(doc))
     remote.getMap('rectangles').set(...box('broken', { ...geometry, x: 'left' }))
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(remote), 'remote')
 
-    expect([drawing.editable.value, drawing.isUnreadable.value, shown.length]).toEqual([
-      false,
-      true,
-      2,
-    ])
+    expect([drawing.editable.value, drawing.isUnreadable.value]).toEqual([true, false])
+    expect(drawing.skippedShapes.value).toBe(1)
+    expect(canvas.rectangles.map((shape) => shape.id)).toEqual(['kept'])
+
+    canvas = { ...canvas, rectangles: [{ ...canvas.rectangles[0]!, x: 5 }] }
+    drawing.commit()
+
+    const stored = doc.getMap<Y.Map<unknown>>('rectangles')
+    expect(stored.get('kept')!.get('x')).toBe(5)
+    expect(stored.get('broken')!.get('x')).toBe('left')
+    drawing.close()
+  })
+
+  it('pauses editing and names the reason when a drawing holds more shapes than the canvas can', async () => {
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 1, height: 1, rotation: 0, cornerRadius: 0 }
+    doc.transact(() => {
+      for (let index = 0; index <= 10000; index++)
+        doc.getMap('rectangles').set(...box(`b${index}`, geometry))
+    })
+    const drawing = createLiveDrawing(session())
+    await drawing.open()
+
+    expect(drawing.editable.value).toBe(false)
+    expect([drawing.isUnreadable.value, drawing.hasTooManyShapes.value]).toEqual([true, true])
     drawing.close()
   })
 
@@ -528,5 +565,172 @@ describe('pictures for an export', () => {
       { node: 'pic1' },
       { context: { scope: 'link' } },
     )
+  })
+})
+
+describe('pictures from elsewhere', () => {
+  const PIXEL =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=='
+  const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+
+  function picture(id: string, src: string) {
+    return box(id, { ...geometry, kind: 'image', src })
+  }
+
+  function withCredentials(role = 40) {
+    return session({
+      access: ref({ role }),
+      credentials: fromPartial({ context: { scope: 'link' } }),
+    })
+  }
+
+  it('moves pictures a live drawing embeds into Drive files once someone who can edit opens it', async () => {
+    nodes.upload.mockReset().mockResolvedValue({ name: 'stored-pic' })
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const embedded = `data:image/png;base64,${PIXEL}`
+    doc.getMap('rectangles').set(...picture('one', embedded))
+    doc.getMap('rectangles').set(...picture('two', embedded))
+    doc.getMap('rectangles').set(...box('plain', geometry))
+    const drawing = createLiveDrawing(withCredentials())
+    await drawing.open()
+
+    const stored = doc.getMap<Y.Map<unknown>>('rectangles')
+    await vi.waitFor(() => expect(stored.get('one')!.get('src')).toBe('stored-pic'))
+    expect(stored.get('two')!.get('src')).toBe('stored-pic')
+    expect(stored.get('plain')!.get('x')).toBe(0)
+    expect(nodes.upload).toHaveBeenCalledTimes(1)
+    const [upload] = nodes.upload.mock.calls[0]!
+    expect(upload.parent_node).toBe('node-1')
+    expect(upload.file.type).toBe('image/png')
+    expect(new Uint8Array(await upload.file.arrayBuffer()).slice(1, 4)).toEqual(
+      new TextEncoder().encode('PNG'),
+    )
+    drawing.close()
+  })
+
+  it('leaves embedded pictures alone for a reader', async () => {
+    nodes.upload.mockReset().mockResolvedValue({ name: 'stored-pic' })
+    const doc = new Y.Doc()
+    shared.doc = doc
+    doc.getMap('rectangles').set(...picture('one', `data:image/png;base64,${PIXEL}`))
+    const drawing = createLiveDrawing(withCredentials(10))
+    await drawing.open()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(nodes.upload).not.toHaveBeenCalled()
+    drawing.close()
+  })
+
+  it('stores a picture from another drawing below this one, and keeps its own pictures', async () => {
+    const bytes = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+    nodes.query.mockReset().mockImplementation(async (ref: string, input: { node: string }) => {
+      if (ref === 'drive.nodes.download') return bytes
+      return {
+        name: input.node,
+        title: 'abcd1234 cat.png',
+        parent_node: input.node === 'own-pic' ? 'node-1' : 'other-drawing',
+      }
+    })
+    nodes.upload.mockReset().mockResolvedValue({ name: 'stored-copy' })
+    const drawing = createLiveDrawing(withCredentials())
+
+    const adopted = await drawing.adoptPictures(['other-pic', 'own-pic', 'other-pic'])
+
+    expect([...adopted]).toEqual([
+      ['other-pic', 'stored-copy'],
+      ['own-pic', 'own-pic'],
+    ])
+    expect(nodes.upload).toHaveBeenCalledTimes(1)
+    const [upload] = nodes.upload.mock.calls[0]!
+    expect(upload.parent_node).toBe('node-1')
+    expect(upload.file.type).toBe('image/png')
+    expect(upload.filename).toMatch(/^\S{8} cat\.png$/)
+  })
+
+  it('leaves out a picture it cannot copy', async () => {
+    nodes.query.mockReset().mockRejectedValue(new Error('DriveForbidden'))
+    const drawing = createLiveDrawing(withCredentials())
+
+    expect([...(await drawing.adoptPictures(['gone-pic']))]).toEqual([])
+  })
+})
+
+describe('adding shapes kept from before live editing', () => {
+  it('adds and updates them in one undo step, leaving every other shape', async () => {
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    doc.getMap('rectangles').set(...box('changed', geometry))
+    doc.getMap('rectangles').set(...box('other', geometry))
+    const drawing = createLiveDrawing(session())
+    let canvas: Scene = { rectangles: [], lines: [] }
+    drawing.attach({ scene: () => canvas, show: (scene) => (canvas = scene), isBusy: () => false })
+    await drawing.open()
+
+    const kept: Scene = {
+      rectangles: [
+        { id: 'changed', ...geometry, x: 9 },
+        { id: 'added', ...geometry, y: 7 },
+      ],
+      lines: [],
+    }
+    expect(drawing.addShapes(kept)).toBe(true)
+
+    const stored = doc.getMap<Y.Map<unknown>>('rectangles')
+    expect([...stored.keys()].sort()).toEqual(['added', 'changed', 'other'])
+    expect(stored.get('changed')!.get('x')).toBe(9)
+    expect(canvas.rectangles.map((shape) => shape.id).sort()).toEqual(['added', 'changed', 'other'])
+
+    expect(drawing.undo()).toBe(true)
+    expect([...stored.keys()].sort()).toEqual(['changed', 'other'])
+    expect(stored.get('changed')!.get('x')).toBe(0)
+    drawing.close()
+  })
+
+  it('stores a kept picture as a file before restoring, then waits for the server', async () => {
+    nodes.upload.mockReset().mockResolvedValue({ name: 'stored-pic' })
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    const drawing = createLiveDrawing(session())
+    let canvas: Scene = { rectangles: [], lines: [] }
+    drawing.attach({ scene: () => canvas, show: (scene) => (canvas = scene), isBusy: () => false })
+    await drawing.open()
+    const PIXEL =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=='
+
+    await drawing.restoreShapes({
+      rectangles: [
+        { id: 'pic', kind: 'image', src: `data:image/png;base64,${PIXEL}`, ...geometry },
+      ],
+      lines: [],
+    })
+
+    expect(doc.getMap<Y.Map<unknown>>('rectangles').get('pic')!.get('src')).toBe('stored-pic')
+  })
+
+  it('restores nothing when a kept picture cannot be stored', async () => {
+    nodes.upload.mockReset().mockRejectedValue(new Error('over quota'))
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    const drawing = createLiveDrawing(session())
+    drawing.attach({
+      scene: () => ({ rectangles: [], lines: [] }),
+      show: () => {},
+      isBusy: () => false,
+    })
+    await drawing.open()
+
+    await expect(
+      drawing.restoreShapes({
+        rectangles: [
+          { id: 'pic', kind: 'image', src: 'data:image/png;base64,iVBORw0K', ...geometry },
+        ],
+        lines: [],
+      }),
+    ).rejects.toThrow('nothing was restored')
+    expect(doc.getMap('rectangles').size).toBe(0)
   })
 })

@@ -29,6 +29,7 @@ const sheetTabs = await vi.hoisted(async () => {
       currentSheetSetter = setter
     },
     switchSheet: vi.fn(),
+    addSheet: vi.fn(),
     synced: 0,
   }
 })
@@ -47,7 +48,7 @@ vi.mock('./useSheetTabs.js', async () => {
           sheetTabs.switchSheet(name)
           currentSheet.value = name
         },
-        addSheet: vi.fn(),
+        addSheet: sheetTabs.addSheet,
         renameSheet: vi.fn(),
         duplicateSheet: vi.fn(),
         deleteSheet: vi.fn(),
@@ -198,9 +199,27 @@ vi.mock('./useCollabRoom', async () => {
     }),
   }
 })
-const tabsBar = vi.hoisted(() => ({
-  click: (_name: string, _e: MouseEvent) => {},
+interface TabsBarSeen {
+  click: (name: string, e: MouseEvent) => void
+  peerClick: (user: string) => void
+  addSheet: () => void
+  readOnly: boolean | null
+}
+interface ToolbarSeen {
+  readOnly: boolean | null
+}
+interface HeaderSeen {
+  viewOnly: boolean | null
+}
+const tabsBar = vi.hoisted((): TabsBarSeen => ({
+  click: () => {},
+  peerClick: () => {},
+  addSheet: () => {},
+  readOnly: null,
 }))
+
+const toolbar = vi.hoisted((): ToolbarSeen => ({ readOnly: null }))
+const header = vi.hoisted((): HeaderSeen => ({ viewOnly: null }))
 
 const phone = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -229,15 +248,35 @@ vi.mock('./SheetTabsBar.vue', async () => {
   return {
     default: defineComponent({
       name: 'SheetTabsBar',
-      emits: ['tab-click'],
-      setup(_props, { emit }) {
+      props: { readOnly: Boolean },
+      emits: ['tab-click', 'add-sheet', 'peer-click'],
+      setup(props, { emit }) {
         tabsBar.click = (name, e) => emit('tab-click', name, e)
-        return () => null
+        tabsBar.addSheet = () => emit('add-sheet')
+        tabsBar.peerClick = (user) => emit('peer-click', user)
+        return () => {
+          tabsBar.readOnly = props.readOnly
+          return null
+        }
       },
     }),
   }
 })
-vi.mock('./SheetToolbar.vue', () => ({ default: empty('SheetToolbar') }))
+vi.mock('./SheetToolbar.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    default: defineComponent({
+      name: 'SheetToolbar',
+      props: { readOnly: Boolean },
+      setup(props) {
+        return () => {
+          toolbar.readOnly = props.readOnly
+          return null
+        }
+      },
+    }),
+  }
+})
 vi.mock('./SlicerPanel.vue', () => ({ default: empty('SlicerPanel') }))
 vi.mock('./SortDialog.vue', () => ({ default: empty('SortDialog') }))
 vi.mock('./SplitTextPopover.vue', () => ({ default: empty('SplitTextPopover') }))
@@ -260,6 +299,7 @@ afterEach(() => {
   localStorage.clear()
   sheetTabs.names.value = ['Sheet1', 'Budget']
   sheetTabs.switchSheet.mockClear()
+  sheetTabs.addSheet.mockClear()
   sheetTabs.synced = 0
   phone.value = false
   collab.open.mockClear()
@@ -269,7 +309,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mountEditor(focused: boolean, followUser: string | null = null, withCollab = true) {
+async function mountEditor(
+  focused: boolean,
+  followUser: string | null = null,
+  withCollab = true,
+  writable = true,
+  asked = ref(followUser),
+) {
   const reopened = vi.fn()
   const closed = vi.fn()
   const unfollowed = vi.fn()
@@ -277,15 +323,25 @@ async function mountEditor(focused: boolean, followUser: string | null = null, w
   document.body.append(host)
   app = createApp({
     setup: () => () =>
-      h(SheetEditor, {
-        id: 'sheet-1',
-        collabSession: withCollab ? { nodeId: 'node-1' } : null,
-        focused,
-        followUser,
-        onReopen: reopened,
-        onClose: closed,
-        onUnfollow: unfollowed,
-      }),
+      h(
+        SheetEditor,
+        {
+          id: 'sheet-1',
+          collabSession: withCollab ? { nodeId: 'node-1' } : null,
+          focused,
+          followUser: asked.value,
+          writable,
+          onReopen: reopened,
+          onClose: closed,
+          onUnfollow: unfollowed,
+        },
+        {
+          header: ({ viewOnly }: { viewOnly: boolean }) => {
+            header.viewOnly = viewOnly
+            return null
+          },
+        },
+      ),
   })
   app.use(createPinia())
   app.mount(host)
@@ -411,5 +467,110 @@ describe('following someone from a call', () => {
     root.firstElementChild!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await nextTick()
     expect(unfollowed).toHaveBeenCalled()
+  })
+
+  it('lets an avatar follow replace the call follow, and stops it on a tab you pick', async () => {
+    const asked = ref<string | null>('ana@example.com')
+    const { unfollowed } = await mountEditor(true, null, false, true, asked)
+    unfollowed.mockImplementation(() => (asked.value = null))
+    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+    const someone = (user: string, pid: number, sheet: string) => ({
+      user,
+      pid,
+      full_name: user,
+      first_name: user,
+      colour: 'blue',
+      idleSince: null,
+      sub_sheet: sheet,
+      cell: { row: 1, col: 1 },
+      view: null,
+    })
+    collab.users.value = [
+      someone('ana@example.com', 7, 'Budget'),
+      someone('ben@example.com', 9, 'Sheet1'),
+    ]
+    await vi.waitFor(() => expect(collab.shareFollowing).toHaveBeenLastCalledWith(7))
+
+    tabsBar.peerClick('ben@example.com')
+    await vi.waitFor(() => expect(sheetTabs.switchSheet).toHaveBeenLastCalledWith('Sheet1'))
+    expect(unfollowed).toHaveBeenCalled()
+    await nextTick()
+    await nextTick()
+    expect(asked.value).toBeNull()
+    expect(collab.shareFollowing).toHaveBeenLastCalledWith(9)
+
+    sheetTabs.setCurrentSheet('Budget')
+    await nextTick()
+    await nextTick()
+    expect(collab.shareFollowing).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('opening a sheet', () => {
+  function openLater() {
+    let finish = (_state: string) => {}
+    let fail = (_error: Error) => {}
+    collab.open.mockImplementation(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          finish = resolve
+          fail = reject
+        }),
+    )
+    return { finish: (state: string) => finish(state), fail: (error: Error) => fail(error) }
+  }
+
+  it('looks editable from the first frame, and adds a tab asked for meanwhile once it opens', async () => {
+    const opening = openLater()
+    await mountEditor(false)
+    expect(header.viewOnly).toBe(false)
+    expect(toolbar.readOnly).toBe(false)
+    expect(tabsBar.readOnly).toBe(false)
+
+    tabsBar.addSheet()
+    await nextTick()
+    expect(sheetTabs.addSheet).not.toHaveBeenCalled()
+
+    opening.finish('live')
+    await vi.waitFor(() => expect(sheetTabs.addSheet).toHaveBeenCalledOnce())
+    expect(header.viewOnly).toBe(false)
+  })
+
+  it.each([
+    { changed: false, restores: true },
+    { changed: true, restores: false },
+  ])(
+    'restores the last tab only when nothing was changed while it opened: changed $changed',
+    async ({ changed, restores }) => {
+      localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
+      const opening = openLater()
+      await mountEditor(false)
+      if (changed) tabsBar.addSheet()
+
+      opening.finish('live')
+      await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(sheetTabs.addSheet).toHaveBeenCalledTimes(changed ? 1 : 0))
+      if (restores) expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget')
+      else expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
+    },
+  )
+
+  it('shows View only and inert tools from the first frame on a sheet you can only view', async () => {
+    openLater()
+    await mountEditor(false, null, true, false)
+
+    expect(header.viewOnly).toBe(true)
+    expect(toolbar.readOnly).toBe(true)
+  })
+
+  it('says so, and changes nothing, when the sheet cannot be opened for editing', async () => {
+    const { toast } = await import('frappe-ui')
+    const opening = openLater()
+    await mountEditor(false)
+    tabsBar.addSheet()
+
+    opening.fail(new Error('offline'))
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalled())
+    expect(sheetTabs.addSheet).not.toHaveBeenCalled()
   })
 })

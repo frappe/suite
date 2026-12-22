@@ -22,6 +22,7 @@ export type DocumentPanel = 'comments' | 'versions'
 export interface DriveAccess {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -49,6 +50,7 @@ export interface DrivePerson {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export interface DriveNode {
@@ -59,6 +61,7 @@ export interface DriveNode {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -95,7 +98,7 @@ export interface DriveBatchResult {
 }
 
 export interface DriveRoots {
-  personal: { node: string; title: string }
+  personal: { node: string; title: string } | null
   organization: { node: string; title: string } | null
 }
 

@@ -5,6 +5,7 @@ import { computed, inject, reactive, watch } from 'vue'
 import WeekdayPills from '@/apps/calendar/components/WeekdayPills.vue'
 import { getRepeatMessage, type RecurrenceRule } from '@/apps/calendar/utils/format'
 import { useScreenSize } from '@/composables/useScreenSize'
+import { PHONE_ACTION } from '@/platform/phone-width'
 
 const show = defineModel<boolean>()
 const { startDate, rRule } = defineProps<{ startDate: string; rRule: any }>()
@@ -231,6 +232,7 @@ const apply = () => {
           v-if="isMobile"
           class="mt-1 w-full"
           size="lg"
+          :class="PHONE_ACTION"
           :label="__('Apply')"
           variant="solid"
           @click="apply"

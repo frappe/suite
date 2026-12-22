@@ -40,6 +40,7 @@ interface OutgoingPresenceState {
   cursor: unknown
   at: number
   typed?: number
+  following?: number
   idleFor?: number
   hiddenFor?: number
 }
@@ -219,7 +220,7 @@ export class Presence {
   }
 
   private acceptCaret(caret: HeardCaret, now: number): Clocked | null {
-    const { pid, clock, cursor, typed, at, idleFor, hiddenFor } = caret
+    const { pid, clock, cursor, typed, following, at, idleFor, hiddenFor } = caret
     const member = this.members.get(pid)
     if (!member) {
       return null
@@ -241,6 +242,7 @@ export class Presence {
       user,
       cursor: this.hooks.position(cursor),
       typed,
+      following,
     }
     return [pid, clock, shown]
   }
@@ -337,6 +339,7 @@ export class Presence {
     const hiddenFor = durationSince(this.hiddenAt, now)
     const state: OutgoingPresenceState = { cursor, at: this.hooks.appliedThrough() }
     if (typeof local?.typed === 'number' && local.typed) state.typed = local.typed
+    if (Number.isSafeInteger(local?.following)) state.following = local?.following
     if (idleFor !== null) state.idleFor = idleFor
     if (hiddenFor !== null) state.hiddenFor = hiddenFor
     this.socket.emit('suite_collab_presence', { rooms: this.joinedRooms, state })

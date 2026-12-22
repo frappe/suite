@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 
-import { bounds, parseScene, transformShape } from './selection'
+import { bounds, parseScene, readableScene, TooManyShapes, transformShape } from './selection'
 
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
 
@@ -77,4 +77,45 @@ it('uses saved geometry for legacy empty strokes and returns no bounds for no sh
     height: 27,
   })
   expect(bounds([])).toBeUndefined()
+})
+
+it('skips a shape the canvas cannot read and keeps the rest', () => {
+  const box = { id: 'box', x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+  const read = readableScene({
+    rectangles: [box, { ...box, id: 'bad', x: 'left' }, { ...box, id: 'next', kind: 'star' }, box],
+    lines: [{ id: 'line', kind: 'arrow', start: { x: 0, y: 0 }, end: { x: 1, y: 1 } }],
+  })
+
+  expect(read.scene.rectangles.map((shape) => shape.id)).toEqual(['box'])
+  expect(read.scene.lines.map((shape) => shape.id)).toEqual(['line'])
+  expect(read.skipped).toEqual(['bad', 'next', 'box'])
+})
+
+it('names too many shapes as its own reason', () => {
+  const box = { x: 0, y: 0, width: 1, height: 1, rotation: 0, cornerRadius: 0 }
+  const rectangles = Array.from({ length: 10001 }, (_, index) => ({ ...box, id: `b${index}` }))
+
+  expect(() => readableScene({ rectangles, lines: [] })).toThrow(TooManyShapes)
+  expect(() => parseScene({ rectangles, lines: [] })).toThrow(TooManyShapes)
+})
+
+it('keeps a readable shape whose id an unreadable one used first', () => {
+  const box = { id: 'x', x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+  const read = readableScene({ rectangles: [{ ...box, x: 'left' }, box], lines: [] })
+
+  expect(read.scene.rectangles.map((shape) => shape.id)).toEqual(['x'])
+  expect(read.skipped).toEqual(['x'])
+})
+
+it('frames a bent line in a group by its drawn curve, so snapping and the frame see the bulge', () => {
+  const box = { id: 'a', x: 0, y: 0, width: 100, height: 50, rotation: 0, cornerRadius: 0 }
+  const bent = {
+    id: 'bent',
+    kind: 'line' as const,
+    start: { x: 0, y: 100 },
+    end: { x: 100, y: 100 },
+    curve: { x: 50, y: 200 },
+  }
+
+  expect(bounds([box, bent])).toMatchObject({ x: 0, y: 0, width: 100, height: 150 })
 })

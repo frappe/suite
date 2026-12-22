@@ -170,6 +170,7 @@ vi.mock('@/platform/transport', async (original) => ({
         parent_node: input.node,
         state: folderState,
         trash_root: trashRoot,
+        trashed_at: trashRoot ? '2026-01-02T03:04:05Z' : null,
       }))
       return { rows: listed.sort((a, b) => a.title.localeCompare(b.title)), next_cursor: null }
     },
@@ -759,7 +760,7 @@ describe('file preview', () => {
         input: { node: 'c', state: 'Trashed' },
       })
       expect(toast.success).toHaveBeenCalledWith(
-        'Moved “c.png” to Trash',
+        'Moved “<b>c.png</b>” to Trash',
         expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
       )
     })

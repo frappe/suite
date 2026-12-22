@@ -26,6 +26,7 @@ class AutoReplyInTheAutomationScript(unittest.TestCase):
 
     def test_a_sender_on_a_blocked_domain_gets_no_reply(self):
         self.assertIsNone(_deliver("anyone@spammers.example.org").reply)
+        self.assertIsNone(_deliver("anyone@mx.spammers.example.org").reply)
 
     def test_mail_the_server_calls_spam_gets_no_reply(self):
         self.assertIsNone(_deliver("stranger@else.example", spamtest=7).reply)

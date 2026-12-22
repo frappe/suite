@@ -205,8 +205,7 @@
         <ColorPicker
           :model-value="activeFormat.backgroundColor || ''"
           allow-default
-          :default-label="__('No fill')"
-          :default-text="__('None')"
+          :default-label="__('Default fill')"
           :title="__('Fill colour')"
           fallback="#ffffff"
           @update:model-value="emit('set-color', 'backgroundColor', $event)"
@@ -551,9 +550,7 @@ const currencyIcon = computed(
   container: sn-pill / inline-size;
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 36px;
-  padding: 0 8px;
+  @apply gap-0.5 h-9 py-0 px-2;
   background: var(--sn-bar-bg);
   border-bottom: 1px solid var(--sn-bar-line);
   flex-shrink: 0;
@@ -563,7 +560,7 @@ const currencyIcon = computed(
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 2px;
+  @apply gap-0.5;
   min-width: 0;
   height: 100%;
   overflow: hidden;
@@ -574,12 +571,10 @@ const currencyIcon = computed(
   --sn-bar-on-edge: transparent;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 2px;
+  @apply gap-0.5 p-0.5;
 }
 .sn-more-row + .sn-more-row {
-  padding-top: 2px;
-  border-top: 1px solid var(--outline-gray-1);
+  @apply pt-0.5 border-t border-t-outline-gray-1;
 }
 .sn-more-slot {
   display: flex;
@@ -600,11 +595,10 @@ const currencyIcon = computed(
   background: var(--sn-bar-on);
 }
 :is(.sn-toolbar, .sn-more) :deep(button:has(> .lucide-chevron-down)) {
-  gap: 4px;
+  @apply gap-1;
 }
 :is(.sn-toolbar, .sn-more) :deep(button > .lucide-chevron-down) {
-  width: 14px;
-  height: 14px;
+  @apply size-3.5;
 }
 :is(.sn-toolbar, .sn-more) :deep(button[aria-pressed='true']) {
   box-shadow: inset 0 0 0 1px var(--sn-bar-on-edge);
@@ -612,7 +606,7 @@ const currencyIcon = computed(
 .sn-group {
   display: flex;
   align-items: center;
-  gap: 2px;
+  @apply gap-0.5;
   flex-shrink: 0;
 }
 .sn-out {
@@ -628,19 +622,17 @@ const currencyIcon = computed(
   pointer-events: none;
 }
 .sn-vr {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
+  @apply w-px h-5 my-0 mx-1;
   background: var(--outline-gray-2);
   flex-shrink: 0;
 }
 
 .sn-menus-vr {
-  margin: 0 10px;
+  @apply my-0 mx-2.5;
 }
 
 :is(.sn-toolbar, .sn-more) :deep(.sn-font-family) {
-  max-width: 88px;
+  @apply max-w-22;
 }
 .sn-font-label {
   position: relative;
@@ -660,17 +652,17 @@ const currencyIcon = computed(
 .sn-swatch-btn {
   @apply rounded-4;
   position: relative;
-  height: 28px;
+  @apply h-7;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   border: 0;
-  gap: 4px;
+  @apply gap-1;
   transition: background-color 0.12s;
   background: transparent;
-  padding: 0 8px;
+  @apply py-0 px-2;
   color: var(--ink-gray-7);
 }
 .sn-swatch-btn:hover {
@@ -683,20 +675,18 @@ const currencyIcon = computed(
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  @apply gap-px;
 }
 .sn-swatch-btn:focus-visible {
   outline: 2px solid var(--outline-gray-3);
   outline-offset: 0;
 }
 .sn-swatch-glyph {
-  width: 14px;
-  height: 14px;
+  @apply size-3.5;
   pointer-events: none;
 }
 .sn-swatch-underline {
-  @apply rounded-none;
-  width: 16px;
+  @apply rounded-none w-4;
   height: 3px;
   pointer-events: none;
 }

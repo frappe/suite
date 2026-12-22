@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ShapeLookup } from '../canvas/binding'
 import { useDrawingDocument } from '../canvas/drawingDocument'
 import { shapeLabel } from '../canvas/labels'
 import { isImage, isLine, type Shape } from '../canvas/selection'
@@ -12,6 +13,7 @@ defineProps<{
   editingId: string | undefined
   dark: boolean
   scale: number
+  shapeOf?: ShapeLookup
 }>()
 const drawing = useDrawingDocument()
 </script>
@@ -32,7 +34,8 @@ const drawing = useDrawingDocument()
       :shape="shape"
       :dark="dark"
       :editing="editingId === shape.id"
-      :arrow-scale="isLine(shape) && shape.kind === 'arrow' ? scale : 1"
+      :arrow-scale="isLine(shape) ? scale : 1"
+      :shape-of="shapeOf"
       :picture-url="!isLine(shape) && isImage(shape) ? drawing.pictureUrl(shape.src) : ''"
     />
   </g>

@@ -38,6 +38,7 @@ export type MouseHost = Pick<
   | 'onColMove'
   | 'onRowMove'
   | 'onResizeEnd'
+  | 'canResize'
 >
 
 export interface MouseOptions {
@@ -92,6 +93,7 @@ const EDGE_STEP_MS = 50
 
 export function createMouse(o: MouseOptions): Mouse {
   const { canvas, geo, hits, picker, editor, sel: S, host } = o
+  const canResize = () => o.canEdit() && host.canResize?.() !== false
 
   let dragging = false
   let pressed: Cell | null = null
@@ -261,7 +263,7 @@ export function createMouse(o: MouseOptions): Mouse {
       return
     }
 
-    const hit = hits.at(e.clientX, e.clientY, rect, { resize: o.canEdit(), fill: o.canEdit() })
+    const hit = hits.at(e.clientX, e.clientY, rect, { resize: canResize(), fill: o.canEdit() })
     const range = S.range()
 
     switch (hit.kind) {
@@ -452,10 +454,12 @@ export function createMouse(o: MouseOptions): Mouse {
         return
       case 'colResize':
       case 'colHeader':
+        if (!canResize()) return
         void o.autoFitCol(hit.col).then(() => host.onResizeEnd?.())
         return
       case 'rowResize':
       case 'rowHeader':
+        if (!canResize()) return
         void o.autoFitRow(hit.row).then(() => host.onResizeEnd?.())
         return
       case 'cell':

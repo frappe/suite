@@ -56,6 +56,7 @@ NODE_SHAPE_FIELDS = {
     "root",
     "state",
     "trash_root",
+    "trashed_at",
     "size",
     "mime",
     "url",
@@ -78,7 +79,7 @@ GRANT_SHAPE_FIELDS = {
     "sent_to",
 }
 
-PERSON_FIELDS = {"id", "full_name", "user_image", "email"}
+PERSON_FIELDS = {"id", "full_name", "user_image", "email", "is_guest"}
 
 COMMENT_SHAPE_FIELDS = {
     "name",
@@ -523,7 +524,8 @@ class TestNodeShape(DriveHTTPCase):
     def test_the_access_expansion_reports_the_role_and_its_source(self):
         answer = self.data(self.as_owner("GET", f"{PREFIX}/nodes/{self.file}", query={"expand": "access"}))
         self.assertEqual(
-            set(answer["access"]), {"role", "via_link", "source_node", "source_principal", "can_manage"}
+            set(answer["access"]),
+            {"role", "via_link", "own_role", "source_node", "source_principal", "can_manage"},
         )
         self.assertGreaterEqual(answer["access"]["role"], READ)
 

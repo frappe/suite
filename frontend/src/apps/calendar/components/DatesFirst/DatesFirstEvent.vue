@@ -74,7 +74,7 @@
           {{ (listed ?? guests).length }}
         </span>
       </template>
-      <div v-if="guest" class="flex flex-col px-1.5 py-1.5">
+      <div v-if="guest" class="flex max-h-60 flex-col overflow-y-auto px-1.5 py-1.5">
         <EventParticipantList :participants="shownGuests" compact dont-show-remove />
       </div>
       <div v-else class="p-3.5">
@@ -268,6 +268,7 @@ import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScop
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
+import { createdId, useDraftSaved } from '@/apps/calendar/composables/useDraftSaved'
 import { useEventMeet } from '@/apps/calendar/composables/useEventMeet'
 import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -553,7 +554,7 @@ const content = () =>
   ])
 const pristine = content()
 const written = computed(() => (updating ? updating.dirty.value : content() !== pristine))
-const discardDraft = useMutation(api.calendar.events.delete, { silent: true })
+const draftSaved = useDraftSaved(() => emit('saved'))
 const organizerRow = computed<FormParticipant | null>(() => {
   if (editing) {
     const email = editing.organizer
@@ -592,13 +593,6 @@ async function leave(): Promise<boolean> {
 const held = computed(() => busy.value || written.value)
 defineExpose({ leave, held })
 
-const createdId = (result: unknown) =>
-  typeof result === 'string'
-    ? result
-    : result && typeof result === 'object' && 'event_id' in result
-      ? String(result.event_id)
-      : ''
-
 async function save(asDraft: boolean, { discardable = false } = {}) {
   if (problem.value || saving.value) return
   if (updating) return updating.save(asDraft)
@@ -619,25 +613,7 @@ async function save(asDraft: boolean, { discardable = false } = {}) {
     date: range.first,
   })
   const created = asDraft ? __('Draft saved') : __('Event created')
-  const discard = (id: string) => ({
-    label: __('Discard'),
-    onClick: () =>
-      discardDraft
-        .run({ account: owner, ids: [id], send_scheduling_messages: false })
-        .then(() => {
-          toast.success(__('Draft discarded'))
-          emit('saved')
-        })
-        .catch(() => toast.error(__('Could not discard the draft. Try again.'))),
-  })
-  if (discardable)
-    sending.then(
-      (result) => {
-        const id = createdId(result)
-        toast.success(__('Draft saved'), id ? { action: discard(id) } : undefined)
-      },
-      () => toast.error(__('Could not save the draft. Try again.')),
-    )
+  if (discardable) void draftSaved(owner, sending)
   else
     toast.promise(sending, {
       loading: asDraft ? __('Saving draft…') : __('Creating event…'),

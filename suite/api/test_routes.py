@@ -30,8 +30,20 @@ class TestHandlers(UnitTestCase):
             "is_mail_server_configured": True,
         }
         result = routes.account_get()
-        self.assertEqual(result["roles"], {"system_manager": True, "suite_admin": False})
+        self.assertEqual(
+            result["roles"], {"system_manager": True, "suite_admin": False, "suite_guest": False}
+        )
         self.assertTrue(result["is_jmap_configured"])
+
+    @patch.object(routes.account, "get_logged_in_user")
+    def test_administrator_holding_every_role_is_not_a_guest(self, get_user):
+        get_user.return_value = {
+            "name": "Administrator",
+            "email": "admin@example.com",
+            "roles": ["System Manager", "Suite User", "Suite Guest", "Suite Admin"],
+        }
+        result = routes.account_get()
+        self.assertEqual(result["roles"], {"system_manager": True, "suite_admin": True, "suite_guest": False})
 
     @patch.object(
         routes.account,
@@ -55,6 +67,7 @@ class TestSitePatch(UnitTestCase):
         super().setUp()
         self.update_public_links = self.enterContext(patch.object(routes.account, "update_public_links"))
         self.update_workspace = self.enterContext(patch.object(routes.account, "update_workspace"))
+        self.update_week_start = self.enterContext(patch.object(routes.account, "update_week_start"))
         self.mark_onboarded = self.enterContext(patch.object(routes.account, "mark_onboarded"))
         self.enterContext(patch.object(routes, "site_get", return_value={"allow_public_links": False}))
 
@@ -74,6 +87,15 @@ class TestSitePatch(UnitTestCase):
                 routes.site_patch(workspace_name="Acme", allow_public_links=value)
         self.update_workspace.assert_not_called()
         self.update_public_links.assert_not_called()
+
+    def test_the_week_start_changes_only_to_a_day_of_the_week(self):
+        routes.site_patch(first_day_of_the_week="Monday")
+        self.update_week_start.assert_called_once_with("Monday")
+        self.update_week_start.reset_mock()
+        for value in ("monday", "Mon", 1):
+            with self.subTest(value=value), self.assertRaises(routes.BadRequest):
+                routes.site_patch(first_day_of_the_week=value)
+        self.update_week_start.assert_not_called()
 
     def test_public_links_and_onboarding_are_not_changed_together(self):
         with self.assertRaises(routes.BadRequest):

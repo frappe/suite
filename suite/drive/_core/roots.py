@@ -9,6 +9,7 @@ from frappe import _
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import MANAGE, READ, UPLOAD
+from suite.utils.user import is_suite_guest, is_user_enabled
 
 PERSONAL = "Personal"
 SHARED = "Shared"
@@ -155,13 +156,14 @@ def discover(principals: Principals) -> dict:
         as_dict=True,
     )
     personal = next((row for row in rows if row.kind == PERSONAL), None)
-    if personal is None:
+    organization = None if principals.is_guest else next((row for row in rows if row.kind == SHARED), None)
+    if personal is None and not principals.is_guest:
         raise DriveNotFound(_("The caller's active Personal Drive root was not found"))
 
     from suite.drive._core.access import require
 
-    require(validate_root_pair(personal.node).node, READ, principals)
-    organization = next((row for row in rows if row.kind == SHARED), None)
+    if personal is not None:
+        require(validate_root_pair(personal.node).node, READ, principals)
     if organization is not None:
         require(validate_root_pair(organization.node).node, READ, principals)
 
@@ -171,14 +173,26 @@ def discover(principals: Principals) -> dict:
     return {"personal": item(personal), "organization": item(organization)}
 
 
-def provision_personal_root(user: str, *, title: str = "My Drive") -> str | None:
-    """Ensure an ordinary Suite user has one fresh Active Personal root."""
+def provision_personal_root(
+    user: str, *, title: str = "My Drive", quota_bytes: int | None = None
+) -> str | None:
+    """Ensure an ordinary Suite user has one fresh Active Personal root.
+
+    A Suite Guest gets one only when an Admin chose it for them, and then
+    always with its storage limit: `quota_bytes`. Without it a Guest gets
+    None, like `Guest` and `Administrator`. A disabled user who keeps an
+    Archived root gets None too, so no one ever holds two Personal roots.
+    """
     if not user or user in ("Guest", "Administrator"):
         return None
     current = personal_root_for(user)
     if current:
         return current
-    return create_root(kind=PERSONAL, title=title, user=user).name
+    if quota_bytes is None and is_suite_guest(user):
+        return None
+    if not is_user_enabled(user) and frappe.db.exists("Drive Root", {"kind": PERSONAL, "user": user}):
+        return None
+    return create_root(kind=PERSONAL, title=title, user=user, quota_bytes=quota_bytes or 0).name
 
 
 def archive_personal_root(user: str) -> str | None:
@@ -199,10 +213,15 @@ def archive_personal_root(user: str) -> str | None:
     return root
 
 
-def set_user_active(user: str, *, active: bool) -> str:
-    """Preserve root identity and grants across suspension/reactivation (admin spec §4.2)."""
+def set_user_active(user: str, *, active: bool) -> str | None:
+    """Preserve root identity and grants across suspension/reactivation (admin spec §4.2).
+
+    A Suite Guest without a My Drive has nothing to archive or restore: None.
+    """
     _lock_identity(PERSONAL, user)
     roots = frappe.get_all("Drive Root", filters={"kind": PERSONAL, "user": user}, pluck="name")
+    if not roots and is_suite_guest(user):
+        return None
     if len(roots) != 1:
         raise DriveConflict(_("The user must have exactly one retained Personal Root before changing access"))
     pair = validate_root_pair(roots[0], for_update=True)

@@ -29,8 +29,14 @@ previously administer. These grants capture access at migration time. Later role
 changes do not remove or add those grants. New drawings follow Drive's normal
 grant rules. No user is promoted to Suite Admin.
 
-Anonymous sharing is not enabled in this step. Drawing's baseline permissions
-remain for authenticated users, narrowed by Drive's grants.
+Sharing is Drive's: a drawing can be shared with people, with a link, or with
+anyone (Drive's public links, when Suite Settings allows them). A guest who
+opens a drawing through a link can read it and cannot edit it yet, even through
+an edit link: the content layer refuses a guest's session and updates with
+`signed_out`. The editor shows guests a notice with a sign-in link. A link
+preview (`suite/www/suite.py`, `case "Drawing"`) shows the title and the Draw
+icon. Drawing's baseline permissions remain for authenticated users, narrowed
+by Drive's grants.
 
 Existing DocShares become Drive grants. Their full rows are journaled under the
 site's private directory before removal. Adoption does not commit. A failure
@@ -72,7 +78,7 @@ join the caller's transaction and do not commit.
 Draw registers a document surface with Suite's shared Home, Files, and document
 host. It has no separate homepage. Drive owns creation, titles, sharing, and
 navigation. The editor keeps its toolbar and property bar, and a reader sees
-neither the property bar nor editing and history actions. The `/draw/` entry
+no toolbar, no property bar and no editing or history actions. The `/draw/` entry
 redirects to Home. Existing `/draw/editor?drawing=<name>` links open the adopted
 node through the document host.
 

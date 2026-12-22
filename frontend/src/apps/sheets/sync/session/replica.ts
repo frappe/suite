@@ -25,6 +25,7 @@ import {
   type SavedChange,
 } from './forms'
 import { LandedWork, type LandedText } from './landed'
+import { OwnTexts } from './ownTexts'
 import type { CellPlace, DroppedCell, Edit, Notice, NoticeKind, SheetUpdate } from './types'
 
 export interface Sender {
@@ -85,6 +86,12 @@ interface Shown {
   takeBack: () => void
 }
 
+interface Rewrote {
+  at: number
+  key: string
+  text: FormCell['before']
+}
+
 export interface ReplicaOptions {
   copy: SavedCopy
   opened?: OpenedCopy
@@ -105,6 +112,8 @@ const PUSHED_CHANGES = 48
 const PUSHED_CELLS = 20_000
 const TRIES_MAX = 30
 const PART_CHARS = 2 ** 20
+const HOLD_CELLS = 5_000
+const UNDO_STEPS = 1_000
 const NOTHING: Made = { state: 'nothing' }
 
 export const actionOf = ({ from, seq }: Pick<Unsent, 'from' | 'seq'>) => `${from.sid}:${seq}`
@@ -139,6 +148,8 @@ export class Replica {
   private readonly waiting = new Map<number, SavedChange>()
   private readonly voided = new Set<number>()
   private readonly shown = new Map<Unsent, Shown[]>()
+  private notShown: OwnTexts | null = null
+  private readonly heldAt = new Map<number, number>()
   readonly touchedAt = new Map<string, number>()
   private readonly senders: Sender[]
 
@@ -192,9 +203,15 @@ export class Replica {
     this.open ??= this.add('edit', [])
   }
 
+  private get isHolding(): boolean {
+    return !!this.open && cellCount(this.open) >= HOLD_CELLS
+  }
+
   finish(memo?: unknown): Made {
+    if (this.isHolding) this.applyWaiting()
     const { open } = this
     this.open = null
+    this.heldAt.clear()
     if (!open) return NOTHING
     if (!open.form.length) {
       this.remove(open)
@@ -209,12 +226,14 @@ export class Replica {
   cancel(): Made {
     const { open } = this
     this.open = null
+    this.heldAt.clear()
     if (open) this.remove(open)
+    this.applyWaiting()
     return NOTHING
   }
 
   edit(edits: readonly Edit[], memo?: unknown): Made {
-    const form = toForm(edits, this.workbook)
+    const form = toForm(edits, this.workbook, this.waitingTexts)
     if (!form.length) return NOTHING
     if (!this.open) {
       const parts = this.addParts('edit', form)
@@ -228,6 +247,15 @@ export class Replica {
     const steps = this.shown.get(this.open)?.at(-1)?.steps
     if (steps) this.options.updated(updateOf(steps, 'self'))
     return this.stateOf([this.open])
+  }
+
+  get waitingTexts(): OwnTexts {
+    if (this.notShown) return this.notShown
+    const texts = new OwnTexts()
+    for (const unsent of this.unsent)
+      if (unsent.from === this.options.own && !this.shown.has(unsent)) noteTexts(texts, unsent.form)
+    this.notShown = texts
+    return texts
   }
 
   private stateOf(parts: readonly Unsent[]): Made {
@@ -290,6 +318,7 @@ export class Replica {
     if (first.kind === 'edit') this.undone = []
     const stack = first.kind === 'undo' ? this.undone : this.done
     stack.push({ parts: alive, form: [], rev: 0, memo: first.memo, moves })
+    if (stack.length > UNDO_STEPS) stack.splice(0, stack.length - UNDO_STEPS)
   }
 
   next(kind: 'undo' | 'redo'): FormStep[] {
@@ -367,7 +396,10 @@ export class Replica {
   }
 
   private show(unsent: Unsent, part: FormStep[] = unsent.form): void {
-    if (this.isApplying || this.isStuck) return
+    if (this.isApplying || this.isStuck) {
+      this.notShown = null
+      return
+    }
     const at = this.unsent.indexOf(unsent)
     const isHeld = this.unsent
       .slice(0, at + 1)
@@ -379,15 +411,17 @@ export class Replica {
       )
     if (isHeld) {
       this.takeBack(unsent)
+      if (this.notShown && unsent.from === this.options.own) noteTexts(this.notShown, part)
       return
     }
-    const steps = shownSteps(part, unsent.kind !== 'edit', this.workbook.lists)
+    const steps = shownSteps(part, unsent.kind !== 'edit', this.workbook)
     if (!steps.length) return
     this.isStale ||= steps.some(changesValues)
     try {
       const { results, takeBack } = this.workbook.try(steps)
       const parts = this.shown.get(unsent) ?? []
       this.shown.set(unsent, [...parts, { steps, results, takeBack }])
+      this.notShown = null
     } catch {
       this.drop(unsent, 'refused')
     }
@@ -399,6 +433,7 @@ export class Replica {
   }
 
   private takeBack(unsent: Unsent): void {
+    if (this.shown.has(unsent)) this.notShown = null
     for (const { steps, takeBack } of (this.shown.get(unsent) ?? []).toReversed()) {
       this.isStale ||= steps.some(changesValues)
       takeBack()
@@ -422,6 +457,7 @@ export class Replica {
     if (at < 0) return
     if (!this.isApplying) this.takeBackFrom(at)
     this.unsent.splice(at, 1)
+    this.notShown = null
     if (!this.isApplying) this.showFrom(at)
     for (const done of [...this.done, ...this.undone])
       done.parts = done.parts.filter((part) => part !== unsent)
@@ -513,27 +549,63 @@ export class Replica {
   }
 
   receive(changes: readonly SavedChange[], isFull: () => boolean = () => false): boolean {
+    this.take(changes)
+    return !this.isHolding && this.applyWaiting(isFull)
+  }
+
+  private take(changes: readonly SavedChange[]): void {
     for (const saved of changes) {
       if (saved.change.voids !== undefined) this.voided.add(saved.change.voids)
-      if (saved.rev > this.rev) this.waiting.set(saved.rev, saved)
+      if (saved.rev <= this.rev) continue
+      this.waiting.set(saved.rev, saved)
+      if (this.open && !this.heldAt.has(saved.rev))
+        this.heldAt.set(saved.rev, this.open.form.length)
     }
+  }
+
+  private applyWaiting(isFull: () => boolean = () => false): boolean {
     if (!this.canGoOn()) return false
     const wasShown = new Set(this.shown.keys())
     this.takeBackFrom(0)
     this.isApplying = true
     const updates: SheetUpdate[] = []
+    const rewrote: Rewrote[] = []
     do {
       const next = this.waiting.get(this.rev + 1)
       if (!next) break
       this.waiting.delete(next.rev)
-      const update = this.applyNext(next, wasShown)
+      const update = this.applyNext(next, wasShown, rewrote)
       if (update) updates.push(update)
     } while (this.canGoOn() && !isFull())
     this.isApplying = false
+    this.notShown = null
+    if (this.open && rewrote.length) this.seeRewrites(this.open, rewrote)
     this.showFrom(0)
     if (!this.open) this.undoWanted()
     for (const update of updates) this.options.updated(update)
     return this.canGoOn()
+  }
+
+  private seeRewrites(open: Unsent, rewrote: readonly Rewrote[]): void {
+    const written = new Set<string>()
+    for (const unsent of this.unsent)
+      if (unsent !== open)
+        for (const { sheet, cell } of writtenCells(unsent.form))
+          written.add(cellKey(sheet, cell.r, cell.c))
+    const latest = new Map<string, Rewrote[]>()
+    for (const one of rewrote) {
+      const list = latest.get(one.key) ?? []
+      list.push(one)
+      latest.set(one.key, list)
+    }
+    for (const [at, step] of open.form.entries())
+      for (const { sheet, cell } of writtenCells([step])) {
+        const key = cellKey(sheet, cell.r, cell.c)
+        if (written.has(key)) continue
+        written.add(key)
+        const seen = latest.get(key)?.findLast((one) => one.at <= at)
+        if (seen) cell.before = seen.text
+      }
   }
 
   private canGoOn(): boolean {
@@ -541,8 +613,14 @@ export class Replica {
     return isNext && !this.isStuck && this.missingCopy === null
   }
 
-  private applyNext(saved: SavedChange, wasShown: ReadonlySet<Unsent>): SheetUpdate | null {
+  private applyNext(
+    saved: SavedChange,
+    wasShown: ReadonlySet<Unsent>,
+    rewrote: Rewrote[],
+  ): SheetUpdate | null {
     const { rev, session, seq, change } = saved
+    const heldAt = this.heldAt.get(rev)
+    this.heldAt.delete(rev)
     if (change.voids !== undefined || this.voided.has(rev)) {
       this.rev = rev
       return null
@@ -565,6 +643,7 @@ export class Replica {
     }
     this.rev = rev
     this.isStale ||= change.ops.some(changesValues)
+    if (!isOwn && heldAt !== undefined) rewrote.push(...this.rewrites(heldAt, change.ops, results))
     if (unsent) this.unsent.splice(this.unsent.indexOf(unsent), 1)
     if (change.ops.some((step) => step.op === 'load')) this.forgetUndo()
     for (const [i, { step, before, after }] of walk.entries())
@@ -572,6 +651,26 @@ export class Replica {
     const isWhole = !unsent || this.landedOwn(unsent, saved, results)
     if (unsent && isWhole && wasShown.has(unsent)) return null
     return updateOf(change.ops, isOwn ? 'self' : 'others')
+  }
+
+  private rewrites(at: number, steps: readonly Step[], results: StepResult[]): Rewrote[] {
+    return steps.flatMap((step, i) => {
+      if (step.op !== 'set' && step.op !== 'paste') return []
+      const { cells = [], cut = [] } = results[i] ?? {}
+      const wrote = (done: typeof cells, sheet: string) =>
+        done.flatMap(({ r, c, status }) =>
+          status === 'write'
+            ? [
+                {
+                  at,
+                  key: cellKey(sheet, r, c),
+                  text: this.workbook.cellMeaning(sheet, r, c) ?? '',
+                },
+              ]
+            : [],
+        )
+      return [...wrote(cells, step.sheet), ...wrote(cut, step.cut?.sheet ?? step.sheet)]
+    })
   }
 
   private walk(steps: readonly Step[]) {
@@ -671,7 +770,8 @@ export class Replica {
       for (const { one } of held) tell('too-old', one)
       return
     }
-    this.receive(since)
+    this.take(since)
+    this.applyWaiting()
     const earlier = new LandedWork(this.workbook, this.options.tell, saved.texts)
     const away: { one: Unsent; at: number }[] = []
     let lists = new Lists(saved.lists)
@@ -752,6 +852,14 @@ function writtenCells(form: readonly FormStep[]): { sheet: string; cell: FormCel
     const moved = cut ? cut.cells.map((cell) => ({ sheet: cut.sheet, cell })) : []
     return [...cells.map((cell) => ({ sheet, cell })), ...moved]
   })
+}
+
+function noteTexts(texts: OwnTexts, form: readonly FormStep[]): void {
+  for (const step of form) {
+    for (const { sheet, cell } of writtenCells([step])) texts.note(sheet, cell)
+    if (step.op === 'put' && step.sheet !== null) texts.notePut(step)
+    else if (step.op === 'tab') texts.noteTab(step)
+  }
 }
 
 function droppedCells(form: readonly FormStep[]): DroppedCell[] {

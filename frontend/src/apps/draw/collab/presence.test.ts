@@ -549,3 +549,71 @@ describe('live peer drawing drafts in presence', () => {
     })
   })
 })
+
+describe('a shape moved or resized by someone else, while they drag', () => {
+  const ids = Array.from({ length: 50 }, (_, i) => `rectangle-${String(i).padStart(32, '0')}`)
+
+  it('sends a move as one small step for the whole selection, well under 2 KB', () => {
+    const selection = ids.slice(0, 30)
+    const cursor = presenceCursor({
+      pointer: { x: 10, y: 10 },
+      selection,
+      draft: { kind: 'move', dx: 12.345, dy: -7.891, count: selection.length },
+      view: { x: -123_456.7, y: 765_432.1, scale: 0.1234 },
+    })
+
+    const heard = new PeerPaths().read(3, overTheWire(cursor))
+    expect(heard?.selection).toEqual(selection)
+    expect(heard?.draft).toEqual({ kind: 'move', dx: 12.3, dy: -7.9, count: 30 })
+  })
+
+  it('says how big the selection was, so a selection cut to fit is not moved half-way', () => {
+    const cursor = presenceCursor({
+      pointer: { x: 10, y: 10 },
+      selection: ids,
+      draft: { kind: 'move', dx: 1, dy: 1, count: ids.length },
+    })
+
+    const heard = new PeerPaths().read(3, overTheWire(cursor))
+    expect(heard?.selection?.length).toBeLessThan(50)
+    expect(heard?.draft).toMatchObject({ kind: 'move', count: 50 })
+  })
+
+  it('sends a resize or turn of one shape as its new box, and the last one as done', () => {
+    const cursor = presenceCursor({
+      pointer: null,
+      selection: ['box'],
+      draft: {
+        kind: 'reshape',
+        id: 'box',
+        x: 1,
+        y: 2,
+        width: 30,
+        height: 40,
+        rotation: 15,
+        done: true,
+      },
+    })
+
+    expect(new PeerPaths().read(3, overTheWire(cursor))?.draft).toEqual({
+      kind: 'reshape',
+      id: 'box',
+      x: 1,
+      y: 2,
+      width: 30,
+      height: 40,
+      rotation: 15,
+      done: true,
+    })
+  })
+
+  it('drops a move for a selection too big to share, and a malformed one', () => {
+    expect(
+      drawPosition({ selection: ['a'], draft: { kind: 'move', dx: 1, dy: 1, count: 51 } }),
+    ).toEqual({ selection: ['a'] })
+    expect(drawPosition({ draft: { kind: 'move', dx: 'far', dy: 1, count: 1 } })).toBeNull()
+    expect(
+      drawPosition({ draft: { kind: 'reshape', id: 'a', x: 0, y: 0, width: -1, height: 1 } }),
+    ).toBeNull()
+  })
+})

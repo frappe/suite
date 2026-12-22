@@ -83,6 +83,20 @@ describe('moving', () => {
     expect(h.sel.anchor).toEqual({ r: 1, c: 1 })
   })
 
+  it('Alt+arrow leaves the selection alone, so it can switch sheets', () => {
+    const h = setup()
+    h.press('ArrowDown', { altKey: true })
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+  })
+
+  it('Cmd+Shift+PageDown / PageUp on a Mac leave the selection to the sheet switch', () => {
+    const h = setup({ onMac: () => true })
+    h.press('PageDown', { metaKey: true, shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 0, r1: 0 })
+    h.press('PageUp', { metaKey: true, shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 0, r1: 0 })
+  })
+
   it('arrows step over hidden rows', () => {
     const h = setup({ skipHiddenRow: (r, dr) => (r === 1 ? r + dr : r) })
     h.press('ArrowDown')
@@ -154,9 +168,43 @@ describe('moving', () => {
   })
 
   it('Option+8 on a Mac still types its character', () => {
-    const h = setup()
+    const h = setup({ onMac: () => true })
     h.press('•', { code: 'Digit8', altKey: true })
     expect(h.editor.open).toHaveBeenCalledWith('•')
+  })
+
+  it.each([
+    ['Alt+F', 'f', 'KeyF', false],
+    ['Alt+Shift+F', 'F', 'KeyF', true],
+    ['Alt+T', 't', 'KeyT', false],
+  ])(
+    '%s on Windows and Linux opens a menu or goes to the browser, not into the cell',
+    (_, key, code, shiftKey) => {
+      const h = setup()
+      h.press(key, { code, altKey: true, shiftKey })
+      expect(h.editor.open).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['Mac', true, 'Í'],
+    ['Windows', false, 'S'],
+  ])('Alt+Shift+S on %s opens the sheet tab menu instead of typing', (_, mac, key) => {
+    const h = setup({ onMac: () => mac })
+    h.press(key, { code: 'KeyS', altKey: true, shiftKey: true })
+    expect(h.editor.open).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['å', 'KeyA'],
+    ['∂', 'KeyD'],
+    ['©', 'KeyG'],
+    ['ß', 'KeyS'],
+    ['π', 'KeyP'],
+  ])('Option+letter on a Mac types %s into the cell', (char, code) => {
+    const h = setup({ onMac: () => true })
+    h.press(char, { code, altKey: true })
+    expect(h.editor.open).toHaveBeenCalledWith(char)
   })
 
   it('Tab, Tab, Enter returns to the column the run started in', () => {
@@ -439,7 +487,8 @@ describe('formula bar picking', () => {
 
   it('F4 in the formula bar toggles $ on the reference at the caret', () => {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     bar.value = '=SUM(A1:B2)'
     document.body.appendChild(bar)
     bar.setSelectionRange(10, 10)
@@ -451,9 +500,24 @@ describe('formula bar picking', () => {
     h.keys.destroy()
   })
 
+  it('F4 in another input holding a formula (rule or validation box) does nothing', () => {
+    const h = setup()
+    for (const box of [document.createElement('input'), document.createElement('textarea')]) {
+      box.value = '=A1>5'
+      document.body.appendChild(box)
+      box.setSelectionRange(3, 3)
+      const ev = new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true })
+      box.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(false)
+      expect(box.value).toBe('=A1>5')
+    }
+    h.keys.destroy()
+  })
+
   it('F4 in a read-only bar or outside a formula does nothing', () => {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     document.body.appendChild(bar)
     for (const [value, readOnly] of [
       ['=A1', true],
@@ -478,5 +542,57 @@ describe('formula bar picking', () => {
     h.press('Home', {}, bar)
     expect(h.picker.keyStart).not.toHaveBeenCalled()
     h.keys.destroy()
+  })
+})
+
+describe('opening a link from the keyboard', () => {
+  const url = 'https://example.com/a'
+  const link = (r: number, c: number) => (r === 0 && c === 0 ? url : undefined)
+
+  it.each([
+    ['Alt+Enter', false],
+    ['Option+Enter', true],
+  ])('%s opens the link of the active cell', (_label, mac) => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link, onMac: () => mac }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    const notPrevented = h.press('Enter', { altKey: true })
+    expect(onHyperlinkClick).toHaveBeenCalledWith(url)
+    expect(notPrevented).toBe(false)
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+    expect(h.editor.open).not.toHaveBeenCalled()
+  })
+
+  it('moves as before on a cell with no link', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })
+    h.sel.moveTo(2, 2)
+    h.press('Enter', { altKey: true })
+    expect(onHyperlinkClick).not.toHaveBeenCalled()
+  })
+
+  it('leaves plain Enter on a link cell to start editing', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter')
+    expect(onHyperlinkClick).not.toHaveBeenCalled()
+    expect(h.editor.open).toHaveBeenCalled()
+  })
+
+  it('opens the link on a Mac even when the browser reports AltGraph for Option', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link, onMac: () => true }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter', { altKey: true, modifierAltGraph: true })
+    expect(onHyperlinkClick).toHaveBeenCalledWith(url)
+  })
+
+  it('ignores AltGr+Enter', () => {
+    const onHyperlinkClick = vi.fn()
+    const h = setup({ hyperlinkAt: link }, { onHyperlinkClick })
+    h.sel.moveTo(0, 0)
+    h.press('Enter', { altKey: true, ctrlKey: true, modifierAltGraph: true })
+    expect(onHyperlinkClick).not.toHaveBeenCalled()
   })
 })

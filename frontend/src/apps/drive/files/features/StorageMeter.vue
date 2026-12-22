@@ -9,7 +9,11 @@
     v-else-if="meter"
     type="button"
     class="group flex w-full flex-col gap-2 rounded-4 px-2 py-2 text-start transition-colors hover:bg-surface-gray-3 focus-visible:focus-ring"
-    :aria-label="__('Storage: {0}. Open storage settings.', [meter.label])"
+    :aria-label="
+      meter.level === 'ok'
+        ? __('Storage: {0}. Open storage settings.', [meter.label])
+        : __('{0}. Open storage settings.', [meter.label])
+    "
     @click="openSettings('account.storage')"
   >
     <span
@@ -24,7 +28,7 @@
     </span>
     <span class="text-xs text-ink-gray-5">{{ meter.label }}</span>
   </button>
-  <div v-else-if="!failed" class="flex flex-col gap-2 px-2 py-2" aria-hidden="true">
+  <div v-else-if="!noStorage" class="flex flex-col gap-2 px-2 py-2" aria-hidden="true">
     <Skeleton class="h-1 w-full rounded-full" />
     <Skeleton class="h-3 w-28" />
   </div>
@@ -49,7 +53,7 @@ const FILL: Record<StorageLevel, string> = {
 
 const discovered = useQuery(api.drive.roots.list, {})
 const usage = useQuery(api.drive.roots.usage, () => {
-  const personal = discovered.data?.personal.node
+  const personal = discovered.data?.personal?.node
   return personal ? { root: personal } : false
 })
 async function retry() {
@@ -58,5 +62,6 @@ async function retry() {
 }
 
 const failed = computed(() => discovered.status === 'error' || usage.status === 'error')
+const noStorage = computed(() => discovered.data?.personal === null)
 const meter = computed(() => (usage.data ? storageMeter(usage.data) : null))
 </script>

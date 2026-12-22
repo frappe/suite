@@ -4,6 +4,7 @@ import {
 	expectRemoteVideoReceiving,
 	expectVideoReceiving,
 } from "../helpers/media";
+import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 test.describe("Media controls", () => {
 	test("camera and microphone toggles are reflected remotely", async ({
@@ -48,7 +49,7 @@ test.describe("Media controls", () => {
 			`Guest Screen ${test.info().parallelIndex}`,
 		);
 
-		await hostPage.getByRole("button", { name: "Toggle screen share" }).click();
+		await startScreenShare(hostPage);
 
 		await expect(guest.page.locator("[data-tile-id^='screenshare-']")).toHaveCount(1);
 		await expect(guest.page.getByText(`${meetHostName}'s screen`)).toBeVisible();
@@ -56,7 +57,7 @@ test.describe("Media controls", () => {
 			guest.page.locator("[data-tile-id^='screenshare-'] video").first(),
 		);
 
-		await hostPage.getByRole("button", { name: "Toggle screen share" }).click();
+		await stopScreenShare(hostPage);
 
 		await expect(guest.page.locator("[data-tile-id^='screenshare-']")).toHaveCount(0);
 		await expect(guest.page.getByText(`${meetHostName}'s screen`)).toHaveCount(0);

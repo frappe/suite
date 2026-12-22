@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import { openAreaShortcuts } from '@/platform/shortcuts'
@@ -107,6 +107,7 @@ beforeEach(() => {
   registered.length = 0
   stubActiveElement('DIV')
 })
+afterEach(() => vi.unstubAllGlobals())
 
 describe('registered shortcuts', () => {
   it('Mod+Z registers undo', () => {
@@ -146,12 +147,6 @@ describe('registered shortcuts', () => {
     fire({ key: 's', ctrl: true })
     expect(a.onSave).toHaveBeenCalled()
   })
-  it('Mod+G goes to the Name box', () => {
-    const a = makeActions()
-    useShortcuts(a)
-    fire({ key: 'g', ctrl: true })
-    expect(a.focusNameBox).toHaveBeenCalled()
-  })
   it('Mod+F opens find/replace', () => {
     const a = makeActions()
     useShortcuts(a)
@@ -173,25 +168,21 @@ describe('registered shortcuts', () => {
       expect(find({ key, ctrl: true, shift: true }), key).toBeUndefined()
     }
   })
-  it('Mod+L / Shift+F2 / Alt+ArrowDown register nav-edits', () => {
+  it('Shift+F2 / Alt+ArrowDown register the note and next sheet', () => {
     const a = makeActions()
     useShortcuts(a)
-    fire({ key: 'l', ctrl: true })
-    expect(a.openHyperlinkDialog).toHaveBeenCalled()
     fire({ key: 'F2', shift: true })
     expect(a.openCommentPanel).toHaveBeenCalled()
     fire({ key: 'ArrowDown', alt: true })
-    expect(a.openQuickFilterForActive).toHaveBeenCalled()
+    expect(a.switchSheetBy).toHaveBeenCalledWith(1)
   })
-  it('Mod+D / Mod+R / Mod+E register fill + smart-fill', () => {
+  it('Mod+D / Mod+R register fill down and right', () => {
     const a = makeActions()
     useShortcuts(a)
     fire({ key: 'd', ctrl: true })
     expect(a.fillDown).toHaveBeenCalled()
     fire({ key: 'r', ctrl: true })
     expect(a.fillRight).toHaveBeenCalled()
-    fire({ key: 'e', ctrl: true })
-    expect(a.runSmartFill).toHaveBeenCalled()
   })
   it('Mod+Shift+V registers paste-values', () => {
     const a = makeActions()
@@ -205,7 +196,6 @@ const handlerOf = (combo) => registered.find((c) => c.combo === combo && c.handl
 
 describe('Excel and Google Sheets shortcuts', () => {
   it.each([
-    ['Mod+Shift+Equal', '+', 'insertRowsCols'],
     ['Mod+Backslash', '\\', 'clearFormatting'],
     ['Mod+Alt+Digit9', '9', 'hideRows'],
     ['Mod+Alt+Digit0', '0', 'hideCols'],
@@ -308,31 +298,31 @@ describe('e.code shortcuts (onGlobalKey)', () => {
   it('Mod+Alt+Equal inserts rows/cols', () => {
     const a = makeActions()
     const { onGlobalKey } = useShortcuts(a)
-    onGlobalKey(key({ code: 'Equal', metaKey: true, altKey: true }))
+    onGlobalKey(key({ code: 'Equal', ctrlKey: true, altKey: true }))
     expect(a.insertRowsCols).toHaveBeenCalled()
   })
   it('Mod+Alt+Minus deletes rows/cols', () => {
     const a = makeActions()
     const { onGlobalKey } = useShortcuts(a)
-    onGlobalKey(key({ code: 'Minus', metaKey: true, altKey: true }))
+    onGlobalKey(key({ code: 'Minus', ctrlKey: true, altKey: true }))
     expect(a.deleteRowsCols).toHaveBeenCalled()
   })
   it('Mod+Shift+Digit1 applies number format', () => {
     const a = makeActions()
     const { onGlobalKey } = useShortcuts(a)
-    onGlobalKey(key({ code: 'Digit1', metaKey: true, shiftKey: true }))
+    onGlobalKey(key({ code: 'Digit1', ctrlKey: true, shiftKey: true }))
     expect(a.applyNumberFormat).toHaveBeenCalledWith('number')
   })
   it('Mod+Shift+Digit4 applies currency format', () => {
     const a = makeActions()
     const { onGlobalKey } = useShortcuts(a)
-    onGlobalKey(key({ code: 'Digit4', metaKey: true, shiftKey: true }))
+    onGlobalKey(key({ code: 'Digit4', ctrlKey: true, shiftKey: true }))
     expect(a.applyNumberFormat).toHaveBeenCalledWith('currency:USD:2')
   })
   it('e.code shortcuts are inert when read-only', () => {
     const a = makeActions({ readOnly: () => true })
     const { onGlobalKey } = useShortcuts(a)
-    onGlobalKey(key({ code: 'Equal', metaKey: true, altKey: true }))
+    onGlobalKey(key({ code: 'Equal', ctrlKey: true, altKey: true }))
     expect(a.insertRowsCols).not.toHaveBeenCalled()
   })
 })
@@ -422,6 +412,7 @@ describe('Mod+K on the grid', () => {
     ['Ctrl+K', { key: 'k', code: 'KeyK', ctrlKey: true }],
     ['Cmd+K', { key: 'k', code: 'KeyK', metaKey: true }],
   ])('%s opens the link dialog, and Suite search never sees it', (_, init) => {
+    if (init.metaKey) vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Macintosh' })
     const a = makeActions()
     const g = gridWith(a)
     const e = g.press(init)
@@ -476,8 +467,6 @@ describe('standard Google Sheets shortcuts', () => {
     ['Alt+Shift+Digit5', '%', 'toggleFmt', ['strikethrough']],
     ['Shift+F11', 'F11', 'addSheet', []],
     ['Alt+F1', 'F1', 'insertChart', []],
-    ['Ctrl+Shift+PageDown', 'PageDown', 'switchSheetBy', [1]],
-    ['Ctrl+Shift+PageUp', 'PageUp', 'switchSheetBy', [-1]],
   ])('%s runs %s, and only where the sheet can be edited', (combo, typed, action, args) => {
     let readOnly = false
     const a = makeActions({ readOnly: () => readOnly })
@@ -524,13 +513,10 @@ describe('standard Google Sheets shortcuts', () => {
     expect(a.enterText).toHaveBeenCalledWith('2026-01-05 09:07')
   })
 
-  it.each([
-    ['Ctrl', { ctrlKey: true }],
-    ['Cmd', { metaKey: true }],
-  ])('%s+Shift+` sets the automatic number format', (_, mod) => {
+  it('Ctrl+Shift+` sets the automatic number format', () => {
     const a = makeActions()
     const { onGlobalKey } = useShortcuts(a)
-    onGlobalKey(key({ code: 'Backquote', key: '~', shiftKey: true, ...mod }))
+    onGlobalKey(key({ code: 'Backquote', key: '~', shiftKey: true, ctrlKey: true }))
     expect(a.applyNumberFormat).toHaveBeenCalledWith('')
   })
 })
@@ -617,16 +603,8 @@ describe('Excel shortcuts on the grid only (onGridKey)', () => {
   })
 
   const gridCases = [
-    ['-', 'Minus', false, 'deleteRowsCols', []],
-    ['_', 'Minus', true, 'applyBorder', ['none']],
-    ['9', 'Digit9', false, 'hideRows', []],
-    ['0', 'Digit0', false, 'hideCols', []],
     ['(', 'Digit9', true, 'unhideRows', []],
     [')', 'Digit0', true, 'unhideCols', []],
-    ['2', 'Digit2', false, 'toggleFmt', ['bold']],
-    ['3', 'Digit3', false, 'toggleFmt', ['italic']],
-    ['4', 'Digit4', false, 'toggleFmt', ['underline']],
-    ['5', 'Digit5', false, 'toggleFmt', ['strikethrough']],
   ] as const
 
   for (const [mod, modInit] of [
@@ -636,6 +614,9 @@ describe('Excel shortcuts on the grid only (onGridKey)', () => {
     it.each(gridCases)(
       `${mod}+%s (%s, shift %s) runs %s`,
       (typed, code, shiftKey, action, args) => {
+        if (mod === 'Cmd') {
+          vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Macintosh' })
+        }
         const a = makeActions()
         const { onGridKey } = useShortcuts(a)
         const e = new KeyboardEvent('keydown', {
@@ -685,6 +666,13 @@ describe('Excel shortcuts on the grid only (onGridKey)', () => {
 describe('the shortcuts panel lists', () => {
   const listed = () => registered.filter((c) => c.enabled === undefined || c.enabled())
 
+  it('Insert hyperlink once, under Mod+K, and no Mod+L', () => {
+    useShortcuts(makeActions())
+    const links = registered.filter((c) => c.description?.startsWith('Insert hyperlink'))
+    expect(links.map((c) => c.combo)).toEqual(['Mod+K'])
+    expect(registered.some((c) => c.combo === 'Mod+L')).toBe(false)
+  })
+
   it('Mod+K for links on the grid while it is open, and never takes Mod+K otherwise', () => {
     const a = makeActions()
     useShortcuts(a)
@@ -698,13 +686,8 @@ describe('the shortcuts panel lists', () => {
   })
 
   it.each([
-    'Mod+Minus',
-    'Mod+Digit9',
-    'Mod+Digit0',
     'Mod+Shift+Digit9',
     'Mod+Shift+Digit0',
-    'Mod+Shift+Minus',
-    'Mod+Digit2',
     'Mod+Alt+M',
     'Mod+Alt+V',
     'Home',

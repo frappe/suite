@@ -162,7 +162,9 @@ header, then run the same point check every other Drive workflow runs. A caller 
 principals itself and never composes partial steps.
 
 `ensure_personal_root` refuses `Guest` and `Administrator` by returning `None`
-rather than raising, and returns `None` for any user it will not provision.
+rather than raising, and returns `None` for any user it will not provision:
+a Suite Guest gets a My Drive only when `quota_bytes` gives the storage limit
+an Admin chose for them.
 `personal_root_for` returns `None` when the user has no Active Personal Root,
 which is what an offboarded user looks like.
 
@@ -208,11 +210,12 @@ def administration_usage() -> list[dict]:
     return read()
 
 
-def set_user_active(user: str, *, active: bool) -> str:
+def set_user_active(user: str, *, active: bool) -> str | None:
     """Archive or restore the same personal root during Suite's authorized User lifecycle.
 
     Takes the User identity lock before root-node/root metadata locks. Explicit grants,
     retained versions and trash remain unchanged. No new root is substituted on reactivation.
+    A Suite Guest without a My Drive has none to change, and the answer is None.
     """
     from suite.suite_core.administration import require_admin
 
@@ -818,13 +821,14 @@ def revoke_link(grant: str) -> bool:
 def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: bool = False) -> list[str]:
     """Grant signed-in `users` Drive access on `node` at `role` (READ or EDIT). Needs MANAGE.
 
-    Never overrides an explicit deny (NONE) for a user, and never downgrades existing higher
-    access unless `downgrade=True`. Returns the users whose grant was written.
+    Never overrides an explicit deny (NONE) for a user, and never writes a grant for someone who
+    already holds `role`. With `downgrade=True` it lowers each user's own grant on `node` to `role`
+    instead; what a folder or a group gives them stays. Returns the users whose grant was written.
     """
     import frappe
     from frappe import _
 
-    from suite.drive._core.access import _node_or_not_found, _point_state, _require_manage, grant
+    from suite.drive._core.access import _node_or_not_found, _point_state, grant, require_share
     from suite.drive._core.roles import NONE
     from suite.drive.framework import principals_for
 
@@ -833,7 +837,7 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
 
     caller = _principals()
     node_row = _node_or_not_found(node)
-    _require_manage(node_row, caller)
+    require_share(node_row, caller)
 
     me = frappe.session.user
     changed: list[str] = []
@@ -845,9 +849,10 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
         current_role, rows, _, _ = _point_state(node_row, principals_for(user).without_open())
         if any(row.role == NONE and row.principal == user for row in rows):
             continue
-        if not downgrade and current_role >= role:
-            continue
-        if downgrade and current_role <= role:
+        if downgrade:
+            if not any(row.principal == user and row.node == node and row.role > role for row in rows):
+                continue
+        elif current_role >= role:
             continue
         try:
             grant(node, user, role, caller, notify=False, tell_target=False)

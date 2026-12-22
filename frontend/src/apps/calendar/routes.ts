@@ -52,6 +52,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { shortcut: true },
       },
       {
+        path: 'account/:accountId/:year(\\d+)/:month(\\d+)/:day(\\d+)',
+        name: 'calendar-date-shortcut',
+        component: ShortcutRedirect,
+        meta: { shortcut: true },
+      },
+      {
         path: 'month/:year?/:month?/:day?',
         name: 'calendar-month-shortcut',
         component: ShortcutRedirect,

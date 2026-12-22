@@ -98,14 +98,16 @@ const labelFormat = dayFirstFormat({
   timeZone: 'UTC',
 })
 
-const weekdays = Array.from({ length: 7 }, (_, index) =>
-  weekdayFormat.format(new Date(Date.UTC(2023, 0, 1 + weekStart + index))),
+const weekdays = computed(() =>
+  Array.from({ length: 7 }, (_, index) =>
+    weekdayFormat.format(new Date(Date.UTC(2023, 0, 1 + weekStart.value + index))),
+  ),
 )
 
-const lead = computed(
-  () =>
-    (new Date(Date.UTC(props.month.year, props.month.month, 1)).getUTCDay() - weekStart + 7) % 7,
-)
+const lead = computed(() => {
+  const firstWeekday = new Date(Date.UTC(props.month.year, props.month.month, 1)).getUTCDay()
+  return (firstWeekday - weekStart.value + 7) % 7
+})
 
 const describe = (key: string) => ({
   key,

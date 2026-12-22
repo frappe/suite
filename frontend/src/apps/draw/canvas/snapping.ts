@@ -9,7 +9,7 @@ import {
   type Corner,
 } from './rectangle-interactions'
 import { diamondCorners, squareEndPoint, type RectangleShape } from './scene'
-import { isDiamond } from './selection'
+import { isDiamond, isLine, shapeBounds, type Shape } from './selection'
 
 const ALIGNMENT_SNAP_SCREEN_DISTANCE = 6
 const MATCH_EPSILON = 1e-6
@@ -155,9 +155,27 @@ export function boundsFrom(left: number, top: number, right: number, bottom: num
   return { left, top, right, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2 }
 }
 
-export function snapReferences(shapes: RectangleShape[], view: Bounds): Bounds[] {
+export function shapeSnapBounds(shape: Shape): Bounds | undefined {
+  if (!isLine(shape)) return visualBounds(shape)
+  const box = shapeBounds(shape)
+  return box && boundsFrom(box.x, box.y, box.x + box.width, box.y + box.height)
+}
+
+export function unionSnapBounds(shapes: readonly Shape[], delta: Point = { x: 0, y: 0 }) {
+  const all = shapes.flatMap((shape) => shapeSnapBounds(shape) ?? [])
+  if (!all.length) return undefined
+  return boundsFrom(
+    Math.min(...all.map((bounds) => bounds.left)) + delta.x,
+    Math.min(...all.map((bounds) => bounds.top)) + delta.y,
+    Math.max(...all.map((bounds) => bounds.right)) + delta.x,
+    Math.max(...all.map((bounds) => bounds.bottom)) + delta.y,
+  )
+}
+
+export function snapReferences(shapes: readonly Shape[], view: Bounds): Bounds[] {
   return shapes.flatMap((shape) => {
-    const bounds = visualBounds(shape)
+    const bounds = shapeSnapBounds(shape)
+    if (!bounds) return []
     const visible =
       bounds.right >= view.left &&
       bounds.left <= view.right &&
@@ -301,7 +319,8 @@ export function snapResize(
   keepProportions: boolean,
 ): ResizeSnap | undefined {
   const scaled = keepProportions && isCornerHandle(handle)
-  if (scaled && original.rotation !== 0) return undefined
+  if (scaled && original.rotation !== 0)
+    return snapTurnedCorner(original, handle, point, references, scale)
   const offsetAt = (target: Point) =>
     outlineOffset(
       isCornerHandle(handle)
@@ -322,6 +341,38 @@ export function snapResize(
   return snapOutline(corner, offsetAt, (target, offset) =>
     snapScaledCorner(target, shift(fixed, offset, -1), references, scale),
   )
+}
+
+function snapTurnedCorner(
+  original: RectangleShape,
+  handle: Corner,
+  point: Point,
+  references: Bounds[],
+  scale: number,
+): ResizeSnap {
+  const fixed = rectangleCorners(original)[oppositeCorner(handle)]
+  const resized = resizeFromCorner(original, handle, point, true)
+  const moving = rectangleCorners(resized)[handle]
+  const box = visualBounds(resized)
+  const far = {
+    x: Math.abs(box.left - fixed.x) > Math.abs(box.right - fixed.x) ? box.left : box.right,
+    y: Math.abs(box.top - fixed.y) > Math.abs(box.bottom - fixed.y) ? box.top : box.bottom,
+  }
+  const snapped = snapScaledCorner(far, fixed, references, scale)
+  const axis = Math.abs(far.x - fixed.x) >= Math.abs(far.y - fixed.y) ? 'x' : 'y'
+  const span = far[axis] - fixed[axis]
+  const factor = span ? (snapped.point[axis] - fixed[axis]) / span : 1
+  const target = {
+    x: fixed.x + (moving.x - fixed.x) * factor,
+    y: fixed.y + (moving.y - fixed.y) * factor,
+  }
+  return {
+    point: target,
+    alignmentGuides: alignmentGuidesAt(
+      visualBounds(resizeFromCorner(original, handle, target, true)),
+      references,
+    ),
+  }
 }
 
 export function snapResizeHandlePoint(

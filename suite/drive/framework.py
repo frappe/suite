@@ -28,6 +28,7 @@ from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFoun
 from suite.drive._core.principals import Agent, Principals, parse_link_header
 from suite.drive._core.roles import DEFAULT_PTYPE_ROLE, EDIT, PTYPE_ROLE, READ
 from suite.suite_core.utils import public_links_allowed
+from suite.utils.user import is_suite_guest
 
 ACCESS_NODE_FIELDS = ("name", "kind", "root", "path", "state")
 
@@ -194,10 +195,21 @@ def principals_for(user: str | None = None) -> Principals:
             link_tickets=tickets,
         )
 
-    own = (user, *(f"$GROUP:{group}" for group in _user_groups(user)), "$GENERAL")
+    groups = tuple(f"$GROUP:{group}" for group in _user_groups(user))
+    if is_suite_guest(user):
+        return Principals(
+            user=user,
+            own=(user, *groups),
+            open=open_principals,
+            link_tickets=tickets,
+            is_guest=True,
+            home=frappe.db.get_value(
+                "Drive Root", {"kind": "Personal", "user": user, "state": "Active"}, "node"
+            ),
+        )
     return Principals(
         user=user,
-        own=own,
+        own=(user, *groups, "$GENERAL"),
         open=open_principals,
         is_admin=is_drive_admin(user),
         link_tickets=tickets,
@@ -651,11 +663,12 @@ def _node_allows(node: str, role: int, user: str | None) -> bool:
 
 
 def _list_predicate(node_column: str, user: str | None) -> str:
-    """Return the §5 nearest-wins Read predicate for one node column.
+    """Return the §5 Read predicate for one node column.
 
     Drive's own account holds every right, so the filter disappears. Anyone
-    else, a Suite Admin included, reads what their grants give. The answer
-    repeats `Acc`: the deepest own grant decides, a deny there wins unless
+    else, a Suite Admin included, reads what their grants give. Every grant
+    gives at least Read, so this asks only whether a deny leaves one standing
+    (`Acc`): the deepest own grant answers that, a deny there wins unless
     only `$GENERAL` denies and an open grant is nearer, and an open grant can
     only add. Two simplifications keep it in
     SQL and both refuse more than the engine, never less: the deepest own
@@ -685,10 +698,9 @@ def _list_predicate(node_column: str, user: str | None) -> str:
 
 
 def _nearest_role(alias: str, principals: tuple[str, ...], *, skip_locked: bool, deny_wins: bool) -> str:
-    """Return a scalar subquery giving the role the nearest grants decide.
+    """Return a scalar subquery that is positive when the deepest grants let the caller in.
 
-    `deny_wins` is `Acc.offer`'s own-tier rule: a deny among the deepest own
-    grants answers 0. An open deny at the deepest open depth is outranked by
+    With `deny_wins`, a deny among the deepest own grants answers 0. An open deny at the deepest open depth is outranked by
     an open grant beside it, so the open arm takes the plain maximum.
     """
     if not principals:
@@ -705,7 +717,7 @@ def _nearest_role(alias: str, principals: tuple[str, ...], *, skip_locked: bool,
 
 
 def named_role(principals: Principals) -> str:
-    """Return a scalar subquery giving what the nearest person or group grant decides."""
+    """Return a scalar subquery that is 0 when a deny on the person or their group is the nearest."""
     named = tuple(
         principal for principal in principals.own if own_tier(principal, principals.user) < SITE_TIER
     )

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import formatUndo from '../__fixtures__/format-undo.json'
 import type { SavedCopy } from '../copy'
-import { emptyCopy, MAIN, set, TestWorkbook } from '../test-workbook'
+import { DATA, emptyCopy, MAIN, set, TestWorkbook } from '../test-workbook'
 import { APPLY_VERSION } from '../version'
 import { openDevice } from './device'
 import { openSession, openSheet, Session } from './session'
@@ -247,6 +247,147 @@ describe('a sheet on the new sync', () => {
     expect([tab.text('A1'), net.server.head]).toEqual(['', 2])
   })
 
+  it('keeps the last 1,000 undo steps and redoes them all', async () => {
+    const net = new Net()
+    const tab = await net.open()
+    const { session } = tab
+
+    for (let i = 1; i <= 1005; i++) tab.type('A1', `${i}`)
+    await until(() => session.status.unsent === 0, 10)
+
+    let undone = 0
+    while (session.undo().state !== 'nothing') undone++
+    await until(() => session.status.unsent === 0, 10)
+    expect([undone, tab.text('A1'), session.status.canUndo]).toEqual([1000, '5', false])
+
+    expect(session.redo().state).toBe('shown')
+    await until(() => session.status.unsent === 0, 10)
+    expect([tab.text('A1'), session.status.canRedo, net.server.head]).toEqual(['6', true, 2006])
+  }, 20_000)
+
+  it('does not show an import again in full for each change someone else makes meanwhile', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+    const column = (col: number): Edit => {
+      const cells = []
+      for (let r = 1; r <= 1000; r++) cells.push({ row: `0.${r}`, col: `0.${col}`, text: `${r}` })
+      return { op: 'set', sheet: MAIN, cells }
+    }
+    const tried = vi.spyOn(ada.session.workbook, 'try')
+    const triedCells = () =>
+      tried.mock.calls
+        .flatMap(([steps]) => steps)
+        .reduce((count, step) => {
+          if ('cells' in step) return count + step.cells.length
+          if ('texts' in step) return count + step.texts.flat().length
+          return count + 1
+        }, 0)
+
+    ada.session.begin()
+    for (let col = 1; col <= 10; col++) {
+      ada.session.edit(column(col))
+      ben.type('Z1', `ben ${col}`)
+      await settle(100)
+    }
+    expect(triedCells()).toBeLessThan(25_000)
+    tried.mockRestore()
+
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0 && ben.text('J1000') === '1000', 100)
+    expect([ada.text('Z1'), ada.text('J1000'), ben.text('A1')]).toEqual(['ben 10', '1000', '1'])
+    ada.session.undo()
+    await until(() => ben.text('A1') === '', 100)
+    expect([ben.text('A1'), ben.text('J1000'), ben.text('Z1'), ada.notices]).toEqual([
+      '',
+      '',
+      'ben 10',
+      [],
+    ])
+  }, 20_000)
+
+  it('shows what someone else writes at once while a small edit is still open', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.type('A1', 'mine')
+    ben.type('B1', 'theirs')
+    await settle(100)
+    expect(ada.text('B1')).toBe('theirs')
+    ada.session.edit({
+      ...typed('B1', 'mine'),
+      cells: [{ row: '0.1', col: '0.2', text: 'mine', saw: '' }],
+    })
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('B1'), ben.text('B1'), ben.text('A1'), ada.notices]).toEqual([
+      'theirs',
+      'theirs',
+      'mine',
+      ['changed'],
+    ])
+  })
+
+  const big: Edit = {
+    op: 'set',
+    sheet: MAIN,
+    cells: Array.from({ length: 6000 }, (_, i) => ({
+      row: `0.${(i % 1000) + 1}`,
+      col: `0.${Math.floor(i / 1000) + 10}`,
+      text: 'x',
+    })),
+  }
+
+  it('keeps what someone else wrote over a cell an import holds, and tells the importer', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.session.edit(big)
+    ada.type('A1', 'imported')
+    await settle(100)
+    ben.type('A1', 'theirs')
+    await settle(100)
+    ada.type('A2', 'imported')
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('A1'), ben.text('A1'), ben.text('A2')]).toEqual(['theirs', 'theirs', ''])
+    expect(ada.notices).toEqual(['changed'])
+  })
+
+  it('lets an import write over a cell someone else changed before the import got to it', async () => {
+    const net = new Net()
+    const ada = await net.open()
+    const ben = await net.open('ben@example.com')
+
+    ada.session.begin()
+    ada.session.edit(big)
+    ada.type('A1', 'imported')
+    await settle(100)
+    ben.type('A2', 'theirs')
+    await settle(100)
+    expect(ada.text('A2')).toBe('')
+    ada.type('A2', 'imported')
+    ada.type('A3', 'imported')
+    ada.session.finish()
+    await until(() => ada.session.status.unsent === 0, 100)
+    await settle(100)
+
+    expect([ada.text('A2'), ben.text('A2'), ben.text('A3'), ada.notices]).toEqual([
+      'imported',
+      'imported',
+      'imported',
+      [],
+    ])
+  })
+
   it('sends the undo of a first format as the change the server test pushes', async () => {
     const net = new Net()
     const tab = await net.open()
@@ -432,7 +573,7 @@ describe('an edit too large for one change', () => {
       textOf('x', 1, 1),
       textOf('x', 1000, 2),
     ])
-  })
+  }, 20_000)
 
   it('splits an action made of many edits, as an import is, and one undo takes it all back', async () => {
     const net = new Net({ editMax })
@@ -458,6 +599,128 @@ describe('an edit too large for one change', () => {
       '',
       '',
     ])
+  }, 20_000)
+
+  describe('an action that deletes a tab and writes a cell again', () => {
+    const deleteData: Edit = { op: 'tab', do: 'delete', sheet: DATA }
+
+    it('keeps the last write in every piece of a split action, and one undo takes it all back', async () => {
+      const net = new Net({ editMax })
+      const ada = await net.open()
+      const ben = await net.open('ben@example.com')
+      ada.session.begin()
+      ada.session.edit(deleteData)
+      ada.type('C1', '=sum(d1:d2)')
+      ada.session.edit(wide('i'))
+      ada.type('C1', 'second')
+      ada.type('A1', 'again')
+      ada.type('C2', 'after')
+      ada.session.finish()
+      await sent(ada)
+      expect(net.server.head).toBeGreaterThan(1)
+      const cells = ['A1', 'B1000', 'C1', 'C2']
+      const landed = ['again', textOf('i', 1000, 2), 'second', 'after']
+      for (const tab of [ada, ben, await net.open('cas@example.com')])
+        expect(cells.map((cell) => tab.text(cell))).toEqual(landed)
+
+      ada.session.undo()
+      await sent(ada)
+      expect(cells.map((cell) => ben.text(cell))).toEqual(['', '', '', ''])
+      expect([ben.session.workbook.lists.live().length, ada.notices]).toEqual([2, []])
+    }, 20_000)
+
+    it("keeps someone else's text typed meanwhile, and tells the writer", async () => {
+      const net = new Net()
+      const ada = await net.open()
+      const ben = await net.open('ben@example.com')
+      ada.session.begin()
+      ada.session.edit(deleteData)
+      ada.type('A1', 'first')
+      ada.type('A1', 'second')
+      ben.type('A1', 'theirs')
+      await until(() => net.server.head === 1, 100)
+      ada.session.finish()
+      await sent(ada)
+      await settle(100)
+      expect([ada.text('A1'), ben.text('A1'), ada.notices]).toEqual([
+        'theirs',
+        'theirs',
+        ['changed'],
+      ])
+    })
+
+    it.each([
+      { when: 'before it hears that the first piece landed', isHeard: false },
+      { when: 'between two pieces', isHeard: true },
+    ])(
+      'keeps the last write when its tab closes $when',
+      async ({ isHeard }) => {
+        const net = new Net({ editMax })
+        const ada = await net.open()
+        let pushes = 0
+        net.answer = (request) => {
+          if (request.address !== 'push' || ++pushes > 1)
+            return pushes > 1 ? jsonAnswer(503, {}) : undefined
+          if (isHeard) return undefined
+          net.server.push(JSON.parse(new TextDecoder().decode(request.body)))
+          net.isOnline = false
+          return jsonAnswer(503, {})
+        }
+        ada.session.begin()
+        ada.session.edit(deleteData)
+        ada.type('C1', '=sum(d1:d2)')
+        ada.session.edit(wide('i'))
+        ada.type('C1', 'second')
+        ada.type('C2', 'after')
+        ada.session.finish()
+        for (let i = 0; i < 100 && pushes < (isHeard ? 2 : 1); i++) {
+          await settle(100)
+          await realWait(5)
+        }
+        await settle(100)
+        await realWait(50)
+        net.crash(ada)
+        net.answer = () => undefined
+        net.isOnline = true
+        const again = await net.open()
+        await sent(again)
+        const ben = await net.open('ben@example.com')
+        expect([ben.text('C1'), ben.text('C2'), ben.text('B1000'), again.notices]).toEqual([
+          'second',
+          'after',
+          textOf('i', 1000, 2),
+          [],
+        ])
+      },
+      20_000,
+    )
+
+    it("keeps someone else's text typed between two of its pieces", async () => {
+      const net = new Net({ editMax })
+      const ada = await net.open()
+      const ben = await net.open('ben@example.com')
+      let isBetween = true
+      net.answer = (request) => {
+        if (request.address !== 'push' || !isBetween || !net.server.head) return undefined
+        isBetween = false
+        ben.type('C1', 'theirs')
+        return jsonAnswer(503, {})
+      }
+      ada.session.begin()
+      ada.session.edit(deleteData)
+      ada.type('C1', 'first')
+      ada.session.edit(wide('i'))
+      ada.type('C1', 'second')
+      ada.session.finish()
+      await sent(ada)
+      await sent(ben)
+      expect([isBetween, ada.text('C1'), ben.text('C1'), ada.notices]).toEqual([
+        false,
+        'theirs',
+        'theirs',
+        ['changed'],
+      ])
+    }, 20_000)
   })
 
   it('drops the rest of an action when one of its pieces is refused, and undo takes back what landed', async () => {

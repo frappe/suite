@@ -445,7 +445,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     if (typeof toast === 'string') return
     toast.action.onClick()
     expect(router.push).toHaveBeenCalledWith({
-      path: '/calendar/account/acc/day/2026/11/19',
+      path: '/calendar/account/acc/2026/11/19',
       query: { event: 'evt-1' },
     })
   })

@@ -31,9 +31,18 @@ export interface InheritedGrant {
   source_title: string
 }
 
+export interface PrincipalAccess {
+  principal: string
+  role: number
+  source_principal: string | null
+  source_node: string | null
+  source_title: string | null
+}
+
 export interface GrantList {
   grants: DriveGrant[]
   inherited: InheritedGrant[]
+  access: PrincipalAccess[]
   owner: DrivePerson | null
 }
 
@@ -103,14 +112,17 @@ function holdsChildren(nodeKind: string): boolean {
   return nodeKind === 'folder' || nodeKind === 'root'
 }
 
-export function rolesFor(kind: PrincipalKind, nodeKind: string): Role[] {
+export type RoleHolder = PrincipalKind | 'guest'
+
+export function rolesFor(holder: RoleHolder, nodeKind: string): Role[] {
   const ceiling = {
     user: DRIVE_ROLES.manage,
+    guest: DRIVE_ROLES.edit,
     group: DRIVE_ROLES.manage,
     general: DRIVE_ROLES.edit,
     link: DRIVE_ROLES.edit,
     public: DRIVE_ROLES.read,
-  }[kind]
+  }[holder]
   return Object.values(DRIVE_ROLES)
     .filter((role) => role <= ceiling)
     .filter((role) => role !== DRIVE_ROLES.upload || holdsChildren(nodeKind))
@@ -132,7 +144,12 @@ export function endOfDayStamp(date: string): string {
 }
 
 export function grantListOf(answer: NodeGrantsOutput): GrantList {
-  return { grants: answer.grants, inherited: answer.inherited ?? [], owner: answer.owner }
+  return {
+    grants: answer.grants,
+    inherited: answer.inherited ?? [],
+    access: answer.access ?? [],
+    owner: answer.owner,
+  }
 }
 
 export function nodeGrants(node: string, requester: ImperativeClient = client) {

@@ -34,7 +34,9 @@ export type DiamondShape = RectangleShape & {
   kind: 'diamond'
 }
 
-export type LineBinding = { id: string }
+export type LineSpot = [number, number]
+
+export type LineBinding = { id: string; at?: LineSpot }
 
 export type LineShape = {
   id: string
@@ -111,6 +113,53 @@ export function isClosedFreeDraw(shape: Pick<FreeDrawShape, 'points'>): boolean 
   return Boolean(
     shape.points.length > 2 && first && last && first.x === last.x && first.y === last.y,
   )
+}
+
+export const LOOP_CLOSE_DISTANCE = 12
+const LOOP_OVERSHOOT_REACHES = 4
+
+type StrokePoints = Pick<FreeDrawShape, 'points' | 'pressures'>
+
+export function closedLoop(stroke: StrokePoints, reach: number): StrokePoints | undefined {
+  const { points } = stroke
+  const first = points[0]
+  if (points.length < 3 || !first || reach <= 0) return undefined
+  const pressures = points.map((_, index) => stroke.pressures[index] ?? DEFAULT_FREE_DRAW_PRESSURE)
+  const last = points.at(-1)!
+  if (first.x === last.x && first.y === last.y) return undefined
+  if (Math.hypot(last.x - first.x, last.y - first.y) <= reach) {
+    return {
+      points: [...points.slice(0, -1), { ...first }],
+      pressures: [...pressures.slice(0, -1), pressures[0]!],
+    }
+  }
+  const left = points.findIndex(
+    (point) => Math.hypot(point.x - first.x, point.y - first.y) > reach * 2,
+  )
+  if (left < 0) return undefined
+  let tail = 0
+  for (let index = points.length - 1; index > left; index--) {
+    const from = points[index - 1]!
+    const to = points[index]!
+    if (pointToSegment(first, from, to) <= reach) {
+      return {
+        points: [...points.slice(0, index), { ...first }],
+        pressures: [...pressures.slice(0, index), pressures[0]!],
+      }
+    }
+    tail += Math.hypot(to.x - from.x, to.y - from.y)
+    if (tail > reach * LOOP_OVERSHOOT_REACHES) return undefined
+  }
+  return undefined
+}
+
+function pointToSegment(point: Point, from: Point, to: Point): number {
+  const span = { x: to.x - from.x, y: to.y - from.y }
+  const length = span.x * span.x + span.y * span.y
+  const along = length
+    ? Math.max(0, Math.min(1, ((point.x - from.x) * span.x + (point.y - from.y) * span.y) / length))
+    : 0
+  return Math.hypot(point.x - from.x - along * span.x, point.y - from.y - along * span.y)
 }
 
 export interface StrokeLook {
@@ -261,6 +310,19 @@ export function linePointAt(line: LineShape, t: number): Point {
   }
 }
 
+export const ANGLE_STEP = 15
+
+export function lineExtremes(line: LineShape): Point[] {
+  const control = lineControlPoint(line)
+  const turns = (['x', 'y'] as const).flatMap((axis) => {
+    const bend = line.start[axis] - 2 * control[axis] + line.end[axis]
+    if (!bend) return []
+    const t = (line.start[axis] - control[axis]) / bend
+    return t > 0 && t < 1 ? [linePointAt(line, t)] : []
+  })
+  return [line.start, line.end, ...turns]
+}
+
 export function squareEndPoint(start: Point, end: Point): Point {
   const deltaX = end.x - start.x
   const deltaY = end.y - start.y
@@ -276,7 +338,7 @@ function angleConstrainedEndPoint(start: Point, end: Point): Point {
   const deltaY = end.y - start.y
   const length = Math.hypot(deltaX, deltaY)
   if (length === 0) return end
-  const angle = Math.round((Math.atan2(deltaY, deltaX) * 180) / Math.PI / 45) * 45
+  const angle = Math.round((Math.atan2(deltaY, deltaX) * 180) / Math.PI / ANGLE_STEP) * ANGLE_STEP
   const radians = (angle * Math.PI) / 180
   return { x: start.x + length * Math.cos(radians), y: start.y + length * Math.sin(radians) }
 }

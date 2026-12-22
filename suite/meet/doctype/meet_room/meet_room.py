@@ -12,6 +12,7 @@ from frappe.model.document import Document
 from suite.meet import chat_history, guest_access, media_route
 from suite.meet.utils.user import get_user_info
 from suite.utils.rate_limiter import dynamic_rate_limit
+from suite.utils.user import is_suite_guest
 
 
 class MeetRoom(Document):
@@ -260,7 +261,10 @@ class MeetRoom(Document):
 
     def can_join(self, user=None):
         """
-        Check if a user can join this meeting
+        Check if a signed-in user can join this meeting
+
+        A Suite Guest is a person from outside the company, so they join only
+        where outside guests may, like a visitor who is not signed in.
 
         Args:
                 user: User to check (defaults to current session user)
@@ -271,7 +275,13 @@ class MeetRoom(Document):
         if not user:
             user = frappe.session.user
 
+        if is_suite_guest(user) and not self.allows_guests():
+            return False
         return not self.is_user_banned(user)
+
+    def allows_guests(self) -> bool:
+        """Whether both the site and this room let in people from outside the company."""
+        return bool(self.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest)
 
     def get_waiting_room(self):
         """Get list of users waiting for approval"""

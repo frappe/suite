@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import * as Y from 'yjs'
 
 import { api, client, useUpload } from '@/api'
 import type { DocumentSession } from '@/apps/drive'
@@ -23,7 +24,14 @@ import type {
   PeerOnCanvas,
 } from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
-import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
+import {
+  isImage,
+  isPictureNode,
+  readableScene,
+  TooManyShapes,
+  type ReadableScene,
+  type Scene,
+} from '../canvas/selection'
 import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
 import {
@@ -34,7 +42,7 @@ import {
   type LaserSource,
   type PeerDraft,
 } from '../collab/presence'
-import { readScene, type StoredScene } from '../collab/scene'
+import { readScene, ROOT, type PlainScene, type StoredScene } from '../collab/scene'
 import { restoreVersion, withinFlushWait } from './restoreVersion'
 
 const EDIT_ROLE = 40
@@ -43,6 +51,7 @@ const CONVERSION_POLL_MS = 5000
 const POINTER_FRAME_MS = 50
 
 export type DrawingMode = 'opening' | 'live' | 'converting' | 'refused' | 'failed'
+export type SizeLimit = 'near' | 'full' | null
 
 export interface LiveDrawing extends DrawingDocument {
   readonly mode: Readonly<Ref<DrawingMode>>
@@ -51,6 +60,10 @@ export interface LiveDrawing extends DrawingDocument {
   readonly saveState: ComputedRef<'clean' | 'saving' | 'unsaved' | 'failed'>
   readonly isPaused: ComputedRef<boolean>
   readonly isUnreadable: Readonly<Ref<boolean>>
+  readonly hasTooManyShapes: Readonly<Ref<boolean>>
+  readonly skippedShapes: Readonly<Ref<number>>
+  readonly refusedReason: Readonly<Ref<string | null>>
+  readonly sizeLimit: ComputedRef<SizeLimit>
   readonly hasUnsent: ComputedRef<boolean>
   readonly collaborators: Readonly<Ref<ReturnType<typeof peopleOf>>>
   readonly room: Readonly<Ref<CollabRoom | null>>
@@ -64,16 +77,39 @@ export interface LiveDrawing extends DrawingDocument {
   pictureName: (source: string) => Promise<string>
   saveFirst: () => Promise<void>
   restoreVersion: (seq: number, bytes: Uint8Array) => Promise<RestoreNotice>
+  adoptPictures: (sources: readonly string[]) => Promise<Map<string, string>>
+  addShapes: (scene: Scene) => boolean
+  restoreShapes: (scene: Scene) => Promise<void>
 }
 
 const PICTURE_WAIT_MS = 5000
 const UPLOAD_PREFIX = /^[\da-f]{8} /
+const EMBEDDED_PICTURE = /^data:(image\/(png|jpe?g|gif|webp));base64,/i
+const MOVE_ORIGIN = 'draw-move-pictures'
 
 function oldScene(content: string): Scene {
   try {
-    return parseScene(JSON.parse(content))
+    return readableScene(JSON.parse(content)).scene
   } catch {
     return { rectangles: [], lines: [] }
+  }
+}
+
+function embeddedPicture(source: string): File | null {
+  const found = EMBEDDED_PICTURE.exec(source)
+  if (!found) return null
+  const binary = atob(source.slice(found[0].length).replace(/\s/g, ''))
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+  const extension = found[2].toLowerCase().replace('jpeg', 'jpg')
+  return new File([bytes], `Picture.${extension}`, { type: found[1].toLowerCase() })
+}
+
+function withShapes(scene: Scene, added: Scene): Scene {
+  const ids = new Set(added.rectangles.map((shape) => shape.id))
+  const lineIds = new Set(added.lines.map((shape) => shape.id))
+  return {
+    rectangles: [...scene.rectangles.filter((shape) => !ids.has(shape.id)), ...added.rectangles],
+    lines: [...scene.lines.filter((shape) => !lineIds.has(shape.id)), ...added.lines],
   }
 }
 
@@ -108,6 +144,9 @@ export function createLiveDrawing(
   const room = shallowRef<CollabRoom | null>(null)
   const status = shallowRef<RoomStatus | null>(null)
   const isUnreadable = ref(false)
+  const hasTooManyShapes = ref(false)
+  const skippedShapes = ref(0)
+  const refusedReason = ref<string | null>(null)
   const steps = ref({ undo: false, redo: false })
   const people = shallowRef<readonly PeerOnCanvas[]>([])
   const collaborators = shallowRef<ReturnType<typeof peopleOf>>([])
@@ -124,12 +163,20 @@ export function createLiveDrawing(
       !isUnreadable.value,
   )
   const editable = computed(() => writable.value && (options.mayEdit?.() ?? true))
+  const mayEdit = computed(() => role.value >= EDIT_ROLE && (options.mayEdit?.() ?? true))
+  watch(editable, (now) => {
+    if (now && room.value) void moveEmbeddedPictures(room.value)
+  })
   const saveState = computed(() => status.value?.saveState ?? 'clean')
   const isPaused = computed(
     () =>
       mode.value === 'live' && (isUnreadable.value || (!!status.value && isStopped(status.value))),
   )
   const hasUnsent = computed(() => !!status.value?.unsentCount)
+  const sizeLimit = computed<SizeLimit>(() => {
+    if (status.value?.stopReason === 'document_full') return 'full'
+    return status.value?.isAtLimit ? 'near' : null
+  })
   const peers = computed(() =>
     people.value.filter((peer) => peer.pointer || peer.selection.length || peer.draft),
   )
@@ -141,6 +188,8 @@ export function createLiveDrawing(
   const loading = computed(() => mode.value === 'opening')
   let host: CanvasHost | null = null
   let shown: Scene = { rectangles: [], lines: [] }
+  let unread: StoredScene = { rectangles: [], lines: [] }
+  let movingPictures: Y.Doc | null = null
   let live: LiveScene | null = null
   let leave = () => {}
   let isClosed = false
@@ -169,15 +218,31 @@ export function createLiveDrawing(
   }
 
   function showLive(stored: StoredScene) {
-    let scene: Scene
+    let readable: ReadableScene
     try {
-      scene = parseScene(stored)
-    } catch {
+      readable = readableScene(stored)
+    } catch (error) {
+      hasTooManyShapes.value = error instanceof TooManyShapes
       isUnreadable.value = true
       return
     }
     isUnreadable.value = false
-    show(scene)
+    hasTooManyShapes.value = false
+    const skipped = new Set(readable.skipped)
+    unread = {
+      rectangles: stored.rectangles.filter((shape) => skipped.has(shape.id)),
+      lines: stored.lines.filter((shape) => skipped.has(shape.id)),
+    }
+    skippedShapes.value = unread.rectangles.length + unread.lines.length
+    show(readable.scene)
+  }
+
+  function withUnread(scene: Scene): PlainScene {
+    if (!skippedShapes.value) return scene
+    return {
+      rectangles: [...scene.rectangles, ...unread.rectangles],
+      lines: [...scene.lines, ...unread.lines],
+    }
   }
 
   function refreshSteps() {
@@ -224,7 +289,7 @@ export function createLiveDrawing(
 
   function seat(opened: CollabRoom) {
     live = openLiveScene(opened.doc, {
-      scene: () => host?.scene() ?? shown,
+      scene: () => withUnread(host?.scene() ?? shown),
       show: showLive,
       isBusy: () => !!host?.isBusy(),
       canWrite: () => editable.value,
@@ -264,6 +329,7 @@ export function createLiveDrawing(
     if (request !== opening || isClosed) return
     show(oldScene(body.content))
     const conversion = body.conversion
+    refusedReason.value = conversion?.state === 'refused' ? (conversion.reason ?? null) : null
     mode.value = conversion?.state === 'refused' ? 'refused' : 'converting'
     if (mode.value === 'converting') {
       const keys = conversion?.rooms?.keys ?? []
@@ -312,6 +378,9 @@ export function createLiveDrawing(
     room.value = null
     status.value = null
     isUnreadable.value = false
+    hasTooManyShapes.value = false
+    skippedShapes.value = 0
+    unread = { rectangles: [], lines: [] }
     return opened
   }
 
@@ -339,6 +408,85 @@ export function createLiveDrawing(
       await opened.regainAccess(() => role.value >= EDIT_ROLE).catch(() => {})
     }
   })
+
+  async function adoptPicture(source: string): Promise<string> {
+    const embedded = embeddedPicture(source)
+    if (embedded) return storePicture(embedded)
+    if (!isPictureNode(source)) return source
+    const context = session.credentials.context
+    const node = await client.query(api.drive.nodes.get, { node: source }, { context })
+    if (node.parent_node === session.nodeId) return source
+    const bytes = await client.query(api.drive.nodes.download, { node: source }, { context })
+    const name = node.title.replace(UPLOAD_PREFIX, '')
+    return storePicture(new File([bytes], name, { type: bytes.type }))
+  }
+
+  async function adoptPictures(sources: readonly string[]) {
+    const adopted = new Map<string, string>()
+    for (const source of new Set(sources)) {
+      try {
+        adopted.set(source, await adoptPicture(source))
+      } catch {
+        continue
+      }
+    }
+    return adopted
+  }
+
+  async function moveEmbeddedPictures(opened: CollabRoom) {
+    if (movingPictures === opened.doc) return
+    const shapes = opened.doc.getMap<unknown>(ROOT.rectangles)
+    const sources = new Set<string>()
+    for (const item of shapes.values()) {
+      const source = item instanceof Y.Map ? item.get('src') : undefined
+      if (typeof source === 'string' && EMBEDDED_PICTURE.test(source)) sources.add(source)
+    }
+    if (!sources.size) return
+    movingPictures = opened.doc
+    const stored = await adoptPictures([...sources])
+    if (room.value !== opened || !editable.value) {
+      movingPictures = null
+      return
+    }
+    opened.doc.transact(() => {
+      for (const item of shapes.values()) {
+        const source = item instanceof Y.Map ? item.get('src') : undefined
+        const node = typeof source === 'string' ? stored.get(source) : undefined
+        if (item instanceof Y.Map && node && node !== source) item.set('src', node)
+      }
+    }, MOVE_ORIGIN)
+  }
+
+  function addShapes(added: Scene) {
+    const liveScene = live
+    if (!liveScene || !host || !editable.value) return false
+    return liveScene.apply(withUnread(withShapes(host.scene(), added)))
+  }
+
+  async function saveFirst() {
+    live?.push()
+    const opened = room.value
+    if (opened) await withinFlushWait(opened.flush())
+    if (opened?.status.unsentCount)
+      throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
+  }
+
+  async function restoreShapes(scene: Scene) {
+    const sources = scene.rectangles.flatMap((shape) => (isImage(shape) ? [shape.src] : []))
+    const stored = await adoptPictures(sources)
+    if (sources.some((source) => !stored.has(source)))
+      throw new Error(
+        __('Some pictures could not be stored in this drawing, so nothing was restored.'),
+      )
+    const rectangles = scene.rectangles.map((shape) =>
+      isImage(shape) ? { ...shape, src: stored.get(shape.src) ?? shape.src } : shape,
+    )
+    if (!addShapes({ ...scene, rectangles }))
+      throw new Error(__("This drawing can't be edited right now. Try again in a moment."))
+    await saveFirst()
+    if (sizeLimit.value === 'full')
+      throw new Error(__('These changes do not fit in this drawing, so they were not saved.'))
+  }
 
   async function storePicture(file: File) {
     const upload = useUpload(api.drive.uploads.transfer, { silent: true })
@@ -398,11 +546,16 @@ export function createLiveDrawing(
     room,
     readable,
     editable,
+    mayEdit,
     writable,
     loading,
     saveState,
     isPaused,
     isUnreadable,
+    hasTooManyShapes,
+    skippedShapes,
+    refusedReason,
+    sizeLimit,
     hasUnsent,
     collaborators,
     peers,
@@ -417,8 +570,8 @@ export function createLiveDrawing(
         if (host === next) host = null
       }
     },
-    commit() {
-      if (host) live?.push()
+    commit(continueStep) {
+      if (host) live?.push(continueStep)
     },
     settle() {
       live?.settle()
@@ -443,7 +596,11 @@ export function createLiveDrawing(
     },
     preview(next, finished = false) {
       if (!next && !draft) return
-      if (!next && finished && draft?.kind === 'freedraw') {
+      if (
+        !next &&
+        finished &&
+        (draft?.kind === 'freedraw' || draft?.kind === 'move' || draft?.kind === 'reshape')
+      ) {
         draft = { ...draft, done: true }
         sendLastThen(() => (draft = null))
         return
@@ -475,13 +632,7 @@ export function createLiveDrawing(
     currentView: () => view,
     currentScene: () => host?.scene() ?? shown,
     currentSelection: () => [...selection],
-    async saveFirst() {
-      live?.push()
-      const opened = room.value
-      if (opened) await withinFlushWait(opened.flush())
-      if (opened?.status.unsentCount)
-        throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
-    },
+    saveFirst,
     async restoreVersion(seq, bytes) {
       const opened = room.value
       const liveScene = live
@@ -493,5 +644,8 @@ export function createLiveDrawing(
       liveScene.push()
       return restoreVersion(opened, seq, bytes, () => liveScene.forgetSteps())
     },
+    adoptPictures,
+    addShapes,
+    restoreShapes,
   }
 }

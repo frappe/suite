@@ -4,11 +4,12 @@ import {
   bindTargetAt,
   createFollower,
   detachUnless,
-  outlinePoint,
+  drawnLine,
   remapBindings,
   routeLine,
 } from './binding'
-import type { DiamondShape, EllipseShape, LineShape, RectangleShape } from './scene'
+import { outlinePoint, strokeEdgePoint } from './outline'
+import type { DiamondShape, EllipseShape, LineShape, LineSpot, RectangleShape } from './scene'
 import type { Shape } from './selection'
 
 const box = (id: string, x: number, y: number, width = 100, height = 50): RectangleShape => ({
@@ -72,7 +73,7 @@ describe('finding the shape an arrow end attaches to', () => {
       simulatePressure: true,
     }
     expect(bindTargetAt([line, stroke], { x: 5, y: 5 }, 1)).toBeUndefined()
-    expect(bindTargetAt([a], { x: 5, y: 5 }, 1, 'a')).toBeUndefined()
+    expect(bindTargetAt([a], { x: 5, y: 5 }, 1, ['a'])).toBeUndefined()
   })
 })
 
@@ -84,6 +85,19 @@ describe('the point where an attached end sits', () => {
     close(outlinePoint(ellipse, { x: 50, y: 300 }), 50, 50)
     const diamond: DiamondShape = { ...box('d', 0, 0, 100, 100), kind: 'diamond' }
     close(outlinePoint(diamond, { x: 300, y: 300 }), 75, 75)
+  })
+
+  it('touches the outer edge of the drawn border on sides, rounded corners and diamond tips', () => {
+    const thick = { ...box('t', 0, 0), cornerRadius: 0, strokeWidth: 8 }
+    close(strokeEdgePoint(thick, { x: -300, y: 25 }, 4), -4, 25)
+    const rounded = { ...box('r', 0, 0), cornerRadius: 10 }
+    const corner = strokeEdgePoint(rounded, { x: 300, y: -125 }, 1)
+    expect(Math.hypot(corner.x - 90, corner.y - 10)).toBeCloseTo(11, 5)
+    const sharp: DiamondShape = { ...box('d', 0, 0, 100, 50), kind: 'diamond', cornerRadius: 0 }
+    close(strokeEdgePoint(sharp, { x: 300, y: 25 }, 1), 100 + Math.hypot(1, 2), 25)
+    const soft: DiamondShape = { ...sharp, cornerRadius: 12 }
+    const drawnTip = outlinePoint(soft, { x: 300, y: 25 })
+    close(strokeEdgePoint(soft, { x: 300, y: 25 }, 1), drawnTip.x + 1, 25)
   })
 
   it('follows the shape when it is rotated', () => {
@@ -101,7 +115,7 @@ describe('routing an attached line', () => {
   ])
   const shapeOf = (id: string) => shapes.get(id)
 
-  it('points both attached ends toward each other centres, on the outlines', () => {
+  it('points both attached ends toward each other centres, just outside the outlines', () => {
     const routed = routeLine(
       {
         ...arrow({ x: 0, y: 0 }, { x: 0, y: 0 }),
@@ -110,8 +124,8 @@ describe('routing an attached line', () => {
       },
       shapeOf,
     )
-    close(routed.start, 100, 25)
-    close(routed.end, 300, 25)
+    close(routed.start, 101, 25)
+    close(routed.end, 299, 25)
   })
 
   it('aims an attached end at a free other end', () => {
@@ -120,7 +134,7 @@ describe('routing an attached line', () => {
       shapeOf,
     )
     close(routed.start, 50, 400)
-    close(routed.end, 50, 50)
+    close(routed.end, 50, 51)
   })
 
   it('leaves a free line, and an end whose shape is gone, where they are', () => {
@@ -140,12 +154,16 @@ describe('routing an attached line', () => {
       },
       (id) => (id === 'b' ? box('b', 300, 100) : shapes.get(id)),
     )
-    close(routed.start, 100, 25 + 100 / 6)
-    close(routed.end, 300, 125 - 100 / 6)
+    close(routed.start, 101, 25 + 100 / 6 + 1 / 3)
+    close(routed.end, 299, 125 - 100 / 6 - 1 / 3)
     const curve = routed.curve
     if (typeof curve !== 'object') throw new Error('The bend should stay a control point')
-    expect(Math.hypot(curve.x - 200, curve.y - (25 + 100 / 2))).toBeCloseTo(
-      Math.hypot(200, 200 / 3) / 4,
+    const middle = {
+      x: (routed.start.x + routed.end.x) / 2,
+      y: (routed.start.y + routed.end.y) / 2,
+    }
+    expect(Math.hypot(curve.x - middle.x, curve.y - middle.y)).toBeCloseTo(
+      Math.hypot(routed.end.x - routed.start.x, routed.end.y - routed.start.y) / 4,
       6,
     )
   })
@@ -170,8 +188,8 @@ describe('moving shapes that arrows are attached to', () => {
     const loose = { ...arrow({ x: 0, y: 0 }, { x: 9, y: 9 }), id: 'loose' }
     const moved = follower().follow([tied, loose], [a, box('b', 300, 200)])
     expect(moved?.[1]).toBe(loose)
-    close(moved![0]!.start, 87.5, 50)
-    close(moved![0]!.end, 312.5, 200)
+    close(moved![0]!.start, 89, 51)
+    close(moved![0]!.end, 311, 199)
     expect(moved![0]!.startBinding).toEqual({ id: 'a' })
   })
 
@@ -180,6 +198,12 @@ describe('moving shapes that arrows are attached to', () => {
     const replaced = follower()
     replaced.reset([a, box('b', 300, 200)])
     expect(replaced.follow([tied], [a, box('b', 300, 200)])).toBeUndefined()
+  })
+
+  it('re-routes the ends when an attached shape gets rounder or a thicker border', () => {
+    const made = follower()
+    expect(made.follow([tied], [a, { ...b, cornerRadius: 20 }])).toBeDefined()
+    expect(made.follow([tied], [a, { ...b, cornerRadius: 20, strokeWidth: 8 }])).toBeDefined()
   })
 
   it('frees the ends of a deleted shape where they are', () => {
@@ -202,6 +226,12 @@ describe('copying and moving attached lines', () => {
       startBinding: { id: 'a-copy' },
     })
     expect(remapBindings(tied, new Map())).toEqual(arrow({ x: 0, y: 0 }, { x: 1, y: 1 }))
+    const at: LineSpot = [0, 0.5]
+    const spotted = { ...tied, startBinding: { id: 'a', at } }
+    expect(remapBindings(spotted, new Map([['a', 'a-copy']])).startBinding).toEqual({
+      id: 'a-copy',
+      at: [0, 0.5],
+    })
   })
 
   it('frees the ends of a line moved without its shapes', () => {
@@ -210,5 +240,41 @@ describe('copying and moving attached lines', () => {
       endBinding: { id: 'b' },
     })
     expect(detachUnless(tied, () => true)).toBe(tied)
+  })
+})
+
+describe('drawing an attached end on the border at every zoom', () => {
+  const target = { ...box('b', 300, 0, 100, 50), cornerRadius: 0, strokeWidth: 4 }
+  const shapes = new Map<string, RectangleShape>([['b', target]])
+  const lookup = (id: string) => shapes.get(id)
+  const saved = routeLine(
+    { ...arrow({ x: 0, y: 25 }, { x: 0, y: 25 }), endBinding: { id: 'b', at: [0, 0.5] } },
+    lookup,
+  )
+
+  it('keeps the saved tip at 100%, and only moves it when drawn at other zooms', () => {
+    close(saved.end, 298, 25)
+    expect(drawnLine(saved, lookup, 1)).toBe(saved)
+    for (const scale of [0.5, 2, 6]) close(drawnLine(saved, lookup, scale).end, 300 - 2 / scale, 25)
+    expect(saved.end).toEqual({ x: 298, y: 25 })
+  })
+
+  it('touches the outline of a shape with no border, and leaves an end dropped inside alone', () => {
+    shapes.set('b', { ...target, stroke: null })
+    close(drawnLine(saved, lookup, 6).end, 300, 25)
+    shapes.set('b', target)
+
+    const spot: LineSpot = [0.2, 0.4]
+    const inside = { ...saved, end: { x: 320, y: 20 }, endBinding: { id: 'b', at: spot } }
+    expect(drawnLine(inside, lookup, 6).end).toEqual({ x: 320, y: 20 })
+  })
+
+  it('uses the same rule for an old end saved without a spot', () => {
+    const old = routeLine(
+      { ...arrow({ x: 0, y: 25 }, { x: 0, y: 0 }), endBinding: { id: 'b' } },
+      lookup,
+    )
+    close(old.end, 298, 25)
+    close(drawnLine(old, lookup, 6).end, 300 - 2 / 6, 25)
   })
 })

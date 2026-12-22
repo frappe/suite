@@ -9,6 +9,7 @@ export type SpreadsheetCreateInputSheetCells = {
 export type SpreadsheetCreateOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -31,6 +32,7 @@ export type SpreadsheetCreateOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetCreateOutputPreviewShape = { url: string; expires: number }
@@ -50,6 +52,7 @@ export type SpreadsheetCreateOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -115,6 +118,7 @@ const operationSpreadsheetCreate: MutationRef<
 export type SpreadsheetCellsWriteOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -137,6 +141,7 @@ export type SpreadsheetCellsWriteOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetCellsWriteOutputPreviewShape = { url: string; expires: number }
@@ -158,6 +163,7 @@ export type SpreadsheetCellsWriteOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -221,6 +227,7 @@ const operationSpreadsheetCellsWrite: MutationRef<
 export type SpreadsheetRowsAppendOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -243,6 +250,7 @@ export type SpreadsheetRowsAppendOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetRowsAppendOutputPreviewShape = { url: string; expires: number }
@@ -262,6 +270,7 @@ export type SpreadsheetRowsAppendOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -325,6 +334,7 @@ const operationSpreadsheetRowsAppend: MutationRef<
 export type SpreadsheetSheetAddOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -347,6 +357,7 @@ export type SpreadsheetSheetAddOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetSheetAddOutputPreviewShape = { url: string; expires: number }
@@ -366,6 +377,7 @@ export type SpreadsheetSheetAddOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -429,6 +441,7 @@ const operationSpreadsheetSheetAdd: MutationRef<
 export type SpreadsheetRowHeightsSetOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -451,6 +464,7 @@ export type SpreadsheetRowHeightsSetOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetRowHeightsSetOutputPreviewShape = { url: string; expires: number }
@@ -472,6 +486,7 @@ export type SpreadsheetRowHeightsSetOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -535,6 +550,7 @@ const operationSpreadsheetRowHeightsSet: MutationRef<
 export type SpreadsheetStepsApplyOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -557,6 +573,7 @@ export type SpreadsheetStepsApplyOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetStepsApplyOutputPreviewShape = { url: string; expires: number }
@@ -576,6 +593,7 @@ export type SpreadsheetStepsApplyOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null
@@ -878,6 +896,7 @@ const operationSpreadsheetXlsx: QueryRef<
 export type SpreadsheetXlsxSaveOutputAccessShape = {
   role?: number
   via_link?: string | null
+  own_role?: number
   source_node?: string | null
   source_principal?: string | null
   can_manage?: boolean
@@ -900,6 +919,7 @@ export type SpreadsheetXlsxSaveOutputPerson = {
   full_name: string
   user_image: string | null
   email: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetXlsxSaveOutputPreviewShape = { url: string; expires: number }
@@ -914,6 +934,7 @@ export type SpreadsheetXlsxSaveOutput = {
   root: string
   state: string
   trash_root: string | null
+  trashed_at: string | null
   size: number
   mime: string | null
   url: string | null

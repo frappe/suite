@@ -2,7 +2,7 @@
   <Tooltip v-if="severity" :text="message" class="contents">
     <div
       v-bind="$attrs"
-      class="bg-gray-700 rounded-full p-1.5 ring-1 ring-gray-800"
+      class="bg-black/60 rounded-full p-1.5"
       role="img"
       :aria-label="message"
       :data-network-status="severity"

@@ -3,6 +3,7 @@ import type { SpeechScope } from '../speechHints';
 import type { ServerToClientEvents, TranscriptSegment } from '../types';
 import { loggers } from '../utils/logger';
 import { AudioIngester } from './AudioIngester';
+import { RoomSttPool } from './RoomSttPool';
 import { preloadSpeechDetector } from './SpeechDetector';
 import {
 	type ISttClient,
@@ -14,6 +15,7 @@ import {
 interface SttManagerOptions {
 	sttServerUrl?: string;
 	sttApiKey?: string;
+	sttModel?: string;
 	allowMockFallback?: boolean;
 	sttClient?: ISttClient;
 	onAudioSent?: (seconds: number) => void;
@@ -30,6 +32,8 @@ export class SttManager {
 	private static readonly STREAM_RECOVERY_DELAYS_MS = [0, 1000, 5000, 10_000];
 	private static readonly STREAM_RECOVERY_RESET_MS = 60_000;
 	private sttClient: ISttClient;
+	private useRoomPool: boolean;
+	private roomPools = new Map<string, RoomSttPool>();
 	private activeSessions = new Map<string, AudioIngester>();
 	private roomSubscribers = new Map<string, Set<string>>();
 	private sessionRecoveries = new Map<string, symbol>();
@@ -60,12 +64,13 @@ export class SttManager {
 				options.sttServerUrl?.trim() ||
 				options.allowMockFallback,
 		);
+		this.useRoomPool = Boolean(!options.sttClient && options.sttServerUrl);
 		if (options.sttClient) {
 			this.sttClient = options.sttClient;
 		} else if (options.sttServerUrl) {
 			const url = options.sttServerUrl.trim();
 			loggers.stt.info('Using STT server: %s', url);
-			this.sttClient = new SttClient(url, options.sttApiKey);
+			this.sttClient = new SttClient(url, options.sttApiKey, options.sttModel);
 		} else if (options.allowMockFallback) {
 			loggers.stt.warn('No STT server URL configured. Using mock client.');
 			this.sttClient = new MockSttClient();
@@ -199,7 +204,7 @@ export class SttManager {
 			participantId,
 			producer,
 			router,
-			sttClient: this.sttClient,
+			sttClient: this.getRoomSttClient(roomId),
 			getNames: () => this.getRoomNames?.(roomId) ?? [],
 			getSpeechContext: () => this.getSpeechContext?.(roomId),
 			onAudioSent: this.onAudioSent,
@@ -363,10 +368,27 @@ export class SttManager {
 			}
 		}
 		await Promise.all(stops);
+		const pool = this.roomPools.get(roomId);
+		if (pool) {
+			this.roomPools.delete(roomId);
+			await pool.close();
+		}
 	}
 
 	destroy(): void {
+		for (const pool of this.roomPools.values()) pool.destroy();
+		this.roomPools.clear();
 		this.sttClient.destroy?.();
+	}
+
+	private getRoomSttClient(roomId: string): ISttClient {
+		if (!this.useRoomPool) return this.sttClient;
+		let pool = this.roomPools.get(roomId);
+		if (!pool) {
+			pool = new RoomSttPool(this.sttClient);
+			this.roomPools.set(roomId, pool);
+		}
+		return pool;
 	}
 
 	private handleTranscript(

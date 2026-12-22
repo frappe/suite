@@ -1,11 +1,8 @@
-"""Internal leased transcription queue. Workers authenticate separately from users."""
+"""Meet batch transcription lifecycle, retries, and maintenance."""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import secrets
 from datetime import timedelta
 
 import frappe
@@ -13,24 +10,13 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 
 from suite import drive
-from suite.meet.transcription import client
+from suite.meet.transcription import client, runner
 from suite.meet.transcription.protocol import (
-    MODEL,
     render_transcript,
-    validate_gaps,
-    validate_manifest,
     validate_results,
 )
 
-LEASE_SECONDS = 300
 RETRY_DELAYS = (60, 300, 1800)
-
-
-def _authenticate():
-    secret = frappe.conf.get("transcription_worker_secret") or ""
-    supplied = frappe.get_request_header("X-Meet-Transcription-Authorization") or ""
-    if len(secret) < 32 or not hmac.compare_digest(supplied, "Bearer " + secret):
-        frappe.throw("Invalid transcription worker credentials", frappe.AuthenticationError)
 
 
 def _locked(name):
@@ -63,19 +49,6 @@ def _iso(value):
         .astimezone(UTC)
         .isoformat()
     )
-
-
-def _lease(job, lease_token, worker_id):
-    if (
-        job.status != "Processing"
-        or job.lease_worker != worker_id
-        or not job.lease_expires_at
-        or get_datetime(job.lease_expires_at) <= now_datetime()
-        or not hmac.compare_digest(
-            job.lease_token_hash or "", hashlib.sha256(lease_token.encode()).hexdigest()
-        )
-    ):
-        frappe.throw("Transcription lease expired or revoked", frappe.PermissionError)
 
 
 def _checkpoint(job, segments=None, processed_source_ids=None):
@@ -125,128 +98,6 @@ def queue_stats():
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
-def queue_status() -> dict:
-    _authenticate()
-    return {"queue": queue_stats()}
-
-
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
-def claim(worker_id: str) -> dict:
-    _authenticate()
-    if not isinstance(worker_id, str) or not 1 <= len(worker_id) <= 128:
-        raise ValueError("Invalid worker identity")
-    candidates = frappe.get_all(
-        "Meet Transcription Job",
-        filters={"status": "Queued", "retry_at": ["<=", now_datetime()]},
-        order_by="creation asc",
-        limit=10,
-        pluck="name",
-    )
-    for name in candidates:
-        job = _locked(name)
-        if job.status != "Queued" or get_datetime(job.retry_at) > now_datetime():
-            continue
-        if get_datetime(job.retention_deadline) <= now_datetime():
-            _failure(job, "source_expired", False)
-            continue
-        token = secrets.token_urlsafe(32)
-        job.status = "Processing"
-        job.lease_worker = worker_id
-        job.lease_token_hash = hashlib.sha256(token.encode()).hexdigest()
-        job.lease_expires_at = now_datetime() + timedelta(seconds=LEASE_SECONDS)
-        job.processing_started_at = now_datetime()
-        job.save(ignore_permissions=True)
-        completed = _json(job.completed_segments, [])
-        return {
-            "job": job.name,
-            "capture": job.capture,
-            "lease_token": token,
-            "lease_expires_at": _iso(job.lease_expires_at),
-            "model": _json(job.model_configuration, {}),
-            "hints": _json(job.recognition_hints, {}),
-            "manifest": client.authorize_manifest(job),
-            "completed_segments": completed,
-            "processed_source_ids": [s["source_id"] for s in completed],
-            "queue": queue_stats(),
-            "queue_wait_seconds": max(
-                0, (now_datetime() - get_datetime(job.queued_at or job.creation)).total_seconds()
-            ),
-        }
-    return {"job": None, "queue": queue_stats()}
-
-
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
-def heartbeat(
-    job: str,
-    lease_token: str,
-    worker_id: str,
-    segments: list | str | None = None,
-    processed_source_ids: list | str | None = None,
-) -> dict:
-    _authenticate()
-    doc = _locked(job)
-    _lease(doc, lease_token, worker_id)
-    _checkpoint(doc, segments, processed_source_ids)
-    doc.lease_expires_at = now_datetime() + timedelta(seconds=LEASE_SECONDS)
-    doc.save(ignore_permissions=True)
-    return {"lease_expires_at": _iso(doc.lease_expires_at), "manifest": client.authorize_manifest(doc)}
-
-
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
-def complete(
-    job: str,
-    lease_token: str,
-    worker_id: str,
-    segments: list | str,
-    gaps: list | str | None = None,
-    partial: bool = False,
-    processed_source_ids: list | str | None = None,
-) -> dict:
-    _authenticate()
-    doc = _locked(job)
-    if (
-        doc.status in ("Ready", "Partial")
-        and doc.lease_worker == worker_id
-        and hmac.compare_digest(doc.lease_token_hash or "", hashlib.sha256(lease_token.encode()).hexdigest())
-    ):
-        return {"status": doc.status, "artifact": doc.artifact}
-    _lease(doc, lease_token, worker_id)
-    _checkpoint(doc, segments, processed_source_ids)
-    manifest = _json(doc.manifest, {})
-    successful = _json(doc.completed_segments, [])
-    missing = {
-        s["source_id"]: s
-        for s in manifest["segments"]
-        if s["source_id"] not in {r["source_id"] for r in successful}
-    }
-    provided = validate_gaps(_json(gaps, []))
-    if not any(segment["text"].strip() for segment in successful) and (
-        missing
-        or manifest.get("gaps")
-        or provided
-        or partial
-        or manifest.get("state") in ("failed", "partial")
-    ):
-        return _failure(doc, "no_usable_segments", False)
-    all_gaps = (
-        manifest.get("gaps", [])
-        + provided
-        + [
-            {"start_ms": s["start_ms"], "end_ms": s["end_ms"], "reason": "transcription_failed"}
-            for s in missing.values()
-        ]
-    )
-    all_gaps = [
-        dict(zip(("start_ms", "end_ms", "reason"), values, strict=True))
-        for values in sorted({(g["start_ms"], g["end_ms"], g["reason"]) for g in all_gaps})
-    ]
-    partial = bool(all_gaps) or bool(partial)
-    result = _publish(doc, successful, all_gaps, partial)
-    _notify(doc)
-    return result
-
-
 def _publish(doc, segments, gaps, partial):
     from suite.meet import summary
     from suite.meet.transcription.artifacts import publish
@@ -276,24 +127,6 @@ def _publish(doc, segments, gaps, partial):
             ).total_seconds(),
         ),
     }
-
-
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
-def fail(
-    job: str,
-    lease_token: str,
-    worker_id: str,
-    code: str,
-    transient: bool = True,
-    segments: list | str | None = None,
-    gaps: list | str | None = None,
-    processed_source_ids: list | str | None = None,
-) -> dict:
-    _authenticate()
-    doc = _locked(job)
-    _lease(doc, lease_token, worker_id)
-    _checkpoint(doc, segments, processed_source_ids)
-    return _failure(doc, code, bool(transient))
 
 
 def _failure(doc, code, transient):
@@ -356,6 +189,7 @@ def operator_retry(job: str) -> dict:
     doc.retry_at = now_datetime()
     doc.attempts = 0
     doc.save(ignore_permissions=True)
+    runner.enqueue(doc.name)
     return {"status": "Queued"}
 
 
@@ -386,6 +220,8 @@ def maintenance():
                 reconcile_capture(doc)
             elif doc.status == "Processing" and get_datetime(doc.lease_expires_at) <= now:
                 _failure(doc, "worker_lost", True)
+            if doc.status == "Queued" and (not doc.retry_at or get_datetime(doc.retry_at) <= now):
+                runner.enqueue(doc.name)
             frappe.db.commit()
             doc = _locked(name)
             reconcile_purged_artifact(doc)

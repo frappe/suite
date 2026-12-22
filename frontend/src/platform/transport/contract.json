@@ -1966,6 +1966,132 @@
       "bytes": false
     },
     {
+      "id": "account_sessions_list",
+      "kind": "query",
+      "publicName": "account.listSessions",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "account/sessions",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "SessionInfo": {
+            "properties": {
+              "sid": {
+                "title": "Sid",
+                "type": "string"
+              },
+              "device": {
+                "title": "Device",
+                "type": "string"
+              },
+              "device_type": {
+                "enum": [
+                  "desktop",
+                  "mobile",
+                  "tablet",
+                  "unknown"
+                ],
+                "title": "Device Type",
+                "type": "string"
+              },
+              "ip_address": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Ip Address"
+              },
+              "last_active": {
+                "title": "Last Active",
+                "type": "string"
+              },
+              "is_current": {
+                "title": "Is Current",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sid",
+              "device",
+              "device_type",
+              "ip_address",
+              "last_active",
+              "is_current"
+            ],
+            "title": "SessionInfo",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/SessionInfo"
+        },
+        "type": "array"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "account_sessions_revoke",
+      "kind": "mutation",
+      "publicName": "account.revokeSessions",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "account/sessions/revoke",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "title": "RevokeSessionsInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "CountOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "get_preferences",
       "kind": "query",
       "publicName": "preferences.get",
@@ -2367,11 +2493,16 @@
               "suite_admin": {
                 "title": "Suite Admin",
                 "type": "boolean"
+              },
+              "suite_guest": {
+                "title": "Suite Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "system_manager",
-              "suite_admin"
+              "suite_admin",
+              "suite_guest"
             ],
             "title": "AccountRoles",
             "type": "object"
@@ -2428,11 +2559,16 @@
               "suite_admin": {
                 "title": "Suite Admin",
                 "type": "boolean"
+              },
+              "suite_guest": {
+                "title": "Suite Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "system_manager",
-              "suite_admin"
+              "suite_admin",
+              "suite_guest"
             ],
             "title": "AccountRoles",
             "type": "object"
@@ -2568,6 +2704,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "required": [
@@ -2575,7 +2724,8 @@
           "can_onboard",
           "workspace_name",
           "workspace_logo",
-          "allow_public_links"
+          "allow_public_links",
+          "first_day_of_the_week"
         ],
         "title": "Site",
         "type": "object"
@@ -2670,6 +2820,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "required": [
@@ -2677,7 +2840,8 @@
           "can_onboard",
           "workspace_name",
           "workspace_logo",
-          "allow_public_links"
+          "allow_public_links",
+          "first_day_of_the_week"
         ],
         "title": "Site",
         "type": "object"
@@ -2714,6 +2878,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "title": "UpdateSiteSettings",
@@ -2740,6 +2917,19 @@
           "allow_public_links": {
             "title": "Allow Public Links",
             "type": "boolean"
+          },
+          "first_day_of_the_week": {
+            "enum": [
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday"
+            ],
+            "title": "First Day Of The Week",
+            "type": "string"
           }
         },
         "required": [
@@ -2747,7 +2937,8 @@
           "can_onboard",
           "workspace_name",
           "workspace_logo",
-          "allow_public_links"
+          "allow_public_links",
+          "first_day_of_the_week"
         ],
         "title": "Site",
         "type": "object"
@@ -2803,6 +2994,10 @@
                 "title": "Is Admin",
                 "type": "boolean"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "enabled": {
                 "title": "Enabled",
                 "type": "boolean"
@@ -2833,6 +3028,7 @@
               "full_name",
               "user_image",
               "is_admin",
+              "is_guest",
               "enabled",
               "account",
               "setup_status",
@@ -2942,6 +3138,10 @@
             "title": "Is Admin",
             "type": "boolean"
           },
+          "is_guest": {
+            "title": "Is Guest",
+            "type": "boolean"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -2988,6 +3188,10 @@
                 "title": "Is Admin",
                 "type": "boolean"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "enabled": {
                 "title": "Enabled",
                 "type": "boolean"
@@ -3018,6 +3222,7 @@
               "full_name",
               "user_image",
               "is_admin",
+              "is_guest",
               "enabled",
               "account",
               "setup_status",
@@ -3057,6 +3262,21 @@
           "emails": {
             "title": "Emails",
             "type": "string"
+          },
+          "guest": {
+            "title": "Guest",
+            "type": "boolean"
+          },
+          "drive_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drive Bytes"
           }
         },
         "required": [
@@ -3243,6 +3463,10 @@
                 ],
                 "title": "User Image"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "has_access": {
                 "title": "Has Access",
                 "type": "boolean"
@@ -3257,7 +3481,8 @@
               "name",
               "email",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "PersonUser",
             "type": "object"
@@ -3379,6 +3604,10 @@
                 ],
                 "title": "User Image"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "has_access": {
                 "title": "Has Access",
                 "type": "boolean"
@@ -3393,7 +3622,8 @@
               "name",
               "email",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "PersonUser",
             "type": "object"

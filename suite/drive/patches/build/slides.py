@@ -403,7 +403,7 @@ def _adopt_tree_node(writer, result, deck, stored, planned):
 
     §14.7 wins, and the node moves rather than a second one being minted.
     [012] §1 is why: "Read on the deck covers its media through the same
-    nearest-wins path walk, so Slides keeps no permission code." A media node
+    path walk, so Slides keeps no permission code." A media node
     left outside the deck is read through whatever does hold it, so everyone
     who may read the deck but not that folder gets a deck full of holes. The
     tree placement was incidental: the old uploader dropped the embed into

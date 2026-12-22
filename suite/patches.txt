@@ -155,6 +155,8 @@ suite.drive.patches.cleanup
 # Draw: pictures a scene embeds become Drive files, once adoption has bound each
 # drawing to its node, and before any drawing converts.
 suite.draw.patches.store_pictures_in_drive
+# Draw: the same move again, for drawings the first run skipped or could not move.
+suite.draw.patches.store_remaining_pictures
 # The old Sheets tables go once Build has read them; refused, and tried again, until it has.
 suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
@@ -172,6 +174,8 @@ suite.mail.patches.add_push_notification_rate_limit
 suite.mail.patches.heal_push_subscriptions_for_url_token
 # Your own mail is always read: mark read the copies delivered back to you that arrived unread.
 suite.mail.patches.mark_own_mail_read
+# A trusted or blocked '@domain' covers its subdomains too: rebuild the scripts that screen a domain.
+suite.mail.patches.screen_subdomains_of_screened_domains
 # Allow Public Links is new and on by default; a Check with no stored value would read as off.
 suite.suite_core.patches.store_public_links_default
 # Sheets: give back the convert tries an out-of-date converter bundle used up, and queue those sheets again.

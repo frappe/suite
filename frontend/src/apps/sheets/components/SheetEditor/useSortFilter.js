@@ -242,10 +242,10 @@ export function useSortFilter({
 
   async function openFilterPanel(colIdx) {
     const sn = currentSheet.value
-    await sortFilter.refresh(sn)
+    const values = await sortFilter.readColumnValues(colIdx, sn)
     const cfg = sortFilter.getFilterConfig(sn)
     filterPanel.col = colIdx
-    filterPanel.allValues = sortFilter.getColumnValues(colIdx, sn)
+    filterPanel.allValues = values
     filterPanel.spec = cfg[colIdx] || null
     filterPanel.seq++
     filterPanel.open = true

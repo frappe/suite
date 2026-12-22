@@ -9,7 +9,7 @@ import DrawingToolbar from './components/DrawingToolbar.vue'
 import InfiniteCanvas from './components/InfiniteCanvas.vue'
 
 const props = defineProps<{ phone?: boolean }>()
-const { editable, ownsKeyboard } = useDrawingDocument()
+const { editable, mayEdit, ownsKeyboard } = useDrawingDocument()
 const canvas = ref<InstanceType<typeof InfiniteCanvas> | null>(null)
 const activeTool = ref<DrawingTool | null>('select')
 let lastTool: DrawingTool = 'select'
@@ -43,6 +43,7 @@ function onToolShortcut(event: KeyboardEvent) {
   if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
   const shortcuts = new Map<string, DrawingTool>(
     Object.entries({
+      v: 'select',
       r: 'rectangle',
       d: 'diamond',
       c: 'ellipse',
@@ -54,7 +55,6 @@ function onToolShortcut(event: KeyboardEvent) {
       k: 'laser',
       p: 'draw',
       e: 'eraser',
-      '0': 'eraser',
     } satisfies Record<string, DrawingTool>),
   )
   const tool = shortcuts.get(event.key.toLowerCase())
@@ -69,13 +69,33 @@ function isPageZoomShortcut(event: KeyboardEvent): boolean {
   return ['+', '-', '=', '0', 'Add', 'Subtract'].includes(event.key)
 }
 
+function zoomShortcut(event: KeyboardEvent) {
+  if (event.isComposing || event.altKey) return
+  const target = event.target instanceof HTMLElement ? event.target : null
+  if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+  if (event.key === '0') canvas.value?.resetZoom()
+  else canvas.value?.stepZoom(['-', 'Subtract'].includes(event.key) ? -1 : 1)
+}
+
+function onFitShortcut(event: KeyboardEvent) {
+  if (event.code !== 'Digit1' || !event.shiftKey) return
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (!ownsKeyboard()) return
+  const target = event.target instanceof HTMLElement ? event.target : null
+  if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+  event.preventDefault()
+  canvas.value?.fitAll()
+}
+
 function preventPageZoom(event: WheelEvent | KeyboardEvent) {
   if (!ownsKeyboard()) return
   if (event instanceof WheelEvent) {
     if (event.ctrlKey || event.metaKey) event.preventDefault()
     return
   }
-  if (isPageZoomShortcut(event)) event.preventDefault()
+  if (!isPageZoomShortcut(event)) return
+  event.preventDefault()
+  zoomShortcut(event)
 }
 
 function preventPagePinch(event: Event) {
@@ -86,6 +106,7 @@ onMounted(() => {
   window.addEventListener('wheel', preventPageZoom, { capture: true, passive: false })
   window.addEventListener('keydown', preventPageZoom, true)
   window.addEventListener('keydown', onToolShortcut, true)
+  window.addEventListener('keydown', onFitShortcut, true)
   window.addEventListener('gesturestart', preventPagePinch, { passive: false })
   window.addEventListener('gesturechange', preventPagePinch, { passive: false })
 })
@@ -94,6 +115,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('wheel', preventPageZoom, true)
   window.removeEventListener('keydown', preventPageZoom, true)
   window.removeEventListener('keydown', onToolShortcut, true)
+  window.removeEventListener('keydown', onFitShortcut, true)
   window.removeEventListener('gesturestart', preventPagePinch)
   window.removeEventListener('gesturechange', preventPagePinch)
 })
@@ -112,7 +134,7 @@ onBeforeUnmount(() => {
       @line-created="finishTool"
     />
     <DrawingToolbar
-      v-if="!props.phone"
+      v-if="!props.phone && mayEdit"
       :active-tool="activeTool"
       :inert="!editable || undefined"
       @select="selectTool"

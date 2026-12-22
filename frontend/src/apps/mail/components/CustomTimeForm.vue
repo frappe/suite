@@ -16,6 +16,7 @@
       variant="solid"
       class="w-full"
       :size="isMobile ? 'lg' : 'sm'"
+      :class="PHONE_ACTION"
       :label="action"
       :disabled="!date"
     />
@@ -30,6 +31,7 @@ import { ref, watch } from 'vue'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { fromLocalInput, inUserTimeZone, userTimeZone } from '@/apps/mail/utils/datetime'
 import dayjs from '@/apps/mail/utils/dayjs'
+import { PHONE_ACTION } from '@/platform/phone-width'
 
 const { action, pastMessage, initialValue } = defineProps<{
   action: string

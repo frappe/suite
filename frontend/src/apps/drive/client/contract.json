@@ -55,6 +55,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -169,13 +173,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -241,6 +250,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -381,6 +401,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -482,6 +503,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -596,13 +621,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -668,6 +698,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -808,6 +849,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -894,6 +936,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -1008,13 +1054,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -1080,6 +1131,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -1220,6 +1282,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -1319,6 +1382,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -1433,13 +1500,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -1505,6 +1577,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -1645,6 +1728,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -1912,6 +1996,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -2026,13 +2114,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -2098,6 +2191,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -2238,6 +2342,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -2312,6 +2417,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -2426,13 +2535,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -2498,6 +2612,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -2638,6 +2763,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -2721,6 +2847,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -2835,13 +2965,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -2907,6 +3042,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -3047,6 +3193,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -3127,6 +3274,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -3241,13 +3392,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -3313,6 +3469,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -3453,6 +3620,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -3537,6 +3705,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -3651,13 +3823,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -3723,6 +3900,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -3863,6 +4051,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -3942,6 +4131,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -4056,13 +4249,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -4128,6 +4326,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -4268,6 +4477,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -4382,13 +4592,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -4539,6 +4754,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -4665,6 +4884,17 @@
                   }
                 ],
                 "title": "Trash Root"
+              },
+              "trashed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Trashed At"
               },
               "size": {
                 "title": "Size",
@@ -4805,6 +5035,7 @@
               "root",
               "state",
               "trash_root",
+              "trashed_at",
               "size",
               "mime",
               "url",
@@ -4850,13 +5081,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -4972,6 +5208,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -5086,13 +5326,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -5158,6 +5403,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -5298,6 +5554,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -5384,6 +5641,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -5498,13 +5759,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -5570,6 +5836,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -5710,6 +5987,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -6242,6 +6520,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -6356,13 +6638,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -6428,6 +6715,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -6568,6 +6866,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -6646,6 +6945,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -6760,13 +7063,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -6832,6 +7140,17 @@
               }
             ],
             "title": "Trash Root"
+          },
+          "trashed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed At"
           },
           "size": {
             "title": "Size",
@@ -6972,6 +7291,7 @@
           "root",
           "state",
           "trash_root",
+          "trashed_at",
           "size",
           "mime",
           "url",
@@ -7565,15 +7885,75 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
+            "type": "object"
+          },
+          "PrincipalAccessShape": {
+            "description": "The role one listed principal really holds on the node, and the grant that gives it.",
+            "properties": {
+              "principal": {
+                "title": "Principal",
+                "type": "string"
+              },
+              "role": {
+                "title": "Role",
+                "type": "integer"
+              },
+              "source_principal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Principal"
+              },
+              "source_node": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Node"
+              },
+              "source_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Title"
+              }
+            },
+            "required": [
+              "principal",
+              "role",
+              "source_principal",
+              "source_node",
+              "source_title"
+            ],
+            "title": "PrincipalAccessShape",
             "type": "object"
           },
           "RedactedGrantShape": {
@@ -7643,6 +8023,13 @@
               "$ref": "#/$defs/InheritedGrantShape"
             },
             "title": "Inherited",
+            "type": "array"
+          },
+          "access": {
+            "items": {
+              "$ref": "#/$defs/PrincipalAccessShape"
+            },
+            "title": "Access",
             "type": "array"
           },
           "explain": {
@@ -7759,13 +8146,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -7978,13 +8370,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -8150,13 +8547,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -8404,6 +8806,10 @@
                 ],
                 "title": "Via Link"
               },
+              "own_role": {
+                "title": "Own Role",
+                "type": "integer"
+              },
               "source_node": {
                 "anyOf": [
                   {
@@ -8566,6 +8972,17 @@
                 ],
                 "title": "Trash Root"
               },
+              "trashed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Trashed At"
+              },
               "size": {
                 "title": "Size",
                 "type": "integer"
@@ -8705,6 +9122,7 @@
               "root",
               "state",
               "trash_root",
+              "trashed_at",
               "size",
               "mime",
               "url",
@@ -8750,13 +9168,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -8916,13 +9339,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -9152,13 +9580,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -9358,13 +9791,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -9626,13 +10064,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -9927,13 +10370,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -10228,13 +10676,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -10504,13 +10957,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -10792,13 +11250,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -10977,13 +11440,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -11173,13 +11641,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -11803,13 +12276,18 @@
                   }
                 ],
                 "title": "Email"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
               "user_image",
-              "email"
+              "email",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -12264,7 +12742,14 @@
         },
         "properties": {
           "personal": {
-            "$ref": "#/$defs/RootLocation"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RootLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "organization": {
             "anyOf": [

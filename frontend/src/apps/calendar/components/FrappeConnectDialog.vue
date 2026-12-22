@@ -6,7 +6,7 @@ import { computed } from 'vue'
 import { erpnextLogo } from '@/platform/brand'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { useFrappeAccount, useFrappeConnect } from '@/platform/frappe-account'
-import { useScreenSize } from '@/platform/phone-width'
+import { PHONE_ACTION, useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const { account, connectedAs } = useFrappeAccount()
@@ -39,12 +39,19 @@ function onConnect() {
         <Button
           variant="solid"
           size="lg"
+          :class="PHONE_ACTION"
           class="w-full"
           :label="__('Connect')"
           :loading="connecting.isPending"
           @click="onConnect"
         />
-        <Button size="lg" class="w-full" :label="__('Not now')" @click="open = false" />
+        <Button
+          size="lg"
+          class="w-full"
+          :class="PHONE_ACTION"
+          :label="__('Not now')"
+          @click="open = false"
+        />
       </div>
       <div v-else class="flex justify-end gap-2">
         <Button size="md" :label="__('Not now')" @click="open = false" />

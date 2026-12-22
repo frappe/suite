@@ -35,6 +35,7 @@ describe('session', () => {
       systemManager: true,
       suiteAdmin: false,
       frappeAccount: false,
+      member: true,
     })
     expect(hasCapabilities(['jmap'], session)).toBe(true)
     expect(missingCapabilities(['jmap', 'systemManager'], session)).toEqual([])
@@ -54,6 +55,7 @@ describe('session', () => {
       systemManager: false,
       suiteAdmin: false,
       frappeAccount: false,
+      member: true,
     })
   })
 
@@ -69,6 +71,17 @@ describe('session', () => {
     expect(hasCapabilities(['systemManager'], session)).toBe(false)
     session.expire()
     expect(hasCapabilities(['suiteAdmin'], session)).toBe(false)
+  })
+
+  it('treats a Suite Guest, invited from outside the company, as not a member', async () => {
+    document.cookie = 'user_id=guest%40agency.example; path=/'
+    const request = vi.fn(async () => ({
+      name: 'guest@agency.example',
+      roles: { suite_guest: true, suite_admin: false, system_manager: false },
+    }))
+    const session = createSession(fromPartial<Transport>({ request }))
+    await session.refresh()
+    expect(session.capabilities.value.member).toBe(false)
   })
 
   it('logs in, refreshes, and logs out through transport', async () => {

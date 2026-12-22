@@ -185,11 +185,8 @@ class TestWebDAVProppatch(IntegrationTestCase):
     def test_a_reader_cannot_proppatch(self):
         """§12.1: PROPPATCH takes EDIT, so READ alone is refused with 403.
 
-        The mount is the caller's own Personal Root, and §11.2 refuses a grant
-        that names that root's own user inside it. The grant therefore names
-        `$GENERAL`, which the caller carries as well: nearest depth beats
-        identity tier (§5.1), so the node answers READ while the folder above
-        it stays MANAGE.
+        `restrict_owner` cuts off the caller's Manage from the root and gives
+        them Read on the file alone, so the folder above it stays MANAGE.
         """
         restrict_owner(self.file.name, READ)
         with self.assertRaises(DriveForbidden) as caught:

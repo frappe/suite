@@ -25,7 +25,7 @@ function eventResult(event: FoundEvent): PaletteSearchResult {
     icon: 'lucide-calendar text-ink-gray-7',
     location: formatWallClock(start, isAllDayEvent(event)),
     to: {
-      path: `/calendar/account/${encodeURIComponent(account)}/month/${start.year()}/${start.month() + 1}/${start.date()}`,
+      path: `/calendar/account/${encodeURIComponent(account)}/${start.year()}/${start.month() + 1}/${start.date()}`,
       query: { event: id, recurrence: event.recurrence_id || undefined, account },
     },
   }

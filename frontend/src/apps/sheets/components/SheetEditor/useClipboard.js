@@ -11,6 +11,8 @@ export function useClipboard({
   formulaInputRef,
   gridWrapRef,
   readOnly,
+  isOpening = () => false,
+  holdEdit = null,
   currentSheet,
   activeCell,
   clipboardHas,
@@ -88,10 +90,23 @@ export function useClipboard({
     clipboardHas.value = true
     getGrid().setMarchingAnts(src)
   }
-  async function onDocPaste(e) {
+  function keptPaste(e) {
+    const kept = new Map(
+      ['text/plain', 'text/html'].map((type) => [type, e.clipboardData?.getData(type) ?? '']),
+    )
+    return { clipboardData: { getData: (type) => kept.get(type) ?? '' } }
+  }
+
+  function onDocPaste(e) {
     if (!ownsKeyboard() || !_canvasActive('paste')) return
-    if (readOnly.value) return
+    if (readOnly.value && !(holdEdit && isOpening())) return
     e.preventDefault()
+    if (!readOnly.value) return _pasteFrom(e)
+    const kept = keptPaste(e)
+    holdEdit(() => void _pasteFrom(kept))
+  }
+
+  async function _pasteFrom(e) {
     const destSel = getGrid().getSelection()
     const sn = currentSheet.value
 

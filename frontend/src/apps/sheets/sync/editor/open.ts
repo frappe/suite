@@ -122,6 +122,7 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<NewSyn
   if (opened.kind === 'notOpened') {
     leave()
     if (opened.state === 'old') return { state: 'old' }
+    if (opened.state === 'unmoved') return { state: 'unmoved' }
     return { state: opened.state === 'failed' ? 'failed' : 'disabled' }
   }
 

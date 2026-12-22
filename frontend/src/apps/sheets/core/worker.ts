@@ -206,30 +206,39 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
       throw new ProtocolError(`range exceeds ${MAX_VIEWPORT_CELLS} cells`)
     }
     const includeStyles = field(p, 'includeStyles') === true
+    const includeNumFmts = field(p, 'includeNumFmts') === true
     const includeInputs = field(p, 'includeInputs') === true
     const includeNumbers = field(p, 'includeNumbers') === true
     const read = shownReads(w, field(p, 'dayFirst') === true)
 
     const values: string[][] = []
     const styles: ExtendedCellStyle[][] = []
+    const numFmts: string[][] = []
     const inputs: string[][] = []
     const numbers: number[] = []
     for (let r = r1; r <= r2; r++) {
       const valueRow: string[] = []
       const styleRow: ExtendedCellStyle[] = []
+      const numFmtRow: string[] = []
       const inputRow: string[] = []
       for (let c = c1; c <= c2; c++) {
         valueRow.push(read.getDisplayValue(sheet, r, c))
-        if (includeStyles) styleRow.push(read.getStyle(sheet, r, c))
+        if (includeStyles || includeNumFmts) {
+          const style = read.getStyle(sheet, r, c)
+          if (includeStyles) styleRow.push(style)
+          if (includeNumFmts) numFmtRow.push(style.style.num_fmt)
+        }
         if (includeInputs) inputRow.push(read.getInput(sheet, r, c))
         if (includeNumbers && w.isNumber(sheet, r, c)) numbers.push(r - r1, c - c1)
       }
       values.push(valueRow)
       if (includeStyles) styles.push(styleRow)
+      if (includeNumFmts) numFmts.push(numFmtRow)
       if (includeInputs) inputs.push(inputRow)
     }
     const result: ViewportResult = { values }
     if (includeStyles) result.styles = styles
+    if (includeNumFmts) result.numFmts = numFmts
     if (includeInputs) result.inputs = inputs
     if (includeNumbers) result.numbers = numbers
     return result

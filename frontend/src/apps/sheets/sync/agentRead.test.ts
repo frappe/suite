@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { agentRequest } from './agentRequest'
+import { Grid } from './grid'
 import { packedFiles } from './nextCopy'
 import type { ObjectType, ObjectValue, Step } from './steps'
 import { DATA, MAIN, set, TestWorkbook } from './test-workbook'
@@ -162,5 +163,71 @@ describe('agentRequest describe', () => {
         },
       ],
     })
+  })
+
+  it('finds the used range of a 900 by 10 sheet without reading the text of every cell', async () => {
+    const cells: Record<string, string> = {}
+    for (let r = 2; r <= 901; r++) for (const c of 'BCDEFGHIJK') cells[`${c}${r}`] = `${c}${r}`
+    const parts = packedFiles(new TestWorkbook().do(set(cells)).save(1)).map((file) =>
+      Buffer.from(file, 'base64'),
+    )
+    const texts = vi.spyOn(Grid.prototype, 'text')
+
+    const answer = await ask('describe', {}, parts)
+
+    expect(answer).toMatchObject({ sheets: [{ name: 'Main', used: 'B2:K901' }, { used: null }] })
+    expect(texts.mock.calls.length).toBeLessThan(500)
+    texts.mockRestore()
+  })
+})
+
+describe('agentRequest whole-sheet read of looks outside the values', () => {
+  const read = (...ops: Step[]) => ask('read', { include: 'formats' }, sheet(...ops))
+  const formatted = (
+    rows: [number, number, number][] | null,
+    cols: [number, number, number][] | null,
+  ) =>
+    ({
+      op: 'format',
+      sheet: MAIN,
+      ranges: [[rows, cols]],
+      set: { bold: true, backgroundColor: '#ffff00' },
+    }) satisfies Step
+  const look = { bold: true, backgroundColor: '#ffff00' }
+
+  it('answers a filled empty column down to the last used row', async () => {
+    expect(await read(formatted(null, [[0, 6, 1]]))).toMatchObject({
+      sheets: [{ formats: { F1: look, F2: look, F3: look } }, {}],
+    })
+  })
+
+  it('answers a bold empty row across the used columns', async () => {
+    expect(await read(formatted([[0, 6, 1]], null))).toMatchObject({
+      sheets: [{ formats: { A6: look, B6: look, C6: look } }, {}],
+    })
+  })
+
+  it('answers one formatted empty cell past the data', async () => {
+    expect(await read(formatted([[0, 8, 1]], [[0, 5, 1]]))).toMatchObject({
+      sheets: [{ formats: { E8: look } }, {}],
+    })
+  })
+
+  it('answers a look far from the values by that cell alone', async () => {
+    const answer = await read(formatted([[0, 40, 1]], [[0, 21, 1]]))
+    expect('sheets' in answer && Object.keys(answer.sheets[0]!.formats!)).toEqual(['U40'])
+  })
+
+  it('leaves a read without formats and a bounded read as they were', async () => {
+    const ops = [formatted(null, [[0, 6, 1]])]
+    const plain = await ask('read', {}, sheet(...ops))
+    expect('sheets' in plain && plain.sheets[0]).not.toHaveProperty('formats')
+    expect('sheets' in plain && plain.sheets[0]!.rows).toEqual([
+      ['a1'],
+      ['', 'b2', 'c2'],
+      ['', 'b3', '=B3'],
+    ])
+    const bounded = await ask('read', { range: 'Main!A1:C3', include: 'formats' }, sheet(...ops))
+    expect('sheets' in bounded && bounded.sheets[0]!.formats).toEqual({})
   })
 })

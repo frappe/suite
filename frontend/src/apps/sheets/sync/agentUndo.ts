@@ -2,6 +2,7 @@ import { colLabel } from '../utils/cells'
 import { coveredIn } from './agentBase'
 import { inStep, refuse } from './agentRefusal'
 import { isRecord } from './editor/values'
+import { fromRuns, type Axis } from './ids'
 import type { Lists } from './lists'
 import { composeSteps } from './session/compose'
 import { stillOwn } from './session/edits'
@@ -16,7 +17,7 @@ import {
   walkOf,
   type FormStep,
 } from './session/forms'
-import { editsOf, type Change, type Step } from './steps'
+import { editsOf, type Change, type SizeStep, type Step } from './steps'
 import type { SharedWorkbook } from './workbook'
 
 export function undoneRev(steps: unknown): number | null {
@@ -37,11 +38,13 @@ export function undoneSteps(
     for (const change of changes.slice(0, at)) workbook.apply(change)
     const results = workbook.apply(target)
     const form = undoForm(target.ops, results, rev, workbook.lists)
+    const sized = sizesSetBy(target.ops)
+    const putBack = sizesSetBy(form.filter((step): step is SizeStep => step.op === 'size'))
     const touchedAt = new Map<string, number>()
     changes.slice(at + 1).forEach((change, i) => {
       followChange(workbook, form, change, revs[at + 1 + i] ?? rev, touchedAt)
     })
-    return undoneAtHead(workbook, form, touchedAt)
+    return undoneAtHead(workbook, form, touchedAt, { sized, putBack })
   })
 }
 
@@ -67,6 +70,7 @@ function undoneAtHead(
   workbook: SharedWorkbook,
   form: FormStep[],
   touchedAt: ReadonlyMap<string, number>,
+  sizes: { sized: SizesSet; putBack: SizesSet },
 ): Step[] {
   const { lists } = workbook
   const owned = stillOwn(form, workbook)
@@ -79,6 +83,7 @@ function undoneAtHead(
   }
   const [gone] = composed.gone
   if (gone) refuse('undo_gone', nameOf(lists, gone.sheet))
+  checkSizes(workbook, sizes.sized, sizes.putBack)
   checkProtected(workbook, composed.steps)
   const { results, takeBack } = workbook.try(composed.steps)
   takeBack()
@@ -136,6 +141,44 @@ function refuseCut(lists: Lists, form: readonly FormStep[], owned: readonly Form
   return looks?.op === 'format'
     ? refuse('undo_looks', nameOf(lists, looks.sheet))
     : refuse('cant_undo')
+}
+
+const SIZE_FIELDS = ['size', 'hidden', 'manual'] as const
+
+type SizesSet = Map<string, { sheet: string; axis: Axis; set: Map<string, SizeStep['set']> }>
+
+function sizesSetBy(steps: readonly Step[]): SizesSet {
+  const sized: SizesSet = new Map()
+  for (const step of steps) {
+    if (step.op !== 'size') continue
+    const key = `${step.sheet}|${step.axis}`
+    const line = sized.get(key) ?? { sheet: step.sheet, axis: step.axis, set: new Map() }
+    sized.set(key, line)
+    for (const id of fromRuns(step.ids)) line.set.set(id, { ...line.set.get(id), ...step.set })
+  }
+  return sized
+}
+
+function checkSizes(workbook: SharedWorkbook, sized: SizesSet, putBack: SizesSet) {
+  const { lists } = workbook
+  for (const [key, { sheet, axis, set }] of sized) {
+    const line = lists.line(sheet, axis)
+    if (!line) continue
+    const now = new Map(workbook.lineSizes(sheet, axis))
+    for (const [id, fields] of set) {
+      const at = line.pos(id)
+      if (at < 0) continue
+      const size = now.get(id)
+      const holds = (want: SizeStep['set'] | undefined) =>
+        want !== undefined &&
+        SIZE_FIELDS.every(
+          (field) => want[field] === undefined || (size?.[field] ?? null) === want[field],
+        )
+      if (holds(fields) || holds(putBack.get(key)?.set.get(id))) continue
+      const name = axis === 'col' ? `column ${colLabel(at)}` : `row ${at + 1}`
+      refuse('undo_size', nameOf(lists, sheet), name)
+    }
+  }
 }
 
 function checkProtected(workbook: SharedWorkbook, steps: readonly Step[]) {

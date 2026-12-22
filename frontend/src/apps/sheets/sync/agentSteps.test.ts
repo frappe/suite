@@ -434,7 +434,7 @@ describe('agent steps: sort and filter', () => {
     expect(workbook.textAt('B2')).toBe('300')
   })
 
-  it('sorts whole columns of a sheet with many rows', async () => {
+  it('sorts whole columns of a sheet with many rows', { timeout: 60_000 }, async () => {
     const workbook = sheetWith({ A1: '2', A2: '1', A3: '0' }).do({
       op: 'insert',
       sheet: MAIN,

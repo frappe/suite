@@ -14,14 +14,14 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 
 ## Artifact format and placement
 
-- Publish the Meeting Summary as an editable Writer document titled `Summary` in the Original Transcript's **current** parent folder in the Room Owner's personal Drive. Never recompute the folder path by room title if the owner has already renamed or moved it.
+- Publish the Meeting Summary as an editable Writer document named after the summary's generated meeting title (falling back to the room title / `Summary`) in the Original Transcript's **current** parent folder in the Room Owner's personal Drive. Never recompute the folder path by room title if the owner has already renamed or moved it.
 - The Original Transcript remains read-only and unmodified.
 - Include an explicit partial-transcript notice when the source transcript is marked partial.
 - Structure the summary concisely without empty placeholder sections or inline timestamps:
-  - **Overview** (2–3 short sentences describing what was discussed and the main outcome).
+  - **Overview** (2–3 clear sentences describing what was discussed and the main outcome).
   - **Key Decisions** (included only when explicit decisions were made).
-  - **Action Items** (Writer task-list checkboxes; only explicit commitments attributed to an observed speaker, with owner set only when that speaker appears in the transcript).
-  - **Discussion Notes** (short, topic-grouped bullets for key context not already covered above).
+  - **Action Items** (Writer task-list checkboxes for agreed next steps and follow-ups, with owner set when clear from the transcript).
+  - **Discussion Notes** (thematic topic headings with 2–6 concrete, scannable bullets per topic preserving specific details).
   - **Open Questions** (included only when unresolved questions or follow-ups exist).
 - Write the summary in the Room Owner's configured Suite language (defaulting to English if unset), preserving proper names, numbers, identifiers, and domain terms verbatim.
 - Skip summarization silently (create no document and send no notification) when the transcript contains `[No speech detected]` or fewer than 50 spoken words.

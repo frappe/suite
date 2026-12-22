@@ -17,13 +17,13 @@ const SETTINGS_SECTION = "section[aria-label]:has(> div > button)";
 
 const FULL_ACCOUNT = {
 	is_jmap_configured: true,
-	roles: { system_manager: true, suite_admin: true },
+	roles: { system_manager: true, suite_admin: true, suite_guest: false },
 	capabilities: { jmap: true, systemManager: true },
 };
 
 const PLAIN_ACCOUNT = {
 	is_jmap_configured: false,
-	roles: { system_manager: false, suite_admin: false },
+	roles: { system_manager: false, suite_admin: false, suite_guest: false },
 	capabilities: { jmap: false, systemManager: false },
 };
 

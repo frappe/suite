@@ -8,25 +8,29 @@
     >
       <FilesPanel :drag="dragOn" />
     </AreaSidebar>
-    <PageHeader>
+    <PageHeader v-if="!locked || (narrow && signedIn)">
       <div class="flex w-full items-center justify-between gap-3">
-        <Breadcrumbs
-          v-if="!narrow"
-          :items="breadcrumbs"
-          :data-drop-crumbs="dragOn ? '' : undefined"
-          :class="
-            dragOn &&
-            '[&_a:has([data-drop-over])]:!bg-surface-blue-2 [&_a:has([data-drop-over])]:ring-1 [&_a:has([data-drop-over])]:ring-inset [&_a:has([data-drop-over])]:ring-outline-blue-3'
-          "
-        >
-          <template v-if="dragOn" #prefix="{ item }">
-            <span
-              v-if="typeof item.node === 'string'"
-              :data-drop-target="item.node"
-              :data-drop-over="dragOn.accepts(item.node) || undefined"
-            />
-          </template>
-        </Breadcrumbs>
+        <div v-if="!narrow" class="flex min-w-0 items-center gap-2">
+          <Breadcrumbs
+            :items="breadcrumbs"
+            :data-drop-crumbs="dragOn ? '' : undefined"
+            :class="
+              dragOn &&
+              '[&_a:has([data-drop-over])]:!bg-surface-blue-2 [&_a:has([data-drop-over])]:ring-1 [&_a:has([data-drop-over])]:ring-inset [&_a:has([data-drop-over])]:ring-outline-blue-3'
+            "
+          >
+            <template v-if="dragOn" #prefix="{ item }">
+              <span
+                v-if="typeof item.node === 'string'"
+                :data-drop-target="item.node"
+                :data-drop-over="dragOn.accepts(item.node) || undefined"
+              />
+            </template>
+          </Breadcrumbs>
+          <span v-if="fromLink" class="shrink-0 text-sm text-ink-gray-5">{{
+            __('Opened from a link')
+          }}</span>
+        </div>
         <div v-else class="flex min-w-0 items-center gap-2">
           <PageHeaderBackButton v-if="folderParent" :route="folderParent" class="shrink-0" />
           <h1 class="min-w-0 truncate">
@@ -340,6 +344,7 @@ import { downloadItems } from '../features/downloads'
 import type { DraggedItems } from '../features/dragMove'
 import { emptyState, type FilesDestination } from '../features/emptyState'
 import FilesListing from '../features/FilesListing.vue'
+import { hasFolderToPick } from '../features/folderPicker'
 import FolderPicker from '../features/FolderPicker.vue'
 import { folderTrail, type FolderTrail } from '../features/folderTrail'
 import { heldWhileRearranging, withCreatedRows } from '../features/heldRows'
@@ -395,11 +400,13 @@ import {
   LOCATION_LABELS,
   locationLabel,
   locationTitle,
+  openedFromLink,
   rootPath,
   trashLocation,
 } from '../internal/locations'
 import { slugify } from '../internal/slugify'
 import FilesPanel from './FilesPanel.vue'
+import { missingRootRedirect } from './missingRoot'
 
 type Destination = FilesDestination
 
@@ -413,6 +420,7 @@ const session = useSession()
 const { workspaceName } = useWorkspace()
 const signedIn = computed(() => session.status.value === 'authenticated')
 const discovered = useQuery(api.drive.roots.list, () => (signedIn.value ? {} : false))
+const canPickFolder = computed(() => hasFolderToPick(discovered.data ?? bootRoots()))
 const presentationVersion = ref(0)
 const picked = useListingSelection(() => listing.rows.map((row) => row.name))
 const searchText = ref(String(route.query.q ?? ''))
@@ -459,7 +467,7 @@ const inOwnSpace = computed(() => {
   if (props.destination === 'personal') return true
   if (props.destination !== 'folder') return false
   const root = trail.value?.[0]?.name
-  return !root || root === discovered.data?.personal.node
+  return !root || root === discovered.data?.personal?.node
 })
 const listedSort = computed<FilesSort>(() => {
   const { sort } = userPresentation.value
@@ -496,6 +504,13 @@ const detail = useQuery(api.drive.nodes.get, () =>
   parentId.value && concreteDestination.value
     ? { node: parentId.value, expand: 'access,breadcrumbs' }
     : false,
+)
+const fromLink = computed(
+  () =>
+    signedIn.value &&
+    props.destination === 'folder' &&
+    !!detail.data &&
+    openedFromLink(detail.data, knownRoots.value),
 )
 const locked = computed(
   () => isDriveLocked(detail.error) || (concreteDestination.value && isDriveLocked(listing.error)),
@@ -633,7 +648,7 @@ const trashRoot = computed(() => {
   return (
     (route.query.root === 'organization'
       ? knownRoots.value?.organization?.node
-      : knownRoots.value?.personal.node) ?? null
+      : knownRoots.value?.personal?.node) ?? null
   )
 })
 const childListing = useInfiniteQuery(api.drive.nodes.children, () =>
@@ -851,6 +866,16 @@ watch(
   },
 )
 watch(
+  () => [props.destination, discovered.data, route.query.root] as const,
+  ([destination, roots, trashTab]) => {
+    if (destination !== 'personal' && destination !== 'organization' && destination !== 'trash')
+      return
+    const to = missingRootRedirect(destination, roots ?? null, trashTab)
+    if (to) void router.replace(to)
+  },
+  { immediate: true },
+)
+watch(
   () => [props.destination, String(route.params.node ?? ''), discovered.data] as const,
   ([destination, id]) => {
     const root = destination === 'folder' ? rootPath(id, discovered.data) : null
@@ -907,9 +932,12 @@ watch(
 )
 
 const arrangeable = computed(() => concreteDestination.value && !isSearching.value)
-const dateColumn = computed<FilesDateColumn>(() =>
-  props.destination === 'recent' && !isSearching.value ? 'opened' : 'modified',
-)
+const dateColumn = computed<FilesDateColumn>(() => {
+  if (isSearching.value) return 'modified'
+  if (props.destination === 'recent') return 'opened'
+  if (props.destination === 'trash') return 'trashed'
+  return 'modified'
+})
 const offeredColumns = computed(() => FILES_COLUMNS.filter(isOfferedColumn))
 function isOfferedColumn(column: string) {
   if (column === 'owner') return !inOwnSpace.value
@@ -1034,7 +1062,7 @@ const bulkActions = computed(() => {
         },
       ]
     : [
-        ...(offered('move')
+        ...(offered('move') && canPickFolder.value
           ? [
               {
                 key: 'move',
@@ -1469,6 +1497,20 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
   const can = nodeActions(row, signedIn.value)
   const groups: { group: string; hideLabel: true; options: DropdownActionOption[] }[] = [
     {
+      group: 'Restore',
+      hideLabel: true,
+      options: can.restore
+        ? [
+            {
+              key: 'restore',
+              label: __('Restore'),
+              icon: 'lucide-undo-2',
+              onClick: () => trash.restore([itemOf(row)]),
+            },
+          ]
+        : [],
+    },
+    {
       group: 'Open',
       hideLabel: true,
       options: [
@@ -1528,7 +1570,7 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
               },
             ]
           : []),
-        ...(can.move
+        ...(can.move && canPickFolder.value
           ? [
               {
                 label: 'Move',
@@ -1537,7 +1579,7 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
               },
             ]
           : []),
-        ...(can.copy
+        ...(can.copy && canPickFolder.value
           ? [{ label: 'Make a copy', icon: 'lucide-copy', onClick: () => beginPicker(row, 'copy') }]
           : []),
         ...(can.star
@@ -1585,16 +1627,6 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
                 icon: 'lucide-trash-2',
                 theme: 'red' as const,
                 onClick: () => trashRow(row),
-              },
-            ]
-          : []),
-        ...(can.restore
-          ? [
-              {
-                key: 'restore',
-                label: 'Restore',
-                icon: 'lucide-undo-2',
-                onClick: () => trash.restore([itemOf(row)]),
               },
             ]
           : []),

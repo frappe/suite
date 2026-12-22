@@ -156,6 +156,7 @@ useShortcutsKey()
 const unavailable = computed(() => {
   const area = activeArea.value
   if (!area || session.status.value !== 'authenticated') return null
+  if (route.meta.allowGuest === true) return null
   const missing = missingCapabilities(area.requires, session)
   return missing.length
     ? describeUnavailable(area.label(), missing, !!session.user.value?.is_mail_server_configured)

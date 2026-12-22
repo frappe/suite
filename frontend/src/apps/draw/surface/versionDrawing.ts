@@ -27,6 +27,7 @@ export function createVersionDrawing(
   return {
     loading,
     editable: ref(false),
+    mayEdit: ref(false),
     canUndo: ref(false),
     canRedo: ref(false),
     peers: shallowRef<readonly PeerOnCanvas[]>([]),
@@ -44,6 +45,7 @@ export function createVersionDrawing(
     redo: () => false,
     flush: async () => {},
     storePicture: () => Promise.reject(new Error(__("A saved version can't be changed"))),
+    adoptPictures: async () => new Map(),
     pictureUrl,
     pointAt() {},
     select() {},

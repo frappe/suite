@@ -1,6 +1,7 @@
 import type { ChangedCell } from '../../collab/changes'
 import { cellId } from '../../utils/cells'
 import type { SavedCopy } from '../copy'
+import { OwnTexts } from '../session/ownTexts'
 import type { EditResult, SessionStatus, SheetSession } from '../session/types'
 import type { Style } from '../steps'
 import { readVersion, type StoredVersion } from '../versionFile'
@@ -81,6 +82,7 @@ export async function openVersion(bytes: Uint8Array<ArrayBuffer>): Promise<Sheet
     status: STATUS,
     listen: () => () => {},
     newIds: () => null,
+    waitingTexts: new OwnTexts(),
     edit: nothing,
     begin() {},
     finish: nothing,

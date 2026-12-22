@@ -97,7 +97,7 @@ export function readsOf(source: () => ReadSource): Workbook {
       return tab ? inputAt(tab, row - 1, col - 1) : ''
     },
     getStyle(name, row, col) {
-      const style = emptyBook().getStyle('Sheet1', 1, 1)
+      const style = plainStyle()
       const numFmt = cellAt(name, row, col)?.numFmt ?? 'general'
       return { ...style, style: { ...style.style, num_fmt: numFmt } }
     },
@@ -178,5 +178,5 @@ export function readsOf(source: () => ReadSource): Workbook {
   }
 }
 
-let blank: Workbook | null = null
-const emptyBook = () => (blank ??= createWorkbook())
+let plain: ReturnType<Workbook['getStyle']> | null = null
+const plainStyle = () => (plain ??= createWorkbook().getStyle('Sheet1', 1, 1))

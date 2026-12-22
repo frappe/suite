@@ -18,6 +18,7 @@ interface MenuItem {
 
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Avatar')),
+  ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Badge')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Checkbox')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Combobox')),
@@ -57,13 +58,31 @@ vi.mock('frappe-ui', async () => ({
         ]),
   }),
 }))
+const viewer = vi.hoisted(() => ({ member: true }))
+vi.mock('@/platform/session', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/platform/session')>()
+  const { computed } = await import('vue')
+  return {
+    ...original,
+    useSession: () => {
+      const session = original.useSession()
+      return {
+        ...session,
+        capabilities: computed(() => ({ ...session.capabilities.value, member: viewer.member })),
+      }
+    },
+  }
+})
 vi.mock('@/platform/feedback', () => ({
   confirm: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 let cleanup: (() => void) | undefined
-afterEach(() => cleanup?.())
+afterEach(() => {
+  cleanup?.()
+  viewer.member = true
+})
 
 const grant = (principal: string, role: number, extra: Partial<DriveGrant> = {}): DriveGrant => ({
   name: `g-${principal}`,
@@ -201,6 +220,47 @@ it('changes the org access from one role menu, with a check on the current role 
   choose(org, 'Remove')
   await vi.waitFor(() => expect(row(org).textContent).toContain('Not shared'))
   expect(local.has('$GENERAL')).toBe(false)
+})
+
+it('tags a Guest and offers them Edit at most, while a member can be given Manage', async () => {
+  const person = (id: string, full_name: string, is_guest: boolean) => ({
+    id,
+    full_name,
+    user_image: null,
+    email: id,
+    is_guest,
+  })
+  const { local, transport } = server()
+  local.set(
+    'zoe@partner.test',
+    grant('zoe@partner.test', 20, { person: person('zoe@partner.test', 'Zoe Park', true) }),
+  )
+  local.set(
+    'leo@northwind.test',
+    grant('leo@northwind.test', 20, { person: person('leo@northwind.test', 'Leo Das', false) }),
+  )
+  const { row, items } = await mount(transport)
+
+  expect(row('zoe@partner.test').textContent).toContain('Guest')
+  expect(items('zoe@partner.test').slice(0, 3)).toEqual(['View', 'Comment Selected', 'Edit'])
+  expect(items('zoe@partner.test')).not.toContain('Manage')
+  expect(row('leo@northwind.test').textContent).not.toContain('Guest')
+  expect(items('leo@northwind.test')).toContain('Manage')
+})
+
+it('tells a Guest they cannot share, without offering a Retry that cannot succeed', async () => {
+  viewer.member = false
+  const { transport } = server()
+  const refusing: Transport = {
+    request: async (operation, input) => {
+      if (operation.id !== 'node_get') throw new Error('Guests cannot share items')
+      return transport.request(operation, input)
+    },
+  }
+  const { root } = await mount(refusing)
+
+  expect(root.textContent).toContain('Guests cannot share items.')
+  expect(root.textContent).not.toContain('Could not load who has access')
 })
 
 it('asks before deleting a live link, and deletes an expired link at once', async () => {

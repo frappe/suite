@@ -1,7 +1,7 @@
 {
   "id": "/mail",
-  "name": "Frappe Mail",
-  "short_name": "Frappe Mail",
+  "name": "Mail",
+  "short_name": "Mail",
   "description": "Mail, powered by Frappe",
   "display": "standalone",
   "start_url": "/mail",

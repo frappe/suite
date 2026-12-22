@@ -59,6 +59,7 @@ describe('workspace', () => {
                 workspace_name: 'Northwind',
                 workspace_logo: '',
                 allow_public_links: false,
+                first_day_of_the_week: 'Sunday',
               },
             }),
           ),

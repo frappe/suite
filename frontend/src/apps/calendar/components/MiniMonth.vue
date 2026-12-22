@@ -46,13 +46,11 @@ import { computed, ref, watch } from 'vue'
 import MonthDay from '@/apps/calendar/components/MonthDay.vue'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { monthCells } from '@/apps/calendar/utils/monthCells'
-import { weekdayInitials } from '@/apps/calendar/utils/weekStart'
+import { weekdayInitials as weekdays } from '@/apps/calendar/utils/weekStart'
 import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{ month: number; year: number; selected?: Date }>()
 const emit = defineEmits<{ select: [date: Date] }>()
-
-const weekdays = weekdayInitials()
 
 const monthOf = () => dayjs(new Date(props.year, props.month, 1))
 const shown = ref(monthOf())

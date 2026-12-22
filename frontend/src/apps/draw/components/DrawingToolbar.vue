@@ -13,7 +13,7 @@ const tools: ReadonlyArray<{
   value: DrawingTool
   shortcut?: string
 }> = [
-  { label: __('Select'), icon: 'lucide-mouse-pointer-2', value: 'select', shortcut: 'Escape' },
+  { label: __('Select'), icon: 'lucide-mouse-pointer-2', value: 'select', shortcut: 'V' },
   { label: __('Rectangle'), icon: 'lucide-square', value: 'rectangle', shortcut: 'R' },
   { label: __('Diamond'), icon: 'lucide-diamond', value: 'diamond', shortcut: 'D' },
   { label: __('Ellipse'), icon: 'lucide-circle', value: 'ellipse', shortcut: 'O' },
@@ -59,7 +59,7 @@ const overflowTools = computed(() =>
           :key="tool.label"
           :text="
             tool.value === 'select'
-              ? 'Pointer - Esc'
+              ? 'Pointer - V'
               : tool.shortcut
                 ? `${tool.label} - ${tool.shortcut}`
                 : tool.label

@@ -1,8 +1,6 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
 
-import fnmatch
-import operator
 import re
 from collections import Counter
 from types import SimpleNamespace
@@ -12,16 +10,6 @@ from frappe.tests import IntegrationTestCase
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
 IGNORE_TEST_RECORD_DEPENDENCIES = []
-
-RELATIONS = {
-    "gt": operator.gt,
-    "ge": operator.ge,
-    "lt": operator.lt,
-    "le": operator.le,
-    "eq": operator.eq,
-    "ne": operator.ne,
-}
-
 
 GATE_BRANCH = re.compile(
     r'\s*(?:if|elsif) (.+?) \{\s*((?:addflag "[^"]*";\s*)*)'
@@ -75,32 +63,18 @@ def parse_gate(gate: str) -> list[tuple[str, set[str], str]]:
 def route_through_gate(
     gate: str, sender: str, spamtest: int, content_type: str = "text/plain"
 ) -> tuple[str, bool] | None:
-    """Evaluate the rendered gate for one message with RFC 5228/5231/5235/5232 semantics.
+    """Evaluate the rendered gate for one message, each branch's test read by the Sieve interpreter.
 
     Returns the mailbox the gate files the message into and whether it marks it unscreened, or None
-    when no branch matches — an implicit keep, where the server's own filtering picks the mailbox. Understands only the tests the
-    gate emits, and fails on anything else rather than guess.
+    when no branch matches — an implicit keep, where the server's own filtering picks the mailbox.
     """
 
+    from suite.mail.tests.sieve_interpreter import Message, deliver
+
+    message = Message((("From", sender), ("Content-Type", content_type)), spamtest)
+
     def evaluate(test: str) -> bool:
-        test = test.strip()
-        if test.startswith("anyof"):
-            results = [evaluate(t) for t in test[test.index("(") + 1 : test.rindex(")")].split(",")]
-            return any(results)
-        if test.startswith("allof"):
-            results = [evaluate(t) for t in test[test.index("(") + 1 : test.rindex(")")].split(",")]
-            return all(results)
-        if test.startswith("not "):
-            return not evaluate(test[4:])
-        if match := re.fullmatch(r'address :is "from" "(.+)"', test):
-            return sender.lower() == match[1].lower()
-        if match := re.fullmatch(r'address :domain :is "from" "(.+)"', test):
-            return sender.rpartition("@")[2].lower() == match[1].lower()
-        if match := re.fullmatch(r'header :matches "Content-Type" "(.+)"', test):
-            return fnmatch.fnmatch(content_type.lower(), match[1].lower())
-        if match := re.fullmatch(r'spamtest :value "(\w+)" :comparator "i;ascii-numeric" "(\d+)"', test):
-            return RELATIONS[match[1]](spamtest, int(match[2]))
-        raise AssertionError(f"Unrecognised Sieve test: {test}")
+        return bool(deliver(f'if {test} {{ addflag "matched"; }}', message).flags)
 
     return next(
         ((mailbox, "unscreened" in flags) for test, flags, mailbox in parse_gate(gate) if evaluate(test)),
@@ -212,12 +186,20 @@ class IntegrationTestSieveScript(IntegrationTestCase):
     def test_screening_gate_delivers_trusted_senders_to_the_inbox(self):
         gate = render_screening_gate(["boss@work.example", "@partner.example"])
 
-        for sender in ("boss@work.example", "anyone@partner.example", "me@own.example"):
+        senders = (
+            "boss@work.example",
+            "anyone@partner.example",
+            "someone@info.partner.example",
+            "me@own.example",
+        )
+        for sender in senders:
             for spamtest in range(11):
                 with self.subTest(sender=sender, spamtest=spamtest):
                     self.assertEqual(route_through_gate(gate, sender, spamtest), ("INBOX", False))
 
-        self.assertEqual(route_through_gate(gate, "someone@info.partner.example", 1), (KEEP, True))
+        for lookalike in ("someone@evilpartner.example", "someone@partner.example.org"):
+            with self.subTest(sender=lookalike):
+                self.assertEqual(route_through_gate(gate, lookalike, 1), (KEEP, True))
 
     def test_screening_gate_requires_what_it_uses(self):
         """RFC 5228: a script using an extension it does not require fails to compile, and the account
@@ -374,11 +356,24 @@ class IntegrationTestSieveScript(IntegrationTestCase):
         )
         self.assertEqual(
             _sender_match_condition("@example.com"),
-            'address :domain :is "from" "example.com"',
+            'address :domain :matches "from" ["example.com", "*.example.com"]',
         )
         self.assertIsNone(_sender_match_condition(""))
         self.assertIsNone(_sender_match_condition("   "))
         self.assertIsNone(_sender_match_condition("@"))
+
+    def test_a_screened_domain_carrying_a_wildcard_matches_only_itself(self):
+        from suite.mail.doctype.sieve_script.sieve_script import _sender_match_condition
+        from suite.mail.tests.sieve_interpreter import Message, deliver
+
+        condition = _sender_match_condition("@a*b?.example")
+
+        def matches(sender: str) -> bool:
+            return bool(deliver(f'if {condition} {{ addflag "m"; }}', Message((("From", sender),))).flags)
+
+        self.assertTrue(matches("x@a*b?.example"))
+        self.assertTrue(matches("x@mx.a*b?.example"))
+        self.assertFalse(matches("x@aXXbY.example"))
 
     def test_build_screening_block_with_domain(self):
         from suite.mail.doctype.sieve_script.sieve_script import _build_screening_block
@@ -387,7 +382,7 @@ class IntegrationTestSieveScript(IntegrationTestCase):
             "Rejected Emails", ["spammer@bad.com", "@bad-domain.io"], ["  discard;", "  stop;"]
         )
         self.assertIn('address :is "from" "spammer@bad.com"', block)
-        self.assertIn('address :domain :is "from" "bad-domain.io"', block)
+        self.assertIn('address :domain :matches "from" ["bad-domain.io", "*.bad-domain.io"]', block)
         self.assertIn("if anyof (", block)
         self.assertIn("# Rejected Emails", block)
 

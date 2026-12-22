@@ -4,217 +4,248 @@
       <DialogDescription class="sr-only">{{
         __('Choose the data range and the type of the chart.')
       }}</DialogDescription>
-      <div class="cd-body">
-        <div class="cd-section">
-          <p class="cd-label">{{ __('Source range') }}</p>
-          <div class="cd-range-row">
-            <FormControl
-              v-model="rangeInput"
-              type="text"
-              :placeholder="__('e.g. A1:D20')"
-              class="cd-range-input"
-              @blur="detect"
-              @keydown.enter.prevent="detect"
+      <div
+        class="flex flex-col gap-5 md:grid md:h-112 md:max-h-[calc(100dvh-18rem)] md:min-h-64 md:grid-cols-[minmax(0,1fr)_16rem]"
+      >
+        <div class="flex min-w-0 flex-col gap-3 md:min-h-0">
+          <TabButtons
+            v-model="chartType"
+            :options="chartTypeOptions"
+            :aria-label="__('Chart type')"
+          />
+          <div
+            class="h-72 shrink-0 overflow-hidden rounded-4 border border-outline-gray-2 bg-surface-base p-1 md:h-auto md:min-h-0 md:flex-1"
+          >
+            <ChartView
+              v-if="previewConfig"
+              :config="previewConfig"
+              :matrix="matrix"
+              :num-fmts="numFmts"
+              width="auto"
+              height="auto"
             />
-            <Button size="sm" variant="outline" :label="__('Detect')" @click="detect" />
-            <FormControl
-              type="checkbox"
-              v-model="hasHeader"
-              :label="__('First row is header')"
-              class="cd-header-toggle"
-              @change="onHeaderToggle"
-            />
-          </div>
-          <p v-if="rangeError" class="cd-error">{{ rangeError }}</p>
-        </div>
-
-        <div class="cd-section">
-          <p class="cd-label">{{ __('Chart type') }}</p>
-          <div class="cd-type-grid">
-            <button
-              v-for="t in CHART_TYPES"
-              :key="t"
-              class="cd-type-btn"
-              :class="{ 'cd-type-btn--active': chartType === t }"
-              @click="chartType = t"
+            <div
+              v-else
+              class="flex h-full items-center justify-center p-4 text-center text-sm text-ink-gray-5"
             >
-              <span :class="[CHART_ICONS[t], 'cd-type-icon']" aria-hidden="true" />
-              <span>{{ _label(t) }}</span>
-            </button>
+              {{ previewHint }}
+            </div>
           </div>
         </div>
 
-        <div v-if="columns.length" class="cd-grid">
-          <div class="cd-encoding">
-            <p class="cd-label">{{ __('Title') }}</p>
-            <FormControl v-model="title" type="text" :placeholder="__('(optional)')" />
+        <Tabs v-model="settingsTab" class="flex min-w-0 flex-col gap-3 md:min-h-0">
+          <TabList variant="subtle" :aria-label="__('Chart settings')">
+            <TabTrigger value="setup" :label="__('Setup')" />
+            <TabTrigger value="customize" :label="__('Customize')" />
+          </TabList>
 
-            <p class="cd-label" style="margin-top: 14px">
-              {{ chartType === 'pie' ? __('Labels') : __('X axis') }}
-            </p>
-            <Combobox
-              :model-value="String(xCol)"
-              :options="columnOptions"
-              trigger="button"
-              :placeholder="__('Pick a column')"
-              @update:model-value="onXAxisChange"
-            />
-
-            <p class="cd-label" style="margin-top: 14px">
-              {{ chartType === 'pie' ? __('Aggregate slices') : __('Aggregate') }}
-            </p>
-            <FormControl type="select" v-model="opts.aggregate" :options="CHART_AGGREGATIONS" />
-            <p v-if="opts.aggregate !== 'none'" class="cd-hint">
-              {{
-                chartType === 'pie'
-                  ? __('Rows sharing the same label are grouped and summarised.')
-                  : __('Rows sharing the same X value are grouped and summarised.')
-              }}
-            </p>
-
-            <div class="cd-series-head" style="margin-top: 14px">
-              <p class="cd-label" style="margin: 0">
-                {{ chartType === 'pie' ? __('Values') : __('Series') }}
-                <span class="cd-series-count">{{ yCols.length }} / {{ columns.length - 1 }}</span>
-              </p>
-              <Button
-                size="sm"
-                variant="ghost"
-                :label="__('Numeric only')"
-                @click="selectNumericSeries"
+          <TabPanel
+            value="setup"
+            class="-m-1 flex-col gap-4 p-1 data-[state=active]:flex md:min-h-0 md:flex-1 md:overflow-y-auto"
+          >
+            <div class="flex flex-col gap-2">
+              <div class="flex items-end gap-2">
+                <FormControl
+                  v-model="rangeInput"
+                  type="text"
+                  :label="__('Data range')"
+                  :placeholder="__('e.g. A1:D20')"
+                  class="min-w-0 flex-1"
+                  @blur="detect"
+                  @keydown.enter.prevent="detect"
+                />
+                <Button size="sm" variant="outline" :label="__('Detect')" @click="detect" />
+              </div>
+              <ErrorMessage :message="rangeError" />
+              <Checkbox
+                :model-value="hasHeader"
+                :label="__('First row is header')"
+                @update:model-value="onHeaderToggle"
               />
             </div>
-            <FormControl
-              v-model="seriesFilter"
-              type="text"
-              :placeholder="__('Filter columns…')"
-              class="cd-series-filter"
-            />
-            <div class="cd-series-list" ref="seriesListRef">
-              <div class="cd-series-row cd-series-row--master" @click="toggleMasterSelection">
-                <FormControl
-                  type="checkbox"
-                  :model-value="masterCheckState === 'all'"
-                  @update:model-value="toggleMasterSelection"
-                  @click.stop
-                />
-                <span class="cd-series-label">
-                  <strong>{{ masterCheckLabel }}</strong>
-                </span>
-              </div>
+
+            <template v-if="columns.length">
+              <Combobox
+                :model-value="String(xCol)"
+                :options="columnOptions"
+                trigger="button"
+                :label="chartType === 'pie' ? __('Labels') : __('X axis')"
+                :placeholder="__('Pick a column')"
+                @update:model-value="onXAxisChange"
+              />
+
               <div
-                v-for="col in filteredColumns"
-                :key="col.idx"
-                class="cd-series-row"
-                :class="{ 'cd-series-row--disabled': col.idx === xCol }"
-                @click="col.idx !== xCol && _toggleY(col.idx)"
+                class="flex flex-col gap-2"
+                role="group"
+                :aria-labelledby="`${headingId}-series`"
               >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-baseline gap-1.5">
+                    <span :id="`${headingId}-series`" class="text-sm text-ink-gray-5">{{
+                      chartType === 'pie' ? __('Values') : __('Series')
+                    }}</span>
+                    <span class="text-sm text-ink-gray-5"
+                      >{{ yCols.length }} / {{ columns.length - 1 }}</span
+                    >
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    :label="__('Numeric only')"
+                    @click="selectNumericSeries"
+                  />
+                </div>
                 <FormControl
-                  type="checkbox"
-                  :model-value="yCols.includes(col.idx)"
-                  :disabled="col.idx === xCol"
-                  @update:model-value="_toggleY(col.idx)"
-                  @click.stop
+                  v-model="seriesFilter"
+                  type="text"
+                  :placeholder="__('Filter columns…')"
+                  :aria-label="__('Filter columns')"
                 />
-                <span class="cd-series-label">{{ col.label }}</span>
-                <span v-if="col.isNumeric" class="cd-series-tag">#</span>
+                <template v-if="filteredColumns.length">
+                  <Checkbox
+                    :model-value="masterCheckState === 'all'"
+                    :indeterminate="masterCheckState === 'some'"
+                    :label="seriesFilter ? __('Select visible') : __('Select all')"
+                    @update:model-value="toggleMasterSelection"
+                  />
+                  <div class="-m-1 flex max-h-55 flex-col gap-2 overflow-y-auto p-1">
+                    <div
+                      v-for="col in filteredColumns"
+                      :key="col.idx"
+                      class="flex items-center justify-between gap-2"
+                    >
+                      <Checkbox
+                        class="min-w-0 [overflow-wrap:anywhere]"
+                        :model-value="yCols.includes(col.idx)"
+                        :label="col.label"
+                        @update:model-value="_toggleY(col.idx)"
+                      />
+                      <span
+                        v-if="col.isNumeric"
+                        class="rounded-1 bg-surface-gray-2 px-1.5 text-2xs-semibold text-ink-gray-6"
+                        :title="__('Numbers')"
+                        >#</span
+                      >
+                    </div>
+                  </div>
+                </template>
+                <div v-else class="py-3 text-center text-xs text-ink-gray-5">
+                  {{ __('No columns match "{0}"', [seriesFilter]) }}
+                </div>
               </div>
-              <div v-if="!filteredColumns.length" class="cd-series-empty">
-                {{ __('No columns match "{0}"', [seriesFilter]) }}
-              </div>
-            </div>
 
-            <p class="cd-label" style="margin-top: 14px">{{ __('Options') }}</p>
-            <div class="cd-options">
               <FormControl
-                v-if="chartType !== 'pie'"
-                type="checkbox"
-                v-model="opts.showLegend"
-                :label="__('Show legend')"
+                v-model="opts.aggregate"
+                type="select"
+                :label="__('Combine rows')"
+                :options="CHART_AGGREGATIONS"
+                :description="
+                  opts.aggregate === 'none'
+                    ? undefined
+                    : chartType === 'pie'
+                      ? __('Rows sharing the same label are grouped and summarised.')
+                      : __('Rows sharing the same X value are grouped and summarised.')
+                "
               />
-              <FormControl
-                type="checkbox"
-                v-model="opts.dataLabels"
-                :label="__('Show data labels')"
-              />
-              <FormControl
+            </template>
+          </TabPanel>
+
+          <TabPanel
+            value="customize"
+            class="-m-1 flex-col gap-4 p-1 data-[state=active]:flex md:min-h-0 md:flex-1 md:overflow-y-auto"
+          >
+            <FormControl
+              v-model="title"
+              type="text"
+              :label="__('Title')"
+              :placeholder="__('(optional)')"
+            />
+
+            <div class="flex flex-col gap-1" role="group" :aria-labelledby="`${headingId}-display`">
+              <span :id="`${headingId}-display`" class="mb-1 text-sm text-ink-gray-5">{{
+                __('Display')
+              }}</span>
+              <Switch v-if="chartType !== 'pie'" v-model="opts.showLegend" :label="__('Legend')" />
+              <Switch v-model="opts.dataLabels" :label="__('Data labels')" />
+              <Switch
                 v-if="chartType !== 'pie'"
-                type="checkbox"
                 v-model="opts.gridLines"
-                :label="__('Show grid lines')"
+                :label="__('Grid lines')"
               />
-              <FormControl
+              <Switch
                 v-if="chartType === 'line' || chartType === 'area'"
-                type="checkbox"
                 v-model="opts.smooth"
                 :label="__('Smooth curves')"
               />
-              <FormControl
+              <Switch
                 v-if="chartType === 'bar' || chartType === 'area'"
-                type="checkbox"
                 v-model="opts.stacked"
                 :label="__('Stacked')"
               />
             </div>
 
-            <div class="cd-colors-head" style="margin-top: 14px">
-              <p class="cd-label" style="margin: 0">{{ __('Colors') }}</p>
-              <Button
-                v-if="hasCustomColors"
-                size="sm"
-                variant="ghost"
-                :label="__('Reset')"
-                @click="resetColors"
-              />
-            </div>
-            <div class="cd-palettes">
-              <button
-                v-for="p in CHART_PALETTES"
-                :key="p.name"
-                type="button"
-                class="cd-palette"
-                :class="{ 'cd-palette--active': activePaletteName === p.name }"
-                :title="p.name"
-                @click="applyPalette(p)"
+            <div
+              class="flex flex-col gap-1.5"
+              role="group"
+              :aria-labelledby="`${headingId}-colours`"
+            >
+              <div class="flex min-h-7 items-center justify-between gap-2">
+                <span :id="`${headingId}-colours`" class="text-sm text-ink-gray-5">{{
+                  __('Colours')
+                }}</span>
+                <Button
+                  v-if="hasCustomColors"
+                  size="sm"
+                  variant="ghost"
+                  :label="__('Reset')"
+                  @click="resetColors"
+                />
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="p in paletteChoices"
+                  :key="p.name"
+                  type="button"
+                  class="flex h-6 w-12 overflow-hidden rounded-1 border"
+                  :class="
+                    p.active
+                      ? 'border-outline-gray-5 ring-2 ring-outline-gray-2'
+                      : 'border-outline-gray-2 hover:border-outline-gray-3'
+                  "
+                  :title="p.name"
+                  :aria-label="p.name"
+                  :aria-pressed="p.active"
+                  @click="opts.colorScheme = p.scheme"
+                >
+                  <span
+                    v-for="(c, i) in p.colors.slice(0, 5)"
+                    :key="i"
+                    class="flex-1"
+                    :style="{ background: c }"
+                  />
+                </button>
+              </div>
+              <div
+                v-if="chartType !== 'pie' && selectedSeries.length && effectiveColors.length"
+                class="mt-1 flex flex-col gap-1"
               >
-                <span
-                  v-for="(c, i) in p.colors.slice(0, 5)"
-                  :key="i"
-                  class="cd-palette-stop"
-                  :style="{ background: c }"
-                />
-              </button>
-            </div>
-            <div v-if="chartType !== 'pie' && selectedSeries.length" class="cd-series-colors">
-              <div v-for="s in selectedSeries" :key="s.idx" class="cd-series-color">
-                <ColorPicker
-                  :model-value="s.color"
-                  :title="__('{0} colour', [s.label])"
-                  :fallback="s.color"
-                  @update:model-value="setSeriesColor(s.idx, $event)"
-                />
-                <span class="cd-series-color-label">{{ s.label }}</span>
+                <div
+                  v-for="s in selectedSeries"
+                  :key="s.idx"
+                  class="flex min-w-0 items-center gap-2 text-sm text-ink-gray-8"
+                >
+                  <ColorPicker
+                    :model-value="s.color"
+                    :title="__('{0} colour', [s.label])"
+                    :fallback="s.color"
+                    @update:model-value="setSeriesColor(s.idx, $event)"
+                  />
+                  <span class="truncate">{{ s.label }}</span>
+                </div>
               </div>
             </div>
-          </div>
-
-          <div class="cd-preview">
-            <p class="cd-label">{{ __('Preview') }}</p>
-            <div class="cd-preview-frame">
-              <ChartView
-                v-if="previewConfig"
-                :config="previewConfig"
-                :matrix="previewMatrix"
-                :num-fmts="numFmts"
-                width="auto"
-                height="auto"
-              />
-              <div v-else class="cd-preview-placeholder">
-                {{ __('Pick a series to see a preview') }}
-              </div>
-            </div>
-          </div>
-        </div>
+          </TabPanel>
+        </Tabs>
       </div>
     </template>
 
@@ -233,29 +264,52 @@
 </template>
 
 <script setup>
-import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
-import { DialogDescription } from 'reka-ui'
-import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
-
 import {
-  CHART_AGGREGATIONS,
-  CHART_PALETTES,
-  CHART_TYPES,
-  ESPRESSO_PALETTE,
-} from '../../engine/charts.js'
+  Button,
+  Checkbox,
+  Combobox,
+  Dialog,
+  ErrorMessage,
+  FormControl,
+  Switch,
+  TabButtons,
+  TabList,
+  TabPanel,
+  Tabs,
+  TabTrigger,
+} from 'frappe-ui'
+import { DialogDescription } from 'reka-ui'
+import {
+  computed,
+  defineAsyncComponent,
+  effectScope,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowRef,
+  useId,
+  watch,
+} from 'vue'
+
+import { translate as __ } from '@/platform/translation'
+
+import { CHART_AGGREGATIONS, CHART_PALETTES, CHART_TYPES } from '../../engine/charts.js'
 import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
 import { parseCellId } from '../../utils/cells.js'
 import ColorPicker from './ColorPicker.vue'
 
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
-const CHART_ICONS = {
-  line: 'lucide-trending-up',
-  bar: 'lucide-chart-column',
-  area: 'lucide-activity',
-  pie: 'lucide-chart-pie',
-  scatter: 'lucide-git-commit-horizontal',
+const CHART_TYPE_LABELS = {
+  line: () => __('Line'),
+  bar: () => __('Bar'),
+  pie: () => __('Pie'),
+  area: () => __('Area'),
+  scatter: () => __('Scatter'),
 }
+const chartTypeOptions = computed(() =>
+  CHART_TYPES.map((value) => ({ value, label: CHART_TYPE_LABELS[value]() })),
+)
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -273,6 +327,8 @@ const show = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
+const headingId = useId()
+const settingsTab = ref('setup')
 const rangeInput = ref('')
 const rangeError = ref('')
 const chartType = ref('bar')
@@ -304,6 +360,11 @@ watch(show, (open) => {
   headerSetByHand = false
   encodingSetByHand = false
   detectedRange = ''
+  settingsTab.value = 'setup'
+  seriesFilter.value = ''
+  rangeError.value = ''
+  matrix.value = []
+  columns.value = []
   if (props.existingConfig) {
     const c = props.existingConfig
     rangeInput.value = c.sourceRange || ''
@@ -399,7 +460,8 @@ async function detect() {
   }
 }
 
-function onHeaderToggle() {
+function onHeaderToggle(on) {
+  hasHeader.value = on
   headerSetByHand = true
   detect()
 }
@@ -419,8 +481,7 @@ function onXAxisChange(opt) {
 
 const filteredColumns = computed(() => {
   const q = seriesFilter.value.trim().toLowerCase()
-  if (!q) return columns.value
-  return columns.value.filter((c) => c.label.toLowerCase().includes(q))
+  return columns.value.filter((c) => c.idx !== xCol.value && c.label.toLowerCase().includes(q))
 })
 
 function _toggleY(idx) {
@@ -434,15 +495,28 @@ function selectNumericSeries() {
   yCols.value = columns.value.filter((c) => c.idx !== xCol.value && c.isNumeric).map((c) => c.idx)
 }
 
+const chartTokens = shallowRef(null)
+const tokenScope = effectScope()
+onScopeDispose(() => tokenScope.stop())
+watch(
+  () => props.modelValue,
+  async (open) => {
+    if (!open || chartTokens.value) return
+    const { useChartTokens } = await import('frappe-ui/charts')
+    chartTokens.value ??= tokenScope.run(() => useChartTokens(ref()).tokens)
+  },
+  { immediate: true },
+)
+const defaultColors = computed(() => chartTokens.value?.value.categorical ?? [])
 const effectiveColors = computed(() =>
-  opts.colorScheme && opts.colorScheme.length ? opts.colorScheme : ESPRESSO_PALETTE,
+  opts.colorScheme && opts.colorScheme.length ? opts.colorScheme : defaultColors.value,
 )
 const hasCustomColors = computed(
   () => Array.isArray(opts.colorScheme) && opts.colorScheme.length > 0,
 )
 
 const activePaletteName = computed(() => {
-  if (!hasCustomColors.value) return 'Espresso'
+  if (!hasCustomColors.value) return null
   const cur = opts.colorScheme
   const match = CHART_PALETTES.find(
     (p) =>
@@ -460,16 +534,27 @@ const selectedSeries = computed(() =>
   })),
 )
 
-function applyPalette(p) {
-  opts.colorScheme = [...p.colors]
-}
+const paletteChoices = computed(() => [
+  {
+    name: __('Default'),
+    colors: defaultColors.value,
+    scheme: undefined,
+    active: !hasCustomColors.value,
+  },
+  ...CHART_PALETTES.map((p) => ({
+    name: p.name,
+    colors: p.colors,
+    scheme: [...p.colors],
+    active: activePaletteName.value === p.name,
+  })),
+])
 
 function setSeriesColor(colIdx, hex) {
   const pos = yCols.value.indexOf(colIdx)
   if (pos < 0) return
-  const base =
-    opts.colorScheme && opts.colorScheme.length ? [...opts.colorScheme] : [...ESPRESSO_PALETTE]
-  while (base.length <= pos) base.push(ESPRESSO_PALETTE[base.length % ESPRESSO_PALETTE.length])
+  const base = [...effectiveColors.value]
+  const fill = defaultColors.value.length ? defaultColors.value : [hex]
+  while (base.length <= pos) base.push(fill[base.length % fill.length])
   base[pos] = hex
   opts.colorScheme = base
 }
@@ -478,25 +563,17 @@ function resetColors() {
   opts.colorScheme = undefined
 }
 
-const _selectableVisible = computed(() => filteredColumns.value.filter((c) => c.idx !== xCol.value))
 const masterCheckState = computed(() => {
-  const sel = _selectableVisible.value
+  const sel = filteredColumns.value
   if (!sel.length) return 'none'
   const selectedHere = sel.filter((c) => yCols.value.includes(c.idx)).length
   if (selectedHere === 0) return 'none'
   if (selectedHere === sel.length) return 'all'
   return 'some'
 })
-const masterCheckLabel = computed(() => {
-  if (masterCheckState.value === 'all')
-    return seriesFilter.value ? 'Deselect visible' : 'Deselect all'
-  if (masterCheckState.value === 'some') return 'Deselect visible'
-  return seriesFilter.value ? 'Select visible' : 'Select all'
-})
-
 function toggleMasterSelection() {
   encodingSetByHand = true
-  const visibleIdx = _selectableVisible.value.map((c) => c.idx)
+  const visibleIdx = filteredColumns.value.map((c) => c.idx)
   if (masterCheckState.value === 'all') {
     yCols.value = yCols.value.filter((idx) => !visibleIdx.includes(idx))
   } else {
@@ -516,7 +593,11 @@ const previewConfig = computed(() => {
     options: { ...opts },
   }
 })
-const previewMatrix = computed(() => matrix.value)
+const previewHint = computed(() => {
+  if (columns.value.length) return __('Pick a series to see the chart')
+  if (rangeError.value || !rangeInput.value.trim()) return __('Enter a data range to see the chart')
+  return ''
+})
 
 const canCommit = computed(
   () => !!previewConfig.value && !rangeError.value && rangeInput.value.trim().length > 0,
@@ -537,9 +618,6 @@ function onConfirm() {
   show.value = false
 }
 
-function _label(t) {
-  return t.charAt(0).toUpperCase() + t.slice(1)
-}
 function _colLetter(idx) {
   let n = idx + 1,
     s = ''
@@ -557,272 +635,3 @@ function _autoDetectRange() {
   return `A1:${_colLetter(ext.maxCol)}${ext.maxRow + 1}`
 }
 </script>
-
-<style scoped>
-.cd-body {
-  max-height: calc(100dvh - 18rem);
-  min-height: 12rem;
-  overflow-y: auto;
-  margin: -4px;
-  padding: 4px;
-}
-.cd-section {
-  margin-bottom: 18px;
-}
-.cd-label {
-  @apply text-2xs;
-  font-weight: 600;
-  color: var(--ink-gray-6);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin: 0 0 6px;
-}
-
-.cd-range-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.cd-range-input {
-  flex: 1;
-}
-.cd-header-toggle {
-  flex-shrink: 0;
-}
-.cd-error {
-  @apply text-xs;
-  color: var(--ink-red-5);
-  margin: 4px 0 0;
-}
-.cd-hint {
-  @apply text-2xs;
-  color: var(--ink-gray-5);
-  margin: 5px 0 0;
-  line-height: 1.4;
-}
-
-.cd-type-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-}
-.cd-type-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 8px;
-  cursor: pointer;
-  background: var(--surface-base);
-  border: 1px solid var(--outline-gray-2);
-  font: inherit;
-  @apply rounded-4 text-xs;
-  color: var(--ink-gray-7);
-  transition:
-    background 0.12s,
-    border-color 0.12s,
-    color 0.12s;
-}
-.cd-type-btn:hover {
-  background: var(--surface-gray-2);
-  border-color: var(--outline-gray-3);
-}
-.cd-type-btn--active {
-  background: var(--surface-gray-3);
-  border-color: var(--outline-gray-4);
-  color: var(--ink-gray-9);
-  font-weight: 500;
-}
-.cd-type-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.cd-grid {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 18px;
-  align-items: stretch;
-  min-height: 380px;
-}
-.cd-encoding {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.cd-series-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.cd-series-count {
-  @apply text-2xs;
-  font-weight: 500;
-  color: var(--ink-gray-5);
-  margin-left: 6px;
-  letter-spacing: 0;
-}
-.cd-series-filter {
-  margin-bottom: 6px;
-}
-
-.cd-series-list {
-  @apply rounded-4;
-  border: 1px solid var(--outline-gray-2);
-  padding: 6px;
-  max-height: 220px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.cd-series-row {
-  @apply rounded-1 text-sm;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  color: var(--ink-gray-8);
-  cursor: pointer;
-}
-.cd-series-row:hover {
-  background: var(--surface-gray-2);
-}
-.cd-series-row--master {
-  @apply shadow-sm rounded-tl-4 rounded-tr-4;
-  position: sticky;
-  top: -6px;
-  background: var(--surface-elevation-2);
-  border-bottom: 1px solid var(--outline-gray-2);
-  margin: -6px -6px 4px;
-  padding: 8px 12px;
-  z-index: 2;
-}
-.cd-series-row--master strong {
-  color: var(--ink-gray-7);
-  font-weight: 500;
-}
-.cd-series-row--master:hover {
-  background: var(--surface-gray-1);
-}
-.cd-series-row--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.cd-series-row--disabled:hover {
-  background: transparent;
-}
-.cd-series-label {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cd-series-tag {
-  @apply text-2xs rounded-1;
-  padding: 1px 5px;
-  background: var(--surface-gray-2);
-  color: var(--ink-gray-6);
-  font-weight: 600;
-}
-.cd-series-empty {
-  @apply text-xs;
-  padding: 12px 6px;
-  text-align: center;
-  color: var(--ink-gray-5);
-}
-
-.cd-options {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cd-colors-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.cd-palettes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.cd-palette {
-  @apply rounded-3;
-  display: flex;
-  overflow: hidden;
-  cursor: pointer;
-  height: 24px;
-  width: 56px;
-  padding: 0;
-  background: none;
-  border: 1px solid var(--outline-gray-2);
-  transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
-}
-.cd-palette:hover {
-  border-color: var(--outline-gray-3);
-}
-.cd-palette--active {
-  border-color: var(--outline-gray-4);
-  box-shadow: 0 0 0 2px var(--surface-gray-3);
-}
-.cd-palette-stop {
-  flex: 1;
-}
-
-.cd-series-colors {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
-}
-.cd-series-color {
-  @apply text-sm;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-gray-8);
-  min-width: 0;
-}
-.cd-series-color-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cd-preview {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.cd-preview-frame {
-  @apply rounded-4;
-  flex: 1;
-  background: var(--surface-gray-1);
-  border: 1px solid var(--outline-gray-2);
-  min-height: 320px;
-  display: flex;
-  align-items: stretch;
-  justify-content: stretch;
-  overflow: hidden;
-  padding: 8px;
-}
-.cd-preview-frame > * {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-.cd-preview-placeholder {
-  @apply text-xs;
-  color: var(--ink-gray-5);
-}
-</style>

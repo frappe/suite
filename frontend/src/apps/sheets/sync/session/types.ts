@@ -10,6 +10,7 @@ import type {
   Step,
 } from '../steps'
 import type { SharedWorkbook } from '../workbook'
+import type { OwnTexts } from './ownTexts'
 
 export interface CellPlace {
   sheet: string
@@ -168,6 +169,7 @@ export interface SheetSession {
   readonly status: SessionStatus
   listen(events: SessionEvents): () => void
   newIds(count: number): Run | null
+  readonly waitingTexts: OwnTexts
   edit(edits: Edit | readonly Edit[], memo?: unknown): EditResult
   begin(): void
   finish(memo?: unknown): EditResult
@@ -227,7 +229,7 @@ export interface SessionHost {
   joinRooms(rooms: RoomKeys): void
 }
 
-export type NotOpened = 'old' | 'preparing' | 'failed'
+export type NotOpened = 'old' | 'unmoved' | 'preparing' | 'failed'
 
 export type OpenedSheet = { state: 'open'; session: SheetSession } | { state: NotOpened }
 

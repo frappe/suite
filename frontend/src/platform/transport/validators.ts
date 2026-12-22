@@ -7,6 +7,10 @@ import type {
   AccountGetOutput,
   AccountPatchInput,
   AccountPatchOutput,
+  AccountSessionsListInput,
+  AccountSessionsListOutput,
+  AccountSessionsRevokeInput,
+  AccountSessionsRevokeOutput,
   AdminHealthGetInput,
   AdminHealthGetOutput,
   ErrorsPostInput,
@@ -1010,6 +1014,81 @@ export const operationFrappeAccountDelete: Validators<
   },
 }
 
+export const operationAccountSessionsList: Validators<
+  AccountSessionsListInput,
+  AccountSessionsListOutput
+> = {
+  validateInput(value: unknown): asserts value is AccountSessionsListInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'account_sessions_list input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is AccountSessionsListOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          SessionInfo: {
+            properties: {
+              sid: { title: 'Sid', type: 'string' },
+              device: { title: 'Device', type: 'string' },
+              device_type: {
+                enum: ['desktop', 'mobile', 'tablet', 'unknown'],
+                title: 'Device Type',
+                type: 'string',
+              },
+              ip_address: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Ip Address' },
+              last_active: { title: 'Last Active', type: 'string' },
+              is_current: { title: 'Is Current', type: 'boolean' },
+            },
+            required: ['sid', 'device', 'device_type', 'ip_address', 'last_active', 'is_current'],
+            title: 'SessionInfo',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/SessionInfo' },
+        type: 'array',
+      },
+      'account_sessions_list output',
+    )
+  },
+}
+
+export const operationAccountSessionsRevoke: Validators<
+  AccountSessionsRevokeInput,
+  AccountSessionsRevokeOutput
+> = {
+  validateInput(value: unknown): asserts value is AccountSessionsRevokeInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          session_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Session Id' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'account_sessions_revoke input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is AccountSessionsRevokeOutput {
+    assertSchema(
+      value,
+      {
+        properties: { count: { title: 'Count', type: 'integer' } },
+        required: ['count'],
+        title: 'CountOutput',
+        type: 'object',
+      },
+      'account_sessions_revoke output',
+    )
+  },
+}
+
 export const operationGetPreferences: Validators<GetPreferencesInput, GetPreferencesOutput> = {
   validateInput(value: unknown): asserts value is GetPreferencesInput {
     assertSchema(
@@ -1192,8 +1271,9 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
             properties: {
               system_manager: { title: 'System Manager', type: 'boolean' },
               suite_admin: { title: 'Suite Admin', type: 'boolean' },
+              suite_guest: { title: 'Suite Guest', type: 'boolean' },
             },
-            required: ['system_manager', 'suite_admin'],
+            required: ['system_manager', 'suite_admin', 'suite_guest'],
             title: 'AccountRoles',
             type: 'object',
           },
@@ -1231,8 +1311,9 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
             properties: {
               system_manager: { title: 'System Manager', type: 'boolean' },
               suite_admin: { title: 'Suite Admin', type: 'boolean' },
+              suite_guest: { title: 'Suite Guest', type: 'boolean' },
             },
-            required: ['system_manager', 'suite_admin'],
+            required: ['system_manager', 'suite_admin', 'suite_guest'],
             title: 'AccountRoles',
             type: 'object',
           },
@@ -1295,6 +1376,11 @@ export const operationSiteGet: Validators<SiteGetInput, SiteGetOutput> = {
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [
           'is_onboarded',
@@ -1302,6 +1388,7 @@ export const operationSiteGet: Validators<SiteGetInput, SiteGetOutput> = {
           'workspace_name',
           'workspace_logo',
           'allow_public_links',
+          'first_day_of_the_week',
         ],
         title: 'Site',
         type: 'object',
@@ -1366,6 +1453,11 @@ export const operationSitePatchCompleteOnboarding: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [
           'is_onboarded',
@@ -1373,6 +1465,7 @@ export const operationSitePatchCompleteOnboarding: Validators<
           'workspace_name',
           'workspace_logo',
           'allow_public_links',
+          'first_day_of_the_week',
         ],
         title: 'Site',
         type: 'object',
@@ -1395,6 +1488,11 @@ export const operationSitePatchUpdateSiteSettings: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [],
         additionalProperties: false,
@@ -1413,6 +1511,11 @@ export const operationSitePatchUpdateSiteSettings: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           allow_public_links: { title: 'Allow Public Links', type: 'boolean' },
+          first_day_of_the_week: {
+            enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            title: 'First Day Of The Week',
+            type: 'string',
+          },
         },
         required: [
           'is_onboarded',
@@ -1420,6 +1523,7 @@ export const operationSitePatchUpdateSiteSettings: Validators<
           'workspace_name',
           'workspace_logo',
           'allow_public_links',
+          'first_day_of_the_week',
         ],
         title: 'Site',
         type: 'object',
@@ -1449,6 +1553,7 @@ export const operationUsersGet: Validators<UsersGetInput, UsersGetOutput> = {
               full_name: { title: 'Full Name', type: 'string' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               is_admin: { title: 'Is Admin', type: 'boolean' },
+              is_guest: { title: 'Is Guest', type: 'boolean' },
               enabled: { title: 'Enabled', type: 'boolean' },
               account: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Account' },
               setup_status: { title: 'Setup Status', type: 'string' },
@@ -1460,6 +1565,7 @@ export const operationUsersGet: Validators<UsersGetInput, UsersGetOutput> = {
               'full_name',
               'user_image',
               'is_admin',
+              'is_guest',
               'enabled',
               'account',
               'setup_status',
@@ -1523,6 +1629,7 @@ export const operationUsersPatch: Validators<UsersPatchInput, UsersPatchOutput> 
         properties: {
           user: { title: 'User', type: 'string' },
           is_admin: { title: 'Is Admin', type: 'boolean' },
+          is_guest: { title: 'Is Guest', type: 'boolean' },
           enabled: { title: 'Enabled', type: 'boolean' },
           full_name: { title: 'Full Name', type: 'string' },
         },
@@ -1545,6 +1652,7 @@ export const operationUsersPatch: Validators<UsersPatchInput, UsersPatchOutput> 
               full_name: { title: 'Full Name', type: 'string' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               is_admin: { title: 'Is Admin', type: 'boolean' },
+              is_guest: { title: 'Is Guest', type: 'boolean' },
               enabled: { title: 'Enabled', type: 'boolean' },
               account: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Account' },
               setup_status: { title: 'Setup Status', type: 'string' },
@@ -1556,6 +1664,7 @@ export const operationUsersPatch: Validators<UsersPatchInput, UsersPatchOutput> 
               'full_name',
               'user_image',
               'is_admin',
+              'is_guest',
               'enabled',
               'account',
               'setup_status',
@@ -1579,7 +1688,11 @@ export const operationInvitationsPost: Validators<InvitationsPostInput, Invitati
       value,
       {
         type: 'object',
-        properties: { emails: { title: 'Emails', type: 'string' } },
+        properties: {
+          emails: { title: 'Emails', type: 'string' },
+          guest: { title: 'Guest', type: 'boolean' },
+          drive_bytes: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Drive Bytes' },
+        },
         required: ['emails'],
         additionalProperties: false,
         $defs: {},
@@ -1682,10 +1795,11 @@ export const operationPeopleGet: Validators<PeopleGetInput, PeopleGetOutput> = {
               email: { title: 'Email', type: 'string' },
               full_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Full Name' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              is_guest: { title: 'Is Guest', type: 'boolean' },
               has_access: { title: 'Has Access', type: 'boolean' },
               is_blocked: { title: 'Is Blocked', type: 'boolean' },
             },
-            required: ['kind', 'name', 'email', 'full_name', 'user_image'],
+            required: ['kind', 'name', 'email', 'full_name', 'user_image', 'is_guest'],
             title: 'PersonUser',
             type: 'object',
           },
@@ -1736,10 +1850,11 @@ export const operationPeopleLookup: Validators<PeopleLookupInput, PeopleLookupOu
               email: { title: 'Email', type: 'string' },
               full_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Full Name' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              is_guest: { title: 'Is Guest', type: 'boolean' },
               has_access: { title: 'Has Access', type: 'boolean' },
               is_blocked: { title: 'Is Blocked', type: 'boolean' },
             },
-            required: ['kind', 'name', 'email', 'full_name', 'user_image'],
+            required: ['kind', 'name', 'email', 'full_name', 'user_image', 'is_guest'],
             title: 'PersonUser',
             type: 'object',
           },

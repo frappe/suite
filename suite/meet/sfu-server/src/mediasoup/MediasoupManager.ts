@@ -1243,30 +1243,36 @@ export class MediasoupManager {
 			return;
 		}
 
+		const tasks: Promise<void>[] = [];
 		const started: string[] = [];
 		for (const [peerId, peer] of room.peers) {
 			for (const producer of peer.producers.values()) {
 				if (producer.kind !== 'audio' || producer.closed) continue;
 
-				try {
-					await sttManager.startTranscription(
-						roomId,
-						peerId,
-						peer.info.name,
-						producer,
-						peer.info.userId,
-					);
-					started.push(peerId);
-				} catch (error) {
-					loggers.mediasoupManager.warn(
-						'Failed to start STT for existing producer %s in room %s: %s',
-						producer.id,
-						roomId,
-						error instanceof Error ? error.message : String(error),
-					);
-				}
+				tasks.push(
+					sttManager
+						.startTranscription(
+							roomId,
+							peerId,
+							peer.info.name,
+							producer,
+							peer.info.userId,
+						)
+						.then(() => {
+							started.push(peerId);
+						})
+						.catch((error) => {
+							loggers.mediasoupManager.warn(
+								'Failed to start STT for existing producer %s in room %s: %s',
+								producer.id,
+								roomId,
+								error instanceof Error ? error.message : String(error),
+							);
+						}),
+				);
 			}
 		}
+		await Promise.all(tasks);
 
 		if (started.length > 0) {
 			loggers.mediasoupManager.info(

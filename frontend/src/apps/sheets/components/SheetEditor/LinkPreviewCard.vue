@@ -1,7 +1,8 @@
 <template>
-  <div
+  <FloatingPanel
     v-if="open"
-    class="sn-lp-card absolute z-40 w-[340px] overflow-hidden rounded-6 border border-outline-gray-1 bg-surface-elevation-2 shadow-2xl"
+    kind="card"
+    class="sn-lp-card w-85 overflow-hidden"
     :style="style"
     @mouseenter="$emit('enter')"
     @mouseleave="$emit('leave')"
@@ -81,7 +82,7 @@
       <span class="text-xs text-ink-gray-6">{{ __('Replace URL with its title?') }}</span>
       <Button variant="subtle" size="sm" :label="__('Replace')" @click="$emit('replace')" />
     </div>
-  </div>
+  </FloatingPanel>
 </template>
 
 <script setup>
@@ -91,6 +92,7 @@ import { computed, ref, watch } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { showFailure } from './feedback'
+import FloatingPanel from './FloatingPanel.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },

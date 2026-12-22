@@ -58,6 +58,7 @@ it('keeps an invite draft after refusal and sends its success event only after a
     root.remove()
   }
   const input = root.querySelector('textarea')!
+  expect(root.textContent).not.toContain('Guest')
   const submit = () =>
     input.dispatchEvent(
       new KeyboardEvent('keydown', {

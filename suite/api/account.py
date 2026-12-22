@@ -9,8 +9,10 @@ from suite.mail.utils.user import can_use_mail
 from suite.suite_core.administration import require_admin
 from suite.suite_core.setup import build_setup_args, uses_suite_setup_wizard
 from suite.utils import user_context
+from suite.utils.user import GUEST_ROLE
 
 ALLOWED_LOGO_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
+WEEKDAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
 SIGNUP_ROLES = ["Suite User"]
 
 
@@ -83,6 +85,20 @@ def update_public_links(allow_public_links: bool) -> None:
     require_admin()
     settings = frappe.get_single("Suite Settings")
     settings.allow_public_links = 1 if allow_public_links else 0
+    settings.save(ignore_permissions=True)
+
+
+def get_week_start() -> str:
+    """The weekday every calendar in the workspace starts its week on: System Settings' First Day of the Week."""
+    return frappe.db.get_single_value("System Settings", "first_day_of_the_week") or "Sunday"
+
+
+def update_week_start(first_day_of_the_week: str) -> None:
+    require_admin()
+    if first_day_of_the_week not in WEEKDAYS:
+        frappe.throw(_("Choose a day of the week"))
+    settings = frappe.get_single("System Settings")
+    settings.first_day_of_the_week = first_day_of_the_week
     settings.save(ignore_permissions=True)
 
 
@@ -183,6 +199,7 @@ def get_invite_roles() -> list[str]:
     for role, granted in allowed_roles.items():
         if role in user_roles:
             roles.update(granted)
+    roles.discard(GUEST_ROLE)
     return list(roles)
 
 

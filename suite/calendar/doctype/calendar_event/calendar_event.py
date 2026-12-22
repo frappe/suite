@@ -941,7 +941,7 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
         url = frappe.utils.get_url()
         link = f"{url}/calendar/account/{account}"
         if start_dt:
-            link += f"/day/{start_dt.year}/{start_dt.month}/{start_dt.day}?event={quote(event_id, safe='')}"
+            link += f"/{start_dt.year}/{start_dt.month}/{start_dt.day}?event={quote(event_id, safe='')}"
             if recurrence_id:
                 link += f"&recurrence={quote(recurrence_id, safe='')}"
 

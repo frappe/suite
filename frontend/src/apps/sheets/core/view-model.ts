@@ -191,7 +191,8 @@ export function createViewModel(): ViewModel {
     },
 
     colWidth: (c) => colW[c] ?? defaultColW,
-    rowHeight: (r) => rowH[r] ?? fitRowH[r] ?? defaultRowH,
+    rowHeight: (r) =>
+      (manualRows.has(r) ? rowH[r] : (fitRowH[r] ?? rowH[r])) ?? fitRowH[r] ?? defaultRowH,
     setColWidth(c, w) {
       colW[c] = Math.max(MIN_COL_W, w)
       sizesRevision++

@@ -10,6 +10,8 @@ import frappe
 from frappe import _
 from frappe.utils.password import get_encryption_key
 
+from suite.drive._core.roles import EDIT
+
 LINK_HEADER_LIMIT = 20
 LINK_TOKEN_LENGTH = 22
 TICKET_CONTEXT = b"suite-drive-link-ticket"
@@ -64,6 +66,21 @@ class Principals:
     link_tickets: tuple[tuple[str, str, str], ...] = ()
     is_system: bool = False
     agent: Agent | None = None
+    is_guest: bool = False
+    home: str | None = None
+
+    def limit(self, root: str | None, role: int) -> int:
+        """Cap what a grant in the tree under `root` gives a Guest at Edit, outside their own Personal root.
+
+        A Guest is a person from outside the company. They never hold Manage on
+        what is shared with them, whatever the grant says. `home` is the root
+        node of their own Personal root, if they have one: what they keep
+        anywhere in it is theirs. They still share nothing, even there
+        (`access.can_share`).
+        """
+        if not self.is_guest or (root is not None and root == self.home):
+            return role
+        return min(role, EDIT)
 
     def all(self) -> tuple[str, ...]:
         """Return principals in their structural own/open order."""

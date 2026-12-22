@@ -30,6 +30,12 @@ export class ObjectIds {
     this.tabs.set(sheet, ids)
   }
 
+  copy(from: string, to: string): void {
+    const ids = new Map<string, string>()
+    for (const [key, id] of this.tabs.get(from) ?? []) ids.set(key, `${to}/${id}`)
+    this.tabs.set(to, ids)
+  }
+
   at(type: ObjectType, { id: sheet }: Tab, key: string, unknown = newItemId()): string {
     const ids = this.tabs.get(sheet) ?? new Map<string, string>()
     this.tabs.set(sheet, ids)

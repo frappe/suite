@@ -613,6 +613,65 @@ const operationFrappeAccountDelete: MutationRef<
   loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
 }
 
+export type AccountSessionsListOutputSessionInfo = {
+  sid: string
+  device: string
+  device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown'
+  ip_address: string | null
+  last_active: string
+  is_current: boolean
+}
+
+export type AccountSessionsListInput = Record<string, never>
+
+export type AccountSessionsListOutput = Array<AccountSessionsListOutputSessionInfo>
+
+export type AccountSessionsListError = never
+
+const operationAccountSessionsList: QueryRef<
+  AccountSessionsListInput,
+  AccountSessionsListOutput,
+  AccountSessionsListError
+> = {
+  id: 'account_sessions_list',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'account.listSessions',
+  method: 'GET',
+  path: 'account/sessions',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationAccountSessionsList,
+}
+
+export type AccountSessionsRevokeInput = { session_id?: string | null }
+
+export type AccountSessionsRevokeOutput = { count: number }
+
+export type AccountSessionsRevokeError = 'BadRequest' | 'DoesNotExistError' | 'PermissionError'
+
+const operationAccountSessionsRevoke: MutationRef<
+  AccountSessionsRevokeInput,
+  AccountSessionsRevokeOutput,
+  AccountSessionsRevokeError
+> = {
+  id: 'account_sessions_revoke',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'account.revokeSessions',
+  method: 'POST',
+  path: 'account/sessions/revoke',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'DoesNotExistError', 'PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationAccountSessionsRevoke,
+}
+
 export type GetPreferencesInput = Record<string, never>
 
 export type GetPreferencesOutput = {
@@ -727,7 +786,11 @@ export type AccountGetOutputAccount = {
   frappe_account: boolean
 }
 
-export type AccountGetOutputAccountRoles = { system_manager: boolean; suite_admin: boolean }
+export type AccountGetOutputAccountRoles = {
+  system_manager: boolean
+  suite_admin: boolean
+  suite_guest: boolean
+}
 
 export type AccountGetInput = Record<string, never>
 
@@ -750,7 +813,11 @@ const operationAccountGet: QueryRef<AccountGetInput, AccountGetOutput, AccountGe
   loadValidators: async () => (await import('./validators')).operationAccountGet,
 }
 
-export type AccountPatchOutputAccountRoles = { system_manager: boolean; suite_admin: boolean }
+export type AccountPatchOutputAccountRoles = {
+  system_manager: boolean
+  suite_admin: boolean
+  suite_guest: boolean
+}
 
 export type AccountPatchInput = { welcomed?: true; get_started_hidden?: boolean }
 
@@ -797,6 +864,8 @@ export type SiteGetOutput = {
   workspace_name: string
   workspace_logo: string
   allow_public_links: boolean
+  first_day_of_the_week:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SiteGetError = never
@@ -845,6 +914,8 @@ export type SitePatchCompleteOnboardingOutput = {
   workspace_name: string
   workspace_logo: string
   allow_public_links: boolean
+  first_day_of_the_week:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SitePatchCompleteOnboardingError = 'BadRequest' | 'PermissionError'
@@ -872,6 +943,8 @@ export type SitePatchUpdateSiteSettingsInput = {
   workspace_name?: string
   workspace_logo?: string
   allow_public_links?: boolean
+  first_day_of_the_week?:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SitePatchUpdateSiteSettingsOutput = {
@@ -880,6 +953,8 @@ export type SitePatchUpdateSiteSettingsOutput = {
   workspace_name: string
   workspace_logo: string
   allow_public_links: boolean
+  first_day_of_the_week:
+    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
 export type SitePatchUpdateSiteSettingsError = 'BadRequest' | 'PermissionError'
@@ -909,6 +984,7 @@ export type UsersGetOutputUser = {
   full_name: string
   user_image: string | null
   is_admin: boolean
+  is_guest: boolean
   enabled: boolean
   account: string | null
   setup_status: string
@@ -975,6 +1051,7 @@ export type UsersPatchOutputUser = {
   full_name: string
   user_image: string | null
   is_admin: boolean
+  is_guest: boolean
   enabled: boolean
   account: string | null
   setup_status: string
@@ -984,6 +1061,7 @@ export type UsersPatchOutputUser = {
 export type UsersPatchInput = {
   user: string
   is_admin?: boolean
+  is_guest?: boolean
   enabled?: boolean
   full_name?: string
 }
@@ -1007,7 +1085,7 @@ const operationUsersPatch: MutationRef<UsersPatchInput, UsersPatchOutput, UsersP
   loadValidators: async () => (await import('./validators')).operationUsersPatch,
 }
 
-export type InvitationsPostInput = { emails: string }
+export type InvitationsPostInput = { emails: string; guest?: boolean; drive_bytes?: number | null }
 
 export type InvitationsPostOutput = {
   disabled_user_emails: Array<string>
@@ -1067,6 +1145,7 @@ export type PeopleGetOutputPersonUser = {
   email: string
   full_name: string | null
   user_image: string | null
+  is_guest: boolean
   has_access?: boolean
   is_blocked?: boolean
 }
@@ -1108,6 +1187,7 @@ export type PeopleLookupOutputPersonUser = {
   email: string
   full_name: string | null
   user_image: string | null
+  is_guest: boolean
   has_access?: boolean
   is_blocked?: boolean
 }
@@ -1421,6 +1501,15 @@ export const api = {
     connect: operationFrappeAccountConnect,
     disconnect: operationFrappeAccountDelete,
   },
+  account: {
+    listSessions: operationAccountSessionsList,
+    revokeSessions: operationAccountSessionsRevoke,
+    get: operationAccountGet,
+    update: operationAccountPatch,
+    resetPassword: operationFrappeUserResetPassword,
+    changePassword: operationFrappeUserUpdatePassword,
+    generateKeys: operationSuiteGenerateUserKeys,
+  },
   preferences: {
     get: operationGetPreferences,
     update: operationUpdatePreferences,
@@ -1429,13 +1518,6 @@ export const api = {
   locales: {
     languages: operationLanguages,
     timezones: operationFrappeUserGetTimezones,
-  },
-  account: {
-    get: operationAccountGet,
-    update: operationAccountPatch,
-    resetPassword: operationFrappeUserResetPassword,
-    changePassword: operationFrappeUserUpdatePassword,
-    generateKeys: operationSuiteGenerateUserKeys,
   },
   invitations: {
     list: operationInvitationsGet,

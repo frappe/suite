@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
-import type { NodeMovePreviewOutput } from '@/apps/drive/client/generated'
+import type { NodeMovePreviewOutput, RootsDiscoverOutput } from '@/apps/drive/client/generated'
 import { DRIVE_ROLES } from '@/apps/drive/client/types'
 import { requireTestElement } from '@/platform/testing/dom'
 
@@ -9,6 +9,7 @@ import FilePicker from './FilePicker.vue'
 import {
   canOpenFolder,
   destination,
+  hasFolderToPick,
   itemsRoot,
   previewMoveAccess,
   type PickedItem,
@@ -43,13 +44,20 @@ const net = vi.hoisted(() => {
     root: 'mine',
     state: 'Active',
     trash_root: null,
+    trashed_at: null,
     size: 0,
     mime: fromPartial<string | null>(null),
     url: null,
     content_doctype: fromPartial<string | null>(null),
     content_docname: null,
     is_template: 0,
-    owner: { id: 'me@example.com', full_name: 'Me', user_image: null, email: null },
+    owner: {
+      id: 'me@example.com',
+      full_name: 'Me',
+      user_image: null,
+      email: null,
+      is_guest: false,
+    },
     creation: null,
     modified: null,
     content_modified: null,
@@ -172,6 +180,11 @@ const net = vi.hoisted(() => {
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(status === 200 ? { data } : data), { status })
   const created: Array<{ kind: string; parent_node: string; title: string }> = []
+  const ownRoots: RootsDiscoverOutput = {
+    personal: { node: 'mine', title: 'Aanya' },
+    organization: null,
+  }
+  const roots = { current: ownRoots }
   globalThis.fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(String(url), 'http://drive.test')
     const path = pathname.replace('/api/suite/drive/', '')
@@ -187,8 +200,7 @@ const net = vi.hoisted(() => {
       previews.set(name, { gains: [], role_now: 50, role_after: 50 })
       return json(nodes.get(name))
     }
-    if (path === 'roots')
-      return json({ personal: { node: 'mine', title: 'Aanya' }, organization: null })
+    if (path === 'roots') return json(roots.current)
     const into = new URL(String(url), 'http://drive.test').searchParams.get('parent_node')
     const moving = path.match(/^nodes\/([^/]+)\/move-preview$/)?.[1]
     const preview =
@@ -222,7 +234,7 @@ const net = vi.hoisted(() => {
       })
     return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
   }
-  return { nodes, previews, created, paging, searches }
+  return { nodes, previews, created, paging, searches, roots }
 })
 
 const report = { name: 'report', parent_node: 'root', root: 'root' }
@@ -294,6 +306,13 @@ describe('folder picker starting root', () => {
     expect(itemsRoot([plan], { ...roots, organization: null })).toBeNull()
     expect(itemsRoot([], roots)).toBeNull()
   })
+
+  it('offers the picker only to someone with a root to pick from, once their roots are known', () => {
+    expect(hasFolderToPick(roots)).toBe(true)
+    expect(hasFolderToPick({ personal: null, organization: roots.organization })).toBe(true)
+    expect(hasFolderToPick({ personal: null, organization: null })).toBe(false)
+    expect(hasFolderToPick(undefined)).toBe(true)
+  })
 })
 
 describe('Folder picker', () => {
@@ -304,6 +323,7 @@ describe('Folder picker', () => {
     mode: PickerMode
     items: PickedItem[]
     folder?: string
+    root?: string
     onChoose?: (node: string, title: string) => void
   }) {
     const root = document.createElement('div')
@@ -347,6 +367,18 @@ describe('Folder picker', () => {
   it('does not open inside a folder that is being moved', async () => {
     openPicker({ mode: 'move', items: [projects, notes], folder: 'launch' })
     await vi.waitFor(() => expect(shownFolder()).toBe('My files'))
+  })
+
+  it('says there is no folder to choose when none of the person’s roots can hold the items, instead of loading forever', async () => {
+    openPicker({
+      mode: 'copy',
+      root: 'theirs',
+      items: [{ name: 'brief', parent_node: 'theirs', root: 'theirs' }],
+    })
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('You have no folders to choose from'),
+    )
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
   })
 })
 
@@ -628,7 +660,13 @@ describe('Moving into a folder that widens access', () => {
 })
 
 describe('move access change', () => {
-  const person = { id: 'theo@example.com', full_name: 'Theo Park', user_image: null, email: null }
+  const person = {
+    id: 'theo@example.com',
+    full_name: 'Theo Park',
+    user_image: null,
+    email: null,
+    is_guest: false,
+  }
 
   function moveAccessChange(answers: NodeMovePreviewOutput[], workspace: string) {
     const items = answers.map((answer, index) => {

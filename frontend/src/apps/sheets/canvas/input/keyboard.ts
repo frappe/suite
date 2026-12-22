@@ -2,13 +2,20 @@ import { cellId, colLabel } from '../../utils/cells.js'
 import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { Editor, LeaveMove } from './editor.js'
-import { isPickToggle, isRefInput, type PickInput, type RangePicker } from './range-picker.js'
+import {
+  isFormulaBar,
+  isPickToggle,
+  isRefInput,
+  type PickInput,
+  type RangePicker,
+} from './range-picker.js'
 
 export interface KeyboardHost {
   onSelect?(label: string): void
   onCommit?(id: string, value: string): void
   onBatchCommit?(cells: { id: string; value: string }[]): void
   onBlockedEdit?(): void
+  onHyperlinkClick?(url: string): void
 }
 
 export interface KeyboardOptions {
@@ -33,6 +40,7 @@ export interface KeyboardOptions {
   jumpEdge(r: number, c: number, dr: number, dc: number): Cell
   lastUsedCell(): Cell
   hasValue(r: number, c: number): boolean
+  hyperlinkAt?(r: number, c: number): string | undefined
   skipHiddenRow(r: number, dr: number): number
   skipHiddenCol(c: number, dc: number): number
   pageRows(): number
@@ -61,6 +69,12 @@ const BORDER_DIGITS = new Set([
 
 function isBorderKey(e: KeyboardEvent): boolean {
   return e.altKey && e.shiftKey && BORDER_DIGITS.has(e.code)
+}
+
+function isAltCommand(e: KeyboardEvent, mac: boolean): boolean {
+  if (!e.altKey || e.ctrlKey || e.metaKey) return false
+  if (e.shiftKey && e.code === 'KeyS') return true
+  return !mac && !e.getModifierState('AltGraph')
 }
 
 const ARROWS = new Map<string, readonly [number, number]>(
@@ -153,6 +167,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const { r: er, c: ec } = S.head
     const mod = e.ctrlKey || e.metaKey
     const arrow = ARROWS.get(e.key)
+    const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown'
+    if (vertical && e.altKey && !e.shiftKey && !mod) return
+    if (o.onMac() && e.metaKey && e.shiftKey && (e.key === 'PageDown' || e.key === 'PageUp')) return
 
     if (mod && (e.key === 'a' || e.key === 'A')) {
       e.preventDefault()
@@ -237,7 +254,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
-    if (e.key.length === 1 && !mod && !isBorderKey(e)) {
+    if (e.key.length === 1 && !mod && !isBorderKey(e) && !isAltCommand(e, o.onMac())) {
       e.preventDefault()
       o.editor.open(e.key)
       return
@@ -253,6 +270,13 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
 
     if (e.key === 'Enter') {
       e.preventDefault()
+      if (e.altKey && (o.onMac() || !e.getModifierState('AltGraph'))) {
+        const url = o.hyperlinkAt?.(r, c)
+        if (url) {
+          host.onHyperlinkClick?.(url)
+          return
+        }
+      }
       const { r0, c0, r1, c1 } = S.range()
       if (r0 === r1 && c0 === c1 && !e.shiftKey && !mod && !e.altKey && o.canEdit()) {
         o.editor.open(o.editValue(r, c), 'edit')
@@ -284,7 +308,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       barPicking = barPicking === t ? null : t
       return
     }
-    if (isRefToggle(e) && isRefInput(t) && !t.readOnly) {
+    if (isRefToggle(e) && isFormulaBar(t) && !t.readOnly) {
       if (picker.isKeyPicking(t)) picker.keyCommit()
       const toggled = toggleRefAt(t.value, t.selectionEnd ?? t.value.length)
       if (!toggled) return

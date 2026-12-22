@@ -127,7 +127,7 @@ caret in Writer.
   tile would be. The recorder receives no document access. Suite tells the SFU
   the card, and the SFU hands it to the recorder in its projection
   ([ADR 0018](../../suite/meet/docs/adr/0018-show-a-content-share-card-to-the-recorder.md)).
-  A call on the alternate media backend records no card.
+  A call on Flock shows the same card, told to Flock instead.
 - Captions and reactions overlay the Content Share tile as they overlay a screen
   share.
 

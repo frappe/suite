@@ -3423,6 +3423,76 @@ const operationChangeMemberPassword: MutationRef<
   loadValidators: async () => (await import('./validators')).operationChangeMemberPassword,
 }
 
+export type ConvertGroupToMemberInput = {
+  group_id: string
+  first_name: string
+  last_name?: string | null
+}
+
+export type ConvertGroupToMemberOutput = {
+  success: boolean
+  user: string
+  status: string
+  error: string | null
+  temporary_password: string | null
+  expires_at: string | null
+}
+
+export type ConvertGroupToMemberError = 'PermissionError' | 'ValidationError'
+
+const operationConvertGroupToMember: MutationRef<
+  ConvertGroupToMemberInput,
+  ConvertGroupToMemberOutput,
+  ConvertGroupToMemberError
+> = {
+  id: 'convert_group_to_member',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'admin.groups.convertToAccount',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.admin.convert_group_to_member',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationConvertGroupToMember,
+}
+
+export type ConvertMemberToGroupInput = { member_id: string; confirmation: string }
+
+export type ConvertMemberToGroupOutput = {
+  success: boolean
+  user: string
+  status: string
+  error: string | null
+  temporary_password: string | null
+  expires_at: string | null
+}
+
+export type ConvertMemberToGroupError = 'PermissionError' | 'ValidationError'
+
+const operationConvertMemberToGroup: MutationRef<
+  ConvertMemberToGroupInput,
+  ConvertMemberToGroupOutput,
+  ConvertMemberToGroupError
+> = {
+  id: 'convert_member_to_group',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'admin.members.convertToGroup',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.admin.convert_member_to_group',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationConvertMemberToGroup,
+}
+
 export type DeleteAccountRequestsInput = { names: Array<string> }
 
 export type DeleteAccountRequestsOutput = null
@@ -8279,6 +8349,7 @@ export const api = {
       create: operationAddMember,
       addEmail: operationAddMemberEmail,
       changePassword: operationChangeMemberPassword,
+      convertToGroup: operationConvertMemberToGroup,
       deleteAccountRequests: operationDeleteAccountRequests,
       removeFailedCreation: operationRemoveFailedCreation,
       retryCreation: operationRetryAccountCreation,
@@ -8299,6 +8370,7 @@ export const api = {
       addEmail: operationAddGroupEmail,
       addMembers: operationAddGroupMembers,
       addMemberToGroups: operationAddMemberToGroups,
+      convertToAccount: operationConvertGroupToMember,
       delete: operationDeleteGroups,
       get: operationGetGroup,
       removeEmail: operationRemoveGroupEmail,

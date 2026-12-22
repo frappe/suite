@@ -146,7 +146,7 @@ export async function changesAfter(
 }
 
 const isNotOpened = (state: unknown): state is NotOpened =>
-  state === 'old' || state === 'preparing' || state === 'failed'
+  state === 'old' || state === 'unmoved' || state === 'preparing' || state === 'failed'
 
 export async function readOpening(host: SessionHost): Promise<Opening | NotOpened> {
   for (let tries = 1; ; tries++) {

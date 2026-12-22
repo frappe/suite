@@ -291,6 +291,20 @@ export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
     if (!range || !_inCols(colIdx, range)) return []
     const seen = new Set<string>()
     for (let r = range.r0 + 1; r <= range.r1; r++) seen.add(_shownAt(sheetName, r, colIdx))
+    return _listed(seen)
+  }
+
+  async function readColumnValues(colIdx: number, sheetName: string) {
+    const range = getRange(sheetName)
+    if (!range || !_inCols(colIdx, range) || range.r1 <= range.r0) return []
+    const rect = { r0: range.r0 + 1, c0: colIdx, r1: range.r1, c1: colIdx }
+    const { displays } = await cells.read(sheetName, rect)
+    const seen = new Set<string>()
+    for (let i = 0; i <= rect.r1 - rect.r0; i++) seen.add(String(displays[i]?.[0] ?? ''))
+    return _listed(seen)
+  }
+
+  function _listed(seen: Set<string>) {
     return [...seen].sort((a, b) => {
       if (a === '' && b !== '') return -1
       if (b === '' && a !== '') return 1
@@ -419,6 +433,7 @@ export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
     getFilterConfig,
     computeHiddenRows,
     getColumnValues,
+    readColumnValues,
     getHeader,
     setRange,
     getRange,

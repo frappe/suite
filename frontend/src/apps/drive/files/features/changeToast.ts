@@ -17,6 +17,13 @@ export interface MovedItem extends ChangedItem {
 
 const UNDO_DURATION = 10_000
 
+export const ONE_LINE = {
+  classes: {
+    content: 'min-w-0',
+    title: 'whitespace-pre [&>span]:flex [&_b]:min-w-0 [&_b]:truncate [&_b]:font-medium',
+  },
+}
+
 const changes = new Map<string, symbol[]>()
 
 const pendingUndos: { toast: string | number; run: () => void }[] = []
@@ -52,6 +59,7 @@ function announce<Item extends ChangedItem>(items: readonly Item[], change: Undo
     void takeBack(id, items, change)
   }
   const shown = toast.success(change.done, {
+    ...ONE_LINE,
     duration: UNDO_DURATION,
     onDismiss: forget,
     onAutoClose: forget,
@@ -84,7 +92,7 @@ async function takeBack<Item extends ChangedItem>(
     ...refused,
   ]
   if (!failed.length) {
-    toast.success(change.undone)
+    toast.success(change.undone, ONE_LINE)
     return
   }
   const stuck = items.filter((item) => failed.some((failure) => failure.node === item.node))
@@ -94,8 +102,8 @@ async function takeBack<Item extends ChangedItem>(
 
 export function announceMove(items: readonly MovedItem[], destination: string): void {
   announce(items, {
-    done: __('Moved {0} to {1}', [subject(items), escapeHtml(destination)]),
-    undone: __('Moved {0} back', [subject(items)]),
+    done: __('Moved {0} to {1}', [shortSubject(items), shortName(destination)]),
+    undone: __('Moved {0} back', [shortSubject(items)]),
     stuck: (what) => __('Could not move {0} back', [what]),
     undo: (moved) => (moved.length === 1 ? moveBack(moved[0]!) : moveAllBack(moved)),
   })
@@ -103,21 +111,21 @@ export function announceMove(items: readonly MovedItem[], destination: string): 
 
 export function announceTrash(items: readonly ChangedItem[]): void {
   announce(items, {
-    done: __('Moved {0} to Trash', [subject(items)]),
-    undone: __('Restored {0}', [subject(items)]),
+    done: __('Moved {0} to Trash', [shortSubject(items)]),
+    undone: __('Restored {0}', [shortSubject(items)]),
     stuck: (what) => __('Could not restore {0}', [what]),
     undo: (trashed) => setState(trashed, 'Active'),
   })
 }
 
 export function announceCopy(item: ChangedItem, destination: string): void {
-  toast.success(__('Copied {0} to {1}', [subject([item]), escapeHtml(destination)]))
+  toast.success(__('Copied {0} to {1}', [shortSubject([item]), shortName(destination)]), ONE_LINE)
 }
 
 export function announceRestore(items: readonly ChangedItem[]): void {
   announce(items, {
-    done: __('Restored {0}', [subject(items)]),
-    undone: __('Moved {0} back to Trash', [subject(items)]),
+    done: __('Restored {0}', [shortSubject(items)]),
+    undone: __('Moved {0} back to Trash', [shortSubject(items)]),
     stuck: (what) => __('Could not move {0} back to Trash', [what]),
     undo: (restored) => setState(restored, 'Trashed'),
   })
@@ -177,6 +185,18 @@ async function setState(
 
 export function subject(items: readonly ChangedItem[]): string {
   return items.length === 1 ? `“${escapeHtml(items[0]!.title)}”` : __('{0} items', [items.length])
+}
+
+/**
+ * `subject` for a toast shown with `ONE_LINE`, which shortens only the names marked with `<b>`.
+ * @param items what the toast is about
+ */
+export function shortSubject(items: readonly ChangedItem[]): string {
+  return items.length === 1 ? `“${shortName(items[0]!.title)}”` : subject(items)
+}
+
+function shortName(name: string): string {
+  return `<b>${escapeHtml(name)}</b>`
 }
 
 function escapeHtml(text: string): string {

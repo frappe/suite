@@ -86,6 +86,12 @@ interface Trial {
   takeBack: () => void
 }
 
+export interface StyledPlaces {
+  cells: [row: number, col: number][]
+  rows: number[]
+  cols: number[]
+}
+
 export class SharedWorkbook {
   private parts: OpenedCopy
   private savedHead: CopyHead | null = null
@@ -123,11 +129,13 @@ export class SharedWorkbook {
   }
 
   rowsUsed(tab: string): number {
+    const box = this.typedBox(tab)
+    return box ? box[2] + 1 : 0
+  }
+
+  typedBox(tab: string): [top: number, left: number, bottom: number, right: number] | null {
     const view = this.grid.view(tab)
-    let used = 0
-    for (const place of view ? this.grid.filled(view) : [])
-      if (place.row >= used && this.grid.text(place) !== '') used = place.row + 1
-    return used
+    return view ? this.grid.typedBox(view) : null
   }
 
   *typedCells(tab: string): Generator<{ row: number; col: number; text: string }> {
@@ -264,6 +272,29 @@ export class SharedWorkbook {
     return ownedFormat(this.grid, step, prop, value)
   }
 
+  styledPlaces(tab: string): StyledPlaces {
+    const cells: [row: number, col: number][] = []
+    const rows: number[] = []
+    const cols: number[] = []
+    const view = this.grid.view(tab)
+    if (!view) return { cells, rows, cols }
+    const { lines, styles } = view.content
+    for (const [r, c, style] of styles.entries()) {
+      const row = view.rows.pos(r)
+      const col = view.cols.pos(c)
+      if (row >= 0 && col >= 0 && Object.keys(style).length) cells.push([row, col])
+    }
+    const lineLooks = (into: number[], line: typeof view.rows, looks: Map<string, Style>) => {
+      for (const [id, style] of looks) {
+        const pos = line.pos(id)
+        if (pos >= 0 && Object.keys(style).length) into.push(pos)
+      }
+    }
+    lineLooks(rows, view.rows, lines.row.style)
+    lineLooks(cols, view.cols, lines.col.style)
+    return { cells, rows, cols }
+  }
+
   style(tab: string, r: string, c: string): Style {
     const view = this.grid.view(tab)
     if (!view) return {}
@@ -333,6 +364,24 @@ export class SharedWorkbook {
     } finally {
       this.grid.journal = null
     }
+  }
+
+  keptAs(
+    cells: readonly { sheet: string; r: string; c: string; text: CellText }[],
+  ): (CellText | null)[] {
+    if (!cells.length) return []
+    const wasCalculated = this.isCalculated
+    const live = cells.filter(({ sheet, r, c }) => this.grid.at(sheet, r, c))
+    const steps = live.map(({ sheet, r, c, text }): Step => ({
+      op: 'set',
+      sheet,
+      cells: [[r, c, text, null, null]],
+    }))
+    const { results, takeBack } = this.try(steps)
+    takeBack()
+    if (wasCalculated) this.evaluate()
+    const kept = new Map(live.map((cell, i) => [cell, results[i]?.cells?.[0]?.now ?? null]))
+    return cells.map((cell) => kept.get(cell) ?? null)
   }
 
   step(step: Step): StepResult {

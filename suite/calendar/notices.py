@@ -343,7 +343,7 @@ def _event_path(account: str, event_id: str, recurrence_id: str | None, start: d
     path = f"/calendar/account/{quote(account, safe='')}"
     if start is None:
         return path
-    path += f"/day/{start.year}/{start.month}/{start.day}?event={quote(event_id, safe='')}"
+    path += f"/{start.year}/{start.month}/{start.day}?event={quote(event_id, safe='')}"
     if recurrence_id:
         path += f"&recurrence={quote(recurrence_id, safe='')}"
     return path

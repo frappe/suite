@@ -16,6 +16,6 @@ defineProps<{ colour: PeerColour }>()
   inset: 0;
   pointer-events: none;
   position: absolute;
-  z-index: 26;
+  z-index: var(--sn-z-grid-follow);
 }
 </style>

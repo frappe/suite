@@ -754,8 +754,10 @@ def node_grants(node: Given = None, principal: Given = None, inherited: Given = 
     """Answer one node's local grants, and optionally one explanation (§11.2).
 
     `?inherited=1` adds every live grant on an ancestor, each with the node it
-    sits on and that node's title, nearest ancestor first. The share dialog
-    shows them under "From <folder>" (issue 44, D19).
+    sits on and that node's title, nearest ancestor first. `access` comes with
+    it: the role each person, group and `$` principal in the two lists really
+    holds here, and where it comes from. The share dialog shows that role
+    (issue 44, D19).
 
     `owner` is the person whose Personal root holds the node, or null in the
     Shared root. The dialog lists them first, as Owner, with nothing to
@@ -895,7 +897,7 @@ def node_delete_grant(node: Given = None, principal: Given = None, below: Given 
 
     `?below=1` is `revoke_below`, the eviction the creator grant makes
     necessary (§4.5): a creator grant sits under the folder being revoked at,
-    and nearest-wins would keep it alive. The count is the rows removed, the
+    and would keep giving access there. The count is the rows removed, the
     row here included.
     """
     principals = _principals()

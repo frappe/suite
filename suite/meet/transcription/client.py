@@ -1,11 +1,24 @@
 """Short-lived, site/capture scoped control and source capabilities."""
 
+import hashlib
+import io
 import time
+import wave
 from urllib.parse import quote, urlsplit
 
 import frappe
 import jwt
 import requests
+
+from suite.meet.transcription.protocol import DEFAULT_TRANSCRIPTION_MODEL
+from suite.suite_core import inference
+
+
+class TranscriptionError(Exception):
+    def __init__(self, code: str, *, transient: bool = True):
+        super().__init__(code)
+        self.code = code
+        self.transient = transient
 
 
 def origin():
@@ -147,3 +160,65 @@ def authorize_manifest(job):
             for s in manifest["segments"]
         ],
     }
+
+
+def download_source(segment: dict) -> bytes:
+    expected_size = segment["size"]
+    try:
+        with requests.get(
+            segment["url"],
+            headers={"Authorization": segment["authorization"]},
+            timeout=(5, 30),
+            allow_redirects=False,
+            stream=True,
+        ) as response:
+            if 300 <= response.status_code < 400:
+                raise TranscriptionError("source_redirect_refused", transient=False)
+            if response.status_code == 404:
+                raise TranscriptionError("source_missing", transient=False)
+            if response.status_code >= 500 or response.status_code == 429:
+                raise TranscriptionError("source_download_failed", transient=True)
+            if not response.ok:
+                raise TranscriptionError("source_download_rejected", transient=False)
+            buf = bytearray()
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                if len(buf) + len(chunk) > expected_size:
+                    raise TranscriptionError("source_integrity_mismatch", transient=False)
+                buf.extend(chunk)
+    except requests.RequestException as err:
+        raise TranscriptionError("source_download_failed", transient=True) from err
+    pcm = bytes(buf)
+    if len(pcm) != expected_size or hashlib.sha256(pcm).hexdigest() != segment["sha256"]:
+        raise TranscriptionError("source_integrity_mismatch", transient=False)
+    return pcm
+
+
+def pcm_to_wav(pcm: bytes, sample_rate: int = 24000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(sample_rate)
+        wav_file.writeframes(pcm)
+    return buf.getvalue()
+
+
+def transcribe_pcm(pcm: bytes, *, sample_rate: int = 24000, model: str | None = None) -> str:
+    if not any(pcm):
+        return ""
+    chosen_model = (model or frappe.conf.get("transcription_model") or DEFAULT_TRANSCRIPTION_MODEL).strip()
+    try:
+        cfg = inference.get_config(default_model=chosen_model, raise_on_unavailable=True)
+    except inference.TransientInferenceError as err:
+        raise TranscriptionError("transcription_api_unavailable", transient=True) from err
+    if not cfg:
+        raise TranscriptionError("transcription_not_configured", transient=False)
+    wav_bytes = pcm_to_wav(pcm, sample_rate=sample_rate)
+    try:
+        return inference.transcribe_audio(cfg, audio=wav_bytes, model=chosen_model)
+    except inference.TransientInferenceError as err:
+        raise TranscriptionError("transcription_api_unavailable", transient=True) from err
+    except inference.PermanentInferenceError as err:
+        raise TranscriptionError("transcription_api_rejected", transient=False) from err

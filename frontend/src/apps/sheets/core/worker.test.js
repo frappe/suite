@@ -151,6 +151,26 @@ describe('worker host — reads', () => {
     ).toBeUndefined()
   })
 
+  it('readViewport answers number formats alone, without styles, only when asked', () => {
+    ok('apply', {
+      commands: [
+        cmd(CommandTypes.setRangeStyle, {
+          sheet: 'Sheet1',
+          range: { r1: 1, c1: 2, r2: 1, c2: 2 },
+          style: { num_fmt: '0.00%' },
+        }),
+      ],
+    })
+    const read = (more) =>
+      ok('readViewport', { sheet: 'Sheet1', r1: 1, c1: 1, r2: 1, c2: 2, ...more })
+
+    expect(read({ includeNumFmts: true })).toEqual({
+      values: [['10', '2000.00%']],
+      numFmts: [['general', '0.00%']],
+    })
+    expect(read({}).numFmts).toBeUndefined()
+  })
+
   it('readViewport rejects bad and oversized ranges', () => {
     expect(
       send('readViewport', { sheet: 'Sheet1', r1: 0, c1: 1, r2: 1, c2: 1 }).error.message,

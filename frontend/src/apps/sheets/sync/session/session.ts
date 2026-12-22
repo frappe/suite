@@ -31,6 +31,7 @@ import {
   type Opening,
   type Reply,
 } from './opening'
+import type { OwnTexts } from './ownTexts'
 import { refusalKind, REOPENS, troubleOf } from './refusals'
 import {
   actionOf,
@@ -290,6 +291,10 @@ export class Session implements SheetSession {
     return this.replica.newIds(count)
   }
 
+  get waitingTexts(): OwnTexts {
+    return this.replica.waitingTexts
+  }
+
   edit(edits: Edit | readonly Edit[], memo?: unknown): EditResult {
     const list: readonly Edit[] = 'op' in edits ? [edits] : edits
     const refused = this.refusal(list.some(waitsForServer))
@@ -332,6 +337,8 @@ export class Session implements SheetSession {
     this.isActing = true
     const made = work()
     this.isActing = false
+    if (this.replica.isOutdated) this.setTrouble('new-version')
+    if (this.replica.hasFailed) this.reopen()
     if (this.replica.isStale) this.recalculate()
     this.afterChange()
     if (made.state === 'nothing') return made
