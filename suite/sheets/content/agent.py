@@ -26,7 +26,7 @@ from suite.content import ChainBroken, checker, convert, jobs
 from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
 from suite.sheets.sync import agent as sync_agent
-from suite.sheets.sync import downloads
+from suite.sheets.sync import converts, downloads, readable_xlsx
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync import rows as sync_rows
 from suite.sheets.sync.contents import CopyFailed
@@ -103,6 +103,7 @@ REASONS = {
     "added, sorted its rows again, or restored a version since. Read the spreadsheet, and change it yourself",
     "undo_nothing": "NOTHING: everything the change did is undone already, so nothing was written",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
+    downloads.NO_COPY: "NO_COPY: this spreadsheet has no readable copy to build a file from",
     downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over {cells} cells, cells "
     "spread over more than {places} places, or more memory than the server gives a file: read it instead",
     downloads.TOO_SLOW: "TOO_SLOW: the file took over {seconds} seconds to build. It gets the same answer until the "
@@ -452,6 +453,9 @@ def xlsx(node: str) -> tuple[str, bytes]:
     """
     check_readable(node)
     doc = sync_rows.find_doc(node)
+    if not doc and converts.is_given_up(node):
+        return unmoved_xlsx(node)
+
     if not doc:
         raise SheetsRefused(download_words(downloads.OLD_FORMAT))
 
@@ -467,6 +471,21 @@ def xlsx(node: str) -> tuple[str, bytes]:
         raise SheetsRefused(download_words(refused.reason)) from None
     except (node_child.NodeFailed, sync_agent.NoPlace, CopyFailed):
         raise no_answer() from None
+
+
+def unmoved_xlsx(node: str) -> tuple[str, bytes]:
+    """Answer the file name and the .xlsx file of a sheet the convert gave up on, built from its readable copy: what
+    was typed in each tab, with no looks."""
+    try:
+        data = readable_xlsx.xlsx(
+            frappe.db.get_value("Sheet", {"node": node}, "html"), downloads.LIMITS["cells"]
+        )
+    except readable_xlsx.NothingToExport:
+        raise SheetsRefused(download_words(downloads.NO_COPY)) from None
+    except readable_xlsx.TooLarge:
+        raise SheetsRefused(download_words(downloads.TOO_LARGE)) from None
+
+    return xlsx_name(drive.node_title(node)), data
 
 
 def download_words(reason: str) -> str:

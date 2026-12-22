@@ -14,6 +14,9 @@
         <template v-else-if="loadError.kind === 'crashed'">{{
           __('This sheet stopped working')
         }}</template>
+        <template v-else-if="loadError.kind === 'unmoved'">{{
+          __("This sheet couldn't be moved to the new version")
+        }}</template>
         <template v-else>{{ __("Couldn't open this sheet") }}</template>
       </h2>
       <p class="sn-load-error-sub">
@@ -26,6 +29,9 @@
         <template v-else-if="loadError.kind === 'crashed'">{{
           __('Reload to keep working. Edits from the last few seconds may not have been saved.')
         }}</template>
+        <template v-else-if="loadError.kind === 'unmoved'">{{
+          __('Download it as Excel, then import it again to keep working on it.')
+        }}</template>
         <template v-else>{{ loadError.message }}</template>
       </p>
       <Button
@@ -35,8 +41,15 @@
         >{{ __('Reload') }}</Button
       >
       <Button
+        v-if="loadError.kind === 'unmoved'"
+        variant="solid"
+        :loading="isDownloadingUnmoved"
+        @click="downloadUnmovedSheet"
+        >{{ __('Download .xlsx') }}</Button
+      >
+      <Button
         v-if="!focused"
-        :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
+        :variant="['crashed', 'collab', 'unmoved'].includes(loadError.kind) ? 'subtle' : 'solid'"
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
       >
@@ -824,6 +837,7 @@ import {
   buildTextWrapOptions,
   TEXT_WRAP_ICON,
 } from './toolbar.config.js'
+import { downloadUnmoved } from './unmovedExport'
 import { useAiAssist } from './useAiAssist.js'
 import { useChartIntegration } from './useChartIntegration.js'
 import { useClipboard } from './useClipboard.js'
@@ -2828,6 +2842,16 @@ const {
   switchSheet,
 })
 
+const isDownloadingUnmoved = ref(false)
+async function downloadUnmovedSheet() {
+  isDownloadingUnmoved.value = true
+  try {
+    await downloadUnmoved(props.collabSession.nodeId, currentTitle.value || props.title || '')
+  } finally {
+    isDownloadingUnmoved.value = false
+  }
+}
+
 async function _openCollab() {
   await _startEngine()
   let state
@@ -2843,6 +2867,10 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
+  if (state === 'unmoved') {
+    loadError.value = { kind: 'unmoved', message: '' }
+    return true
+  }
   if (state !== 'live') return false
   if (collab.server()) void _readImportNotes()
   isDayFirst.value = collab.isDayFirst.value

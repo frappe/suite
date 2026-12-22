@@ -128,6 +128,11 @@ def tries(node: str) -> int:
     )
 
 
+def is_given_up(node: str) -> bool:
+    """Whether the sheet is on today's sync and its convert failed `MAX_TRIES` times, so the hourly convert leaves it."""
+    return system_of(node) == "old" and tries(node) >= MAX_TRIES
+
+
 def log_outcome(converted: dict[str, list[str]], failed: dict[str, str]) -> None:
     """Put each sheet that stays on today's sync, each that just failed for the `MAX_TRIES`th time, and one line of
     totals in the Error Log."""
