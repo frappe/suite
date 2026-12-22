@@ -1,33 +1,21 @@
 <script setup lang="ts">
-import { Button, Dropdown, TabButtons, type DropdownOptions } from 'frappe-ui'
+import { Button, TabButtons } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import type { DocumentThread } from '@/apps/drive'
-import DriveCommentAuthor from '@/apps/drive/files/features/CommentAuthor.vue'
-import { dayOrTime } from '@/platform/collab/versionDates'
 import { confirm, toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import CommentComposer from './CommentComposer.vue'
-import {
-  authorImage,
-  authorLabel,
-  authorText,
-  commentExcerpt,
-  commentTime,
-  isOwnComment,
-  resolveIcon,
-  resolveLabel,
-} from './commentDetails'
+import { commentExcerpt, isOwnComment } from './commentDetails'
 import CommentDraftRow from './CommentDraftRow.vue'
+import { fitsInComment } from './commentLength'
 import { submitOnEnter } from './commentMentions'
-import CommentText from './CommentText.vue'
 import CommentThreadRow from './CommentThreadRow.vue'
+import CommentThreadView from './CommentThreadView.vue'
 import { useDriveGuestName } from './guestName'
 import { confirmMentionAccess } from './mentionAccess'
-import MentionTextarea from './MentionTextarea.vue'
-import PersonAvatar from './PersonAvatar.vue'
 import { DOCUMENT_ANCHOR, type CommentNoun, type ThreadPlaces } from './places'
 import { useSeenThreads } from './seenThreads'
 import { threadRows, type ThreadRow } from './threadRows'
@@ -40,7 +28,6 @@ type Filter = 'open' | 'mine' | 'resolved'
 type Focusable = { focus(): void } | null
 
 const RESOLVED_MESSAGE_MS = 5000
-const MAX_COMMENT_BYTES = 65_535
 
 const props = defineProps<{
   threads: DocumentThread[]
@@ -65,15 +52,11 @@ const backButton = ref<{ $el: HTMLElement } | null>(null)
 const documentBox = ref<Focusable>(null)
 const draftBox = ref<Focusable>(null)
 const isDocumentBoxFocused = ref(false)
-const isReplyBoxFocused = ref(false)
+const threadView = ref<InstanceType<typeof CommentThreadView> | null>(null)
 const replyTexts = ref<Record<string, string>>({})
 const changingThreads = new Set<string>()
 let isSendingReply = false
 let isMounted = false
-const editingComment = ref<string | null>(null)
-const editText = ref('')
-const editBoxes = ref<{ focus(): void }[]>([])
-const menuComment = ref<string | null>(null)
 const session = useSession()
 const user = computed(() => session.user.value?.id)
 const me = computed(() => ({
@@ -163,16 +146,10 @@ const replyText = computed({
     }
   },
 })
-const isReplyBlank = computed(() => !replyText.value.trim())
-const isReplying = computed(() => isReplyBoxFocused.value || !isReplyBlank.value)
-const isEditBlank = computed(() => !editText.value.trim())
 const isDraftShown = computed(() => !!textDraft.value && props.canComment)
 const isAside = computed(() => !!openRow.value || isDraftShown.value)
 const isDraftBlank = computed(() => !textDraft.value?.text.trim())
 const isDocumentBlank = computed(() => !documentText.value.trim())
-const canReplyHere = computed(() => !!openRow.value && canReply(openRow.value.thread))
-const quoteClass = computed(() => (openRow.value?.where ? 'mt-1.5' : 'mt-1'))
-const commentsClass = computed(() => (openRow.value && hasPlace(openRow.value) ? 'mt-5' : 'pt-1'))
 
 function isForMe(thread: DocumentThread) {
   return thread.comments.some(
@@ -180,18 +157,10 @@ function isForMe(thread: DocumentThread) {
   )
 }
 
-function canReply(thread: DocumentThread) {
-  return !thread.resolved && props.canComment
-}
-
 async function openThreadView(thread: DocumentThread) {
   openThread.value = thread.name
   await nextTick()
   backButton.value?.$el.focus()
-}
-
-function hasPlace(row: ThreadRow) {
-  return !!row.quote || !!row.where
 }
 
 function goBack() {
@@ -320,15 +289,6 @@ async function startDocumentComment() {
 
 function writeDraft(draft: ShownDraft, text: string) {
   props.drafts.write(draft, text)
-}
-
-function fitsInComment(text: string) {
-  const isFitting = new TextEncoder().encode(text).length <= MAX_COMMENT_BYTES
-  if (!isFitting) {
-    toast.error(__('This comment is too long. Shorten it and try again.'))
-  }
-
-  return isFitting
 }
 
 async function sendDraft(draft: ShownDraft, announce: () => void, afterSend = () => {}) {
@@ -494,109 +454,24 @@ async function deleteComment(comment: ThreadComment) {
   }
 }
 
-function canChange(comment: ThreadComment) {
-  if (!props.canComment) {
-    return false
+function rowMenu(thread: DocumentThread) {
+  const first = thread.comments[0]
+  const canChange =
+    props.canComment && isOwnComment(first, user.value) && !props.actions.isUnsent(first.name)
+  if (!canChange) {
+    return null
   }
 
-  return isOwnComment(comment, user.value)
-}
-
-function isEditing(comment: ThreadComment) {
-  return editingComment.value === comment.name
-}
-
-function hasMenu(comment: ThreadComment) {
-  return canChange(comment) && !isEditing(comment) && !props.actions.isUnsent(comment.name)
-}
-
-function menuClass(comment: ThreadComment) {
-  if (menuComment.value === comment.name) {
-    return ''
-  }
-
-  return 'invisible group-hover/comment:visible group-focus-within/comment:visible [@media(hover:none)]:visible'
-}
-
-function noteMenu(comment: ThreadComment, isMenuOpen: boolean) {
-  if (isMenuOpen) {
-    menuComment.value = comment.name
-  } else if (menuComment.value === comment.name) {
-    menuComment.value = null
-  }
-}
-
-function commentActions(thread: DocumentThread, comment: ThreadComment): DropdownOptions {
   return [
-    { label: __('Edit'), icon: 'lucide-pencil', onClick: () => startEdit(thread, comment) },
-    { label: __('Delete'), icon: 'lucide-trash-2', onClick: () => deleteComment(comment) },
+    { label: __('Edit'), icon: 'lucide-pencil', onClick: () => editFromRow(thread, first) },
+    { label: __('Delete'), icon: 'lucide-trash-2', onClick: () => deleteComment(first) },
   ]
 }
 
-function rowMenu(thread: DocumentThread) {
-  const first = thread.comments[0]
-  return hasMenu(first) ? commentActions(thread, first) : null
-}
-
-async function startEdit(thread: DocumentThread, comment: ThreadComment) {
-  menuComment.value = null
+async function editFromRow(thread: DocumentThread, comment: ThreadComment) {
   openThread.value = thread.name
-  editingComment.value = comment.name
-  editText.value = comment.content
   await nextTick()
-  editBoxes.value[0]?.focus()
-}
-
-function stopEdit() {
-  editingComment.value = null
-  editText.value = ''
-}
-
-async function saveEdit(comment: ThreadComment) {
-  const text = editText.value.trim()
-  if (text === comment.content) {
-    stopEdit()
-    return
-  }
-
-  const announce = fitsInComment(text) ? await mayMention(text, comment.mentions) : null
-  if (!announce) {
-    return
-  }
-
-  stopEdit()
-  if (await props.actions.editComment(comment.name, text)) {
-    announce()
-  } else if (!editingComment.value) {
-    editingComment.value = comment.name
-    editText.value = text
-    await nextTick()
-    editBoxes.value[0]?.focus()
-  }
-}
-
-function isListed(name: string) {
-  return props.threads.some((thread) => thread.comments.some((comment) => comment.name === name))
-}
-
-function dropDeletedEdit() {
-  if (!editingComment.value || isListed(editingComment.value)) {
-    return
-  }
-
-  stopEdit()
-  toast.warning(__("This comment was deleted, so your edit wasn't saved"))
-}
-
-watch(() => props.threads, dropDeletedEdit)
-
-function resolvedLabel(thread: DocumentThread) {
-  if (!thread.resolved_by) {
-    return __('Resolved')
-  }
-
-  const when = thread.resolved_at ? ` · ${dayOrTime({ creation: thread.resolved_at })}` : ''
-  return __('Resolved by {0}', [fullName(thread.resolved_by)]) + when
+  await threadView.value?.startEdit(comment)
 }
 
 defineExpose({ startDocumentComment })
@@ -626,151 +501,22 @@ defineExpose({ startDocumentComment })
         />
       </div>
       <template v-if="openRow">
-        <div
-          :data-open-thread="openRow.thread.name"
-          class="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
-        >
-          <p v-if="openRow.where" class="truncate pt-1 text-xs text-ink-gray-5">
-            {{ openRow.where }}
-          </p>
-          <p
-            v-if="openRow.quote"
-            class="line-clamp-3 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-p-sm text-ink-gray-7"
-            :class="quoteClass"
-          >
-            {{ openRow.quote }}
-          </p>
-          <ol class="space-y-5" :class="commentsClass">
-            <li
-              v-for="comment in openRow.thread.comments"
-              :key="comment.name"
-              class="group/comment"
-            >
-              <p class="flex min-h-5 items-center gap-2">
-                <PersonAvatar
-                  :user="comment.author"
-                  :name="authorLabel(comment)"
-                  :image="authorImage(comment)"
-                  size="xs"
-                />
-                <span class="min-w-0 truncate text-sm-medium text-ink-gray-8">
-                  <DriveCommentAuthor :author="comment.author" :author-name="comment.author_name">{{
-                    authorText(comment)
-                  }}</DriveCommentAuthor>
-                </span>
-                <span class="shrink-0 text-xs text-ink-gray-5">{{ commentTime(comment) }}</span>
-                <span v-if="hasMenu(comment)" class="-my-1 ml-auto" :class="menuClass(comment)">
-                  <Dropdown
-                    :options="commentActions(openRow.thread, comment)"
-                    align="end"
-                    @update:open="noteMenu(comment, $event)"
-                  >
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon="lucide-ellipsis"
-                      :aria-label="__('More comment actions')"
-                    />
-                  </Dropdown>
-                </span>
-              </p>
-              <form
-                v-if="isEditing(comment)"
-                class="mt-1.5 space-y-2"
-                @submit.prevent="saveEdit(comment)"
-              >
-                <MentionTextarea
-                  ref="editBoxes"
-                  v-model="editText"
-                  :mentions="comment.mentions"
-                  :rows="2"
-                  :aria-label="__('Edit comment')"
-                  @keydown.esc.stop.prevent="stopEdit"
-                  @keydown.enter="submitOnEnter($event, () => isEditBlank || saveEdit(comment))"
-                />
-                <div class="flex justify-end gap-2">
-                  <Button size="sm" :label="__('Cancel')" @click="stopEdit" />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="solid"
-                    :label="__('Save')"
-                    :disabled="isEditBlank"
-                  />
-                </div>
-              </form>
-              <p v-else class="mt-1.5 whitespace-pre-wrap text-p-sm text-ink-gray-8">
-                <CommentText :content="comment.content" :mentions="comment.mentions" />
-              </p>
-              <p
-                v-if="actions.isNotSent(comment.name)"
-                class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5"
-              >
-                {{ __('Not sent') }}
-                <button
-                  type="button"
-                  class="text-ink-gray-8 hover:underline"
-                  @click="actions.retryReply(comment.name)"
-                >
-                  {{ __('Retry') }}
-                </button>
-                <button
-                  type="button"
-                  class="text-ink-gray-8 hover:underline"
-                  @click="actions.discardReply(comment.name)"
-                >
-                  {{ __('Discard') }}
-                </button>
-              </p>
-            </li>
-          </ol>
-          <p v-if="openRow.thread.resolved" class="mt-5 text-xs text-ink-gray-5">
-            {{ resolvedLabel(openRow.thread) }}
-          </p>
-        </div>
-        <form
-          class="border-t border-outline-gray-1 px-4 pb-3 pt-3"
-          @submit.prevent="submitReply(openRow.thread)"
-        >
-          <CommentComposer
-            v-if="canReplyHere"
-            v-model="replyText"
-            v-model:is-focused="isReplyBoxFocused"
-            :guest
-            :me
-            :is-open="isReplying"
-            :placeholder="__('Reply')"
-            :aria-label="__('Reply')"
-            @keydown.enter="submitOnEnter($event, () => submitReply(openRow!.thread))"
-          />
-          <div class="flex items-center gap-2" :class="{ 'mt-2': canReplyHere }">
-            <span class="text-xs tabular-nums text-ink-gray-5">{{ openPosition }}</span>
-            <template v-if="isReplying">
-              <Button
-                size="sm"
-                :label="__('Discard')"
-                class="ms-auto"
-                @click="discardReply(openRow.thread)"
-              />
-              <Button
-                type="submit"
-                size="sm"
-                variant="solid"
-                :disabled="isReplyBlank"
-                :label="__('Reply')"
-              />
-            </template>
-            <Button
-              v-else-if="canComment"
-              size="sm"
-              variant="subtle"
-              :icon-left="resolveIcon(openRow.thread)"
-              :label="resolveLabel(openRow.thread)"
-              class="ms-auto"
-              @click="toggleResolved(openRow.thread)"
-            />
-          </div>
-        </form>
+        <CommentThreadView
+          :key="openRow.thread.name"
+          ref="threadView"
+          v-model:reply-text="replyText"
+          :row="openRow"
+          :position="openPosition"
+          :can-comment
+          :actions
+          :guest
+          :me
+          :may-mention="mayMention"
+          @resolve="toggleResolved(openRow.thread)"
+          @delete="deleteComment"
+          @reply="submitReply(openRow.thread)"
+          @discard-reply="discardReply(openRow.thread)"
+        />
       </template>
       <template v-else-if="textDraft">
         <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
