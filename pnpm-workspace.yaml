@@ -22,5 +22,5 @@ allowBuilds:
   vue-demi: false
 
 minimumReleaseAgeExclude:
-  - '@frappe/finch@0.2.0-alpha.13 || 0.2.0-alpha.14'
+  - '@frappe/finch@0.2.0-alpha.14 || 0.2.0-alpha.18'
   - vite@8.4.4
