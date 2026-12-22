@@ -257,12 +257,24 @@ watch(
       return
     }
 
+    setAsideAllBut(started)
     closeThread()
     await nextTick()
     draftBox.value?.focus()
   },
   { immediate: true },
 )
+
+function setAsideAllBut(clientId: string) {
+  const others = textDrafts.value.filter((draft) => !draft.isHeld && draft.clientId !== clientId)
+  for (const draft of others) {
+    if (draft.text.trim()) {
+      props.drafts.hold(draft)
+    } else {
+      props.drafts.discard(draft)
+    }
+  }
+}
 
 function hasThread(shown: ThreadRow[], name: string | null) {
   return shown.some(({ thread }) => thread.name === name)

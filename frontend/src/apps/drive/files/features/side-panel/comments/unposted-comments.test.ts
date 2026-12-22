@@ -139,6 +139,36 @@ describe('comments not yet posted', () => {
     ])
   })
 
+  it.each([
+    ['open', false],
+    ['closed', true],
+  ])(
+    'keeps a written comment on text as a draft row once another is started with the panel %s, and posted',
+    async (_, isStartedFirst) => {
+      const { list } = fakeDrafts([{ text: 'Half a thought' }], ['thread-9'])
+      if (isStartedFirst) {
+        list.start('on-some-text')
+      }
+
+      const { host } = showList({ threads: [WHOLE], drafts: list })
+      await settled()
+      if (!isStartedFirst) {
+        list.start('on-some-text')
+      }
+
+      await settled()
+      list.write(list.drafts.value[1]!, 'Second thought')
+
+      host.querySelector('form')!.requestSubmit()
+      await settled()
+
+      expect([
+        host.querySelectorAll('textarea[aria-label="Add a comment on the text"]').length,
+        rows(host),
+      ]).toEqual([0, ['Asha Rao Draft Half a thought', expect.stringMatching(/^Ben Ito /)]])
+    },
+  )
+
   it('shows written comments kept from before a reload as draft rows, not in the box', async () => {
     keepDraft(me.id, 'doc-1', {
       clientId: 'a',
