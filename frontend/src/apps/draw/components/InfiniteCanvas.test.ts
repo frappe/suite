@@ -723,7 +723,7 @@ describe('snapping while drawing and moving', () => {
       zoom = scale
       await nextTick()
     }
-    return { ...mounted, click, drag, shape, zoomTo }
+    return { ...mounted, at, click, drag, shape, zoomTo }
   }
 
   it('lines up the corner of a new rectangle with the edge of a shape nearby', async () => {
@@ -819,6 +819,55 @@ describe('snapping while drawing and moving', () => {
     expect(resized.y).toBeCloseTo(0)
     expect(resized.width).toBeCloseTo(80)
     expect(resized.height).toBeCloseTo(80)
+  })
+
+  it('lines up a text box drawn by dragging with the edge of a shape nearby', async () => {
+    const { at, canvas } = await mountView('text', [box('ref', 200, 0, 100, 50)])
+    const preview = () => canvas.querySelector('.text-box-preview')
+
+    at('pointerdown', { x: 0, y: 100 })
+    at('pointermove', { x: 100, y: 105 })
+    at('pointermove', { x: 197, y: 105 })
+    await nextTick()
+
+    expect(preview()?.getAttribute('x')).toBe('0')
+    expect(preview()?.getAttribute('width')).toBe('200')
+    expect(canvas.querySelectorAll('.snap-guide-line').length).toBeGreaterThan(0)
+  })
+
+  it('snaps the corner of a single text box resized by its corner', async () => {
+    const text = {
+      ...box('t', 0, 100, 40, 25),
+      kind: 'text' as const,
+      text: 'Hi',
+      fontSize: 20,
+      wrap: true,
+    }
+    vi.stubGlobal(
+      'FormData',
+      class {
+        constructor(private form: HTMLFormElement) {}
+        get() {
+          return this.form.querySelector('textarea')?.value ?? ''
+        }
+      },
+    )
+    const { at, click, shape } = await mountView('select', [text, box('ref', 200, 0, 100, 50)])
+    await click({ x: 20, y: 110 })
+
+    at('pointerdown', { x: 43, y: 128 })
+    for (const point of [
+      { x: 60, y: 140 },
+      { x: 120, y: 180 },
+      { x: 216, y: 232 },
+    ])
+      at('pointermove', point)
+    at('pointerup', { x: 216, y: 232 })
+    await nextTick()
+
+    const resized = shape('t')!
+    expect(resized.x).toBeCloseTo(0)
+    expect(resized.x + resized.width).toBeCloseTo(200)
   })
 })
 

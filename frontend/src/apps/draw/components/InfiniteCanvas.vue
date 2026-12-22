@@ -1705,7 +1705,11 @@ function beginText(event: PointerEvent, point: Point) {
     return
   }
   clearSelection()
-  textGesture = { pointerId: event.pointerId, start }
+  modifiers.bypass = event.ctrlKey || event.metaKey
+  textGesture = {
+    pointerId: event.pointerId,
+    start: modifiers.bypass ? start : snapPoint(start, snapTargets([]), viewport.scale).point,
+  }
   root.value?.setPointerCapture(event.pointerId)
   event.preventDefault()
 }
@@ -1716,10 +1720,23 @@ function updateText(event: PointerEvent) {
   textGesture.end = end
   if (distance(textGesture.start, end) * latestViewport().scale < 4) {
     pendingText.value = undefined
+    clearShapeSnapFeedback()
     return
   }
-  const draft = rectangleFromPoints(textGesture.start, end, 'pending-text')
+  const references = modifiers.bypass ? [] : snapTargets([])
+  const snapped = references.length
+    ? snapNewShape(textGesture.start, end, references, viewport.scale, {
+        square: false,
+        fromCenter: false,
+        shape: rectangleFromPoints(textGesture.start, textGesture.start, 'pending-text'),
+      })
+    : { start: textGesture.start, end }
+  const draft = rectangleFromPoints(snapped.start, snapped.end, 'pending-text')
   pendingText.value = { ...draft, width: Math.max(24, draft.width), height: 20 }
+  alignmentGuides.value = references.length
+    ? alignmentGuidesAt(visualBounds(pendingText.value), references)
+    : []
+  spacingMarkers.value = []
 }
 
 function finishText(event: PointerEvent) {
@@ -1744,6 +1761,7 @@ function finishText(event: PointerEvent) {
   })
   pendingText.value = undefined
   textGesture = undefined
+  clearSnapFeedback()
   releasePointer(event.pointerId)
   emit('cancelTool')
   return true
@@ -2275,7 +2293,7 @@ function updateLine(point: Point) {
   const aimed = lineFromPoints(from, pointer, 'pending', straight, lineToolKind())
   const placed = modifiers.alt
     ? { point: aimed.end }
-    : placeEnd(aimed.end, { excluded: startShape ? [startShape.id] : [], straight })
+    : placeEnd(aimed.end, { excluded: startShape ? [startShape.id] : [], straight, from })
   pendingLine.value = { ...aimed, end: { ...placed.point } }
   if (modifiers.alt)
     pendingLine.value.start = {
@@ -2296,12 +2314,13 @@ function updateLine(point: Point) {
 
 function placeEnd(
   pointer: Point,
-  options: { excluded?: string[]; straight?: boolean; notAlignedTo?: string[] } = {},
+  options: { excluded?: string[]; straight?: boolean; from?: Point; notAlignedTo?: string[] } = {},
 ): EndPlacement {
   if (modifiers.bypass) return { point: pointer }
   return placeLineEnd(allShapes.value, pointer, latestViewport().scale, {
     excluded: options.excluded,
     straight: options.straight,
+    from: options.from,
     references: snapTargets(options.notAlignedTo ?? []),
   })
 }
@@ -2555,7 +2574,7 @@ function applySelectionUpdate(point: Point, constrainProportions: boolean) {
   const resizeSnap =
     selectionGesture.kind === 'resize' &&
     selectionGesture.handle &&
-    !textCornerResize &&
+    !(textCornerResize && !isText(original)) &&
     !modifiers.bypass &&
     !modifiers.alt
       ? snapResize(
@@ -2564,7 +2583,7 @@ function applySelectionUpdate(point: Point, constrainProportions: boolean) {
           resizePointer(pointer),
           snapTargets(),
           viewport.scale,
-          constrainProportions,
+          constrainProportions || textCornerResize,
         )
       : undefined
   if (moveSnap) {
@@ -2691,6 +2710,7 @@ function updateLineSelection(point: Point) {
   const placed = placeEnd(turned[kind], {
     excluded: [original.id, ...(other ? [other.id] : [])],
     straight,
+    from: turned[kind === 'start' ? 'end' : 'start'],
     notAlignedTo: [original.id],
   })
   const moved = { ...turned, [kind]: { ...placed.point } }

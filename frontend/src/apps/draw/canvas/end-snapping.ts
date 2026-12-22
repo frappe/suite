@@ -7,9 +7,9 @@ import {
   spotPoint,
 } from './binding'
 import type { Point } from './geometry'
-import { outlineDepth } from './outline'
+import { outlineDepth, strokeEdgePoint } from './outline'
 import { rectangleCenter } from './rectangle-interactions'
-import { linePointAt, type LineBinding, type LineSpot } from './scene'
+import { linePointAt, type LineBinding, type LineSpot, type RectangleShape } from './scene'
 import { isDiamond, isEllipse, isLine, type Shape } from './selection'
 import { shapeSnapBounds, snapPoint, type AlignmentGuide, type Bounds } from './snapping'
 
@@ -87,8 +87,9 @@ export function nearestEndSnap(
     if (excluded.includes(shape.id) || !withinReach(shape, pointer, reach)) continue
     for (const spot of endSnapSpots(shape)) {
       const distance = Math.hypot(spot.point.x - pointer.x, spot.point.y - pointer.y)
-      if (distance > reach || distance > bestDistance) continue
-      if (distance === bestDistance && (best?.at || !spot.at)) continue
+      if (distance > reach) continue
+      const outranks = best && !!spot.at !== !!best.at
+      if (outranks ? !spot.at : distance >= bestDistance && best) continue
       best = spot
       bestDistance = distance
     }
@@ -111,7 +112,12 @@ export function placeLineEnd(
   shapes: readonly Shape[],
   pointer: Point,
   scale: number,
-  options: { excluded?: readonly string[]; straight?: boolean; references?: Bounds[] } = {},
+  options: {
+    excluded?: readonly string[]
+    straight?: boolean
+    from?: Point
+    references?: Bounds[]
+  } = {},
 ): EndPlacement {
   const excluded = options.excluded ?? []
   const snap = options.straight ? undefined : nearestEndSnap(shapes, pointer, scale, excluded)
@@ -121,13 +127,53 @@ export function placeLineEnd(
       : { point: { ...snap.point }, snap }
   const target = bindTargetAt(shapes, pointer, scale, excluded)
   if (target) {
-    const at =
-      outlineDepth(target, pointer) > BIND_DISTANCE / scale
-        ? spotAt(target, pointer)
-        : outlineSpotToward(target, pointer)
-    return { point: pointer, binding: { id: target.id, at } }
+    if (outlineDepth(target, pointer) > BIND_DISTANCE / scale)
+      return { point: pointer, binding: { id: target.id, at: spotAt(target, pointer) } }
+    const edge =
+      options.straight && options.from
+        ? borderAlong(target, options.from, pointer, BIND_DISTANCE / scale)
+        : undefined
+    const point = edge ?? pointer
+    return { point, binding: { id: target.id, at: outlineSpotToward(target, point) } }
   }
   if (options.straight || !options.references) return { point: pointer }
   const aligned = snapPoint(pointer, options.references, scale)
   return { point: aligned.point, guides: aligned.alignmentGuides }
+}
+
+const EDGE_STEPS = 48
+
+function borderAlong(
+  shape: RectangleShape,
+  from: Point,
+  pointer: Point,
+  reach: number,
+): Point | undefined {
+  const length = Math.hypot(pointer.x - from.x, pointer.y - from.y)
+  if (!length) return undefined
+  const direction = { x: (pointer.x - from.x) / length, y: (pointer.y - from.y) / length }
+  const center = rectangleCenter(shape)
+  const halfStroke = (shape.strokeWidth ?? 2) / 2
+  const at = (travel: number) => ({
+    x: pointer.x + direction.x * travel,
+    y: pointer.y + direction.y * travel,
+  })
+  const outside = (travel: number) => {
+    const point = at(travel)
+    const edge = strokeEdgePoint(shape, point, halfStroke)
+    return (
+      Math.hypot(point.x - center.x, point.y - center.y) >
+      Math.hypot(edge.x - center.x, edge.y - center.y)
+    )
+  }
+  const span = reach * 2 + halfStroke
+  let low = Math.max(-length, -span)
+  let high = span
+  if (!outside(low) || outside(high)) return undefined
+  for (let step = 0; step < EDGE_STEPS; step++) {
+    const middle = (low + high) / 2
+    if (outside(middle)) low = middle
+    else high = middle
+  }
+  return at(low)
 }

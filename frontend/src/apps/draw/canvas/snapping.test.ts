@@ -164,10 +164,23 @@ describe('snapResize', () => {
     expect(snap?.point.y).toBeCloseTo(-26)
   })
 
-  it('leaves a rotated shape alone under a locked ratio', () => {
+  it('snaps a rotated shape under a locked ratio by its outer box, keeping the ratio', () => {
+    const original = shape(0, 0, 100, 50, 30)
+    const pointer = { x: 120, y: 70 }
+    const right = visualBounds(resizeFromCorner(original, 'southeast', pointer, true)).right
+    const references = [box(right + 4, 300, 100, 50)]
+
+    const snap = snapResize(original, 'southeast', pointer, references, 1, true)!
+    const resized = resizeFromCorner(original, 'southeast', snap.point, true)
+
+    expect(visualBounds(resized).right).toBeCloseTo(right + 4, 6)
+    expect(resized.width / resized.height).toBeCloseTo(2, 6)
+    expect(resized.rotation).toBe(30)
+    expect(snap.alignmentGuides.some((guide) => guide.axis === 'x')).toBe(true)
+    const far = snapResize(original, 'southeast', pointer, [box(right + 40, 300, 10, 10)], 1, true)!
     expect(
-      snapResize(shape(0, 0, 100, 50, 30), 'southeast', { x: 98, y: 49 }, [], 1, true),
-    ).toBeUndefined()
+      visualBounds(resizeFromCorner(original, 'southeast', far.point, true)).right,
+    ).toBeCloseTo(right, 6)
   })
 })
 

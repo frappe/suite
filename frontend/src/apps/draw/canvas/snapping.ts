@@ -319,7 +319,8 @@ export function snapResize(
   keepProportions: boolean,
 ): ResizeSnap | undefined {
   const scaled = keepProportions && isCornerHandle(handle)
-  if (scaled && original.rotation !== 0) return undefined
+  if (scaled && original.rotation !== 0)
+    return snapTurnedCorner(original, handle, point, references, scale)
   const offsetAt = (target: Point) =>
     outlineOffset(
       isCornerHandle(handle)
@@ -340,6 +341,38 @@ export function snapResize(
   return snapOutline(corner, offsetAt, (target, offset) =>
     snapScaledCorner(target, shift(fixed, offset, -1), references, scale),
   )
+}
+
+function snapTurnedCorner(
+  original: RectangleShape,
+  handle: Corner,
+  point: Point,
+  references: Bounds[],
+  scale: number,
+): ResizeSnap {
+  const fixed = rectangleCorners(original)[oppositeCorner(handle)]
+  const resized = resizeFromCorner(original, handle, point, true)
+  const moving = rectangleCorners(resized)[handle]
+  const box = visualBounds(resized)
+  const far = {
+    x: Math.abs(box.left - fixed.x) > Math.abs(box.right - fixed.x) ? box.left : box.right,
+    y: Math.abs(box.top - fixed.y) > Math.abs(box.bottom - fixed.y) ? box.top : box.bottom,
+  }
+  const snapped = snapScaledCorner(far, fixed, references, scale)
+  const axis = Math.abs(far.x - fixed.x) >= Math.abs(far.y - fixed.y) ? 'x' : 'y'
+  const span = far[axis] - fixed[axis]
+  const factor = span ? (snapped.point[axis] - fixed[axis]) / span : 1
+  const target = {
+    x: fixed.x + (moving.x - fixed.x) * factor,
+    y: fixed.y + (moving.y - fixed.y) * factor,
+  }
+  return {
+    point: target,
+    alignmentGuides: alignmentGuidesAt(
+      visualBounds(resizeFromCorner(original, handle, target, true)),
+      references,
+    ),
+  }
 }
 
 export function snapResizeHandlePoint(

@@ -106,3 +106,16 @@ it('keeps a readable shape whose id an unreadable one used first', () => {
   expect(read.scene.rectangles.map((shape) => shape.id)).toEqual(['x'])
   expect(read.skipped).toEqual(['x'])
 })
+
+it('frames a bent line in a group by its drawn curve, so snapping and the frame see the bulge', () => {
+  const box = { id: 'a', x: 0, y: 0, width: 100, height: 50, rotation: 0, cornerRadius: 0 }
+  const bent = {
+    id: 'bent',
+    kind: 'line' as const,
+    start: { x: 0, y: 100 },
+    end: { x: 100, y: 100 },
+    curve: { x: 50, y: 200 },
+  }
+
+  expect(bounds([box, bent])).toMatchObject({ x: 0, y: 0, width: 100, height: 150 })
+})
