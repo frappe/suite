@@ -215,6 +215,50 @@ describe('finding the table around one cell', () => {
   })
 })
 
+describe('the filter panel', () => {
+  it('reads only its own column of a 10,000-row filter, and lists blanks first', async () => {
+    const reads: Rect[] = []
+    const shown = (r: number, c: number) =>
+      r === 0 ? `H${c}` : c !== 3 || r % 4 === 0 ? '' : ['1,000.00', '$5', 'South'][r % 3]!
+    const read = async (_sheet: string, rect: Rect) => {
+      reads.push(rect)
+      const rows: string[][] = []
+      for (let r = rect.r0; r <= rect.r1; r++) {
+        const row: string[] = []
+        for (let c = rect.c0; c <= rect.c1; c++) row.push(shown(r, c))
+        rows.push(row)
+      }
+      return { inputs: rows, displays: rows }
+    }
+    const sortFilter = createSortFilter(fromPartial({ read, write: () => {} }))
+    sortFilter.setRange({ r0: 0, c0: 0, r1: 10_000, c1: 9 }, 'Sheet1')
+    const { filterPanel, openFilterPanel } = useSortFilter(
+      fromPartial({
+        sortFilter,
+        currentSheet: ref('Sheet1'),
+        activeCell: ref('A1'),
+        renderVersion: ref(0),
+        gridWrapRef: ref(null),
+        getGrid: () => ({ setFilterRange: vi.fn() }),
+        readRect: read,
+        rectBlocked: () => false,
+        pushEditOp: vi.fn(),
+        sheetExtent: async () => ({ maxRow: 10_000, maxCol: 9 }),
+        sortDialog: () => ({ open: vi.fn() }),
+      }),
+    )
+
+    await openFilterPanel(3)
+
+    expect(reads.every((rect) => rect.c0 === 3 && rect.c1 === 3)).toBe(true)
+    expect([filterPanel.open, filterPanel.col, filterPanel.allValues]).toEqual([
+      true,
+      3,
+      ['', '$5', '1,000.00', 'South'],
+    ])
+  })
+})
+
 describe('the filter outline', () => {
   it('hands the active filter range to the grid, and null once it is removed', async () => {
     const sortFilter = createSortFilter(
