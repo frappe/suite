@@ -74,7 +74,7 @@
           {{ (listed ?? guests).length }}
         </span>
       </template>
-      <div v-if="guest" class="flex flex-col px-1.5 py-1.5">
+      <div v-if="guest" class="flex max-h-60 flex-col overflow-y-auto px-1.5 py-1.5">
         <EventParticipantList :participants="shownGuests" compact dont-show-remove />
       </div>
       <div v-else class="p-3.5">
