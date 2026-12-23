@@ -18,7 +18,7 @@ if (useCache) fs.mkdirSync(path.dirname(cacheLocation), { recursive: true })
 const eslint = new ESLint({
   cwd: appRoot,
   fix,
-  concurrency: 'auto',
+  concurrency: process.env.CI || files.length ? 'auto' : 2,
   cache: useCache,
   cacheLocation,
   cacheStrategy: 'content',

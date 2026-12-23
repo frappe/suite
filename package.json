@@ -31,7 +31,7 @@
     "generate:contract": "node scripts/generate-contract.mjs",
     "format": "prettier --write frontend scripts baselines '*.{js,ts}' 'tsconfig*.json' package.json .oxlintrc.json",
     "format:check": "prettier --check --cache --cache-location .cache/.prettiercache --cache-strategy content frontend scripts baselines '*.{js,ts}' 'tsconfig*.json' package.json .oxlintrc.json",
-    "lint": "oxlint --quiet --disable-nested-config . && node scripts/lint.mjs && pnpm check:meet-types",
+    "lint": "oxlint --quiet --disable-nested-config . && node --max-old-space-size=1024 scripts/lint.mjs && pnpm check:meet-types",
     "lint:fix": "oxlint --quiet --disable-nested-config --fix . && node scripts/lint.mjs --fix && pnpm check:meet-types",
     "check:comments": "node .github/scripts/comment-policy.mjs check",
     "check:contract": "node scripts/generate-contract.mjs --check",
