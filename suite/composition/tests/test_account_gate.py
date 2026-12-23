@@ -142,13 +142,20 @@ class TestUnreachableSuiteCloud(IntegrationTestCase):
         frappe.local.response = frappe._dict()
         frappe.local.cookie_manager = CookieManager()
         frappe.local.login_manager = LoginManager()
-        frappe.get_doc(doctype="User", email=self.USER, first_name="Lost", send_welcome_email=0).insert(
-            ignore_permissions=True
-        )
-        update_password(self.USER, self.PASSWORD)
+        self.user = self.insert_user(self.USER)
         self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
         self.enterContext(patch.dict(frappe.local.conf, SUITE_CLOUD))
         frappe.local.request_cache.clear()
+
+    def insert_user(self, email, enabled=1):
+        """A user as a site makes them: Frappe 17 gives new users a random ID, not their email."""
+        user = frappe.get_doc(
+            doctype="User", email=email, first_name="Lost", enabled=enabled, send_welcome_email=0
+        )
+        user.flags.random_id = True
+        user.insert(ignore_permissions=True)
+        update_password(user.name, self.PASSWORD)
+        return user.name
 
     def log_in(self, usr=None):
         frappe.form_dict.update(usr=usr or self.USER, pwd=self.PASSWORD)
@@ -157,15 +164,16 @@ class TestUnreachableSuiteCloud(IntegrationTestCase):
     def test_the_right_password_still_logs_in(self):
         self.log_in()
 
-        self.assertEqual(frappe.session.user, self.USER)
+        self.assertEqual(frappe.session.user, self.user)
 
-    def test_a_business_address_logs_in_as_its_holder(self):
+    def test_a_reused_business_address_logs_in_as_its_current_holder(self):
         address = "lost-secret@business.test"
-        frappe.db.set_value("User Settings", {"user": self.USER}, "username", address)
+        self.insert_user(address, enabled=0)
+        frappe.db.set_value("User Settings", {"user": self.user}, "username", address)
 
         self.log_in(address)
 
-        self.assertEqual(frappe.session.user, self.USER)
+        self.assertEqual(frappe.session.user, self.user)
 
     def test_a_suspended_site_refuses_logins_and_requests(self):
         frappe.cache.set_value("suite:provider_suspended", True)
@@ -174,19 +182,19 @@ class TestUnreachableSuiteCloud(IntegrationTestCase):
             self.log_in()
 
         with self.assertRaisesRegex(frappe.PermissionError, "suspended"):
-            require_access(self.USER)
+            require_access(self.user)
 
     def test_a_user_who_must_change_their_password_stays_gated(self):
         write_account_state(
-            self.USER, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=1)
+            self.user, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=1)
         )
 
         with self.assertRaises(PasswordChangeRequired):
-            require_access(self.USER, method="suite.drive.http.routes.node_children")
+            require_access(self.user, method="suite.drive.http.routes.node_children")
 
     def test_an_expired_temporary_password_does_not_get_in(self):
         write_account_state(
-            self.USER, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=-1)
+            self.user, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=-1)
         )
 
         with self.assertRaisesRegex(frappe.AuthenticationError, "expired"):
@@ -194,7 +202,7 @@ class TestUnreachableSuiteCloud(IntegrationTestCase):
 
     def test_disabling_a_user_fails_rather_than_leaving_the_mailbox_unlocked(self):
         frappe.set_user("Administrator")
-        user = frappe.get_doc("User", self.USER)
+        user = frappe.get_doc("User", self.user)
         user.enabled = 0
 
         with (

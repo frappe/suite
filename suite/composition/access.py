@@ -94,9 +94,13 @@ def on_login(login_manager) -> None:
 
 
 def before_login(login_manager) -> None:
-    """A business address resolves its current holder, never its deleted identity."""
+    """A business address signs in its current holder, never its deleted identity.
+
+    Frappe finds the user by `User.email`, which for a holder can be another address than the
+    business one, and not by the user's ID.
+    """
     address = (frappe.form_dict.get("usr") or "").strip().lower()
     if address and mail.is_directory_configured():
         holder = frappe.db.get_value("User Settings", {"username": address}, "user")
         if holder:
-            frappe.form_dict.usr = holder
+            frappe.form_dict.usr = frappe.db.get_value("User", holder, "email")

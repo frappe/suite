@@ -9,6 +9,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
+from frappe.core.doctype.user.user import User
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import check_password
@@ -21,6 +22,7 @@ from suite.composition.access import (
     before_login,
     require_access,
 )
+from suite.composition.welcome import HAS_STARTER_FILES
 from suite.mail.account_lifecycle import invalidate_measurements, provision
 from suite.mail.api.account import create_account as accept_invitation
 from suite.mail.api.account import get_account_request, set_reset_password_key
@@ -702,7 +704,8 @@ class TestAdminLifecycle(IntegrationTestCase):
         try:
             frappe.local.form_dict = frappe._dict(usr=self.address)
             before_login(None)
-            self.assertEqual(frappe.form_dict.usr, second["user"])
+            signed_in = User.find_by_credentials(frappe.form_dict.usr, second["temporary_password"])
+            self.assertEqual((signed_in.name, signed_in.is_authenticated), (second["user"], True))
         finally:
             frappe.local.form_dict = old_form
 
@@ -1133,8 +1136,9 @@ class TestAdminLifecycle(IntegrationTestCase):
         ensure_user(admin)
         frappe.get_doc("User", admin).add_roles("Suite Admin")
         payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
+        frappe.db.set_value("Installed Application", {"app_name": "frappe"}, "is_setup_complete", 0)
 
-        with self.set_user(admin), patch("frappe.is_setup_complete", return_value=True):
+        with self.set_user(admin):
             self.assertEqual(
                 mail.administer_account("onboarding_options")["domains"], ["company.frappe.cloud"]
             )
@@ -1160,12 +1164,27 @@ class TestAdminLifecycle(IntegrationTestCase):
 
             self.provider.accounts[self.address]["enabled"] = True
             frappe.db.delete("Suite Account State", {"user": admin})
-            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+            with (
+                patch(
+                    "frappe.desk.page.setup_wizard.setup_wizard.get_setup_stages",
+                    side_effect=RuntimeError("setup failed"),
+                ),
+                self.assertRaisesRegex(RuntimeError, "setup failed"),
+            ):
+                site_patch(is_onboarded=True)
+            self.assertEqual(frappe.session.user, admin)
+            self.assertFalse(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
+
+            self.assertTrue(site_patch(is_onboarded=True, timezone="Asia/Kolkata")["is_onboarded"])
+            self.assertTrue(frappe.is_setup_complete())
+            self.assertEqual(frappe.db.get_single_value("System Settings", "time_zone"), "Asia/Kolkata")
+            self.assertNotIn("System Manager", frappe.get_roles())
             self.provider.fail = "mail.accounts.get_account"
             self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
             self.assertEqual(frappe.session.user, admin)
 
         self.assertTrue(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
         self.assertTrue(frappe.db.exists("User", admin))
+        self.assertTrue(frappe.defaults.get_user_default(HAS_STARTER_FILES, admin))
         self.assertEqual(frappe.db.count("User Settings", {"username": self.address}), 1)
         self.assertEqual(self.provider.created, 1)

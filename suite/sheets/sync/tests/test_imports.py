@@ -15,7 +15,7 @@ from suite.sheets.sync import imports, places, rows
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.tests.support import remove_test_users
 from suite.sheets.sync.tests.test_copy_jobs import HAS_NODE
-from suite.sheets.sync.tests.test_places import GAVE_UP
+from suite.sheets.sync.tests.test_places import GAVE_UP, own_keys
 from suite.sheets.sync.tests.test_places import clear as forget_every_calculation
 from suite.tests.utils import ensure_user
 
@@ -38,6 +38,7 @@ class TestInterruptedImports(IntegrationTestCase):
 
         ensure_user(OWNER)
         sheets_content.turn_on()
+        self.enterContext(own_keys())
         forget_every_calculation()
         self.addCleanup(forget_every_calculation)
         self.made: list[str] = []
