@@ -10,7 +10,7 @@ Ship tier: prod
 
 ## Local bench
 
-Use `pilot dev` (see `--help`), not a shared `~/frappe-bench`. `pilot frappe` replaces `bench`.
+Use `pilot dev` (see `--help`), not a shared `~/frappe-bench`. Run Frappe commands with `pilot frappe --site <site> <command>`, not `bench`.
 
 ## Tests
 
