@@ -242,3 +242,37 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             joined = enter(meeting_id, uuid4().hex)
 
         self.assertEqual((joined["status"], joined["route"]["call"]), ("joined", call["id"]))
+
+    def test_a_guest_joins_by_name_and_comes_back_with_the_proof_until_guests_are_refused(self):
+        meeting_id = create()
+        call = {
+            "id": "b" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {},
+        }
+        frappe.db.set_value("Meet Room", meeting_id, {"allow_guest": 1, "media_call": json.dumps(call)})
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Guest")
+        with (
+            patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
+            patch("suite.meet.api.media.chat_history_for"),
+            patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
+        ):
+            joined = enter(meeting_id, uuid4().hex, guest_name="Ada")
+            proof = {key: joined[key] for key in ("guest_id", "guest_session_token")}
+            self.assertEqual(joined["status"], "joined")
+            self.assertEqual(enter(meeting_id, uuid4().hex, **proof)["guest_id"], proof["guest_id"])
+            for refused in ({}, {**proof, "guest_session_token": "forged"}):
+                with self.assertRaises(frappe.PermissionError):
+                    enter(meeting_id, uuid4().hex, **refused)
+            frappe.db.set_value("Meet Room", meeting_id, "allow_guest", 0)
+            frappe.db.commit()
+            with self.assertRaises(frappe.PermissionError):
+                enter(meeting_id, uuid4().hex, **proof)

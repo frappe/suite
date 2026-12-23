@@ -1,11 +1,13 @@
 import io
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, now_datetime
 
 from suite import drive
 from suite.meet.api.media import _caption_title
-from suite.meet.api.recordings import delete_purged, get_recordings
+from suite.meet.api.recordings import delete_leftovers, get_recordings
 from suite.meet.patches import remove_old_call_service
 from suite.tests.utils import ensure_user
 
@@ -19,6 +21,9 @@ class TestOldRecordings(IntegrationTestCase):
         self.root = drive.personal_root_for(OWNER) or drive.ensure_personal_root(OWNER)
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
+        commit = patch.object(frappe.db, "commit")
+        commit.start()
+        self.addCleanup(commit.stop)
         self.room = frappe.get_doc({"doctype": "Meet Room", "meeting_type": "open"}).insert()
 
     def _recording(self, status: str, artifact: str | None = None) -> str:
@@ -38,23 +43,42 @@ class TestOldRecordings(IntegrationTestCase):
         recording.db_set({"status": status, "artifact": artifact}, update_modified=False)
         return recording.name
 
-    def test_a_purged_recording_is_forgotten_and_the_others_stay_listed(self):
+    def test_purged_and_long_failed_recordings_are_forgotten_and_the_others_stay_listed(self):
         file = drive.store_file(self.root, "Kept.mp4", io.BytesIO(b"video"))
         kept = self._recording("Ready", file)
         purged = self._recording("Ready", "missing-node")
+        failed, long_failed = self._recording("Failed"), self._recording("Failed")
+        frappe.db.set_value(
+            "Meet Recording",
+            long_failed,
+            "modified",
+            add_to_date(now_datetime(), days=-31),
+            update_modified=False,
+        )
         self.assertEqual([row.name for row in get_recordings()], [kept])
 
-        delete_purged()
+        delete_leftovers()
 
-        self.assertTrue(frappe.db.exists("Meet Recording", kept))
+        left = frappe.get_all("Meet Recording", {"room_owner": OWNER}, pluck="name")
+        self.assertCountEqual(left, [kept, failed])
         self.assertFalse(frappe.db.exists("Meet Recording", purged))
 
     def test_removing_the_old_call_service_closes_only_unfinished_recordings(self):
         ready, live = self._recording("Ready"), self._recording("Recording")
         key = f"meet-recording:{live}"
         drive.bind_legacy_storage_reservation(self.root, key, 100)
+        jobs = {
+            status: frappe.get_doc({"doctype": "Meet Transcription Job", "status": status})
+            .insert(ignore_permissions=True)
+            .name
+            for status in ("Queued", "Ready")
+        }
 
         remove_old_call_service.close_unfinished()
+        remove_old_call_service.close_unfinished()
+
+        self.assertEqual(frappe.db.get_value("Meet Transcription Job", jobs["Queued"], "status"), "Failed")
+        self.assertEqual(frappe.db.get_value("Meet Transcription Job", jobs["Ready"], "status"), "Ready")
 
         self.assertEqual(frappe.db.get_value("Meet Recording", ready, "status"), "Ready")
         self.assertEqual(

@@ -21,18 +21,24 @@ def close_unfinished() -> None:
         {"status": "Failed", "failure_code": "worker_lost"},
         update_modified=False,
     )
+    frappe.db.commit()
     for name in frappe.get_all(
         "Meet Recording",
         filters={"status": ["not in", ("Ready", "Partial", "Failed", "Cancelled", "Captured")]},
         pluck="name",
     ):
-        frappe.db.set_value(
-            "Meet Recording",
-            name,
-            {"status": "Failed", "failure_code": "recorder_unavailable"},
-            update_modified=False,
-        )
-        drive.release_storage_reservation(None, f"meet-recording:{name}")
+        try:
+            frappe.db.set_value(
+                "Meet Recording",
+                name,
+                {"status": "Failed", "failure_code": "recorder_unavailable"},
+                update_modified=False,
+            )
+            drive.release_storage_reservation(None, f"meet-recording:{name}")
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Could not close the unfinished Meet recording {name}")
 
 
 def execute() -> None:

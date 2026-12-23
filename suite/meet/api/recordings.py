@@ -2,8 +2,11 @@
 
 import frappe
 from frappe import _
+from frappe.utils import add_to_date, now_datetime
 
 from suite import drive
+
+FAILED_RETENTION_DAYS = 30
 
 
 @frappe.whitelist()
@@ -43,9 +46,11 @@ def get_recordings() -> list[dict]:
     return visible
 
 
-def delete_purged() -> None:
-    """Delete what Meet keeps about a recording or transcript whose file was purged from Drive."""
-    for doctype in ("Meet Transcription Job", "Meet Recording"):
+def delete_leftovers() -> None:
+    """Delete recordings and transcripts whose file was purged from Drive, and recordings that failed long ago."""
+    leftovers = [
+        (doctype, name)
+        for doctype in ("Meet Transcription Job", "Meet Recording")
         for name in frappe.db.sql(
             f"""
             SELECT kept.name
@@ -54,5 +59,21 @@ def delete_purged() -> None:
             WHERE kept.artifact IS NOT NULL AND kept.artifact <> '' AND node.name IS NULL
             """,
             pluck=True,
-        ):
+        )
+    ]
+    failed_before = add_to_date(now_datetime(), days=-FAILED_RETENTION_DAYS)
+    leftovers += [
+        ("Meet Recording", name)
+        for name in frappe.get_all(
+            "Meet Recording",
+            filters={"status": ["in", ("Failed", "Cancelled")], "modified": ["<", failed_before]},
+            pluck="name",
+        )
+    ]
+    for doctype, name in leftovers:
+        try:
             frappe.delete_doc(doctype, name, ignore_permissions=True)
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Could not delete {doctype} {name}")

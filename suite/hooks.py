@@ -248,7 +248,7 @@ before_login = ["suite.composition.access.before_login"]
 
 scheduler_events = {
     "daily": [
-        "suite.meet.api.recordings.delete_purged",
+        "suite.meet.api.recordings.delete_leftovers",
         "suite.drive.jobs.recompute_root_usage",
         "suite.drive.jobs.purge_trashed_nodes",
         "suite.drive.jobs.thin_versions",
