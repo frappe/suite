@@ -76,10 +76,6 @@
           <StatsRow :label="__('Receive transport')" :value="transportStates.receive" />
           <StatsRow :label="__('ICE route')" :value="iceRoute" />
           <StatsRow :label="__('Protocol')" :value="snapshot.protocol?.toUpperCase() || 'n/a'" />
-          <StatsRow
-            :label="__('Encoding strategy')"
-            :value="codecStrategy?.toUpperCase() || 'n/a'"
-          />
           <StatsRow :label="__('Encryption')" :value="encryptionStatus" />
           <StatsRow :label="__('Recoveries')" :value="String(recoveryCount)" />
         </StatsSection>
@@ -129,67 +125,31 @@
 
 <script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
-import { computed, defineComponent, h, ref, unref, type Ref } from 'vue'
+import { computed, defineComponent, h, ref, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import { useConnectionState } from '../composables/useConnectionState'
-import { useE2EEState } from '../composables/useE2EEState'
-import {
-  useParticipantConnectionState,
-  type RecoveryTimelineEntry,
-} from '../composables/useParticipantConnectionState'
-import { useRTCStats, type RTCStatsSnapshot, type RTCStreamStats } from '../composables/useRTCStats'
 import { setShowStatsForNerds } from '../data/statsPreferences'
+import type { RecoveryTimelineEntry, RTCStatsSnapshot, RTCStreamStats } from '../media/callStats'
 
 const props = defineProps<{
   participantNames: Readonly<Record<string, string | undefined>>
-  source?: {
+  source: {
     snapshot: Readonly<Ref<RTCStatsSnapshot>>
     error: Readonly<Ref<string | null>>
     lifecycleState: Readonly<Ref<string>>
     recoveryTimeline: Readonly<Ref<readonly RecoveryTimelineEntry[]>>
-    codecStrategy?: Readonly<Ref<string | undefined>>
-    encryptionActive?: Readonly<Ref<boolean>>
+    encryptionActive: Readonly<Ref<boolean>>
   }
 }>()
 
-const active = ref(true)
 const expanded = ref(false)
-const legacy = props.source
-  ? null
-  : {
-      connectionState: useConnectionState(),
-      participantConnectionState: useParticipantConnectionState(),
-      e2eeState: useE2EEState(),
-      rtc: useRTCStats(active),
-    }
-
-const snapshot = computed(() => props.source?.snapshot.value ?? legacy!.rtc.snapshot.value)
+const { snapshot, error, lifecycleState, recoveryTimeline, encryptionActive } = props.source
 const sendStreams = computed(() =>
-  props.source
-    ? snapshot.value.streams.filter((stream) => stream.direction === 'send')
-    : unref(legacy!.rtc.sendStreams),
+  snapshot.value.streams.filter((stream) => stream.direction === 'send'),
 )
 const receiveStreams = computed(() =>
-  props.source
-    ? snapshot.value.streams.filter((stream) => stream.direction === 'receive')
-    : unref(legacy!.rtc.receiveStreams),
-)
-const error = computed(() =>
-  props.source ? props.source.error.value : (unref(legacy!.rtc.error) ?? null),
-)
-const lifecycleState = computed(
-  () => props.source?.lifecycleState.value ?? legacy!.participantConnectionState.lifecycleState,
-)
-const recoveryTimeline = computed(
-  () => props.source?.recoveryTimeline.value ?? legacy!.participantConnectionState.recoveryTimeline,
-)
-const codecStrategy = computed(
-  () => props.source?.codecStrategy?.value ?? legacy?.connectionState.codecStrategy,
-)
-const encryptionActive = computed(
-  () => props.source?.encryptionActive?.value ?? legacy?.e2eeState.isContextReady.value ?? false,
+  snapshot.value.streams.filter((stream) => stream.direction === 'receive'),
 )
 
 const qualityDot = computed(() => ({
@@ -218,7 +178,6 @@ const recentRecoveryTimeline = computed(() => recoveryTimeline.value.slice(-8).r
 const encryptionStatus = computed(() => (encryptionActive.value ? 'Active' : 'Not active'))
 
 function close() {
-  active.value = false
   setShowStatsForNerds(false)
 }
 
@@ -303,7 +262,7 @@ const StatsSection = defineComponent({
 })
 
 const StreamStats = defineComponent({
-  // SAFETY: useRTCStats supplies the RTCStreamStats projection; Vue's Object constructor checks the runtime prop while this annotation types its fields.
+  // SAFETY: The stats source supplies the RTCStreamStats projection; Vue's Object constructor checks the runtime prop while this annotation types its fields.
   props: {
     stream: { type: Object as () => RTCStreamStats, required: true },
     participantName: String,

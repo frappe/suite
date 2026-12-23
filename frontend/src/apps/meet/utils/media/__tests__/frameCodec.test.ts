@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { generateMeetingSecret } from '../e2ee'
 import {
   AES_GCM_TAG_SIZE,
   buildSignedFramePayload,
@@ -13,7 +12,6 @@ import {
   getClearPrefixSize,
   hasFrameMagic,
   MIN_SIGNED_ENCRYPTED_FRAME_SIZE,
-  REPLAY_WINDOW,
 } from '../frameCodec'
 
 describe('frameCodec: constants', () => {
@@ -31,10 +29,6 @@ describe('frameCodec: constants', () => {
     expect(MIN_SIGNED_ENCRYPTED_FRAME_SIZE).toBe(
       FRAME_MAGIC.length + FRAME_HEADER_TOTAL + AES_GCM_TAG_SIZE + 1,
     )
-  })
-
-  it('REPLAY_WINDOW is the conservative main-thread default (3); worker overrides to 100', () => {
-    expect(REPLAY_WINDOW).toBe(3)
   })
 })
 
@@ -125,7 +119,7 @@ describe('frameCodec: buildSignedFramePayload', () => {
 
 describe('frameCodec: chain key derivations (pure crypto smoke)', () => {
   it('deriveFrameKey produces a usable AES-GCM key', async () => {
-    const secret = await generateMeetingSecret()
+    const secret = crypto.getRandomValues(new Uint8Array(32))
     const key = await deriveFrameKey(secret, 7, 'video', 0)
     expect(key.algorithm.name).toBe('AES-GCM')
     expect(key.usages).toContain('encrypt')

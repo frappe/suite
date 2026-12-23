@@ -3,9 +3,8 @@ import { getRealtimeSocket } from '@/platform/realtime'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
-import type { ChatTransport } from '../composables/useChat'
+import { ChatRefusedError, type ChatTransport } from '../composables/useChat'
 import { isUnknownRecord } from '../types'
-import { SFUResponseError } from '../utils/SFUClient'
 import type { CallEncryption } from './callEncryption'
 
 const event = 'meet_chat'
@@ -214,7 +213,7 @@ export function createPlatformChat(
           {
             ...params(),
             message,
-            client_id: clientId ? String(clientId) : undefined,
+            client_id: clientId || undefined,
             reply_to_id: replyToId || undefined,
           },
           { silent: true },
@@ -222,13 +221,13 @@ export function createPlatformChat(
       } catch (error) {
         if (!(error instanceof TransportError) || !error.details.fromServer) throw error
         if (error.type === 'ChatRestricted') {
-          dispatch('sfu_error', {
+          dispatch('chat:refused', {
             code: 'HOST_ONLY_CHAT',
             error: error.message,
             timestamp: new Date().toISOString(),
           })
         }
-        throw new SFUResponseError(error.message)
+        throw new ChatRefusedError(error.message)
       }
     },
     async editChatMessage(messageId, message) {
@@ -248,7 +247,7 @@ export function createPlatformChat(
         return { success: ok }
       } catch (error) {
         if (error instanceof TransportError && error.details.fromServer) {
-          throw new SFUResponseError(error.message)
+          throw new ChatRefusedError(error.message)
         }
         throw error
       }
@@ -282,9 +281,9 @@ export function createPlatformChat(
         return { success: ok }
       } catch (error) {
         if (!(error instanceof TransportError) || !error.details.fromServer) throw error
-        if (target === undefined) throw new SFUResponseError('Internal error')
-        dispatch('sfu_error', { error: error.message, timestamp: new Date().toISOString() })
-        throw new SFUResponseError(error.message)
+        if (target === undefined) throw new ChatRefusedError('Internal error')
+        dispatch('chat:refused', { error: error.message, timestamp: new Date().toISOString() })
+        throw new ChatRefusedError(error.message)
       }
     },
     async createPoll(question: string, options: { text: string }[]) {

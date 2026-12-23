@@ -79,7 +79,6 @@
         <template #toolbar>
           <MeetingToolbar
             v-model:is-reaction-picker-open="isReactionPickerOpen"
-            media-only
             :media-encrypted="route.end_to_end_encrypted"
             :media-chat-enabled="state !== 'waiting'"
             :media-activity-enabled="Boolean(chatAccess) || isEntering"
@@ -160,8 +159,7 @@
 
     <template v-else>
       <MeetingPreview
-        admission="page"
-        :preview-participants="route.participants"
+        :preview-participants="route.participants ?? []"
         :meeting-id="meetingId"
         :meeting-title="title"
         :is-camera-on="isOn('camera')"
@@ -312,7 +310,7 @@ import { setShowStatsForNerds, showStatsForNerds } from '../data/statsPreference
 import { createPlatformChat } from '../media/platformChat'
 import { usePlatformDiagnostics } from '../media/platformDiagnostics'
 import type { Source } from '../media/platformSdk'
-import type { AlternateMediaRoute } from '../media/route'
+import type { CallRoute } from '../media/route'
 import { usePlatformActivity } from '../media/usePlatformActivity'
 import { usePlatformCaptions } from '../media/usePlatformCaptions'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
@@ -326,7 +324,7 @@ import { copyMeetingLink } from '../utils/meetingLink'
 const session = useSession()
 const router = useRouter()
 
-const props = defineProps<{ meetingId: string; route: Promise<AlternateMediaRoute> }>()
+const props = defineProps<{ meetingId: string; route: CallRoute }>()
 const emit = defineEmits<{ 'reload-route': [] }>()
 const {
   client,
@@ -460,16 +458,8 @@ const guestRealtime = createGuestRealtimeLifecycle({
   readSession: () => {
     const proof = guestProof()
     if (!proof || state.value !== 'joined') return null
-    return {
-      guestId: proof.guest_id,
-      guestSessionToken: proof.guest_session_token,
-      meetingId: props.meetingId,
-      guestName: guestName.value,
-      status: 'admitted',
-    }
+    return { guestId: proof.guest_id, guestSessionToken: proof.guest_session_token }
   },
-  onActiveStatus: () => {},
-  onTerminalStatus: () => {},
   onError: (error) => console.error('Guest realtime subscription failed:', error),
 })
 watch(
@@ -924,18 +914,17 @@ async function leave() {
   if (!signedIn) await goHome()
 }
 
+const connection = useConnectionState()
 onMounted(async () => {
+  const joinNow = connection.justCreated
+  connection.justCreated = false
   document.addEventListener('fullscreenchange', syncFullscreen)
   loadMediaPreferences()
-  opening.value = { mic: micEnabled.value, camera: cameraEnabled.value }
-  await routeLoaded
-  if (isDisposed) return
-  connection.justCreated = ''
-  void import('./Home.vue').catch(() => undefined)
-  if (opening.value.mic) void setPreview('mic', true)
-  if (opening.value.camera) void setPreview('camera', true)
-  if (isJoiningNewMeeting.value) join()
-  isJoiningNewMeeting.value = false
+  await Promise.all([
+    micEnabled.value && setPreview('mic', true),
+    cameraEnabled.value && setPreview('camera', true),
+  ])
+  if (joinNow && !isDisposed && state.value === 'preview') join()
 })
 onBeforeRouteLeave(() => {
   if (connection.justCreated === props.meetingId) connection.justCreated = ''

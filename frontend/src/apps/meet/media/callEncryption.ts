@@ -2,11 +2,11 @@ import { translate as __ } from '@/platform/translation'
 
 import { useE2EEState } from '../composables/useE2EEState'
 import { isUnknownRecord } from '../types'
-import { importEd25519PublicKey } from '../utils/media/e2ee'
 import {
   bufferToBase64,
   bytesFromBase64,
   deriveContentKey,
+  importEd25519PublicKey,
   INFO_CHAT,
   sessionFingerprintOf,
 } from '../utils/media/e2eePrimitives'

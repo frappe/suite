@@ -24,8 +24,8 @@ export function usePlatformActivity(
   const polls = usePollStore()
   const chat = useChatStore()
   let generation = 0
-  const reaction = useReactions({ reactionStore: reactions, currentUser, sfuClient: transport })
-  const hand = useRaiseHand({ raiseHandStore: hands, currentUser, sfuClient: transport })
+  const reaction = useReactions({ reactionStore: reactions, currentUser, transport })
+  const hand = useRaiseHand({ raiseHandStore: hands, currentUser, transport })
 
   function setup(notify: (notification: PollNotification) => void) {
     reaction.setupReactionEvents()

@@ -7,7 +7,7 @@ import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 import { TransportError } from '@/platform/transport'
 
 import type { ContentShare } from '../composables/useContentShare'
-import { useGridLayout, type GridLayout } from '../composables/useGridLayout'
+import { createGridLayout, type GridLayout } from '../composables/useGridLayout'
 import { provideMeetingStage } from '../composables/useMeetingStage'
 import ContentShareTile from './ContentShareTile.vue'
 
@@ -235,8 +235,7 @@ describe('a shared document on the stage', () => {
   })
 
   it('pins and unpins the document and toggles native fullscreen via the overflow menu', async () => {
-    const grid = useGridLayout()
-    grid.resetGridLayout()
+    const grid = createGridLayout()
     const { root } = mounted(shared(), { pinned: false, grid })
     await settle()
     expect(root.querySelector('[inert]')).not.toBeNull()

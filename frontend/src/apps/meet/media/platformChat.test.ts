@@ -256,10 +256,10 @@ it('delivers restriction changes in revision order while ignoring stale call sta
   expect(restriction.mock.calls).toEqual([[{ enabled: false }], [{ enabled: true }]])
 })
 
-it('maps a restricted send to the stock host-only error event', async () => {
+it('reports a send the host has restricted', async () => {
   const { transport } = setup()
   const failure = vi.fn()
-  transport.on('sfu_error', failure)
+  transport.on('chat:refused', failure)
   mutation.mockRejectedValueOnce(
     new TransportError({
       type: 'ChatRestricted',
@@ -277,10 +277,10 @@ it('maps a restricted send to the stock host-only error event', async () => {
   })
 })
 
-it('emits the stock host-control error and normalizes raise-hand acknowledgments', async () => {
+it('reports a refused host control and normalizes raise-hand acknowledgments', async () => {
   const { activity, transport } = setup()
   const failure = vi.fn()
-  transport.on('sfu_error', failure)
+  transport.on('chat:refused', failure)
   mutation.mockResolvedValueOnce({ ok: true })
   await expect(activity.sendRaiseHand(true)).resolves.toEqual({ success: true })
 

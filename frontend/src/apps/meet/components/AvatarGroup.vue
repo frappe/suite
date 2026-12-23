@@ -2,14 +2,8 @@
   <div
     :class="showText ? (alignment === 'left' ? 'min-h-[4.5rem] py-4' : 'min-h-[4.5rem] p-4') : ''"
   >
-    <div v-if="error" class="bg-red-500/10 border border-red-500/30 rounded-6 p-4">
-      <p class="text-sm text-red-400">
-        <span class="lucide-alert-circle w-4 h-4 inline mr-2" aria-hidden="true" />
-        {{ error }}
-      </p>
-    </div>
     <div
-      v-else-if="!loading && participants.length > 0"
+      v-if="participants.length > 0"
       class="flex"
       :class="alignment === 'left' ? 'flex-row items-center gap-4' : 'flex-col items-center'"
     >
@@ -47,7 +41,7 @@
         <span v-if="displayedParticipants.length > 0">{{ presenceText }}</span>
       </div>
     </div>
-    <div v-else-if="!loading && showText" class="flex h-10 items-center">
+    <div v-else-if="showText" class="flex h-10 items-center">
       <p class="text-base text-ink-gray-7">{{ __("You'll be the first to join this meeting") }}</p>
     </div>
   </div>
@@ -71,8 +65,6 @@ interface AvatarGroupParticipant {
 
 interface Props {
   participants: AvatarGroupParticipant[]
-  error: string | null
-  loading?: boolean
   maxDisplayed: number
   size?: AvatarGroupSize
   stackDirection?: StackDirection
@@ -82,8 +74,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   participants: () => [],
-  error: '',
-  loading: false,
   maxDisplayed: 3,
   size: '2xl',
   stackDirection: 'right',

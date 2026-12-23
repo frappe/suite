@@ -40,7 +40,6 @@
         :busy="updateSettings.isPending || meetingDoc.isFetching"
         :refresh="meetingDoc.refetch"
         :globally-enabled="globalE2EEEnabled"
-        :enable-for-next-call="enableEncryptionForNextCall"
       />
     </div>
   </AppSettingsBody>
@@ -59,7 +58,6 @@ import { translate as __ } from '@/platform/translation'
 import E2EESettingsSection from './E2EESettingsSection.vue'
 
 const props = defineProps({
-  enableEncryptionForNextCall: Boolean,
   meetingId: {
     type: String,
     required: true,

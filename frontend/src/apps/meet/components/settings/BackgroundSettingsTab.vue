@@ -200,7 +200,6 @@ import {
   useBackgroundEffects,
   type BackgroundEffectOptions,
 } from '../../composables/useBackgroundEffects'
-import { useMeetingContext } from '../../composables/useMeetingContext'
 import { useMeetingStage } from '../../composables/useMeetingStage'
 import {
   addCustomBackgroundImage,
@@ -241,7 +240,6 @@ const props = withDefaults(
   },
 )
 
-const meetingContext = useMeetingContext()
 const meetingStage = useMeetingStage()
 const stageVideoTrack = computed(() => {
   const track = meetingStage?.tracks?.localVideo()
@@ -250,11 +248,7 @@ const stageVideoTrack = computed(() => {
 const stageVideoStream = computed(() =>
   stageVideoTrack.value ? new MediaStream([stageVideoTrack.value]) : null,
 )
-const isInMeeting = computed(() => !!meetingContext?.isInMeeting?.value || !!stageVideoStream.value)
-const processedStream = computed(
-  () => meetingContext?.processedStream.value ?? stageVideoStream.value,
-)
-const onBackgroundEffectsChanged = meetingContext?.onBackgroundEffectsChanged
+const isInMeeting = computed(() => !!stageVideoStream.value)
 
 const videoPreviewRef = ref<HTMLVideoElement | null>(null)
 const previewStream = ref<MediaStream | null>(null)
@@ -388,11 +382,11 @@ async function startVideoPreview(deviceId: string) {
 
     if (
       isInMeeting.value &&
-      processedStream.value
+      stageVideoStream.value
         ?.getVideoTracks()
         .some((track) => track.readyState === 'live' && track.enabled)
     ) {
-      previewStream.value = processedStream.value
+      previewStream.value = stageVideoStream.value
       if (videoPreviewRef.value) {
         videoPreviewRef.value.srcObject = previewStream.value
       }
@@ -591,14 +585,8 @@ watch(
     autoFramingPausedLocal,
   ],
   () => {
-    const shouldUpdateMeeting =
-      isInMeeting.value && typeof onBackgroundEffectsChanged === 'function'
     const shouldUpdatePreview =
-      !isInMeeting.value || isPreviewStreamDedicated || !processedStream.value
-
-    if (shouldUpdateMeeting) {
-      onBackgroundEffectsChanged()
-    }
+      !isInMeeting.value || isPreviewStreamDedicated || !stageVideoStream.value
 
     if (!shouldUpdatePreview) {
       return
@@ -689,7 +677,7 @@ onUnmounted(() => {
   stopBackgroundProcessing()
 })
 
-watch([() => props.isVisible, selectedCameraId, processedStream], ([isVisible, deviceId]) => {
+watch([() => props.isVisible, selectedCameraId, stageVideoStream], ([isVisible, deviceId]) => {
   if (!isMounted) return
   if (!isVisible) {
     stopVideoPreview()

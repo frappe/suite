@@ -1,8 +1,7 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, provide, reactive, shallowRef } from 'vue'
+import { computed, createApp, defineComponent, h, nextTick, reactive, shallowRef } from 'vue'
 
-import { provideMeetingContext } from '../composables/useMeetingContext'
 import { provideMeetingStage } from '../composables/useMeetingStage'
 import {
   automaticPictureInPicture,
@@ -109,7 +108,6 @@ function mount(
   const mediaState = reactive({
     isCameraOn: !!options.local,
     localStream: options.local ? new TestStream([options.local]) : null,
-    processedStream: null,
     screenShareStream: fromPartial<TestStream | null>(null),
     screenShareStreams: fromPartial<Record<string, TestStream>>({}),
   })
@@ -118,11 +116,7 @@ function mount(
     [],
   )
   const remote = shallowRef(options.remote ?? null)
-  const manager = {
-    getRemoteAudioTrack: vi.fn(() => null),
-    getRemoteVideoTrack: vi.fn(() => remote.value),
-    setPictureInPictureParticipant: vi.fn(),
-  }
+  const setPictureInPictureParticipant = vi.fn()
   const toggle = vi.fn()
   const toggleCamera = vi.fn()
   const leave = vi.fn()
@@ -135,14 +129,29 @@ function mount(
   document.body.append(root)
   const app = createApp({
     setup() {
-      provideMeetingContext(
+      const live = (stream: TestStream | null) => stream?.getVideoTracks()[0] ?? null
+      provideMeetingStage(
         fromPartial({
-          participantStore,
-          mediaState,
-          gridLayout: { displayScreenShares, pinnedTiles },
+          local: shallowRef({ user_id: 'self', full_name: 'Me' }),
+          cameraOn: computed(() => mediaState.isCameraOn),
+          participants: computed(() => participantStore.participants),
+          activeSpeakerIds: computed(() => participantStore.activeSpeakerIds),
+          grid: { displayScreenShares, pinnedTiles },
+          tracks: {
+            localVideo: () => live(mediaState.localStream),
+            localAudio: () => null,
+            remoteVideo: () => remote.value,
+            remoteAudio: () => null,
+            screenVideo: (share: { source: string; participantId: string }) =>
+              live(
+                share.source === 'local'
+                  ? mediaState.screenShareStream
+                  : (mediaState.screenShareStreams[share.participantId] ?? null),
+              ),
+          },
+          setPictureInPictureParticipant,
         }),
       )
-      provide('sfuManager', shallowRef(manager))
       return () =>
         h(MeetingPictureInPicture, {
           ...state,
@@ -169,7 +178,7 @@ function mount(
     displayScreenShares,
     pinnedTiles,
     remote,
-    manager,
+    setPictureInPictureParticipant,
     toggle,
     toggleCamera,
     leave,
@@ -300,7 +309,7 @@ describe('MeetingPictureInPicture browser behavior', () => {
     expect(
       [...win.document.querySelectorAll('[role=status]')].map((label) => label.textContent?.trim()),
     ).toEqual(['You', 'Remote speaker'])
-    expect(win.document.querySelector('img[alt="You"]')).not.toBeNull()
+    expect(win.document.querySelector('img[alt="Me"]')).not.toBeNull()
     const buttons = win.document.querySelectorAll('[role=toolbar] button')
     expect([...buttons].map((button) => button.textContent)).toEqual([
       'Mute',
@@ -352,7 +361,7 @@ describe('MeetingPictureInPicture browser behavior', () => {
     ).toEqual(['You', 'Remote speaker'])
     test.pip.close()
     await flush()
-    expect(test.manager.setPictureInPictureParticipant).toHaveBeenLastCalledWith(null)
+    expect(test.setPictureInPictureParticipant).toHaveBeenLastCalledWith(null)
     expect(remote.stop).not.toHaveBeenCalled()
     expect(local.stop).not.toHaveBeenCalled()
   })
@@ -392,7 +401,7 @@ describe('MeetingPictureInPicture browser behavior', () => {
     await test.pip.open()
     expect(HTMLVideoElement.prototype.requestPictureInPicture).toHaveBeenCalledOnce()
     test.root.querySelector('video')!.dispatchEvent(new Event('leavepictureinpicture'))
-    expect(test.manager.setPictureInPictureParticipant).toHaveBeenLastCalledWith(null)
+    expect(test.setPictureInPictureParticipant).toHaveBeenLastCalledWith(null)
     await test.pip.open()
     expect(HTMLVideoElement.prototype.requestPictureInPicture).toHaveBeenCalledTimes(2)
   })
@@ -550,7 +559,7 @@ describe('PiP denial and teardown regressions', () => {
     await test.pip.open()
     await flush()
     expect(test.root.textContent).toContain('Could not open picture-in-picture')
-    expect(test.manager.setPictureInPictureParticipant).not.toHaveBeenCalledWith('remote')
+    expect(test.setPictureInPictureParticipant).not.toHaveBeenCalledWith('remote')
     test.state.active = false
     await flush()
     expect(test.root.querySelector('video')!.srcObject).toBeNull()
@@ -576,89 +585,9 @@ describe('PiP denial and teardown regressions', () => {
     expect(win.close).toHaveBeenCalledOnce()
     expect(handlers.get('enterpictureinpicture')).toBeNull()
     expect(vi.getTimerCount()).toBe(0)
-    expect(test.manager.setPictureInPictureParticipant).toHaveBeenLastCalledWith(null)
+    expect(test.setPictureInPictureParticipant).toHaveBeenLastCalledWith(null)
     callback()
     await flush()
     expect(requestWindow).toHaveBeenCalledOnce()
-  })
-
-  it('tracks active and pinned speakers on the Flock MeetingStage path', async () => {
-    const win = fakeWindow()
-    const requestWindow = vi.fn().mockResolvedValue(win)
-    vi.stubGlobal('documentPictureInPicture', { requestWindow })
-    const localVideo = track('local-flock')
-    const remoteVideo = track('remote-flock')
-    const activeSpeakerIds = shallowRef<string[]>(['alice'])
-    const pinnedTiles = shallowRef<{ type: 'participant' | 'screenshare'; id: string }[]>([])
-    const setPipParticipant = vi.fn()
-    let pip!: { open: () => Promise<void>; close: () => void }
-    const root = document.createElement('div')
-    document.body.append(root)
-    const app = createApp({
-      setup() {
-        provideMeetingStage(
-          fromPartial({
-            local: shallowRef({ user_id: 'self', full_name: 'Me' }),
-            cameraOn: shallowRef(true),
-            micOn: shallowRef(true),
-            participants: shallowRef({
-              alice: {
-                user_id: 'alice',
-                user_name: 'Alice',
-                video_enabled: true,
-                audio_enabled: true,
-              },
-              bob: { user_id: 'bob', user_name: 'Bob', video_enabled: false, audio_enabled: false },
-            }),
-            activeSpeakerIds,
-            grid: {
-              pinnedTiles,
-              displayScreenShares: shallowRef([]),
-            },
-            tracks: {
-              localVideo: () => localVideo,
-              localAudio: () => null,
-              remoteVideo: (id: string) => (id === 'alice' ? remoteVideo : null),
-              remoteAudio: () => null,
-              screenVideo: () => null,
-            },
-            setPictureInPictureParticipant: setPipParticipant,
-          }),
-        )
-        return () =>
-          h(MeetingPictureInPicture, {
-            active: true,
-            micOn: true,
-            cameraOn: true,
-            ref: (value: unknown) => {
-              if (value) pip = fromPartial<typeof pip>(value)
-            },
-          })
-      },
-    })
-    app.mount(root)
-    apps.push(app)
-
-    await pip.open()
-    await flush()
-    expect(
-      [...win.document.querySelectorAll('[role=status]')].map((label) => label.textContent?.trim()),
-    ).toEqual(['You', 'Alice'])
-    expect(videoStream(win.document.querySelectorAll('video')[1]).getVideoTracks()).toEqual([
-      remoteVideo,
-    ])
-    expect(setPipParticipant).toHaveBeenLastCalledWith('alice')
-
-    pinnedTiles.value = [{ type: 'participant', id: 'bob' }]
-    await vi.advanceTimersByTimeAsync(500)
-    await flush()
-    expect(
-      [...win.document.querySelectorAll('[role=status]')].map((label) => label.textContent?.trim()),
-    ).toEqual(['You', 'Bob'])
-    expect(setPipParticipant).toHaveBeenLastCalledWith('bob')
-
-    pip.close()
-    await flush()
-    expect(setPipParticipant).toHaveBeenLastCalledWith(null)
   })
 })

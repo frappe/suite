@@ -34,7 +34,7 @@ interface BackgroundImage {
   }
 }
 
-export function readBackgroundEffectPreferences(blurIntensityFallback = 4) {
+function readBackgroundEffectPreferences(blurIntensityFallback = 4) {
   const blurEnabled = readBoolean('backgroundEffects.blur')
   const imageEnabled = readBoolean('backgroundEffects.image')
   const autoFramingEnabled = readBoolean('backgroundEffects.autoFraming')

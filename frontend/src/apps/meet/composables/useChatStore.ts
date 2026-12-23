@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 
-import type { ChatQuote } from '../../../../../suite/meet/types'
-import type { ChatReactionsUpdated } from '../../../../../suite/meet/types/chatReactions'
+import type { ChatQuote } from '../types'
+import type { ChatReactionsUpdated } from '../utils/chatReactions'
 
 export interface ChatMessage {
   id: string | number

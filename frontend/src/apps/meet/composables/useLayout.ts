@@ -2,7 +2,7 @@ import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } 
 
 import { translate as __ } from '@/platform/translation'
 
-import type { Participant } from '../utils/media/ParticipantManager'
+import type { Participant } from '../types'
 import type { PinnedTile } from './useGridLayout'
 import { useResponsiveGrid } from './useResponsiveGrid'
 

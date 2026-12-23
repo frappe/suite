@@ -10,11 +10,9 @@ import {
 } from 'vue'
 
 import type { User } from '../composables/useCurrentUser'
-import type { PinnedTile } from '../composables/useGridLayout'
-import type { DisplayScreenShare } from '../composables/useMediaState'
+import { createGridLayout, type DisplayScreenShare } from '../composables/useGridLayout'
 import { provideMeetingStage, type StageActivity } from '../composables/useMeetingStage'
-import type { Participant } from '../utils/media/ParticipantManager'
-import type { SharedStageState } from '../utils/sharedStage'
+import type { Participant, SharedStageState } from '../types'
 import { getInitials } from '../utils/text'
 import type { MediaSnapshot, PlatformSdk, PlatformSession, Source } from './platformSdk'
 import type { PreviewParticipant } from './route'
@@ -45,7 +43,6 @@ export function usePlatformStage(
   avatars?: Ref<Record<string, string>>,
   expected?: Ref<PreviewParticipant[]>,
 ) {
-  const pinnedTiles = ref<PinnedTile[]>([])
   const localTracks = computed(() => snapshot.value?.localTracks ?? {})
   const previewCamera = computed(() => waitingTracks?.value.camera)
   const peers = computed(() => snapshot.value?.participants ?? [])
@@ -106,7 +103,6 @@ export function usePlatformStage(
               source: 'remote',
               participantId: item.connection,
               consumerId: item.id,
-              producerId: item.id,
               startedAt: 0,
             },
           ]
@@ -122,20 +118,8 @@ export function usePlatformStage(
     }
     return shares
   })
-  const grid = {
-    pinnedTiles,
-    displayScreenShares,
-    pinTile(type: PinnedTile['type'], id: string) {
-      if (!pinnedTiles.value.some((tile) => tile.type === type && tile.id === id))
-        pinnedTiles.value.push({ type, id })
-    },
-    unpinTile(type: PinnedTile['type'], id: string) {
-      pinnedTiles.value = pinnedTiles.value.filter((tile) => tile.type !== type || tile.id !== id)
-    },
-    resetGridLayout() {
-      pinnedTiles.value = []
-    },
-  }
+  const grid = createGridLayout(displayScreenShares)
+  const { pinnedTiles } = grid
 
   function trackFor(id: string) {
     return remoteTracks.value.find((item) => item.id === id)?.track

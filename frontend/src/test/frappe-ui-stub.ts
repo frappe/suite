@@ -69,7 +69,7 @@ export const Avatar = defineComponent({
   },
 })
 export const frappeRequest = () =>
-  Promise.reject(new Error('Frappe requests are unavailable in the recorder'))
+  Promise.reject(new Error('Frappe requests are unavailable in tests'))
 export const createResource = () => ({ data: {}, loading: false, fetch: () => Promise.resolve() })
 export const debounce = <T extends (...args: never[]) => void>(fn: T, wait: number) => {
   let timer: ReturnType<typeof setTimeout>

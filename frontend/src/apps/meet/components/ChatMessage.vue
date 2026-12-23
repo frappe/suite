@@ -155,13 +155,10 @@ import { nextTick, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import {
-  type ChatReactionRequest,
-  type ChatReactionsUpdated,
-} from '../../../../../suite/meet/types/chatReactions'
 import type { ChatMessage } from '../composables/useChatStore'
 import { quickReactions } from '../data/quickReactionPreferences'
 import { tokenizeChatMessage } from '../utils/chatMessageTokens'
+import { type ChatReactionRequest, type ChatReactionsUpdated } from '../utils/chatReactions'
 import { emojiLabel, loadEmojiCatalog } from '../utils/emojiSuggest'
 import ChatReactionPicker from './ChatReactionPicker.vue'
 

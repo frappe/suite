@@ -2,13 +2,9 @@ import { api, client } from '@/api'
 
 import type { ParticipantPreview } from '../types'
 
-export type MediaRoute = { backend: 'meet' } | AlternateMediaRoute
-export type PreviewParticipant = Omit<ParticipantPreview, 'has_video' | 'has_audio'> & {
-  subject: string
-}
+export type MediaRoute = CallRoute | { unavailable: 'denied' | 'unconnected' }
 
-export interface AlternateMediaRoute {
-  backend: 'alternate'
+export interface CallRoute {
   call: string | null
   end_to_end_encrypted: boolean
   e2ee_pending: boolean
@@ -16,10 +12,10 @@ export interface AlternateMediaRoute {
   recording: boolean
   transcription: boolean
   captions: boolean
-  participants?: PreviewParticipant[]
+  participants?: ParticipantPreview[]
 }
 
-function parseParticipants(raw: unknown): PreviewParticipant[] {
+function parseParticipants(raw: unknown): ParticipantPreview[] {
   if (!Array.isArray(raw)) return []
   return raw.flatMap((item) => {
     if (
@@ -56,10 +52,10 @@ export async function loadMeetingMediaRoute(
     { meeting_id: meetingId },
     { signal, silent: true },
   )
-  if (data?.backend === 'meet') return { backend: 'meet' }
+  if (data?.unavailable === 'denied' || data?.unavailable === 'unconnected')
+    return { unavailable: data.unavailable }
   if (
-    data?.backend === 'alternate' &&
-    typeof data.end_to_end_encrypted === 'boolean' &&
+    typeof data?.end_to_end_encrypted === 'boolean' &&
     typeof data.e2ee_pending === 'boolean' &&
     (data.transport === 'direct-or-relay' ||
       data.transport === 'relay-udp' ||
@@ -67,7 +63,6 @@ export async function loadMeetingMediaRoute(
     (data.call === null || typeof data.call === 'string')
   ) {
     return {
-      backend: data.backend,
       call: data.call,
       end_to_end_encrypted: data.end_to_end_encrypted,
       e2ee_pending: data.e2ee_pending,

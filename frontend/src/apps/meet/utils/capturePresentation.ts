@@ -12,10 +12,13 @@ export const defaultCaptureOptions = (): CaptureOptions => ({
   language: 'en',
 })
 
-export type TranscriptionCaptureState = 'capturing' | 'complete' | 'partial' | 'failed'
 type CaptureActivity = Partial<CaptureOptions> & {
-  transcription_capture_state?: TranscriptionCaptureState | null
-  video_capture_state?: 'starting' | 'capturing' | 'complete' | 'failed' | null
+  transcription_capture_state?: 'capturing' | 'failed'
+}
+export type RecordingState = CaptureActivity & {
+  name: string
+  status: 'Recording' | 'Interrupted' | 'Stopping'
+  started_at: string
 }
 
 export function captureLabel(options?: CaptureActivity | null) {
@@ -24,9 +27,7 @@ export function captureLabel(options?: CaptureActivity | null) {
 }
 
 function captureActivity(options?: CaptureActivity | null) {
-  const video =
-    options?.video_enabled !== false &&
-    (!options?.video_capture_state || options.video_capture_state === 'capturing')
+  const video = options?.video_enabled !== false
   const transcription =
     options?.transcription_enabled &&
     (!options.transcription_capture_state || options.transcription_capture_state === 'capturing')

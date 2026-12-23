@@ -1,27 +1,25 @@
 import { computed, ref, watch, type Ref } from 'vue'
 
 import { useE2EEState } from '../composables/useE2EEState'
-import type {
-  MeetingRecoveryState,
-  RecoveryTimelineEntry,
-} from '../composables/useParticipantConnectionState'
 import {
   calculateBitrate,
   RTC_STATS_POLL_INTERVAL_MS,
+  type CallDiagnostics,
   type CounterSample,
+  type MeetingRecoveryState,
+  type RecoveryTimelineEntry,
   type RTCStatsSnapshot,
   type RTCStreamStats,
-} from '../composables/useRTCStats'
-import type { AudioDiagnosticSample, ConnectionDiagnostics } from '../utils/SFUMeetingManager'
+} from './callStats'
 import type {
   InboundStatEntry,
   MediaPublication,
   MediaSnapshot,
   PlatformSession,
 } from './platformSdk'
-import type { AlternateMediaRoute } from './route'
+import type { CallRoute } from './route'
 
-type TransportMode = AlternateMediaRoute['transport']
+type TransportMode = CallRoute['transport']
 
 const RECOVERY_TIMELINE_LIMIT = 40
 const LOCAL_SOURCES = [
@@ -180,59 +178,35 @@ export function buildPlatformStatsSnapshot(
   }
 }
 
-export function buildPlatformConnectionDiagnostics(
-  meetingId: string,
+export function buildCallDiagnostics(
   snapshot: MediaSnapshot | undefined,
   transport: TransportMode,
   inboundStats: readonly InboundStatEntry[] | undefined,
-  now = new Date().toISOString(),
-): ConnectionDiagnostics {
-  const localPeer = snapshot?.participants.find((peer) => peer.local)
-  const transportState = transportStateFor(snapshot)
+): CallDiagnostics {
   const publications = new Map((snapshot?.publications ?? []).map((pub) => [pub.id, pub]))
   const remoteTracks = new Map((snapshot?.remoteTracks ?? []).map((entry) => [entry.id, entry]))
-  const audioStreams = (inboundStats ?? [])
-    .filter((entry) => entry.kind === 'audio')
-    .map((entry) => {
-      const remote = remoteTracks.get(entry.producerId)
-      const pub = publications.get(entry.producerId)
-      return {
-        id: entry.consumerId || entry.producerId,
-        direction: 'receive' as const,
-        kind: 'audio' as const,
-        source: 'remote audio' as const,
-        participantId: pub?.connection ?? remote?.connection,
-        paused: !entry.active,
-        muted: remote?.track.muted ?? false,
-        trackEnabled: remote ? remote.track.enabled : null,
-        trackState: remote?.track.readyState ?? 'unknown',
-        reports: [],
-      }
-    })
-  const audioSamples: AudioDiagnosticSample[] = inboundStats
-    ? [{ capturedAt: now, streams: audioStreams, playback: [] }]
-    : []
-
   return {
-    connectionStatus: {
-      connected: snapshot?.state === 'joined' || snapshot?.state === 'connected',
-      meetingId,
-      userId: localPeer?.connection ?? null,
-      socketId: null,
-    },
-    transportStats: {
-      sendTransport: { id: transport, state: transportState },
-      recvTransport: { id: transport, state: transportState },
-    },
-    networkStats: null,
-    audioSamples,
+    connected: snapshot?.state === 'joined' || snapshot?.state === 'connected',
+    transport: { route: transport, state: transportStateFor(snapshot) },
+    audio: inboundStats
+      ?.filter((entry) => entry.kind === 'audio')
+      .map((entry) => {
+        const remote = remoteTracks.get(entry.producerId)
+        return {
+          participantId: publications.get(entry.producerId)?.connection ?? remote?.connection,
+          paused: !entry.active,
+          muted: remote?.track.muted ?? false,
+          enabled: remote ? remote.track.enabled : null,
+          trackState: remote?.track.readyState ?? 'unknown',
+        }
+      }),
   }
 }
 
 export function usePlatformDiagnostics(options: {
   client: Ref<Pick<PlatformSession, 'inboundStats'> | undefined>
   snapshot: Ref<MediaSnapshot | undefined>
-  route: Ref<AlternateMediaRoute>
+  route: Ref<CallRoute>
   active: Ref<boolean>
 }) {
   const statsSnapshot = ref<RTCStatsSnapshot>(EMPTY_SNAPSHOT)
@@ -313,8 +287,7 @@ export function usePlatformDiagnostics(options: {
       meetingId,
       networkQuality: derivePlatformQuality(options.snapshot.value),
       localStream: localTracks.length ? new MediaStream(localTracks) : null,
-      diagnostics: buildPlatformConnectionDiagnostics(
-        meetingId,
+      diagnostics: buildCallDiagnostics(
         options.snapshot.value,
         options.route.value.transport,
         inbound,

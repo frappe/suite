@@ -10,7 +10,6 @@ declare global {
   interface Window {
     csrf_token?: string
     site_name?: string
-    meet_media_routing?: boolean
     meet_summary_available?: boolean
     socketio_port?: string | number
     sentry_dsn?: string

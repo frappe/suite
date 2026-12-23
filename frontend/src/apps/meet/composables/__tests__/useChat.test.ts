@@ -1,4 +1,3 @@
-import { webcrypto } from 'node:crypto'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
 import { createPinia } from 'pinia'
@@ -8,7 +7,6 @@ import { client } from '@/api'
 import type { SocketLike } from '@/platform/realtime'
 
 import { createPlatformChat } from '../../media/platformChat'
-import { E2EEMeeting } from '../../utils/media/E2EEMeeting'
 import { useChat } from '../useChat'
 import { useChatStore, type ChatMessage, type ChatStore } from '../useChatStore'
 
@@ -36,16 +34,7 @@ function makeChatStore(): ChatStore {
   })
 }
 
-function makeSFUClient(
-  overrides: Partial<{
-    isE2EERequired: () => boolean
-    sendChatMessage: (message: string) => Promise<{
-      success: boolean
-      timestamp: string
-      messageId?: string
-    }>
-  }> = {},
-) {
+function makeTransport() {
   const handlers = new Map<string, (data: unknown) => void>()
   return {
     on: vi.fn((event: string, handler: (data: unknown) => void) => {
@@ -55,14 +44,12 @@ function makeSFUClient(
       if (handlers.get(event) === handler) handlers.delete(event)
     }),
     isConnected: vi.fn(() => true),
-    isE2EERequired: vi.fn(() => true),
     sendChatMessage: vi.fn(),
     sendChatPin: vi.fn(),
     emitSnapshot: (data: unknown) => handlers.get('chat:snapshot')?.(data),
     emitChatMessage: (data: unknown) => handlers.get('chat:message')?.(data),
     emitPinUpdated: (data: unknown) => handlers.get('chat:pin_updated')?.(data),
     emitExistingPinned: (data: unknown) => handlers.get('existing_pinned_message')?.(data),
-    ...overrides,
   }
 }
 
@@ -76,310 +63,70 @@ const currentUser = {
   },
 }
 
-async function cipher(key: CryptoKey, text: string) {
-  const iv = webcrypto.getRandomValues(new Uint8Array(12))
-  const encrypted = await webcrypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    new TextEncoder().encode(text),
-  )
-  return 'e2ee:' + Buffer.concat([iv, Buffer.from(encrypted)]).toString('base64')
-}
-
-describe('useChat reconnect', () => {
-  it('restores only readable encrypted history and retries when the meeting key becomes available', async () => {
-    const oldKey = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ])
-    const currentKey = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ])
-
-    const oldMessage = await cipher(oldKey, 'Older private message')
-    const newMessage = await cipher(currentKey, 'Readable reply')
-    E2EEMeeting.instance = new E2EEMeeting()
-    let key: CryptoKey | null = null
-    vi.spyOn(E2EEMeeting.instance, 'getE2EEChatKey').mockImplementation(async () => key)
-    const chatStore = useChatStore(createPinia())
-    const sfuClient = makeSFUClient()
-    const dispose = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    }).setupChatEvents(vi.fn())
-
-    vi.stubGlobal('crypto', webcrypto)
-    try {
-      sfuClient.emitChatMessage({ messageId: 'm2', fromUser: 'bob', message: newMessage })
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(chatStore.chatMessages).toEqual([])
-      sfuClient.emitSnapshot({
-        messages: [
-          { messageId: 'm1', fromUser: 'bob', message: oldMessage },
-          {
-            messageId: 'm2',
-            fromUser: 'bob',
-            message: newMessage,
-            replyTo: { messageId: 'm1', fromName: 'Bob', message: oldMessage },
-          },
-        ],
-        reactions: [],
-      })
-      key = currentKey
-      document.dispatchEvent(new Event('meet:e2ee-context-ready'))
-      await vi.waitFor(() =>
-        expect(chatStore.chatMessages.map(({ message }) => message)).toEqual(['Readable reply']),
-      )
-      expect(chatStore.hasUnavailableEncryptedHistory).toBe(true)
-      expect(chatStore.chatMessages[0]?.replyTo?.message).toBe(
-        'Earlier encrypted message unavailable',
-      )
-    } finally {
-      dispose()
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('discards pending history when the meeting is disposed', async () => {
-    const key = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ])
-    const encrypted = await cipher(key, 'Previous meeting')
-    const deferred = Promise.withResolvers<CryptoKey | null>()
-    E2EEMeeting.instance = new E2EEMeeting()
-    vi.spyOn(E2EEMeeting.instance, 'getE2EEChatKey').mockReturnValue(deferred.promise)
-    const chatStore = useChatStore(createPinia())
-    const sfuClient = makeSFUClient()
-    const dispose = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    }).setupChatEvents(vi.fn())
-
-    vi.stubGlobal('crypto', webcrypto)
-    try {
-      sfuClient.emitSnapshot({
-        messages: [{ messageId: 'old', fromUser: 'bob', message: encrypted }],
-        reactions: [],
-      })
-      dispose()
-      chatStore.$reset()
-      deferred.resolve(key)
-      document.dispatchEvent(new Event('meet:e2ee-context-ready'))
-      sfuClient.emitSnapshot({
-        messages: [{ messageId: 'old', fromUser: 'bob', message: encrypted }],
-        reactions: [],
-      })
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      expect(chatStore.chatMessages).toEqual([])
-      expect(chatStore.hasUnavailableEncryptedHistory).toBe(false)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-})
-
-describe('useChat E2EE gating', () => {
-  it('uses a readable local original for a live quote after rotation', async () => {
-    const oldKey = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ])
-    const currentKey = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ])
-    const oldMessage = await cipher(oldKey, 'Before rotation')
-    const reply = await cipher(currentKey, 'After rotation')
-    E2EEMeeting.instance = new E2EEMeeting()
-    let key = oldKey
-    vi.spyOn(E2EEMeeting.instance, 'getE2EEChatKey').mockImplementation(async () => key)
-    const chatStore = useChatStore(createPinia())
-    const sfuClient = makeSFUClient()
-    const dispose = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    }).setupChatEvents(vi.fn())
-
-    vi.stubGlobal('crypto', webcrypto)
-    try {
-      sfuClient.emitChatMessage({ messageId: 'old', fromUser: 'bob', message: oldMessage })
-      await vi.waitFor(() => expect(chatStore.chatMessages[0]?.message).toBe('Before rotation'))
-
-      key = currentKey
-      sfuClient.emitChatMessage({
-        messageId: 'new',
-        fromUser: 'bob',
-        message: reply,
-        replyTo: { messageId: 'old', fromName: 'Bob', message: oldMessage },
-      })
-
-      await vi.waitFor(() =>
-        expect(chatStore.chatMessages[1]).toMatchObject({
-          message: 'After rotation',
-          replyTo: { messageId: 'old', message: 'Before rotation' },
-        }),
-      )
-    } finally {
-      dispose()
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('does not send plaintext chat while E2EE is required but not ready', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient()
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
-
-    await chat.onSendChat('secret')
-
-    expect(sfuClient.sendChatMessage).not.toHaveBeenCalled()
-    expect(chatStore.addMessage).not.toHaveBeenCalled()
-  })
-
-  it('blocks inbound plaintext chat while E2EE is required', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient()
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
-    chat.setupChatEvents(vi.fn())
-
-    sfuClient.emitChatMessage({
-      fromUser: 'bob@example.com',
-      fromName: 'Bob',
-      message: 'plaintext',
-    })
-    await Promise.resolve()
-
-    expect(chatStore.chatMessages.at(-1)?.message).toBe('[Unencrypted message blocked]')
-  })
-
-  it('applies the encrypted-room plaintext gate to quoted content', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient()
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
-    chat.setupChatEvents(vi.fn())
-
-    sfuClient.emitChatMessage({
-      fromUser: 'bob@example.com',
-      fromName: 'Bob',
-      message: 'Reply',
-      replyTo: { messageId: 'original-1', fromName: 'Alice', message: 'Unencrypted quote' },
-    })
-
-    await vi.waitFor(() => {
-      expect(chatStore.chatMessages.at(-1)?.replyTo).toEqual({
-        messageId: 'original-1',
-        fromName: 'Alice',
-        message: '[Unencrypted message blocked]',
-      })
-    })
-  })
-})
-
-describe.each(['stock', 'Jetbridge'] as const)('useChat plaintext over %s', (backend) => {
+describe('useChat', () => {
   function setup(chatStore: ChatStore, notify = vi.fn()) {
-    E2EEMeeting.instance = new E2EEMeeting()
-    let afterSetup = () => {}
-    let emitSnapshot: (value: unknown) => void
-    let emitChatMessage: (value: unknown) => void
-    let send: ReturnType<typeof vi.fn>
-    let deps: Parameters<typeof useChat>[0]
-    const shared = {
+    const listeners = new Map<string, (value: unknown) => void>()
+    const socket: SocketLike = {
+      connected: true,
+      on(event, listener) {
+        listeners.set(event, listener)
+        return this
+      },
+      off(event) {
+        listeners.delete(event)
+        return this
+      },
+      emit() {
+        return this
+      },
+    }
+    let revision = 0
+    let snapshot = {
+      channel: 'channel',
+      revision,
+      messages: [],
+      reactions: [],
+      pinned: null,
+      pinnedId: null,
+      pinnedRetained: false,
+      hostOnlyChat: false,
+    }
+    const send = vi.fn()
+    const mutation = vi.spyOn(client, 'mutation').mockImplementation(async (operation, input) => {
+      return operation.publicName === 'chat.history' ? snapshot : send(input)
+    })
+    const platform = createPlatformChat(
+      () => ({ meeting_id: 'meeting', call_id: 'call', connection_id: 'connection' }),
+      () => socket,
+    )
+    const access = () => ({
+      channel: 'channel',
+      participantId: 'alice@example.com',
+      hostOnlyChat: false,
+      revision,
+    })
+    const emitSnapshot = (value: unknown) => {
+      snapshot = { ...snapshot, ...fromPartial<typeof snapshot>(value), revision: ++revision }
+      platform.setAccess(access())
+    }
+    const emitChatMessage = (value: unknown) => {
+      listeners.get('meet_chat')?.({
+        channel: 'channel',
+        revision: ++revision,
+        events: [['chat:message', value]],
+      })
+    }
+    const chat = useChat({
       chatStore,
-      currentUser: fromPartial<Parameters<typeof useChat>[0]['currentUser']>(currentUser),
-    }
-    let disposeTransport = () => {}
-    if (backend === 'stock') {
-      const sfuClient = makeSFUClient({ isE2EERequired: () => false })
-      deps = { ...shared, sfuClient: fromPartial(sfuClient) }
-      emitSnapshot = sfuClient.emitSnapshot
-      emitChatMessage = sfuClient.emitChatMessage
-      send = sfuClient.sendChatMessage
-    } else {
-      const listeners = new Map<string, (value: unknown) => void>()
-      const socket: SocketLike = {
-        connected: true,
-        on(event, listener) {
-          listeners.set(event, listener)
-          return this
-        },
-        off(event) {
-          listeners.delete(event)
-          return this
-        },
-        emit() {
-          return this
-        },
-      }
-      let revision = 0
-      let snapshot = {
-        channel: 'channel',
-        revision,
-        messages: [],
-        reactions: [],
-        pinned: null,
-        pinnedId: null,
-        pinnedRetained: false,
-        hostOnlyChat: false,
-      }
-      send = vi.fn()
-      const mutation = vi.spyOn(client, 'mutation').mockImplementation(async (operation, input) => {
-        return operation.publicName === 'chat.history' ? snapshot : send(input)
-      })
-      const platform = createPlatformChat(
-        () => ({ meeting_id: 'meeting', call_id: 'call', connection_id: 'connection' }),
-        () => socket,
-      )
-      const access = () => ({
-        channel: 'channel',
-        participantId: 'alice@example.com',
-        hostOnlyChat: false,
-        revision,
-      })
-      deps = { ...shared, transport: platform.transport }
-      emitSnapshot = (value) => {
-        snapshot = { ...snapshot, ...fromPartial<typeof snapshot>(value), revision: ++revision }
-        platform.setAccess(access())
-      }
-      emitChatMessage = (value) => {
-        listeners.get('meet_chat')?.({
-          channel: 'channel',
-          revision: ++revision,
-          events: [['chat:message', value]],
-        })
-      }
-      afterSetup = () => platform.setAccess(access())
-      disposeTransport = () => {
-        platform.setAccess(undefined)
-        mutation.mockRestore()
-      }
-    }
-    const chat = useChat(deps)
+      currentUser: fromPartial(currentUser),
+      transport: platform.transport,
+    })
     const disposeEvents = chat.setupChatEvents(notify)
-    afterSetup()
+    platform.setAccess(access())
     onTestFinished(() => {
       disposeEvents()
-      disposeTransport()
+      platform.setAccess(undefined)
+      mutation.mockRestore()
     })
     return { chat, emitSnapshot, emitChatMessage, send }
   }
@@ -484,32 +231,30 @@ describe.each(['stock', 'Jetbridge'] as const)('useChat plaintext over %s', (bac
 
 describe('useChat pinning', () => {
   it('sends chat:pin with the message id via pinMessage', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
     const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient()
+    const transport = makeTransport()
     const chat = useChat({
       chatStore,
       currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
+      transport: fromPartial(transport),
     })
 
     await chat.pinMessage('msg-42')
 
-    expect(sfuClient.sendChatPin).toHaveBeenCalledWith('msg-42', 'pin', undefined)
+    expect(transport.sendChatPin).toHaveBeenCalledWith('msg-42', 'pin')
   })
 
   it('updates the pinned message on chat:pin_updated', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
     const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient({ isE2EERequired: vi.fn(() => false) })
+    const transport = makeTransport()
     const chat = useChat({
       chatStore,
       currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
+      transport: fromPartial(transport),
     })
     chat.setupChatEvents(vi.fn())
 
-    sfuClient.emitPinUpdated({
+    transport.emitPinUpdated({
       pinned: {
         messageId: 'msg-1',
         message: 'Pinned text',
@@ -531,34 +276,32 @@ describe('useChat pinning', () => {
   })
 
   it('clears the pinned message when chat:pin_updated sends null', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
     const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient()
+    const transport = makeTransport()
     const chat = useChat({
       chatStore,
       currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
+      transport: fromPartial(transport),
     })
     chat.setupChatEvents(vi.fn())
 
-    sfuClient.emitPinUpdated({ pinned: null })
+    transport.emitPinUpdated({ pinned: null })
     await Promise.resolve()
 
     expect(chatStore.setPinnedMessage).toHaveBeenCalledWith(null)
   })
 
   it('restores an existing pinned message for late joiners', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
     const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient({ isE2EERequired: vi.fn(() => false) })
+    const transport = makeTransport()
     const chat = useChat({
       chatStore,
       currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
+      transport: fromPartial(transport),
     })
     chat.setupChatEvents(vi.fn())
 
-    sfuClient.emitExistingPinned({
+    transport.emitExistingPinned({
       pinned: {
         messageId: 'msg-9',
         message: 'Welcome',
@@ -578,17 +321,16 @@ describe('useChat pinning', () => {
   })
 
   it('carries the server message id onto inbound messages', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
     const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient({ isE2EERequired: vi.fn(() => false) })
+    const transport = makeTransport()
     const chat = useChat({
       chatStore,
       currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
+      transport: fromPartial(transport),
     })
     chat.setupChatEvents(vi.fn())
 
-    sfuClient.emitChatMessage({
+    transport.emitChatMessage({
       fromUser: 'bob@example.com',
       fromName: 'Bob',
       message: 'With an id',

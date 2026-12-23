@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 
-import type { CounterSample } from '../composables/useRTCStats'
 import { buildProblemReportMailto } from '../utils/diagnostics/problemReport'
+import type { CounterSample } from './callStats'
 import {
-  buildPlatformConnectionDiagnostics,
+  buildCallDiagnostics,
   buildPlatformStatsSnapshot,
   derivePlatformLifecycle,
   derivePlatformQuality,
   usePlatformDiagnostics,
 } from './platformDiagnostics'
 import type { InboundStatEntry, MediaSnapshot, PlatformSession } from './platformSdk'
-import type { AlternateMediaRoute } from './route'
+import type { CallRoute } from './route'
 
 function fakeTrack(kind: 'audio' | 'video'): MediaStreamTrack {
   const settings: MediaTrackSettings =
@@ -61,8 +61,7 @@ const inbound = (
   bytesReceived,
 })
 
-const ROUTE: AlternateMediaRoute = {
-  backend: 'alternate',
+const ROUTE: CallRoute = {
   call: 'call-1',
   end_to_end_encrypted: false,
   e2ee_pending: false,
@@ -133,25 +132,23 @@ describe('platformDiagnostics', () => {
     })
   })
 
-  it('builds privacy-safe ConnectionDiagnostics compatible with buildProblemReportMailto', async () => {
-    const diagnostics = buildPlatformConnectionDiagnostics(
-      'meet-123',
-      makeSnapshot(),
-      'relay-udp',
-      [inbound('pub-audio', 'audio', 4000)],
-      '2026-01-01T00:00:00.000Z',
-    )
-    expect(diagnostics.connectionStatus).toEqual({
+  it('describes the call for a problem report', async () => {
+    const diagnostics = buildCallDiagnostics(makeSnapshot(), 'relay-udp', [
+      inbound('pub-audio', 'audio', 4000),
+    ])
+    expect(diagnostics).toEqual({
       connected: true,
-      meetingId: 'meet-123',
-      userId: 'conn-local',
-      socketId: null,
+      transport: { route: 'relay-udp', state: 'connected' },
+      audio: [
+        {
+          participantId: 'conn-peer',
+          paused: false,
+          muted: false,
+          enabled: true,
+          trackState: 'live',
+        },
+      ],
     })
-    expect(diagnostics.transportStats.sendTransport).toEqual({
-      id: 'relay-udp',
-      state: 'connected',
-    })
-    expect(diagnostics.audioSamples).toHaveLength(1)
 
     const decoded = decodeURIComponent(
       await buildProblemReportMailto({
@@ -161,15 +158,14 @@ describe('platformDiagnostics', () => {
       }),
     )
     expect(decoded).toContain('Meeting ID: meet-123')
-    expect(decoded).toContain('Send transport: connected (relay-udp)')
-    expect(decoded).toContain('Socket ID: n/a')
+    expect(decoded).toContain('From conn-peer: enabled, live; paused=false; muted=false')
   })
 
   it('polls inboundStats when active and records recovery and exhaustion transitions', async () => {
     const inboundStats = vi.fn<() => Promise<readonly InboundStatEntry[]>>().mockResolvedValue([])
     const client = ref<Pick<PlatformSession, 'inboundStats'> | undefined>({ inboundStats })
     const snapshot = ref<MediaSnapshot | undefined>(makeSnapshot())
-    const route = ref<AlternateMediaRoute>(ROUTE)
+    const route = ref<CallRoute>(ROUTE)
     const active = ref(true)
 
     const scope = effectScope()

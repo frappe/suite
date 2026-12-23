@@ -7,7 +7,7 @@ import { api, client } from '@/api'
 import { toast } from '@/platform/feedback'
 
 import { createContentShare, type ContentShare } from './useContentShare'
-import { useGridLayout } from './useGridLayout'
+import { createGridLayout } from './useGridLayout'
 
 vi.mock('@/platform/feedback', () => ({ toast: { info: vi.fn() } }))
 
@@ -129,7 +129,7 @@ function fakeSocket() {
   }
 }
 
-const grid = useGridLayout()
+const grid = createGridLayout()
 let scope: EffectScope | null = null
 const joined = ref(true)
 
@@ -193,7 +193,7 @@ describe('a call’s content share', () => {
     )
     Object.assign(server, freshServer())
     Object.assign(timers, { intervals: [], later: [], next: 0 })
-    grid.resetGridLayout()
+    grid.pinnedTiles.value = []
     joined.value = true
   })
 

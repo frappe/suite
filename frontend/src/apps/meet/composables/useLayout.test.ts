@@ -2,7 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-import type { Participant } from '../utils/media/ParticipantManager'
+import type { Participant } from '../types'
 import type { PinnedTile } from './useGridLayout'
 import { useLayout } from './useLayout'
 

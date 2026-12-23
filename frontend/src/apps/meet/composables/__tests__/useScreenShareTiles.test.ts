@@ -20,7 +20,6 @@ describe('useScreenShareTiles', () => {
         displayScreenShares: fromPartial(displayScreenShares),
         pinTile,
         unpinTile,
-        resetGridLayout: vi.fn(),
       },
       getParticipantName: () => 'Alice',
     })
@@ -50,7 +49,6 @@ describe('useScreenShareTiles', () => {
         displayScreenShares: fromPartial(displayScreenShares),
         pinTile: vi.fn(),
         unpinTile: vi.fn(),
-        resetGridLayout: vi.fn(),
       },
       getParticipantName: (id) => (id === 'user-2' ? 'Leo Park' : 'Maya Chen'),
     })

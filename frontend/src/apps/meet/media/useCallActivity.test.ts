@@ -1,4 +1,3 @@
-import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -8,16 +7,11 @@ import { api, client, type OutputOf } from '@/api'
 import type { SocketLike } from '@/platform/realtime'
 
 import { useChatStore } from '../composables/useChatStore'
-import { pollKey, usePoll } from '../composables/usePoll'
+import { pollKey } from '../composables/usePoll'
 import { usePollStore } from '../composables/usePollStore'
-import { useRaiseHand } from '../composables/useRaiseHand'
 import { useRaiseHandStore } from '../composables/useRaiseHandStore'
-import { useReactions } from '../composables/useReactions'
 import { useReactionStore } from '../composables/useReactionStore'
 import audioNotifications from '../utils/audioNotifications'
-import { E2EEMeeting } from '../utils/media/E2EEMeeting'
-import type { SignalChannel } from '../utils/media/SignalChannel'
-import { SFUClient } from '../utils/SFUClient'
 import { createPlatformChat } from './platformChat'
 import { usePlatformActivity } from './usePlatformActivity'
 
@@ -43,10 +37,9 @@ const remotePoll = {
 }
 const connection = { meeting_id: 'meeting', call_id: 'call', connection_id: 'connection' }
 
-describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend) => {
+describe('call activity', () => {
   function setup() {
     vi.clearAllMocks()
-    E2EEMeeting.instance = new E2EEMeeting()
     const pinia = createPinia()
     setActivePinia(pinia)
     const hands = useRaiseHandStore()
@@ -58,16 +51,6 @@ describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend
     const inbound = new Map<string, (...args: unknown[]) => void>()
     let revision = 0
 
-    const signal: SignalChannel = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-      emit: vi.fn((_event, _payload, ack) => ack?.({ success: true })),
-      on: (event, handler) => inbound.set(event, handler),
-      off: (event) => inbound.delete(event),
-      isConnected: () => true,
-      id: () => 'sfu-socket',
-      updateAuth: vi.fn(),
-    }
     const socket: SocketLike = {
       connected: true,
       on(event, handler) {
@@ -99,7 +82,6 @@ describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend
           ? { ...access(), ...snapshot, messages: [] }
           : { ok: true },
       )
-    const stock = new SFUClient(signal)
     const platform = createPlatformChat(
       () => connection,
       () => socket,
@@ -120,25 +102,6 @@ describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend
     const root = document.createElement('div')
     const app = createApp({
       setup() {
-        if (backend === 'stock') {
-          stock.connected = true
-          const deps = { sfuClient: stock, currentUser }
-          const reaction = useReactions({ ...deps, reactionStore: reactions })
-          const hand = useRaiseHand({ ...deps, raiseHandStore: hands })
-          const poll = usePoll({
-            ...deps,
-            currentUser: fromPartial(currentUser),
-            pollStore: polls,
-          })
-          reaction.setupReactionEvents()
-          hand.setupRaiseHandEvents()
-          poll.setupPollEvents(notify)
-          stock.registerEventHandlers()
-          sendReaction = reaction.onSendReaction
-          toggleHand = hand.toggleRaiseHand
-          vote = poll.submitVote
-          return () => null
-        }
         const activity = usePlatformActivity(platform.activity, currentUser)
         dispose = activity.setup(notify)
         platform.setAccess(access())
@@ -162,13 +125,11 @@ describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend
       polls,
       chat,
       notify,
-      signal,
       mutation,
       sendReaction: (emoji: string) => sendReaction(emoji),
       toggleHand: () => toggleHand(),
       submitVote: (pollId: string, optionId: string) => vote(pollId, optionId),
       live(event: string, value: unknown) {
-        if (backend === 'stock') return inbound.get(event)?.(value)
         const eventRevision = event === 'reaction:message' ? null : ++revision
         inbound.get('meet_chat')?.({
           channel: 'channel',
@@ -180,14 +141,9 @@ describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend
         hands: Record<string, string>
         polls: Array<typeof remotePoll & { hasVoted: boolean }>
       }) {
-        if (backend === 'stock') {
-          inbound.get('existing_raised_hands')?.({ hands: value.hands })
-          inbound.get('existing_polls')?.({ polls: value.polls })
-        } else {
-          snapshot = value
-          revision++
-          platform.setAccess(access())
-        }
+        snapshot = value
+        revision++
+        platform.setAccess(access())
       },
     }
   }
@@ -198,14 +154,11 @@ describe.each(['stock', 'Jetbridge'] as const)('call activity over %s', (backend
     await Promise.resolve()
     call.sendReaction('🎉')
     expect(call.reactions.reactions.me?.emoji).toBe('🎉')
-    const [send, args] =
-      backend === 'stock'
-        ? [call.signal.emit, ['reaction:send', { reaction: '🎉' }]]
-        : [
-            call.mutation,
-            [api.meet.activity.react, { ...connection, emoji: '🎉' }, { silent: true }],
-          ]
-    expect(send).toHaveBeenCalledWith(...args)
+    expect(call.mutation).toHaveBeenCalledWith(
+      api.meet.activity.react,
+      { ...connection, emoji: '🎉' },
+      { silent: true },
+    )
     call.live('reaction:message', { fromUser: 'guest', reaction: '👍' })
     expect(call.reactions.reactions.guest?.emoji).toBe('👍')
     vi.advanceTimersByTime(4999)

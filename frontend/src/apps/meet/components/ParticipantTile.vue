@@ -81,13 +81,7 @@
     <NetworkIndicator
       v-if="showNetworkState"
       class="absolute top-2 right-2"
-      :health="isLocal ? meetingCtx?.networkHealth?.value : undefined"
-      :quality="
-        isLocal ? (meetingCtx ?? stage)?.localNetworkQuality?.value : participant.networkQuality
-      "
-      :updated-at="participant.networkQualityUpdatedAt"
-      :participant-name="resolvedDisplayName"
-      :is-local="isLocal"
+      :quality="stage?.localNetworkQuality?.value"
     />
 
     <div class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center gap-2">
@@ -202,13 +196,11 @@ import { computed, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import { useAudioStream } from '../composables/useAudioLevels'
-import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
 import { useTileZoom } from '../composables/useTileZoom'
 import { defaultVideoFit, type VideoFit } from '../data/mediaPreferences'
+import type { Participant } from '../types'
 import { confirmRemoveParticipant } from '../utils/confirmRemoveParticipant'
-import type { Participant } from '../utils/media/ParticipantManager'
 import AudioIndicator from './AudioIndicator.vue'
 import LocalScreenShareCover from './LocalScreenShareCover.vue'
 import MeetAvatar from './MeetAvatar.vue'
@@ -365,9 +357,8 @@ const tileActions = computed(() => {
   return actions
 })
 
-const meetingCtx = useMeetingContext()
 const stage = useMeetingStage()
-const grid = stage?.grid ?? meetingCtx?.gridLayout
+const grid = stage?.grid
 const isCurrentUserHost = inject<Ref<boolean> | ComputedRef<boolean>>(
   'isCurrentUserHost',
   ref(false),
@@ -386,13 +377,6 @@ const showScreenShareCopy = computed(() => {
   return !grid?.pinnedTiles.value.length || isPinned.value
 })
 
-const { stream } = useAudioStream(props.participant.user_id, {
-  mediaState: meetingCtx?.mediaState,
-  currentUser: meetingCtx?.currentUser,
-})
-
-const audioStream = computed(() => props.audioStream || stream.value)
-
 const resolvedDisplayName = computed(() => {
   return (
     props.displayName ||
@@ -401,15 +385,13 @@ const resolvedDisplayName = computed(() => {
   )
 })
 
-const currentReaction = computed(() => {
-  const reactions = stage?.activity?.reactions.value ?? meetingCtx?.reactionStore.reactions
-  return reactions?.[props.participant.user_id] ?? null
-})
+const currentReaction = computed(
+  () => stage?.activity?.reactions.value[props.participant.user_id] ?? null,
+)
 
-const isHandRaised = computed(() => {
-  const hands = stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore?.raisedHands
-  return Boolean(hands?.[props.participant.user_id])
-})
+const isHandRaised = computed(() =>
+  Boolean(stage?.activity?.raisedHands.value[props.participant.user_id]),
+)
 
 const isAnimating = ref(false)
 

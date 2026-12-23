@@ -15,12 +15,12 @@ import {
   type PlatformSession,
 } from './platformSdk'
 import { errorCodeOf, PlatformTelemetry } from './platformTelemetry'
-import type { AlternateMediaRoute } from './route'
+import type { CallRoute } from './route'
 
 interface Admission {
   chat?: PlatformChatAccess
   status: 'joined' | 'waiting' | 'conflict' | 'route_changed' | 'denied'
-  route?: AlternateMediaRoute
+  route?: CallRoute
   grant?: MediaGrant
   signaling_url?: string
   conflict?: string
@@ -31,7 +31,7 @@ interface Admission {
 interface CallStatus {
   chat?: PlatformChatAccess
   status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended' | 'attachment_replaced'
-  route?: AlternateMediaRoute
+  route?: CallRoute
   role?: 'host' | 'cohost' | 'member'
   mute?: string
   waiting?: { user_id: string; full_name: string; is_guest: boolean }[]
@@ -60,7 +60,7 @@ const messages = () => ({
 
 export function usePlatformConnection(
   meetingId: string,
-  loading: Promise<AlternateMediaRoute>,
+  initialRoute: CallRoute,
   reloadRoute: () => void,
 ) {
   const session = useSession()
@@ -161,7 +161,7 @@ export function usePlatformConnection(
     )
   }
 
-  function applyRoute(incoming: AlternateMediaRoute | undefined) {
+  function applyRoute(incoming: CallRoute | undefined) {
     if (
       !incoming ||
       (route.value.call && route.value.call !== incoming.call) ||

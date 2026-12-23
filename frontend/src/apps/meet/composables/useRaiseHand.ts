@@ -1,6 +1,6 @@
 import { isUnknownRecord } from '../types'
 import audioNotificationManager from '../utils/audioNotifications'
-import type { SFUClient } from '../utils/SFUClient'
+import type { ChatTransport } from './useChat'
 import type { CurrentUser } from './useCurrentUser'
 import type { RaiseHandStore } from './useRaiseHandStore'
 
@@ -12,12 +12,14 @@ interface RaiseHandAPI {
 export function useRaiseHand(deps: {
   raiseHandStore: RaiseHandStore
   currentUser: Pick<CurrentUser, 'currentUser'>
-  sfuClient: Pick<SFUClient, 'on' | 'isConnected' | 'sendRaiseHand'>
+  transport: Pick<ChatTransport, 'on' | 'isConnected'> & {
+    sendRaiseHand(raised: boolean): Promise<unknown>
+  }
 }): RaiseHandAPI {
-  const { raiseHandStore, currentUser, sfuClient } = deps
+  const { raiseHandStore, currentUser, transport } = deps
 
   const setupRaiseHandEvents = () => {
-    sfuClient.on('hand_raised', (value: unknown) => {
+    transport.on('hand_raised', (value: unknown) => {
       if (
         !isUnknownRecord(value) ||
         typeof value.participantId !== 'string' ||
@@ -38,7 +40,7 @@ export function useRaiseHand(deps: {
       }
     })
 
-    sfuClient.on('existing_raised_hands', (value: unknown) => {
+    transport.on('existing_raised_hands', (value: unknown) => {
       if (!isUnknownRecord(value) || !isUnknownRecord(value.hands)) return
       const hands: Record<string, string> = {}
       for (const [participantId, timestamp] of Object.entries(value.hands)) {
@@ -62,9 +64,9 @@ export function useRaiseHand(deps: {
         raiseHandStore.lowerHand(currentUserId)
       }
 
-      if (sfuClient.isConnected()) {
+      if (transport.isConnected()) {
         try {
-          await sfuClient.sendRaiseHand(newRaisedState)
+          await transport.sendRaiseHand(newRaisedState)
         } catch (serverError) {
           if (isCurrentlyRaised) {
             raiseHandStore.raiseHand(currentUserId, new Date().toISOString())
@@ -79,7 +81,7 @@ export function useRaiseHand(deps: {
         } else {
           raiseHandStore.lowerHand(currentUserId)
         }
-        console.error('Cannot toggle raise hand: not connected to SFU')
+        console.error('Cannot toggle raise hand: not connected')
       }
     } catch (error) {
       console.error('Failed to toggle raise hand:', error)

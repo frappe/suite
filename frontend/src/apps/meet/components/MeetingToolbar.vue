@@ -70,7 +70,7 @@
         </ToolbarButton>
 
         <ToolbarButton
-          v-if="!mediaOnly || mediaActivityEnabled"
+          v-if="mediaActivityEnabled"
           :variant="isHandRaised ? 'muted' : 'default'"
           :show-tooltip="isVisible"
           :title="__('Raise hand')"
@@ -80,7 +80,7 @@
         </ToolbarButton>
 
         <ReactionPicker
-          v-if="!mediaOnly || mediaActivityEnabled"
+          v-if="mediaActivityEnabled"
           :is-open="isReactionPickerOpen"
           @select="handleReactionSelect"
           @update:open="updateReactionPickerOpen"
@@ -134,7 +134,7 @@
           v-if="!isMobile"
           v-model:open="showMeetingInfo"
           :meeting-id="meetingId"
-          :allow-encryption="!mediaOnly || mediaEncrypted"
+          :allow-encryption="mediaEncrypted"
           :show-tooltip="isVisible"
         />
 
@@ -154,7 +154,7 @@
         </ToolbarButton>
 
         <ToolbarButton
-          v-if="!isMobile && (!mediaOnly || mediaChatEnabled)"
+          v-if="!isMobile && mediaChatEnabled"
           :active="isChatOpen"
           :show-tooltip="isVisible"
           variant="default"
@@ -176,7 +176,6 @@
     v-model:open="showSettingsDialog"
     :meeting-id="meetingId"
     :is-preview="false"
-    :enable-encryption-for-next-call="mediaOnly"
     @device-changed="$emit('device-changed', $event)"
   />
   <Dialog
@@ -189,7 +188,7 @@
       <MeetingInfoContent
         :meeting-id="meetingId"
         :show-heading="false"
-        :allow-encryption="!mediaOnly || mediaEncrypted"
+        :allow-encryption="mediaEncrypted"
       />
     </template>
   </Dialog>
@@ -202,7 +201,6 @@ import { computed, onMounted, onScopeDispose, onUnmounted, ref, watch, type Comp
 import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
 
-import { useE2EEState } from '../composables/useE2EEState'
 import { useOwnsKeyboard } from '../composables/useKeyboardShortcuts'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import { useToolbarReveal } from '../composables/useToolbarReveal'
@@ -236,7 +234,6 @@ interface MoreOption {
 
 const props = defineProps<{
   isChatOpen: boolean
-  mediaOnly?: boolean
   mediaEncrypted?: boolean
   mediaChatEnabled?: boolean
   mediaActivityEnabled?: boolean
@@ -286,7 +283,6 @@ const emit = defineEmits<{
 }>()
 
 const { isMobile } = useResponsiveGrid()
-const { isContextReady: isE2EEContextReady } = useE2EEState()
 
 const captionOptions = () =>
   props.areCaptionsAvailable
@@ -360,85 +356,38 @@ const presentOptions = computed(() => {
   ]
 })
 
-const moreOptions = computed(() =>
-  props.mediaOnly
+const moreOptions = computed(() => [
+  ...(isMobile.value
     ? [
-        ...(isMobile.value
-          ? [
-              {
-                icon: 'lucide-info',
-                label: __('Meeting information'),
-                onClick: () => {
-                  showMeetingInfo.value = true
-                },
-              },
-              { icon: 'lucide-users', label: __('People'), onClick: () => emit('toggle-people') },
-              ...(props.mediaChatEnabled
-                ? [
-                    {
-                      icon: 'lucide-message-square',
-                      label: __('Chat'),
-                      onClick: () => emit('toggle-chat'),
-                    },
-                  ]
-                : []),
-            ]
-          : []),
-        ...recordingOptions(),
-        ...captionOptions(),
-        ...diagnosticOptions(),
         {
-          icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
-          label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
-          onClick: () => emit('toggle-fullscreen'),
-        },
-        { icon: 'lucide-settings', label: __('Settings'), onClick: openSettings },
-      ]
-    : [
-        ...recordingOptions(),
-        ...captionOptions(),
-        ...diagnosticOptions(),
-        {
-          icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
-          label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
+          icon: 'lucide-info',
+          label: __('Meeting information'),
           onClick: () => {
-            emit('toggle-fullscreen')
-            resetHideTimer()
+            showMeetingInfo.value = true
           },
         },
-        ...(isMobile.value
+        { icon: 'lucide-users', label: __('People'), onClick: () => emit('toggle-people') },
+        ...(props.mediaChatEnabled
           ? [
-              {
-                icon: 'lucide-info',
-                label: __('Meeting information'),
-                onClick: () => {
-                  showMeetingInfo.value = true
-                  resetHideTimer()
-                },
-              },
-              {
-                icon: 'lucide-users',
-                label: __('People'),
-                onClick: () => {
-                  emit('toggle-people')
-                },
-              },
               {
                 icon: 'lucide-message-square',
                 label: __('Chat'),
-                onClick: () => {
-                  emit('toggle-chat')
-                },
+                onClick: () => emit('toggle-chat'),
               },
             ]
           : []),
-        {
-          icon: 'lucide-settings',
-          label: __('Settings'),
-          onClick: openSettings,
-        },
-      ],
-)
+      ]
+    : []),
+  ...recordingOptions(),
+  ...captionOptions(),
+  ...diagnosticOptions(),
+  {
+    icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
+    label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
+    onClick: () => emit('toggle-fullscreen'),
+  },
+  { icon: 'lucide-settings', label: __('Settings'), onClick: openSettings },
+])
 
 const isMoreOpen = ref(false)
 const isMoreTooltipMuted = ref(false)
@@ -450,7 +399,6 @@ const isPointerInside = ref(false)
 const isFocusWithin = ref(false)
 const showMeetingInfo = ref(false)
 const showSettingsDialog = ref(false)
-const showMeetingInfoWhenE2EEReady = ref(false)
 const ownsKeyboard = useOwnsKeyboard()
 const reveal = useToolbarReveal({
   autoHide: () => autoHideToolbar.value,
@@ -538,15 +486,6 @@ const handleShortcut = (event) => {
   }
 }
 
-const handleHostE2EEEnabled = () => {
-  if (!props.mediaOnly) showMeetingInfoWhenE2EEReady.value = true
-}
-
-const showMeetingInfoForReadyE2EE = () => {
-  showMeetingInfoWhenE2EEReady.value = false
-  showMeetingInfo.value = true
-  showControls()
-}
 const handleReactionSelect = (emoji) => {
   emit('toggle-reactions', emoji)
 
@@ -561,12 +500,6 @@ const updateReactionPickerOpen = (value) => {
 
 watch(isVisible, (val) => emit('visibility-change', val))
 
-watch([showMeetingInfoWhenE2EEReady, isE2EEContextReady], ([shouldShow, ready]) => {
-  if (shouldShow && ready) {
-    showMeetingInfoForReadyE2EE()
-  }
-})
-
 onMounted(() => {
   resetHideTimer()
 
@@ -575,7 +508,6 @@ onMounted(() => {
   document.addEventListener('touchstart', handleActivity)
   document.addEventListener('touchmove', handleActivity)
   document.addEventListener('keydown', handleShortcut)
-  document.addEventListener('meet:e2ee-host-enabled', handleHostE2EEEnabled)
 })
 
 onUnmounted(() => {
@@ -584,6 +516,5 @@ onUnmounted(() => {
   document.removeEventListener('touchstart', handleActivity)
   document.removeEventListener('touchmove', handleActivity)
   document.removeEventListener('keydown', handleShortcut)
-  document.removeEventListener('meet:e2ee-host-enabled', handleHostE2EEEnabled)
 })
 </script>

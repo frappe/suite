@@ -3,8 +3,11 @@ import { computed, ref, watch, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import type { RecordingState } from '../composables/useRecording'
-import { captureNotice, type CaptureOptions } from '../utils/capturePresentation'
+import {
+  captureNotice,
+  type CaptureOptions,
+  type RecordingState,
+} from '../utils/capturePresentation'
 import type { MediaSnapshot, PlatformSession } from './platformSdk'
 
 const REFUSALS = {
@@ -42,7 +45,6 @@ export function usePlatformRecording(
     return {
       name: current.capture,
       status: stopping.value ? 'Stopping' : current.video_interrupted ? 'Interrupted' : 'Recording',
-      state_revision: 0,
       started_at: new Date(current.started_ms).toISOString(),
       video_enabled: current.outputs?.video ?? true,
       transcription_enabled: current.outputs?.transcription ?? false,

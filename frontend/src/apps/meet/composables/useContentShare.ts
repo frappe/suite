@@ -15,7 +15,6 @@ import { api, client } from '@/api'
 import { toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
-import type { RecordedContentShare } from '../../../../../suite/meet/types'
 import type {
   ContentShareCurrentOutputContentShare,
   ContentShareStartNewInput,
@@ -65,11 +64,6 @@ export interface ContentShareController {
 }
 
 const contentShareKey: InjectionKey<ContentShareController> = Symbol('meet-content-share')
-const recordedShareKey: InjectionKey<Readonly<Ref<RecordedContentShare | null>>> = Symbol(
-  'meet-recorded-content-share',
-)
-
-export const RECORDED_SHARE_TILE = 'recorded'
 
 export function createContentShare(options: ContentShareOptions): ContentShareController {
   const schedule = options.setInterval ?? globalThis.setInterval
@@ -292,12 +286,4 @@ export function provideContentShare(options: ContentShareOptions): ContentShareC
 
 export function useContentShare(): ContentShareController | null {
   return inject(contentShareKey, null)
-}
-
-export function provideRecordedContentShare(share: Readonly<Ref<RecordedContentShare | null>>) {
-  provide(recordedShareKey, share)
-}
-
-export function useRecordedContentShare(): Readonly<Ref<RecordedContentShare | null>> | null {
-  return inject(recordedShareKey, null)
 }

@@ -1,7 +1,11 @@
 import type { api, InputOf, OutputOf } from '@/api'
 
-import { ed25519KeyPair, exportEd25519PublicKey } from '../utils/media/e2ee'
-import { bufferToBase64, bytesFromBase64 } from '../utils/media/e2eePrimitives'
+import {
+  bufferToBase64,
+  bytesFromBase64,
+  ed25519KeyPair,
+  exportEd25519PublicKey,
+} from '../utils/media/e2eePrimitives'
 import {
   TsMlsEpochProtocolProvider,
   type EpochKeyPackage,

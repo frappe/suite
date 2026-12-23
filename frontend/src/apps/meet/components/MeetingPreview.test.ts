@@ -2,16 +2,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref } from 'vue'
 
-import { loadMeetingMediaRoute, type PreviewParticipant } from '../media/route'
+import { loadMeetingMediaRoute } from '../media/route'
+import type { ParticipantPreview } from '../types'
 import MeetingPreview from './MeetingPreview.vue'
 
 const mockMutation = vi.fn()
-const mockPresence = vi.fn(() => ({
-  participants: ref([]),
-  isCurrentUserPresent: ref(false),
-  error: ref(null),
-  hasFetchedParticipants: ref(false),
-}))
 
 vi.mock('@/api', () => ({
   api: { meet: { guests: { join: {} }, media: { route: {} } } },
@@ -21,16 +16,13 @@ vi.mock('@/api', () => ({
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ status: ref('authenticated'), user: ref({ id: 'me@x' }) }),
 }))
-vi.mock('../composables/useMeetingPreviewPresence', () => ({
-  useMeetingPreviewPresence: (...args: unknown[]) => mockPresence(...args),
-}))
 vi.mock('./ParticipantTile.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./PreviewToolbar.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./MeetAvatar.vue', () => ({ default: { props: ['label'], template: '<span />' } }))
 
-async function renderPreview(previewParticipants: PreviewParticipant[]) {
+async function renderPreview(previewParticipants: ParticipantPreview[]) {
   const root = document.createElement('div')
-  const app = createApp(MeetingPreview, { meetingId: 'r1', admission: 'page', previewParticipants })
+  const app = createApp(MeetingPreview, { meetingId: 'r1', previewParticipants })
   app.mount(root)
   await nextTick()
   const text = root.textContent ?? ''
@@ -38,13 +30,12 @@ async function renderPreview(previewParticipants: PreviewParticipant[]) {
   return text
 }
 
-describe('MeetingPreview external presence', () => {
-  it('renders active attendees and empty room state without SFU presence', async () => {
+describe('MeetingPreview', () => {
+  it('renders active attendees and empty room state', async () => {
     const active = await renderPreview([
       { user_id: 'a@x', subject: 'a', full_name: 'Alice', avatar_url: '/a.png' },
       { user_id: 'b@x', subject: 'b', full_name: 'Bob' },
     ])
-    expect(mockPresence).toHaveBeenLastCalledWith('r1', false)
     expect(active).toContain('Alice')
     expect(active).toContain('Bob')
     expect(active).toContain('Join meeting')
@@ -56,7 +47,6 @@ describe('MeetingPreview external presence', () => {
 
   it('parses participants from media.route response', async () => {
     mockMutation.mockResolvedValueOnce({
-      backend: 'alternate',
       call: 'c1',
       end_to_end_encrypted: false,
       e2ee_pending: false,
@@ -69,8 +59,8 @@ describe('MeetingPreview external presence', () => {
       ],
     })
     const loaded = await loadMeetingMediaRoute('r1', new AbortController().signal)
-    expect(loaded.backend === 'alternate' && loaded.participants).toEqual([
-      { user_id: 'a@x', subject: 'a', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
+    expect('participants' in loaded && loaded.participants).toEqual([
+      { user_id: 'a@x', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
     ])
   })
 })

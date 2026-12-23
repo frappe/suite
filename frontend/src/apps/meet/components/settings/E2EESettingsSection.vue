@@ -6,42 +6,35 @@
 
 <script setup lang="ts">
 import { SettingsRow, Switch, toast } from 'frappe-ui'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
 import { translate as __ } from '@/platform/translation'
 
-import { useDeviceIdentity } from '../../composables/useDeviceIdentity'
-import { getE2EETransformCapability } from '../../utils/media/e2ee'
+import { canEncryptCalls } from '../../media/callEncryption'
 
 interface E2EESettingsSectionProps {
   meetingId: string
   busy: boolean
   refresh: () => Promise<unknown>
   globallyEnabled: boolean
-  enableForNextCall?: boolean
 }
 
 const props = defineProps<E2EESettingsSectionProps>()
 
-const { getIdentity } = useDeviceIdentity()
 const enableEncryption = useMutation(api.meet.rooms.enableEncryption, { silent: true })
-const registerE2EEDeviceCall = useMutation(api.meet.devices.register, { silent: true })
 
 const e2eeEnabled = ref<boolean>(props.globallyEnabled)
 const isConvertingToE2EE = ref(false)
-const isE2EEMediaSupported = ref<boolean | null>(null)
+const isE2EEMediaSupported = canEncryptCalls()
 
 let syncingFromDocument = false
 
 const e2eeDescription = computed(() => {
-  if (isE2EEMediaSupported.value === false) {
+  if (!isE2EEMediaSupported) {
     return __('E2EE requires encoded media transform support. Update your browser to enable it.')
   }
-  if (props.enableForNextCall) return __('Encrypts the next call in this meeting.')
-  return __(
-    'Converts this meeting to E2EE for extra privacy. Only participants can access the meeting content.',
-  )
+  return __('Encrypts the next call in this meeting.')
 })
 
 const isToggleDisabled = computed(
@@ -50,12 +43,8 @@ const isToggleDisabled = computed(
     props.busy ||
     enableEncryption.isPending ||
     e2eeEnabled.value ||
-    isE2EEMediaSupported.value !== true,
+    !isE2EEMediaSupported,
 )
-
-onMounted(() => {
-  isE2EEMediaSupported.value = getE2EETransformCapability() !== 'none'
-})
 
 watch(
   () => props.globallyEnabled,
@@ -73,43 +62,13 @@ watch(
     if (syncingFromDocument) return
     if (!val || oldVal) return
     if (isConvertingToE2EE.value) return
-    if (getE2EETransformCapability() === 'none') {
-      e2eeEnabled.value = false
-      isE2EEMediaSupported.value = false
-      toast.error(
-        __(
-          'Could not turn on end-to-end encryption. Your browser does not support encoded media transforms.',
-        ),
-      )
-      return
-    }
-
     isConvertingToE2EE.value = true
     try {
-      const identity = await getIdentity()
-      await registerE2EEDeviceCall.run({
-        device_id: identity.deviceId,
-        ed25519_public_key: identity.authPublicKey,
-      })
-
       await enableEncryption.run({ name: props.meetingId })
       e2eeEnabled.value = true
 
-      if (!props.enableForNextCall)
-        document.dispatchEvent(
-          new CustomEvent('meet:e2ee-host-enabled', {
-            detail: {
-              keyVersion: 'v1-epoch',
-            },
-          }),
-        )
-
       await props.refresh()
-      toast.success(
-        props.enableForNextCall
-          ? __('End-to-end encryption is enabled for the next call.')
-          : __('Meeting is now end-to-end encrypted'),
-      )
+      toast.success(__('End-to-end encryption is enabled for the next call.'))
     } catch (error) {
       console.error('Failed to enable E2EE:', error)
       e2eeEnabled.value = false

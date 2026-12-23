@@ -181,14 +181,11 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { prepareEmojiPicker } from '@/platform/emoji-picker/prepareEmojiPicker'
 import { translate as __ } from '@/platform/translation'
 
-import {
-  type ChatReactionRequest,
-  type ChatReactionsUpdated,
-} from '../../../../../suite/meet/types/chatReactions'
 import type { ChatMessage } from '../composables/useChatStore'
 import { pollKey } from '../composables/usePoll'
 import { usePollStore } from '../composables/usePollStore'
 import type { PollPayloadFE } from '../types'
+import { type ChatReactionRequest, type ChatReactionsUpdated } from '../utils/chatReactions'
 import { buildChatTimeline } from '../utils/chatTimeline'
 import ChatComposer from './ChatComposer.vue'
 import ChatMessageRow from './ChatMessage.vue'

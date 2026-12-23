@@ -52,16 +52,12 @@ const guest: GuestState = vi.hoisted(() => {
 const platform: {
   initial: string
   enter: ReturnType<typeof vi.fn>
-  leave: ReturnType<typeof vi.fn>
-  push: ReturnType<typeof vi.fn>
   state: Ref<string> | null
   snapshot: Ref<unknown> | null
   setSource: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
   initial: 'joined',
   enter: vi.fn(),
-  leave: vi.fn(async () => {}),
-  push: vi.fn(async () => {}),
   state: null,
   snapshot: null,
   setSource: vi.fn(async () => {}),
@@ -207,7 +203,6 @@ beforeEach(() => {
   guest.socket.off.mockClear()
   platform.initial = 'joined'
   platform.enter.mockClear()
-  platform.push.mockClear()
 })
 
 afterEach(() => {
@@ -218,7 +213,7 @@ afterEach(() => {
   autoHideToolbar.value = false
 })
 
-function mountPlatformMeeting(justCreated = '') {
+function mountPlatformMeeting(justCreated = false) {
   host = document.createElement('div')
   document.body.append(host)
   app = createApp(PlatformMeeting, {
@@ -244,73 +239,12 @@ async function settle() {
 
 it('joins a meeting you just created without the preview step', async () => {
   platform.initial = 'preview'
-  mountPlatformMeeting('another-room')
+  mountPlatformMeeting()
   await settle()
   expect(platform.enter).not.toHaveBeenCalled()
   app?.unmount()
-  const root = mountPlatformMeeting('room-1')
-  expect(root.querySelector('[data-toolbar]')).not.toBeNull()
+  mountPlatformMeeting(true)
   await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
-})
-
-it('forgets the meeting you just created when you go away before it opens', () => {
-  mountPlatformMeeting('room-1')
-  const state = useConnectionState()
-  expect(state.justCreated).toBe('room-1')
-  void fromPartial<() => boolean>(vi.mocked(onBeforeRouteLeave).mock.lastCall![0])()
-  expect(state.justCreated).toBe('')
-})
-
-it('joins with the microphone and camera you wanted, however long they take to open', async () => {
-  platform.initial = 'preview'
-  const stop = vi.fn()
-  vi.stubGlobal('MediaStream', vi.fn())
-  vi.stubGlobal('navigator', {
-    mediaDevices: {
-      getUserMedia: ({ audio }: MediaStreamConstraints) =>
-        audio ? new Promise(() => {}) : Promise.resolve({ getTracks: () => [{ stop }] }),
-    },
-  })
-  platform.setSource.mockImplementation(async (source: string) => {
-    if (source === 'camera' && !stop.mock.calls.length) throw new Error('The camera is in use')
-  })
-  try {
-    mountPlatformMeeting('room-1')
-    await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
-    await settle()
-    platform.state!.value = 'joined'
-    await platform.enter.mock.calls[0]![0].onJoined()
-    expect(platform.setSource.mock.calls.map(([source, on]) => [source, on])).toEqual([
-      ['mic', true],
-      ['camera', true],
-      ['camera', true],
-    ])
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('shows the call while it connects, and the preview again when that fails', async () => {
-  platform.initial = 'connecting'
-  const root = mountPlatformMeeting()
-  expect(root.querySelector('[data-toolbar]')).not.toBeNull()
-  platform.state!.value = 'preview'
-  await settle()
-  expect(root.querySelector('[data-toolbar]')).toBeNull()
-})
-
-it('goes back to Meet before the server confirms you left', async () => {
-  platform.leave.mockImplementationOnce(() => {
-    platform.state!.value = 'preview'
-    return new Promise(() => {})
-  })
-  const root = mountPlatformMeeting()
-  await settle()
-  root.querySelector<HTMLButtonElement>('[data-end-call]')!.click()
-  await vi.waitFor(() => expect(platform.push).toHaveBeenCalledWith({ name: 'meet-home' }))
-  await settle()
-  expect(platform.leave).toHaveBeenCalledOnce()
-  expect(root.querySelector('[data-toolbar]')).not.toBeNull()
 })
 
 describe('the meeting header in focus mode', () => {

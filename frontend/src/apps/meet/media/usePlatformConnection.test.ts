@@ -4,7 +4,7 @@ import { effectScope, ref } from 'vue'
 import { TransportError } from '@/platform/transport'
 
 import type { MediaSnapshot, PlatformSdk } from './platformSdk'
-import type { AlternateMediaRoute } from './route'
+import type { CallRoute } from './route'
 import { usePlatformConnection } from './usePlatformConnection'
 
 const mocks = vi.hoisted(() => {
@@ -37,7 +37,7 @@ vi.mock('@/platform/session', () => ({
 }))
 vi.mock('./platformSdk', () => ({ loadPlatformSdk: mocks.loadSdk }))
 
-const route: AlternateMediaRoute = {
+const route: CallRoute = {
   backend: 'alternate',
   call: 'test-call',
   end_to_end_encrypted: false,
