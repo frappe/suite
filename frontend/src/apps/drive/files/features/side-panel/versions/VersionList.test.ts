@@ -162,21 +162,12 @@ function linesOf(host: Element, seq: number) {
   return linesIn(rowButton(host, seq))
 }
 
-function lineText(line: Element) {
-  if (!line.children.length) {
-    return line.textContent?.trim()
-  }
-
-  return [...line.children].map((part) => part.textContent?.trim()).join(' ')
-}
-
 function linesIn(row: Element) {
-  return [...row.lastElementChild!.children].map(lineText)
+  return [...row.lastElementChild!.children].map((line) => line.textContent?.trim())
 }
 
 function bylineOf(row: Element) {
-  const [byline] = linesIn(row)
-  return byline
+  return linesIn(row).at(-1)
 }
 
 describe('the versions list', () => {
@@ -188,12 +179,12 @@ describe('the versions list', () => {
     expect(headings).toEqual(['Today', expect.stringMatching(/^(Oct 8|8 Oct)$/)])
   })
 
-  it('names who took a version and when, then its name, or Autosave for an automatic one', () => {
+  it('shows its name, or Autosave for an automatic one, then who took it and when', () => {
     const { host } = mountList()
 
     expect([linesOf(host, named.seq), linesOf(host, automatic.seq)]).toEqual([
-      [expect.stringMatching(/^Ana Silva (2:14\s?pm|14:14)$/i), 'Before review'],
-      [expect.stringMatching(/^Ana Silva (9:05\s?am|09:05)$/i), 'Autosave'],
+      ['Before review', expect.stringMatching(/^Ana Silva · (2:14\s?pm|14:14)$/i)],
+      ['Autosave', expect.stringMatching(/^Ana Silva · (9:05\s?am|09:05)$/i)],
     ])
   })
 
@@ -240,9 +231,9 @@ describe('who took a version', () => {
     const bylines = [...host.querySelectorAll('section button[aria-pressed]')].map(bylineOf)
 
     expect(bylines).toEqual([
-      expect.stringMatching(/^gone@example\.com /),
-      expect.stringMatching(/^Guest /),
-      expect.stringMatching(/^Ana Silva /),
+      expect.stringMatching(/^gone@example\.com · /),
+      expect.stringMatching(/^Guest · /),
+      expect.stringMatching(/^Ana Silva · /),
     ])
   })
 
@@ -254,7 +245,7 @@ describe('who took a version', () => {
     const { host } = mountList({ versions: [throughClaude] })
     const row = host.querySelector('section button[aria-pressed]')!
 
-    expect(bylineOf(row)).toMatch(/^Claude for Ana Silva /)
+    expect(bylineOf(row)).toMatch(/^Claude for Ana Silva · /)
   })
 })
 

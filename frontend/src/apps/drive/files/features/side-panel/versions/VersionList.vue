@@ -7,7 +7,6 @@ import { versionDays, versionTime } from '@/platform/collab/versionDates'
 import { translate as __ } from '@/platform/translation'
 
 import { waitForFocusBack } from '../../focusBack'
-import PersonAvatar from '../comments/PersonAvatar.vue'
 import { versionAuthor } from './versionAuthor'
 import VersionNameForm from './VersionNameForm.vue'
 
@@ -64,7 +63,13 @@ function versionLabel(version: DocumentVersion) {
 }
 
 function labelClass(version: DocumentVersion) {
-  return version.label ? 'text-ink-gray-7' : 'text-ink-gray-5'
+  return version.label ? 'text-ink-gray-8' : 'text-ink-gray-5'
+}
+
+function byline(version: DocumentVersion) {
+  const person = versionAuthor(version)
+  const time = versionTime(version)
+  return `${person} · ${time}`
 }
 
 function view(version: DocumentVersion | null) {
@@ -180,9 +185,6 @@ function actions(version: DocumentVersion): DropdownOptions {
   <ul>
     <li class="group relative border-y border-outline-gray-1" :class="currentRowClass">
       <div v-if="isNamingCurrent" class="flex items-center gap-2 px-4 py-2">
-        <span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
-          <span class="lucide-file size-4 text-ink-gray-6" />
-        </span>
         <slot name="current" />
       </div>
       <button
@@ -192,9 +194,6 @@ function actions(version: DocumentVersion): DropdownOptions {
         :aria-pressed="isCurrentViewed"
         @click="viewCurrent"
       >
-        <span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
-          <span class="lucide-file size-4 text-ink-gray-6" />
-        </span>
         <span class="min-w-0 flex-1 truncate pr-8 text-sm-medium text-ink-gray-8">
           {{ __('Current version') }}
         </span>
@@ -235,33 +234,17 @@ function actions(version: DocumentVersion): DropdownOptions {
               :aria-pressed="isViewed(version)"
               @click="view(version)"
             >
-              <span
-                v-if="version.agent"
-                class="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-gray-7"
-                aria-hidden="true"
-              >
-                <span class="lucide-sparkle size-3 text-ink-white" />
-              </span>
-              <PersonAvatar
-                v-else
-                :user="version.actor"
-                :name="versionAuthor(version)"
-                :image="version.person.user_image"
-              />
               <span class="min-w-0 flex-1 space-y-0.5">
-                <span class="flex items-baseline gap-1.5 pr-14">
-                  <span class="min-w-0 truncate text-sm-medium text-ink-gray-8">
-                    {{ versionAuthor(version) }}
-                  </span>
-                  <span class="shrink-0 text-xs text-ink-gray-5">{{ versionTime(version) }}</span>
-                </span>
                 <span
                   v-if="showsLabel(version)"
-                  class="block truncate text-sm"
+                  class="block truncate pr-14 text-sm-medium"
                   :class="labelClass(version)"
                 >
                   {{ versionLabel(version) }}
                 </span>
+                <span class="block truncate pr-14 text-xs text-ink-gray-5">{{
+                  byline(version)
+                }}</span>
               </span>
             </button>
             <div class="absolute right-2 top-1.5 flex items-center" :class="actionsClass(version)">
@@ -293,7 +276,7 @@ function actions(version: DocumentVersion): DropdownOptions {
               v-if="isRenaming(version)"
               ref="renameForms"
               v-model="newName"
-              class="pb-3 pl-11 pr-4"
+              class="px-4 pb-3"
               :label="__('New version name')"
               :is-saving="isSavingName"
               @save="saveName(version, $event)"
