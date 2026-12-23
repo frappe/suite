@@ -504,7 +504,7 @@ export function usePlatformConnection(
   }
 
   onScopeDispose(() => {
-    if (state.value === 'connecting' || state.value === 'joined')
+    if (['connecting', 'waiting', 'joined'].includes(state.value))
       void leave(Promise.resolve()).catch(() => undefined)
     disposed = true
     ++epoch

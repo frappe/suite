@@ -162,7 +162,7 @@ it('gives its place back when you leave before the server lets you in', async ()
   )
 })
 
-it('gives its place back when you go away while the media still connects', async () => {
+it.each(['joined', 'waiting'])('gives its place back when you go away once %s', async (status) => {
   let joins = 0
   const { connection, stop } = await fixture(() =>
     joins++ ? new Promise(() => {}) : Promise.resolve(),
@@ -170,9 +170,9 @@ it('gives its place back when you go away while the media still connects', async
   const admission = await mocks.mutation.mock.results[0]!.value
   await connection.leave(Promise.resolve())
   mocks.mutation.mockReset()
-  mocks.mutation.mockResolvedValueOnce(admission)
+  mocks.mutation.mockResolvedValueOnce({ ...admission, status })
   void connection.enter()
-  await vi.waitFor(() => expect(joins).toBe(2))
+  await vi.waitFor(() => expect(joins === 2 || connection.state.value === 'waiting').toBe(true))
   const { connection_id } = mocks.mutation.mock.calls[0]![1]
   stop()
   await vi.waitFor(() =>
