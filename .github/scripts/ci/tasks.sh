@@ -1,6 +1,6 @@
 # Run named shell functions in parallel, each after the ones it needs; source this file.
 #   task <name> [needed task...]   runs function <name> in the background once its needs are done
-#   finish                         waits for all, prints a timeline and any failed task's log
+#   finish                         waits for all, prints a timeline and each failed task's log; what needs a failed task is skipped
 tasks_dir="$(mktemp -d)"
 tasks=()
 tasks_t0=$EPOCHREALTIME
@@ -12,7 +12,7 @@ task() {
   (
     for need in "$@"; do
       until [[ -e "$tasks_dir/$need.done" ]]; do
-        [[ -e "$tasks_dir/failed" ]] && exit 0
+        if [[ -e "$tasks_dir/$need.failed" ]]; then touch "$tasks_dir/$name.failed"; exit 0; fi
         sleep 0.1
       done
     done
@@ -22,7 +22,8 @@ task() {
       touch "$tasks_dir/$name.done"
     else
       echo "$from $(since) $name FAILED" >> "$tasks_dir/timeline"
-      echo "$name" >> "$tasks_dir/failed"
+      echo "$name" >> "$tasks_dir/failures"
+      touch "$tasks_dir/$name.failed"
     fi
   ) &
 }
@@ -30,11 +31,12 @@ task() {
 finish() {
   local name
   for name in "${tasks[@]}"; do
-    until [[ -e "$tasks_dir/$name.done" || -e "$tasks_dir/failed" ]]; do sleep 0.1; done
+    until [[ -e "$tasks_dir/$name.done" || -e "$tasks_dir/$name.failed" ]]; do sleep 0.1; done
   done
   sort -n "$tasks_dir/timeline"
-  if [[ -e "$tasks_dir/failed" ]]; then
-    while read -r name; do echo "::group::$name"; cat "$tasks_dir/$name.log"; echo "::endgroup::"; done < "$tasks_dir/failed"
+  if [[ -e "$tasks_dir/failures" ]]; then
+    while read -r name; do echo "::group::$name"; cat "$tasks_dir/$name.log"; echo "::endgroup::"; done < "$tasks_dir/failures"
+    echo "::error::Failed: $(paste -sd' ' "$tasks_dir/failures")"
     return 1
   fi
 }

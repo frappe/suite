@@ -7,9 +7,11 @@ get() { curl --fail --silent --show-error --location --retry 3 --header "Authori
 deadline=$((SECONDS + ${WAIT_SECONDS:-120}))
 until url="$(get "$api/artifacts?name=$name" | jq -er '.artifacts[0].archive_download_url')"; do
   if ((SECONDS > deadline)); then echo "No artifact $name after ${WAIT_SECONDS:-120}s" >&2; exit 1; fi
-  sleep 3
+  sleep 1
 done
+echo "Ready after ${SECONDS}s"
 mkdir -p "$dir"
 get --output "$dir.zip" "$url"
 python3 -m zipfile -e "$dir.zip" "$dir"
+echo "Downloaded $(du -h "$dir.zip" | cut -f1) after ${SECONDS}s"
 rm "$dir.zip"

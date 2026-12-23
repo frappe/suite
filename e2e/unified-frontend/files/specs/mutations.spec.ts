@@ -92,7 +92,7 @@ test("Star from the row menu reaches the Starred view", async ({ page }) => {
 		.toBe(true);
 
 	await page.goto("/drive/starred");
-	await expect(page.getByText(target.title, { exact: true })).toBeVisible();
+	await expect(page.locator(`[data-node='${target.name}']`)).toContainText(target.title);
 });
 
 test("a starred row shows its star and offers Unstar", async ({ page }) => {

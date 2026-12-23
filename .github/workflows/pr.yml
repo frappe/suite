@@ -110,12 +110,18 @@ jobs:
       - id: changed
         run: |
           bash .github/scripts/ci/changed.sh ${{ matrix.suite }}
-          echo "frappe=$(git -C ~/pilot/benches/frappe-bench/apps/frappe rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        if: steps.changed.outputs.run == '1'
-        with:
-          path: ~/.cache/frappe-site
-          key: frappe-site-mariadb-${{ steps.changed.outputs.frappe }}-${{ hashFiles('.github/scripts/ci/bench-lib.sh') }}
+          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - parallel:
+          - uses: actions/cache@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/frappe-site
+              key: ${{ steps.changed.outputs.frappe_site }}
+          - uses: actions/cache@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/suite-site
+              key: ${{ steps.changed.outputs.suite_site }}
       - name: Test
         if: steps.changed.outputs.run == '1'
         run: |

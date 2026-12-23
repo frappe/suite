@@ -51,7 +51,7 @@ test("Escape cancels the rename without changing the name", async ({ owner, run 
 	await expect(input).toHaveValue("Discarded name");
 	await input.press("Escape");
 
-	await expect(input).toHaveValue(title);
+	await expect(input).toHaveValue(title, { timeout: 3_000 });
 	await expect(input).not.toBeFocused();
 	await owner.page.reload();
 	await expect(documentTitle(owner.page)).toHaveValue(title);

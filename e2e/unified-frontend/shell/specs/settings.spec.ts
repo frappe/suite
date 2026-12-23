@@ -191,6 +191,7 @@ for (const phone of [false, true]) {
 			await expect(failure.getByRole("button", { name: "Retry" })).toBeVisible();
 			await expect(panel.getByRole("heading", { name: "By type", exact: true })).toHaveCount(0);
 
+			await page.goto("about:blank");
 			await page.unroute(USAGE);
 			const release = await holdUsage(page, FILLED);
 			panel = await openStatistics(page);

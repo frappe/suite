@@ -10,6 +10,7 @@ source "$here/tasks.sh"
 source "$here/bench-lib.sh"
 site=suite.localhost
 snapshot="$HOME/.cache/frappe-site"
+suite_snapshot="$HOME/.cache/suite-site"
 
 mdb() { start_mariadb "${MARIADB_IMAGE:-mariadb:10.6}"; wait_for_mariadb; }
 
@@ -28,21 +29,27 @@ queues() {
   for service in cache queue; do redis-server "config/redis_$service.conf" --daemonize yes; done
 }
 
-# Frappe's own install rarely changes, so it can come from a dump. Suite is always installed fresh.
+# A site with Frappe alone, and one with Suite as well, come from a dump where the job restored one from the cache.
 frappe_site() {
   cd "$bench"
-  if [[ -f "$snapshot/dump.sql" ]]; then
+  if [[ -f "$suite_snapshot/dump.sql" ]]; then
+    restore_site "$site" "$suite_snapshot"
+  elif [[ -f "$snapshot/dump.sql" ]]; then
     restore_site "$site" "$snapshot"
-    return
+  else
+    pilot new-site "$site" --admin-password admin --apps frappe --skip-assets
+    rm -rf "$snapshot"; mkdir -p "$snapshot"
+    dump_site "$site" "$snapshot"
   fi
-  pilot new-site "$site" --admin-password admin --apps frappe --skip-assets
-  rm -rf "$snapshot"; mkdir -p "$snapshot"
-  dump_site "$site" "$snapshot"
 }
 
 suite_site() {
   cd "$bench"
-  pilot frappe --site "$site" install-app suite
+  if [[ ! -f "$suite_snapshot/dump.sql" ]]; then
+    pilot frappe --site "$site" install-app suite
+    mkdir -p "$suite_snapshot"
+    dump_site "$site" "$suite_snapshot"
+  fi
   merge_site_config "$site" "${SITE_CONFIG:-{\}}"
 }
 
@@ -58,7 +65,7 @@ browsers() {
 
 assets() {
   [[ -n "${ASSETS:-}" ]] || return 0
-  bash "$here/wait-artifact.sh" "$ASSETS" "$RUNNER_TEMP/assets"
+  bash "$here/wait-artifact.sh" "$ASSETS" "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/assets.log"
   tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/assets/assets.tar.gz"
 }
 
@@ -87,8 +94,9 @@ task frappe_site mdb queues
 task suite_site frappe_site suite
 task e2e_deps
 task browsers e2e_deps
-task assets suite_site
+task assets suite
 task web suite_site
 task warm web assets
 if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
 finish
+cat "$RUNNER_TEMP/assets.log" 2> /dev/null || true
