@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Start the bench's processes with the production web server, which runs one process per worker.
+# `pilot start` runs the development server: one Python process for every page, asset and API call.
+set -euo pipefail
+source "$(dirname "$0")/bench-lib.sh"
+web_workers="${WEB_WORKERS:-4}"
+logs="$RUNNER_TEMP/bench-logs"; mkdir -p "$logs"
+cd "$bench"
+for service in cache queue; do
+  redis-server "config/redis_$service.conf" > "$logs/redis-$service.log" 2>&1 &
+done
+cat > "$RUNNER_TEMP/ci_wsgi.py" <<'PY'
+import frappe.app
+
+frappe.app._sites_path = "."
+application = frappe.app.application_with_statics()
+PY
+cd sites
+export PYTHONUNBUFFERED=1
+if [[ "${WEB_SERVER:-gunicorn}" == gunicorn ]]; then
+  PYTHONPATH="$RUNNER_TEMP" ../env/bin/gunicorn --bind 127.0.0.1:8000 --workers "$web_workers" --threads 8 \
+    --worker-class gthread --timeout 120 --preload ci_wsgi:application > "$logs/web.log" 2>&1 &
+else
+  DEV_SERVER=1 ../env/bin/python -m frappe.utils.bench_helper frappe serve --port 8000 --noreload > "$logs/web.log" 2>&1 &
+fi
+node ../apps/frappe/socketio.js > "$logs/socketio.log" 2>&1 &
+for n in 1 2; do
+  ../env/bin/python -m frappe.utils.bench_helper frappe worker --queue short,default,long > "$logs/worker-$n.log" 2>&1 &
+done

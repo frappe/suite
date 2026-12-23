@@ -1,0 +1,102 @@
+name: exp e2e
+on:
+  push:
+    branches: [ci/fast-pr]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/pilot
+          key: exp-seed-x64-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/ci/seed-build.sh
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/ci/seed-sites.sh
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /home/runner/pilot
+          key: exp-seed-x64-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: time npm install -g pnpm@12.10.1
+      - run: time pnpm install --frozen-lockfile
+      - run: time pnpm build
+      - run: |
+          time tar --zstd -cf /tmp/assets.tar.zst --exclude='*.map' suite/public/frontend suite/public/noise-suppression suite/www/suite.html suite/www/service-worker.js suite/*/content/dist
+          ls -la /tmp/assets.tar.zst
+      - uses: actions/upload-artifact@v7
+        with:
+          name: assets
+          path: /tmp/assets.tar.zst
+          compression-level: 0
+  unified:
+    needs: [seed, assets]
+    runs-on: ubuntu-latest
+    name: unified ${{ matrix.server }} w${{ matrix.pw }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {server: dev, pw: 2}
+          - {server: gunicorn, pw: 2}
+          - {server: gunicorn, pw: 4}
+          - {server: gunicorn, pw: 6}
+    steps:
+      - uses: actions/checkout@v7
+      - parallel:
+          - name: Restore seed
+            uses: actions/cache/restore@v6
+            with:
+              path: /home/runner/pilot
+              key: exp-seed-x64-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
+              fail-on-cache-miss: true
+          - name: MariaDB
+            run: source .github/scripts/ci/bench-lib.sh && start_mariadb
+          - name: E2E deps
+            working-directory: e2e
+            run: yarn install --frozen-lockfile --non-interactive
+          - name: Assets
+            uses: actions/download-artifact@v7
+            with:
+              name: assets
+              path: /tmp/assets
+      - run: echo "127.0.0.1 suite.test" | sudo tee -a /etc/hosts
+      - run: bash .github/scripts/ci/bench-restore.sh
+      - run: |
+          tar -C ~/pilot/benches/frappe-bench/apps/suite --zstd -xf /tmp/assets/assets.tar.zst
+          mkdir -p ~/pilot/benches/frappe-bench/sites/assets
+          ln -sfn ../../apps/suite/suite/public ~/pilot/benches/frappe-bench/sites/assets/suite
+      - run: |
+          bash .github/scripts/ci/site-restore.sh suite.test '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
+      - name: Start
+        env:
+          WEB_SERVER: ${{ matrix.server }}
+        run: |
+          bash .github/scripts/ci/bench-start.sh
+          curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 http://suite.test:8000/api/method/ping
+          cd ~/pilot/benches/frappe-bench/sites && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.test execute suite.api.account.mark_onboarded
+      - name: Test
+        working-directory: e2e
+        env:
+          BASE_URL: http://suite.test:8000
+          BENCH_WEB_URL: http://suite.test:8000
+          BENCH_PATH: /home/runner/pilot/benches/frappe-bench
+          BENCH_SITE: suite.test
+          PLAYWRIGHT_WORKERS: ${{ matrix.pw }}
+          CI: true
+        run: |
+          (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
+          yarn test:unified-all
+      - if: always()
+        run: tail -n 60 "$RUNNER_TEMP"/bench-logs/*.log | cut -c1-300 || true
