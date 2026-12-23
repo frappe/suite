@@ -366,6 +366,34 @@ class TestConvertAll(IntegrationTestCase):
         self.assertEqual([system_of(sheet) for sheet in left], ["new", "new"])
         self.assertTrue(set(left).isdisjoint(self.hourly() or []))
 
+    def test_a_queued_convert_stops_after_its_turn_and_queues_the_rest_behind_waiting_jobs(self):
+        first, *rest = [self.old_sheet(), self.old_sheet(), self.old_sheet()]
+        frappe.set_user("Administrator")
+        self.addCleanup(frappe.set_user, OWNER)
+        jobs = []
+
+        def turn(**job) -> None:
+            with (
+                patch.object(converts, "TURN_S", 0),
+                patch.object(frappe, "enqueue", side_effect=lambda *args, **queued: jobs.append(queued)),
+            ):
+                converts.convert_all(**job)
+
+        turn(nodes=[first, *rest], turn=converts.FIRST_TURN)
+
+        self.assertEqual([system_of(sheet) for sheet in (first, *rest)], ["new", "old", "old"])
+        self.assertEqual((jobs[0]["nodes"], jobs[0]["queue"]), (rest, "long"))
+        self.assertEqual(self.error_logs({"method": converts.FINISHED, "creation": [">", self.started]}), [])
+
+        turn(nodes=jobs[0]["nodes"], turn=jobs[0]["turn"])
+        self.assertEqual(jobs[1]["nodes"], rest[1:])
+        self.assertNotEqual(jobs[1]["job_id"], jobs[0]["job_id"])
+
+        converts.convert_all(nodes=jobs[1]["nodes"], turn=jobs[1]["turn"])
+        self.assertEqual([system_of(sheet) for sheet in rest], ["new", "new"])
+        self.assertEqual(self.error_logs({"method": converts.FINISHED})[0], "Converted 3, failed 0")
+        self.assertEqual(len(jobs), 2)
+
     def killed_convert_job(self) -> tuple[Job, StartedJobRegistry]:
         """The convert job as RQ holds it after its worker was killed mid-run: started, no heartbeat for 2 minutes."""
         queue = get_queue(converts.QUEUE)
