@@ -93,6 +93,8 @@ export default defineConfig({
     setupFiles: [path.resolve(frontend, 'src/test/setup.ts')],
     server: { deps: { inline: [/@tiptap\/extension-collaboration/] } },
     retry: process.env.CI ? 2 : 0,
+    maxWorkers: process.env.CI ? undefined : 4,
+    vmMemoryLimit: process.env.CI ? undefined : '1GB',
     silent: true,
     projects: [
       {
