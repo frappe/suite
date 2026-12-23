@@ -28,10 +28,8 @@ local changes, matching exact oxlint and @oxlint/plugins versions, then running
 `pnpm lint:anti-slop` and `pnpm lint`. Do not overwrite Suite's policy choices
 with the upstream preset.
 
-The repository-wide scan also exposes two pre-existing native-rule findings
-outside the former frontend scope. File-specific warning overrides preserve
-that prior enforcement level: `promise/no-multiple-resolved` in recorder's
-RecorderSharedStage integration fixture (mutually exclusive ternary callbacks),
-and `no-unsafe-finally` in the E2E load runner (JWT refusal during final report
-writing). Neither override disables anti-slop; remove each override when its
-owner rewrites that control flow.
+The repository-wide scan also exposes one pre-existing native-rule finding
+outside the former frontend scope. A file-specific warning override preserves
+that prior enforcement level: `no-unsafe-finally` in the E2E load runner (JWT
+refusal during final report writing). It does not disable anti-slop; remove it
+when its owner rewrites that control flow.

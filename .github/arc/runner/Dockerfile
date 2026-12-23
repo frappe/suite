@@ -10,12 +10,10 @@ WORKDIR /warm
 RUN corepack enable && corepack prepare yarn@1.22.22 --activate
 
 COPY e2e/package.json e2e/yarn.lock e2e/
-COPY suite/meet/sfu-server/package.json suite/meet/sfu-server/yarn.lock sfu/
 
 RUN yarn config set yarn-offline-mirror /var/cache/yarn-mirror \
     && yarn --cwd e2e install --frozen-lockfile --ignore-scripts --non-interactive --production=false \
-    && yarn --cwd sfu install --frozen-lockfile --ignore-scripts --non-interactive --production=false \
-    && rm -rf e2e/node_modules sfu/node_modules /tmp/yarn-cache
+    && rm -rf e2e/node_modules /tmp/yarn-cache
 
 FROM ghcr.io/actions/actions-runner:2.338.2
 

@@ -105,12 +105,8 @@ concurrency:
 jobs:
   e2e:
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'suite-e2e-meet' }}
-    name: E2E Tests (${{ matrix.backend }})
+    name: E2E Tests
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [sfu, flock]
     permissions:
       contents: read
 
@@ -130,7 +126,6 @@ jobs:
           persist-credentials: false
 
       - name: Clone Flock
-        if: matrix.backend == 'flock'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: frappe/flock
@@ -161,12 +156,6 @@ jobs:
       - parallel:
           - name: Set up Pilot
             run: SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh
-
-          - name: Build SFU server
-            working-directory: suite/meet/sfu-server
-            run: |
-              yarn install --frozen-lockfile
-              yarn build
 
           - name: Install E2E dependencies
             working-directory: e2e
@@ -211,14 +200,14 @@ jobs:
             env:
               E2E_SITE: meet.localhost
               SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
-              SITE_EXTRA_JSON: ${{ matrix.backend == 'flock' && '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_secret":"e2e"}' || '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000"}' }}
+              SITE_EXTRA_JSON: '{"ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_secret":"e2e"}'
               POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
-              ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && matrix.backend == 'sfu' && '1' || '0' }}
+              ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && '1' || '0' }}
             run: bash .github/scripts/e2e-configure-site.sh
 
       - parallel:
           - name: Save built frontend assets cache
-            if: steps.e2e-assets-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request'
+            if: steps.e2e-assets-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
@@ -233,7 +222,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Save E2E site snapshot cache
-            if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule' && github.event_name != 'pull_request' && matrix.backend == 'sfu'
+            if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule' && github.event_name != 'pull_request'
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
@@ -255,7 +244,7 @@ jobs:
           yarn playwright install-deps firefox
 
       - name: Save Playwright Firefox cache
-        if: steps.firefox-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request'
+        if: steps.firefox-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
@@ -267,7 +256,6 @@ jobs:
         run: yarn playwright install-deps chromium
 
       - name: Restore Flock caches
-        if: matrix.backend == 'flock'
         id: flock-cache
         uses: actions/cache/restore@v6
         with:
@@ -277,13 +265,11 @@ jobs:
           key: meet-flock-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flock/yarn.lock', 'flock/scripts/ci-control-setup.sh', 'flock/scripts/control-requirements.lock') }}
 
       - name: Setup uv for Flock
-        if: matrix.backend == 'flock'
         uses: astral-sh/setup-uv@61cb8a9741eeb8a550a1b8544337180c0fc8476b # v7.2.0
         with:
           enable-cache: false
 
       - name: Setup Flock for E2E
-        if: matrix.backend == 'flock'
         working-directory: ${{ github.workspace }}/flock
         env:
           MEDIASOUP_WORKER_BIN: ${{ github.workspace }}/flock/node_modules/mediasoup/worker/out/Release/mediasoup-worker
@@ -297,7 +283,7 @@ jobs:
           yarn --ignore-engines build
 
       - name: Save Flock caches
-        if: matrix.backend == 'flock' && steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        if: steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -311,25 +297,7 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 \
             http://meet.localhost:8000/api/method/ping
 
-      - name: Start SFU Server
-        working-directory: ${{ github.workspace }}/suite/meet/sfu-server
-        run: |
-          HOST_IP="$(hostname -I | awk '{print $1}')"
-          WEBRTC_LISTEN_IP="$HOST_IP" WEBRTC_ANNOUNCED_IP="$HOST_IP" yarn start &
-          echo "Waiting for SFU server..."
-          timeout 30 bash -c 'until curl -s http://localhost:3000/health > /dev/null 2>&1; do sleep 2; done'
-          echo "SFU server is ready (WebRTC IP: $HOST_IP)"
-        env:
-          NODE_ENV: development
-          PORT: 3000
-          HOST: 0.0.0.0
-          JWT_SECRET: e2e-test-secret-key-12345
-          MEDIASOUP_NUM_WORKERS: 2
-          SOCKET_PING_INTERVAL: 1000
-          SOCKET_PING_TIMEOUT: 3000
-
       - name: Start Flock Gateway and wire Suite
-        if: matrix.backend == 'flock'
         working-directory: ${{ github.workspace }}/flock
         run: |
           HOST_IP="$(hostname -I | awk '{print $1}')"
@@ -359,15 +327,11 @@ jobs:
         run: yarn test:meet
         env:
           BASE_URL: http://meet.localhost:8000
-          SFU_URL: http://localhost:3000
           FLOCK_URL: http://127.0.0.1:7880
-          MEET_E2E_BACKEND: ${{ matrix.backend }}
           CI: true
-          SFU_E2E_DISCONNECT_TEST: ${{ matrix.backend == 'sfu' && 'true' || 'false' }}
-          SFU_E2E_DISCONNECT_WAIT_MS: 7000
 
       - name: Check Scheduled Job Execution
-        if: always() && github.event_name == 'schedule' && matrix.backend == 'sfu' && steps.start-frappe.outcome == 'success'
+        if: always() && github.event_name == 'schedule' && steps.start-frappe.outcome == 'success'
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: timeout 90 bash -c 'until [ "$(pilot frappe --site meet.localhost execute suite.tests.ci_smoke.scheduler_smoke_ran)" = "true" ]; do sleep 5; done'
 
@@ -375,7 +339,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && !cancelled()
         with:
-          name: meet-playwright-report-${{ matrix.backend }}
+          name: meet-playwright-report
           path: |
             e2e/meet/playwright-report/
             e2e/meet/test-results/
@@ -389,7 +353,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: meet-junit-${{ matrix.backend }}
+          name: meet-junit
           path: e2e/meet/results.xml
           if-no-files-found: warn
           retention-days: 14

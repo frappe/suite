@@ -13,7 +13,7 @@ test('coverage retains untested TypeScript and Vue sources with package subpaths
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-coverage-'))
   const sources = [
     'src/apps/mail/composables/useComposeMail.ts',
-    'src/apps/meet/composables/useSFUConnection.ts',
+    'src/apps/meet/media/usePlatformConnection.ts',
     'src/apps/meet/components/ChatPanel.vue',
     'src/composition/onboarding/SetupView.vue',
   ]
@@ -61,7 +61,7 @@ test('the CI completeness check matches POSIX and Windows report paths and rejec
   try {
     const frontend = path.join(directory, 'frontend')
     fs.mkdirSync(path.join(directory, 'scripts'))
-    for (const folder of ['src/test', 'src/__fixtures__', 'recorder', 'test-results/coverage']) {
+    for (const folder of ['src/test', 'src/__fixtures__', 'test-results/coverage']) {
       fs.mkdirSync(path.join(frontend, folder), { recursive: true })
     }
     fs.copyFileSync(
@@ -75,7 +75,6 @@ test('the CI completeness check matches POSIX and Windows report paths and rejec
       'src/types.d.ts',
       'src/test/boundary.ts',
       'src/__fixtures__/fixture.ts',
-      'recorder/frappeUi.ts',
     ]) {
       fs.writeFileSync(path.join(frontend, file), '')
     }

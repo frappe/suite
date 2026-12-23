@@ -13,8 +13,6 @@ on:
       - "pyproject.toml"
       - "e2e/package.json"
       - "e2e/yarn.lock"
-      - "suite/meet/sfu-server/package.json"
-      - "suite/meet/sfu-server/yarn.lock"
   pull_request:
     paths:
       - ".github/arc/runner/Dockerfile"
@@ -25,8 +23,6 @@ on:
       - "pyproject.toml"
       - "e2e/package.json"
       - "e2e/yarn.lock"
-      - "suite/meet/sfu-server/package.json"
-      - "suite/meet/sfu-server/yarn.lock"
   workflow_dispatch:
     inputs:
       benchmark:
