@@ -472,6 +472,7 @@ jobs:
     timeout-minutes: 30
     env:
       DB_ENGINE: mariadb
+      STALWART_VERSION: v0.16.27
 
     services:
       mariadb:
@@ -566,7 +567,6 @@ jobs:
           - name: Start Stalwart mail server
             if: steps.changes.outputs.mail == '1'
             env:
-              STALWART_VERSION: v0.16.27
               STALWART_CLI_VERSION: v1.0.12
               STALWART_ADMIN_USER: admin
               STALWART_ADMIN_PASSWORD: admin
@@ -609,6 +609,7 @@ jobs:
             --suite-cloud-url http://suite-cloud.test:8000 \
             --mailroom-url http://mailroom.test:8000 \
             --stalwart-url http://mail.example.test:8080 \
+            --stalwart-version "$STALWART_VERSION" \
             --stalwart-user admin \
             --stalwart-password admin \
             --relay-port 5870

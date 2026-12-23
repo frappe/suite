@@ -35,6 +35,11 @@ def die(sheet: str) -> None:
     os.kill(os.getpid(), signal.SIGKILL)
 
 
+def own_keys():
+    """Keep a test's calculations apart from other sites' tests: every site on a server shares its places."""
+    return patch.object(places, "KEY_PREFIX", f"suite:sheets:calculation-test:{frappe.local.site}:")
+
+
 def clear() -> None:
     ran.clear()
     while_running.clear()
@@ -46,6 +51,7 @@ def clear() -> None:
 class TestPlaces(IntegrationTestCase):
     def setUp(self):
         super().setUp()
+        self.enterContext(own_keys())
         clear()
         self.addCleanup(clear)
         queued = patch.object(frappe, "enqueue")
@@ -257,6 +263,7 @@ class TestPlaces(IntegrationTestCase):
         script = f"""
 import frappe
 from suite.sheets.sync import places
+places.KEY_PREFIX = {places.KEY_PREFIX!r}
 frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
 frappe.connect()
 places.LEASE_SECONDS = 2
@@ -282,6 +289,7 @@ places.run_oldest()
         script = f"""
 import frappe
 from suite.sheets.sync import places
+places.KEY_PREFIX = {places.KEY_PREFIX!r}
 frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
 frappe.connect()
 places.run_oldest()

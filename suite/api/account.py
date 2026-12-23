@@ -27,6 +27,11 @@ def get_onboarding_state() -> dict[str, bool]:
 
 @frappe.whitelist(methods=["POST"])
 def mark_onboarded(timezone: str | None = None) -> None:
+    """Finish the site's setup as a Suite Admin.
+
+    Frappe lets only a System Manager run its setup engine, which a site's owner is not, so that
+    call alone runs as Administrator.
+    """
     require_admin()
     from suite import mail
 
@@ -39,7 +44,9 @@ def mark_onboarded(timezone: str | None = None) -> None:
     if not frappe.is_setup_complete() and uses_suite_setup_wizard():
         from frappe.desk.page.setup_wizard.setup_wizard import complete_app_setup
 
-        complete_app_setup(**build_setup_args(timezone))
+        setup_args = build_setup_args(timezone)
+        with user_context("Administrator"):
+            complete_app_setup(**setup_args)
 
     frappe.db.set_single_value("Suite Settings", "is_onboarded", 1)
 

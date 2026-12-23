@@ -21,9 +21,9 @@ this job:
 1. The bench gets `suite_cloud` and `mailroom` from their `develop` branches, each on its own site.
 2. The standalone container below is the mail server.
 3. `.github/scripts/connect_mail_live_sites.py` connects them. Mailroom takes the container as an
-   external cluster. Suite Cloud connects to Mailroom, creates a tenant with mail, and sends the
-   tenant's emails through the container's relay listener. The Suite site takes its mail
-   connection from Suite Cloud.
+   external cluster of the Stalwart version it runs. Suite Cloud connects to Mailroom, creates a
+   tenant with mail, and sends the tenant's emails through the container's relay listener. The
+   Suite site takes its mail connection from Suite Cloud.
 
 ## Live tests with the local stand-in
 
