@@ -59,7 +59,7 @@ browsers() {
 assets() {
   [[ -n "${ASSETS:-}" ]] || return 0
   bash "$here/wait-artifact.sh" "$ASSETS" "$RUNNER_TEMP/assets"
-  tar -C "$bench/apps/suite" --zstd -xf "$RUNNER_TEMP/assets/assets.tar.zst"
+  tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/assets/assets.tar.gz"
 }
 
 web() {

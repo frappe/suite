@@ -15,13 +15,13 @@ jobs:
           npm install -g --force pnpm@12.10.1
           time pnpm install --frozen-lockfile
           time pnpm build
-          tar --zstd -cf /tmp/assets.tar.zst --exclude='*.map' suite/public/frontend suite/public/noise-suppression suite/www/suite.html suite/www/service-worker.js suite/*/content/dist
+          tar -cf -  --exclude='*.map' suite/public/frontend suite/public/noise-suppression suite/www/suite.html suite/www/service-worker.js suite/*/content/dist | gzip -1 > /tmp/assets.tar.gz
         env:
           SUITE_MERGE_CHUNKS_BELOW_KB: 150
       - uses: actions/upload-artifact@v7
         with:
           name: assets
-          path: /tmp/assets.tar.zst
+          path: /tmp/assets.tar.gz
           compression-level: 0
   e2e:
     runs-on: suite-e2e-drive
