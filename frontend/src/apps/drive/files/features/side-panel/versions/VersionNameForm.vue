@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { TextInput } from 'frappe-ui'
-import { ref } from 'vue'
+import { useTemplateRef } from 'vue'
 
 const props = defineProps<{ label: string; isSaving: boolean }>()
 const name = defineModel<string>({ required: true })
 const emit = defineEmits<{ save: []; cancel: [] }>()
-const form = ref<HTMLFormElement | null>(null)
-const input = ref<{ focus(): void } | null>(null)
+const form = useTemplateRef<HTMLFormElement>('form')
+const input = useTemplateRef<{ focus(): void }>('input')
 
 function noteFocusOut() {
   setTimeout(() => {
