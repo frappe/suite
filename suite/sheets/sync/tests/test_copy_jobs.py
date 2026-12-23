@@ -351,21 +351,6 @@ class TestLineRules(SheetCase):
 
 
 class TestUndoneFormats(SheetCase):
-    def push(self, change: dict) -> dict:
-        self.seq += 1
-        doc = self.doc
-        push = {
-            "lineage": doc.lineage,
-            "epoch": int(doc.epoch),
-            "apply": int(doc.apply_version),
-            "session": self.session,
-            "changes": [{"seq": self.seq, "change": change}],
-        }
-        [answer] = saves.push_changes(
-            self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user, None
-        )["answers"]
-        return answer
-
     def test_the_undo_of_a_first_format_that_a_tab_sends_is_saved(self):
         bold, undo = orjson.loads(FORMAT_UNDO.read_bytes())
 

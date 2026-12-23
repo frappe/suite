@@ -168,9 +168,12 @@ class OpenSheet:
 
     def save(self, *ops: dict, apply: int | None = None) -> dict:
         """Push one change and answer what the server said to it."""
+        return self.push({"v": 1, "frame": int(self.doc.head_rev), "ops": list(ops)}, apply=apply)
+
+    def push(self, change: dict, apply: int | None = None) -> dict:
+        """Push `change` as a tab sends it and answer what the server said to it."""
         self.seq += 1
         doc = self.doc
-        change = {"v": 1, "frame": int(doc.head_rev), "ops": list(ops)}
         push = {
             "lineage": doc.lineage,
             "epoch": int(doc.epoch),

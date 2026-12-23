@@ -150,18 +150,28 @@ function heldMeaning(
   r: string,
   c: string,
 ): CellText {
-  if (!own || workbook.lists.tab(sheet)) return workbook.cellMeaning(sheet, r, c) ?? ''
+  return heldAt(workbook, own, sheet, r, c).text
+}
+
+function heldAt(
+  workbook: SharedWorkbook,
+  own: Own | undefined,
+  sheet: string,
+  r: string,
+  c: string,
+): { text: CellText; at: string } {
+  const saved = () => ({ text: workbook.cellMeaning(sheet, r, c) ?? '', at: sheet })
+  if (!own || workbook.lists.tab(sheet)) return saved()
   const { now, waiting } = own
   const from = now.copyOf(sheet)
-  if (from !== undefined)
-    return (
-      now.copiedText(sheet, r, c) ??
-      waiting.waitingFor(workbook, from, r, c) ??
-      heldMeaning(workbook, own, from, r, c)
-    )
-  const before = waiting.copyOf(sheet)
-  if (before === undefined) return workbook.cellMeaning(sheet, r, c) ?? ''
-  return waiting.copiedFor(workbook, sheet, r, c) ?? heldMeaning(workbook, own, before, r, c)
+  const before = from === undefined ? waiting.copyOf(sheet) : undefined
+  const source = from ?? before
+  if (source === undefined) return saved()
+  const text =
+    from === undefined
+      ? waiting.copiedFor(workbook, sheet, r, c)
+      : (now.copiedText(sheet, r, c) ?? waiting.waitingFor(workbook, from, r, c))
+  return text === undefined ? heldAt(workbook, own, source, r, c) : { text, at: source }
 }
 
 function heldNumFmt(
@@ -316,15 +326,21 @@ function ownFormulas(workbook: SharedWorkbook, own: Own | undefined): Map<string
   const texts = [own.waiting, own.now]
   for (const [tab, from] of texts.flatMap((one) => [...one.copiedTabs()])) {
     if (workbook.lists.tab(tab)) continue
+    const sources = sourcesOf(workbook, own, from)
     const cells = new Map<string, [r: string, c: string]>()
     for (const { tab: held, r, c } of workbook.formulas())
-      if (held === from) cells.set(cellKey(from, r, c), [r, c])
-    for (const one of texts)
-      for (const [r, c] of one.in(from)) cells.set(cellKey(from, r, c), [r, c])
+      if (held === sources.at(-1)) cells.set(cellKey(tab, r, c), [r, c])
+    for (const source of sources)
+      for (const one of texts)
+        for (const [r, c] of one.in(source)) cells.set(cellKey(tab, r, c), [r, c])
+    const copies = [tab, ...sources]
     for (const [r, c] of cells.values()) {
-      const ids = heldMeaning(workbook, own, tab, r, c)
-      if (typeof ids !== 'string')
-        formulas.set(cellKey(tab, r, c), { tab, r, c, ids: pointTo(ids, from, tab) })
+      const held = heldAt(workbook, own, tab, r, c)
+      let ids = held.text
+      if (typeof ids === 'string') continue
+      const at = held.at
+      for (let i = copies.indexOf(at); i > 0; i--) ids = pointTo(ids, copies[i]!, copies[i - 1]!)
+      formulas.set(cellKey(tab, r, c), { tab, r, c, ids })
     }
   }
   for (const one of texts)
@@ -333,6 +349,16 @@ function ownFormulas(workbook: SharedWorkbook, own: Own | undefined): Map<string
       if (ids !== undefined) formulas.set(cellKey(tab, r, c), { tab, r, c, ids, isAgain: true })
     }
   return formulas
+}
+
+function sourcesOf(workbook: SharedWorkbook, own: Own, from: string): string[] {
+  const sources = [from]
+  for (let at = from; !workbook.lists.tab(at);) {
+    const next = own.now.copyOf(at) ?? own.waiting.copyOf(at)
+    if (next === undefined || sources.includes(next)) break
+    sources.push((at = next))
+  }
+  return sources
 }
 
 function followersOf(

@@ -364,9 +364,10 @@ export class SyncHost {
       }
       case 'put': {
         if (edit.type === 'extent') return this.grown(workbook, edit)
-        const [tab, ...rest] = edit.id.split('/')
-        const isCopied = tab?.startsWith('new:') && rest.length
-        return [isCopied ? { ...edit, id: [this.idOf(session, tab), ...rest].join('/') } : edit]
+        const parts = edit.id.split('/')
+        const isCopied = parts.length > 1 && parts.some((part) => part.startsWith('new:'))
+        if (!isCopied) return [edit]
+        return [{ ...edit, id: parts.map((part) => this.idOf(session, part)).join('/') }]
       }
       case 'moveCells': {
         const { from, to } = edit

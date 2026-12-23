@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { dialog, toast } from 'frappe-ui'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import {
   DriveDocumentHeader,
@@ -67,6 +68,11 @@ const props = defineProps<{
   follow?: string | null
 }>()
 const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
+const router = useRouter()
+
+function goHome() {
+  void router.push({ name: 'home' })
+}
 const editor = ref<SheetEditorHandle | null>(null)
 const panel = ref<DocumentPanel | null>(null)
 const bodyRevision = ref(0)
@@ -447,6 +453,7 @@ useDocumentLeaveGuard(
         :follow-user="follow ?? undefined"
         :focused="focused"
         @unfollow="emit('update:follow', null)"
+        @close="goHome"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
         @open-versions="openVersions"

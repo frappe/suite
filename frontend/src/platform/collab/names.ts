@@ -13,19 +13,34 @@ export interface Person {
 type FindPerson = (user: string) => Promise<Person[]>
 
 const READABLE_IDS = new Set(['Administrator', 'Guest'])
+const REFRESH_MS = 60_000
+
+function samePerson(a: Person | undefined, b: Person) {
+  return a?.full_name === b.full_name && a.email === b.email && a.user_image === b.user_image
+}
 
 export function createPeople(find: FindPerson) {
   const known = new Map<string, Person>()
   const version = shallowRef(0)
   const lookups = new Map<string, Promise<void>>()
+  const pending = new Set<string>()
+  const fetchedAt = new Map<string, number>()
   const settled = new Set<string>()
 
   function remember(people: Person[]) {
+    const now = Date.now()
+    let changed = false
     for (const person of people) {
-      known.set(person.name, person)
+      fetchedAt.set(person.name, now)
+      if (!samePerson(known.get(person.name), person)) {
+        known.set(person.name, person)
+        changed = true
+      }
     }
 
-    version.value++
+    if (changed) {
+      version.value++
+    }
   }
 
   function getUser(name: string) {
@@ -33,15 +48,27 @@ export function createPeople(find: FindPerson) {
     return known.get(name)
   }
 
+  function isStale(user: string) {
+    const at = fetchedAt.get(user)
+    return at !== undefined && Date.now() - at >= REFRESH_MS
+  }
+
   async function fetchPerson(user: string) {
+    pending.add(user)
     const found = await find(user).catch(() => null)
+    pending.delete(user)
+    fetchedAt.set(user, Date.now())
+    const firstAnswer = !settled.has(user)
     settled.add(user)
     remember(found ?? [])
+    if (firstAnswer) {
+      version.value++
+    }
   }
 
   function lookUp(user: string): Promise<void> {
     let lookup = lookups.get(user)
-    if (!lookup) {
+    if (!lookup || (!pending.has(user) && isStale(user))) {
       lookup = fetchPerson(user)
       lookups.set(user, lookup)
     }
@@ -51,7 +78,7 @@ export function createPeople(find: FindPerson) {
 
   function fullName(user: string): string {
     const found = getUser(user)
-    if (!found) {
+    if (!found || isStale(user)) {
       void lookUp(user)
     }
 
