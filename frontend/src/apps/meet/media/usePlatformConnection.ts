@@ -197,7 +197,6 @@ export function usePlatformConnection(
     }
     const callEncryption = encryption.value
     let pinnedGrant: Omit<MediaGrant, 'token'> | undefined
-    let pinnedSignaling: string | undefined
     const transport = route.value.transport
     const options: ConstructorParameters<typeof platform.MeetingSession>[0] = {
       ...callEncryption?.sessionOptions,
@@ -226,7 +225,7 @@ export function usePlatformConnection(
             disposed ||
             activation !== epoch ||
             response.route?.call !== route.value.call ||
-            response.signaling_url !== pinnedSignaling ||
+            !response.signaling_url ||
             !grant ||
             grant.protocol !== 1 ||
             grant.project !== pinnedGrant.project ||
@@ -237,7 +236,7 @@ export function usePlatformConnection(
             throw new platform.AuthorizationError('scope_mismatch', 'Meeting media route changed.')
           }
           applyRoute(response.route)
-          return grant
+          return { ...grant, signaling_url: response.signaling_url }
         },
       },
     }
@@ -291,7 +290,6 @@ export function usePlatformConnection(
       const { signaling_url: signaling, grant } = response
       if (!signaling || !grant || grant.protocol !== 1) throw new Error('Invalid meeting grant')
       pinnedGrant = grant
-      pinnedSignaling = signaling
       participantId = response.chat?.participantId ?? ''
       await instance.join(signaling, grant)
       if (activation === epoch) await callEncryption?.start(ENCRYPTION_WAIT_MS)

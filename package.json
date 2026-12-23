@@ -73,7 +73,7 @@
     "@codemirror/view": "^6.0.0",
     "@emoji-mart/data": "1.2.1",
     "@floating-ui/dom": "^1.7.4",
-    "@frappe/finch": "0.2.0-alpha.19",
+    "@frappe/finch": "0.2.0-alpha.21",
     "@ironcalc/wasm": "0.9.0",
     "@lezer/highlight": "^1.0.0",
     "@mediapipe/face_detection": "0.4.1646425229",

@@ -165,6 +165,33 @@ it('keeps an intermediary refusal retryable and forwards a typed authority denia
   }
 })
 
+it('reconnects where the renewed grant points when the call moves to another server', async () => {
+  const { recovery, stop } = await fixture()
+  const grant = {
+    token: 'renewed',
+    project: 'project',
+    room: 'room',
+    session: 'session',
+    incarnation: 1,
+    protocol: 1,
+  }
+  const signaling_url = 'wss://other.invalid/signal'
+  try {
+    mocks.mutation.mockResolvedValueOnce({ status: 'joined', route, signaling_url, grant })
+    await expect(recovery.freshGrant()).resolves.toMatchObject({ token: 'renewed', signaling_url })
+
+    mocks.mutation.mockResolvedValueOnce({
+      status: 'joined',
+      route,
+      signaling_url,
+      grant: { ...grant, session: 'another-session' },
+    })
+    await expect(recovery.freshGrant()).rejects.toMatchObject({ code: 'scope_mismatch' })
+  } finally {
+    stop()
+  }
+})
+
 it('reports failed joins to Sentry with flock backend context and records join/health telemetry', async () => {
   const joinError = Object.assign(new Error('Relay unavailable'), { code: 'turn_unavailable' })
   const failed = await fixture(async (emit) => {

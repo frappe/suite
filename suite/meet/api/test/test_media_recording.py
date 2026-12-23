@@ -232,7 +232,14 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             patch("suite.meet.api.media.chat_access", return_value={}),
             patch("suite.meet.api.media.media_route.public_route", return_value={}),
         ):
-            media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
+            self.assertEqual(
+                media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})["signaling_url"], "wss://f/s"
+            )
+            with patch.dict(fake_grant, {"signaling_url": "wss://node-2/signal"}):
+                self.assertEqual(
+                    media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})["signaling_url"],
+                    "wss://node-2/signal",
+                )
             self.assertTrue(
                 {"capture_video", "capture_transcription"} <= set(platform.call_args.kwargs["actions"])
             )
