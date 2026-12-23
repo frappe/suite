@@ -212,7 +212,7 @@ def issue(room, call, user, lease, slot):
     return {
         "status": "joined",
         "route": media_route.public_route(room, call),
-        "signaling_url": call["signaling_url"],
+        "signaling_url": grant.get("signaling_url") or call["signaling_url"],
         "grant": grant,
         "chat": chat_access(room, call, user, lease),
     }
