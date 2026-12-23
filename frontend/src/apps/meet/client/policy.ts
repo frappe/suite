@@ -5,31 +5,25 @@ const roomLists = ['my_rooms', 'default_invite_room'] as const
 
 const effects = {
   update_settings: {
-    invalidates: [
-      'room_document',
-      'room_access',
-      'room_preview',
-      'get_waiting_room_details',
-      'my_rooms',
-    ],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details', 'my_rooms'],
   },
   enable_e2ee: {
-    invalidates: ['room_document', 'room_access', 'room_preview', 'get_waiting_room_details'],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details'],
   },
   promote_to_cohost: {
-    invalidates: ['room_document', 'room_access', 'room_preview', 'get_waiting_room_details'],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details'],
   },
   ban_guest: {
-    invalidates: ['room_document', 'room_access', 'room_preview', 'get_waiting_room_details'],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details'],
   },
   reject_join_request: {
-    invalidates: ['room_document', 'room_access', 'room_preview', 'get_waiting_room_details'],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details'],
   },
   approve_all_join_requests: {
-    invalidates: ['room_document', 'room_access', 'room_preview', 'get_waiting_room_details'],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details'],
   },
   approve_join_request: {
-    invalidates: ['room_document', 'room_access', 'room_preview', 'get_waiting_room_details'],
+    invalidates: ['room_document', 'room_preview', 'get_waiting_room_details'],
   },
   rooms_post: {
     invalidates: ['room_search', 'room_link_availability', ...roomLists],
@@ -43,7 +37,6 @@ const effects = {
       'calendar.search_calendar_events_with_shared',
     ],
   },
-  room_connection: 'none',
   media_route: 'none',
   media_enter: 'none',
   media_renew: 'none',
@@ -62,20 +55,12 @@ const effects = {
   keys_offer: 'none',
   keys_commit: 'none',
   keys_changes: 'none',
-  room_join: { invalidates: ['room_access', 'room_preview'] },
-  guest_room_join: { invalidates: ['room_access', 'room_preview'] },
-  guest_room_connection: 'none',
-  guest_room_token: 'none',
-  room_token: 'none',
-  e2ee_device: 'none',
   content_share_start: { invalidates: ['drive.node_grants'] },
   content_share_start_new: { invalidates: ['drive.node_grants', 'drive.view_list'] },
   content_share_role: { invalidates: ['drive.node_grants'] },
   content_share_stop: { invalidates: ['drive.node_grants'] },
   content_share_keep_alive: 'none',
   content_share_current: 'none',
-  recording_start: { invalidates: ['recording_state', 'recording_preflight'] },
-  recording_stop: { invalidates: ['recording_state', 'recording_preflight'] },
   calendar_meeting: {
     invalidates: [
       ...roomLists,
