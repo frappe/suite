@@ -7,92 +7,43 @@ permissions:
   contents: read
   actions: read
 jobs:
-  seed:
-    strategy:
-      matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: cache
-        uses: actions/cache/restore@v6
-        with:
-          path: /home/runner/pilot
-          key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
-          lookup-only: true
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/ci/seed-build.sh
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/ci/seed-sites.sh
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: /home/runner/pilot
-          key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
   assets:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        merge: [0, 150]
+    runs-on: suite-e2e-drive
     steps:
       - uses: actions/checkout@v7
-      - run: time npm install -g pnpm@12.10.1
-      - run: time pnpm install --frozen-lockfile
-      - run: time pnpm build
-        env:
-          SUITE_MERGE_CHUNKS_BELOW_KB: ${{ matrix.merge }}
       - run: |
-          time tar --zstd -cf /tmp/assets.tar.zst --exclude='*.map' suite/public/frontend suite/public/noise-suppression suite/www/suite.html suite/www/service-worker.js suite/*/content/dist
-          ls -la /tmp/assets.tar.zst
+          npm install -g --force pnpm@12.10.1
+          time pnpm install --frozen-lockfile
+          time pnpm build
+          tar --zstd -cf /tmp/assets.tar.zst --exclude='*.map' suite/public/frontend suite/public/noise-suppression suite/www/suite.html suite/www/service-worker.js suite/*/content/dist
+        env:
+          SUITE_MERGE_CHUNKS_BELOW_KB: 150
       - uses: actions/upload-artifact@v7
         with:
-          name: assets-${{ matrix.merge }}
+          name: assets
           path: /tmp/assets.tar.zst
           compression-level: 0
-  unified:
-    needs: [seed, assets]
-    runs-on: ${{ matrix.os }}
-    name: unified ${{ matrix.name }}
+  e2e:
+    runs-on: suite-e2e-drive
+    timeout-minutes: 12
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: trace0, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 0}
-          - {name: trace150, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 150}
+          - {name: unified, w: 8, run: "test:unified-all"}
+          - {name: drive, w: 8, run: "test:drive-backed-apps --workers=8"}
     steps:
       - uses: actions/checkout@v7
-      - parallel:
-          - name: Restore seed
-            uses: actions/cache/restore@v6
-            with:
-              path: /home/runner/pilot
-              key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
-              fail-on-cache-miss: true
-          - name: MariaDB
-            run: source .github/scripts/ci/bench-lib.sh && start_mariadb
-          - name: E2E deps
-            working-directory: e2e
-            run: yarn install --frozen-lockfile --non-interactive
-          - name: Assets
-            uses: actions/download-artifact@v7
-            with:
-              name: assets-${{ matrix.merge }}
-              path: /tmp/assets
-      - run: echo "127.0.0.1 suite.test" | sudo tee -a /etc/hosts
-      - run: bash .github/scripts/ci/bench-restore.sh
-      - run: |
-          tar -C ~/pilot/benches/frappe-bench/apps/suite --zstd -xf /tmp/assets/assets.tar.zst
-          mkdir -p ~/pilot/benches/frappe-bench/sites/assets
-          ln -sfn ../../apps/suite/suite/public ~/pilot/benches/frappe-bench/sites/assets/suite
-      - run: |
-          bash .github/scripts/ci/site-restore.sh suite.test '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
-      - name: Start
+      - name: Bench
         env:
-          WEB_SERVER: gunicorn
-        run: |
-          bash .github/scripts/ci/bench-start.sh
-          curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 http://suite.test:8000/api/method/ping
-          cd ~/pilot/benches/frappe-bench/sites && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.test execute suite.api.account.mark_onboarded
+          GH_TOKEN: ${{ github.token }}
+          ASSETS: assets
+          BROWSERS: chromium-shell
+          SITE_CONFIG: '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
+        run: bash .github/scripts/ci/bench-up.sh
+      - name: Onboard
+        run: cd ~/pilot/benches/frappe-bench/sites && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.test execute suite.api.account.mark_onboarded
       - name: Test
         working-directory: e2e
         env:
@@ -100,16 +51,16 @@ jobs:
           BENCH_WEB_URL: http://suite.test:8000
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
           BENCH_SITE: suite.test
-          PLAYWRIGHT_WORKERS: ${{ matrix.pw }}
+          PLAYWRIGHT_WORKERS: ${{ matrix.w }}
           CI: true
         run: |
-          if [ -n "${{ matrix.shell }}" ]; then
-            time yarn -s playwright install chromium --only-shell
-            export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
-          fi
-          node exp-trace.mjs; exit
-          export E2E_CHROME_ARGS="${{ matrix.args }}"
+          export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
           (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
-          yarn test:unified-all --max-failures=12
+          yarn ${{ matrix.run }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-${{ matrix.name }}
+          path: e2e/*/results.xml
       - if: always()
         run: tail -n 60 "$RUNNER_TEMP"/bench-logs/*.log | cut -c1-300 || true

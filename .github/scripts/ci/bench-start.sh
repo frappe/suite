@@ -6,9 +6,6 @@ source "$(dirname "$0")/bench-lib.sh"
 web_workers="${WEB_WORKERS:-4}"
 logs="$RUNNER_TEMP/bench-logs"; mkdir -p "$logs"
 cd "$bench"
-for service in cache queue; do
-  redis-server "config/redis_$service.conf" > "$logs/redis-$service.log" 2>&1 &
-done
 cat > "$RUNNER_TEMP/ci_wsgi.py" <<'PY'
 import frappe.app
 
