@@ -1,0 +1,60 @@
+name: exp fe
+on:
+  push:
+    branches: [ci/fast-pr]
+    paths: [.github/workflows/exp-fe.yml, vitest.config.ts]
+permissions:
+  contents: read
+jobs:
+  vitest:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: arm-w4, os: ubuntu-26.04-arm, w: 4}
+          - {name: arm-w5, os: ubuntu-26.04-arm, w: 5}
+          - {name: x64-w4, os: ubuntu-26.04, w: 4}
+    name: vitest ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g pnpm@12.10.1 && pnpm install --frozen-lockfile
+      - run: mkdir -p ../../sites && printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > ../../sites/common_site_config.json
+      - run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json=/tmp/vitest.json
+        env:
+          VITEST_MAX_WORKERS: ${{ matrix.w }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-${{ matrix.name }}
+          path: /tmp/vitest.json
+  static:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04-arm, ubuntu-26.04]
+    name: static ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g pnpm@12.10.1 && pnpm install --frozen-lockfile
+      - name: Each check alone
+        run: |
+          t() { s=$(date +%s%N); "$@" > /tmp/out 2>&1; c=$?; echo "TIME $(( ($(date +%s%N)-s)/1000000 ))ms exit=$c $*"; [ $c = 0 ] || tail -5 /tmp/out; }
+          t node scripts/typecheck.mjs
+          t pnpm typecheck:sheets
+          t pnpm exec oxlint --quiet .
+          t node scripts/lint.mjs
+          t pnpm check:untranslated
+          t pnpm format:check
+          t pnpm check:meet-types
+          t node --test suite/meet/type-policy/check.test.mjs
+          t pnpm test:anti-slop
+          t pnpm check:contract
+          t pnpm check:import-boundaries
+          t pnpm test:coverage-reporting
+          t pnpm check:comments
+          t pnpm build
+          rm -rf .cache/tsc; t pnpm exec vue-tsc -p tsconfig.typecheck.json --pretty false --incremental --tsBuildInfoFile .cache/tsc/info
+          t pnpm exec vue-tsc -p tsconfig.typecheck.json --pretty false --incremental --tsBuildInfoFile .cache/tsc/info
+          ls -la .cache/tsc
