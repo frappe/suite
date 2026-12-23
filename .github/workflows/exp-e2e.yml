@@ -7,14 +7,17 @@ permissions:
   actions: read
 jobs:
   seed:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - id: cache
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/pilot
-          key: exp-seed-x64-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
+          key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
           lookup-only: true
       - if: steps.cache.outputs.cache-hit != 'true'
         run: bash .github/scripts/ci/seed-build.sh
@@ -24,7 +27,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: /home/runner/pilot
-          key: exp-seed-x64-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
+          key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
   assets:
     runs-on: ubuntu-latest
     steps:
@@ -42,16 +45,17 @@ jobs:
           compression-level: 0
   unified:
     needs: [seed, assets]
-    runs-on: ubuntu-latest
-    name: unified ${{ matrix.server }} w${{ matrix.pw }}
+    runs-on: ${{ matrix.os }}
+    name: unified ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {server: dev, pw: 2}
-          - {server: gunicorn, pw: 2}
-          - {server: gunicorn, pw: 4}
-          - {server: gunicorn, pw: 6}
+          - {name: x64-shell-w2, os: ubuntu-26.04, pw: 2, shell: 1}
+          - {name: x64-shell-w4, os: ubuntu-26.04, pw: 4, shell: 1}
+          - {name: x64-chrome-nogpu-w3, os: ubuntu-26.04, pw: 3, args: "--disable-gpu --disable-software-rasterizer"}
+          - {name: arm-shell-w3, os: ubuntu-26.04-arm, pw: 3, shell: 1}
+          - {name: arm-shell-w5, os: ubuntu-26.04-arm, pw: 5, shell: 1}
     steps:
       - uses: actions/checkout@v7
       - parallel:
@@ -59,7 +63,7 @@ jobs:
             uses: actions/cache/restore@v6
             with:
               path: /home/runner/pilot
-              key: exp-seed-x64-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
+              key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
               fail-on-cache-miss: true
           - name: MariaDB
             run: source .github/scripts/ci/bench-lib.sh && start_mariadb
@@ -81,7 +85,7 @@ jobs:
           bash .github/scripts/ci/site-restore.sh suite.test '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
       - name: Start
         env:
-          WEB_SERVER: ${{ matrix.server }}
+          WEB_SERVER: gunicorn
         run: |
           bash .github/scripts/ci/bench-start.sh
           curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 http://suite.test:8000/api/method/ping
@@ -96,6 +100,11 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.pw }}
           CI: true
         run: |
+          if [ -n "${{ matrix.shell }}" ]; then
+            time yarn -s playwright install chromium --only-shell
+            export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
+          fi
+          export E2E_CHROME_ARGS="${{ matrix.args }}"
           (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
           yarn test:unified-all
       - if: always()

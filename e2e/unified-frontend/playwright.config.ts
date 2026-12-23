@@ -9,9 +9,10 @@ const chromeExecutable = process.env.E2E_CHROME_PATH;
 const parsedWorkers = Number.parseInt(process.env.PLAYWRIGHT_WORKERS ?? "", 10);
 const workers = Number.isInteger(parsedWorkers) && parsedWorkers > 0 ? parsedWorkers : 2;
 
+const args = (process.env.E2E_CHROME_ARGS ?? "").split(" ").filter(Boolean);
 const browser = chromeExecutable
-	? { ...devices["Desktop Chrome"], launchOptions: { executablePath: chromeExecutable } }
-	: { ...devices["Desktop Chrome"], channel: "chrome" as const };
+	? { ...devices["Desktop Chrome"], launchOptions: { executablePath: chromeExecutable, args } }
+	: { ...devices["Desktop Chrome"], channel: "chrome" as const, launchOptions: { args } };
 
 export default defineConfig({
 	testDir: ".",
