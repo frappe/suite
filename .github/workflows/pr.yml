@@ -18,15 +18,14 @@ env:
   HOSTED: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '1' || '' }}
 
 jobs:
+  # On GitHub's runners, starting only the jobs a change needs leaves more for everyone. Our box starts a runner
+  # so slowly that each job there finds out for itself, in its Relevant step.
   plan:
     name: Plan
-    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-slim' || 'suite-e2e-drive' }}
+    if: github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted'
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
-      runner: ${{ steps.plan.outputs.runner }}
-      meet_runner: ${{ steps.plan.outputs.meet_runner }}
-      changed: ${{ steps.plan.outputs.changed }}
-      every_unit: ${{ steps.plan.outputs.every_unit }}
       unit: ${{ steps.plan.outputs.unit }}
       backend: ${{ steps.plan.outputs.backend }}
       mail: ${{ steps.plan.outputs.mail }}
@@ -150,43 +149,48 @@ jobs:
   unit:
     name: Frontend tests ${{ matrix.shard }}
     needs: plan
-    if: needs.plan.outputs.unit != '[]'
-    runs-on: ${{ needs.plan.outputs.runner }}
+    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.result == 'success' && needs.plan.outputs.unit != '[]') }}
+    runs-on: ${{ needs.plan.result == 'skipped' && 'suite-e2e-drive' || 'ubuntu-26.04-arm' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.unit) }}
+        shard: ${{ fromJSON(needs.plan.outputs.unit || '["1/1"]') }}
     steps:
       - *git
       - *checkout
+      - name: Relevant
+        id: relevant
+        run: bash .github/scripts/ci/changed.sh frontend every_unit
       # Not beside other steps: the runner rewrites the event file this reads at the start of each.
       - &node
-        if: env.HOSTED
+        if: steps.relevant.outputs.run == '1' && env.HOSTED
         uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: bash .github/scripts/ci/install-node-modules.sh
-      - name: Test
+      - if: steps.relevant.outputs.run == '1'
+        run: bash .github/scripts/ci/install-node-modules.sh
+      - if: steps.relevant.outputs.run == '1'
+        name: Test
         run: bash .github/scripts/ci/unit-tests.sh ${{ matrix.shard }}
         env:
-          CHANGED: ${{ needs.plan.outputs.changed }}
-          EVERY_UNIT: ${{ needs.plan.outputs.every_unit }}
+          EVERY_UNIT: ${{ steps.relevant.outputs.every_unit }}
 
   backend:
     name: Backend ${{ matrix.shard }}
     needs: plan
-    if: needs.plan.outputs.backend != '[]'
-    runs-on: ${{ needs.plan.outputs.runner }}
+    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.result == 'success' && needs.plan.outputs.backend != '[]') }}
+    runs-on: ${{ needs.plan.result == 'skipped' && 'suite-e2e-drive' || 'ubuntu-26.04-arm' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.backend) }}
+        shard: ${{ fromJSON(needs.plan.outputs.backend || '["1/2", "2/2"]') }}
     steps:
       - *git
       - uses: actions/checkout@v7
         with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
           filter: blob:none
           sparse-checkout-cone-mode: false
@@ -196,8 +200,11 @@ jobs:
             !/suite/mail/docs/
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
+      - name: Relevant
+        id: relevant
+        run: bash .github/scripts/ci/changed.sh backend
       - &seed
-        if: env.HOSTED
+        if: steps.relevant.outputs.run == '1' && env.HOSTED
         uses: actions/cache/restore@v6
         with:
           path: ~/pilot
@@ -205,28 +212,34 @@ jobs:
           restore-keys: bench-seed-v1-${{ runner.arch }}-
           fail-on-cache-miss: true
       - &keys
+        if: steps.relevant.outputs.run == '1'
         id: keys
         run: bash .github/scripts/ci/site-keys.sh ${{ startsWith(matrix.job, 'meet') && 'meet' || '' }} >> "$GITHUB_OUTPUT"
       - *node
       - parallel:
-          - uses: actions/cache@v6
+          - if: steps.relevant.outputs.run == '1'
+            uses: actions/cache@v6
             with:
               path: ~/.cache/suite-sqlite-site
               key: ${{ steps.keys.outputs.sqlite_site }}
-          - uses: actions/cache@v6
+          - if: steps.relevant.outputs.run == '1'
+            uses: actions/cache@v6
             with:
               path: ~/.cache/suite-bundles
               key: ${{ steps.keys.outputs.bundles }}
-          - uses: actions/cache/restore@v6
+          - if: steps.relevant.outputs.run == '1'
+            uses: actions/cache/restore@v6
             with:
               path: ~/.cache/backend-timings
               key: backend-timings-${{ github.sha }}
               restore-keys: backend-timings-
-      - name: Prepare
+      - if: steps.relevant.outputs.run == '1'
+        name: Prepare
         run: bash .github/scripts/ci/backend.sh
         env:
           CHECKS: ${{ strategy.job-index == 0 && '1' || '' }}
-      - name: Test
+      - if: steps.relevant.outputs.run == '1'
+        name: Test
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           mkdir -p ~/.cache/backend-timings
@@ -234,7 +247,7 @@ jobs:
           pilot frappe --site test_site run-tests --app suite --workers "$((cores > 4 ? cores : 6))" \
             --shard ${{ matrix.shard }} --retries 1 --timings-path ~/.cache/backend-timings/timings.json --write-timings "$RUNNER_TEMP/timings.json"
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: steps.relevant.outputs.run == '1' && github.event_name != 'pull_request'
         with:
           name: backend-timings-${{ strategy.job-index }}
           path: ${{ runner.temp }}/timings.json
@@ -242,35 +255,42 @@ jobs:
   mail:
     name: Mail and Calendar
     needs: plan
-    if: needs.plan.outputs.mail == '1'
-    runs-on: ${{ needs.plan.outputs.runner }}
+    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.outputs.mail == '1') }}
+    runs-on: ${{ needs.plan.result == 'skipped' && 'suite-e2e-drive' || 'ubuntu-26.04-arm' }}
     timeout-minutes: 10
     steps:
       - *git
       - *checkout
+      - name: Relevant
+        id: relevant
+        run: bash .github/scripts/ci/changed.sh mail
       - *seed
       - *keys
       - *node
       - parallel:
           - &mariadb
+            if: steps.relevant.outputs.run == '1'
             uses: actions/cache@v6
             with:
               path: ~/.cache/mariadb
               key: ${{ steps.keys.outputs.mariadb }}
           - &frappe_site
+            if: steps.relevant.outputs.run == '1'
             uses: actions/cache@v6
             with:
               path: ~/.cache/frappe-site
               key: ${{ steps.keys.outputs.frappe_site }}
           - &sites
+            if: steps.relevant.outputs.run == '1'
             uses: actions/cache@v6
             with:
               path: ~/.cache/bench-sites
               key: ${{ steps.keys.outputs.sites }}
-      - name: Test
+      - if: steps.relevant.outputs.run == '1'
+        name: Test
         run: bash .github/scripts/ci/mail.sh
       - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
+        if: steps.relevant.outputs.run == '1' && failure()
         with:
           name: mail-logs
           path: ${{ runner.temp }}/bench-logs/
@@ -278,17 +298,18 @@ jobs:
   e2e:
     name: E2E ${{ matrix.job }}
     needs: plan
-    if: needs.plan.outputs.e2e != '[]'
-    runs-on: ${{ startsWith(matrix.job, 'meet') && needs.plan.outputs.meet_runner || needs.plan.outputs.runner }}
+    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.result == 'success' && needs.plan.outputs.e2e != '[]') }}
+    runs-on: ${{ needs.plan.result == 'skipped' && (startsWith(matrix.job, 'meet') && 'suite-e2e-meet' || 'suite-e2e-drive') || (startsWith(matrix.job, 'meet') && 'ubuntu-26.04' || 'ubuntu-26.04-arm') }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.plan.outputs.e2e) }}
+        job: ${{ fromJSON(needs.plan.outputs.e2e || '["unified 1/2", "unified 2/2", "drive 1/2", "drive 2/2", "meet 1/2", "meet 2/2"]') }}
     steps:
       - *git
       - uses: actions/checkout@v7
         with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
           filter: blob:none
           sparse-checkout-cone-mode: false
@@ -304,30 +325,36 @@ jobs:
             !/suite/mail/docs/
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
+      - name: Relevant
+        id: relevant
+        run: job='${{ matrix.job }}'; bash .github/scripts/ci/changed.sh "${job% *}"
       - *seed
       - *keys
       - *node
       - parallel:
-          - uses: ./.github/actions/runtime
+          - if: steps.relevant.outputs.run == '1'
+            uses: ./.github/actions/runtime
           - *mariadb
           - *frappe_site
           - *sites
           - uses: actions/cache@v6
-            if: startsWith(matrix.job, 'meet')
+            if: steps.relevant.outputs.run == '1' && startsWith(matrix.job, 'meet')
             with:
               path: ~/flock
               key: ${{ steps.keys.outputs.flock }}
-          - uses: actions/cache/restore@v6
+          - if: steps.relevant.outputs.run == '1'
+            uses: actions/cache/restore@v6
             with:
               path: ~/.cache/e2e-timings
               key: e2e-timings-${{ github.sha }}
               restore-keys: e2e-timings-
-      - name: Test
+      - if: steps.relevant.outputs.run == '1'
+        name: Test
         run: |
           bash .github/scripts/ci/load.sh &
           bash .github/scripts/ci/e2e.sh ${{ matrix.job }}
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ steps.relevant.outputs.run == '1' && !cancelled() }}
         with:
           name: e2e-${{ strategy.job-index }}
           path: |
