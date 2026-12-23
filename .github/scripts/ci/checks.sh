@@ -35,8 +35,8 @@ python_tools() {
 }
 ruff() { "$tools/bin/ruff" format --check .; "$tools/bin/ruff" check .; }
 ci_scripts() { "$tools/bin/python" -m unittest discover .github/scripts -p 'test_*.py'; }
-# The box shares its home directory between users, which the audit refuses to cache in.
-dependencies() { XDG_CACHE_HOME="$RUNNER_TEMP/audit-cache" "$tools/bin/pip-audit" --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .; }
+# The audit refuses to cache under a home directory that others can write, as the box's is.
+dependencies() { chmod go-w "$HOME"; "$tools/bin/pip-audit" --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .; }
 semgrep() {
   local files
   changed_files '\.(py|html|css|json|ya?ml|[cm]?[jt]sx?|vue)$' > "$RUNNER_TEMP/semgrep-files"

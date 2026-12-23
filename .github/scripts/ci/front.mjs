@@ -1,4 +1,3 @@
-// The bench's front door: serves built assets itself, as nginx does in production, and passes the rest to gunicorn.
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import http from 'node:http'

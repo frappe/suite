@@ -68,7 +68,7 @@ jobs:
           FRONTEND: ${{ steps.changed.outputs.frontend }}
           PYTHON: ${{ steps.changed.outputs.python }}
       - uses: actions/cache/save@v6
-        if: github.event_name != 'pull_request'
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         with:
           path: .cache
           key: checks-${{ github.sha }}
@@ -116,7 +116,8 @@ jobs:
         include:
           - {suite: unified, shard: 1/2}
           - {suite: unified, shard: 2/2}
-          - {suite: drive, shard: 1/1}
+          - {suite: drive, shard: 1/2}
+          - {suite: drive, shard: 2/2}
           - {suite: meet, shard: 1/1}
     steps:
       - *checkout
@@ -141,7 +142,7 @@ jobs:
           bash .github/scripts/ci/load.sh &
           bash .github/scripts/ci/e2e.sh ${{ matrix.suite }} ${{ matrix.shard }}
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ !cancelled() && steps.changed.outputs.run == '1' }}
         with:
           name: e2e-${{ matrix.suite }}-${{ strategy.job-index }}
           path: |

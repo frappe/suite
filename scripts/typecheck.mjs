@@ -17,25 +17,29 @@ const scope = config.include.map((pattern) => {
   return new RegExp(`^${source}${pattern.includes('/**') ? '/' : '$'}`)
 })
 
-const run = spawnSync('pnpm', [
-  'exec',
-  'vue-tsc',
-  '-p',
-  configName,
-  '--pretty',
-  'false',
-  '--incremental',
-  '--tsBuildInfoFile',
-  '.cache/typecheck.tsbuildinfo',
-], {
-  cwd: appRoot,
-  encoding: 'utf8',
-  maxBuffer: 256 * 1024 * 1024,
-  env: {
-    ...process.env,
-    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim(),
+const run = spawnSync(
+  'pnpm',
+  [
+    'exec',
+    'vue-tsc',
+    '-p',
+    configName,
+    '--pretty',
+    'false',
+    '--incremental',
+    '--tsBuildInfoFile',
+    '.cache/typecheck.tsbuildinfo',
+  ],
+  {
+    cwd: appRoot,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim(),
+    },
   },
-})
+)
 if (run.error) throw run.error
 
 if (run.signal) abort(`vue-tsc was terminated by ${run.signal}.`)
