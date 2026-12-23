@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { defineAsyncWrapper, openLoadError } from './index'
+import { defineAsyncWrapper, installLoadFailureRecovery, openLoadError } from './index'
 
 const root = document.createElement('div')
 let app: ReturnType<typeof createApp> | undefined
@@ -54,6 +54,32 @@ it('wraps the page in what it loads', async () => {
   await mountWrapped(async () => Frame)
 
   expect(root.querySelector('main')?.textContent).toBe('Frame: The page')
+})
+
+it('lets the browser leave for another page before it treats a cancelled download as a failure', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const Page = defineComponent(() => () => h('p', 'A page'))
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: () => Promise.reject(new TypeError('Failed to fetch')) },
+      { path: '/load-error', name: 'load-error', component: Page },
+    ],
+  })
+  const uninstall = installLoadFailureRecovery(router, { errorRoute: 'load-error' })
+  try {
+    window.dispatchEvent(new Event('beforeunload'))
+    await router.push('/').catch(() => {})
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(router.currentRoute.value.name).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(router.currentRoute.value.name).toBe('load-error')
+  } finally {
+    uninstall()
+    vi.useRealTimers()
+  }
 })
 
 describe('openLoadError', () => {
