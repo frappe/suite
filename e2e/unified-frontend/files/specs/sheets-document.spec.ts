@@ -75,8 +75,9 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	const comments = page.getByRole("complementary", { name: "Comments" });
 	await comments.getByLabel("Add a comment on the cell", { exact: true }).fill("Check the A1 total");
 	await comments.getByRole("button", { name: "Comment", exact: true }).click();
-	const row = comments.locator("li[data-thread]").filter({ hasText: "Check the A1 total" });
-	await expect(row).toContainText("Sheet1 · A1");
+	const opened = comments.locator("[data-open-thread]");
+	await expect(opened).toContainText("Sheet1 · A1");
+	await expect(opened).toContainText("Check the A1 total");
 	expect(await threads()).toMatchObject([
 		{ anchor: "sheets:cell:A1!Sheet1", comments: [{ content: "Check the A1 total" }] },
 	]);

@@ -305,6 +305,10 @@ async function submit(root: HTMLElement, label: string) {
   await settle()
 }
 
+function openLabel(root: HTMLElement) {
+  return root.querySelector('[data-open-thread] p')?.textContent?.trim()
+}
+
 function rowLabels(root: HTMLElement) {
   return [...root.querySelectorAll('li[data-thread]')].map((row) =>
     row.querySelector('.border-l-2')?.textContent?.trim(),
@@ -368,14 +372,14 @@ describe('commenting on a cell', () => {
     })
     const box = root.querySelector(`textarea[aria-label="${CELL_BOX}"]`)
     expect(document.activeElement).toBe(box)
-    expect(box!.closest('form')!.textContent).toContain('Sheet1 · B2')
+    expect(root.textContent).toContain('Sheet1 · B2')
 
     type(root, CELL_BOX, 'Check this total')
     await submit(root, CELL_BOX)
 
     expect(create).toHaveBeenCalledOnce()
     expect(create.mock.calls[0].slice(0, 2)).toEqual(['sheets:cell:B2!Sheet1', 'Check this total'])
-    expect(rowLabels(root)).toEqual(['Sheet1 · B2'])
+    expect(openLabel(root)).toBe('Sheet1 · B2')
   })
 
   it('makes one thread when Comment is pressed twice', async () => {
@@ -389,7 +393,7 @@ describe('commenting on a cell', () => {
     form.dispatchEvent(new Event('submit', { cancelable: true }))
     await settle()
 
-    expect(rowLabels(root)).toEqual(['Sheet1 · B2'])
+    expect(openLabel(root)).toBe('Sheet1 · B2')
     const clientIds = new Set(create.mock.calls.map((call) => call[3]))
     expect(clientIds.size).toBe(1)
     expect([...clientIds][0]).toMatch(/\S/)
@@ -411,7 +415,7 @@ describe('commenting on a cell', () => {
     const [first, second] = create.mock.calls.map((call) => call[3])
     expect(first).toMatch(/\S/)
     expect(second).toBe(first)
-    expect(rowLabels(root)).toEqual(['Sheet1 · B2'])
+    expect(openLabel(root)).toBe('Sheet1 · B2')
   })
 
   it('goes to the new thread’s cell once the list holds it, after a failed refresh', async () => {
@@ -434,12 +438,8 @@ describe('commenting on a cell', () => {
   it('posts on the whole spreadsheet from Add a comment', async () => {
     const { root, create } = await mountComments()
     expect(root.textContent).toContain(
-      'No open comments. Select a cell and press Comment, or add one above.',
+      'No open comments. Select a cell and press Comment, or add one below.',
     )
-    ;[...root.querySelectorAll('button')]
-      .find((button) => button.textContent?.trim() === WHOLE_BOX)!
-      .click()
-    await nextTick()
     type(root, WHOLE_BOX, 'Looks good overall')
     await submit(root, WHOLE_BOX)
 
@@ -478,6 +478,10 @@ describe('the thread list', () => {
 
     rowButton(root, 'Check this').click()
     await settle()
+    ;[...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'All comments')!
+      .click()
+    await settle()
     rowButton(root, 'From before the move').click()
     await settle()
 
@@ -510,7 +514,9 @@ describe('the thread list', () => {
     await submit(root, 'Reply')
     expect(reply.mock.calls[0].slice(0, 2)).toEqual(['t1', 'Done'])
 
-    root.querySelector<HTMLElement>('button[aria-label="Resolve"]')!.click()
+    ;[...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Resolve')!
+      .click()
     await settle()
     expect(resolve).toHaveBeenCalledWith('t1', true)
   })

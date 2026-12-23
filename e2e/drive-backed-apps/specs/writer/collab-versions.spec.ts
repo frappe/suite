@@ -394,7 +394,8 @@ test.describe("Writer collaboration", () => {
 		const commentsHeading = (await comments
 			.getByRole("heading", { name: "Comments" })
 			.boundingBox())!;
-		expect((await comments.getByRole("button", { name: "Add a comment" }).boundingBox())!.x).toBe(
+		const composer = comments.locator("form", { has: page.getByLabel("Add a comment", { exact: true }) });
+		expect(await composer.evaluate((form) => form.lastElementChild!.getBoundingClientRect().x)).toBe(
 			commentsHeading.x,
 		);
 

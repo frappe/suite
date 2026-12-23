@@ -23,7 +23,7 @@ const MAX_LINES = 5
 defineOptions({ inheritAttrs: false })
 
 const text = defineModel<string>({ required: true })
-const props = defineProps<{ mentions?: string[] }>()
+const props = defineProps<{ mentions?: string[]; rows?: number; isListAbove?: boolean }>()
 
 const field = ref<{ focus(): void; inputElement: HTMLTextAreaElement | null } | null>(null)
 const { users, answeredQuery } = useUsers()
@@ -37,6 +37,7 @@ let written: string | null = null
 const offered = computed(() => users.value.slice(0, MAX_SHOWN))
 const isListOpen = computed(() => isLoggedIn.value && query.value !== null)
 const isAnswerCurrent = computed(() => answeredQuery.value === query.value?.query)
+const listClass = computed(() => (props.isListAbove ? 'bottom-full mb-1' : 'top-full mt-1'))
 const activeOption = computed(() => {
   if (!isListOpen.value || !offered.value.length) {
     return undefined
@@ -178,7 +179,7 @@ function fitHeight() {
   }
 }
 
-watch(shown, fitHeight, { flush: 'post' })
+watch([shown, () => props.rows], fitHeight, { flush: 'post' })
 onMounted(fitHeight)
 
 defineExpose({ focus })
@@ -189,6 +190,7 @@ defineExpose({ focus })
     <Textarea
       ref="field"
       v-bind="$attrs"
+      :rows
       class="resize-none"
       :model-value="shown"
       role="combobox"
@@ -202,7 +204,8 @@ defineExpose({ focus })
     <MentionList
       v-if="isListOpen"
       :id="listId"
-      class="absolute left-0 top-full z-50 mt-1 w-full"
+      class="absolute left-0 z-50 w-full"
+      :class="listClass"
       :people="offered"
       :active
       :is-current="isAnswerCurrent"

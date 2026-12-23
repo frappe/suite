@@ -124,7 +124,7 @@ test("losing edit access freezes the editor and cancels the pending save", async
 	await page.getByRole("button", { name: "More actions" }).click();
 	await page.getByRole("menuitem", { name: "Comments" }).click();
 	await expect(page.getByRole("heading", { name: "Comments" })).toBeVisible();
-	await expect(page.getByRole("button", { name: "Add a comment" })).toHaveCount(0);
+	await expect(page.getByLabel("Add a comment", { exact: true })).toHaveCount(0);
 	expect(seen.errors).toEqual([]);
 });
 
@@ -165,7 +165,6 @@ test("adding a comment keeps the panel open and shows the comment", async ({ pag
 	await openDocument(page);
 	await page.getByRole("button", { name: "More actions" }).click();
 	await page.getByRole("menuitem", { name: "Comments" }).click();
-	await page.getByRole("button", { name: "Add a comment" }).click();
 	await page.getByLabel("Add a comment", { exact: true }).fill("Looks good to me");
 	await page.getByRole("button", { name: "Comment", exact: true }).click();
 

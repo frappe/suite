@@ -1275,7 +1275,7 @@ def thread_comment_create(
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentShape:
-    """Rewrite one comment's body. EDIT on the node, or being its author."""
+    """Rewrite one comment's body as its author."""
     return shapes.comment_shape(
         comments.edit_comment(
             _principals(),
@@ -1289,7 +1289,7 @@ def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentSh
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def comment_delete(comment: Given = None) -> shapes.Count:
-    """Delete one comment. EDIT on the node, or being its author."""
+    """Delete one comment as its author or someone who may share the document."""
     comments.delete_comment(_principals(), shapes.required_text(comment, "comment"))
     return {"count": 1}
 

@@ -143,6 +143,27 @@ export async function fakeFrappeUi() {
             ),
           ]),
     }),
+    TabButtons: define<{ modelValue?: string; options?: { value: string; label: string }[] }>({
+      props: ['modelValue', 'options'],
+      emits: ['update:modelValue'],
+      setup:
+        (props, { emit }) =>
+        () =>
+          render(
+            'div',
+            props.options?.map((option) =>
+              render(
+                'button',
+                {
+                  type: 'button',
+                  'aria-pressed': String(option.value === props.modelValue),
+                  onClick: () => emit('update:modelValue', option.value),
+                },
+                option.label,
+              ),
+            ),
+          ),
+    }),
     Textarea: box('textarea'),
     TextInput: box('input'),
   }

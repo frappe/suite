@@ -18,7 +18,6 @@ import VersionNameForm from './versions/VersionNameForm.vue'
 const props = defineProps<{
   session: DocumentSession
   canComment: boolean
-  canEditDocument: boolean
   canShare: boolean
   canRestoreVersion: boolean
   canSaveVersion: boolean
@@ -209,42 +208,24 @@ defineExpose({
       data-document-side-panel
       class="absolute bottom-0 right-0 top-0 z-20 w-full overflow-hidden border-l border-outline-gray-1 bg-surface-elevation-1 md:static md:box-content md:w-80 md:shrink-0 md:bg-surface-base"
     >
-      <div v-if="isCommentsPanel" class="flex h-full w-full flex-col md:w-80 md:p-2">
-        <div
-          class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:pb-1 md:pl-3 md:pr-1.5"
-        >
-          <h2 class="text-lg-semibold md:text-base-medium md:text-ink-gray-8">
-            {{ title }}
-          </h2>
-          <Button
-            icon="lucide-x"
-            :aria-label="__('Close panel')"
-            variant="ghost"
-            @click="closePanel"
-          />
-        </div>
-        <div
-          class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 [scrollbar-width:none] md:px-1 md:pb-2 md:pt-0.5 [&::-webkit-scrollbar]:hidden"
-        >
-          <CommentList
-            ref="commentList"
-            v-model:open-thread="openThread"
-            v-model:lit-thread="litThread"
-            :threads="comments.threads.value"
-            :read-at="comments.readAt.value"
-            :node="session.nodeId"
-            :places
-            :can-comment
-            :can-edit-document
-            :can-share
-            :actions="comments.actions"
-            :drafts="comments.drafts"
-            :noun
-            :draft-label
-            @sent="emit('commentSent')"
-          />
-        </div>
-      </div>
+      <CommentList
+        v-if="isCommentsPanel"
+        ref="commentList"
+        v-model:open-thread="openThread"
+        v-model:lit-thread="litThread"
+        :threads="comments.threads.value"
+        :read-at="comments.readAt.value"
+        :node="session.nodeId"
+        :places
+        :can-comment
+        :can-share
+        :actions="comments.actions"
+        :drafts="comments.drafts"
+        :noun
+        :draft-label
+        @sent="emit('commentSent')"
+        @close="closePanel"
+      />
       <div v-else class="flex h-full w-full flex-col md:w-80">
         <div
           class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-3 md:pt-4"

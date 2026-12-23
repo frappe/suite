@@ -20,6 +20,7 @@ export const Tooltip = defineComponent({
       slots.default?.(),
 })
 export const Dialog = passthrough()
+export const TabButtons = passthrough()
 export const FormControl = passthrough('input')
 export const Avatar = defineComponent({
   inheritAttrs: false,

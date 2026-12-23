@@ -10,30 +10,49 @@ import CommentText from './CommentText.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import type { ShownDraft } from './useCommentDrafts'
 
-const props = defineProps<{ draft: ShownDraft; quote: string }>()
-const emit = defineEmits<{ retry: []; discard: [] }>()
+const props = defineProps<{ draft: ShownDraft; quote: string; isHeld?: boolean }>()
+const emit = defineEmits<{ retry: []; discard: []; open: [] }>()
 
 const me = useSession().user
+const myUser = computed(() => me.value?.id ?? 'Guest')
 const myName = computed(() => me.value?.fullName ?? __('You'))
+const myImage = computed(() => me.value?.avatar ?? undefined)
 const sentAt = dayOrTime({ creation: new Date().toISOString() })
 const isOpen = ref(false)
 const isMenuOpen = ref(false)
-const isClosed = computed(() => !isOpen.value)
 const isNotPosted = computed(() => !props.draft.isPosting)
-const rowClass = computed(() => (isOpen.value ? 'bg-surface-gray-1' : 'hover:bg-surface-gray-1'))
+const isExpanded = computed(() => {
+  if (props.isHeld) {
+    return undefined
+  }
+
+  return isOpen.value
+})
+const openLabel = computed(() => {
+  if (props.isHeld) {
+    return __('Open draft: {0}', [props.draft.text])
+  }
+
+  return undefined
+})
+const textClass = computed(() => (isOpen.value ? 'whitespace-pre-wrap' : 'line-clamp-2'))
 const menuClass = computed(() => {
   if (isMenuOpen.value) {
     return ''
   }
 
-  return 'invisible group-hover/comment:visible group-focus-within/comment:visible'
+  return 'invisible group-hover:visible group-focus-within:visible'
 })
 const actions: DropdownOptions = [
   { label: 'Discard', icon: 'lucide-trash-2', onClick: () => emit('discard') },
 ]
 
 function toggle() {
-  isOpen.value = !isOpen.value
+  if (props.isHeld) {
+    emit('open')
+  } else {
+    isOpen.value = !isOpen.value
+  }
 }
 
 function noteMenu(isShown: boolean) {
@@ -42,55 +61,54 @@ function noteMenu(isShown: boolean) {
 </script>
 
 <template>
-  <li class="rounded-4" :class="rowClass">
-    <div class="flex items-center gap-1.5 px-2 pt-2 text-xs text-ink-gray-5">
-      <PersonAvatar :user="me?.id ?? 'Guest'" :name="myName" :image="me?.avatar ?? undefined" />
-      <button
-        type="button"
-        class="min-w-0 truncate text-left text-sm-medium text-ink-gray-7"
-        :aria-expanded="isOpen"
-        @click="toggle"
-      >
-        {{ myName }}
-      </button>
-      <template v-if="isNotPosted">
-        <span class="shrink-0">{{ __('Not posted ·') }}</span>
-        <button
-          type="button"
-          class="shrink-0 text-ink-gray-8 hover:underline"
-          @click="emit('retry')"
+  <li class="group relative border-b border-outline-gray-1 hover:bg-surface-gray-1">
+    <div class="flex gap-2 px-4 py-3">
+      <PersonAvatar :user="myUser" :name="myName" :image="myImage" class="shrink-0" />
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <p class="flex items-baseline gap-1.5 pr-14 text-xs text-ink-gray-5">
+          <button
+            type="button"
+            class="min-w-0 truncate text-left text-sm-medium text-ink-gray-8"
+            :aria-expanded="isExpanded"
+            :aria-label="openLabel"
+            @click="toggle"
+          >
+            {{ myName }}
+          </button>
+          <span v-if="isHeld" class="shrink-0">{{ __('Draft') }}</span>
+          <template v-else-if="isNotPosted">
+            <span class="shrink-0">{{ __('Not posted ·') }}</span>
+            <button
+              type="button"
+              class="shrink-0 text-ink-gray-8 hover:underline"
+              @click="emit('retry')"
+            >
+              {{ __('Retry') }}
+            </button>
+          </template>
+          <span v-else class="shrink-0">{{ sentAt }}</span>
+        </p>
+        <p
+          v-if="quote"
+          class="truncate border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-sm text-ink-gray-7"
+          @click="toggle"
         >
-          {{ __('Retry') }}
-        </button>
-      </template>
-      <span v-else class="shrink-0">{{ sentAt }}</span>
-    </div>
-    <p
-      v-if="quote"
-      class="mx-2 mt-1 truncate border-l-2 border-outline-gray-3 pl-2 text-sm text-ink-gray-5"
-      @click="toggle"
-    >
-      {{ quote }}
-    </p>
-    <p v-if="isClosed" class="truncate px-2 pb-2 pt-1 text-sm text-ink-gray-7" @click="toggle">
-      <CommentText :content="draft.text" />
-    </p>
-    <div v-else class="px-2 pb-2 pt-1">
-      <div class="group/comment relative">
-        <p class="whitespace-pre-wrap pr-8 text-sm text-ink-gray-7">
+          {{ quote }}
+        </p>
+        <p class="text-p-sm text-ink-gray-7" :class="textClass" @click="toggle">
           <CommentText :content="draft.text" />
         </p>
-        <div v-if="isNotPosted" class="absolute -top-1.5 right-0" :class="menuClass">
-          <Dropdown :options="actions" align="end" @update:open="noteMenu">
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="lucide-ellipsis"
-              :aria-label="__('More comment actions')"
-            />
-          </Dropdown>
-        </div>
       </div>
+    </div>
+    <div v-if="isNotPosted" class="absolute right-2 top-1.5" :class="menuClass">
+      <Dropdown :options="actions" align="end" @update:open="noteMenu">
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="lucide-ellipsis"
+          :aria-label="__('More comment actions')"
+        />
+      </Dropdown>
     </div>
   </li>
 </template>
