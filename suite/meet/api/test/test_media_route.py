@@ -1,11 +1,12 @@
 import json
 from unittest.mock import patch
+from uuid import uuid4
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.meet import flock, media_route
-from suite.meet.api.media import route
+from suite.meet.api.media import enter, route
 from suite.meet.api.meeting import create, get_sfu_connection_details
 from suite.tests.utils import ensure_user
 
@@ -262,6 +263,40 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 patch("suite.meet.doctype.meet_room.meet_room.MeetRoom.can_join", return_value=False),
             ):
                 self.assertEqual(route(meeting_id), media_route.MEET)
+
+    def test_someone_who_waited_for_the_room_joins_the_call_started_meanwhile(self):
+        meeting_id = create()
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        call = {
+            "id": "a" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {},
+        }
+
+        def start_call_elsewhere(room):
+            with self.secondary_connection():
+                frappe.db.set_value("Meet Room", room.name, "media_call", json.dumps(call))
+                frappe.db.commit()
+
+        with (
+            patch(
+                "suite.meet.doctype.meet_room.meet_room.MeetRoom.recording_policy_lock",
+                autospec=True,
+                side_effect=start_call_elsewhere,
+            ),
+            patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
+            patch("suite.meet.api.media.chat_history_for"),
+            patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
+        ):
+            joined = enter(meeting_id, uuid4().hex)
+
+        self.assertEqual((joined["status"], joined["route"]["call"]), ("joined", call["id"]))
 
     def clear_flock_rooms(self):
         settings = frappe.get_doc("Meet Settings")

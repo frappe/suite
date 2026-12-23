@@ -247,6 +247,7 @@ def enter(
         elif not guest_id or not guest_session_token:
             media_route.access_denied()
 
+    frappe.db.rollback()
     room.recording_policy_lock()
     room.lock_for_update()
     if frappe.session.user == "Guest":
