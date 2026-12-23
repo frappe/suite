@@ -60,7 +60,7 @@ const isReplyBlank = computed(() => !replyText.value.trim())
 const isReplying = computed(() => isReplyBoxFocused.value || !isReplyBlank.value)
 const isEditBlank = computed(() => !editText.value.trim())
 const quoteClass = computed(() => (props.row.where ? 'mt-1.5' : 'mt-1'))
-const commentsClass = computed(() => (props.row.quote || props.row.where ? 'mt-5' : 'pt-1'))
+const commentsClass = computed(() => (props.row.quote || props.row.where ? 'mt-4' : 'pt-1'))
 const resolvedLabel = computed(() => {
   const { resolved_by: by, resolved_at: at } = thread.value
   if (!by) {
@@ -185,7 +185,7 @@ defineExpose({ startEdit })
     >
       {{ row.quote }}
     </p>
-    <ol class="space-y-5" :class="commentsClass">
+    <ol class="space-y-4" :class="commentsClass">
       <li v-for="comment in thread.comments" :key="comment.name" class="group/comment">
         <p class="flex min-h-5 items-center gap-2">
           <PersonAvatar
