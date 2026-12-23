@@ -7,7 +7,7 @@ source "$here/bench-lib.sh"
 site=test_site
 site_cache="$HOME/.cache/suite-sqlite-site"
 bundle_cache="$HOME/.cache/suite-bundles"
-printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+printf '%s\n' "$HOME/pilot/bin" "$HOME/pilot/.ci/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
 
 frappe_head() {
   cd "$bench"
@@ -71,9 +71,10 @@ yjs() {
   node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
 }
 
-task frappe_head
+task system
+task frappe_head system
 task suite frappe_head
-task queues
+task queues system
 task bundles suite
 task new_site suite queues
 [[ "${SKIP_CHECKS:-}" == 1 ]] || { task mypy suite; task yjs bundles; }

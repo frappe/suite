@@ -24,9 +24,8 @@ done
 pilot -b frappe-bench init
 
 cd "$bench"
-uv pip compile --quiet "$GITHUB_WORKSPACE/pyproject.toml" -o /tmp/requirements.txt
-grep -v '^-e ' /tmp/requirements.txt > /tmp/dependencies.txt
-uv pip install --quiet --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4" -r /tmp/dependencies.txt
+uv pip install --quiet --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4" -e "$GITHUB_WORKSPACE"
+uv pip uninstall --quiet --python env/bin/python suite
 
 # Nothing here builds Frappe's frontend, so of its packages only the realtime server's stay.
 node - apps/frappe/node_modules <<'JS'

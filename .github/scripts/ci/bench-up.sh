@@ -88,14 +88,15 @@ warm() {
   done | xargs -P 12 -n 1 curl --silent --output /dev/null --cookie "$jar" --write-out '%{http_code} %{time_total} %{url}\n'
 }
 
-printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+printf '%s\n' "$HOME/pilot/bin" "$HOME/pilot/.ci/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
 echo "127.0.0.1 $site" | sudo tee -a /etc/hosts > /dev/null
-task suite
-task queues
+task system
+task suite system
+task queues system
 task frappe_site mdb queues
 task suite_site frappe_site suite
 task e2e_deps
-task mdb
+task mdb system
 task browsers e2e_deps
 task web processes suite_site
 if [[ -n "${ASSETS:-}" ]]; then

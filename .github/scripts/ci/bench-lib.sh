@@ -1,8 +1,15 @@
 # Shared bench helpers; source this file.
-export PATH="$HOME/pilot/bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/pilot/bin:$HOME/pilot/.ci/bin:$HOME/.local/bin:$PATH"
 export MYSQL_PWD=root
 bench="$HOME/pilot/benches/frappe-bench"
 db=(--host=127.0.0.1 --port=3306 --user=root)
+
+# A bench that seed.sh built brings the system packages it needs; our runner image has them installed.
+system() {
+  [[ -f "$HOME/pilot/.ci/system.tar.zst" ]] || return 0
+  sudo tar -C / --zstd -xf "$HOME/pilot/.ci/system.tar.zst" --keep-directory-symlink
+  sudo ldconfig
+}
 
 start_mariadb() {
   docker run --detach --name mariadb --network host --tmpfs /var/lib/mysql:rw,size=2g \
