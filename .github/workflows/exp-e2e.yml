@@ -2,6 +2,7 @@ name: exp e2e
 on:
   push:
     branches: [ci/fast-pr]
+    paths: [.github/workflows/exp-e2e.yml]
 permissions:
   contents: read
   actions: read
