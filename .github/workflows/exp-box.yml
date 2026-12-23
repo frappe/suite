@@ -29,7 +29,7 @@ jobs:
           site_suite() { cd "$bench"; pilot frappe --site suite.test install-app suite; }
           dump() { n="$(jq -er .db_name "$bench/sites/suite.test/site_config.json")"; mariadb-dump --host=127.0.0.1 --user=root --single-transaction --hex-blob "$n" > /tmp/d.sql; ls -la /tmp/d.sql; }
           e2e_deps() { cd e2e; yarn install --frozen-lockfile --non-interactive; }
-          pnpm_get() { npm install -g pnpm@12.10.1; }
+          pnpm_get() { npm install -g --force pnpm@12.10.1; }
           pnpm_deps() { pnpm install --frozen-lockfile; }
           shell() { cd e2e; yarn -s playwright install chromium --only-shell; }
           ff() { cd e2e; yarn -s playwright install firefox; }
