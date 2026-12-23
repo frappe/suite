@@ -35,6 +35,11 @@ def die(sheet: str) -> None:
     os.kill(os.getpid(), signal.SIGKILL)
 
 
+def own_keys():
+    """Keep a test's calculations apart from other sites' tests: every site on a server shares its places."""
+    return patch.object(places, "KEY_PREFIX", f"suite:sheets:calculation-test:{frappe.local.site}:")
+
+
 def clear() -> None:
     ran.clear()
     while_running.clear()
@@ -44,12 +49,9 @@ def clear() -> None:
 
 
 class TestPlaces(IntegrationTestCase):
-    """Every site on a server shares its places, so these tests use keys that tests on other sites don't touch."""
-
     def setUp(self):
         super().setUp()
-        own_keys = f"{places.KEY_PREFIX}{frappe.local.site}:"
-        self.enterContext(patch.object(places, "KEY_PREFIX", own_keys))
+        self.enterContext(own_keys())
         clear()
         self.addCleanup(clear)
         queued = patch.object(frappe, "enqueue")
