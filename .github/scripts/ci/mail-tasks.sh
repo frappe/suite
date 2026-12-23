@@ -1,0 +1,42 @@
+# A mail server and the two apps between it and Suite, as extra tasks for bench-up.sh.
+mail_sites=(mailroom.localhost suite-cloud.localhost)
+echo "127.0.0.1 mail.example.test ${mail_sites[*]}" | sudo tee -a /etc/hosts > /dev/null
+
+mail_apps() {
+  cd "$bench"
+  local app
+  for app in mailroom suite_cloud; do
+    git clone --quiet --depth 1 "https://github.com/frappe/$app" "apps/$app" &
+  done
+  wait
+  # The tests of one run send more than Mailroom lets one tenant send in a minute.
+  sed -i -E 's/^RATE_LIMIT = [0-9]+/RATE_LIMIT = 100000/' apps/mailroom/mailroom/api/tenant/__init__.py
+  uv pip install --quiet --python env/bin/python -e apps/mailroom -e apps/suite_cloud
+  printf 'frappe\nsuite\nmailroom\nsuite_cloud\n' > sites/apps.txt
+}
+
+mail_site() {
+  cd "$bench"
+  restore_site "$1" "$snapshot"
+  pilot frappe --site "$1" install-app "$2"
+  merge_site_config "$1" '{"allow_tests": true, "developer_mode": 1, "mute_emails": 1}'
+}
+mailroom_site() { mail_site mailroom.localhost mailroom; }
+suite_cloud_site() { mail_site suite-cloud.localhost suite_cloud; }
+
+stalwart() { bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"; }
+
+mail_connection() {
+  cd "$bench/sites"
+  ../env/bin/python "$GITHUB_WORKSPACE/.github/scripts/connect_mail_live_sites.py" --suite-site "$site" \
+    --suite-cloud-url http://suite-cloud.localhost:8000 --mailroom-url http://mailroom.localhost:8000 \
+    --stalwart-url http://mail.example.test:8080 --stalwart-version "${STALWART_VERSION:-v0.16.27}" \
+    --stalwart-user admin --stalwart-password admin --relay-port 5870
+}
+
+task mail_apps suite
+task processes mail_apps queues
+task mailroom_site mail_apps frappe_site
+task suite_cloud_site mail_apps frappe_site
+task stalwart
+task mail_connection web mailroom_site suite_cloud_site stalwart

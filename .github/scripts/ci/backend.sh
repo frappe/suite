@@ -5,6 +5,8 @@ here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
 source "$here/bench-lib.sh"
 site=test_site
+site_cache="$HOME/.cache/suite-sqlite-site"
+bundle_cache="$HOME/.cache/suite-bundles"
 printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
 
 frappe_head() {
@@ -29,16 +31,28 @@ queues() {
   for service in cache queue; do redis-server "config/redis_$service.conf" --daemonize yes; done
 }
 
+# Bundles and an installed site come from the cache where nothing they are made of changed.
 bundles() {
-  npm install -g --force pnpm@12.10.1
   cd "$bench/apps/suite"
-  pnpm install --frozen-lockfile
-  pnpm run build:content
+  if [[ ! -f "$bundle_cache/bundles.tar.gz" ]]; then
+    bash "$here/install-node-modules.sh"
+    pnpm run build:content
+    mkdir -p "$bundle_cache"
+    tar -czf "$bundle_cache/bundles.tar.gz" suite/*/content/dist
+  else
+    tar -xzf "$bundle_cache/bundles.tar.gz"
+  fi
 }
 
 new_site() {
   cd "$bench"
-  pilot new-site "$site" --admin-password admin --apps frappe suite --skip-assets
+  if [[ -d "$site_cache/$site" ]]; then
+    cp -a "$site_cache/$site" sites/
+  else
+    pilot new-site "$site" --admin-password admin --apps frappe suite --skip-assets
+    mkdir -p "$site_cache"
+    cp -a "sites/$site" "$site_cache/"
+  fi
   [[ "$(site_config "$site" .db_type)" == sqlite ]]
   merge_site_config "$site" '{"allow_tests": true, "throttle_user_limit": 1000, "pause_scheduler": 1}'
   pilot frappe --site "$site" disable-scheduler
@@ -51,6 +65,9 @@ mypy() { cd "$bench/apps/suite"; ../../env/bin/mypy; }
 yjs() {
   cd "$bench"
   ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
+  # The judge needs yjs alone, which a bench with cached bundles has not installed.
+  [[ -d apps/suite/node_modules/yjs ]] || npm install --silent --no-audit --no-fund --no-package-lock --prefix "$RUNNER_TEMP/yjs" "yjs@$(jq -r .dependencies.yjs apps/suite/package.json)"
+  [[ -d apps/suite/node_modules/yjs ]] || { mkdir -p apps/suite/node_modules; ln -s "$RUNNER_TEMP/yjs/node_modules/yjs" apps/suite/node_modules/yjs; }
   node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
 }
 

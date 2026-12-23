@@ -1,7 +1,3 @@
-frontend/src/apps/drive/files/features/side-panel/DocumentSidePanel.test.ts
-frontend/src/apps/drive/files/features/side-panel/DocumentSidePanel.vue
-frontend/src/apps/drive/files/features/side-panel/versions/VersionList.test.ts
-frontend/src/apps/drive/files/features/side-panel/versions/VersionList.vue
-frontend/src/apps/drive/files/features/side-panel/versions/VersionNameForm.vue
-frontend/src/apps/drive/files/features/side-panel/versions/useDocumentPanel.ts
-frontend/src/apps/writer/surface/writer-surface-versions.test.ts
+suite/mail/utils/__init__.py
+suite/mail/doctype/mail_message/mail_message.py
+suite/suite_core/utils.py

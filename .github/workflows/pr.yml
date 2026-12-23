@@ -107,9 +107,13 @@ jobs:
         run: bash .github/scripts/ci/unit-tests.sh
 
   backend:
-    name: Backend
+    name: Backend ${{ matrix.shard }}
     runs-on: suite-e2e-drive
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
     steps:
       - *git
       - uses: actions/checkout@v7
@@ -125,14 +129,75 @@ jobs:
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - id: changed
-        run: bash .github/scripts/ci/changed.sh backend
+        run: |
+          bash .github/scripts/ci/changed.sh backend
+          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - parallel:
+          - uses: actions/cache@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/suite-sqlite-site
+              key: ${{ steps.changed.outputs.sqlite_site }}
+          - uses: actions/cache@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/suite-bundles
+              key: ${{ steps.changed.outputs.bundles }}
+          - uses: actions/cache/restore@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/backend-timings
+              key: backend-timings-${{ github.sha }}
+              restore-keys: backend-timings-
       - name: Prepare
         if: steps.changed.outputs.run == '1'
         run: bash .github/scripts/ci/backend.sh
+        env:
+          SKIP_CHECKS: ${{ strategy.job-index }}
       - name: Test
         if: steps.changed.outputs.run == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench
-        run: pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1
+        run: |
+          mkdir -p ~/.cache/backend-timings
+          pilot frappe --site test_site run-tests --app suite --workers "$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")" \
+            --shard ${{ matrix.shard }} --retries 1 --timings-path ~/.cache/backend-timings/timings.json --write-timings "$RUNNER_TEMP/timings.json"
+      - uses: actions/upload-artifact@v7
+        if: steps.changed.outputs.run == '1' && github.event_name != 'pull_request'
+        with:
+          name: backend-timings-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/timings.json
+
+  mail:
+    name: Mail and Calendar
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - *git
+      - *checkout
+      - id: changed
+        run: |
+          bash .github/scripts/ci/changed.sh mail
+          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - &sites
+        parallel:
+          - uses: actions/cache@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/frappe-site
+              key: ${{ steps.changed.outputs.frappe_site }}
+          - uses: actions/cache@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/suite-site
+              key: ${{ steps.changed.outputs.suite_site }}
+      - name: Test
+        if: steps.changed.outputs.run == '1'
+        run: bash .github/scripts/ci/mail.sh
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: mail-logs
+          path: ${{ runner.temp }}/bench-logs/
 
   e2e:
     name: E2E ${{ matrix.suite }} ${{ matrix.shard }}

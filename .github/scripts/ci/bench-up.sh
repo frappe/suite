@@ -4,6 +4,7 @@
 #   ASSETS          artifacts of the built frontend to unpack; "" for none
 #   BROWSERS        Playwright browsers to install
 #   WEB_WORKERS     gunicorn processes
+#   MAIL            1 for a mail server, with Mailroom and Suite Cloud connected to it
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
@@ -32,7 +33,7 @@ queues() {
 # A site with Frappe alone, and one with Suite as well, come from a dump where the job restored one from the cache.
 frappe_site() {
   cd "$bench"
-  if [[ -f "$suite_snapshot/dump.sql" ]]; then
+  if [[ -f "$snapshot/dump.sql" && -f "$suite_snapshot/dump.sql" ]]; then
     restore_site "$site" "$suite_snapshot"
   elif [[ -f "$snapshot/dump.sql" ]]; then
     restore_site "$site" "$snapshot"
@@ -45,9 +46,9 @@ frappe_site() {
 
 suite_site() {
   cd "$bench"
-  if [[ ! -f "$suite_snapshot/dump.sql" ]]; then
+  if ! installed "$site" suite; then
     pilot frappe --site "$site" install-app suite
-    mkdir -p "$suite_snapshot"
+    rm -rf "$suite_snapshot"; mkdir -p "$suite_snapshot"
     dump_site "$site" "$suite_snapshot"
   fi
   merge_site_config "$site" "${SITE_CONFIG:-{\}}"
@@ -96,10 +97,12 @@ task suite_site frappe_site suite
 task e2e_deps
 task mdb
 task browsers e2e_deps
-task processes suite queues
-task assets suite
 task web processes suite_site
-task warm web assets
+if [[ -n "${ASSETS:-}" ]]; then
+  task assets suite
+  task warm web assets
+fi
 if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
+if [[ "${MAIL:-}" == 1 ]]; then source "$here/mail-tasks.sh"; else task processes suite queues; fi
 finish
 cat "$RUNNER_TEMP/assets.log" 2> /dev/null || true

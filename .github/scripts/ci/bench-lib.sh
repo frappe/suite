@@ -26,6 +26,8 @@ merge_site_config() {
   printf '%s\n' "$merged" > "$file"
 }
 
+installed() { mariadb "${db[@]}" -N -e "SELECT 1 FROM \`tabInstalled Application\` WHERE app_name = '$2'" "$(site_config "$1" .db_name)" | grep -q 1; }
+
 dump_site() {
   cp -a "$bench/sites/$1" "$2/site"
   mariadb-dump "${db[@]}" --single-transaction --hex-blob "$(site_config "$1" .db_name)" > "$2/dump.sql"
