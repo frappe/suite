@@ -63,7 +63,7 @@ function versionLabel(version: DocumentVersion) {
 }
 
 function labelClass(version: DocumentVersion) {
-  return version.label ? 'text-ink-gray-8' : 'text-ink-gray-5'
+  return version.label ? 'text-ink-gray-8' : 'text-ink-gray-6'
 }
 
 function byline(version: DocumentVersion) {
