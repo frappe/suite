@@ -198,6 +198,11 @@ export class SharedWorkbook {
     return place && this.grid.text(place)
   }
 
+  typedText(tab: string, r: string, c: string): string | undefined {
+    const place = this.grid.at(tab, r, c)
+    return place?.tab.content.typed.get(place.r, place.c)
+  }
+
   cellMeaning(tab: string, r: string, c: string): CellText | null {
     const place = this.grid.at(tab, r, c)
     return place && this.grid.meaning(place)
