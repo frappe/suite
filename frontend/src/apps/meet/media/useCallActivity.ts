@@ -13,10 +13,10 @@ import { useReactions } from '../composables/useReactions'
 import { useReactionStore } from '../composables/useReactionStore'
 import { isUnknownRecord } from '../types'
 import audioNotifications from '../utils/audioNotifications'
-import type { createPlatformChat } from './platformChat'
+import type { createChat } from './chat'
 
-export function usePlatformActivity(
-  transport: ReturnType<typeof createPlatformChat>['activity'],
+export function useCallActivity(
+  transport: ReturnType<typeof createChat>['activity'],
   currentUser: Pick<CurrentUser, 'currentUser'>,
 ) {
   const hands = useRaiseHandStore()

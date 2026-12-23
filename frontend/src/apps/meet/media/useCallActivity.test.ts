@@ -12,8 +12,8 @@ import { usePollStore } from '../composables/usePollStore'
 import { useRaiseHandStore } from '../composables/useRaiseHandStore'
 import { useReactionStore } from '../composables/useReactionStore'
 import audioNotifications from '../utils/audioNotifications'
-import { createPlatformChat } from './platformChat'
-import { usePlatformActivity } from './usePlatformActivity'
+import { createChat } from './chat'
+import { useCallActivity } from './useCallActivity'
 
 vi.mock('frappe-ui', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('../utils/audioNotifications', () => ({
@@ -82,7 +82,7 @@ describe('call activity', () => {
           ? { ...access(), ...snapshot, messages: [] }
           : { ok: true },
       )
-    const platform = createPlatformChat(
+    const callChat = createChat(
       () => connection,
       () => socket,
     )
@@ -102,9 +102,9 @@ describe('call activity', () => {
     const root = document.createElement('div')
     const app = createApp({
       setup() {
-        const activity = usePlatformActivity(platform.activity, currentUser)
+        const activity = useCallActivity(callChat.activity, currentUser)
         dispose = activity.setup(notify)
-        platform.setAccess(access())
+        callChat.setAccess(access())
         sendReaction = activity.sendReaction
         toggleHand = activity.toggleHand
         return () => h(PollControls)
@@ -114,7 +114,7 @@ describe('call activity', () => {
     onTestFinished(() => {
       dispose()
       reactions.$reset()
-      platform.setAccess(undefined)
+      callChat.setAccess(undefined)
       app.unmount()
       mutation.mockRestore()
       vi.useRealTimers()
@@ -143,7 +143,7 @@ describe('call activity', () => {
       }) {
         snapshot = value
         revision++
-        platform.setAccess(access())
+        callChat.setAccess(access())
       },
     }
   }

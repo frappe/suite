@@ -3,9 +3,9 @@ import { effectScope, ref } from 'vue'
 
 import { TransportError } from '@/platform/transport'
 
-import type { MediaSnapshot, PlatformSdk } from './platformSdk'
 import type { CallRoute } from './route'
-import { usePlatformConnection } from './usePlatformConnection'
+import type { MediaSdk, MediaSnapshot } from './sdk'
+import { useConnection } from './useConnection'
 
 const mocks = vi.hoisted(() => {
   const scope = { setTag: vi.fn(), setContext: vi.fn() }
@@ -35,7 +35,7 @@ vi.mock('@/api', () => ({
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ status: ref('authenticated') }),
 }))
-vi.mock('./platformSdk', () => ({ loadPlatformSdk: mocks.loadSdk }))
+vi.mock('./sdk', () => ({ loadSdk: mocks.loadSdk }))
 
 const route: CallRoute = {
   call: 'test-call',
@@ -69,7 +69,7 @@ async function fixture(
   }
   const peer = { connection: 'remote-connection', subject: 'remote-participant' }
   let listener: (() => void) | undefined
-  let recovery: ConstructorParameters<PlatformSdk['MeetingSession']>[0]['recovery'] | undefined
+  let recovery: ConstructorParameters<MediaSdk['MeetingSession']>[0]['recovery'] | undefined
   const emit = (patch: Partial<MediaSnapshot>) => {
     snapshot = { ...snapshot, ...patch }
     listener?.()
@@ -91,7 +91,7 @@ async function fixture(
   mocks.loadSdk.mockResolvedValue({
     AuthorizationError,
     MeetingSession: class {
-      constructor(options: ConstructorParameters<PlatformSdk['MeetingSession']>[0]) {
+      constructor(options: ConstructorParameters<MediaSdk['MeetingSession']>[0]) {
         recovery = options.recovery
         mocks.sessionOptions(options)
       }
@@ -112,9 +112,7 @@ async function fixture(
     },
   })
   const scope = effectScope()
-  const connection = scope.run(() =>
-    usePlatformConnection('test-room', Promise.resolve(route), vi.fn()),
-  )!
+  const connection = scope.run(() => useConnection('test-room', Promise.resolve(route), vi.fn()))!
   await connection.enter()
   return { connection, emit, peer, recovery: recovery!, stop: () => scope.stop() }
 }
@@ -274,7 +272,7 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   const scope = effectScope()
   const encrypted = { ...route, end_to_end_encrypted: true }
   const connection = scope.run(() =>
-    usePlatformConnection('test-room', Promise.resolve(encrypted), vi.fn()),
+    useConnection('test-room', Promise.resolve(encrypted), vi.fn()),
   )!
   await connection.enter()
   expect(connection.state.value).toBe('preview')

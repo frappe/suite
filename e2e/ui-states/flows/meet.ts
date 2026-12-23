@@ -419,7 +419,7 @@ async function menuItem(page: Page, menu: string, label: string) {
 export const meet = defineFlow<Event, BaseScene>({
 	id: "meet",
 	title: "Meet",
-	source: "frontend/src/apps/meet/pages/PlatformMeeting.vue",
+	source: "frontend/src/apps/meet/pages/Meeting.vue",
 	open: openMeetScene,
 	machine,
 	async enter(scene) {

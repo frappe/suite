@@ -8,7 +8,7 @@ import {
   type CaptureOptions,
   type RecordingState,
 } from '../utils/capturePresentation'
-import type { MediaSnapshot, PlatformSession } from './platformSdk'
+import type { MediaSnapshot, MeetingSession } from './sdk'
 
 const REFUSALS = {
   action_denied: () => __('Only hosts and co-hosts can record.'),
@@ -30,8 +30,8 @@ function refusal(error: unknown) {
   return isRefusal(code) ? REFUSALS[code]() : __('Could not start capture')
 }
 
-export function usePlatformRecording(
-  client: Ref<PlatformSession | undefined>,
+export function useRecording(
+  client: Ref<MeetingSession | undefined>,
   snapshot: Ref<MediaSnapshot | undefined>,
   allowed: () => boolean,
   transcriptionAllowed: () => boolean = () => false,

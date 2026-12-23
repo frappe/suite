@@ -11,9 +11,7 @@
             class="h-full w-full"
             :participant="previewParticipant"
             :is-local="true"
-            :is-video-enabled="
-              isCameraOn && (useStockAdmission || Boolean(mediaStream?.getVideoTracks().length))
-            "
+            :is-video-enabled="isCameraOn && Boolean(mediaStream?.getVideoTracks().length)"
             :is-audio-enabled="isMicOn"
             :audio-stream="mediaStream"
             :video-ref="previewVideoRef"
@@ -62,7 +60,7 @@
             alignment="left"
           />
           <div
-            v-else-if="!isGuest && !useStockAdmission && props.previewParticipants === undefined"
+            v-else-if="!isGuest && props.previewParticipants === undefined"
             class="min-h-[4.5rem]"
           />
 
@@ -82,7 +80,6 @@
               type="submit"
               variant="solid"
               size="lg"
-              :loading="isConnecting"
               :disabled="isGuest && !guestName.trim()"
               class="w-full"
             >
@@ -124,7 +121,6 @@ const props = defineProps<{
   mediaStream?: MediaStream | null
   cameraPermissionGranted?: boolean
   microphonePermissionGranted?: boolean
-  isConnecting?: boolean
   currentUserName?: string
   setLocalVideoRef?: ((el: HTMLVideoElement | null) => void) | null
 }>()
@@ -186,7 +182,6 @@ watch(guestNameInputRef, (inputRef) => {
 })
 
 const handleJoin = () => {
-  if (props.isConnecting) return
   if (isGuest.value) emit('request-guest-join', guestName.value.trim())
   else emit('join-from-preview')
 }

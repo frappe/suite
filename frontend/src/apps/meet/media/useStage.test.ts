@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest'
 import { createApp, defineComponent, effectScope, nextTick, ref, shallowRef } from 'vue'
 
 import { useMeetingStage } from '../composables/useMeetingStage'
-import type { MediaSnapshot, PlatformSession } from './platformSdk'
-import { usePlatformStage } from './usePlatformStage'
+import type { MediaSnapshot, MeetingSession } from './sdk'
+import { useStage } from './useStage'
 
 function mountDemandStage(
   publications: MediaSnapshot['publications'],
@@ -19,7 +19,7 @@ function mountDemandStage(
     visibleCameraLimit: 16,
   })
   const setReceiverDemand = vi.fn().mockResolvedValue({ revision: 1 })
-  const client = shallowRef<PlatformSession>({
+  const client = shallowRef<MeetingSession>({
     getSnapshot: () => snapshot.value,
     subscribe: () => () => {},
     join: vi.fn(),
@@ -39,7 +39,7 @@ function mountDemandStage(
   const app = createApp({
     components: { Stage },
     setup() {
-      usePlatformStage(snapshot, ref({ user_id: 'local' }), () => () => {}, client)
+      useStage(snapshot, ref({ user_id: 'local' }), () => () => {}, client)
     },
     template: '<Stage />',
   })
@@ -156,10 +156,10 @@ it('offers playback recovery for every blocked microphone without a camera', asy
   const firstPlay = vi.spyOn(first, 'play').mockResolvedValue()
   const secondPlay = vi.spyOn(second, 'play').mockResolvedValue()
   const reportPlayback = new Map<HTMLMediaElement, (blocked: boolean) => void>()
-  let stage: ReturnType<typeof usePlatformStage>
+  let stage: ReturnType<typeof useStage>
   const app = createApp({
     setup() {
-      stage = usePlatformStage(
+      stage = useStage(
         snapshot,
         ref({ user_id: 'local' }),
         (element, _track, _onError, onBlocked) => {
@@ -284,7 +284,7 @@ it('shows the people you expect until the call lists them, in the same tiles', (
   ])
   const scope = effectScope()
   const { participants } = scope.run(() =>
-    usePlatformStage(
+    useStage(
       snapshot,
       ref({ user_id: 'local' }),
       () => () => {},

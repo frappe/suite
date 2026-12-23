@@ -5,7 +5,7 @@ import type { SocketLike } from '@/platform/realtime'
 import { TransportError } from '@/platform/transport'
 
 import { createCallEncryption, type CallEncryption } from './callEncryption'
-import { createPlatformChat } from './platformChat'
+import { createChat } from './chat'
 
 const mutation = vi.hoisted(() => vi.fn())
 vi.mock('@/api', async (importOriginal) => ({
@@ -52,7 +52,7 @@ function setup(getEncryption: () => CallEncryption | undefined = () => undefined
     },
   }
   return {
-    ...createPlatformChat(
+    ...createChat(
       () => connection,
       () => socket,
       getEncryption,

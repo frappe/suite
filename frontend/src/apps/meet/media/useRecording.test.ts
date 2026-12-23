@@ -2,8 +2,8 @@ import { toast } from 'frappe-ui'
 import { expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 
-import type { MediaSnapshot, PlatformSession } from './platformSdk'
-import { usePlatformRecording } from './usePlatformRecording'
+import type { MediaSnapshot, MeetingSession } from './sdk'
+import { useRecording } from './useRecording'
 
 vi.mock('frappe-ui', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -30,7 +30,7 @@ function fixture() {
       }
     },
   )
-  const client = shallowRef<PlatformSession>({
+  const client = shallowRef<MeetingSession>({
     getSnapshot: () => snapshot.value,
     subscribe: () => () => {},
     join: vi.fn(),
@@ -46,7 +46,7 @@ function fixture() {
   const transcribe = ref(false)
   const scope = effectScope()
   const recording = scope.run(() =>
-    usePlatformRecording(
+    useRecording(
       client,
       snapshot,
       () => host.value,

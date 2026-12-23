@@ -159,7 +159,7 @@
 
     <template v-else>
       <MeetingPreview
-        :preview-participants="route.participants ?? []"
+        :preview-participants="route.participants"
         :meeting-id="meetingId"
         :meeting-title="title"
         :is-camera-on="isOn('camera')"
@@ -307,16 +307,16 @@ import {
   setMicEnabled,
 } from '../data/mediaPreferences'
 import { setShowStatsForNerds, showStatsForNerds } from '../data/statsPreferences'
-import { createPlatformChat } from '../media/platformChat'
-import { usePlatformDiagnostics } from '../media/platformDiagnostics'
-import type { Source } from '../media/platformSdk'
+import { createChat } from '../media/chat'
+import { useDiagnostics } from '../media/diagnostics'
 import type { CallRoute } from '../media/route'
-import { usePlatformActivity } from '../media/usePlatformActivity'
-import { usePlatformCaptions } from '../media/usePlatformCaptions'
-import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
-import { usePlatformMediaEffects } from '../media/usePlatformMediaEffects'
-import { usePlatformRecording } from '../media/usePlatformRecording'
-import { usePlatformStage } from '../media/usePlatformStage'
+import type { Source } from '../media/sdk'
+import { useCallActivity } from '../media/useCallActivity'
+import { useCaptions } from '../media/useCaptions'
+import { useConnection, type HostAction } from '../media/useConnection'
+import { useMediaEffects } from '../media/useMediaEffects'
+import { useRecording } from '../media/useRecording'
+import { useStage } from '../media/useStage'
 import { useSocket } from '../socket'
 import audioNotificationManager from '../utils/audioNotifications'
 import { copyMeetingLink } from '../utils/meetingLink'
@@ -324,7 +324,7 @@ import { copyMeetingLink } from '../utils/meetingLink'
 const session = useSession()
 const router = useRouter()
 
-const props = defineProps<{ meetingId: string; route: CallRoute }>()
+const props = defineProps<{ meetingId: string; route: Promise<CallRoute> }>()
 const emit = defineEmits<{ 'reload-route': [] }>()
 const {
   client,
@@ -346,11 +346,14 @@ const {
   isRecovering,
   guestProof,
   encryption,
-} = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
+} = useConnection(props.meetingId, props.route, () => emit('reload-route'))
 
-const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
-  usePlatformCaptions(client, snapshot, () => state.value === 'joined' && route.value.captions)
-usePlatformMediaEffects(client, snapshot)
+const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } = useCaptions(
+  client,
+  snapshot,
+  () => state.value === 'joined' && route.value.captions,
+)
+useMediaEffects(client, snapshot)
 
 const previewDetails = useQuery(api.meet.rooms.preview, () => ({ meeting_id: props.meetingId }))
 const title = computed(() => previewDetails.data?.title || props.meetingId)
@@ -379,12 +382,12 @@ const local = computed(() => {
     is_guest: session.status.value !== 'authenticated',
   }
 })
-const platformChat = createPlatformChat(chatParams, undefined, () => encryption.value)
+const callChat = createChat(chatParams, undefined, () => encryption.value)
 const chatUser = computed(() => ({
   user_id: chatAccess.value?.participantId,
   full_name: local.value.full_name,
 }))
-const activity = usePlatformActivity(platformChat.activity, { currentUser: chatUser })
+const activity = useCallActivity(callChat.activity, { currentUser: chatUser })
 const isReactionPickerOpen = ref(false)
 const isHandRaised = computed(() =>
   activity.hands.isHandRaised(chatAccess.value?.participantId ?? ''),
@@ -416,7 +419,7 @@ const {
   resumeRemoteAudio,
   setRemoteAudio,
   startSpeakerDetection,
-} = usePlatformStage(
+} = useStage(
   computed(() =>
     snapshot.value?.participants.some((peer) => peer.local) ? snapshot.value : undefined,
   ),
@@ -488,7 +491,7 @@ const headerVisible = computed(
 watch(isOnStage, (onStage) => {
   if (!onStage) isToolbarVisible.value = true
 })
-const recording = usePlatformRecording(
+const recording = useRecording(
   client,
   snapshot,
   () => canManage.value && route.value.recording,
@@ -512,7 +515,7 @@ const chatNames = computed(() =>
 const participantNames = computed(() =>
   Object.fromEntries(peers.value.map((peer) => [peer.connection, peer.name ?? peer.subject])),
 )
-const diagnostics = usePlatformDiagnostics({
+const diagnostics = useDiagnostics({
   client,
   snapshot,
   route,
@@ -537,7 +540,7 @@ const captionParticipants = computed(() =>
 const chat = useChat({
   chatStore,
   currentUser: { currentUser: chatUser },
-  transport: platformChat.transport,
+  transport: callChat.transport,
 })
 const panelOpen = computed(() => peopleOpen.value || chatStore.isChatOpen)
 
@@ -567,10 +570,10 @@ watch(
     if (!joined) return
     const disposeEvents = chat.setupChatEvents(showMeetingNotification)
     const disposeActivity = activity.setup(showMeetingNotification)
-    const stopAccess = watch(chatAccess, platformChat.setAccess, { immediate: true })
+    const stopAccess = watch(chatAccess, callChat.setAccess, { immediate: true })
     onCleanup(() => {
       stopAccess()
-      platformChat.setAccess(undefined)
+      callChat.setAccess(undefined)
       disposeEvents()
       clearMeetingNotifications()
       disposeActivity()
@@ -828,7 +831,7 @@ async function toggleSource(
     }
     if (source !== 'screen') (source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
     if (source === 'mic' && enabled && isHandRaised.value) {
-      await platformChat.activity.sendRaiseHand(false).catch((error: unknown) => {
+      await callChat.activity.sendRaiseHand(false).catch((error: unknown) => {
         console.error('Failed to lower hand on unmute:', error)
       })
     }
@@ -914,17 +917,18 @@ async function leave() {
   if (!signedIn) await goHome()
 }
 
-const connection = useConnectionState()
 onMounted(async () => {
-  const joinNow = connection.justCreated === props.meetingId
-  connection.justCreated = ''
   document.addEventListener('fullscreenchange', syncFullscreen)
   loadMediaPreferences()
-  await Promise.all([
-    micEnabled.value && setPreview('mic', true),
-    cameraEnabled.value && setPreview('camera', true),
-  ])
-  if (joinNow && !isDisposed && state.value === 'preview') join()
+  opening.value = { mic: micEnabled.value, camera: cameraEnabled.value }
+  await routeLoaded
+  if (isDisposed) return
+  connection.justCreated = ''
+  void import('./Home.vue').catch(() => undefined)
+  if (opening.value.mic) void setPreview('mic', true)
+  if (opening.value.camera) void setPreview('camera', true)
+  if (isJoiningNewMeeting.value) join()
+  isJoiningNewMeeting.value = false
 })
 onBeforeRouteLeave(() => {
   if (connection.justCreated === props.meetingId) connection.justCreated = ''

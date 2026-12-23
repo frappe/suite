@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { client } from '@/api'
 import type { SocketLike } from '@/platform/realtime'
 
-import { createPlatformChat } from '../../media/platformChat'
+import { createChat } from '../../media/chat'
 import { useChat } from '../useChat'
 import { useChatStore, type ChatMessage, type ChatStore } from '../useChatStore'
 
@@ -95,7 +95,7 @@ describe('useChat', () => {
     const mutation = vi.spyOn(client, 'mutation').mockImplementation(async (operation, input) => {
       return operation.publicName === 'chat.history' ? snapshot : send(input)
     })
-    const platform = createPlatformChat(
+    const callChat = createChat(
       () => ({ meeting_id: 'meeting', call_id: 'call', connection_id: 'connection' }),
       () => socket,
     )
@@ -107,7 +107,7 @@ describe('useChat', () => {
     })
     const emitSnapshot = (value: unknown) => {
       snapshot = { ...snapshot, ...fromPartial<typeof snapshot>(value), revision: ++revision }
-      platform.setAccess(access())
+      callChat.setAccess(access())
     }
     const emitChatMessage = (value: unknown) => {
       listeners.get('meet_chat')?.({
@@ -119,13 +119,13 @@ describe('useChat', () => {
     const chat = useChat({
       chatStore,
       currentUser: fromPartial(currentUser),
-      transport: platform.transport,
+      transport: callChat.transport,
     })
     const disposeEvents = chat.setupChatEvents(notify)
-    platform.setAccess(access())
+    callChat.setAccess(access())
     onTestFinished(() => {
       disposeEvents()
-      platform.setAccess(undefined)
+      callChat.setAccess(undefined)
       mutation.mockRestore()
     })
     return { chat, emitSnapshot, emitChatMessage, send }

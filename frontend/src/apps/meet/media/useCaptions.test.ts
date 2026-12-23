@@ -2,8 +2,8 @@ import { toast } from 'frappe-ui'
 import { expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 
-import type { MediaSnapshot, PlatformSession } from './platformSdk'
-import { usePlatformCaptions } from './usePlatformCaptions'
+import type { MediaSnapshot, MeetingSession } from './sdk'
+import { useCaptions } from './useCaptions'
 
 vi.mock('frappe-ui', () => ({ toast: { error: vi.fn() } }))
 
@@ -21,7 +21,7 @@ function fixture() {
     snapshot.value = { ...snapshot.value, captions: { enabled, items: [], sources: {} } }
     return { enabled }
   })
-  const client = shallowRef<PlatformSession>({
+  const client = shallowRef<MeetingSession>({
     getSnapshot: () => snapshot.value,
     subscribe: () => () => {},
     join: vi.fn(),
@@ -35,7 +35,7 @@ function fixture() {
   })
   const admitted = ref(true)
   const scope = effectScope()
-  const captions = scope.run(() => usePlatformCaptions(client, snapshot, () => admitted.value))!
+  const captions = scope.run(() => useCaptions(client, snapshot, () => admitted.value))!
   return { client, snapshot, toggle, admitted, captions, stop: () => scope.stop() }
 }
 

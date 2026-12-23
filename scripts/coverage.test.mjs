@@ -13,7 +13,7 @@ test('coverage retains untested TypeScript and Vue sources with package subpaths
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-coverage-'))
   const sources = [
     'src/apps/mail/composables/useComposeMail.ts',
-    'src/apps/meet/media/usePlatformConnection.ts',
+    'src/apps/meet/media/useConnection.ts',
     'src/apps/meet/components/ChatPanel.vue',
     'src/composition/onboarding/SetupView.vue',
   ]

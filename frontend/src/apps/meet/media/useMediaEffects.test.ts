@@ -10,8 +10,8 @@ import {
   setSelectedBackgroundImage,
 } from '../data/backgroundEffects'
 import { setNoiseCancellationEnabled } from '../data/mediaPreferences'
-import type { LocalInput, MediaProcessor, MediaSnapshot, PlatformSession } from './platformSdk'
-import { usePlatformMediaEffects } from './usePlatformMediaEffects'
+import type { LocalInput, MediaProcessor, MediaSnapshot, MeetingSession } from './sdk'
+import { useMediaEffects } from './useMediaEffects'
 
 interface ErrorRef {
   value: string | null
@@ -73,12 +73,12 @@ function mount() {
   const setProcessor = vi
     .fn<(source: LocalInput, processor: MediaProcessor | undefined) => Promise<void>>()
     .mockResolvedValue(undefined)
-  const client = shallowRef<PlatformSession | undefined>(
-    fromPartial<PlatformSession>({ setProcessor }),
+  const client = shallowRef<MeetingSession | undefined>(
+    fromPartial<MeetingSession>({ setProcessor }),
   )
   const snapshot = shallowRef<MediaSnapshot | undefined>(emptySnapshot())
   const scope = effectScope()
-  scope.run(() => usePlatformMediaEffects(client, snapshot))
+  scope.run(() => useMediaEffects(client, snapshot))
   return { setProcessor, client, snapshot, stop: () => scope.stop() }
 }
 
@@ -104,7 +104,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('usePlatformMediaEffects', () => {
+describe('useMediaEffects', () => {
   it('registers, updates, and clears the camera background processor on Flock', async () => {
     const { setProcessor, stop } = mount()
     const processedTrack = makeTrack('processed-video', 'video')

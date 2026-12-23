@@ -2,6 +2,7 @@ export type Platform = 'win' | 'mac' | 'linux' | 'unknown'
 
 export interface ParticipantPreview {
   user_id: string
+  subject: string
   full_name: string
   avatar_url?: string
   is_guest?: boolean
@@ -9,6 +10,7 @@ export interface ParticipantPreview {
 
 export interface Participant {
   user_id: string
+  tile_key?: string
   user_name: string
   avatar: string | null
   initials: string

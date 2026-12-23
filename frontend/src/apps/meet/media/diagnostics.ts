@@ -11,13 +11,8 @@ import {
   type RTCStatsSnapshot,
   type RTCStreamStats,
 } from './callStats'
-import type {
-  InboundStatEntry,
-  MediaPublication,
-  MediaSnapshot,
-  PlatformSession,
-} from './platformSdk'
 import type { CallRoute } from './route'
+import type { InboundStatEntry, MediaPublication, MediaSnapshot, MeetingSession } from './sdk'
 
 type TransportMode = CallRoute['transport']
 
@@ -47,9 +42,7 @@ const finite = (value: unknown) =>
 const remoteSource = (pub: MediaPublication | undefined, kind: 'audio' | 'video') =>
   pub?.source === 'screen' ? 'remote screen' : kind === 'audio' ? 'remote audio' : 'remote video'
 
-export function derivePlatformQuality(
-  snapshot: MediaSnapshot | undefined,
-): RTCStatsSnapshot['quality'] {
+export function deriveQuality(snapshot: MediaSnapshot | undefined): RTCStatsSnapshot['quality'] {
   if (isStopped(snapshot)) return 'unknown'
   const health = snapshot!.mediaHealth ?? []
   if (snapshot!.recovery || health.some((entry) => entry.state === 'exhausted')) return 'critical'
@@ -58,7 +51,7 @@ export function derivePlatformQuality(
   return snapshot!.state === 'joined' ? 'good' : 'unknown'
 }
 
-export function derivePlatformLifecycle(snapshot: MediaSnapshot | undefined): string {
+export function deriveLifecycle(snapshot: MediaSnapshot | undefined): string {
   if (isStopped(snapshot)) return 'stopped'
   if (snapshot!.recovery) return 'recovering'
   const health = snapshot!.mediaHealth ?? []
@@ -90,7 +83,7 @@ function streamSettings(track: MediaStreamTrack | undefined) {
   }
 }
 
-export function buildPlatformStatsSnapshot(
+export function buildStatsSnapshot(
   snapshot: MediaSnapshot | undefined,
   transport: TransportMode,
   inboundStats: readonly InboundStatEntry[] | undefined,
@@ -168,7 +161,7 @@ export function buildPlatformStatsSnapshot(
   const transportState = transportStateFor(snapshot)
   return {
     timestamp: now,
-    quality: derivePlatformQuality(snapshot),
+    quality: deriveQuality(snapshot),
     downloadBitrate,
     ...routeFields(transport),
     signalingConnected: snapshot.state === 'joined' || snapshot.state === 'connected',
@@ -203,8 +196,8 @@ export function buildCallDiagnostics(
   }
 }
 
-export function usePlatformDiagnostics(options: {
-  client: Ref<Pick<PlatformSession, 'inboundStats'> | undefined>
+export function useDiagnostics(options: {
+  client: Ref<Pick<MeetingSession, 'inboundStats'> | undefined>
   snapshot: Ref<MediaSnapshot | undefined>
   route: Ref<CallRoute>
   active: Ref<boolean>
@@ -216,7 +209,7 @@ export function usePlatformDiagnostics(options: {
   let lastRecovery: string | undefined
   let lastExhausted = false
 
-  const lifecycleState = computed(() => derivePlatformLifecycle(options.snapshot.value))
+  const lifecycleState = computed(() => deriveLifecycle(options.snapshot.value))
   const readInbound = () => options.client.value?.inboundStats?.()
 
   function recordRecovery(state: MeetingRecoveryState, detail?: string) {
@@ -252,7 +245,7 @@ export function usePlatformDiagnostics(options: {
         try {
           const inbound = await readInbound()
           if (cancelled) return
-          statsSnapshot.value = buildPlatformStatsSnapshot(
+          statsSnapshot.value = buildStatsSnapshot(
             options.snapshot.value,
             options.route.value.transport,
             inbound,
@@ -285,7 +278,7 @@ export function usePlatformDiagnostics(options: {
     )
     return {
       meetingId,
-      networkQuality: derivePlatformQuality(options.snapshot.value),
+      networkQuality: deriveQuality(options.snapshot.value),
       localStream: localTracks.length ? new MediaStream(localTracks) : null,
       diagnostics: buildCallDiagnostics(
         options.snapshot.value,

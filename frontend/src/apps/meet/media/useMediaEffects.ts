@@ -17,7 +17,7 @@ import {
   selectedBackgroundImage,
 } from '../data/backgroundEffects'
 import { noiseCancellationEnabled } from '../data/mediaPreferences'
-import type { LocalInput, MediaProcessor, MediaSnapshot, PlatformSession } from './platformSdk'
+import type { LocalInput, MediaProcessor, MediaSnapshot, MeetingSession } from './sdk'
 
 const isObsoleteError = (cause: unknown): boolean =>
   cause !== null &&
@@ -43,8 +43,8 @@ function checkedTrack(
   return track
 }
 
-export function usePlatformMediaEffects(
-  client: Ref<PlatformSession | undefined>,
+export function useMediaEffects(
+  client: Ref<MeetingSession | undefined>,
   snapshot: Ref<MediaSnapshot | undefined>,
 ): void {
   const backgroundEffects = useBackgroundEffects({ autoCleanupOnUnmount: false })
@@ -63,7 +63,7 @@ export function usePlatformMediaEffects(
     () => backgroundBlurEnabled.value || backgroundImageEnabled.value || autoFramingEnabled.value,
   )
 
-  const applied: Partial<Record<LocalInput, PlatformSession>> = {}
+  const applied: Partial<Record<LocalInput, MeetingSession>> = {}
   let activeCameraSession: Awaited<
     ReturnType<typeof backgroundEffects.applyBackgroundEffects>
   > | null = null
@@ -111,7 +111,7 @@ export function usePlatformMediaEffects(
 
   function sync(
     source: LocalInput,
-    instance: PlatformSession | undefined,
+    instance: MeetingSession | undefined,
     enabled: boolean,
   ): boolean {
     if (!instance?.setProcessor) {

@@ -7,18 +7,13 @@ import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
 import { canEncryptCalls, createCallEncryption, type CallEncryption } from './callEncryption'
-import type { PlatformChatAccess } from './platformChat'
-import {
-  loadPlatformSdk,
-  type MediaGrant,
-  type MediaSnapshot,
-  type PlatformSession,
-} from './platformSdk'
-import { errorCodeOf, PlatformTelemetry } from './platformTelemetry'
+import type { ChatAccess } from './chat'
 import type { CallRoute } from './route'
+import { loadSdk, type MediaGrant, type MediaSnapshot, type MeetingSession } from './sdk'
+import { CallTelemetry, errorCodeOf } from './telemetry'
 
 interface Admission {
-  chat?: PlatformChatAccess
+  chat?: ChatAccess
   status: 'joined' | 'waiting' | 'conflict' | 'route_changed' | 'denied'
   route?: CallRoute
   grant?: MediaGrant
@@ -29,7 +24,7 @@ interface Admission {
 }
 
 interface CallStatus {
-  chat?: PlatformChatAccess
+  chat?: ChatAccess
   status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended' | 'attachment_replaced'
   route?: CallRoute
   role?: 'host' | 'cohost' | 'member'
@@ -58,15 +53,14 @@ const messages = () => ({
   encryption_unsupported: __('Update your browser to join this end-to-end encrypted meeting.'),
 })
 
-export function usePlatformConnection(
+export function useConnection(
   meetingId: string,
-  initialRoute: CallRoute,
+  loading: Promise<CallRoute>,
   reloadRoute: () => void,
 ) {
   const session = useSession()
 
-  const route = shallowRef<AlternateMediaRoute>({
-    backend: 'alternate',
+  const route = shallowRef<CallRoute>({
     call: null,
     end_to_end_encrypted: false,
     e2ee_pending: false,
@@ -77,17 +71,17 @@ export function usePlatformConnection(
   })
   const routeLoaded = loading.then((loaded) => {
     route.value = loaded
-    void loadPlatformSdk().then(
+    void loadSdk().then(
       (loadedSdk) => (sdk.value ??= loadedSdk),
       () => undefined,
     )
   })
-  const sdk = shallowRef<Awaited<ReturnType<typeof loadPlatformSdk>>>()
-  const client = shallowRef<PlatformSession>()
+  const sdk = shallowRef<Awaited<ReturnType<typeof loadSdk>>>()
+  const client = shallowRef<MeetingSession>()
   const snapshot = shallowRef<MediaSnapshot>()
   const encryption = shallowRef<CallEncryption>()
   const callState = shallowRef<CallStatus>()
-  const chatAccess = shallowRef<PlatformChatAccess>()
+  const chatAccess = shallowRef<ChatAccess>()
   const state = ref<'preview' | 'connecting' | 'waiting' | 'joined' | 'conflict' | 'closed'>(
     'preview',
   )
@@ -95,7 +89,7 @@ export function usePlatformConnection(
   const closeCode = ref('')
   const guestName = ref('')
   const storageKey = `meet-connection:${meetingId}`
-  const telemetry = new PlatformTelemetry(() => ({
+  const telemetry = new CallTelemetry(() => ({
     meetingId,
     callId: route.value.call,
     transport: route.value.transport,
@@ -200,8 +194,8 @@ export function usePlatformConnection(
   }
 
   async function prepareClient(activation: number) {
-    sdk.value ??= await loadPlatformSdk()
-    const platform = sdk.value
+    sdk.value ??= await loadSdk()
+    const finch = sdk.value
     if (disposed || activation !== epoch) return
     unsubscribe?.()
     closeEncryption()
@@ -215,13 +209,13 @@ export function usePlatformConnection(
     const callEncryption = encryption.value
     let pinnedGrant: Omit<MediaGrant, 'token'> | undefined
     const transport = route.value.transport
-    const options: ConstructorParameters<typeof platform.MeetingSession>[0] = {
+    const options: ConstructorParameters<typeof finch.MeetingSession>[0] = {
       ...callEncryption?.sessionOptions,
       recovery: {
         recapture: true,
         async freshGrant() {
           if (disposed || activation !== epoch || !pinnedGrant) {
-            throw new platform.AuthorizationError('action_denied', 'The call has ended.')
+            throw new finch.AuthorizationError('action_denied', 'The call has ended.')
           }
           let response: Admission
           try {
@@ -233,7 +227,7 @@ export function usePlatformConnection(
                 cause.type === 'GuestAccessDenied' ||
                 (cause.details.fromServer && (cause.status === 401 || cause.status === 403)))
             ) {
-              throw new platform.AuthorizationError('action_denied', 'Meeting access denied.')
+              throw new finch.AuthorizationError('action_denied', 'Meeting access denied.')
             }
             throw cause
           }
@@ -250,7 +244,7 @@ export function usePlatformConnection(
             grant.session !== pinnedGrant.session ||
             grant.incarnation !== pinnedGrant.incarnation
           ) {
-            throw new platform.AuthorizationError('scope_mismatch', 'Meeting media route changed.')
+            throw new finch.AuthorizationError('scope_mismatch', 'Meeting media route changed.')
           }
           applyRoute(response.route)
           return { ...grant, signaling_url: response.signaling_url }
@@ -261,7 +255,7 @@ export function usePlatformConnection(
       options.iceTransportPolicy = 'relay'
       options.turnTransport = transport === 'relay-tcp' ? 'tcp' : 'udp'
     }
-    const instance = new platform.MeetingSession(options)
+    const instance = new finch.MeetingSession(options)
     client.value = instance
     snapshot.value = instance.getSnapshot()
     unsubscribe = instance.subscribe(() => {

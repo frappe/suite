@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/vue'
 
-import type { LocalInput, MediaHealthEntry, MediaSnapshot } from './platformSdk'
+import type { LocalInput, MediaHealthEntry, MediaSnapshot } from './sdk'
 
 interface MediaHealthSummary {
   total: number
@@ -11,13 +11,13 @@ interface MediaHealthSummary {
   attempts: number
 }
 
-interface PlatformTelemetryContext {
+interface TelemetryContext {
   meetingId: string
   callId: string | null
   transport: string
 }
 
-type BreadcrumbData = Partial<PlatformTelemetryContext & MediaHealthSummary> & {
+type BreadcrumbData = Partial<TelemetryContext & MediaHealthSummary> & {
   durationMs?: number
   media?: 'audio' | 'video'
   state?: string
@@ -62,7 +62,7 @@ function summarizeHealth(entries: readonly MediaHealthEntry[]): MediaHealthSumma
   return summary
 }
 
-export class PlatformTelemetry {
+export class CallTelemetry {
   private joinStartedAt: number | null = null
   private recoveryStartedAt: number | null = null
   private lastRecovery: string | undefined
@@ -72,7 +72,7 @@ export class PlatformTelemetry {
   private readonly firstMedia = new Set<'audio' | 'video'>()
 
   constructor(
-    private readonly context: () => PlatformTelemetryContext,
+    private readonly context: () => TelemetryContext,
     private readonly now: () => number = () => performance.now(),
   ) {}
 

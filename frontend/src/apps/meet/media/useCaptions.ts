@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import type { MediaSnapshot, PlatformSession } from './platformSdk'
+import type { MediaSnapshot, MeetingSession } from './sdk'
 
 interface CaptionLine {
   id: string
@@ -13,8 +13,8 @@ interface CaptionLine {
   isFinal: boolean
 }
 
-export function usePlatformCaptions(
-  client: Ref<PlatformSession | undefined>,
+export function useCaptions(
+  client: Ref<MeetingSession | undefined>,
   snapshot: Ref<MediaSnapshot | undefined>,
   isInCall: () => boolean,
 ) {
@@ -68,7 +68,7 @@ export function usePlatformCaptions(
   })
 
   let desiredEnabled = false
-  let pendingClient: PlatformSession | undefined
+  let pendingClient: MeetingSession | undefined
 
   async function reconcile() {
     const instance = client.value

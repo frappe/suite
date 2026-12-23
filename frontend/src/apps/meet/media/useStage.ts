@@ -12,10 +12,9 @@ import {
 import type { User } from '../composables/useCurrentUser'
 import { createGridLayout, type DisplayScreenShare } from '../composables/useGridLayout'
 import { provideMeetingStage, type StageActivity } from '../composables/useMeetingStage'
-import type { Participant, SharedStageState } from '../types'
+import type { Participant, ParticipantPreview, SharedStageState } from '../types'
 import { getInitials } from '../utils/text'
-import type { MediaSnapshot, PlatformSdk, PlatformSession, Source } from './platformSdk'
-import type { PreviewParticipant } from './route'
+import type { MediaSdk, MediaSnapshot, MeetingSession, Source } from './sdk'
 import { StageRanking } from './stageRanking'
 
 const SPEAKER_HOLD_MS = 800
@@ -32,16 +31,16 @@ function holdPicture(video: HTMLMediaElement) {
   video.addEventListener('playing', () => still.remove(), { once: true })
 }
 
-export function usePlatformStage(
+export function useStage(
   snapshot: Ref<MediaSnapshot | undefined>,
   local: Ref<User>,
-  createAttachment: PlatformSdk['attachTrack'],
-  client: Ref<PlatformSession | undefined>,
+  createAttachment: MediaSdk['attachTrack'],
+  client: Ref<MeetingSession | undefined>,
   reportDemandError: () => void = () => {},
   waitingTracks?: Ref<Partial<Record<'mic' | 'camera', MediaStreamTrack>>>,
   activity?: StageActivity,
   avatars?: Ref<Record<string, string>>,
-  expected?: Ref<PreviewParticipant[]>,
+  expected?: Ref<ParticipantPreview[]>,
 ) {
   const localTracks = computed(() => snapshot.value?.localTracks ?? {})
   const previewCamera = computed(() => waitingTracks?.value.camera)

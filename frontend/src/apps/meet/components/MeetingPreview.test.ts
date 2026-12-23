@@ -39,7 +39,7 @@ describe('MeetingPreview', () => {
     expect(active).toContain('Bob')
     expect(active).toContain('Join meeting')
     expect(await renderPreview([])).toContain("You'll be the first to join this meeting")
-    const own = await renderPreview([{ user_id: 'me@x', full_name: 'Me' }])
+    const own = await renderPreview([{ user_id: 'me@x', subject: 'me', full_name: 'Me' }])
     expect(own).toContain("You're in this meeting on another device")
     expect(own).not.toContain("You'll be the first")
   })
@@ -59,7 +59,7 @@ describe('MeetingPreview', () => {
     })
     const loaded = await loadMeetingMediaRoute('r1', new AbortController().signal)
     expect('participants' in loaded && loaded.participants).toEqual([
-      { user_id: 'a@x', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
+      { user_id: 'a@x', subject: 'a', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
     ])
   })
 })

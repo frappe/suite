@@ -107,7 +107,7 @@ export interface InboundStatEntry {
   bytesReceived: number
 }
 
-export interface PlatformSession {
+export interface MeetingSession {
   getSnapshot(): MediaSnapshot
   subscribe(listener: () => void): () => void
   join(url: string, grant: MediaGrant): Promise<void>
@@ -129,7 +129,7 @@ export interface PlatformSession {
   inboundStats?(): Promise<readonly InboundStatEntry[]>
 }
 
-export interface PlatformSdk {
+export interface MediaSdk {
   AuthorizationError: new (code: string, message: string) => Error
   MeetingSession: new (options: {
     iceTransportPolicy?: 'relay'
@@ -141,7 +141,7 @@ export interface PlatformSdk {
       media: { producerId: string; kind: 'audio' | 'video'; connection?: string },
     ) => void
     recovery: { recapture: boolean; freshGrant(): Promise<MediaGrant> }
-  }) => PlatformSession
+  }) => MeetingSession
   attachTrack(
     element: HTMLMediaElement,
     track: MediaStreamTrack,
@@ -150,6 +150,6 @@ export interface PlatformSdk {
   ): () => void
 }
 
-export async function loadPlatformSdk(): Promise<PlatformSdk> {
+export async function loadSdk(): Promise<MediaSdk> {
   return await import('@frappe/finch')
 }

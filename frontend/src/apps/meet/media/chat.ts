@@ -20,7 +20,7 @@ const durableEvents = new Set([
   'poll:update',
 ])
 
-export interface PlatformChatAccess {
+export interface ChatAccess {
   channel: string
   revision: number
   participantId: string
@@ -32,7 +32,7 @@ type HistoryOutput = OutputOf<typeof api.meet.chat.history>
 type Listener = (value: unknown) => void
 type Update = [event: string, value: unknown]
 
-export function createPlatformChat(
+export function createChat(
   getParams: () => HistoryInput | undefined,
   getSocket = getRealtimeSocket,
   getEncryption: () => CallEncryption | undefined = () => undefined,
@@ -40,7 +40,7 @@ export function createPlatformChat(
   const listeners = new Map<string, Listener>()
   const pending = new Map<number, Update[]>()
   let socket: ReturnType<typeof getSocket> | undefined
-  let access: PlatformChatAccess | undefined
+  let access: ChatAccess | undefined
   let revision = -1
   let generation = 0
   let syncing = false
@@ -171,7 +171,7 @@ export function createPlatformChat(
     void sync()
   }
 
-  function setAccess(next: PlatformChatAccess | undefined) {
+  function setAccess(next: ChatAccess | undefined) {
     const previous = access
     access = next
     if (previous?.channel !== next?.channel) {

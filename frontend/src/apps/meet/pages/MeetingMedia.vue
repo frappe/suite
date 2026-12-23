@@ -1,34 +1,28 @@
 <template>
-  <PlatformMeeting
-    v-if="call"
-    :key="meetingId"
-    :meeting-id="meetingId"
-    :route="call"
-    @reload-route="load"
-  />
-  <div v-else class="fixed inset-0 grid place-items-center bg-surface-base" data-theme="dark">
+  <div
+    v-if="problem"
+    class="fixed inset-0 grid place-items-center bg-surface-base"
+    data-theme="dark"
+  >
     <MeetStatusScreen
-      v-if="problem"
       icon="lucide-circle-alert"
       :title="problem.title"
       :description="problem.description"
       :action-label="__('Try again')"
       @action="load"
     />
-    <p v-else class="text-ink-gray-7" role="status">{{ __('Loading meeting…') }}</p>
   </div>
-  <PlatformMeeting
+  <Meeting
     v-else-if="call"
     :key="call.id"
     :meeting-id="meetingId"
     :route="call.route"
     @reload-route="load"
   />
-  <Meeting v-else :key="meetingId" />
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { useSession } from '@/platform/session'
@@ -36,23 +30,30 @@ import { translate as __ } from '@/platform/translation'
 
 import MeetStatusScreen from '../components/MeetStatusScreen.vue'
 import { loadMeetingMediaRoute, type CallRoute } from '../media/route'
+import Meeting from './Meeting.vue'
 
 const route = useRoute()
 const session = useSession()
 const meetingId = computed(() => String(route.params.meetingId ?? ''))
-const call = shallowRef<CallRoute>()
+const call = shallowRef<{ id: number; route: Promise<CallRoute> }>()
 const problem = shallowRef<{ title: string; description: string }>()
 let controller: AbortController | undefined
 
 function load() {
   controller?.abort()
   const request = (controller = new AbortController())
-  call.value = undefined
   problem.value = undefined
+  call.value = {
+    id: (call.value?.id ?? 0) + 1,
+    route: new Promise((resolve) => void open(request, resolve)),
+  }
+}
+
+async function open(request: AbortController, show: (route: CallRoute) => void) {
   try {
     const result = await loadMeetingMediaRoute(meetingId.value, request.signal)
     if (request.signal.aborted) return
-    if (!('unavailable' in result)) call.value = result
+    if (!('unavailable' in result)) show(result)
     else if (result.unavailable === 'unconnected')
       problem.value = {
         title: __('Calls are not set up on this site'),

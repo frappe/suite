@@ -1,8 +1,8 @@
 import * as Sentry from '@sentry/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { MediaSnapshot } from './platformSdk'
-import { PlatformTelemetry } from './platformTelemetry'
+import type { MediaSnapshot } from './sdk'
+import { CallTelemetry } from './telemetry'
 
 const scope = vi.hoisted(() => ({ setTag: vi.fn(), setContext: vi.fn() }))
 vi.mock('@sentry/vue', () => ({
@@ -13,7 +13,7 @@ vi.mock('@sentry/vue', () => ({
 }))
 
 const create = (now?: () => number) =>
-  new PlatformTelemetry(
+  new CallTelemetry(
     () => ({ meetingId: 'meet-1', callId: 'call-1', transport: 'direct-or-relay' }),
     now,
   )
@@ -32,7 +32,7 @@ const track = (kind: 'audio' | 'video') =>
   // SAFETY: Telemetry only reads `track.kind` on remote track entries.
   ({ kind }) as MediaStreamTrack
 
-describe('PlatformTelemetry', () => {
+describe('CallTelemetry', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('reports failed joins to Sentry with backend=flock and join duration', () => {

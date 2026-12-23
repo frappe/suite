@@ -5,13 +5,13 @@ import { buildProblemReportMailto } from '../utils/diagnostics/problemReport'
 import type { CounterSample } from './callStats'
 import {
   buildCallDiagnostics,
-  buildPlatformStatsSnapshot,
-  derivePlatformLifecycle,
-  derivePlatformQuality,
-  usePlatformDiagnostics,
-} from './platformDiagnostics'
-import type { InboundStatEntry, MediaSnapshot, PlatformSession } from './platformSdk'
+  buildStatsSnapshot,
+  deriveLifecycle,
+  deriveQuality,
+  useDiagnostics,
+} from './diagnostics'
 import type { CallRoute } from './route'
+import type { InboundStatEntry, MediaSnapshot, MeetingSession } from './sdk'
 
 function fakeTrack(kind: 'audio' | 'video'): MediaStreamTrack {
   const settings: MediaTrackSettings =
@@ -71,7 +71,7 @@ const ROUTE: CallRoute = {
   captions: false,
 }
 
-describe('platformDiagnostics', () => {
+describe('diagnostics', () => {
   it.each([
     [undefined, 'unknown', 'stopped'],
     [makeSnapshot(), 'good', 'ready'],
@@ -87,14 +87,14 @@ describe('platformDiagnostics', () => {
       'failed',
     ],
   ] as const)('derives quality and lifecycle (%#)', (snapshot, quality, lifecycle) => {
-    expect(derivePlatformQuality(snapshot)).toBe(quality)
-    expect(derivePlatformLifecycle(snapshot)).toBe(lifecycle)
+    expect(deriveQuality(snapshot)).toBe(quality)
+    expect(deriveLifecycle(snapshot)).toBe(lifecycle)
   })
 
   it('maps tracks, bitrates, honest route fields, and prunes departed consumers', () => {
     const samples = new Map<string, CounterSample>()
     const snapshot = makeSnapshot()
-    const first = buildPlatformStatsSnapshot(
+    const first = buildStatsSnapshot(
       snapshot,
       'relay-tcp',
       [inbound('pub-audio', 'audio', 10_000), inbound('pub-screen', 'video', 50_000, 60)],
@@ -111,7 +111,7 @@ describe('platformDiagnostics', () => {
     expect(first.uploadBitrate).toBeUndefined()
     expect(first.streams.filter((stream) => stream.direction === 'send')).toHaveLength(2)
 
-    const second = buildPlatformStatsSnapshot(
+    const second = buildStatsSnapshot(
       snapshot,
       'direct-or-relay',
       [inbound('pub-screen', 'video', 100_000, 90)],
@@ -163,15 +163,13 @@ describe('platformDiagnostics', () => {
 
   it('polls inboundStats when active and records recovery and exhaustion transitions', async () => {
     const inboundStats = vi.fn<() => Promise<readonly InboundStatEntry[]>>().mockResolvedValue([])
-    const client = ref<Pick<PlatformSession, 'inboundStats'> | undefined>({ inboundStats })
+    const client = ref<Pick<MeetingSession, 'inboundStats'> | undefined>({ inboundStats })
     const snapshot = ref<MediaSnapshot | undefined>(makeSnapshot())
     const route = ref<CallRoute>(ROUTE)
     const active = ref(true)
 
     const scope = effectScope()
-    const diagnostics = scope.run(() =>
-      usePlatformDiagnostics({ client, snapshot, route, active }),
-    )!
+    const diagnostics = scope.run(() => useDiagnostics({ client, snapshot, route, active }))!
     await nextTick()
     expect(inboundStats).toHaveBeenCalledTimes(1)
     expect(diagnostics.statsSource.snapshot.value.quality).toBe('good')
