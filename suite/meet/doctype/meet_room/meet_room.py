@@ -613,7 +613,17 @@ class MeetRoom(Document):
                 after_commit=True,
             )
 
+        self._end_unencrypted_call()
         return True
+
+    def _end_unencrypted_call(self) -> None:
+        """Everyone's page joins again by itself, and the call that opens then is encrypted."""
+        from suite.meet import media_route
+        from suite.meet.api import media
+
+        call = media_route.load(self)
+        if call and call["state"] == "active" and not call.get("encrypted"):
+            media.finish_call(self, call)
 
     @frappe.whitelist(methods=["POST"])
     def update_settings(

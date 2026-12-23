@@ -355,7 +355,7 @@ def status(
     room = room_doc(meeting_id)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] == "ending":
-        return {"status": "ended"}
+        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
     lease = None
     if frappe.session.user == "Guest":
         _redact_guest_proof_from_request()

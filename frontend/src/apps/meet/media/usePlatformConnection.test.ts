@@ -1,3 +1,4 @@
+import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 
@@ -27,7 +28,7 @@ vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
   api: {
     meet: {
-      media: { enter: 'enter', renew: 'renew', leave: 'leave' },
+      media: { enter: 'enter', renew: 'renew', leave: 'leave', status: 'status' },
       keys: { offer: 'offer', commit: 'commit', changes: 'changes' },
     },
   },
@@ -112,12 +113,13 @@ async function fixture(
       async leave() {}
     },
   })
+  const onRestart = vi.fn()
   const scope = effectScope()
   const connection = scope.run(() =>
-    usePlatformConnection('test-room', Promise.resolve(route), vi.fn()),
+    usePlatformConnection('test-room', Promise.resolve(route), vi.fn(), onRestart),
   )!
   await connection.enter()
-  return { connection, emit, peer, recovery: recovery!, stop: () => scope.stop() }
+  return { connection, emit, onRestart, peer, recovery: recovery!, stop: () => scope.stop() }
 }
 
 afterEach(() => {
@@ -299,6 +301,45 @@ it('switches to encryption when the call it enters turns out to be encrypted', a
   } finally {
     stop()
     vi.unstubAllGlobals()
+  }
+})
+
+it('joins again when a call ends to restart with encryption, and stays out when it just ends', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    for (const next_call_encrypted of [true, false]) {
+      const { connection, emit, onRestart, stop } = await fixture()
+      const localTracks = { mic: fromPartial<MediaStreamTrack>({}) }
+      emit({ localTracks })
+      const calls: { action: string; call: string | null }[] = []
+      mocks.mutation.mockImplementation(
+        async (action: string, input: { call_id: string | null }) => {
+          calls.push({ action, call: input.call_id })
+          if (action === 'status')
+            return calls.length < 2
+              ? { status: 'ended', next_call_encrypted }
+              : { status: 'waiting' }
+          return { status: calls.length < 4 ? 'route_changed' : 'waiting', route }
+        },
+      )
+      const error = Object.assign(new Error('ended'), { code: 'session_ended' })
+      emit({ state: 'closed', error, localTracks: {} })
+      await vi.advanceTimersByTimeAsync(3000)
+
+      expect(calls[0]).toEqual({ action: 'status', call: 'test-call' })
+      if (next_call_encrypted) {
+        expect(onRestart).toHaveBeenCalledExactlyOnceWith(localTracks)
+        expect(calls.slice(1, 4)).toEqual(Array(3).fill({ action: 'enter', call: null }))
+        expect(connection.state.value).toBe('waiting')
+      } else {
+        expect(calls).toHaveLength(1)
+        expect(connection.state.value).toBe('closed')
+        expect(connection.closeCode.value).toBe('session_ended')
+      }
+      stop()
+    }
+  } finally {
+    vi.useRealTimers()
   }
 })
 

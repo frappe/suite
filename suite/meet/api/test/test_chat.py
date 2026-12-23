@@ -433,6 +433,22 @@ class TestAlternateCallChat(AlternateCallTestCase):
         self.assertFalse(frappe.cache.exists(History(self.call_id).state))
         self.assertIsNone(media_route.load(room))
 
+    def test_turning_on_encryption_ends_the_running_call_once(self):
+        frappe.set_user(self.host)
+        lock = patch("suite.meet.doctype.meet_room.meet_room.MeetRoom.recording_policy_lock")
+        with lock, patch("suite.meet.media_route.end_call") as end:
+            for _attempt in range(2):
+                frappe.get_doc("Meet Room", self.room).enable_e2ee()
+                self.assertEqual(
+                    media.status(self.room, self.call_id, self.host_connection),
+                    {"status": "ended", "next_call_encrypted": True},
+                )
+            end.assert_called_once()
+            encrypted = {**self.call, "encrypted": True}
+            media_route.save(frappe.get_doc("Meet Room", self.room), encrypted)
+            frappe.get_doc("Meet Room", self.room).enable_e2ee()
+            end.assert_called_once()
+
     def test_poll_limits_keep_question_whitespace_and_trim_options(self):
         host = (self.room, self.call_id, self.host_connection)
         with self.assertRaisesRegex(frappe.ValidationError, "No polls in this room"):

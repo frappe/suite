@@ -9,6 +9,7 @@ import { SettingsRow, Switch, toast } from 'frappe-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
+import { confirm } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
 import { useDeviceIdentity } from '../../composables/useDeviceIdentity'
@@ -19,7 +20,7 @@ interface E2EESettingsSectionProps {
   busy: boolean
   refresh: () => Promise<unknown>
   globallyEnabled: boolean
-  enableForNextCall?: boolean
+  restartsCall?: boolean
 }
 
 const props = defineProps<E2EESettingsSectionProps>()
@@ -38,7 +39,8 @@ const e2eeDescription = computed(() => {
   if (isE2EEMediaSupported.value === false) {
     return __('E2EE requires encoded media transform support. Update your browser to enable it.')
   }
-  if (props.enableForNextCall) return __('Encrypts the next call in this meeting.')
+  if (props.restartsCall)
+    return __('Restarts the call encrypted. Captions and recording are off in encrypted calls.')
   return __(
     'Converts this meeting to E2EE for extra privacy. Only participants can access the meeting content.',
   )
@@ -86,16 +88,32 @@ watch(
 
     isConvertingToE2EE.value = true
     try {
-      const identity = await getIdentity()
-      await registerE2EEDeviceCall.run({
-        device_id: identity.deviceId,
-        ed25519_public_key: identity.authPublicKey,
-      })
+      if (
+        props.restartsCall &&
+        !(await confirm({
+          title: __('Restart the call with encryption?'),
+          message: __(
+            'Everyone rejoins automatically in a few seconds. Captions, recording, and transcripts are not available in this meeting afterwards, and encryption cannot be turned off again.',
+          ),
+          confirmLabel: __('Restart call'),
+          cancelLabel: __('Cancel'),
+        }))
+      ) {
+        e2eeEnabled.value = false
+        return
+      }
+      if (!props.restartsCall) {
+        const identity = await getIdentity()
+        await registerE2EEDeviceCall.run({
+          device_id: identity.deviceId,
+          ed25519_public_key: identity.authPublicKey,
+        })
+      }
 
       await enableEncryption.run({ name: props.meetingId })
       e2eeEnabled.value = true
 
-      if (!props.enableForNextCall)
+      if (!props.restartsCall)
         document.dispatchEvent(
           new CustomEvent('meet:e2ee-host-enabled', {
             detail: {
@@ -105,11 +123,7 @@ watch(
         )
 
       await props.refresh()
-      toast.success(
-        props.enableForNextCall
-          ? __('End-to-end encryption is enabled for the next call.')
-          : __('Meeting is now end-to-end encrypted'),
-      )
+      if (!props.restartsCall) toast.success(__('Meeting is now end-to-end encrypted'))
     } catch (error) {
       console.error('Failed to enable E2EE:', error)
       e2eeEnabled.value = false

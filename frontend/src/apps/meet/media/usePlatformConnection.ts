@@ -38,6 +38,7 @@ interface CallStatus {
   participants?: Record<string, string>
   chatAvatars?: Record<string, string>
   keys_revision?: number
+  next_call_encrypted?: boolean
 }
 
 export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
@@ -62,6 +63,7 @@ export function usePlatformConnection(
   meetingId: string,
   loading: Promise<AlternateMediaRoute>,
   reloadRoute: () => void,
+  onRestart: (tracks: MediaSnapshot['localTracks']) => void,
 ) {
   const session = useSession()
 
@@ -117,6 +119,7 @@ export function usePlatformConnection(
   const WAITING_POLL_MS = 2000
   const JOINED_POLL_MS = 5000
   const ENCRYPTION_WAIT_MS = 5000
+  const RESTART_ATTEMPTS = 30
   const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
   const safeLeaveClient = () => {
     closeEncryption()
@@ -271,6 +274,7 @@ export function usePlatformConnection(
         next.recovery === 'recovering' && previous
           ? { ...next, participants: previous.participants }
           : next
+      if (next.state === 'joined') joinedTracks = next.localTracks
       telemetry.observeSnapshot(next)
       callEncryption?.snapshotChanged(next)
       if (state.value === 'connecting' && next.state === 'closed' && next.recovery !== 'recovering')
@@ -279,6 +283,10 @@ export function usePlatformConnection(
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
         if (latest.state !== 'closed' || latest.recovery === 'recovering') return
+        if (errorCodeOf(latest.error) === 'session_ended') {
+          void finishEndedCall()
+          return
+        }
         telemetry.recordSessionCloseError(latest.error)
         closeCode.value = errorCodeOf(latest.error)
         state.value = 'closed'
@@ -317,9 +325,36 @@ export function usePlatformConnection(
   }
 
   let onAdmitted: (() => Promise<void>) | undefined
+  let joinedTracks: MediaSnapshot['localTracks'] | undefined
+
+  async function finishEndedCall(status?: CallStatus) {
+    clearTimeout(poll)
+    const activation = ++epoch
+    state.value = 'connecting'
+    const { end_to_end_encrypted: wasEncrypted } = route.value
+    if (!wasEncrypted) status ??= await api<CallStatus>('status').catch(() => undefined)
+    if (disposed || activation !== epoch) return
+    await safeLeaveClient()
+    if (disposed || activation !== epoch) return
+    if (!wasEncrypted && status?.next_call_encrypted) {
+      route.value = { ...route.value, call: null }
+      if (joinedTracks) onRestart(joinedTracks)
+      state.value = 'preview'
+      await enter({ restarting: true })
+      return
+    }
+    closeCode.value = 'session_ended'
+    state.value = 'closed'
+    error.value = messages().session_ended
+  }
 
   async function enter(
-    options: { name?: string; switchHere?: boolean; onJoined?: () => Promise<void> } = {},
+    options: {
+      name?: string
+      switchHere?: boolean
+      restarting?: boolean
+      onJoined?: () => Promise<void>
+    } = {},
   ) {
     if (disposed || state.value === 'connecting') return
     clearTimeout(poll)
@@ -339,13 +374,21 @@ export function usePlatformConnection(
       let connect = await prepareClient(activation)
       if (!connect) return
       const entering = callParams()
-      const response = await api<Admission>('enter', {
-        switch_from: switchFrom,
-        guest_name:
-          session.status.value !== 'authenticated' && (!guestProof || previous !== 'waiting')
-            ? guestName.value || undefined
-            : undefined,
-      })
+      const request = () =>
+        api<Admission>('enter', {
+          switch_from: switchFrom,
+          guest_name:
+            session.status.value !== 'authenticated' && (!guestProof || previous !== 'waiting')
+              ? guestName.value || undefined
+              : undefined,
+        })
+      let response = await request()
+      for (let attempt = 0; options.restarting && attempt < RESTART_ATTEMPTS; attempt++) {
+        if (disposed || activation !== epoch || response.status !== 'route_changed') break
+        await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
+        if (disposed || activation !== epoch) return
+        response = await request()
+      }
       if (disposed || activation !== epoch) {
         const { guest_id = entering.guest_id, guest_session_token = entering.guest_session_token } =
           response
@@ -418,7 +461,11 @@ export function usePlatformConnection(
       await enter()
       return
     }
-    if (result.status === 'removed' || result.status === 'ended' || result.status === 'denied') {
+    if (result.status === 'ended') {
+      await finishEndedCall(result)
+      return
+    }
+    if (result.status === 'removed' || result.status === 'denied') {
       if (result.status === 'denied') {
         guestProof = undefined
         sessionStorage.removeItem(guestKey)
@@ -426,11 +473,7 @@ export function usePlatformConnection(
       closeCode.value = result.status
       state.value = 'closed'
       error.value =
-        result.status === 'denied'
-          ? __('Your request to join was declined.')
-          : result.status === 'ended'
-            ? messages().session_ended
-            : messages().removed
+        result.status === 'denied' ? __('Your request to join was declined.') : messages().removed
       await safeLeaveClient()
       return
     }

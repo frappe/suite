@@ -348,7 +348,16 @@ const {
   isRecovering,
   guestProof,
   encryption,
-} = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
+} = usePlatformConnection(
+  props.meetingId,
+  props.route,
+  () => emit('reload-route'),
+  (tracks) => {
+    void setPreview('mic', Boolean(tracks.mic))
+    void setPreview('camera', Boolean(tracks.camera))
+    toast.info(__('Restarting the call with end-to-end encryption.'))
+  },
+)
 
 const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
   usePlatformCaptions(client, snapshot, () => state.value === 'joined' && route.value.captions)

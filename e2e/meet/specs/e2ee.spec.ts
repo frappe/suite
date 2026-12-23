@@ -4,7 +4,7 @@ import { appUrl, expect, joinFromPreview, joinHostAndGuest, test as base } from 
 import { meetHostName } from "../helpers/auth";
 import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
-import { clearMeetingRateLimits } from "../helpers/meeting";
+import { clearMeetingRateLimits, createMeetingViaApi } from "../helpers/meeting";
 import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 const test = base.extend({
@@ -55,6 +55,10 @@ async function enableE2EEInSettings(page: Page): Promise<void> {
 			timeout: 30_000,
 		});
 	}
+	await closeSettings(page);
+}
+
+async function closeSettings(page: Page): Promise<void> {
 	const settingsDialog = page.getByRole("dialog", { name: "Settings" });
 	await expect(async () => {
 		if (await settingsDialog.isVisible()) {
@@ -117,6 +121,30 @@ test.describe("E2EE", () => {
 		({ browserName }) => browserName === "firefox" && !isFlockBackend,
 		"E2EE on the legacy SFU runs in Chromium",
 	);
+	test("turning on encryption restarts a running call for everyone", async ({
+		hostPage,
+		createParticipant,
+	}) => {
+		test.skip(!isFlockBackend, "The old SFU encrypts a running call in place");
+		const meetingId = await createMeetingViaApi(hostPage.request);
+		const guest = await createParticipant();
+		await joinHostAndGuest(hostPage, guest, meetingId, "Guest Restart");
+		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
+		const guestTile = hostPage.locator("[data-testid^='participant-tile-']", { hasText: "Guest Restart" });
+		await guest.page.getByRole("button", { name: /Toggle audio/ }).click();
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+
+		await openMeetingAccessSettings(hostPage);
+		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
+		await hostPage.getByRole("button", { name: "Restart call" }).click();
+		await closeSettings(hostPage);
+
+		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+		const fingerprint = await readFingerprint(hostPage);
+		expect(await readFingerprint(guest.page)).toBe(fingerprint);
+	});
+
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
 		const meetingId = await createMeeting();
 		const guestName = "Guest E2EE";
