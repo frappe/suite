@@ -27,7 +27,7 @@ else
   DEV_SERVER=1 ../env/bin/python -m frappe.utils.bench_helper frappe serve --port 8000 --noreload > "$logs/web.log" 2>&1 &
 fi
 node ../apps/frappe/socketio.js > "$logs/socketio.log" 2>&1 &
-for n in 1 2; do
+for n in 1 2 3 4; do
   ../env/bin/python -m frappe.utils.bench_helper frappe worker --queue short,default,long > "$logs/worker-$n.log" 2>&1 &
 done
 

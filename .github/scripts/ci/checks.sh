@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Build the frontend, hand it to the E2E jobs, then run every static check beside each other.
+#   ASSETS_OUT      file for the built frontend
+#   FRONTEND, PYTHON  1 to run that half of the checks
+set -euo pipefail
+here="$(dirname "$(readlink -f "$0")")"
+source "$here/tasks.sh"
+changed="$RUNNER_TEMP/changed"
+tools="$RUNNER_TEMP/python-tools"
+rules="$RUNNER_TEMP/semgrep-rules"
+
+# Lines of the change that name a file still there, by extension; whole tree off a pull request.
+changed_files() { grep -E "$1" "$changed" | while IFS= read -r file; do if [[ -f "$file" ]]; then echo "$file"; fi; done; }
+
+typecheck() { node scripts/typecheck.mjs; }
+typecheck_sheets() { pnpm typecheck:sheets; }
+typecheck_e2e() { yarn --cwd e2e install --frozen-lockfile --non-interactive; yarn --cwd e2e typecheck; }
+oxlint() { pnpm exec oxlint --threads=4 --quiet .; }
+eslint() { node scripts/lint.mjs; }
+untranslated() { pnpm check:untranslated; }
+formatting() { pnpm format:check; }
+policy() {
+  pnpm check:meet-types
+  node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs
+  pnpm test:anti-slop
+  pnpm check:contract
+  pnpm check:import-boundaries
+  pnpm test:coverage-reporting
+  pnpm check:comments
+}
+python_tools() {
+  uv venv --quiet --python 3.14 "$tools"
+  uv pip install --quiet --python "$tools/bin/python" semgrep pip-audit "ruff==0.12.3" "coverage~=7.14.1"
+  git clone --quiet --depth 1 https://github.com/frappe/semgrep-rules.git "$rules"
+}
+ruff() { "$tools/bin/ruff" format --check .; "$tools/bin/ruff" check .; }
+ci_scripts() { "$tools/bin/python" -m unittest discover .github/scripts -p 'test_*.py'; }
+dependencies() { "$tools/bin/pip-audit" --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .; }
+semgrep() {
+  local files
+  changed_files '\.(py|html|css|json|ya?ml|[cm]?[jt]sx?|vue)$' > "$RUNNER_TEMP/semgrep-files"
+  mapfile -t files < "$RUNNER_TEMP/semgrep-files"
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  PATH="$tools/bin:$PATH" "$tools/bin/semgrep" scan --config "$rules/rules" --config r/python.lang.correctness "${files[@]}"
+}
+
+if [[ "${PYTHON:-}" == 1 ]]; then
+  task python_tools
+  for name in ruff ci_scripts dependencies semgrep; do task "$name" python_tools; done
+fi
+if [[ "${FRONTEND:-}" == 1 ]]; then
+  for name in typecheck typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy; do task "$name"; done
+fi
+finish

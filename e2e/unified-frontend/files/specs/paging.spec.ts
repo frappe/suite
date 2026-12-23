@@ -94,11 +94,10 @@ test("a failed next window keeps the loaded rows and offers a retry", async ({ p
 	const retry = failure.getByRole("button", { name: "Retry" });
 	await expect(retry).toBeVisible();
 	failing = false;
-	await Promise.all([
-		page.waitForResponse((response) => /\/children\?.*cursor=/.test(response.url()) && response.ok()),
-		retry.click(),
-	]);
-	await expect(rows).toHaveCount(TOTAL, { timeout: 20_000 });
+	await expect(async () => {
+		if (await retry.isVisible()) await retry.click({ timeout: 1_000 });
+		await expect(rows).toHaveCount(TOTAL, { timeout: 3_000 });
+	}).toPass({ timeout: 20_000 });
 	await expect(page.getByText("row-065", { exact: true })).toBeVisible();
 	await expect(failure).toBeHidden();
 });

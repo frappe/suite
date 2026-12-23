@@ -17,7 +17,17 @@ const scope = config.include.map((pattern) => {
   return new RegExp(`^${source}${pattern.includes('/**') ? '/' : '$'}`)
 })
 
-const run = spawnSync('pnpm', ['exec', 'vue-tsc', '-p', configName, '--pretty', 'false'], {
+const run = spawnSync('pnpm', [
+  'exec',
+  'vue-tsc',
+  '-p',
+  configName,
+  '--pretty',
+  'false',
+  '--incremental',
+  '--tsBuildInfoFile',
+  '.cache/typecheck.tsbuildinfo',
+], {
   cwd: appRoot,
   encoding: 'utf8',
   maxBuffer: 256 * 1024 * 1024,

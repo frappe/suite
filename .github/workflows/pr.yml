@@ -1,0 +1,121 @@
+name: PR
+
+on:
+  pull_request:
+  push:
+    branches: [ci/fast-pr, ci/fast-pr-hosted]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# A branch of this repository runs on our own box; a fork's code only ever runs on GitHub's runners.
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
+      - id: changed
+        run: bash .github/scripts/ci/changed.sh frontend unified drive meet python
+      - if: steps.changed.outputs.run == '1'
+        run: bash .github/scripts/ci/install-node-modules.sh
+      - parallel:
+          - name: Build
+            if: steps.changed.outputs.run == '1'
+            run: bash .github/scripts/ci/build.sh "$RUNNER_TEMP/assets.tar.gz"
+            env:
+              SUITE_MERGE_CHUNKS_BELOW_KB: 150
+          - name: Restore check caches
+            uses: actions/cache/restore@v6
+            with:
+              path: .cache
+              key: checks-${{ github.sha }}
+              restore-keys: checks-
+      - uses: actions/upload-artifact@v7
+        if: steps.changed.outputs.run == '1'
+        with:
+          name: assets
+          path: ${{ runner.temp }}/assets.tar.gz
+          compression-level: 0
+          retention-days: 1
+      - name: Check
+        run: bash .github/scripts/ci/checks.sh
+        env:
+          FRONTEND: ${{ steps.changed.outputs.frontend }}
+          PYTHON: ${{ steps.changed.outputs.python }}
+      - uses: actions/cache/save@v6
+        if: github.event_name != 'pull_request'
+        with:
+          path: .cache
+          key: checks-${{ github.sha }}
+
+  unit:
+    name: Frontend tests
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - id: changed
+        run: bash .github/scripts/ci/changed.sh frontend
+      - if: steps.changed.outputs.run == '1'
+        run: bash .github/scripts/ci/install-node-modules.sh
+      - name: Test
+        if: steps.changed.outputs.run == '1'
+        run: bash .github/scripts/ci/unit-tests.sh
+
+  backend:
+    name: Backend
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - id: changed
+        run: bash .github/scripts/ci/changed.sh backend
+      - name: Prepare
+        if: steps.changed.outputs.run == '1'
+        run: bash .github/scripts/ci/backend.sh
+      - name: Test
+        if: steps.changed.outputs.run == '1'
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1
+
+  e2e:
+    name: E2E ${{ matrix.suite }}
+    runs-on: ${{ matrix.suite == 'meet' && 'suite-e2e-meet' || 'suite-e2e-drive' }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unified, drive, meet]
+    steps:
+      - *checkout
+      - id: changed
+        run: bash .github/scripts/ci/changed.sh ${{ matrix.suite }}
+      - name: Test
+        if: steps.changed.outputs.run == '1'
+        run: |
+          bash .github/scripts/ci/load.sh &
+          bash .github/scripts/ci/e2e.sh ${{ matrix.suite }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-${{ matrix.suite }}
+          path: |
+            e2e/*/results.xml
+            e2e/*/test-results/
+            ${{ runner.temp }}/bench-logs/
+          compression-level: 1

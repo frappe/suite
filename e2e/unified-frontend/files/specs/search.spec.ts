@@ -36,6 +36,7 @@ test("the search field finds nodes across the tree and shows their path", async 
 
 test("clearing the term restores the listing at the current route", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?q=${term}-report`);
+	await expect(page).toHaveURL(new RegExp(`/drive/f/${home.name}/[^?]+\\?q=`));
 	await expect(page.getByText(`${term}-report`, { exact: true })).toHaveCount(2);
 
 	await page.getByRole("searchbox", { name: "Search all files" }).fill("");

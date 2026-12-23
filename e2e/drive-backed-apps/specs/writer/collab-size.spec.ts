@@ -146,7 +146,7 @@ test.describe("Writer collaboration", () => {
 	}
 
 	test("a document at the cap opens in under three seconds", async ({ owner, testApi }) => {
-		test.skip(process.env.RUNNER_ENVIRONMENT === "github-hosted", "budget is for the suite's runner");
+		test.skip(process.env.E2E_TIME_BUDGETS !== "1", "budget is for a runner with nothing else on it");
 		test.setTimeout(120_000);
 		const length = 4 * 2 ** 20 - 64 * 2 ** 10;
 		const outcome = await pushInPieces(owner.page.request, testApi, node, owner.user.user, length);
