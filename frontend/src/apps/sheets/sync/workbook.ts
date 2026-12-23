@@ -521,8 +521,10 @@ export class SharedWorkbook {
         const next = carry(ids, tab.id, grid.lists, { rows: place.row - source.row })
         moves.push({ place, from, ids, next, style })
       }
-    for (const { place } of moves) grid.engine.clear(place)
-    for (const { place, next, style } of moves) grid.put(place, next, style)
+    const wiped = grid.engine.clearAll(moves.map(({ place }) => place))
+    moves.forEach(({ place, next, style }, i) =>
+      grid.put(place, next, style, wiped[i] ? GENERAL : undefined),
+    )
     this.parts.objects.sort(step)
     const moved = moves.flatMap(({ place, from, ids, next }) =>
       typeof ids === 'string' ? [] : [{ home: from, r: place.r, c: place.c, ids, next }],

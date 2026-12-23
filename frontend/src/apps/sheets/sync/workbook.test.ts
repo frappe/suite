@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { Model } from '@ironcalc/wasm'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createWorkbook } from '../core/workbook'
-import type { Step } from './steps'
+import type { CellEdit, Step } from './steps'
 import { DATA, emptyCopy, MAIN, set, TestWorkbook } from './test-workbook'
 import type { TabSize } from './workbook'
 
@@ -200,6 +201,40 @@ describe('cell text', () => {
 
 describe('layout changes', () => {
   const formulas = { A1: '1', A2: '2', A3: '3', C1: '=SUM(A1:A3)', D1: '=A2*10' }
+
+  it('sorts formatted cells with one clear per column and one format per cell', () => {
+    const rows = 20
+    const cells: CellEdit[] = []
+    for (let r = 1; r <= rows; r++)
+      cells.push(
+        [`0.${r}`, '0.1', String(r * 1.5), '"$"#,##0.00', null],
+        [`0.${r}`, '0.2', `=A${r}/100`, '0%', null],
+        [`0.${r}`, '0.3', `n${r}`, null, null],
+      )
+    const workbook = new TestWorkbook().do({ op: 'set', sheet: MAIN, cells })
+    const order = Array.from({ length: rows }, (_, i) => rows - 1 - i)
+    const sort: Step = { op: 'sort', sheet: MAIN, rows: [[0, 1, rows]], cols: null, order }
+    const cleared = vi.spyOn(Model.prototype, 'rangeClearAll')
+    const formatted = vi.spyOn(Model.prototype, 'updateRangeStyle')
+    workbook.do(sort)
+    expect([cleared.mock.calls.length, formatted.mock.calls.length]).toEqual([3, rows * 2])
+    for (const copy of [workbook, workbook.reopened()]) {
+      const row = (r: number) =>
+        ['A', 'B', 'C'].map((col) => [copy.textAt(`${col}${r}`), copy.shownAt(`${col}${r}`)])
+      expect([row(1), row(rows)]).toEqual([
+        [
+          ['30', '$30.00'],
+          ['=A1/100', '30%'],
+          ['n20', 'n20'],
+        ],
+        [
+          ['1.5', '$1.50'],
+          ['=A20/100', '2%'],
+          ['n1', 'n1'],
+        ],
+      ])
+    }
+  })
 
   it('undo of overlapping deletes brings the formulas back, whoever undoes first', () => {
     const workbook = new TestWorkbook().do(set({ ...formulas, E1: '=A2+A3' }))

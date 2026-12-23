@@ -201,9 +201,8 @@ export class Grid {
     this.setStyle(place, withProp(style, 'num_fmt', numFmt === GENERAL ? undefined : numFmt))
   }
 
-  put(place: Place, text: CellText, style: Style | null): void {
+  put(place: Place, text: CellText, style: Style | null, was = this.numFmt(place)): void {
     this.remember(place)
-    const was = this.numFmt(place)
     this.setStyle(place, style)
     this.enter(place, text, numFmtOf(style), was)
   }

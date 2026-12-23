@@ -224,6 +224,40 @@ export class Engine {
     this.wipe(cell)
   }
 
+  clearAll(cells: readonly Cell[]): boolean[] {
+    const wiped = cells.map((cell) => {
+      if (this.spilledFrom(cell)) return false
+      const [row, col] = [cell.row + 1, cell.col + 1]
+      if (this.filledBy(cell)) this.model.rangeClearContents(cell.sheet, row, col, row, col)
+      return true
+    })
+    const lines = new Map<string, Cell[]>()
+    cells.forEach((cell, i) => {
+      if (!wiped[i]) return
+      const key = `${cell.sheet}|${cell.col}`
+      const line = lines.get(key)
+      if (line) line.push(cell)
+      else lines.set(key, [cell])
+    })
+    for (const line of lines.values()) {
+      line.sort((a, b) => a.row - b.row)
+      let first = line[0]
+      for (const [i, cell] of line.entries()) {
+        const next = line[i + 1]
+        if (!first || (next && next.row <= cell.row + 1)) continue
+        this.model.rangeClearAll(
+          cell.sheet,
+          first.row + 1,
+          cell.col + 1,
+          cell.row + 1,
+          cell.col + 1,
+        )
+        first = next
+      }
+    }
+    return wiped
+  }
+
   edgeCells(sheet: number, axis: Axis, count: number): Cell[] {
     const cells: Cell[] = []
     for (let line = GRID[axis] - count; line < GRID[axis]; line++)
