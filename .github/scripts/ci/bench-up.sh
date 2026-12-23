@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bring up this commit's bench with one site at http://suite.test:8000, everything in parallel.
+# Bring up this commit's bench with one site at http://suite.localhost:8000, everything in parallel.
 #   SITE_CONFIG     JSON merged into the site's config
 #   ASSETS          artifact with the built frontend; "" to skip it
 #   BROWSERS        Playwright browsers to install
@@ -8,7 +8,7 @@ set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
 source "$here/bench-lib.sh"
-site=suite.test
+site=suite.localhost
 snapshot="$HOME/.cache/frappe-site"
 
 mdb() { start_mariadb "${MARIADB_IMAGE:-mariadb:10.6}"; wait_for_mariadb; }
@@ -67,6 +67,17 @@ web() {
   curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 --retry-max-time 60 "http://$site:8000/api/method/ping"
 }
 
+# Each web process fills its caches on its first page, which is slow enough to fail the first tests.
+warm() {
+  local jar="$RUNNER_TEMP/warm-cookies" origin="http://$site:8000" path
+  curl --fail --silent --output /dev/null --cookie-jar "$jar" --data 'usr=Administrator&pwd=admin' "$origin/api/method/login"
+  for _ in {1..6}; do
+    for path in /drive /mail /calendar /meet/ /api/suite/account /api/suite/drive/roots; do
+      echo "$origin$path"
+    done
+  done | xargs -P 12 -n 1 curl --silent --output /dev/null --cookie "$jar" --write-out '%{http_code} %{time_total} %{url}\n'
+}
+
 printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
 echo "127.0.0.1 $site" | sudo tee -a /etc/hosts > /dev/null
 task mdb
@@ -77,6 +88,7 @@ task suite_site frappe_site suite
 task e2e_deps
 task browsers e2e_deps
 task assets suite_site
-task web assets
+task web suite_site
+task warm web assets
 if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
 finish

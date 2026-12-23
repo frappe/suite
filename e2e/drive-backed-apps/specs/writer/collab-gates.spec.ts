@@ -3,6 +3,7 @@ import { expect, test } from "../../fixtures/test";
 import {
 	expectConverged,
 	expectSaved,
+	forgetReport,
 	holdDocument,
 	openForCollab,
 	quarantineLast,
@@ -19,7 +20,7 @@ import {
 	writerEditor,
 } from "../../helpers/writer";
 
-const BACKOFF_STEP_MS = 2_000;
+const REPORT_EVERY_MS = 60_000;
 
 test.describe("Writer collaboration", () => {
 	let node = "";
@@ -100,11 +101,12 @@ test.describe("Writer collaboration", () => {
 		await expectSaved(collaborator.page);
 
 		await expect(async () => {
-			await owner.page.clock.runFor(BACKOFF_STEP_MS);
+			await forgetReport(testApi, node);
+			await owner.page.clock.runFor(REPORT_EVERY_MS);
 			await expect(
 				owner.page.getByText("This document can't be edited in this browser version."),
 			).toBeVisible({ timeout: 100 });
-		}).toPass({ timeout: 90_000, intervals: [100] });
+		}).toPass({ timeout: 90_000, intervals: [500] });
 		await expect(writerEditor(owner.page)).toHaveAttribute("contenteditable", "false");
 		await typeParagraph(collaborator.page, "Still saving");
 		await expectConverged(

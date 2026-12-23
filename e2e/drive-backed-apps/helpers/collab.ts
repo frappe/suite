@@ -108,6 +108,10 @@ export function releaseDocument(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "release", node);
 }
 
+export function forgetReport(testApi: APIRequestContext, node: string) {
+	return callTestHook<CollabState>(testApi, "forget_report", node);
+}
+
 export async function quarantineLast(testApi: APIRequestContext, node: string, why: string): Promise<CollabState> {
 	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.quarantine_last", {
 		form: { node, why },

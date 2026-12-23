@@ -73,7 +73,7 @@ export const MEDIA_FAULT_SCRIPT = `(() => {
 		navigator.mediaDevices,
 	);
 	if (originalGetUserMedia) {
-		const cheapVideo = ${process.env.E2E_CHEAP_VIDEO === "1"};
+		const cheapVideo = ${process.env.E2E_CHEAP_VIDEO === "1"} && !navigator.userAgent.includes("Firefox");
 		navigator.mediaDevices.getUserMedia = async (constraints) => {
 			const video = cheapVideo && constraints?.video
 				? { ...(constraints.video === true ? {} : constraints.video), width: { ideal: ${process.env.E2E_VIDEO_WIDTH ?? 640} }, height: { ideal: ${Number(process.env.E2E_VIDEO_WIDTH ?? 640) * 9 / 16} }, frameRate: { ideal: ${process.env.E2E_VIDEO_FPS ?? 10}, max: ${process.env.E2E_VIDEO_FPS ?? 10} } }

@@ -132,6 +132,15 @@ def release(node: str) -> dict:
 
 
 @whitelist_for_tests(methods=["POST"])
+def forget_report(node: str) -> dict:
+    """End the wait after `node`'s last suspect report, so the next one is heard at once."""
+    doc_id = find_log(node)["id"]
+    doc = Table(table(writer_content.APP, "doc"))
+    frappe.qb.update(doc).set(doc.suspect_reported_at, None).where(doc.id == doc_id).run()
+    return state(node)
+
+
+@whitelist_for_tests(methods=["POST"])
 def quarantine_last(node: str, why: str) -> dict:
     """Quarantine `node`'s last row, as a judge that finds it bad does."""
     log_row = find_log(node)
