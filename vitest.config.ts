@@ -94,7 +94,7 @@ export default defineConfig({
     server: { deps: { inline: [/@tiptap\/extension-collaboration/] } },
     retry: process.env.CI ? 2 : 0,
     maxWorkers: process.env.CI ? undefined : 4,
-    vmMemoryLimit: process.env.CI ? undefined : '1GB',
+    vmMemoryLimit: '1GB',
     silent: true,
     projects: [
       {
