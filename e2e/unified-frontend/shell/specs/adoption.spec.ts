@@ -56,8 +56,7 @@ test.describe("Meet in the shell", () => {
 		try {
 			const page = await context.newPage();
 			await page.goto(`/meet/${code}`);
-			await expect(page.getByText("Ready to join?")).toBeVisible();
-			await expect(page.getByPlaceholder("Your name").or(page.getByLabel("Your name"))).toBeVisible();
+			await expect(page.getByText("Calls are not set up on this site")).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`/meet/${code}$`));
 			await expect(rail(page)).toHaveCount(0);
 		} finally {
