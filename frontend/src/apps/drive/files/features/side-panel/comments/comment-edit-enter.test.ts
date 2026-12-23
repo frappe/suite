@@ -67,7 +67,7 @@ describe('Enter in the box that edits a comment', () => {
 
   async function startEditing(host: Element) {
     await click(rowButton(host, 'Is this right?'))
-    const owner = rowButton(host, 'Is this right?').closest('li')!
+    const owner = host.querySelector('[data-open-thread] li')!
     await click(labelled(owner, 'More comment actions'))
     const edit = [...owner.querySelectorAll('[role="menuitem"]')].find(
       (element) => element.textContent === 'Edit',

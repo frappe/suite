@@ -1,25 +1,21 @@
 <script setup lang="ts">
-import { Button, Dropdown, TextInput, type DropdownOptions } from 'frappe-ui'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Button, TabButtons } from 'frappe-ui'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import type { DocumentThread } from '@/apps/drive'
-import { GUEST_NAME_LIMIT } from '@/apps/drive/client/guestName'
-import DriveCommentAuthor from '@/apps/drive/files/features/CommentAuthor.vue'
-import { agentAuthor } from '@/platform/collab/agentMark'
-import { dayOrTime } from '@/platform/collab/versionDates'
 import { confirm, toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
-import { commentExcerpt, isEdited } from './commentDetails'
-import CommentDraftCard from './CommentDraftCard.vue'
+import CommentComposer from './CommentComposer.vue'
+import { commentExcerpt, commentMenu } from './commentDetails'
 import CommentDraftRow from './CommentDraftRow.vue'
+import { fitsInComment } from './commentLength'
 import { submitOnEnter } from './commentMentions'
-import CommentText from './CommentText.vue'
+import CommentThreadRow from './CommentThreadRow.vue'
+import CommentThreadView from './CommentThreadView.vue'
 import { useDriveGuestName } from './guestName'
 import { confirmMentionAccess } from './mentionAccess'
-import MentionTextarea from './MentionTextarea.vue'
-import PersonAvatar from './PersonAvatar.vue'
 import { DOCUMENT_ANCHOR, type CommentNoun, type ThreadPlaces } from './places'
 import { useSeenThreads } from './seenThreads'
 import { threadRows, type ThreadRow } from './threadRows'
@@ -28,14 +24,10 @@ import type { ThreadActions } from './useThreadChanges'
 import { fullName } from './useUsers'
 
 type ThreadComment = DocumentThread['comments'][number]
-interface ShownItem {
-  key: string
-  row: ThreadRow | null
-}
+type Filter = 'open' | 'mine' | 'resolved'
+type Focusable = { focus(): void } | null
 
 const RESOLVED_MESSAGE_MS = 5000
-const RESOLVED_LINE = 'resolved-line'
-const MAX_COMMENT_BYTES = 65_535
 
 const props = defineProps<{
   threads: DocumentThread[]
@@ -43,7 +35,6 @@ const props = defineProps<{
   node: string
   places: ThreadPlaces | null
   canComment: boolean
-  canEditDocument: boolean
   canShare: boolean
   actions: ThreadActions
   drafts: ReturnType<typeof useCommentDrafts>
@@ -53,21 +44,28 @@ const props = defineProps<{
 
 const openThread = defineModel<string | null>('openThread', { default: null })
 const litThread = defineModel<string | null>('litThread', { default: null })
-const emit = defineEmits<{ sent: [] }>()
+const emit = defineEmits<{ sent: []; close: [] }>()
 
-const isResolvedShown = ref(false)
-const rowItems = ref<HTMLElement[]>([])
-const documentCard = ref<{ focus(): void } | null>(null)
-const replyBoxes = ref<{ focus(): void }[]>([])
+const filter = ref<Filter>('open')
+const panel = ref<HTMLElement | null>(null)
+const backButton = ref<{ $el: HTMLElement } | null>(null)
+const documentBox = ref<Focusable>(null)
+const draftBox = ref<Focusable>(null)
+const isDocumentBoxFocused = ref(false)
+const threadView = ref<InstanceType<typeof CommentThreadView> | null>(null)
 const replyTexts = ref<Record<string, string>>({})
+const editingComments = ref<Record<string, string | null>>({})
+const editTexts = ref<Record<string, string>>({})
 const changingThreads = new Set<string>()
 let isSendingReply = false
-const editingComment = ref<string | null>(null)
-const editText = ref('')
-const editBoxes = ref<{ focus(): void }[]>([])
-const menuComment = ref<string | null>(null)
+let isMounted = false
 const session = useSession()
 const user = computed(() => session.user.value?.id)
+const me = computed(() => ({
+  user: user.value ?? 'Guest',
+  name: session.user.value?.fullName ?? __('You'),
+  image: session.user.value?.avatar ?? undefined,
+}))
 const { isUnread, markSeen } = useSeenThreads({
   user: user.value ?? 'Guest',
   node: props.node,
@@ -76,57 +74,82 @@ const { isUnread, markSeen } = useSeenThreads({
   openThread: () => openThread.value,
 })
 
-const {
-  shown: showGuestName,
-  text: guestName,
-  atLimit: guestNameAtLimit,
-  maxLength: guestNameMaxLength,
-  take: takeGuestName,
-} = useDriveGuestName()
+const guest = useDriveGuestName()
 
 const rows = computed(() => threadRows(props.threads, props.places))
-const openRows = computed(() => rows.value.filter(({ thread }) => !thread.resolved))
-const resolvedRows = computed(() => rows.value.filter(({ thread }) => thread.resolved))
-const shownResolvedRows = computed(() => {
-  if (!isResolvedShown.value) {
-    return []
-  }
-
-  return resolvedRows.value
-})
-const shownItems = computed(() => {
-  const items: ShownItem[] = openRows.value.map((row) => ({ key: row.thread.name, row }))
-  if (resolvedRows.value.length) {
-    items.push({ key: RESOLVED_LINE, row: null })
-  }
-
-  for (const row of shownResolvedRows.value) {
-    items.push({ key: row.thread.name, row })
-  }
-
-  return items
+const rowsBy = computed(() => ({
+  open: rows.value.filter(({ thread }) => !thread.resolved),
+  mine: rows.value.filter(({ thread }) => !thread.resolved && isForMe(thread)),
+  resolved: rows.value.filter(({ thread }) => thread.resolved),
+}))
+const shownRows = computed(() => rowsBy.value[filter.value])
+const filters = computed(() => [
+  { value: 'open', label: __('Open {0}', [rowsBy.value.open.length]) },
+  { value: 'mine', label: __('For you {0}', [rowsBy.value.mine.length]) },
+  { value: 'resolved', label: __('Resolved {0}', [rowsBy.value.resolved.length]) },
+])
+const openRow = computed(() => rows.value.find(({ thread }) => thread.name === openThread.value))
+const openPosition = computed(() => {
+  const index = shownRows.value.findIndex(({ thread }) => thread.name === openThread.value)
+  return __('{0} of {1}', [index + 1, shownRows.value.length])
 })
 const boxDrafts = computed(() => props.drafts.drafts.value.filter((draft) => !draft.isSent))
 const documentDraft = computed(() => boxDrafts.value.find(isOnDocument))
 const textDrafts = computed(() => boxDrafts.value.filter((draft) => !isOnDocument(draft)))
+const textDraft = computed(() => textDrafts.value.findLast((draft) => !draft.isHeld))
+const heldDrafts = computed(() => {
+  if (filter.value !== 'open') {
+    return []
+  }
+
+  return textDrafts.value.filter((draft) => draft.isHeld)
+})
 const sentDrafts = computed(() => props.drafts.drafts.value.filter((draft) => draft.isSent))
-const hasShownDrafts = computed(() => !!props.drafts.drafts.value.length)
-const isEmpty = computed(() => !openRows.value.length && !hasShownDrafts.value)
+const listedDrafts = computed(() => {
+  if (filter.value !== 'open') {
+    return []
+  }
+
+  return sentDrafts.value
+})
+const isEmpty = computed(
+  () => !shownRows.value.length && !listedDrafts.value.length && !heldDrafts.value.length,
+)
 const emptyText = computed(() => {
+  if (filter.value === 'mine') {
+    return __('No open comments for you.')
+  }
+
+  if (filter.value === 'resolved') {
+    return __('No resolved comments.')
+  }
+
   if (!props.canComment) {
-    return 'No open comments.'
+    return __('No open comments.')
   }
 
   if (props.drafts.isWholeDocumentOnly) {
-    return 'No open comments. Add one above.'
+    return __('No open comments. Add one below.')
   }
 
   if (props.noun === 'spreadsheet') {
-    return __('No open comments. Select a cell and press Comment, or add one above.')
+    return __('No open comments. Select a cell and press Comment, or add one below.')
   }
 
-  return 'No open comments. Select text and press Comment, or add one above.'
+  return __('No open comments. Select text and press Comment, or add one below.')
 })
+const documentText = computed({
+  get: () => documentDraft.value?.text ?? '',
+  set: (text: string) => {
+    if (!documentDraft.value) {
+      props.drafts.start(DOCUMENT_ANCHOR)
+    }
+
+    props.drafts.write(documentDraft.value!, text)
+  },
+})
+const isAddingComment = computed(() => isDocumentBoxFocused.value || !!documentText.value.trim())
+const draftBoxLabel = computed(() => props.draftLabel ?? __('Add a comment on the text'))
 const replyText = computed({
   get: () => replyTexts.value[openThread.value ?? ''] ?? '',
   set: (text: string) => {
@@ -135,41 +158,68 @@ const replyText = computed({
     }
   },
 })
-const hasReplyText = computed(() => !!replyText.value.trim())
-const isEditBlank = computed(() => !editText.value.trim())
-const guestNameHint = computed(() => {
-  if (guestNameAtLimit.value) {
-    return `Names can have up to ${GUEST_NAME_LIMIT} characters.`
-  }
-
-  return 'Optional. Shown with your comments.'
+const editingComment = computed({
+  get: () => editingComments.value[openThread.value ?? ''] ?? null,
+  set: (name: string | null) => {
+    if (openThread.value) {
+      editingComments.value[openThread.value] = name
+    }
+  },
 })
+const editText = computed({
+  get: () => editTexts.value[openThread.value ?? ''] ?? '',
+  set: (text: string) => {
+    if (openThread.value) {
+      editTexts.value[openThread.value] = text
+    }
+  },
+})
+const isDraftShown = computed(() => !!textDraft.value && props.canComment)
+const isAside = computed(() => !!openRow.value || isDraftShown.value)
+const isDraftBlank = computed(() => !textDraft.value?.text.trim())
+const isDocumentBlank = computed(() => !documentText.value.trim())
 
-function canReply(thread: DocumentThread) {
-  return !thread.resolved && props.canComment
+function isForMe(thread: DocumentThread) {
+  return thread.comments.some(
+    (comment) => comment.author === user.value || comment.mentions?.includes(user.value ?? ''),
+  )
 }
 
-function toggleResolvedShown() {
-  isResolvedShown.value = !isResolvedShown.value
+async function openThreadView(thread: DocumentThread) {
+  openThread.value = thread.name
+  await nextTick()
+  backButton.value?.$el.focus()
 }
 
-function isOpen(thread: DocumentThread) {
-  return openThread.value === thread.name
+function goBack() {
+  if (openRow.value) {
+    void leaveThread()
+  } else {
+    void leaveDraft()
+  }
 }
 
-function isClosed(thread: DocumentThread) {
-  return !isOpen(thread)
-}
-
-async function toggleThread(thread: DocumentThread) {
-  if (isOpen(thread)) {
-    closeThread()
+async function leaveThread() {
+  const left = openThread.value
+  const isFocusInside = !!panel.value?.contains(document.activeElement)
+  closeThread()
+  await nextTick()
+  if (!panel.value) {
     return
   }
 
-  openThread.value = thread.name
-  await nextTick()
-  replyBoxes.value[0]?.focus()
+  const items = Array.from(panel.value.querySelectorAll<HTMLElement>('li[data-thread]'))
+  const item = items.find((element) => element.dataset.thread === left)
+  item?.scrollIntoView({ block: 'nearest' })
+  if (isFocusInside) {
+    item?.querySelector('button')?.focus()
+  }
+}
+
+function leaveOpenThread() {
+  if (openThread.value) {
+    void leaveThread()
+  }
 }
 
 function closeThread() {
@@ -184,42 +234,78 @@ function dimThread() {
   litThread.value = null
 }
 
-async function showOpenThread(name: string | null) {
+function filterHolding(thread: DocumentThread): Filter {
+  if (thread.resolved) {
+    return 'resolved'
+  }
+
+  if (filter.value === 'mine' && isForMe(thread)) {
+    return 'mine'
+  }
+
+  return 'open'
+}
+
+function showOpenThread(name: string | null) {
   const row = rows.value.find(({ thread }) => thread.name === name)
-  if (!row) {
+  if (row) {
+    filter.value = filterHolding(row.thread)
+  }
+}
+
+function onThreadOpened(name: string | null) {
+  showOpenThread(name)
+  if (!name) {
     return
   }
 
-  if (row.thread.resolved) {
-    isResolvedShown.value = true
-  }
-
-  await nextTick()
-  const item = rowItems.value.find((element) => element.dataset.thread === name)
-  item?.scrollIntoView({ block: 'nearest' })
-}
-
-watch(openThread, showOpenThread, { immediate: true })
-
-watch(openThread, (name) => {
-  if (name && documentDraft.value && !documentDraft.value.text.trim()) {
+  dimThread()
+  if (documentDraft.value && !documentDraft.value.text.trim()) {
     props.drafts.discard(documentDraft.value)
   }
-})
+}
+
+watch(openThread, onThreadOpened, { immediate: true })
+
+watch(
+  () => textDraft.value?.clientId,
+  async (started, before) => {
+    const isOpenedOnThread = !isMounted && !!openThread.value
+    if (!started || started === before || isOpenedOnThread) {
+      return
+    }
+
+    setAsideAllBut(started)
+    closeThread()
+    await nextTick()
+    draftBox.value?.focus()
+  },
+  { immediate: true },
+)
+
+function setAsideAllBut(clientId: string) {
+  const others = textDrafts.value.filter((draft) => !draft.isHeld && draft.clientId !== clientId)
+  for (const draft of others) {
+    if (draft.text.trim()) {
+      props.drafts.hold(draft)
+    } else {
+      props.drafts.discard(draft)
+    }
+  }
+}
 
 function hasThread(shown: ThreadRow[], name: string | null) {
   return shown.some(({ thread }) => thread.name === name)
 }
 
-watch([openRows, shownResolvedRows], (shown, before) => {
-  if (
-    shown.some(
-      (part, index) =>
-        hasThread(before[index], openThread.value) && !hasThread(part, openThread.value),
-    )
-  ) {
+watch(shownRows, (shown, before) => {
+  if (hasThread(before, openThread.value) && !hasThread(shown, openThread.value)) {
     closeThread()
   }
+})
+
+onMounted(() => {
+  isMounted = true
 })
 
 onBeforeUnmount(() => {
@@ -245,41 +331,47 @@ function isOnDocument(draft: ShownDraft) {
 }
 
 async function startDocumentComment() {
-  if (!documentDraft.value) {
-    props.drafts.start(DOCUMENT_ANCHOR)
-  }
-
+  closeThread()
+  await leaveDraft()
   await nextTick()
-  documentCard.value?.focus()
+  documentBox.value?.focus()
 }
 
 function writeDraft(draft: ShownDraft, text: string) {
   props.drafts.write(draft, text)
 }
 
-function fitsInComment(text: string) {
-  const isFitting = new TextEncoder().encode(text).length <= MAX_COMMENT_BYTES
-  if (!isFitting) {
-    toast.error(__('This comment is too long. Shorten it and try again.'))
-  }
-
-  return isFitting
-}
-
 async function sendDraft(draft: ShownDraft, announce: () => void, afterSend = () => {}) {
-  const posting = props.drafts.post(draft, takeGuestName())
+  const isOnText = !isOnDocument(draft)
+  const posting = props.drafts.post(draft, guest.take())
   afterSend()
   const thread = await posting
   if (thread) {
-    openThread.value ??= thread
+    if (isOnText && !openThread.value && !textDraft.value && !isAddingComment.value) {
+      await showPostedThread(thread)
+    }
+
     announce()
   }
 }
 
-async function postDraft(draft: ShownDraft) {
-  const text = draft.text.trim()
+async function showPostedThread(thread: string) {
+  openThread.value = thread
+  await nextTick()
+  if (document.activeElement === document.body) {
+    backButton.value?.$el.focus()
+  }
+}
+
+async function postDraft(draft: ShownDraft | undefined) {
+  const text = draft?.text.trim()
+  if (!draft || !text) {
+    return
+  }
+
   const announce = fitsInComment(text) ? await mayMention(text) : null
   if (announce) {
+    filter.value = 'open'
     await sendDraft(draft, announce, () => emit('sent'))
   }
 }
@@ -291,8 +383,8 @@ async function retryDraft(draft: ShownDraft) {
   }
 }
 
-async function discardDraft(draft: ShownDraft) {
-  if (await canDiscard(draft.text)) {
+async function discardDraft(draft: ShownDraft | undefined) {
+  if (draft && (await canDiscard(draft.text))) {
     props.drafts.discard(draft)
   }
 }
@@ -307,6 +399,44 @@ async function discardSentDraft(draft: ShownDraft) {
   if (isConfirmed) {
     props.drafts.discard(draft)
   }
+}
+
+function blurActive() {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+}
+
+async function discardDocumentDraft() {
+  await discardDraft(documentDraft.value)
+  blurActive()
+}
+
+async function leaveDraft() {
+  const left = textDraft.value
+  if (!left) {
+    return
+  }
+
+  const written = textDrafts.value.filter((draft) => draft.text.trim())
+  for (const draft of textDrafts.value.filter((shown) => !written.includes(shown))) {
+    props.drafts.discard(draft)
+  }
+
+  for (const draft of written) {
+    props.drafts.hold(draft)
+  }
+
+  if (written.length) {
+    filter.value = 'open'
+  }
+
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>(`[data-draft="${left.clientId}"] button`)?.focus()
+}
+
+function openHeldDraft(draft: ShownDraft) {
+  props.drafts.release(draft)
 }
 
 function mayMention(text: string, mentionedBefore?: string[]) {
@@ -340,15 +470,22 @@ async function submitReply(thread: DocumentThread) {
   }
 
   replyTexts.value[thread.name] = typedSince(replyTexts.value[thread.name] ?? '', typed)
-  if (await props.actions.reply(thread.name, text, takeGuestName())) {
+  if (await props.actions.reply(thread.name, text, guest.take())) {
     announce()
+  }
+}
+
+async function discardReply(thread: DocumentThread) {
+  if (await canDiscard(replyTexts.value[thread.name] ?? '')) {
+    replyTexts.value[thread.name] = ''
+    blurActive()
   }
 }
 
 function offerUndoResolve(thread: DocumentThread) {
   toast.success(__('Comment resolved'), {
     duration: RESOLVED_MESSAGE_MS,
-    action: { label: 'Undo', onClick: () => void setResolved(thread.name, false) },
+    action: { label: __('Undo'), onClick: () => void setResolved(thread.name, false) },
   })
 }
 
@@ -368,47 +505,15 @@ async function toggleResolved(thread: DocumentThread) {
   }
 
   const isResolving = !thread.resolved
-  const wasOpen = isOpen(thread)
+  const isOpenBefore = openThread.value === thread.name
   changingThreads.add(thread.name)
   const isChanged = await setResolved(thread.name, isResolving)
   changingThreads.delete(thread.name)
   if (isChanged && isResolving) {
     offerUndoResolve(thread)
-  } else if (!isChanged && wasOpen) {
+  } else if (!isChanged && isOpenBefore) {
     openThread.value ??= thread.name
   }
-}
-
-function resolveLabel(thread: DocumentThread) {
-  if (thread.resolved) {
-    return 'Reopen'
-  }
-
-  return 'Resolve'
-}
-
-function resolveIcon(thread: DocumentThread) {
-  if (thread.resolved) {
-    return 'lucide-rotate-ccw'
-  }
-
-  return 'lucide-check'
-}
-
-function threadButtonClass(thread: DocumentThread) {
-  if (isOpen(thread)) {
-    return 'pb-1'
-  }
-
-  return 'pb-2'
-}
-
-function commentTextClass(thread: DocumentThread, comment: ThreadComment) {
-  if (isReply(thread, comment)) {
-    return 'text-p-sm'
-  }
-
-  return 'text-sm'
 }
 
 async function deleteComment(comment: ThreadComment) {
@@ -430,438 +535,199 @@ async function deleteComment(comment: ThreadComment) {
   }
 }
 
-function canChange(comment: ThreadComment) {
-  if (!props.canComment) {
-    return false
+function rowMenu(thread: DocumentThread) {
+  const first = thread.comments[0]
+  const rights = {
+    canComment: props.canComment,
+    canShare: props.canShare,
+    user: user.value,
+    isUnsent: props.actions.isUnsent,
   }
-
-  if (props.canEditDocument) {
-    return true
-  }
-
-  return !!user.value && user.value !== 'Guest' && comment.author === user.value
+  return commentMenu(
+    first,
+    rights,
+    () => editFromRow(thread, first),
+    () => deleteComment(first),
+  )
 }
 
-function isEditing(comment: ThreadComment) {
-  return editingComment.value === comment.name
-}
-
-function hasMenu(comment: ThreadComment) {
-  return canChange(comment) && !isEditing(comment) && !props.actions.isUnsent(comment.name)
-}
-
-function menuClass(comment: ThreadComment) {
-  if (menuComment.value === comment.name) {
-    return ''
-  }
-
-  return 'invisible group-hover/comment:visible group-focus-within/comment:visible'
-}
-
-function noteMenu(comment: ThreadComment, isMenuOpen: boolean) {
-  if (isMenuOpen) {
-    menuComment.value = comment.name
-  } else if (menuComment.value === comment.name) {
-    menuComment.value = null
-  }
-}
-
-function commentActions(comment: ThreadComment): DropdownOptions {
-  return [
-    { label: 'Edit', icon: 'lucide-pencil', onClick: () => startEdit(comment) },
-    { label: 'Delete', icon: 'lucide-trash-2', onClick: () => deleteComment(comment) },
-  ]
-}
-
-async function startEdit(comment: ThreadComment) {
-  menuComment.value = null
-  editingComment.value = comment.name
-  editText.value = comment.content
+async function editFromRow(thread: DocumentThread, comment: ThreadComment) {
+  openThread.value = thread.name
   await nextTick()
-  editBoxes.value[0]?.focus()
-}
-
-function stopEdit() {
-  editingComment.value = null
-  editText.value = ''
-}
-
-async function saveEdit(comment: ThreadComment) {
-  const text = editText.value.trim()
-  if (text === comment.content) {
-    stopEdit()
-    return
-  }
-
-  const announce = fitsInComment(text) ? await mayMention(text, comment.mentions) : null
-  if (!announce) {
-    return
-  }
-
-  stopEdit()
-  if (await props.actions.editComment(comment.name, text)) {
-    announce()
-  } else if (!editingComment.value) {
-    editingComment.value = comment.name
-    editText.value = text
-    await nextTick()
-    editBoxes.value[0]?.focus()
-  }
-}
-
-function isListed(name: string) {
-  return props.threads.some((thread) => thread.comments.some((comment) => comment.name === name))
-}
-
-function dropDeletedEdit() {
-  if (!editingComment.value || isListed(editingComment.value)) {
-    return
-  }
-
-  stopEdit()
-  toast.warning(__("This comment was deleted, so your edit wasn't saved"))
-}
-
-watch(() => props.threads, dropDeletedEdit)
-
-function authorImage(comment: ThreadComment) {
-  if (comment.author_name?.trim()) {
-    return undefined
-  }
-
-  return comment.person?.user_image ?? undefined
-}
-
-function hasHeaderMenu(thread: DocumentThread) {
-  return isOpen(thread) && hasMenu(firstComment(thread))
-}
-
-function authorLabel(comment: ThreadComment) {
-  return comment.author_name?.trim() || comment.person?.full_name || comment.author || 'Someone'
-}
-
-function authorText(comment: ThreadComment) {
-  return agentAuthor(authorLabel(comment), comment.agent)
-}
-
-function firstComment(thread: DocumentThread) {
-  return thread.comments[0]
-}
-
-function resolvedLabel(thread: DocumentThread) {
-  if (!thread.resolved_by) {
-    return __('Resolved')
-  }
-
-  const when = thread.resolved_at ? ` · ${dayOrTime({ creation: thread.resolved_at })}` : ''
-  return __('Resolved by {0}', [fullName(thread.resolved_by)]) + when
-}
-
-function isReply(thread: DocumentThread, comment: ThreadComment) {
-  return comment !== firstComment(thread)
-}
-
-function replies(thread: DocumentThread) {
-  return thread.comments.slice(1)
-}
-
-function repliesLabel(thread: DocumentThread) {
-  const count = replies(thread).length
-  if (count === 1) {
-    return '1 reply'
-  }
-
-  return `${count} replies`
+  await threadView.value?.startEdit(comment)
 }
 
 defineExpose({ startDocumentComment })
-
-function rowClass(thread: DocumentThread) {
-  return isOpen(thread) ? 'bg-surface-gray-1' : 'hover:bg-surface-gray-1'
-}
 </script>
 
 <template>
-  <div class="space-y-3" @keydown.esc="closeThread">
-    <div v-if="canComment" class="space-y-3 px-2">
-      <TextInput
-        v-if="showGuestName"
-        v-model="guestName"
-        :label="__('Your name')"
-        :placeholder="__('Guest')"
-        autocomplete="name"
-        :maxlength="guestNameMaxLength"
-        :description="guestNameHint"
-      />
-      <CommentDraftCard
-        v-if="documentDraft"
-        ref="documentCard"
-        :key="documentDraft.clientId"
-        :draft="documentDraft"
-        :quote="drafts.quoteOf(documentDraft.anchor)"
-        @write="writeDraft(documentDraft, $event)"
-        @post="postDraft(documentDraft)"
-        @discard="discardDraft(documentDraft)"
-      />
-      <button
-        v-else
-        type="button"
-        class="block w-full rounded-4 border border-[--surface-gray-2] bg-surface-gray-2 px-[7px] py-[5px] text-left text-sm text-ink-gray-4 hover:border-outline-elevation-2 hover:bg-surface-gray-3"
-        @click="startDocumentComment"
+  <div ref="panel" class="flex h-full w-full flex-col md:w-80" @keydown.esc="leaveOpenThread">
+    <template v-if="isAside">
+      <div
+        class="flex min-h-12 items-center gap-1 border-b pl-5 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-2 md:pt-4"
       >
-        {{ __('Add a comment') }}
-      </button>
-    </div>
-    <CommentDraftCard
-      v-for="draft in textDrafts"
-      :key="draft.clientId"
-      :draft
-      :quote="drafts.quoteOf(draft.anchor)"
-      :label="draftLabel"
-      @write="writeDraft(draft, $event)"
-      @post="postDraft(draft)"
-      @discard="discardDraft(draft)"
-    />
-    <p v-if="isEmpty" class="px-2 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
-    <ul class="space-y-1.5">
-      <CommentDraftRow
-        v-for="draft in sentDrafts"
-        :key="draft.clientId"
-        :draft
-        :quote="drafts.quoteOf(draft.anchor)"
-        @retry="retryDraft(draft)"
-        @discard="discardSentDraft(draft)"
-      />
-      <template v-for="{ key, row } in shownItems" :key>
-        <li
-          v-if="row"
-          ref="rowItems"
-          :data-thread="row.thread.name"
-          class="group relative rounded-4"
-          :class="rowClass(row.thread)"
-          @mouseenter="lightThread(row.thread)"
-          @mouseleave="dimThread"
+        <Button
+          ref="backButton"
+          variant="ghost"
+          icon-left="lucide-chevron-left"
+          :label="__('All comments')"
+          class="-ms-2 !gap-0.5 !text-sm !text-ink-gray-6"
+          @click="goBack"
+        />
+        <span class="flex-1" />
+        <Button
+          variant="ghost"
+          icon="lucide-x"
+          :aria-label="__('Close panel')"
+          class="-me-2"
+          @click="emit('close')"
+        />
+      </div>
+      <template v-if="openRow">
+        <CommentThreadView
+          :key="openRow.thread.name"
+          ref="threadView"
+          v-model:reply-text="replyText"
+          v-model:editing-comment="editingComment"
+          v-model:edit-text="editText"
+          :row="openRow"
+          :position="openPosition"
+          :can-comment
+          :can-share
+          :actions
+          :guest
+          :me
+          :may-mention="mayMention"
+          @resolve="toggleResolved(openRow.thread)"
+          @delete="deleteComment"
+          @reply="submitReply(openRow.thread)"
+          @discard-reply="discardReply(openRow.thread)"
+        />
+      </template>
+      <template v-else-if="textDraft">
+        <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <p
+            v-if="drafts.quoteOf(textDraft.anchor)"
+            class="mt-1 line-clamp-3 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-p-sm text-ink-gray-7"
+          >
+            {{ drafts.quoteOf(textDraft.anchor) }}
+          </p>
+        </div>
+        <form
+          :key="textDraft.clientId"
+          class="border-t border-outline-gray-1 px-4 pb-3 pt-3"
+          @submit.prevent="postDraft(textDraft)"
         >
-          <button
-            type="button"
-            class="block w-full space-y-1 px-2 pt-2 text-left"
-            :class="threadButtonClass(row.thread)"
-            :aria-expanded="isOpen(row.thread)"
-            @click="toggleThread(row.thread)"
+          <CommentComposer
+            ref="draftBox"
+            :model-value="textDraft.text"
+            :guest
+            :me
+            is-open
+            :placeholder="__('Add a comment')"
+            :aria-label="draftBoxLabel"
+            @update:model-value="writeDraft(textDraft, $event)"
+            @keydown.esc.stop.prevent="discardDraft(textDraft)"
+            @keydown.enter="submitOnEnter($event, () => postDraft(textDraft))"
           >
-            <span
-              class="flex items-center gap-1.5 text-xs text-ink-gray-5"
-              :class="hasHeaderMenu(row.thread) ? 'pr-16' : 'pr-8'"
-            >
-              <PersonAvatar
-                :user="firstComment(row.thread).author"
-                :name="authorLabel(firstComment(row.thread))"
-                :image="authorImage(firstComment(row.thread))"
-              />
-              <span class="min-w-0 truncate text-sm-medium text-ink-gray-7">
-                <DriveCommentAuthor
-                  :author="firstComment(row.thread).author"
-                  :author-name="firstComment(row.thread).author_name"
-                  >{{ authorText(firstComment(row.thread)) }}</DriveCommentAuthor
-                >
-              </span>
-              <span v-if="isUnread(row.thread)" class="flex shrink-0 items-center">
-                <span class="size-1.5 rounded-full bg-surface-amber-7" aria-hidden="true" />
-                <span class="sr-only">{{ __('Unread') }}</span>
-              </span>
-              <span class="shrink-0">{{ dayOrTime(firstComment(row.thread)) }}</span>
-              <span v-if="isEdited(firstComment(row.thread))" class="shrink-0">
-                {{ __('(edited)') }}
-              </span>
-            </span>
-            <span v-if="row.quote || row.where" class="block py-0.5">
-              <span
-                class="flex gap-1.5 border-l-2 border-outline-gray-3 pl-2 text-sm text-ink-gray-5"
-              >
-                <span class="truncate">{{ row.quote }}</span>
-                <span v-if="row.where" class="shrink-0 text-xs leading-5">{{ row.where }}</span>
-              </span>
-            </span>
-            <span v-if="isClosed(row.thread)" class="flex gap-1 text-sm">
-              <span class="min-w-0 flex-1 truncate text-ink-gray-7">
-                <CommentText
-                  :content="firstComment(row.thread).content"
-                  :mentions="firstComment(row.thread).mentions"
-                />
-              </span>
-              <span v-if="replies(row.thread).length" class="shrink-0 text-ink-gray-5">
-                · {{ repliesLabel(row.thread) }}
-              </span>
-            </span>
-          </button>
-          <div
-            v-if="canComment"
-            class="invisible absolute right-2 top-[3px] flex items-center group-focus-within:visible group-hover:visible"
-            :class="isOpen(row.thread) && '[@media(hover:none)]:visible'"
-          >
-            <Dropdown
-              v-if="hasHeaderMenu(row.thread)"
-              :options="commentActions(firstComment(row.thread))"
-              align="end"
-            >
+            <div class="flex justify-end gap-2">
+              <Button size="sm" :label="__('Discard')" @click="discardDraft(textDraft)" />
               <Button
+                type="submit"
                 size="sm"
-                variant="ghost"
-                icon="lucide-ellipsis"
-                :aria-label="__('More comment actions')"
+                variant="solid"
+                :disabled="isDraftBlank"
+                :label="__('Comment')"
               />
-            </Dropdown>
+            </div>
+          </CommentComposer>
+        </form>
+      </template>
+    </template>
+
+    <template v-else>
+      <div
+        class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-3 md:pt-4"
+      >
+        <h2 class="text-lg-semibold md:text-base-medium md:text-ink-gray-8">
+          {{ __('Comments') }}
+        </h2>
+        <Button
+          variant="ghost"
+          icon="lucide-x"
+          :aria-label="__('Close panel')"
+          class="-me-2"
+          @click="emit('close')"
+        />
+      </div>
+      <div class="px-4 pb-4 pt-1">
+        <TabButtons v-model="filter" :options="filters" fluid :aria-label="__('Show')" />
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto pb-2">
+        <p v-if="isEmpty" class="px-4 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
+        <ul>
+          <CommentDraftRow
+            v-for="draft in heldDrafts"
+            :key="draft.clientId"
+            :data-draft="draft.clientId"
+            :draft
+            :quote="drafts.quoteOf(draft.anchor)"
+            is-held
+            @open="openHeldDraft(draft)"
+            @discard="discardDraft(draft)"
+          />
+          <CommentDraftRow
+            v-for="draft in listedDrafts"
+            :key="draft.clientId"
+            :draft
+            :quote="drafts.quoteOf(draft.anchor)"
+            @retry="retryDraft(draft)"
+            @discard="discardSentDraft(draft)"
+          />
+          <CommentThreadRow
+            v-for="row in shownRows"
+            :key="row.thread.name"
+            :data-thread="row.thread.name"
+            :row
+            :is-unread="isUnread(row.thread)"
+            :can-comment
+            :menu="rowMenu(row.thread)"
+            @open="openThreadView(row.thread)"
+            @resolve="toggleResolved(row.thread)"
+            @mouseenter="lightThread(row.thread)"
+            @mouseleave="dimThread"
+          />
+        </ul>
+      </div>
+      <form
+        v-if="canComment"
+        class="border-t border-outline-gray-1 px-4 pb-3 pt-3"
+        @submit.prevent="postDraft(documentDraft)"
+      >
+        <CommentComposer
+          ref="documentBox"
+          v-model="documentText"
+          v-model:is-focused="isDocumentBoxFocused"
+          :guest
+          :me
+          :is-open="isAddingComment"
+          :placeholder="__('Add a comment')"
+          :aria-label="__('Add a comment')"
+          @keydown.esc.stop.prevent="discardDocumentDraft"
+          @keydown.enter="submitOnEnter($event, () => postDraft(documentDraft))"
+        >
+          <div v-if="isAddingComment" class="flex justify-end gap-2">
+            <Button size="sm" :label="__('Discard')" @click="discardDocumentDraft" />
             <Button
+              type="submit"
               size="sm"
-              variant="ghost"
-              :icon="resolveIcon(row.thread)"
-              :aria-label="resolveLabel(row.thread)"
-              :tooltip="resolveLabel(row.thread)"
-              @click="toggleResolved(row.thread)"
+              variant="solid"
+              :disabled="isDocumentBlank"
+              :label="__('Comment')"
             />
           </div>
-          <template v-if="isOpen(row.thread)">
-            <div class="space-y-2 px-2 pb-2">
-              <div
-                v-for="comment in row.thread.comments"
-                :key="comment.name"
-                class="group/comment relative space-y-1"
-              >
-                <p
-                  v-if="isReply(row.thread, comment)"
-                  class="flex items-center gap-1.5 pr-8 text-sm-medium text-ink-gray-7"
-                >
-                  <PersonAvatar
-                    :user="comment.author"
-                    :name="authorLabel(comment)"
-                    :image="authorImage(comment)"
-                  />
-                  <span class="flex min-w-0 flex-1 items-baseline gap-2">
-                    <DriveCommentAuthor
-                      :author="comment.author"
-                      :author-name="comment.author_name"
-                      >{{ authorText(comment) }}</DriveCommentAuthor
-                    >
-                    <span class="flex-1 whitespace-nowrap text-xs text-ink-gray-5">
-                      {{ dayOrTime(comment) }}
-                      <template v-if="isEdited(comment)">{{ __('(edited)') }}</template>
-                    </span>
-                  </span>
-                </p>
-                <form
-                  v-if="isEditing(comment)"
-                  class="space-y-2"
-                  @submit.prevent="saveEdit(comment)"
-                >
-                  <MentionTextarea
-                    ref="editBoxes"
-                    v-model="editText"
-                    :mentions="comment.mentions"
-                    :rows="2"
-                    :aria-label="__('Edit comment')"
-                    @keydown.esc.stop.prevent="stopEdit"
-                    @keydown.enter="submitOnEnter($event, () => isEditBlank || saveEdit(comment))"
-                  />
-                  <div class="flex justify-end gap-1">
-                    <Button size="sm" variant="ghost" :label="__('Cancel')" @click="stopEdit" />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      variant="outline"
-                      :label="__('Save')"
-                      :disabled="isEditBlank"
-                    />
-                  </div>
-                </form>
-                <p
-                  v-else
-                  class="whitespace-pre-wrap pr-8 text-ink-gray-7"
-                  :class="commentTextClass(row.thread, comment)"
-                >
-                  <CommentText :content="comment.content" :mentions="comment.mentions" />
-                </p>
-                <p
-                  v-if="actions.isNotSent(comment.name)"
-                  class="flex items-center gap-1.5 text-xs text-ink-gray-5"
-                >
-                  {{ __('Not sent') }}
-                  <button
-                    type="button"
-                    class="text-ink-gray-8 hover:underline"
-                    @click="actions.retryReply(comment.name)"
-                  >
-                    {{ __('Retry') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="text-ink-gray-8 hover:underline"
-                    @click="actions.discardReply(comment.name)"
-                  >
-                    {{ __('Discard') }}
-                  </button>
-                </p>
-                <div
-                  v-if="isReply(row.thread, comment) && hasMenu(comment)"
-                  class="absolute -top-1 right-0"
-                  :class="menuClass(comment)"
-                >
-                  <Dropdown
-                    :options="commentActions(comment)"
-                    align="end"
-                    @update:open="noteMenu(comment, $event)"
-                  >
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon="lucide-ellipsis"
-                      :aria-label="__('More comment actions')"
-                    />
-                  </Dropdown>
-                </div>
-              </div>
-              <p v-if="row.thread.resolved" class="text-xs text-ink-gray-5">
-                {{ resolvedLabel(row.thread) }}
-              </p>
-              <form v-if="canReply(row.thread)" @submit.prevent="submitReply(row.thread)">
-                <div class="relative">
-                  <MentionTextarea
-                    ref="replyBoxes"
-                    v-model="replyText"
-                    :rows="1"
-                    class="pr-8"
-                    :placeholder="__('Reply')"
-                    :aria-label="__('Reply')"
-                    @keydown.enter="submitOnEnter($event, () => submitReply(row.thread))"
-                  />
-                  <Button
-                    v-if="hasReplyText"
-                    type="submit"
-                    class="absolute bottom-1 right-[3px]"
-                    size="sm"
-                    variant="ghost"
-                    icon="lucide-arrow-up"
-                    :aria-label="__('Send reply')"
-                  />
-                </div>
-              </form>
-            </div>
-          </template>
-        </li>
-        <li v-else role="none" class="pt-2 first:pt-0">
-          <button
-            type="button"
-            class="group flex w-full items-center rounded-4 px-2 py-1.5 text-left text-sm text-ink-gray-5 hover:bg-surface-gray-2"
-            :aria-expanded="isResolvedShown"
-            @click="toggleResolvedShown"
-          >
-            {{ __('Resolved · {0}', [resolvedRows.length]) }}
-            <span
-              class="lucide-chevron-right ml-auto size-4 transition-transform duration-200 group-aria-expanded:rotate-90"
-              aria-hidden="true"
-            />
-          </button>
-        </li>
-      </template>
-    </ul>
+        </CommentComposer>
+      </form>
+    </template>
   </div>
 </template>

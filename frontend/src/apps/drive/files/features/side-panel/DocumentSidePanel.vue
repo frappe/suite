@@ -16,7 +16,6 @@ import VersionList from './versions/VersionList.vue'
 const props = defineProps<{
   session: DocumentSession
   canComment: boolean
-  canEditDocument: boolean
   canShare: boolean
   canRestoreVersion: boolean
   canSaveVersion: boolean
@@ -187,7 +186,25 @@ defineExpose({
       data-document-side-panel
       class="absolute bottom-0 right-0 top-0 z-20 w-full overflow-hidden border-l border-outline-gray-1 bg-surface-elevation-1 md:static md:box-content md:w-80 md:shrink-0 md:bg-surface-base"
     >
-      <div class="flex h-full w-full flex-col md:w-80 md:p-2">
+      <CommentList
+        v-if="isCommentsPanel"
+        ref="commentList"
+        v-model:open-thread="openThread"
+        v-model:lit-thread="litThread"
+        :threads="comments.threads.value"
+        :read-at="comments.readAt.value"
+        :node="session.nodeId"
+        :places
+        :can-comment
+        :can-share
+        :actions="comments.actions"
+        :drafts="comments.drafts"
+        :noun
+        :draft-label
+        @sent="emit('commentSent')"
+        @close="closePanel"
+      />
+      <div v-else class="flex h-full w-full flex-col md:w-80 md:p-2">
         <div
           class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:pb-1 md:pl-3 md:pr-1.5"
         >
@@ -216,25 +233,7 @@ defineExpose({
             />
             <p class="text-p-xs text-ink-gray-5">{{ versionNameHint }}</p>
           </div>
-          <CommentList
-            v-if="isCommentsPanel"
-            ref="commentList"
-            v-model:open-thread="openThread"
-            v-model:lit-thread="litThread"
-            :threads="comments.threads.value"
-            :read-at="comments.readAt.value"
-            :node="session.nodeId"
-            :places
-            :can-comment
-            :can-edit-document
-            :can-share
-            :actions="comments.actions"
-            :drafts="comments.drafts"
-            :noun
-            :draft-label
-            @sent="emit('commentSent')"
-          />
-          <p v-else-if="lists.isLoading" class="px-2 text-sm text-ink-gray-5">
+          <p v-if="lists.isLoading" class="px-2 text-sm text-ink-gray-5">
             {{ __('Loading…') }}
           </p>
           <template v-else>

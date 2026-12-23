@@ -21,7 +21,6 @@ interface Product {
 	title: string;
 	post: string;
 	boxLabel: string;
-	start?: string;
 }
 
 const PRODUCTS: Product[] = [
@@ -31,7 +30,6 @@ const PRODUCTS: Product[] = [
 		title: "Guest names doc",
 		post: "Comment",
 		boxLabel: "Add a comment",
-		start: "Add a comment",
 	},
 	{
 		label: "Sheets",
@@ -39,7 +37,6 @@ const PRODUCTS: Product[] = [
 		title: "Guest names sheet",
 		post: "Comment",
 		boxLabel: "Add a comment",
-		start: "Add a comment",
 	},
 	{
 		label: "Slides",
@@ -47,7 +44,6 @@ const PRODUCTS: Product[] = [
 		title: "Guest names deck",
 		post: "Comment",
 		boxLabel: "Add a comment",
-		start: "Add a comment",
 	},
 ];
 
@@ -91,10 +87,6 @@ async function openComments(page: Page, product: Product): Promise<Locator> {
 	await page.getByRole("button", { name: "More actions" }).click({ timeout: 20_000 });
 	await page.getByRole("menuitem", { name: "Comments" }).click();
 	const panel = page.getByRole("complementary", { name: "Comments" });
-	if (product.start) {
-		await panel.getByRole("button", { name: product.start }).click();
-	}
-
 	await expect(panel.getByLabel(product.boxLabel, { exact: true })).toBeVisible();
 	return panel;
 }

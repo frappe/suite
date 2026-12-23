@@ -199,7 +199,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Locked: a Locked badge beside the title and no toolbar, though the owner can still unlock it from the menu." },
 		},
 		commentsEmpty: {
-			meta: { description: "The comments panel with no threads: how to add one, and Add a comment at the top." },
+			meta: { description: "The comments panel with no threads: how to add one, and Add a comment at the bottom." },
 		},
 		versionsPanel: {
 			meta: { description: "The versions panel: Current version, then saved versions by day, one named “Before partner review”." },

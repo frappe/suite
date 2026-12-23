@@ -193,15 +193,15 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Export as PDF opens the browser's print: in print media the editor is gone and the slides are laid out one after another." },
 		},
 		commentsEmpty: {
-			meta: { description: "The comments panel on a deck with no comments: an “Add a comment” box at the top and “No open comments. Add one above.” A deck takes comments on the whole deck only, not on a slide or its text." },
+			meta: { description: "The comments panel on a deck with no comments: an “Add a comment” box at the bottom and “No open comments. Add one below.” A deck takes comments on the whole deck only, not on a slide or its text." },
 			on: { START_COMMENT: "commentDraft" },
 		},
 		commentDraft: {
-			meta: { description: "The comment box opened: a focused field, and Cancel and a Comment button that stays disabled until something is written." },
+			meta: { description: "The comment box opened: a focused field, and Discard and a Comment button that stays disabled until something is written." },
 			on: { ADD_COMMENT: "commentPosted" },
 		},
 		commentPosted: {
-			meta: { description: "The comment added: it shows under the box with Maya Chen's avatar, name and time, a Reply field, and a check to resolve it." },
+			meta: { description: "The comment added: it shows as a row above the box with Maya Chen's avatar, name, time and text." },
 		},
 		versions: {
 			meta: { description: "The versions panel on a new deck: “No versions yet.” with a line about what a version keeps, and Save version at the top." },
@@ -457,10 +457,10 @@ export const slides = defineFlow<Event, BaseScene>({
 		async OPEN_COMMENTS(scene) {
 			await scene.page.getByRole("button", { name: "More actions" }).click();
 			await scene.page.getByRole("menuitem", { name: "Comments" }).click();
-			await expect(commentsPanel(scene.page).getByText("No open comments. Add one above.")).toBeVisible();
+			await expect(commentsPanel(scene.page).getByText("No open comments. Add one below.")).toBeVisible();
 		},
 		async START_COMMENT(scene) {
-			await commentsPanel(scene.page).getByRole("button", { name: "Add a comment" }).click();
+			await commentsPanel(scene.page).getByRole("combobox", { name: "Add a comment" }).click();
 			await expect(commentsPanel(scene.page).getByRole("combobox", { name: "Add a comment" })).toBeFocused();
 		},
 		async ADD_COMMENT(scene) {

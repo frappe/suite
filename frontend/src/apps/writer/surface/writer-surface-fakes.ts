@@ -41,10 +41,13 @@ interface DownloadedDocument {
 }
 export const downloaded: DownloadedDocument = { html: null }
 export const signedIn = { isOn: true }
+export const ME = 'ann@example.com'
 
 export function fakeSession(original: typeof import('@/platform/session')) {
+  const user = { value: { id: ME, fullName: 'Ann', avatar: null } }
   return {
     ...original,
+    useSession: () => ({ ...original.useSession(), user }),
     isAuthenticated: {
       get value() {
         return signedIn.isOn
@@ -79,6 +82,7 @@ export async function fakeFrappeUi() {
           render('button', { onClick: () => emit('click') }, props.label),
     }),
     Skeleton: emptyComponent,
+    TabButtons: emptyComponent,
     Textarea: define({
       setup(_, { expose }) {
         const box = state<HTMLTextAreaElement | null>(null)

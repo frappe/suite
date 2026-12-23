@@ -75,7 +75,6 @@ function keepFromGrid(event: KeyboardEvent) {
       :comments
       :places
       :can-comment
-      :can-edit-document
       :can-share="session.canShare.value"
       :can-restore-version="canEditDocument"
       :can-save-version="canEditDocument"
