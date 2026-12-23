@@ -1,7 +1,7 @@
 import { request, type FullConfig } from "@playwright/test";
 import { loginViaApi } from "../shared/auth";
 import { provisionMeetHost } from "./helpers/auth";
-import { getMeetBackend, setMeetBackend } from "./helpers/backend";
+import { getMeetBackend } from "./helpers/backend";
 
 async function waitForService(url: string, name: string): Promise<void> {
 	for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -39,6 +39,5 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 	const api = await request.newContext({ baseURL });
 	await loginViaApi(api);
 	await provisionMeetHost(api);
-	await setMeetBackend(api, backend);
 	await api.dispose();
 }
