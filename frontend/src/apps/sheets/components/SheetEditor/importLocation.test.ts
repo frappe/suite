@@ -230,8 +230,7 @@ describe('import location choices', { timeout: 30_000 }, () => {
     const io = importer(ann, 'replaceBook')
     const file = await xlsx({ Plan: [['p']], Main: [['new', { f: 'Plan!A1' }]] })
     await io.importXLSX(picked(file, 'book.xlsx'))
-    await settle()
-    expect(ben.client.sheets).toEqual(['Main', 'Plan'])
+    await vi.waitFor(() => expect(ben.client.sheets).toEqual(['Main', 'Plan']))
     expect(await shownIn(ben, 'Main', true)).toEqual({ A1: 'new new', B1: '=Plan!A1 p' })
     expect(await shownIn(ben, 'Plan')).toEqual({ A1: 'p' })
 
