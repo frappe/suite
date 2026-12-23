@@ -1,6 +1,6 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, type App } from 'vue'
 
 import type {
@@ -35,6 +35,7 @@ vi.mock('frappe-ui', async () => {
             ),
           ]),
     }),
+    LoadingIndicator: emptyComponent,
     TabButtons: emptyComponent,
     Textarea: define({
       setup(_, { expose }) {
@@ -76,6 +77,7 @@ vi.mock('@/apps/drive', async (importOriginal) => ({
 
 interface NamingPanel {
   nameVersion(): Promise<void>
+  reloadVersions(): Promise<void>
 }
 
 let mounted: App | null = null
@@ -96,13 +98,21 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function openVersionsPanel(isRefusingVersions = false) {
+interface VersionsPage {
+  rows: DocumentVersion[]
+  next_cursor: string | null
+}
+
+async function openVersionsPanel({
+  isRefusingVersions = false,
+  list = async (): Promise<VersionsPage> => ({ rows: [], next_cursor: null }),
+} = {}) {
   const steps: string[] = []
   const outsideButton = document.createElement('button')
   const session = fromPartial<DocumentSession>({
     comments: {},
     versions: {
-      list: async () => ({ rows: [], next_cursor: null }),
+      list,
       create: async (kind: string, label: string) => {
         if (isRefusingVersions) {
           document.body.append(outsideButton)
@@ -145,7 +155,7 @@ async function openVersionsPanel(isRefusingVersions = false) {
     await nextTick()
   }
 
-  return { steps, host, view }
+  return { steps, view, reload: () => panel.value?.reloadVersions() }
 }
 
 function nameBox() {
@@ -174,12 +184,13 @@ async function settled() {
 }
 
 describe('naming a version in the Versions panel', () => {
-  it('opens a name box at the top with the cursor in it and the keys to use', async () => {
-    const { host } = await openVersionsPanel()
+  it('opens a name box on Current version with the cursor in it', async () => {
+    await openVersionsPanel()
 
-    expect([document.activeElement === nameBox(), host.textContent]).toEqual([
+    const currentRow = document.querySelector('[data-document-side-panel] ul > li')
+    expect([document.activeElement === nameBox(), nameBox()?.closest('li')]).toEqual([
       true,
-      expect.stringContaining('Enter to save · Esc to cancel'),
+      currentRow,
     ])
   })
 
@@ -203,6 +214,16 @@ describe('naming a version in the Versions panel', () => {
     expect([steps, nameBox()]).toEqual([[], null])
   })
 
+  it('saves the edits, then takes a version under the typed name, when focus leaves the box', async () => {
+    const { steps } = await openVersionsPanel()
+
+    await type('Before the review')
+    nameBox()?.blur()
+    await settled()
+
+    expect([steps, nameBox()]).toEqual([['saved', 'took named "Before the review"'], null])
+  })
+
   it('takes nothing and closes the box on Enter with an empty name', async () => {
     const { steps } = await openVersionsPanel()
 
@@ -213,26 +234,13 @@ describe('naming a version in the Versions panel', () => {
     expect([steps, nameBox()]).toEqual([[], null])
   })
 
-  it('shows the name box in place of Current version, which comes back once the box closes', async () => {
-    const { host } = await openVersionsPanel()
-    const isCurrentShownWhileNaming = host.textContent?.includes('Current version')
-
-    await press('Escape')
-    await settled()
-
-    expect([isCurrentShownWhileNaming, host.textContent?.includes('Current version')]).toEqual([
-      false,
-      true,
-    ])
-  })
-
-  it('puts Current version back when another version is viewed with no name typed', async () => {
-    const { host, view } = await openVersionsPanel()
+  it('closes the box when another version is viewed with no name typed', async () => {
+    const { view } = await openVersionsPanel()
 
     await type('   ')
     await view(fromPartial<DocumentVersion>({ seq: 1, kind: 'auto', label: null }))
 
-    expect([nameBox(), host.textContent?.includes('Current version')]).toEqual([null, true])
+    expect(nameBox()).toBeNull()
   })
 
   it('keeps the box and its name when another version is viewed', async () => {
@@ -287,7 +295,7 @@ describe('naming a version in the Versions panel', () => {
   })
 
   it('keeps the box, the name and the cursor when the version fails to save', async () => {
-    const { steps } = await openVersionsPanel(true)
+    const { steps } = await openVersionsPanel({ isRefusingVersions: true })
 
     await type('Before the review')
     await press('Enter')
@@ -297,6 +305,20 @@ describe('naming a version in the Versions panel', () => {
       ['saved'],
       'Before the review',
       true,
+    ])
+  })
+
+  it('keeps the box and the name, but leaves the cursor where it went, when a save on leaving fails', async () => {
+    await openVersionsPanel({ isRefusingVersions: true })
+
+    await type('Before the review')
+    nameBox()?.blur()
+    await settled()
+    await settled()
+
+    expect([nameBox()?.value, document.activeElement === nameBox()]).toEqual([
+      'Before the review',
+      false,
     ])
   })
 })
@@ -410,6 +432,7 @@ describe('renaming a version in the Versions panel', () => {
     kind: 'auto',
     pinned: 0,
     creation: null,
+    actor: 'ana@example.com',
     person: {
       id: 'ana@example.com',
       full_name: 'Ana Silva',
@@ -457,7 +480,7 @@ describe('renaming a version in the Versions panel', () => {
 
   function renameItem(host: Element) {
     return [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'Rename',
+      (item) => item.textContent === 'Name this version',
     )
   }
 
@@ -685,5 +708,137 @@ describe('reading the threads the Comments panel shows', () => {
     await settled()
 
     expect(reads).toHaveLength(1)
+  })
+})
+
+describe('the versions list end', () => {
+  let isEndShown = false
+  let intersect: IntersectionObserverCallback | null = null
+
+  function versionAt(seq: number) {
+    return fromPartial<DocumentVersion>({
+      seq,
+      kind: 'auto',
+      creation: null,
+      actor: 'ana@example.com',
+      person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null },
+    })
+  }
+
+  function page(seq: number, nextCursor: string | null): VersionsPage {
+    return { rows: [versionAt(seq)], next_cursor: nextCursor }
+  }
+
+  async function scrollEnd(isShown: boolean) {
+    isEndShown = isShown
+    intersect?.(
+      [fromPartial<IntersectionObserverEntry>({ isIntersecting: isShown })],
+      fromPartial<IntersectionObserver>({}),
+    )
+    await settled()
+  }
+
+  beforeEach(() => {
+    isEndShown = false
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          intersect = callback
+        }
+        observe() {
+          queueMicrotask(() => void scrollEnd(isEndShown))
+        }
+        disconnect() {}
+      },
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('loads while the end stays in view, and stops once new rows push it away', async () => {
+    const reads: (string | undefined)[] = []
+    await openVersionsPanel({
+      list: async (cursor?: string) => {
+        reads.push(cursor)
+        if (cursor === 'page-3') {
+          isEndShown = false
+          return page(1, 'page-4')
+        }
+
+        if (cursor === 'page-2') {
+          return page(2, 'page-3')
+        }
+
+        if (cursor) {
+          return page(0, null)
+        }
+
+        return page(3, 'page-2')
+      },
+    })
+
+    await scrollEnd(true)
+    await settled()
+
+    const rows = document.querySelectorAll('section li').length
+    expect([reads, rows]).toEqual([[undefined, 'page-2', 'page-3'], 3])
+  })
+
+  it('drops a page that a reload replaced while it loaded, and loads on from the reload', async () => {
+    const olderPage = Promise.withResolvers<VersionsPage>()
+    let lists = 0
+    const { reload } = await openVersionsPanel({
+      list: async (cursor?: string) => {
+        if (cursor === 'after-reload') {
+          return page(2, null)
+        }
+
+        if (cursor) {
+          return olderPage.promise
+        }
+
+        lists += 1
+        if (lists === 1) {
+          return page(3, 'page-2')
+        }
+
+        return { rows: [versionAt(5), versionAt(4), versionAt(3)], next_cursor: 'after-reload' }
+      },
+    })
+
+    await scrollEnd(true)
+    await reload()
+    await settled()
+    olderPage.resolve({ rows: [versionAt(8), versionAt(7)], next_cursor: null })
+    await settled()
+
+    expect(document.querySelectorAll('section li')).toHaveLength(4)
+  })
+
+  it('tries a failed page again only after the end leaves view and comes back', async () => {
+    const reads: (string | undefined)[] = []
+    await openVersionsPanel({
+      list: async (cursor?: string) => {
+        reads.push(cursor)
+        if (cursor) {
+          throw new Error('offline')
+        }
+
+        return page(1, 'page-2')
+      },
+    })
+
+    await scrollEnd(true)
+    const afterFailure = [...reads]
+    await scrollEnd(false)
+    await scrollEnd(true)
+
+    expect([afterFailure, reads]).toEqual([
+      [undefined, 'page-2'],
+      [undefined, 'page-2', 'page-2'],
+    ])
   })
 })
