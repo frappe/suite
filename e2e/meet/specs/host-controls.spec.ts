@@ -1,5 +1,4 @@
 import { test, expect, joinHostAndGuest } from "../fixtures/test";
-import { isFlockBackend } from "../helpers/backend";
 
 test.describe("Host controls", () => {
 	test("host can mute a guest participant", async ({
@@ -78,21 +77,6 @@ test.describe("Host controls", () => {
 
 		await expect(guestTileOnHost).toHaveCount(0);
 		await expect(guest.page.getByTestId("meeting-layout")).toHaveCount(0);
-		if (isFlockBackend) {
-			await expect(guest.page.getByText("You were removed from the meeting.")).toBeVisible();
-			return;
-		}
-		await expect
-			.poll(async () => {
-				const url = guest.page.url();
-				if (url.includes("/login")) {
-					return "login";
-				}
-				if (url.endsWith("/meet/")) {
-					return "home";
-				}
-				return "other";
-			})
-			.toMatch(/login|home/);
+		await expect(guest.page.getByText("You were removed from the meeting.")).toBeVisible();
 	});
 });

@@ -7,14 +7,6 @@
     "test": "yarn test:drive-backed-apps",
     "test:drive-backed-apps": "playwright test -c drive-backed-apps/playwright.config.ts",
     "test:meet": "playwright test -c meet/playwright.config.ts",
-    "test:meet:sfu": "MEET_E2E_BACKEND=sfu playwright test -c meet/playwright.config.ts",
-    "test:meet:flock": "MEET_E2E_BACKEND=flock playwright test -c meet/playwright.config.ts",
-    "test:meet:both": "yarn test:meet:sfu && yarn test:meet:flock",
-    "test:meet-load": "node --test meet/load/*.test.mjs",
-    "test:meet-captions": "playwright test -c meet/captions/playwright.config.ts",
-    "test:meet-captions-unit": "node --test meet/captions/*.test.mjs",
-    "test:meet-captions-smoke": "playwright test -c meet/captions/smoke.config.ts",
-    "load:meet": "node meet/load/run.mjs",
     "test:unified-all": "playwright test -c unified-frontend/playwright.config.ts",
     "test:unified-shell": "playwright test -c unified-frontend/shell/playwright.config.ts",
     "test:unified-files": "playwright test -c unified-frontend/files/playwright.config.ts",
@@ -28,13 +20,8 @@
   "devDependencies": {
     "@playwright/test": "^1.59.1",
     "@types/node": "^24.10.1",
-    "@types/ws": "^8.18.1",
     "@xstate/graph": "^3.0.4",
-    "mediasoup-client": "^3.18.8",
-    "socket.io-client": "^4.8.3",
     "typescript": "^6.0.3",
-    "vite": "^8.0.16",
-    "ws": "^8.21.0",
     "xstate": "^5.33.3"
   }
 }

@@ -1,9 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 type MediaKind = "audio" | "video";
-type ReceiverFault = "zero-bytes" | "decode-stall";
 
-export interface VideoProgress {
+interface VideoProgress {
 	currentTime: number;
 	decodedFrames: number;
 	trackId: string;
@@ -93,37 +92,6 @@ export async function expectLocalTrackReplaced(page: Page, kind: MediaKind, prev
 		.toBe(true);
 }
 
-export async function injectRemoteVideoFault(
-	page: Page,
-	participantName: string,
-	fault: ReceiverFault,
-): Promise<VideoProgress> {
-	const baseline = await readRemoteVideoProgress(page, participantName);
-	const injected = await page.evaluate(
-		({ trackId, faultName }) =>
-			window.__meetMediaFaults?.injectReceiverStats(trackId, faultName) ?? false,
-		{ trackId: baseline.trackId, faultName: fault },
-	);
-	if (!injected) throw new Error(`Could not inject ${fault} for ${participantName}`);
-	return baseline;
-}
-
-export async function armNextRemoteVideoFault(page: Page, fault: ReceiverFault): Promise<void> {
-	await page.evaluate((faultName) => {
-		if (!window.__meetMediaFaults)
-			throw new Error("Media fault bridge unavailable");
-		window.__meetMediaFaults.armNextVideoReceiverFault(faultName);
-	}, fault);
-}
-
-export async function setBrowserLifecycle(page: Page, state: { hidden: boolean; online: boolean }): Promise<void> {
-	await page.evaluate((next) => {
-		if (!window.__meetMediaFaults)
-			throw new Error("Media fault bridge unavailable");
-		window.__meetMediaFaults.setBrowserLifecycle(next);
-	}, state);
-}
-
 export async function expectRemoteTrackReplaced(
 	page: Page,
 	participantName: string,
@@ -140,9 +108,6 @@ declare global {
 		__meetMediaFaults?: {
 			latestLocalTrackId(kind: MediaKind): string | null;
 			stopLatestLocalTrack(kind: MediaKind): string | null;
-			injectReceiverStats(trackId: string, fault: ReceiverFault): Promise<boolean>;
-			armNextVideoReceiverFault(fault: ReceiverFault): void;
-			setBrowserLifecycle(state: { hidden: boolean; online: boolean }): void;
 		};
 	}
 }

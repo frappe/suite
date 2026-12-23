@@ -13,14 +13,12 @@ import {
 	openMeetScene,
 	pageAsPerson,
 	removeMeetingLater,
-	useSiteSfuConfig,
 } from "./meet-helpers";
 
 type Event =
 	| { type: "START_SLOW" }
 	| { type: "START_FAILS" }
 	| { type: "INSTANT" }
-	| { type: "INSTANT_WITHOUT_SFU" }
 	| { type: "RESTRICTED" }
 	| { type: "SCHEDULE" }
 	| { type: "SCHEDULE_WITHOUT_ACCOUNT" }
@@ -33,7 +31,6 @@ type Event =
 	| { type: "TYPE_CODE" }
 	| { type: "JOIN_UNKNOWN" }
 	| { type: "OPEN_LINK" }
-	| { type: "OPEN_LINK_WITHOUT_SFU" }
 	| { type: "OPEN_LINK_MEDIA_BLOCKED" }
 	| { type: "OPEN_BUSY_LINK" }
 	| { type: "OPEN_LINK_ELSEWHERE" }
@@ -82,13 +79,11 @@ const machine = setupFlow<Event>().createMachine({
 				START_SLOW: "creating",
 				START_FAILS: "createFailed",
 				INSTANT: "callAlone",
-				INSTANT_WITHOUT_SFU: "joinFailedWithoutSfu",
 				RESTRICTED: "restrictedAlone",
 				SCHEDULE: "schedule",
 				SCHEDULE_WITHOUT_ACCOUNT: "scheduleNoAccount",
 				JOIN_WITH_CODE: "joinCode",
 				OPEN_LINK: "previewAlone",
-				OPEN_LINK_WITHOUT_SFU: "previewWithoutSfu",
 				OPEN_LINK_MEDIA_BLOCKED: "previewMediaBlocked",
 				OPEN_BUSY_LINK: "previewOthersIn",
 				OPEN_LINK_ELSEWHERE: "previewSwitchHere",
@@ -103,9 +98,6 @@ const machine = setupFlow<Event>().createMachine({
 		},
 		createFailed: {
 			meta: { description: "The create request failed: a “Could not create the meeting. Try again.” toast, and the home screen is usable again." },
-		},
-		joinFailedWithoutSfu: {
-			meta: { description: "Instant meet on this site as it is configured: the meeting is created and the call screen opens, then join fails: “Could not join the meeting” with Try again (the server's reason, a missing SFU secret, goes to the console). The creation toast still says “Meeting created”." },
 		},
 		schedule: {
 			meta: { description: "Schedule meet: Title, Date (today), Start and End (the next two whole hours) and a participant picker. Schedule is on before a title is typed." },
@@ -171,9 +163,6 @@ const machine = setupFlow<Event>().createMachine({
 		},
 		previewSettings: {
 			meta: { description: "Settings from the pre-join screen: “Meeting settings” opens on Devices, with the camera, microphone and speaker pickers." },
-		},
-		previewWithoutSfu: {
-			meta: { description: "Pre-join on this site as it is configured: the people-in-call check fails, a red box shows the raw “SFU secret not configured”, and there is no Join button at all." },
 		},
 		previewMediaBlocked: {
 			meta: { description: "Pre-join after the browser blocked the camera and microphone: Maya's avatar instead of video, both buttons red, no Settings button, and a toast “Could not access your camera or microphone. Enable permissions in browser settings.”" },
@@ -285,7 +274,7 @@ const machine = setupFlow<Event>().createMachine({
 		},
 		captionsWithText: {
 			meta: {
-				description: "Caption lines above the toolbar, each with the speaker's name. Not reached: the SFU turns call audio into text through ffmpeg, which is not installed on this machine (its log shows “spawn ffmpeg ENOENT”), and no speech-to-text server is configured.",
+				description: "Caption lines above the toolbar, each with the speaker's name. Not reached: captions need a speech service, which the demo site does not have.",
 				transient: true,
 			},
 		},
@@ -452,12 +441,6 @@ export const meet = defineFlow<Event, BaseScene>({
 		async INSTANT(scene) {
 			await startFromHome(scene, "Instant meet");
 		},
-		async INSTANT_WITHOUT_SFU(scene) {
-			useSiteSfuConfig(scene);
-			await scene.page.getByRole("button", { name: "Instant meet" }).click();
-			await expect(button(scene.page, "Try again")).toBeVisible({ timeout: 30_000 });
-			removeMeetingLater(scene, meetingIdFromUrl(scene.page));
-		},
 		async RESTRICTED(scene) {
 			await startFromHome(scene, "Restricted meet");
 		},
@@ -524,11 +507,6 @@ export const meet = defineFlow<Event, BaseScene>({
 			await openLink(scene, scene.page, await createMeeting(scene));
 			await expect(scene.page.getByText("You'll be the first to join this meeting")).toBeVisible({ timeout: 20_000 });
 		},
-		async OPEN_LINK_WITHOUT_SFU(scene) {
-			useSiteSfuConfig(scene);
-			await openLink(scene, scene.page, await createMeeting(scene));
-			await expect(scene.page.getByText("SFU secret not configured")).toBeVisible({ timeout: 20_000 });
-		},
 		async OPEN_LINK_MEDIA_BLOCKED(scene) {
 			const id = await createMeeting(scene);
 			const page = await hostWithMediaBlocked(scene);
@@ -568,7 +546,7 @@ export const meet = defineFlow<Event, BaseScene>({
 			await joinFromPreview(scene.page);
 		},
 		async JOIN_SLOW(scene) {
-			await scene.hold("**/api/suite/meet/rooms/joins");
+			await scene.hold("**/api/v2/method/suite.meet.api.media.enter");
 			await button(scene.page, "Join meeting").click();
 			await expect(scene.page.getByText("Connecting…")).toBeVisible({ timeout: 15_000 });
 		},

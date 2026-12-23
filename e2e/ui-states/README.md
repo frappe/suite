@@ -25,17 +25,7 @@ E2E_BENCH_PATH=/path/to/bench UI_STATES_FLOWS=listing,share \
 - `E2E_TEST_API_URL` is the server for `suite.drive.e2e_api`, which needs `DEV_SERVER=1`. It defaults to `BASE_URL`'s host on port 8095. The run starts a `frappe serve` there from `E2E_BENCH_PATH`, or reuses one already listening.
 - `UI_STATES_FLOWS` picks flows by id. Leave it out to run every flow.
 
-The `meet` flow needs a media server (SFU) on port 3021, with the secret the flow signs its tokens with. Start it from `suite/meet/sfu-server` (after `yarn install` there) before the run, and stop it after:
-
-```sh
-JWT_SECRET=ui-states-meet-sfu PORT=3021 HOST=127.0.0.1 NODE_ENV=development \
-  WEBRTC_LISTEN_IP=127.0.0.1 WEBRTC_ANNOUNCED_IP=127.0.0.1 WEBRTC_SERVER_PORT=40021 \
-  MEDIASOUP_NUM_WORKERS=1 node_modules/.bin/ts-node src/server.ts
-```
-
-Without `WEBRTC_ANNOUNCED_IP` the SFU offers the machine's network address, which a loopback listener does not answer: the call connects, but no video arrives and the screen-share states fail.
-
-`UI_STATES_SFU_URL` and `UI_STATES_SFU_SECRET` change the address and the secret.
+The `meet` flow needs a site connected to a running Flock gateway: see "Meet calls" in the root README.
 
 The dev bench restarts itself after 5000 requests and its port refuses connections meanwhile. When that happens, the path's cleanups run again once the bench is back, and `bench.ts` walks the path again; any other failure fails the run.
 
