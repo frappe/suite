@@ -113,7 +113,9 @@ async function fixture(
     },
   })
   const scope = effectScope()
-  const connection = scope.run(() => usePlatformConnection('test-room', route, vi.fn()))!
+  const connection = scope.run(() =>
+    usePlatformConnection('test-room', Promise.resolve(route), vi.fn()),
+  )!
   await connection.enter()
   return { connection, emit, peer, recovery: recovery!, stop: () => scope.stop() }
 }
@@ -231,7 +233,9 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   mocks.mutation.mockReset()
   const scope = effectScope()
   const encrypted = { ...route, end_to_end_encrypted: true }
-  const connection = scope.run(() => usePlatformConnection('test-room', encrypted, vi.fn()))!
+  const connection = scope.run(() =>
+    usePlatformConnection('test-room', Promise.resolve(encrypted), vi.fn()),
+  )!
   await connection.enter()
   expect(connection.state.value).toBe('preview')
   expect(connection.error.value).toContain('Update your browser')

@@ -3,7 +3,9 @@ import { api, client } from '@/api'
 import type { ParticipantPreview } from '../types'
 
 export type MediaRoute = { backend: 'meet' } | AlternateMediaRoute
-export type PreviewParticipant = Omit<ParticipantPreview, 'has_video' | 'has_audio'>
+export type PreviewParticipant = Omit<ParticipantPreview, 'has_video' | 'has_audio'> & {
+  subject: string
+}
 
 export interface AlternateMediaRoute {
   backend: 'alternate'
@@ -24,8 +26,10 @@ function parseParticipants(raw: unknown): PreviewParticipant[] {
       !item ||
       typeof item !== 'object' ||
       !('user_id' in item) ||
+      !('subject' in item) ||
       !('full_name' in item) ||
       typeof item.user_id !== 'string' ||
+      typeof item.subject !== 'string' ||
       typeof item.full_name !== 'string'
     )
       return []
@@ -34,6 +38,7 @@ function parseParticipants(raw: unknown): PreviewParticipant[] {
     return [
       {
         user_id: item.user_id,
+        subject: item.subject,
         full_name: item.full_name,
         avatar_url,
         is_guest: 'is_guest' in item && item.is_guest === true,

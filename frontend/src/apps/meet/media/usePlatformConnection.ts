@@ -60,12 +60,28 @@ const messages = () => ({
 
 export function usePlatformConnection(
   meetingId: string,
-  initialRoute: AlternateMediaRoute,
+  loading: Promise<AlternateMediaRoute>,
   reloadRoute: () => void,
 ) {
   const session = useSession()
 
-  const route = shallowRef(initialRoute)
+  const route = shallowRef<AlternateMediaRoute>({
+    backend: 'alternate',
+    call: null,
+    end_to_end_encrypted: false,
+    e2ee_pending: false,
+    transport: 'direct-or-relay',
+    recording: false,
+    transcription: false,
+    captions: false,
+  })
+  const routeLoaded = loading.then((loaded) => {
+    route.value = loaded
+    void loadPlatformSdk().then(
+      (loadedSdk) => (sdk.value ??= loadedSdk),
+      () => undefined,
+    )
+  })
   const sdk = shallowRef<Awaited<ReturnType<typeof loadPlatformSdk>>>()
   const client = shallowRef<PlatformSession>()
   const snapshot = shallowRef<MediaSnapshot>()
@@ -155,7 +171,8 @@ export function usePlatformConnection(
     ) {
       throw new Error('Meeting media route changed')
     }
-    route.value = { ...incoming, captions: incoming.captions === true }
+    const { participants } = route.value
+    route.value = { participants, ...incoming, captions: incoming.captions === true }
   }
 
   function createEncryption() {
@@ -317,6 +334,8 @@ export function usePlatformConnection(
     if (options.onJoined) onAdmitted = options.onJoined
     const switchFrom = options.switchHere ? conflict : undefined
     try {
+      await routeLoaded
+      if (disposed || activation !== epoch) return
       let connect = await prepareClient(activation)
       if (!connect) return
       const response = await api<Admission>('enter', {
@@ -459,26 +478,21 @@ export function usePlatformConnection(
 
   async function leave() {
     clearTimeout(poll)
-    const activation = ++epoch
+    ++epoch
     const leaving = callParams()
     state.value = 'preview'
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
     telemetry.reset()
-    await safeLeaveClient()
-    try {
-      if (leaving.call_id) await api('leave', leaving)
-    } finally {
-      if (!disposed && activation === epoch) {
-        sessionStorage.removeItem(storageKey)
-        if (session.status.value !== 'authenticated') {
-          guestProof = undefined
-          sessionStorage.removeItem(guestKey)
-        }
-        connectionId.value = randomId()
-      }
+    sessionStorage.removeItem(storageKey)
+    if (session.status.value !== 'authenticated') {
+      guestProof = undefined
+      sessionStorage.removeItem(guestKey)
     }
+    connectionId.value = randomId()
+    await safeLeaveClient()
+    if (leaving.call_id) await api('leave', leaving)
   }
 
   onScopeDispose(() => {
@@ -498,6 +512,7 @@ export function usePlatformConnection(
     error,
     closeCode,
     route,
+    routeLoaded,
     callState,
     chatAccess,
     chatParams,

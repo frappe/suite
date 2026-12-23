@@ -17,9 +17,22 @@ import type { Participant } from '../utils/media/ParticipantManager'
 import type { SharedStageState } from '../utils/sharedStage'
 import { getInitials } from '../utils/text'
 import type { MediaSnapshot, PlatformSdk, PlatformSession, Source } from './platformSdk'
+import type { PreviewParticipant } from './route'
 import { StageRanking } from './stageRanking'
 
 const SPEAKER_HOLD_MS = 800
+
+function holdPicture(video: HTMLMediaElement) {
+  if (!(video instanceof HTMLVideoElement) || !video.videoWidth) return
+  const still = document.createElement('canvas')
+  still.width = video.videoWidth
+  still.height = video.videoHeight
+  still.getContext('2d')?.drawImage(video, 0, 0)
+  still.className = `${video.className} absolute inset-0`
+  still.style.transform = video.style.transform
+  video.after(still)
+  video.addEventListener('playing', () => still.remove(), { once: true })
+}
 
 export function usePlatformStage(
   snapshot: Ref<MediaSnapshot | undefined>,
@@ -29,6 +42,8 @@ export function usePlatformStage(
   reportDemandError: () => void = () => {},
   waitingTracks?: Ref<Partial<Record<'mic' | 'camera', MediaStreamTrack>>>,
   activity?: StageActivity,
+  avatars?: Ref<Record<string, string>>,
+  expected?: Ref<PreviewParticipant[]>,
 ) {
   const pinnedTiles = ref<PinnedTile[]>([])
   const localTracks = computed(() => snapshot.value?.localTracks ?? {})
@@ -39,28 +54,50 @@ export function usePlatformStage(
   const visible = ref<string[]>([])
   const pipParticipant = ref<string | null>(null)
   const activeSpeakerIds = ref<string[]>([])
-  const participants = computed<Record<string, Participant>>(() =>
-    Object.fromEntries(
-      peers.value
-        .filter((peer) => !peer.local)
-        .map((peer) => {
-          const sources = publications.value.filter((item) => item.connection === peer.connection)
-          const name = peer.name || 'Participant'
+  const participants = computed<Record<string, Participant>>(() => {
+    const known = peers.value
+      .filter((peer) => !peer.local)
+      .map((peer) => {
+        const sources = publications.value.filter((item) => item.connection === peer.connection)
+        return {
+          id: peer.connection,
+          subject: peer.subject,
+          name: peer.name || 'Participant',
+          is_guest: peer.role === 'guest',
+          audio_enabled: sources.some((source) => source.source === 'mic'),
+          video_enabled: sources.some((source) => source.source === 'camera'),
+        }
+      })
+    const awaited = (expected?.value ?? []).map((person) => ({
+      id: person.subject,
+      subject: person.subject,
+      name: person.full_name,
+      is_guest: person.is_guest === true,
+      audio_enabled: true,
+      video_enabled: false,
+    }))
+    const keys = new Set<string>()
+    return Object.fromEntries(
+      (snapshot.value ? known : awaited)
+        .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0))
+        .map(({ id, subject, name, ...media }) => {
+          const tile_key = keys.has(subject) ? id : subject
+          keys.add(subject)
+          const avatar = avatars?.value[subject] ?? null
           return [
-            peer.connection,
+            id,
             {
-              user_id: peer.connection,
+              user_id: id,
+              tile_key,
               user_name: name,
-              avatar: null,
+              avatar,
               initials: getInitials(name),
-              is_guest: peer.role === 'guest',
-              audio_enabled: sources.some((source) => source.source === 'mic'),
-              video_enabled: sources.some((source) => source.source === 'camera'),
+              ...media,
             },
           ]
         }),
-    ),
-  )
+    )
+  })
   const displayScreenShares = computed<DisplayScreenShare[]>(() => {
     const shares: DisplayScreenShare[] = publications.value.flatMap((item) =>
       item.source === 'screen' && item.connection
@@ -185,7 +222,9 @@ export function usePlatformStage(
         if (track) wanted.set(element, track)
       }
       for (const [element, attached] of attachments) {
-        if (wanted.get(element) === attached.track) continue
+        const next = wanted.get(element)
+        if (next === attached.track) continue
+        if (next && element === videoElements.get('local-camera')) holdPicture(element)
         attached.detach()
         attachments.delete(element)
       }

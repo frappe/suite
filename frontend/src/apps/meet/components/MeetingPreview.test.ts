@@ -41,14 +41,17 @@ async function renderPreview(previewParticipants: PreviewParticipant[]) {
 describe('MeetingPreview external presence', () => {
   it('renders active attendees and empty room state without SFU presence', async () => {
     const active = await renderPreview([
-      { user_id: 'a@x', full_name: 'Alice', avatar_url: '/a.png' },
-      { user_id: 'b@x', full_name: 'Bob' },
+      { user_id: 'a@x', subject: 'a', full_name: 'Alice', avatar_url: '/a.png' },
+      { user_id: 'b@x', subject: 'b', full_name: 'Bob' },
     ])
     expect(mockPresence).toHaveBeenLastCalledWith('r1', false)
     expect(active).toContain('Alice')
     expect(active).toContain('Bob')
     expect(active).toContain('Join meeting')
     expect(await renderPreview([])).toContain("You'll be the first to join this meeting")
+    const own = await renderPreview([{ user_id: 'me@x', subject: 'me', full_name: 'Me' }])
+    expect(own).toContain("You're in this meeting on another device")
+    expect(own).not.toContain("You'll be the first")
   })
 
   it('parses participants from media.route response', async () => {
@@ -61,11 +64,13 @@ describe('MeetingPreview external presence', () => {
       recording: false,
       transcription: false,
       captions: false,
-      participants: [{ user_id: 'a@x', full_name: 'Alice', avatar_url: '/a.png', is_guest: false }],
+      participants: [
+        { user_id: 'a@x', subject: 'a', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
+      ],
     })
     const loaded = await loadMeetingMediaRoute('r1', new AbortController().signal)
     expect(loaded.backend === 'alternate' && loaded.participants).toEqual([
-      { user_id: 'a@x', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
+      { user_id: 'a@x', subject: 'a', full_name: 'Alice', avatar_url: '/a.png', is_guest: false },
     ])
   })
 })

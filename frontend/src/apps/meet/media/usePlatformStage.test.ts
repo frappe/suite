@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { createApp, defineComponent, nextTick, ref, shallowRef } from 'vue'
+import { createApp, defineComponent, effectScope, nextTick, ref, shallowRef } from 'vue'
 
 import { useMeetingStage } from '../composables/useMeetingStage'
 import type { MediaSnapshot, PlatformSession } from './platformSdk'
@@ -274,4 +274,52 @@ it('derives localNetworkQuality from Flock send health, multi-remote stalls, and
   } finally {
     unmount()
   }
+})
+
+it('shows the people you expect until the call lists them, in the same tiles', () => {
+  const snapshot = shallowRef<MediaSnapshot>()
+  const expected = ref([
+    { user_id: 'leo@example.com', subject: 'b', full_name: 'Leo' },
+    { user_id: 'asha@example.com', subject: 'a', full_name: 'Asha' },
+  ])
+  const scope = effectScope()
+  const { participants } = scope.run(() =>
+    usePlatformStage(
+      snapshot,
+      ref({ user_id: 'local' }),
+      () => () => {},
+      shallowRef(),
+      undefined,
+      undefined,
+      undefined,
+      ref({ a: '/asha.png' }),
+      expected,
+    ),
+  )!
+  const tiles = () =>
+    Object.values(participants.value).map((person) => [
+      person.tile_key,
+      person.user_name,
+      person.avatar,
+    ])
+  const people = [
+    ['a', 'Asha', '/asha.png'],
+    ['b', 'Leo', null],
+  ]
+  expect(tiles()).toEqual(people)
+  snapshot.value = {
+    state: 'joined',
+    participants: [
+      { connection: 'x1', subject: 'b', name: 'Leo' },
+      { connection: 'x2', subject: 'me', local: true },
+      { connection: 'x3', subject: 'a', name: 'Asha' },
+    ],
+    publications: [],
+    remoteTracks: [],
+    localTracks: {},
+    visibleCameraLimit: 16,
+  }
+  expect(tiles()).toEqual(people)
+  expect(Object.keys(participants.value).sort()).toEqual(['x1', 'x3'])
+  scope.stop()
 })

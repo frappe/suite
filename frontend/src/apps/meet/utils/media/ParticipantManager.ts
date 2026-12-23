@@ -2,6 +2,7 @@ import { isUnknownRecord } from '../../types'
 
 export interface Participant {
   user_id: string
+  tile_key?: string
   user_name: string
   avatar: string | null
   initials: string

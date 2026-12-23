@@ -216,7 +216,10 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             "status": "active",
         }
         with patch("suite.meet.media_route.platform", return_value=observed):
-            self.assertEqual([p["user_id"] for p in route(meeting_id)["participants"]], ["Administrator"])
+            self.assertEqual(
+                [(p["user_id"], p["subject"]) for p in route(meeting_id)["participants"]],
+                [("Administrator", media_route.subject("Administrator"))],
+            )
             suite_guest = "suite-guest-route@agency.example"
             ensure_user(suite_guest)
             frappe.get_doc("User", suite_guest).remove_roles("Suite User")

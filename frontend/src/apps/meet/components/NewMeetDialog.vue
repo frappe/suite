@@ -118,7 +118,7 @@ const submit = async () => {
     open.value = false
     emit('created', meet)
     if (!join) return
-    connection.justCreated = true
+    connection.justCreated = meet.code
     await router.push({
       name: 'meet-meeting',
       params: { meetingId: meet.code },

@@ -99,7 +99,7 @@ interface ConnectionStoreState {
   guestId: string | null
   guestAuthToken: string | null
   guestSessionToken: string | null
-  justCreated: boolean
+  justCreated: string
 }
 
 export const useConnectionState = defineStore('meet-connection', {
@@ -112,7 +112,7 @@ export const useConnectionState = defineStore('meet-connection', {
     guestId: null,
     guestAuthToken: null,
     guestSessionToken: null,
-    justCreated: false,
+    justCreated: '',
   }),
 })
 

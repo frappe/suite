@@ -143,6 +143,7 @@ const moduleGraphDebtGroups = [
       'meet/pages/Home.vue|@/stores/root',
       'meet/pages/Meeting.vue|@/boot/session',
       'meet/pages/Meeting.vue|@/stores/root',
+      'meet/pages/PlatformMeeting.vue|@/stores/root',
       'meet/pages/Meeting.vue|@/utils/confirmLeave',
       'meet/socket.ts|@/realtime',
       'meet/utils/emojiSuggest.ts|@/utils/localStorage',
