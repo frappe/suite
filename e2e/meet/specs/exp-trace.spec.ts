@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 
 const sh = promisify(exec);
 const ticks = async () => {
-	const { stdout } = await sh(`for t in /proc/[0-9]*/task/[0-9]*; do c=$(tr '\\0' ' ' < $t/../../cmdline 2>/dev/null | grep -oE -- '--type=[a-z-]+' | head -1); echo "$t|$c|$(cat $t/stat 2>/dev/null)"; done | grep -a chrome || true`, { maxBuffer: 1e8 });
+	const { stdout } = await sh(`for t in /proc/[0-9]*/task/[0-9]*; do c=$(tr '\\0' ' ' < $t/../../cmdline 2>/dev/null | grep -oE -- '--type=[a-z-]+' | head -1); echo "$t|$c|$(cat $t/stat 2>/dev/null)"; done | grep -a -- --type= || true`, { maxBuffer: 1e8 });
 	const m = new Map<string, number>();
 	for (const line of stdout.split("\n")) {
 		const [t, type, stat] = line.split("|");
@@ -32,8 +32,8 @@ async function phase<T>(label: string, run: () => Promise<T>): Promise<T> {
 }
 
 test("where a call spends CPU", async ({ browser, hostPage, createMeeting, createParticipant }) => {
-	test.setTimeout(200_000);
-	for (const round of [1, 2]) {
+	test.setTimeout(200_000); test.info().config;
+	for (const _ of [1]) {
 		const id = await createMeeting();
 		await phase("home reload", async () => { await hostPage.goto(appUrl("/meet/")); await hostPage.waitForLoadState("networkidle"); });
 		await phase("preview", async () => { await hostPage.goto(appUrl(`/meet/${id}`)); await expect(hostPage.getByRole("button", { name: "Join meeting" })).toBeEnabled({ timeout: 30000 }); });
@@ -43,6 +43,5 @@ test("where a call spends CPU", async ({ browser, hostPage, createMeeting, creat
 		const guest = await phase("new context", () => createParticipant());
 		await phase("guest preview+join", () => guest.joinAsGuest(id, "Guest"));
 		await phase("call 3s", () => hostPage.waitForTimeout(3000));
-		await phase("close", () => guest.context.close());
 	}
 });
