@@ -1,0 +1,79 @@
+name: exp unit
+on:
+  push:
+    branches: [ci/fast-pr]
+permissions:
+  contents: read
+jobs:
+  vitest:
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g --force pnpm@12.10.1 && pnpm install --frozen-lockfile
+      - run: |
+          mkdir -p ../../sites && printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > ../../sites/common_site_config.json
+          bash .github/scripts/ci/load.sh &
+          before=$(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat)
+          status=0; node scripts/run-legacy-tests.mjs --project unified --project unified-native || status=$?
+          echo "CPU seconds $(( ($(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat) - before) / 1000000 ))"
+          exit $status
+        env:
+          VITEST_MAX_WORKERS: 10
+          VITEST_LEGACY_REPORTER: dot
+  backend:
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare
+        run: bash .github/scripts/ci/backend.sh
+      - name: Test
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          bash $GITHUB_WORKSPACE/.github/scripts/ci/load.sh &
+          before=$(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat)
+          status=0; pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1 --write-timings /tmp/timings.json || status=$?
+          echo "CPU seconds $(( ($(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat) - before) / 1000000 ))"
+          exit $status
+  static:
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g --force pnpm@12.10.1 && pnpm install --frozen-lockfile
+      - name: Time each check
+        run: |
+          set +e
+          t() { local a=$EPOCHREALTIME c0=$(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat); "${@:2}" > /tmp/out 2>&1; local s=$?; echo "CHECK $1 exit=$s wall=$(awk -v a=$a -v b=$EPOCHREALTIME 'BEGIN{printf "%.1f",b-a}') cpu=$(( ($(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat) - c0) / 1000000 ))"; [ $s = 0 ] || tail -15 /tmp/out; }
+          t typecheck node scripts/typecheck.mjs
+          t typecheck-sheets pnpm typecheck:sheets
+          t oxlint pnpm exec oxlint --threads=8 --quiet .
+          t eslint node scripts/lint.mjs
+          t untranslated pnpm check:untranslated
+          t prettier pnpm format:check
+          t meet-types pnpm check:meet-types
+          t meet-type-policy node --test suite/meet/type-policy/check.test.mjs
+          t anti-slop pnpm test:anti-slop
+          t contract pnpm check:contract
+          t boundaries pnpm check:import-boundaries
+          t coverage-reporting pnpm test:coverage-reporting
+          SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json t build pnpm build
+          t budget pnpm check:bundle-budget --built
+          t comments pnpm check:comments
+          t comment-test node --test .github/scripts/comment-policy.test.mjs
+          t knip-root pnpm knip:root
+          t knip-e2e pnpm knip:e2e
+          t knip-sfu pnpm knip:sfu-server
+          t e2e-deps yarn --cwd e2e install --frozen-lockfile
+          t e2e-types yarn --cwd e2e typecheck
+          t audit pnpm audit --prod --audit-level high
+          t semgrep-install uv venv /tmp/sg
+          t semgrep-install2 uv pip install --python /tmp/sg/bin/python semgrep ruff==0.12.3 pip-audit "coverage~=7.14.1"
+          t rules git clone --depth 1 https://github.com/frappe/semgrep-rules.git /tmp/rules
+          export PATH=/tmp/sg/bin:$PATH
+          t semgrep semgrep scan --config /tmp/rules/rules --config r/python.lang.correctness .
+          t ruff-format ruff format --check .
+          t ruff ruff check .
+          t pip-audit pip-audit --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .
+          true
