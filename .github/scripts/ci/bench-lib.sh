@@ -2,6 +2,7 @@
 export PATH="$HOME/pilot/bin:$HOME/pilot/.ci/bin:$HOME/.local/bin:$PATH"
 export MYSQL_PWD=root
 bench="$HOME/pilot/benches/frappe-bench"
+if [[ -d "$HOME/pilot/.ci/browsers" ]]; then export PLAYWRIGHT_BROWSERS_PATH="$HOME/pilot/.ci/browsers"; fi
 db=(--host=127.0.0.1 --port=3306 --user=root)
 
 # A bench that seed.sh built brings the system packages it needs; our runner image has them installed.

@@ -22,7 +22,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/pilot
-          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh') }}
+          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
           lookup-only: true
       - uses: actions/setup-node@v7
         with:
@@ -33,4 +33,4 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/pilot
-          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh') }}
+          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}

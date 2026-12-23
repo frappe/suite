@@ -62,7 +62,15 @@ frappe_site() {
   fi
 }
 
-e2e_deps() { cd "$GITHUB_WORKSPACE/e2e"; yarn install --frozen-lockfile --non-interactive; }
+e2e_deps() {
+  local seeded="$HOME/pilot/.ci/e2e"
+  cd "$GITHUB_WORKSPACE/e2e"
+  if cmp -s yarn.lock "$seeded/yarn.lock"; then
+    mv "$seeded/node_modules" .
+  else
+    yarn install --frozen-lockfile --non-interactive
+  fi
+}
 
 browsers() {
   cd "$GITHUB_WORKSPACE/e2e"

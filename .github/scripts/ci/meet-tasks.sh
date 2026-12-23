@@ -60,7 +60,7 @@ flock_gateway() {
 
 firefox_libraries() {
   local firefox
-  firefox="$(dirname "$(find ~/.cache/ms-playwright -name libxul.so | head -1)")"
+  firefox="$(dirname "$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -name libxul.so | head -1)")"
   LD_LIBRARY_PATH="$firefox" ldd "$firefox/libxul.so" | grep "not found" || return 0
   cd "$GITHUB_WORKSPACE/e2e"
   yarn -s playwright install-deps firefox

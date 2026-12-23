@@ -6,6 +6,7 @@ declare -A directories=([unified]=unified-frontend [drive]=drive-backed-apps [me
 directory="${directories[$suite]}"
 export E2E_SHARD="$directory ${2:-1/1}"
 here="$(dirname "$(readlink -f "$0")")"
+source "$here/bench-lib.sh"
 origin=http://suite.localhost:8000
 cores="$(bash "$here/../effective-cpus.sh")"
 config='{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.localhost:8000","pause_scheduler":1}'
@@ -22,7 +23,7 @@ export BASE_URL=$origin BENCH_WEB_URL=$origin BENCH_SITE=suite.localhost CI=true
 export BENCH_PATH="$HOME/pilot/benches/frappe-bench"
 if [[ "$suite" != meet ]]; then
   # The shell is a third cheaper than Chrome, but has no H264, which calls need.
-  E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
+  E2E_CHROME_PATH="$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
   export E2E_CHROME_PATH
   (cd "$BENCH_PATH/sites" && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.localhost execute suite.api.account.mark_onboarded)
 fi

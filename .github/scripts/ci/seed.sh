@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the bench that GitHub's runners restore, as our own runners' image has it: Pilot, a bench with Frappe,
-# the Python packages Suite needs, and the system packages Pilot installs. Everything lands in ~/pilot.
+# the Python packages Suite needs, the E2E suites' packages and browsers, and the system packages Pilot installs. Everything lands in ~/pilot.
 set -euo pipefail
 pilot_version=v1.0.0-rc.5
 here="$(dirname "$(readlink -f "$0")")"
@@ -48,6 +48,12 @@ for (const entry of fs.readdirSync(root)) {
 JS
 
 mkdir -p "$HOME/pilot/.ci/bin"
+e2e="$HOME/pilot/.ci/e2e"; mkdir -p "$e2e"
+cp "$GITHUB_WORKSPACE"/e2e/{package.json,yarn.lock} "$e2e/"
+export PLAYWRIGHT_BROWSERS_PATH="$HOME/pilot/.ci/browsers"
+(cd "$e2e" && yarn install --frozen-lockfile --non-interactive && yarn -s playwright install chromium --only-shell)
+if [[ "$(uname -m)" == x86_64 ]]; then (cd "$e2e" && yarn -s playwright install firefox); fi
+rm -rf "$HOME/.cache/yarn"
 cp "$(command -v uv)" "$HOME/pilot/.ci/bin/"
 comm -13 /tmp/packages-before /tmp/packages-after | xargs -r dpkg -L | sort -u | grep -vE '^/usr/share/(doc|man|locale)|^/\.$' \
   | while IFS= read -r file; do if [[ -f "$file" || -L "$file" ]]; then echo "${file#/}"; fi; done > /tmp/system-files
