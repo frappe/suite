@@ -341,7 +341,6 @@ def leave(
         media_route.save(room, call)
     elif lease and lease.status == "pending":
         guest_access.reject(room.name, user)
-        room.publish_waiting_room_updated()
     elif slot.get("waiting") == requested and not lease:
         room.remove_from_waiting_room(user)
         room.save(ignore_permissions=True)

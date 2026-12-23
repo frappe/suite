@@ -143,9 +143,6 @@ def complete_guest_join(meeting, guest_name, lease, guest_session_token):
         lease, guest_session_token = guest_access.create_lease(
             meeting.name, guest_name.strip(), admitted=meeting.meeting_type != "restricted"
         )
-        if lease.status == "pending":
-            waiting_count = len(meeting.get_waiting_room()) + len(guest_access.list_pending(meeting.name))
-            meeting.publish_waiting_room_request(lease.guest_id, waiting_count)
 
     return lease, guest_session_token
 

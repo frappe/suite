@@ -162,45 +162,11 @@ class MeetRoom(Document):
         return True
 
     def add_waiting_room_user(self, user: str, save: bool = False, ignore_permissions: bool = False):
-        """Add a user to the waiting room and notify authorized users."""
+        """Add a user to the waiting room."""
         if self.is_user_approved(user):
             return
 
-        waiting_users = self.get_waiting_room()
-        if self.add_user_to_table("waiting_room", user, save=save, ignore_permissions=ignore_permissions):
-            self.publish_waiting_room_request(user, len(waiting_users) + 1)
-
-    def get_waiting_room_payload(self, user: str) -> tuple[str, str | None]:
-        """Return display payload for waiting-room notifications."""
-        user_info = get_user_info(user) or {}
-        return user_info.get("full_name", user), user_info.get("user_image")
-
-    def publish_waiting_room_request(self, user: str, waiting_count: int):
-        """Notify host and co-hosts about a waiting-room request."""
-        user_name, user_image = self.get_waiting_room_payload(user)
-
-        for authorized_user in [self.owner, *self.get_co_hosts()]:
-            frappe.publish_realtime(
-                "meeting_join_request",
-                user=authorized_user,
-                message={
-                    "meeting": self.name,
-                    "user": user,
-                    "user_name": user_name,
-                    "user_image": user_image,
-                    "waiting_count": waiting_count,
-                },
-            )
-
-    def publish_waiting_room_updated(self):
-        waiting_count = len(self.get_waiting_room()) + len(guest_access.list_pending(self.name))
-        frappe.publish_realtime(
-            "meeting_waiting_room_updated",
-            doctype=self.doctype,
-            docname=self.name,
-            message={"meeting": self.name, "waiting_count": waiting_count},
-            after_commit=True,
-        )
+        self.add_user_to_table("waiting_room", user, save=save, ignore_permissions=ignore_permissions)
 
     def before_insert(self):
         """Join with the insert: re-saving in after_insert gap-locks members and deadlocks concurrent creates."""
@@ -300,32 +266,6 @@ class MeetRoom(Document):
         if save:
             self.save()
 
-        frappe.publish_realtime(
-            "meeting_join_approved",
-            user=user,
-            message={"meeting": self.name, "user": user, "approved_by": frappe.session.user},
-            after_commit=True,
-        )
-
-        updated_waiting_users = self.get_waiting_room()
-
-        authorized_users = [self.owner, *self.get_co_hosts()]
-        for authorized_user in authorized_users:
-            frappe.publish_realtime(
-                "meeting_user_approved",
-                user=authorized_user,
-                message={"meeting": self.name, "user": user, "approved_by": frappe.session.user},
-                after_commit=True,
-            )
-
-        frappe.publish_realtime(
-            "meeting_waiting_room_updated",
-            doctype=self.doctype,
-            docname=self.name,
-            message={"meeting": self.name, "waiting_count": len(updated_waiting_users)},
-            after_commit=True,
-        )
-
         return {"status": "joined", "message": "Successfully joined the meeting"}
 
     def approve_all_users(self):
@@ -362,28 +302,6 @@ class MeetRoom(Document):
         self.allow_controlled_update("waiting_room", "banned_users")
 
         self.save()
-
-        frappe.publish_realtime(
-            "meeting_join_rejected",
-            user=user,
-            message={"meeting": self.name, "user": user, "rejected_by": rejected_by},
-        )
-
-        authorized_users = [self.owner, *self.get_co_hosts()]
-        for authorized_user in authorized_users:
-            frappe.publish_realtime(
-                "meeting_user_rejected",
-                user=authorized_user,
-                message={"meeting": self.name, "user": user, "rejected_by": rejected_by},
-            )
-
-        updated_waiting_users = self.get_waiting_room()
-        frappe.publish_realtime(
-            "meeting_waiting_room_updated",
-            doctype=self.doctype,
-            docname=self.name,
-            message={"meeting": self.name, "waiting_count": len(updated_waiting_users)},
-        )
 
     def is_user_approved(self, user):
         """Check if user is already approved"""
@@ -424,12 +342,6 @@ class MeetRoom(Document):
 
         self.add_user_to_table("co_hosts", user_id)
         self.save()
-        frappe.publish_realtime(
-            "meeting:cohost_promoted",
-            message={"meeting": self.name, "user": user_id},
-            user=user_id,
-            after_commit=True,
-        )
 
         return {
             "meeting_id": self.name,
@@ -453,8 +365,7 @@ class MeetRoom(Document):
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can approve join requests"))
         if user_id.startswith("guest_"):
-            self._approve_guest_join_request(user_id)
-            self.publish_waiting_room_updated()
+            guest_access.admit(self.name, user_id)
         else:
             self.approve_user(user_id)
 
@@ -466,27 +377,10 @@ class MeetRoom(Document):
         """Approve all users' join requests from the waiting room."""
         self.lock_for_update()
         self.approve_all_users()
-        pending_guests = guest_access.list_pending(self.name)
-        for lease in pending_guests:
-            self._approve_guest_join_request(lease.guest_id)
-        if pending_guests:
-            self.publish_waiting_room_updated()
+        for lease in guest_access.list_pending(self.name):
+            guest_access.admit(self.name, lease.guest_id)
 
         return {"meeting_id": self.name, "message": "All users approved successfully"}
-
-    def _approve_guest_join_request(self, guest_id: str) -> None:
-        lease = guest_access.admit(self.name, guest_id)
-        frappe.publish_realtime(
-            "meet:guest_join_approved",
-            {
-                "meeting_id": self.name,
-                "guest_id": guest_id,
-                "guest_name": lease.guest_name,
-                "message": "Your join request has been approved",
-            },
-            room=f"guest:{guest_id}",
-            after_commit=True,
-        )
 
     @frappe.whitelist(methods=["POST"])
     @dynamic_rate_limit()
@@ -497,13 +391,6 @@ class MeetRoom(Document):
             if not self.is_host_or_cohost(frappe.session.user):
                 frappe.throw(_("Only hosts and co-hosts can reject join requests"))
             guest_access.reject(self.name, user_id)
-            frappe.publish_realtime(
-                "meet:guest_join_rejected",
-                {"meeting_id": self.name, "guest_id": user_id},
-                room=f"guest:{user_id}",
-                after_commit=True,
-            )
-            self.publish_waiting_room_updated()
         else:
             self.reject_user(user_id)
 
@@ -573,28 +460,6 @@ class MeetRoom(Document):
         self.e2ee_enabled = True
         self.flags.recording_policy_update = True
         self.save()
-
-        users_notified = set()
-        payload = {"meeting_id": self.name, "e2ee_enabled": True}
-        for member in self.members:
-            user = member.user
-            if not user or user in users_notified:
-                continue
-            users_notified.add(user)
-            frappe.publish_realtime(
-                "meeting:e2ee_enabled",
-                payload,
-                user=user,
-                after_commit=True,
-            )
-
-        for lease in guest_access.list_admitted(self.name):
-            frappe.publish_realtime(
-                "meeting:e2ee_enabled",
-                payload,
-                room=f"guest:{lease.guest_id}",
-                after_commit=True,
-            )
 
         return True
 

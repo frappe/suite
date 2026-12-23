@@ -627,18 +627,11 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
         frappe.set_user(self.host_email)
 
-        with patch("suite.meet.doctype.meet_room.meet_room.frappe.publish_realtime") as publish:
-            result = self.meeting.promote_to_cohost(self.member_email)
+        result = self.meeting.promote_to_cohost(self.member_email)
 
         self.meeting.reload()
         self.assertEqual(result["user_id"], self.member_email)
         self.assertIn(self.member_email, self.meeting.get_co_hosts())
-        publish.assert_any_call(
-            "meeting:cohost_promoted",
-            message={"meeting": self.meeting.name, "user": self.member_email},
-            user=self.member_email,
-            after_commit=True,
-        )
 
         frappe.set_user(self.member_email)
         frappe.get_doc("Meet Room", self.meeting.name).check_permission("read")
