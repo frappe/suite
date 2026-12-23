@@ -64,7 +64,7 @@ function noteMenu(isShown: boolean) {
   <li class="group relative border-b border-outline-gray-1 hover:bg-surface-gray-1">
     <div class="flex gap-2 px-4 py-3">
       <PersonAvatar :user="myUser" :name="myName" :image="myImage" class="shrink-0" />
-      <div class="min-w-0 flex-1 space-y-1">
+      <div class="min-w-0 flex-1 space-y-0.5">
         <p class="flex items-baseline gap-1.5 pr-14 text-xs text-ink-gray-5">
           <button
             type="button"

@@ -47,7 +47,7 @@ const textClass = computed(() => (props.isUnread ? 'text-ink-gray-9' : 'text-ink
         />
         <PersonAvatar :user="first.author" :name="authorLabel(first)" :image="authorImage(first)" />
       </span>
-      <span class="min-w-0 flex-1 space-y-1">
+      <span class="min-w-0 flex-1 space-y-0.5">
         <span class="flex items-baseline gap-1.5 pr-14">
           <span class="min-w-0 truncate text-sm-medium text-ink-gray-8">
             <DriveCommentAuthor :author="first.author" :author-name="first.author_name">{{
