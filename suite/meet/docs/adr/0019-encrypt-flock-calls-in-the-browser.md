@@ -30,7 +30,6 @@ participant to commit and times them out, which needs a server that tracks who i
   so a dishonest Flock could swap the two for one person.
 - A browser that loses its place in the group sends nothing until it has a new key.
 - A call keeps the encryption it started with. Turning encryption on during a call applies to the next one.
-  Rooms with encryption on no longer fall back to the old SFU.
 - Chat and poll text is sealed as `e2ee:<epoch>:<base64>`, and Suite refuses plain text in an encrypted
   call. Someone who joins later, or rejoins, cannot read text sent under earlier keys. Names, reactions and
   raised hands stay readable to Suite. Recording, transcription and captions stay off.

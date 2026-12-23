@@ -1,6 +1,6 @@
 # Batch transcription processing
 
-Status: accepted
+Status: superseded by [ADR 0020](../../suite/meet/docs/adr/0020-run-every-call-on-flock.md); Flock transcribes calls
 
 Scope: The v1 processing, temporary source storage, isolation, and operational behavior after [transcription capture](001-recording-and-transcription-capture.md). Recognition quality and operational capacity are measured separately from capture and delivery correctness.
 

@@ -1,5 +1,7 @@
 # Begin a Recording Session at capture launch
 
+Status: superseded by [ADR 0020](0020-run-every-call-on-flock.md). Kept for its reasons; the code it describes is gone.
+
 A host request first creates a durable Recording Startup, visible only to hosts and co-hosts. The Recording Startup becomes a Recording Session only when the recorder durably records that FFmpeg launched; Frappe then uses the recorder launch timestamp as the session start and publishes the room-wide Recording Notice. Recorder acceptance was rejected because it includes uncaptured startup time, while the first durable media segment was rejected because the Recording Notice could lag capture by the 30-second segment interval.
 
 ## Consequences

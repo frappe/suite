@@ -1,10 +1,9 @@
 # Own the Content Share in Suite, outside the media backends
 
 A Content Share ([spec 006](../../../../specs/meet/006-content-share.md)) is one Drive document
-presented to a Meet Room's call. Suite owns it in a `Meet Content Share` row, so it behaves the
-same on the Meet SFU and on the alternate backend of [ADR 0016](0016-pin-the-media-backend-for-each-call.md),
-and neither backend changes. Relaying it through each backend's room channel, as polls and chat do,
-was rejected: it would need the same state, admission and recovery twice, and the SFU cannot revoke a
+presented to a Meet Room's call. Suite owns it in a `Meet Content Share` row, and the media backend of
+[ADR 0016](0016-pin-the-media-backend-for-each-call.md) does not know about it. Relaying it through the
+call was rejected: it would need its own state, admission and recovery there, and Flock cannot revoke a
 Drive link.
 
 ## Consequences

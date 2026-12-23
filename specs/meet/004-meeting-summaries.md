@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Scope: Downstream generation and delivery of an editable Meeting Summary from a finalized Original Transcript produced by either stock Meet transcription or Flock.
+Scope: Downstream generation and delivery of an editable Meeting Summary from a finalized Original Transcript.
 
 Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural decisions are recorded in [Grove-backed meeting summaries](../../suite/meet/docs/adr/0017-grove-meeting-summaries.md). Transcript capture, batch recognition, and artifact delivery remain governed by [001](001-recording-and-transcription-capture.md), [002](002-batch-transcription.md), and [003](003-capture-artifact-delivery.md).
 
@@ -10,7 +10,7 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 
 - Summarization is a downstream step triggered automatically after an Original Transcript is published in the Room Owner's Drive whenever inference is configured for the site in `Suite Settings` (auto-pulled from Suite Cloud when connected, or entered by an admin when self-hosted; model owned by Suite). It never delays, blocks, or alters video or transcript delivery.
 - No extra capture toggle or per-user Meet setting is added: choosing transcription automatically includes a summary when inference is available. Sites without inference configuration send zero transcript text off-box.
-- Both stock Meet transcription (`suite/meet/api/transcription.py`) and Flock transcription delivery (`suite/meet/media_recording.py`) invoke the same downstream summary seam.
+- Flock transcription delivery (`suite/meet/media_recording.py`) requests the summary.
 
 ## Artifact format and placement
 
