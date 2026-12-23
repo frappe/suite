@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bring up this commit's bench with one site at http://suite.localhost:8000, everything in parallel.
 #   SITE_CONFIG     JSON merged into the site's config
-#   ASSETS          artifact with the built frontend; "" to skip it
+#   ASSETS          artifacts of the built frontend to unpack; "" for none
 #   BROWSERS        Playwright browsers to install
 #   WEB_WORKERS     gunicorn processes
 set -euo pipefail
@@ -64,9 +64,11 @@ browsers() {
 }
 
 assets() {
-  [[ -n "${ASSETS:-}" ]] || return 0
-  bash "$here/wait-artifact.sh" "$ASSETS" "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/assets.log"
-  tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/assets/assets.tar.gz"
+  local name
+  for name in ${ASSETS:-}; do
+    bash "$here/wait-artifact.sh" "$name" "$RUNNER_TEMP/$name"
+    tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/$name/$name.tar.gz"
+  done | tee "$RUNNER_TEMP/assets.log"
 }
 
 web() {

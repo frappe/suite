@@ -82,7 +82,7 @@ export default defineConfig(({ mode }) => ({
         baseUrl: '/assets/suite/frontend/',
         indexHtmlPath: path.resolve(__dirname, 'suite/www/suite.html'),
         emptyOutDir: true,
-        sourcemap: true,
+        sourcemap: process.env.SUITE_SOURCEMAP !== '0',
       },
     }),
     vue(),
@@ -150,7 +150,7 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     manifest: process.env.SUITE_BUILD_MANIFEST || false,
-    sourcemap: true,
+    sourcemap: process.env.SUITE_SOURCEMAP !== '0',
     reportCompressedSize: false,
     target: 'esnext',
     rolldownOptions: mergeChunksBelow

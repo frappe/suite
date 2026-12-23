@@ -24,6 +24,12 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
+      - &git
+        uses: actions/cache/restore@v6
+        with:
+          path: .git
+          key: git-v1-${{ github.sha }}
+          restore-keys: git-v1-
       - &checkout
         uses: actions/checkout@v7
         with:
@@ -46,7 +52,7 @@ jobs:
       - parallel:
           - name: Build
             if: steps.changed.outputs.run == '1'
-            run: bash .github/scripts/ci/build.sh "$RUNNER_TEMP/assets.tar.gz"
+            run: bash .github/scripts/ci/build.sh "$RUNNER_TEMP/built"
             env:
               SUITE_MERGE_CHUNKS_BELOW_KB: 150
           - name: Restore check caches
@@ -59,7 +65,14 @@ jobs:
         if: steps.changed.outputs.run == '1'
         with:
           name: assets
-          path: ${{ runner.temp }}/assets.tar.gz
+          path: ${{ runner.temp }}/built/assets.tar.gz
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        if: steps.changed.outputs.meet == '1'
+        with:
+          name: noise
+          path: ${{ runner.temp }}/built/noise.tar.gz
           compression-level: 0
           retention-days: 1
       - name: Check
@@ -72,12 +85,18 @@ jobs:
         with:
           path: .cache
           key: checks-${{ github.sha }}
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        with:
+          path: .git
+          key: git-v1-${{ github.sha }}
 
   unit:
     name: Frontend tests
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
+      - *git
       - *checkout
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend
@@ -92,6 +111,7 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
+      - *git
       - uses: actions/checkout@v7
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}

@@ -464,6 +464,7 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("menu")).toHaveCount(0);
+	await expect(more).toBeFocused();
 	await goTo("A1");
 	await page.keyboard.type("4242");
 	await page.keyboard.press("Enter");
