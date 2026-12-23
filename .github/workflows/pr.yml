@@ -20,7 +20,7 @@ env:
 jobs:
   plan:
     name: Plan
-    runs-on: ubuntu-slim
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-slim' || 'suite-e2e-drive' }}
     timeout-minutes: 5
     outputs:
       runner: ${{ steps.plan.outputs.runner }}
