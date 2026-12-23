@@ -96,6 +96,14 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/wayfinder/
+            !/suite/mail/docs/
+            !/suite/meet/sfu-server/assets/
+            !/suite/public/drive/fonts/
       - id: changed
         run: bash .github/scripts/ci/changed.sh backend
       - name: Prepare
@@ -114,10 +122,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: unified, shard: 1/2, v: base, args: ""}
-          - {suite: unified, shard: 1/2, v: noopt, args: "--js-flags=--no-opt,--no-maglev"}
-          - {suite: unified, shard: 1/2, v: maxlazy, args: "--js-flags=--no-opt,--no-maglev,--no-concurrent-recompilation,--single-threaded-gc"}
-          - {suite: unified, shard: 1/2, v: norender, args: "--disable-gpu --disable-smooth-scrolling --disable-threaded-animation --disable-partial-raster --num-raster-threads=1"}
+          - {suite: unified, shard: 1/2, v: base}
+          - {suite: unified, shard: 1/2, v: spy, spy: 1}
+          - {suite: drive, shard: 1/2, v: spydrive, spy: 1}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -155,7 +162,7 @@ jobs:
       - name: Test
         if: steps.changed.outputs.run == '1'
         env:
-          E2E_CHROME_ARGS: ${{ matrix.args }}
+          PYSPY: ${{ matrix.spy }}
         run: |
           bash .github/scripts/ci/load.sh &
           bash .github/scripts/ci/e2e.sh ${{ matrix.suite }} ${{ matrix.shard }}
