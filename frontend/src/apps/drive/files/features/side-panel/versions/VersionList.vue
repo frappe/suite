@@ -264,10 +264,7 @@ function actions(version: DocumentVersion): DropdownOptions {
                 </span>
               </span>
             </button>
-            <div
-              class="absolute right-2 top-1.5 flex items-center [@media(hover:none)]:visible"
-              :class="actionsClass(version)"
-            >
+            <div class="absolute right-2 top-1.5 flex items-center" :class="actionsClass(version)">
               <Button
                 v-if="canRestore"
                 size="sm"
