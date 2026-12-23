@@ -44,7 +44,7 @@ vi.mock('frappe-ui', async () => {
       setup:
         (props, { emit }) =>
         () =>
-          render('button', { type: 'button', onClick: () => emit('click') }, props.label),
+          render('button', { onClick: () => emit('click') }, props.label),
     }),
     TextInput: define({
       props: { modelValue: String },

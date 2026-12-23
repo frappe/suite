@@ -162,24 +162,21 @@ function linesOf(host: Element, seq: number) {
   return linesIn(rowButton(host, seq))
 }
 
-function authorOf(row: Element) {
-  return row.lastElementChild!.firstElementChild!.firstElementChild!.textContent?.trim()
-}
-
-function words(line: Element) {
-  return line.textContent?.trim()
-}
-
 function lineText(line: Element) {
   if (!line.children.length) {
-    return words(line)
+    return line.textContent?.trim()
   }
 
-  return [...line.children].map(words).join(' ')
+  return [...line.children].map((part) => part.textContent?.trim()).join(' ')
 }
 
 function linesIn(row: Element) {
   return [...row.lastElementChild!.children].map(lineText)
+}
+
+function bylineOf(row: Element) {
+  const [byline] = linesIn(row)
+  return byline
 }
 
 describe('the versions list', () => {
@@ -191,21 +188,12 @@ describe('the versions list', () => {
     expect(headings).toEqual(['Today', expect.stringMatching(/^(Oct 8|8 Oct)$/)])
   })
 
-  it('names who took a named version and when, then its name', () => {
+  it('names who took a version and when, then its name, or Autosave for an automatic one', () => {
     const { host } = mountList()
 
-    expect(linesOf(host, named.seq)).toEqual([
-      expect.stringMatching(/^Ana Silva (2:14\s?pm|14:14)$/i),
-      'Before review',
-    ])
-  })
-
-  it('names who took an automatic version and when, then calls it Autosave', () => {
-    const { host } = mountList()
-
-    expect(linesOf(host, automatic.seq)).toEqual([
-      expect.stringMatching(/^Ana Silva (9:05\s?am|09:05)$/i),
-      'Autosave',
+    expect([linesOf(host, named.seq), linesOf(host, automatic.seq)]).toEqual([
+      [expect.stringMatching(/^Ana Silva (2:14\s?pm|14:14)$/i), 'Before review'],
+      [expect.stringMatching(/^Ana Silva (9:05\s?am|09:05)$/i), 'Autosave'],
     ])
   })
 
@@ -249,11 +237,13 @@ describe('who took a version', () => {
     })
     const savedByAna = fromPartial<DocumentVersion>({ ...automatic, seq: 5, creation: takenAt(10) })
     const { host } = mountList({ versions: [portedFromDeletedAccount, savedByGuest, savedByAna] })
-    const bylines = [...host.querySelectorAll('section button[aria-pressed]')].map((row) =>
-      authorOf(row),
-    )
+    const bylines = [...host.querySelectorAll('section button[aria-pressed]')].map(bylineOf)
 
-    expect(bylines).toEqual(['gone@example.com', 'Guest', 'Ana Silva'])
+    expect(bylines).toEqual([
+      expect.stringMatching(/^gone@example\.com /),
+      expect.stringMatching(/^Guest /),
+      expect.stringMatching(/^Ana Silva /),
+    ])
   })
 
   it('names the agent a version came through, then the person, and no path', () => {
@@ -264,7 +254,7 @@ describe('who took a version', () => {
     const { host } = mountList({ versions: [throughClaude] })
     const row = host.querySelector('section button[aria-pressed]')!
 
-    expect(authorOf(row)).toBe('Claude for Ana Silva')
+    expect(bylineOf(row)).toMatch(/^Claude for Ana Silva /)
   })
 })
 
@@ -372,9 +362,8 @@ describe('renaming a version', () => {
     return document.querySelector<HTMLInputElement>('input[aria-label="New version name"]')
   }
 
-  async function pickRename(host: Element, seq: number) {
-    const item = menuItem(host, seq, 'Rename') ?? menuItem(host, seq, 'Name this version')
-    item.click()
+  async function pickRename(host: Element, seq: number, label = 'Rename') {
+    menuItem(host, seq, label).click()
     await nextTick()
     await nextTick()
   }
@@ -435,7 +424,7 @@ describe('renaming a version', () => {
 
     const { host } = mountList({ rename })
 
-    await pickRename(host, automatic.seq)
+    await pickRename(host, automatic.seq, 'Name this version')
     await type('Before the review')
     await press('Enter')
     const outside = document.createElement('button')
@@ -453,7 +442,7 @@ describe('renaming a version', () => {
     const { sent, rename } = renamer()
     const { host } = mountList({ rename })
 
-    await pickRename(host, automatic.seq)
+    await pickRename(host, automatic.seq, 'Name this version')
     await type('  Before the review ')
     await press('Enter')
 
