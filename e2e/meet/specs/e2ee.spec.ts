@@ -126,6 +126,7 @@ test.describe("E2EE", () => {
 		createParticipant,
 	}) => {
 		test.skip(!isFlockBackend, "The old SFU encrypts a running call in place");
+		await clearMeetingRateLimits(hostPage.request);
 		const meetingId = await createMeetingViaApi(hostPage.request);
 		const guest = await createParticipant();
 		await joinHostAndGuest(hostPage, guest, meetingId, "Guest Restart");
