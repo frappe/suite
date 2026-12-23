@@ -39,13 +39,18 @@ async function loadVersions(session: PanelSession, lists: PanelLists) {
 }
 
 async function loadMoreVersions(session: PanelSession, lists: PanelLists) {
-  if (!lists.versionsCursor) {
+  const cursor = lists.versionsCursor
+  if (!cursor || lists.isLoading || lists.isLoadingMore) {
     return
   }
 
   lists.isLoadingMore = true
   try {
-    const page = await session.versions.list(lists.versionsCursor)
+    const page = await session.versions.list(cursor)
+    if (lists.versionsCursor !== cursor) {
+      return
+    }
+
     lists.versions = [...lists.versions, ...page.rows]
     lists.versionsCursor = page.next_cursor
   } catch (error) {
