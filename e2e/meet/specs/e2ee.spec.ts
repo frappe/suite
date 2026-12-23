@@ -135,8 +135,10 @@ test.describe("E2EE", () => {
 		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
 
 		await openMeetingAccessSettings(hostPage);
-		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
+		const toggle = hostPage.getByRole("switch", { name: "End-to-end encryption" });
+		await toggle.click();
 		await hostPage.getByRole("button", { name: "Restart call" }).click();
+		await expect(toggle).toBeChecked();
 		await closeSettings(hostPage);
 
 		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
