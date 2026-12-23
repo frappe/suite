@@ -156,10 +156,10 @@ async function saveName(version: DocumentVersion, isLeaving: boolean) {
 
 function renameOption(version: DocumentVersion) {
   if (version.label) {
-    return { label: 'Rename', icon: 'lucide-pencil' }
+    return { label: __('Rename'), icon: 'lucide-pencil' }
   }
 
-  return { label: 'Name this version', icon: 'lucide-bookmark' }
+  return { label: __('Name this version'), icon: 'lucide-bookmark' }
 }
 
 function actions(version: DocumentVersion): DropdownOptions {
