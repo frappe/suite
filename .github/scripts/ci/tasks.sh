@@ -35,6 +35,7 @@ finish() {
   done
   sort -n "$tasks_dir/timeline"
   if [[ -e "$tasks_dir/failures" ]]; then
+    [[ -z "${TASKS_DEBUG:-}" ]] || tail -n 40 "$tasks_dir"/*.log
     while read -r name; do echo "::group::$name"; cat "$tasks_dir/$name.log"; echo "::endgroup::"; done < "$tasks_dir/failures"
     echo "::error::Failed: $(paste -sd' ' "$tasks_dir/failures")"
     return 1

@@ -1,3 +1,1 @@
-suite/mail/utils/__init__.py
-suite/mail/doctype/mail_message/mail_message.py
-suite/suite_core/utils.py
+suite/calendar/utils.py

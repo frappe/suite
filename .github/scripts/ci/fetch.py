@@ -2,10 +2,13 @@
 
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 PARTS = 8
+ATTEMPTS = 20
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -16,14 +19,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def signed_url(url: str) -> str:
     """Exchange the API's artifact URL for the storage URL it redirects to."""
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}"})
-    try:
-        urllib.request.build_opener(NoRedirect).open(request)
-    except urllib.error.HTTPError as answer:
-        if answer.status == 302:
-            return answer.headers["Location"]
-        raise
+    # The API lists an artifact a moment before it can serve it.
+    for _ in range(ATTEMPTS):
+        try:
+            urllib.request.build_opener(NoRedirect).open(request)
+        except urllib.error.HTTPError as answer:
+            if answer.status == 302:
+                return answer.headers["Location"]
+        time.sleep(0.5)
 
-    raise RuntimeError("The API answered without a redirect")
+    raise RuntimeError(f"{url} did not redirect to a file")
 
 
 def fetch(url: str, path: str) -> None:

@@ -24,7 +24,13 @@ mail_site() {
 mailroom_site() { mail_site mailroom.localhost mailroom; }
 suite_cloud_site() { mail_site suite-cloud.localhost suite_cloud; }
 
-stalwart() { bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"; }
+stalwart() {
+  if ! docker compose version > /dev/null 2>&1; then
+    sudo apt-get update -qq
+    sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
+  fi
+  bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"
+}
 
 mail_connection() {
   cd "$bench/sites"

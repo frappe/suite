@@ -19,11 +19,11 @@ export STALWART_VERSION STALWART_ADMIN_USER STALWART_ADMIN_PASSWORD STALWART_HTT
 wait_for_http() {
     # Any HTTP response counts as reachable: in bootstrap mode the server answers with an
     # error status on most paths, so only connection failures should keep us waiting.
-    for _ in $(seq 1 90); do
+    for _ in $(seq 1 900); do
         if curl -s -o /dev/null "$STALWART_URL"; then
             return 0
         fi
-        sleep 2
+        sleep 0.2
     done
     echo "Stalwart did not become reachable at $STALWART_URL" >&2
     docker compose -f "$SCRIPT_DIR/docker-compose.yml" logs stalwart >&2 || true
