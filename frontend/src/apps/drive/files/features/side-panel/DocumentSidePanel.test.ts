@@ -70,6 +70,7 @@ vi.mock('@/apps/drive', async (importOriginal) => ({
 
 interface NamingPanel {
   nameVersion(): Promise<void>
+  reloadVersions(): Promise<void>
 }
 
 let mounted: App | null = null
@@ -148,7 +149,7 @@ async function openVersionsPanel({
     await nextTick()
   }
 
-  return { steps, view }
+  return { steps, view, reload: () => panel.value?.reloadVersions() }
 }
 
 function nameBox() {
@@ -787,6 +788,32 @@ describe('the versions list end', () => {
 
     const rows = document.querySelectorAll('section li').length
     expect([reads, rows]).toEqual([[undefined, 'page-2', 'page-3'], 3])
+  })
+
+  it('drops a page that a reload replaced while it loaded', async () => {
+    const olderPage = Promise.withResolvers<VersionsPage>()
+    let lists = 0
+    const { reload } = await openVersionsPanel({
+      list: async (cursor?: string) => {
+        if (cursor) {
+          return olderPage.promise
+        }
+
+        lists += 1
+        if (lists === 1) {
+          return page(3, 'page-2')
+        }
+
+        return { rows: [versionAt(5), versionAt(4), versionAt(3)], next_cursor: null }
+      },
+    })
+
+    await scrollEnd(true)
+    await reload()
+    olderPage.resolve(page(2, null))
+    await settled()
+
+    expect(document.querySelectorAll('section li')).toHaveLength(3)
   })
 
   it('tries a failed page again only after the end leaves view and comes back', async () => {
