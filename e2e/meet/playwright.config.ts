@@ -11,7 +11,7 @@ export default defineConfig({
 	outputDir: resolve(__dirname, "test-results"),
 	retries: isCI ? 2 : 0,
 	workers: isCI ? 2 : 1,
-	maxFailures: isCI ? 3 : undefined,
+	maxFailures: undefined,
 	timeout: isCI ? 90_000 : 60_000,
 	expect: {
 		timeout: 10_000,
@@ -29,7 +29,7 @@ export default defineConfig({
 			],
 	use: {
 		baseURL,
-		trace: "retain-on-failure",
+		trace: process.env.E2E_TRACE ?? "retain-on-failure",
 		video: "on-first-retry",
 		screenshot: "only-on-failure",
 		viewport: { width: 1440, height: 900 },
@@ -41,13 +41,15 @@ export default defineConfig({
 			name: "chromium",
 			use: {
 				...devices["Desktop Chrome"],
-				channel: "chrome",
+				...(process.env.E2E_CHROME_PATH ? {} : { channel: "chrome" as const }),
 				launchOptions: {
+					...(process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {}),
 					args: [
 						"--use-fake-ui-for-media-stream",
 						"--use-fake-device-for-media-stream",
 						"--allow-insecure-localhost",
 						"--autoplay-policy=no-user-gesture-required",
+						...(process.env.E2E_CHROME_ARGS ?? "").split(" ").filter(Boolean),
 						`--unsafely-treat-insecure-origin-as-secure=${baseURL}`,
 					],
 				},

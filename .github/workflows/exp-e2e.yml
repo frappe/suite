@@ -31,10 +31,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: unified, w: 8, run: "test:unified-all", browsers: chromium-shell, site: '{}'}
-          - {name: drive, w: 6, run: "test:drive-backed-apps --workers=6", browsers: chromium-shell, site: '{}'}
-          - {name: sfu, w: 5, run: "test:meet --workers=5", browsers: firefox, backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}'}
-          - {name: flock, w: 5, run: "test:meet --workers=5", browsers: firefox, backend: flock, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.test","suite_cloud_secret":"e2e"}'}
+          - {name: base, w: 4, run: "test:meet --workers=4 --project=chromium", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', browsers: chromium-shell}
+          - {name: cheap, w: 4, run: "test:meet --workers=4 --project=chromium", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', browsers: chromium-shell, trace: on-first-retry, cheap: 1}
+          - {name: shell, w: 4, run: "test:meet --workers=4 --project=chromium", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', browsers: chromium-shell, trace: on-first-retry, cheap: 1, shell: 1}
     steps:
       - uses: actions/checkout@v7
       - name: Bench
@@ -57,6 +56,8 @@ jobs:
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
           BENCH_SITE: suite.test
           PLAYWRIGHT_WORKERS: ${{ matrix.w }}
+          E2E_CHEAP_VIDEO: ${{ matrix.cheap }}
+          E2E_TRACE: ${{ matrix.trace || 'retain-on-failure' }}
           SFU_URL: http://localhost:3000
           FLOCK_URL: http://127.0.0.1:7880
           MEET_E2E_BACKEND: ${{ matrix.backend }}
@@ -64,9 +65,12 @@ jobs:
           SFU_E2E_DISCONNECT_WAIT_MS: 7000
           CI: true
         run: |
-          [ -z "$MEET_E2E_BACKEND" ] && export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
+          [ -n "${{ matrix.shell }}" ] && export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
           (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
-          yarn ${{ matrix.run }}
+          before=$(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat)
+          status=0; yarn ${{ matrix.run }} || status=$?
+          echo "CPU seconds $(( ($(awk '/usage_usec/{print $2}' /sys/fs/cgroup/cpu.stat) - before) / 1000000 ))"
+          exit $status
       - if: always()
         uses: actions/upload-artifact@v7
         with:
