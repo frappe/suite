@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from "@playwright/tes
 
 import { adminApi, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 const TOTAL = 65;
 

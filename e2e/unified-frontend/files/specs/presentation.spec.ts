@@ -11,7 +11,7 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 let api: APIRequestContext;
 let folder: DriveNode;

@@ -15,8 +15,6 @@ import {
 } from "../../helpers/drive";
 import { ensureUserWithPassword } from "../../helpers/person";
 
-test.describe.configure({ mode: "serial" });
-
 let api: APIRequestContext;
 let home: DriveNode;
 let sheet: DriveNode;

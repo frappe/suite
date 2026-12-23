@@ -14,7 +14,7 @@ changed_files() { grep -E "$1" "$changed" | while IFS= read -r file; do if [[ -f
 
 typecheck() { node scripts/typecheck.mjs; }
 typecheck_sheets() { pnpm typecheck:sheets; }
-typecheck_e2e() { yarn --cwd e2e install --frozen-lockfile --non-interactive; yarn --cwd e2e typecheck; }
+typecheck_e2e() { cd e2e; yarn install --frozen-lockfile --non-interactive; yarn typecheck; }
 oxlint() { pnpm exec oxlint --threads=4 --quiet .; }
 eslint() { node scripts/lint.mjs; }
 untranslated() { pnpm check:untranslated; }

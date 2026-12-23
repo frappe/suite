@@ -16,8 +16,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-test.describe.configure({ mode: "serial" });
-
 const CHUNK_ROUTE = `**${DRIVE}/uploads/*/chunk*`;
 
 let api: APIRequestContext;

@@ -22,7 +22,7 @@ const PHONE = { width: 390, height: 844 };
 const NOT_FOUND_COPY = "This link doesn't work. It may be mistyped, or its owner turned it off.";
 const EXPIRED_COPY = "This link has expired. Ask the person who shared it for a new one.";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 let api: APIRequestContext;
 let home: DriveNode;

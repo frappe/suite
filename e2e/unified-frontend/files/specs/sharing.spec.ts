@@ -14,7 +14,6 @@ import {
 import { ensurePerson, PERSON, PERSON_NAME, personContext } from "../../helpers/person";
 import { MOBILE_VIEWPORT } from "../../helpers/shell";
 
-test.describe.configure({ mode: "serial" });
 test.use({ timezoneId: "Asia/Kolkata" });
 
 interface Grant {
