@@ -30,9 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: flock, run: "test:meet --workers=5", backend: flock, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.localhost","suite_cloud_secret":"e2e"}', cheap: 1, browsers: 'firefox', width: 640, fps: 10}
-          - {name: unified, w: 7, run: "test:unified-all", browsers: chromium-shell, shell: 1, site: '{}'}
-          - {name: drive, w: 5, run: "test:drive-backed-apps --workers=5", browsers: chromium-shell, shell: 1, site: '{}'}
+          - {name: front, w: 7, front: 1, run: "test:unified-all", browsers: chromium-shell, shell: 1, site: '{}'}
+          - {name: nofront, w: 7, front: 0, run: "test:unified-all", browsers: chromium-shell, shell: 1, site: '{}'}
     steps:
       - uses: actions/checkout@v7
       - name: Bench
@@ -40,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ASSETS: assets
           BROWSERS: ${{ matrix.browsers }}
+          FRONT: ${{ matrix.front }}
           MEET_E2E_BACKEND: ${{ matrix.backend }}
           SITE_JSON: ${{ matrix.site }}
           BASE_JSON: '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.localhost:8000","pause_scheduler":1}'

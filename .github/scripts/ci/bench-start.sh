@@ -2,7 +2,8 @@
 # Start the bench's processes with the production web server, which runs one process per worker.
 # `pilot start` runs the development server: one Python process for every page, asset and API call.
 set -euo pipefail
-source "$(dirname "$0")/bench-lib.sh"
+here="$(dirname "$(readlink -f "$0")")"
+source "$here/bench-lib.sh"
 web_workers="${WEB_WORKERS:-4}"
 logs="$RUNNER_TEMP/bench-logs"; mkdir -p "$logs"
 cd "$bench"
@@ -14,8 +15,13 @@ application = frappe.app.application_with_statics()
 PY
 cd sites
 export PYTHONUNBUFFERED=1
+web_port=8000
+if [[ "${FRONT:-1}" == 1 ]]; then
+  web_port=8001
+  node "$here/front.mjs" 8000 "$web_port" "$bench/sites/assets" > "$logs/front.log" 2>&1 &
+fi
 if [[ "${WEB_SERVER:-gunicorn}" == gunicorn ]]; then
-  PYTHONPATH="$RUNNER_TEMP" ../env/bin/gunicorn --bind 127.0.0.1:8000 --workers "$web_workers" --threads 8 \
+  PYTHONPATH="$RUNNER_TEMP" ../env/bin/gunicorn --bind "127.0.0.1:$web_port" --workers "$web_workers" --threads 8 \
     --worker-class gthread --timeout 120 --preload ci_wsgi:application > "$logs/web.log" 2>&1 &
 else
   DEV_SERVER=1 ../env/bin/python -m frappe.utils.bench_helper frappe serve --port 8000 --noreload > "$logs/web.log" 2>&1 &
