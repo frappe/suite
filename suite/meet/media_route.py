@@ -11,7 +11,7 @@ import frappe
 from frappe import _
 
 from suite.meet import chat_history, flock
-from suite.suite_core.utils import is_suite_cloud_configured
+from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
 
 MEET = {"backend": "meet"}
 HUMAN_EMPTY_GRACE_SECONDS = 60
@@ -32,6 +32,13 @@ def save(room, call):
 def require_meet(room):
     if load(room):
         frappe.throw(_("The current call uses a different media backend"), frappe.PermissionError)
+
+
+def require_meet_to_join(room):
+    """Nobody new joins the old SFU once the site calls on Flock; whoever is in a call there stays."""
+    require_meet(room)
+    if configuration(room):
+        frappe.throw(_("Calls moved to a new service. Reload the page to join."), frappe.PermissionError)
 
 
 def access_denied():
@@ -66,26 +73,27 @@ def signaling_endpoint(api_url):
     return f"{'wss' if url.scheme == 'https' else 'ws'}://{url.netloc}{url.path}/signal"
 
 
+def options() -> dict:
+    values = frappe.conf.get("meet_media_platform")
+    return values if isinstance(values, dict) else {}
+
+
 def configuration(room):
-    config = frappe.conf.get("meet_media_platform") or {}
-    if not isinstance(config, dict):
-        return None
+    """How a new call runs on Flock, or ``None`` without a connection. A wrong option keeps its default."""
     try:
-        connection = flock.get_client().connection
+        with muted_messages():
+            connection = flock.get_client().connection
     except frappe.ValidationError:
         return None
     api_url = endpoint(connection["flock_url"])
     project = connection["flock_project"]
-    transport = config.get("transport", "direct-or-relay")
-    grant_ttl = config.get("grant_ttl", 300)
-    if not (
-        api_url
-        and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)
-        and transport in ("direct-or-relay", "relay-udp", "relay-tcp")
-        and type(grant_ttl) is int
-        and 15 <= grant_ttl <= 300
-    ):
+    if not (api_url and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)):
         return None
+    transport, grant_ttl = options().get("transport"), options().get("grant_ttl")
+    if transport not in ("direct-or-relay", "relay-udp", "relay-tcp"):
+        transport = "direct-or-relay"
+    if type(grant_ttl) is not int or not 15 <= grant_ttl <= 300:
+        grant_ttl = 300
     return {
         "project": project,
         "api_url": api_url,
@@ -97,8 +105,7 @@ def configuration(room):
 
 
 def captions_allowed(room) -> bool:
-    config = frappe.conf.get("meet_media_platform") or {}
-    return isinstance(config, dict) and bool(config.get("captions")) and not room.e2ee_enabled
+    return bool(options().get("captions")) and not room.e2ee_enabled
 
 
 def public_route(room, call):

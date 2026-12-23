@@ -7,7 +7,13 @@ from frappe.tests import IntegrationTestCase
 
 from suite.meet import flock, media_route
 from suite.meet.api.media import enter, route
-from suite.meet.api.meeting import create, get_sfu_connection_details
+from suite.meet.api.meeting import (
+    create,
+    get_sfu_connection_details,
+    get_sfu_presence_preview_token,
+    join_meeting,
+)
+from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.tests.utils import ensure_user
 
 CLIENT = flock.FlockClient(
@@ -78,8 +84,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
 
     def test_retired_call_is_released(self):
         meeting_id = create()
-        room = frappe.get_doc("Meet Room", meeting_id)
-        room.enable_e2ee()
         frappe.db.set_value(
             "Meet Room",
             meeting_id,
@@ -126,6 +130,19 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "encrypted": False,
                 },
             )
+            wrong = {"transport": "relay", "grant_ttl": None}
+            for options in (True, wrong):
+                with patch.dict(frappe.conf, {"meet_media_platform": options}):
+                    config = media_route.configuration(room)
+                    self.assertEqual((config["transport"], config["grant_ttl"]), ("direct-or-relay", 300))
+            for join in (join_meeting, get_sfu_presence_preview_token):
+                with self.assertRaisesRegex(frappe.PermissionError, "Reload the page"):
+                    join(room.name)
+                with (
+                    patch.object(MeetRoom, "is_user_banned", return_value=True),
+                    self.assertRaisesRegex(frappe.PermissionError, "banned"),
+                ):
+                    join(room.name)
             self.assertFalse(route(room.name)["end_to_end_encrypted"])
             room.enable_e2ee()
             public = route(room.name)
