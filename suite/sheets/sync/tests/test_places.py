@@ -44,8 +44,12 @@ def clear() -> None:
 
 
 class TestPlaces(IntegrationTestCase):
+    """Every site on a server shares its places, so these tests use keys that tests on other sites don't touch."""
+
     def setUp(self):
         super().setUp()
+        own_keys = f"{places.KEY_PREFIX}{frappe.local.site}:"
+        self.enterContext(patch.object(places, "KEY_PREFIX", own_keys))
         clear()
         self.addCleanup(clear)
         queued = patch.object(frappe, "enqueue")
@@ -257,6 +261,7 @@ class TestPlaces(IntegrationTestCase):
         script = f"""
 import frappe
 from suite.sheets.sync import places
+places.KEY_PREFIX = {places.KEY_PREFIX!r}
 frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
 frappe.connect()
 places.LEASE_SECONDS = 2
@@ -282,6 +287,7 @@ places.run_oldest()
         script = f"""
 import frappe
 from suite.sheets.sync import places
+places.KEY_PREFIX = {places.KEY_PREFIX!r}
 frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
 frappe.connect()
 places.run_oldest()
