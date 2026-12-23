@@ -10,7 +10,7 @@ answer() { echo "$1=$(jq -Rsc 'split("\n") | map(select(. != ""))')" | tee -a "$
 
 if [[ "${HOSTED:-}" == 1 ]]; then
   runner=ubuntu-26.04-arm meet_runner=ubuntu-26.04
-  units=2 every_unit=5 backend=4 unified=4 drive=4 meet=5
+  units=2 every_unit=5 backend=4 unified=4 drive=4 meet=7
 else
   runner=suite-e2e-drive meet_runner=suite-e2e-meet
   units=1 every_unit=2 backend=2 unified=2 drive=2 meet=2

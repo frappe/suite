@@ -29,7 +29,13 @@ stalwart() {
     sudo apt-get update -qq
     sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
   fi
-  bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"
+  # Docker now and then finds port 443 taken on a fresh machine, and free a moment later.
+  for _ in 1 2 3; do
+    ! bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh" || return 0
+    sudo ss -ltnp
+    sleep 1
+  done
+  return 1
 }
 
 mail_connection() {
