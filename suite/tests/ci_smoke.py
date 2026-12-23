@@ -2,7 +2,7 @@ from pathlib import Path
 
 import frappe
 
-SCHEDULER_SMOKE_METHOD = "suite.meet.api.recording.reconcile_pending_recordings"
+SCHEDULER_SMOKE_METHOD = "suite.meet.content_share.end_lapsed"
 
 
 def enqueue_worker_smoke() -> str:

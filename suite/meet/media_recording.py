@@ -26,13 +26,14 @@ from pathlib import Path
 import frappe
 import requests
 from frappe import _
+from frappe.utils import cint
 
 from suite import drive
 from suite.meet import flock, media_route
-from suite.meet.api import recording as stock_recording
 
 MAX_EVENT_BYTES = 16 * 1024
 MAX_RECORDING_BYTES = 3 * 1024**3 // 2
+MINIMUM_FREE_BYTES = 68_701_880
 SIGNATURE_WINDOW_SECONDS = 120
 OUTCOMES = ("complete", "partial", "failed")
 RECEIPT_SERVICE = "Meet media recording"
@@ -52,7 +53,9 @@ def allowed(room) -> bool:
     if not root:
         return False
     try:
-        return stock_recording._get_free_bytes_for_root(root) >= stock_recording.MINIMUM_BUDGET_BYTES
+        usage = drive.get_storage_usage(root)
+        quota = cint(usage["effective_quota"])
+        return not quota or quota - cint(usage["used_bytes"]) >= MINIMUM_FREE_BYTES
     except drive.DriveError:
         return False
 
@@ -246,8 +249,6 @@ def _deliver(output, platform, room, event):
 
 
 def _store(output, platform, room, capture, outcome, title, started) -> str:
-    from suite.meet.transcription.artifacts import capture_folder
-
     root = drive.personal_root_for(room.owner)
     if not root:
         raise _Undeliverable("The Room Owner has no Active Personal Drive root")
@@ -257,13 +258,19 @@ def _store(output, platform, room, capture, outcome, title, started) -> str:
         output.fetch(platform, capture, outcome, path)
         try:
             frappe.set_user(room.owner)
-            parent = capture_folder(capture, root, title, started)
+            parent = _capture_folder(capture, root, title, started)
             with path.open("rb") as stream:
                 return drive.store_file(
                     parent, output.file, stream, content_modified=started, read_only=output.read_only
                 )
         finally:
             frappe.set_user(receiver)
+
+
+def _capture_folder(capture: str, root: str, title: str, started: datetime) -> str:
+    name = "".join(c for c in title if c not in "/\\\x00").strip()[:120] or "Meet"
+    display = f"{name} - {started.strftime('%Y-%m-%d %H-%M')} - {capture[:10]}"
+    return drive.ensure_folder(drive.ensure_folder(root, "Meet"), display)
 
 
 def _fetch_recording(platform, capture, outcome, path: Path):

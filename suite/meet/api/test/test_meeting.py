@@ -5,7 +5,6 @@ import time
 from unittest.mock import patch
 
 import frappe
-import jwt
 from frappe.client import delete as delete_document
 from frappe.tests import IntegrationTestCase
 from werkzeug.test import EnvironBuilder
@@ -13,27 +12,29 @@ from werkzeug.wrappers import Request
 
 from suite.meet import guest_access
 from suite.meet.api.meeting import (
-    check_meeting_access,
-    get_approved_guest_connection_details,
+    complete_guest_join,
     get_public_meeting_preview,
-    get_sfu_connection_details,
-    get_sfu_presence_preview_token,
-    join_meeting,
-    join_meeting_as_guest,
-    refresh_guest_sfu_token,
-    refresh_sfu_token,
+    guest_join_identity,
     validate_guest_session,
 )
 from suite.meet.api.schedule import create_meet_link, create_scheduled_meeting
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http.routes import room_preview
-from suite.meet.utils.sfu_config import get_sfu_config
 from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
+
+
+def join_as_guest(room, name, guest_id=None, proof=None) -> dict:
+    lease = guest_join_identity(room, name, guest_id, proof)
+    lease, proof = complete_guest_join(frappe.get_doc("Meet Room", room), name, lease, proof)
+    return {"guest_id": lease.guest_id, "guest_name": lease.guest_name, "guest_session_token": proof}
+
+
+def authorize(room, guest_id, proof=None):
+    return guest_access.authorize(room, guest_id, proof, statuses={"admitted"})
 
 
 class IntegrationTestMeetingApi(IntegrationTestCase):
     def setUp(self):
-        frappe.conf.sfu_secret = "test-sfu-secret"
         frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
         frappe.clear_cache(doctype="Meet Settings")
         frappe.cache.delete(
@@ -62,134 +63,6 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertEqual(members, [self.host_email])
         creation, modified = frappe.db.get_value("Meet Room", name, ["creation", "modified"])
         self.assertEqual(modified, creation)
-
-    def test_member_can_get_sfu_connection_details(self):
-        self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
-
-        frappe.set_user(self.member_email)
-
-        result = get_sfu_connection_details(self.meeting.name)
-
-        self.assertEqual(result["user_id"], self.member_email)
-        self.assertEqual(result["meeting_id"], self.meeting.name)
-        self.assertTrue(result["auth_token"])
-        self.assertFalse(result["e2ee_required"])
-        self.assertNotIn("e2ee_host_public_key", result)
-        self.assertIn("is_host", result)
-        self.assertFalse(result["is_host"])
-        self.assertIn("is_cohost", result)
-        self.assertFalse(result["is_cohost"])
-
-    def test_host_gets_is_host_from_sfu_connection_details(self):
-        self.meeting.add_user_to_table("members", self.host_email, save=True, ignore_permissions=True)
-
-        frappe.set_user(self.host_email)
-
-        result = get_sfu_connection_details(self.meeting.name)
-
-        self.assertTrue(result["is_host"])
-        self.assertFalse(result["is_cohost"])
-
-        decoded = jwt.decode(
-            result["auth_token"],
-            frappe.conf.sfu_secret,
-            algorithms=["HS256"],
-        )
-
-        self.assertEqual(decoded["site"], frappe.local.site)
-        self.assertEqual(decoded["meeting_id"], self.meeting.name)
-
-    def test_presence_preview_token_includes_required_participant_claims(self):
-        frappe.set_user(self.host_email)
-
-        result = get_sfu_presence_preview_token(self.meeting.name)
-        decoded = jwt.decode(result["auth_token"], frappe.conf.sfu_secret, algorithms=["HS256"])
-
-        self.assertEqual(decoded["user_name"], "Host")
-        self.assertTrue(decoded["is_host"])
-        self.assertFalse(decoded["is_cohost"])
-        self.assertFalse(decoded["is_guest"])
-
-    def test_presence_preview_returns_numeric_port_from_string_site_config(self):
-        frappe.set_user(self.host_email)
-        get_sfu_config.clear_cache()
-        self.addCleanup(get_sfu_config.clear_cache)
-        with patch.dict(frappe.conf, {"sfu_server_port": "3000"}):
-            result = get_sfu_presence_preview_token(self.meeting.name)
-        self.assertEqual(result["sfu_port"], 3000)
-        self.assertIsInstance(result["sfu_port"], int)
-
-    def test_unapproved_user_gets_restricted_preview_without_sfu_token(self):
-        frappe.set_user(self.outsider_email)
-
-        result = get_sfu_presence_preview_token(self.meeting.name)
-
-        self.assertEqual(result, {"restricted_preview": True})
-
-    def test_sfu_connection_details_include_disabled_global_recording_setting(self):
-        self.meeting.add_user_to_table("members", self.host_email, save=True, ignore_permissions=True)
-        frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
-        frappe.clear_cache(doctype="Meet Settings")
-        self.addCleanup(frappe.clear_cache, doctype="Meet Settings")
-        frappe.set_user(self.host_email)
-
-        result = get_sfu_connection_details(self.meeting.name)
-
-        self.assertFalse(result["recording_enabled"])
-
-    def test_sfu_token_reserved_extra_claims_cannot_be_overridden(self):
-        from suite.meet.api.meeting import _generate_sfu_token
-
-        for claim, value in (
-            ("site", "other.example.com"),
-            ("iat", 1),
-            ("exp", 2),
-            ("speech_context", {"vocabulary_version": "frappe-v1", "title": "Forged"}),
-        ):
-            with self.subTest(claim=claim), self.assertRaises(frappe.ValidationError):
-                _generate_sfu_token("user-a", "all-hands", **{claim: value})
-
-    def test_full_sfu_token_has_exact_server_issued_claims(self):
-        self.meeting.add_user_to_table("members", self.host_email, save=True, ignore_permissions=True)
-        frappe.set_user(self.host_email)
-
-        now = int(time.time())
-        with patch("suite.meet.api.meeting.time.time", return_value=now):
-            result = get_sfu_connection_details(self.meeting.name)
-        decoded = jwt.decode(result["auth_token"], frappe.conf.sfu_secret, algorithms=["HS256"])
-
-        self.assertEqual(
-            set(decoded),
-            {
-                "user_id",
-                "meeting_id",
-                "site",
-                "scope",
-                "exp",
-                "iat",
-                "user_name",
-                "user_avatar",
-                "is_host",
-                "is_cohost",
-                "e2ee_required",
-                "speech_context",
-                "host_only_chat",
-            },
-        )
-        self.assertEqual(decoded["site"], frappe.local.site)
-        self.assertEqual(decoded["iat"], now)
-        self.assertEqual(decoded["exp"], now + 3600)
-        self.assertEqual(decoded["scope"], "full")
-
-        self.assertEqual(
-            decoded["speech_context"], {"vocabulary_version": "frappe-v1", "title": self.meeting.title or ""}
-        )
-
-    def test_restricted_meeting_non_member_cannot_get_sfu_connection_details(self):
-        frappe.set_user(self.outsider_email)
-
-        with self.assertRaises(frappe.PermissionError):
-            get_sfu_connection_details(self.meeting.name)
 
     def test_only_host_and_cohost_can_read_meeting_document(self):
         self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
@@ -255,25 +128,6 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             with self.assertRaises(frappe.RateLimitExceededError):
                 room_preview(self.meeting.name)
 
-    def test_private_and_missing_meeting_access_are_indistinguishable(self):
-        self.meeting.db_set("allow_guest", 0)
-
-        frappe.set_user("Guest")
-        private_access = check_meeting_access(self.meeting.name)
-        missing_access = check_meeting_access("missing-meeting")
-
-        self.assertEqual(private_access, {"allow_guest": False})
-        self.assertEqual(missing_access, private_access)
-
-    def test_guest_enabled_meeting_access_returns_public_policy(self):
-        self.meeting.db_set("host_only_chat", 1)
-
-        frappe.set_user("Guest")
-        self.assertEqual(
-            check_meeting_access(self.meeting.name),
-            {"allow_guest": True, "host_only_chat": True},
-        )
-
     def test_meeting_list_only_contains_hosted_or_cohosted_meetings(self):
         self.meeting.add_user_to_table("co_hosts", self.member_email, save=True, ignore_permissions=True)
 
@@ -301,102 +155,19 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
         self.assertFalse(frappe.db.exists("Meet Room", self.meeting.name))
 
-    def test_join_meeting_returns_sfu_connection_details(self):
-        """join_meeting bundles SFU JWT so clients skip a second RTT."""
-        self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
-        self.meeting.db_set("meeting_type", "open")
-
-        frappe.set_user(self.member_email)
-        result = join_meeting(self.meeting.name)
-
-        self.assertEqual(result["status"], "joined")
-        self.assertTrue(result.get("auth_token"))
-        self.assertEqual(result["user_id"], self.member_email)
-        self.assertEqual(result["meeting_id"], self.meeting.name)
-        self.assertIn("sfu_url", result)
-        self.assertIn("codec_strategy", result)
-
-        decoded = jwt.decode(
-            result["auth_token"],
-            frappe.conf.sfu_secret,
-            algorithms=["HS256"],
-        )
-        self.assertEqual(decoded["user_id"], self.member_email)
-        self.assertEqual(decoded["meeting_id"], self.meeting.name)
-        self.assertEqual(decoded.get("scope", "full"), "full")
-
-    def test_signed_in_attendee_receives_recording_state_when_admitted(self):
-        self.meeting.db_set("meeting_type", "open")
-        frappe.set_user(self.outsider_email)
-        recording = {"name": "active-recording", "status": "Recording", "state_revision": 7}
-
-        with patch("suite.meet.api.meeting.get_active_recording_state", return_value=recording):
-            joined = join_meeting(self.meeting.name)
-            connection = get_sfu_connection_details(self.meeting.name)
-
-        self.assertEqual(joined["status"], "joined")
-        self.assertEqual(joined["recording"], recording)
-        self.assertEqual(connection["recording"], recording)
-
-    def test_guest_join_returns_active_recording_state(self):
-        self.meeting.db_set("meeting_type", "open")
-        frappe.set_user("Guest")
-        recording = {
-            "name": "recording-1",
-            "status": "Recording",
-            "state_revision": 1,
-        }
-
-        with patch(
-            "suite.meet.api.meeting.get_active_recording_state",
-            return_value=recording,
-        ):
-            result = join_meeting_as_guest(self.meeting.name, "Late Guest")
-
-        self.assertEqual(result["status"], "joined")
-        self.assertEqual(result["recording"], recording)
-        self.assertEqual(result["expires_in"], 300)
-        self.assertTrue(result["guest_session_token"])
-        raw_lease = frappe.cache.get(f"meet:guest-lease:{frappe.local.site}:{result['guest_id']}")
-        self.assertNotIn(result["guest_session_token"], raw_lease.decode())
-
-    def test_restricted_waiting_join_does_not_return_full_media_token(self):
-        frappe.set_user(self.outsider_email)
-        result = join_meeting(self.meeting.name)
-
-        self.assertEqual(result["status"], "waiting_for_approval")
-        self.assertNotIn("auth_token", result)
-        self.assertIn("lobby_token", result)
-        self.assertNotIn("recording", result)
-
-        decoded = jwt.decode(
-            result["lobby_token"],
-            frappe.conf.sfu_secret,
-            algorithms=["HS256"],
-        )
-        self.assertEqual(decoded["scope"], "presence-preview")
-
-    def test_banned_member_cannot_refresh_sfu_token(self):
-        self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
-        self.meeting.add_user_to_table("banned_users", self.member_email, save=True, ignore_permissions=True)
-        frappe.set_user(self.member_email)
-
-        with self.assertRaises(frappe.PermissionError):
-            refresh_sfu_token(self.meeting.name)
-
     def test_approved_guest_session_cannot_cross_meet_rooms(self):
         lease, session_token = guest_access.create_lease(self.meeting.name, "Room A Guest", admitted=True)
         other_room = self._create_meeting(self.host_email, meeting_type="restricted")
         frappe.set_user("Guest")
 
         with self.assertRaises(frappe.PermissionError):
-            get_approved_guest_connection_details(other_room.name, lease.guest_id, session_token)
+            authorize(other_room.name, lease.guest_id, session_token)
 
-    def test_public_guest_id_cannot_resume_or_get_approved_connection_details(self):
+    def test_public_guest_id_cannot_resume_or_be_authorized(self):
         frappe.set_user("Guest")
-        first = join_meeting_as_guest(self.meeting.name, "Private Guest")
+        first = join_as_guest(self.meeting.name, "Private Guest")
 
-        public_id_join = join_meeting_as_guest(
+        public_id_join = join_as_guest(
             self.meeting.name,
             "Private Guest",
             guest_id=first["guest_id"],
@@ -404,13 +175,13 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
         self.assertNotEqual(public_id_join["guest_id"], first["guest_id"])
         with self.assertRaises(frappe.PermissionError):
-            get_approved_guest_connection_details(self.meeting.name, first["guest_id"])
+            authorize(self.meeting.name, first["guest_id"])
 
     def test_guest_proof_resumes_same_room_principal(self):
         frappe.set_user("Guest")
-        first = join_meeting_as_guest(self.meeting.name, "Stable Guest")
+        first = join_as_guest(self.meeting.name, "Stable Guest")
 
-        resumed = join_meeting_as_guest(
+        resumed = join_as_guest(
             self.meeting.name,
             "Changed Name",
             first["guest_id"],
@@ -420,13 +191,13 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertEqual(resumed["guest_id"], first["guest_id"])
         self.assertEqual(resumed["guest_name"], "Stable Guest")
 
-    def test_wrong_guest_proof_cannot_get_admitted_token(self):
+    def test_wrong_guest_proof_is_refused(self):
         self.meeting.db_set("meeting_type", "open")
         frappe.set_user("Guest")
-        joined = join_meeting_as_guest(self.meeting.name, "Proof Guest")
+        joined = join_as_guest(self.meeting.name, "Proof Guest")
 
         with self.assertRaises(frappe.PermissionError):
-            refresh_guest_sfu_token(
+            authorize(
                 self.meeting.name,
                 joined["guest_id"],
                 "wrong-private-proof",
@@ -436,7 +207,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         now = int(time.time())
         frappe.set_user("Guest")
         with patch("suite.meet.guest_access.time.time", return_value=now):
-            waiting = join_meeting_as_guest(self.meeting.name, "Pending Guest")
+            waiting = join_as_guest(self.meeting.name, "Pending Guest")
 
         frappe.set_user(self.host_email)
         with patch(
@@ -454,7 +225,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         now = int(time.time())
         frappe.set_user("Guest")
         with patch("suite.meet.guest_access.time.time", return_value=now):
-            waiting = join_meeting_as_guest(self.meeting.name, "Expired Pending Guest")
+            waiting = join_as_guest(self.meeting.name, "Expired Pending Guest")
 
         with patch(
             "suite.meet.guest_access.time.time",
@@ -562,19 +333,9 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         proof = "private-proof-that-must-not-reach-telemetry"
         endpoints = (
             (
-                join_meeting_as_guest,
+                guest_join_identity,
                 (self.meeting.name, "Telemetry Guest", "guest_telemetry", proof),
                 "suite.meet.api.meeting.validate_guest_name",
-            ),
-            (
-                get_approved_guest_connection_details,
-                (self.meeting.name, "guest_telemetry", proof),
-                "suite.meet.api.meeting.frappe.db.exists",
-            ),
-            (
-                refresh_guest_sfu_token,
-                (self.meeting.name, "guest_telemetry", proof),
-                "suite.meet.api.meeting.frappe.db.exists",
             ),
             (
                 validate_guest_session,
@@ -621,7 +382,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
     def test_guest_status_validation_requires_realtime_secret_for_http_requests(self):
         frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Socket Auth Guest")
+        waiting = join_as_guest(self.meeting.name, "Socket Auth Guest")
         previous_request = getattr(frappe.local, "request", None)
         self.addCleanup(setattr, frappe.local, "request", previous_request)
 
@@ -668,7 +429,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertGreater(frappe.cache.ttl(index_key), guest_access.LEASE_TTL)
         self.assertLessEqual(frappe.cache.ttl(index_key), guest_access.ROOM_INDEX_TTL)
 
-    def test_fresh_guest_join_rate_limit_rejects_before_room_lookup_and_expires(self):
+    def test_fresh_guest_join_rate_limit_rejects_and_expires(self):
         previous_ip = getattr(frappe.local, "request_ip", None)
         frappe.local.request_ip = f"guest-rate-{frappe.generate_hash(length=12)}"
         rate_key = guest_access._fresh_join_rate_key(frappe.local.request_ip)
@@ -689,7 +450,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertLessEqual(ttl, guest_access.FRESH_JOIN_RATE_WINDOW)
 
         frappe.set_user("Guest")
-        resumed = join_meeting_as_guest(
+        resumed = join_as_guest(
             self.meeting.name,
             lease.guest_name,
             lease.guest_id,
@@ -697,55 +458,19 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         )
         self.assertEqual(resumed["guest_id"], lease.guest_id)
 
-        with (
-            patch("suite.meet.api.meeting.frappe.db.exists") as room_exists,
-            self.assertRaises(frappe.RateLimitExceededError),
-        ):
-            join_meeting_as_guest(self.meeting.name, "Limited Guest")
-        room_exists.assert_not_called()
+        with self.assertRaises(frappe.RateLimitExceededError):
+            guest_join_identity(self.meeting.name, "Limited Guest", None, None)
 
         frappe.cache.expire(rate_key, 0)
         self.assertEqual(frappe.cache.exists(rate_key, shared=True), 0)
         guest_access.enforce_fresh_join_rate_limit(frappe.local.request_ip)
         self.assertGreater(frappe.cache.ttl(rate_key), 0)
 
-    def test_guest_jwt_is_capped_by_five_minutes_and_remaining_lease(self):
-        now = int(time.time())
-        self.meeting.db_set("meeting_type", "open")
-        frappe.set_user("Guest")
-        with (
-            patch("suite.meet.guest_access.time.time", return_value=now),
-            patch("suite.meet.api.meeting.time.time", return_value=now),
-        ):
-            joined = join_meeting_as_guest(self.meeting.name, "Short Token Guest")
-        decoded = jwt.decode(joined["auth_token"], frappe.conf.sfu_secret, algorithms=["HS256"])
-        self.assertEqual(joined["expires_in"], 300)
-        self.assertEqual(decoded["exp"], now + 300)
-
-        near_expiry = now + guest_access.LEASE_TTL - 120
-        with (
-            patch("suite.meet.guest_access.time.time", return_value=near_expiry),
-            patch("suite.meet.api.meeting.time.time", return_value=near_expiry),
-        ):
-            refreshed = refresh_guest_sfu_token(
-                self.meeting.name,
-                joined["guest_id"],
-                joined["guest_session_token"],
-            )
-        decoded = jwt.decode(
-            refreshed["auth_token"],
-            frappe.conf.sfu_secret,
-            algorithms=["HS256"],
-            options={"verify_iat": False},
-        )
-        self.assertEqual(refreshed["expires_in"], 120)
-        self.assertEqual(decoded["exp"], now + guest_access.LEASE_TTL)
-
-    def test_disallowed_guest_join_keeps_the_stock_validation_error(self):
+    def test_a_room_that_refuses_guests_says_so(self):
         self.meeting.db_set("allow_guest", 0)
         frappe.set_user("Guest")
         with self.assertRaisesRegex(frappe.ValidationError, "Guests are not allowed"):
-            join_meeting_as_guest(self.meeting.name, "Policy Guest")
+            join_as_guest(self.meeting.name, "Policy Guest")
 
     def test_a_signed_in_suite_guest_joins_only_where_outside_guests_may(self):
         guest = self._ensure_user("suite-guest-meet@agency.example", "Suite Guest")
@@ -754,52 +479,20 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.meeting.db_set({"meeting_type": "open", "allow_guest": 0})
 
         frappe.set_user(self.member_email)
-        self.assertEqual(join_meeting(self.meeting.name)["status"], "joined")
+        self.assertTrue(self.meeting.can_join(self.member_email))
         frappe.set_user(guest.name)
-        with self.assertRaisesRegex(frappe.ValidationError, "Access denied"):
-            join_meeting(self.meeting.name)
-        with self.assertRaises(frappe.PermissionError):
-            get_sfu_presence_preview_token(self.meeting.name)
+        self.assertFalse(self.meeting.can_join(guest.name))
 
         self.meeting.db_set("allow_guest", 1)
-        self.assertEqual(get_sfu_presence_preview_token(self.meeting.name), {"restricted_preview": True})
-
+        self.assertTrue(self.meeting.can_join(guest.name))
         self.meeting.db_set("meeting_type", "restricted")
-        waiting = join_meeting(self.meeting.name)
-        self.assertEqual(waiting["status"], "waiting_for_approval")
-        self.assertNotIn("lobby_token", waiting)
-
+        self.assertEqual(self.meeting.join(guest.name)["status"], "waiting_for_approval")
         self.meeting.db_set("meeting_type", "open")
-        self.assertEqual(join_meeting(self.meeting.name)["status"], "joined")
-
-    def test_approved_guest_rechecks_current_guest_policy(self):
-        frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Policy Guest")
-        guest_id = waiting["guest_id"]
-        frappe.set_user(self.host_email)
-        self.meeting.approve_join_request(guest_id)
-
-        frappe.db.set_single_value("Meet Settings", "allow_guest", 0)
-        frappe.clear_cache(doctype="Meet Settings")
-        frappe.set_user("Guest")
-        with self.assertRaises(frappe.PermissionError):
-            get_approved_guest_connection_details(self.meeting.name, guest_id, waiting["guest_session_token"])
-
-    def test_approved_guest_rechecks_room_guest_policy(self):
-        frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Room Policy Guest")
-        guest_id = waiting["guest_id"]
-        frappe.set_user(self.host_email)
-        self.meeting.approve_join_request(guest_id)
-        self.meeting.db_set("allow_guest", 0)
-
-        frappe.set_user("Guest")
-        with self.assertRaises(frappe.PermissionError):
-            get_approved_guest_connection_details(self.meeting.name, guest_id, waiting["guest_session_token"])
+        self.assertEqual(self.meeting.join(guest.name)["status"], "joined")
 
     def test_expired_or_deleted_guest_session_cannot_reconnect(self):
         frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Expired Guest")
+        waiting = join_as_guest(self.meeting.name, "Expired Guest")
         guest_id = waiting["guest_id"]
         frappe.set_user(self.host_email)
         self.meeting.approve_join_request(guest_id)
@@ -811,11 +504,11 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             ),
             self.assertRaises(frappe.PermissionError),
         ):
-            get_approved_guest_connection_details(self.meeting.name, guest_id, waiting["guest_session_token"])
+            authorize(self.meeting.name, guest_id, waiting["guest_session_token"])
 
     def test_rejected_guest_session_cannot_reconnect(self):
         frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Rejected Guest")
+        waiting = join_as_guest(self.meeting.name, "Rejected Guest")
         guest_id = waiting["guest_id"]
         frappe.set_user(self.host_email)
         self.meeting.reject_join_request(guest_id)
@@ -835,11 +528,11 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             guest_access.TERMINAL_TTL,
         )
         with self.assertRaises(frappe.PermissionError):
-            get_approved_guest_connection_details(self.meeting.name, guest_id, waiting["guest_session_token"])
+            authorize(self.meeting.name, guest_id, waiting["guest_session_token"])
 
     def test_guest_status_validation_fails_closed_without_valid_proof_or_redis(self):
         frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Status Proof Guest")
+        waiting = join_as_guest(self.meeting.name, "Status Proof Guest")
 
         self.assertEqual(
             validate_guest_session(
@@ -859,10 +552,10 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
                 waiting["guest_session_token"],
             )
 
-    def test_guest_connection_details_recheck_ban_and_session(self):
+    def test_a_banned_guest_is_refused(self):
         self.meeting.db_set("meeting_type", "open")
         frappe.set_user("Guest")
-        joined = join_meeting_as_guest(self.meeting.name, "Banned Guest")
+        joined = join_as_guest(self.meeting.name, "Banned Guest")
 
         frappe.set_user(self.host_email)
         self.meeting.ban_guest(joined["guest_id"])
@@ -877,7 +570,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             {"valid": False, "status": "banned"},
         )
         with self.assertRaises(frappe.PermissionError):
-            refresh_guest_sfu_token(
+            authorize(
                 self.meeting.name,
                 joined["guest_id"],
                 joined["guest_session_token"],
@@ -885,7 +578,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
     def test_guest_admission_never_writes_participant_child_rows(self):
         frappe.set_user("Guest")
-        waiting = join_meeting_as_guest(self.meeting.name, "Ephemeral Guest")
+        waiting = join_as_guest(self.meeting.name, "Ephemeral Guest")
         frappe.set_user(self.host_email)
 
         self.meeting.approve_join_request(waiting["guest_id"])
@@ -901,7 +594,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             patch("suite.meet.guest_access.frappe.cache.pipeline", side_effect=ConnectionError),
             self.assertRaises(ConnectionError),
         ):
-            join_meeting_as_guest(self.meeting.name, "Unavailable Redis")
+            join_as_guest(self.meeting.name, "Unavailable Redis")
 
         self.meeting.reload()
         self.assertFalse(any(user.startswith("guest_") for user in self.meeting.get_members()))
@@ -949,9 +642,8 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
         frappe.set_user(self.member_email)
         frappe.get_doc("Meet Room", self.meeting.name).check_permission("read")
-        refreshed = refresh_sfu_token(self.meeting.name)
-        decoded = jwt.decode(refreshed["auth_token"], frappe.conf.sfu_secret, algorithms=["HS256"])
-        self.assertTrue(decoded["is_cohost"])
+        self.meeting.reload()
+        self.assertTrue(self.meeting.is_host_or_cohost(self.member_email))
 
     def test_cohost_cannot_promote_member_to_cohost(self):
         self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
@@ -1011,7 +703,7 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertTrue({self.member_email, another}.issubset(self.meeting.get_members()))
 
     def test_approve_all_does_not_reenter_single_guest_endpoint(self):
-        waiting = join_meeting_as_guest(self.meeting.name, "Bulk Guest")
+        waiting = join_as_guest(self.meeting.name, "Bulk Guest")
         frappe.set_user(self.host_email)
 
         with patch.object(
@@ -1028,8 +720,8 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
     def _join_waiting(self, user: str):
         frappe.set_user(user)
-        self.assertEqual(join_meeting(self.meeting.name)["status"], "waiting_for_approval")
         self.meeting.reload()
+        self.assertEqual(self.meeting.join(user)["status"], "waiting_for_approval")
 
     def _ensure_user(self, email: str, first_name: str):
         if frappe.db.exists("User", email):

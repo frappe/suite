@@ -48,11 +48,6 @@ BASELINE_DEBT = {
         ),
     ),
     **_debt(
-        "Suite Drive and Meet",
-        "Replace with the Suite Admin root-administration route once HTTP root workflows land (21).",
-        ("suite/meet/api/test/test_recording.py|drive-table-write|Drive Root",),
-    ),
-    **_debt(
         "Suite Drive and Slides",
         "Replace with the Suite Admin root-administration route once HTTP root workflows land (21).",
         (
@@ -338,7 +333,7 @@ BASELINE_DEBT = {
         "Move Suite-level orchestration behind composition-owned interfaces.",
         (
             "suite/api/account.py|import|suite.mail.utils.user",
-            "suite/tests/ci_smoke.py|dotted-string|suite.meet.api.recording.reconcile_pending_recordings",
+            "suite/tests/ci_smoke.py|dotted-string|suite.meet.content_share.end_lapsed",
             "suite/tests/test_composition.py|dotted-string|suite.mail.email_suggestions.clear_directory_addresses",
             "suite/www/event_rsvp.py|import|suite.calendar.api.rsvp",
         ),

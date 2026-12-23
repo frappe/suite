@@ -1,4 +1,4 @@
-"""Server-owned media call pin and alternate platform transport."""
+"""Server-owned call pin and its transport to Flock."""
 
 import hashlib
 import json
@@ -11,9 +11,10 @@ import frappe
 from frappe import _
 
 from suite.meet import chat_history, flock
-from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
+from suite.suite_core.utils import muted_messages
 
-MEET = {"backend": "meet"}
+DENIED = {"unavailable": "denied"}
+UNCONNECTED = {"unavailable": "unconnected"}
 HUMAN_EMPTY_GRACE_SECONDS = 60
 STARTING_PIN_TIMEOUT_SECONDS = 30
 
@@ -27,18 +28,6 @@ def save(room, call):
     value = json.dumps(call, separators=(",", ":")) if call else None
     frappe.db.set_value("Meet Room", room.name, "media_call", value, update_modified=False)
     room.media_call = value
-
-
-def require_meet(room):
-    if load(room):
-        frappe.throw(_("The current call uses a different media backend"), frappe.PermissionError)
-
-
-def require_meet_to_join(room):
-    """Nobody new joins the old SFU once the site calls on Flock; whoever is in a call there stays."""
-    require_meet(room)
-    if configuration(room):
-        frappe.throw(_("Calls moved to a new service. Reload the page to join."), frappe.PermissionError)
 
 
 def access_denied():
@@ -62,10 +51,6 @@ def endpoint(value, *, websocket=False):
         return None
     if url.scheme == secure or (url.scheme == local and url.hostname in ("127.0.0.1", "::1", "localhost")):
         return value.rstrip("/")
-
-
-def enabled() -> bool:
-    return is_suite_cloud_configured()
 
 
 def signaling_endpoint(api_url):
@@ -112,7 +97,6 @@ def public_route(room, call):
     from suite.meet import media_recording
 
     return {
-        "backend": "alternate",
         "call": call.get("id"),
         "end_to_end_encrypted": bool(call.get("encrypted")),
         "e2ee_pending": bool(room.e2ee_enabled and not call.get("encrypted")),
@@ -142,7 +126,7 @@ def describe(room):
     if call:
         return public_route(room, call)
     config = configuration(room)
-    return public_route(room, config) if config else MEET
+    return public_route(room, config) if config else UNCONNECTED
 
 
 def check_session(call, observed):

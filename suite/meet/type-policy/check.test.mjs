@@ -14,7 +14,7 @@ test("rejects open records without matching text in comments", () => {
 
 test("rejects open unknown index signatures", () => {
 	const findings = analyzeSource(
-		"suite/meet/types/example.ts",
+		"frontend/src/apps/meet/example.ts",
 		"interface Data { [key: string]: unknown }",
 	);
 	assert.deepEqual(findings.map(({ rule }) => rule), ["MTP001"]);
@@ -54,7 +54,7 @@ test("rejects parenthesized double assertions", () => {
 
 test("permits test-double assertions", () => {
 	const findings = analyzeSource(
-		"suite/meet/sfu-server/src/example.test.ts",
+		"frontend/src/apps/meet/example.test.ts",
 		"const socket = fake as unknown as Socket;",
 	);
 	assert.deepEqual(findings, []);

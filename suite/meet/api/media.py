@@ -1,5 +1,6 @@
 """Suite admission and application controls for a pinned alternate call."""
 
+import unicodedata
 from time import time
 from uuid import UUID, uuid4
 
@@ -15,10 +16,16 @@ from suite.meet.api.meeting import (
 )
 from suite.meet.call_keys import CallKeys
 from suite.meet.media_route import subject
-from suite.meet.speech_context import make_hints
 from suite.meet.utils.user import get_user_info, validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_guest
+
+
+def _caption_title(title: str | None) -> str:
+    """Answer the room title as a hint for captions, or nothing when Flock would refuse it."""
+    title = unicodedata.normalize("NFKC", title or "").strip()
+    bad = len(title) > 160 or "<|" in title or "|>" in title
+    return "" if bad or any(unicodedata.category(c)[0] == "C" for c in title) else title
 
 
 def room_doc(meeting_id, *, lock=False):
@@ -79,19 +86,19 @@ def _preview_participants(room, call):
 @dynamic_rate_limit()
 def route(meeting_id: str):
     if not frappe.db.exists("Meet Room", meeting_id):
-        return media_route.MEET
+        return media_route.DENIED
     room = room_doc(meeting_id)
     if frappe.session.user == "Guest":
         if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
-            return media_route.MEET
+            return media_route.DENIED
     elif not room.can_join(frappe.session.user):
-        return media_route.MEET
+        return media_route.DENIED
     if media_route.load(room):
         room.lock_for_update()
         if call := media_route.load(room):
             media_route.release_retired_call(room, call)
     described = media_route.describe(room)
-    if described.get("backend") == "alternate":
+    if "unavailable" not in described:
         described["participants"] = _preview_participants(room, media_route.load(room))
     return described
 
@@ -198,7 +205,7 @@ def issue(room, call, user, lease, slot):
         display_name=name,
         approved=True,
         actions=actions,
-        caption_title=make_hints(room.title, ())["title"],
+        caption_title=_caption_title(room.title),
         ttl=ttl,
         operation_id=uuid4().hex,
     )

@@ -16,7 +16,7 @@ This hook is the one place the site writes these headers:
   inline boot scripts and styles of the app pages, WebAssembly (IronCalc,
   hash-wasm, MediaPipe), MediaPipe's files on jsDelivr, workers from the site
   and from `blob:` (Sentry Replay), remote images and fonts in mail, and
-  connections to any HTTPS host, because the Sentry DSN, the SFU, the push
+  connections to any HTTPS host, because the Sentry DSN, Flock, the push
   relay and object storage are each configured per site. A plain HTTP site
   also allows `http:` and `ws:` for its development servers.
 

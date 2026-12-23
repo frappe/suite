@@ -41,3 +41,18 @@ def get_recordings() -> list[dict]:
     for recording in visible:
         recording["room_title"] = room_titles.get(recording.meet_room)
     return visible
+
+
+def delete_purged() -> None:
+    """Delete what Meet keeps about a recording or transcript whose file was purged from Drive."""
+    for doctype in ("Meet Transcription Job", "Meet Recording"):
+        for name in frappe.db.sql(
+            f"""
+            SELECT kept.name
+            FROM `tab{doctype}` kept
+            LEFT JOIN `tabDrive Node` node ON node.name = kept.artifact
+            WHERE kept.artifact IS NOT NULL AND kept.artifact <> '' AND node.name IS NULL
+            """,
+            pluck=True,
+        ):
+            frappe.delete_doc(doctype, name, ignore_permissions=True)

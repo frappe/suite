@@ -192,16 +192,18 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
         frappe.clear_cache(doctype="Meet Settings")
         frappe.conf.meet_media_platform["transcription"] = True
-        min_bytes = media_recording.stock_recording.MINIMUM_BUDGET_BYTES
+        min_bytes = media_recording.MINIMUM_FREE_BYTES
         for usage, expected_video in (
             ({"effective_quota": min_bytes, "used_bytes": 1}, False),
             ({"effective_quota": min_bytes, "used_bytes": 0}, True),
             ({"effective_quota": 0, "used_bytes": min_bytes}, True),
         ):
-            with patch("suite.meet.api.recording.drive.get_storage_usage", return_value=usage):
+            with patch("suite.meet.media_recording.drive.get_storage_usage", return_value=usage):
                 self.assertEqual(media_recording.allowed(self.room), expected_video)
                 self.assertTrue(media_recording.transcription_allowed(self.room))
-        with patch("suite.meet.api.recording.drive.get_storage_usage", side_effect=drive.DriveError("down")):
+        with patch(
+            "suite.meet.media_recording.drive.get_storage_usage", side_effect=drive.DriveError("down")
+        ):
             self.assertFalse(media_recording.allowed(self.room))
 
     def test_grant_capture_actions_follow_room_policy_and_role(self):

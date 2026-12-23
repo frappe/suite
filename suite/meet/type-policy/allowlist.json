@@ -3,27 +3,11 @@
   "exceptions": [
     {
       "path": "frontend/src/apps/meet/types.ts",
-      "line": 95,
+      "line": 37,
       "column": 59,
       "rule": "MTP001",
       "lineText": "export function isUnknownRecord(value: unknown): value is Record<string, unknown> {",
       "reason": "This central guard narrows untrusted values only for immediate field-by-field validation."
-    },
-    {
-      "path": "suite/meet/sfu-server/src/server/handlers/ClientTelemetryHandlers.ts",
-      "line": 227,
-      "column": 45,
-      "rule": "MTP001",
-      "lineText": "function isRecord(value: unknown): value is Record<string, unknown> {",
-      "reason": "The socket telemetry parser validates exact keys and every value before constructing an event."
-    },
-    {
-      "path": "suite/meet/sfu-server/src/server/handlers/ClientTelemetryHandlers.ts",
-      "line": 231,
-      "column": 29,
-      "rule": "MTP001",
-      "lineText": "function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {",
-      "reason": "The helper is confined to exact-key validation of untrusted socket telemetry payloads."
     }
   ]
 }

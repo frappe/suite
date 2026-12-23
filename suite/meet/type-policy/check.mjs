@@ -8,10 +8,6 @@ const ROOT = path.resolve(POLICY_DIR, "../../..");
 const ALLOWLIST_PATH = path.join(POLICY_DIR, "allowlist.json");
 const SOURCE_ROOTS = [
 	"frontend/src/apps/meet",
-	"frontend/recorder",
-	"suite/meet/types",
-	"suite/meet/sfu-server/src",
-	"suite/meet/recorder-server/src",
 	"e2e/meet",
 ];
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".vue"]);

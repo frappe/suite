@@ -1,9 +1,8 @@
 """Downstream meeting summaries generated from finalized Original Transcripts.
 
-Stock Meet (`suite/meet/api/transcription.py`) and Flock (`suite/meet/media_recording.py`)
-call `request()` after storing `Original Transcript.txt`. A `long` worker generates an
-editable Writer doc (`Summary`) in the transcript's current Drive folder via shared
-`suite_core.inference`, fenced by durable `Integration Request` receipts.
+`suite/meet/media_recording.py` calls `request()` after storing `Original Transcript.txt`.
+A `long` worker generates an editable Writer doc (`Summary`) in the transcript's current
+Drive folder via shared `suite_core.inference`, fenced by durable `Integration Request` receipts.
 """
 
 from __future__ import annotations

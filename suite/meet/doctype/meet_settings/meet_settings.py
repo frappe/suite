@@ -16,7 +16,6 @@ class MeetSettings(Document):
         from frappe.types import DF
 
         allow_guest: DF.Check
-        codec_strategy: DF.Literal["svc", "simulcast"]
         enable_recording: DF.Check
         flock_connection_source: DF.Data | None
         flock_project: DF.Data | None
