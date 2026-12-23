@@ -30,7 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: trace, run: "test:meet --workers=1 --project=chromium exp-trace", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', cheap: 1, browsers: '', width: 640, fps: 10}
+          - {name: sfu, run: "test:meet --workers=1", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', cheap: 1, browsers: 'firefox', width: 640, fps: 10}
+          - {name: unified, w: 6, run: "test:unified-all", browsers: chromium-shell, shell: 1, site: '{}'}
+          - {name: drive, w: 5, run: "test:drive-backed-apps --workers=5", browsers: chromium-shell, shell: 1, site: '{}'}
     steps:
       - uses: actions/checkout@v7
       - name: Bench
