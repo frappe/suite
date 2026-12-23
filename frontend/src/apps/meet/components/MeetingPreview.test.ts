@@ -9,9 +9,8 @@ import MeetingPreview from './MeetingPreview.vue'
 const mockMutation = vi.fn()
 
 vi.mock('@/api', () => ({
-  api: { meet: { guests: { join: {} }, media: { route: {} } } },
+  api: { meet: { media: { route: {} } } },
   client: { mutation: (...args: unknown[]) => mockMutation(...args) },
-  useMutation: () => ({ isPending: false, run: vi.fn() }),
 }))
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ status: ref('authenticated'), user: ref({ id: 'me@x' }) }),

@@ -35,10 +35,10 @@ def close_unfinished() -> None:
                 update_modified=False,
             )
             drive.release_storage_reservation(None, f"meet-recording:{name}")
-            frappe.db.commit()
         except Exception:
             frappe.db.rollback()
             frappe.log_error(title=f"Could not close the unfinished Meet recording {name}")
+        frappe.db.commit()
 
 
 def execute() -> None:

@@ -86,6 +86,7 @@ _Avoid_: Server-side Encryption
 - A **Recording Session** may exist without a **Recording Artifact** while it is active or processing, or after an unrecoverable failure.
 - A Recording Session with one or more known capture gaps produces one **Partial Artifact**, not multiple artifacts.
 - A **Partial Artifact** omits known gaps from playback and records their session timestamps as metadata; it does not synthesize filler media.
+- A failed **Recording Session** with no Recording Artifact is retained for 30 days and then deleted automatically.
 - A **Recording Artifact** belongs to exactly one **Room Owner**.
 - A **Recording Artifact** appears in Drive only after its video is valid and ready.
 - New **Recording Artifacts** and **Transcripts** from one capture are grouped under its Meet Room title and capture start time; existing artifacts keep their placement.

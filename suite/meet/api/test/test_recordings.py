@@ -43,10 +43,19 @@ class TestOldRecordings(IntegrationTestCase):
         recording.db_set({"status": status, "artifact": artifact}, update_modified=False)
         return recording.name
 
+    def _transcript(self, capture: str, artifact: str) -> str:
+        values = {"doctype": "Meet Transcription Job", "status": "Ready", "capture": capture}
+        job = frappe.get_doc(values).insert(ignore_permissions=True)
+        job.db_set("artifact", artifact)
+        return job.name
+
     def test_purged_and_long_failed_recordings_are_forgotten_and_the_others_stay_listed(self):
         file = drive.store_file(self.root, "Kept.mp4", io.BytesIO(b"video"))
         kept = self._recording("Ready", file)
-        purged = self._recording("Ready", "missing-node")
+        purged, broken = self._recording("Ready", "missing-node"), self._recording("Ready", "missing-node")
+        transcript_only, purged_transcript_only = self._recording("Captured"), self._recording("Captured")
+        transcript = self._transcript(transcript_only, file)
+        purged_transcript = self._transcript(purged_transcript_only, "missing-node")
         failed, long_failed = self._recording("Failed"), self._recording("Failed")
         frappe.db.set_value(
             "Meet Recording",
@@ -57,11 +66,25 @@ class TestOldRecordings(IntegrationTestCase):
         )
         self.assertEqual([row.name for row in get_recordings()], [kept])
 
-        delete_leftovers()
+        delete = frappe.delete_doc
 
+        def fail_on_broken(doctype, name, **kwargs):
+            if name == broken:
+                raise frappe.LinkExistsError
+            delete(doctype, name, **kwargs)
+
+        with (
+            patch.object(frappe, "delete_doc", side_effect=fail_on_broken),
+            patch.object(frappe.db, "rollback") as rollback,
+        ):
+            delete_leftovers()
+
+        rollback.assert_called_once()
         left = frappe.get_all("Meet Recording", {"room_owner": OWNER}, pluck="name")
-        self.assertCountEqual(left, [kept, failed])
+        self.assertCountEqual(left, [kept, failed, broken, transcript_only])
         self.assertFalse(frappe.db.exists("Meet Recording", purged))
+        self.assertTrue(frappe.db.exists("Meet Transcription Job", transcript))
+        self.assertFalse(frappe.db.exists("Meet Transcription Job", purged_transcript))
 
     def test_removing_the_old_call_service_closes_only_unfinished_recordings(self):
         ready, live = self._recording("Ready"), self._recording("Recording")

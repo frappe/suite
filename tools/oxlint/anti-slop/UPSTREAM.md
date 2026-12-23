@@ -27,9 +27,3 @@ Update by reviewing the upstream diff, copying generic source while preserving
 local changes, matching exact oxlint and @oxlint/plugins versions, then running
 `pnpm lint:anti-slop` and `pnpm lint`. Do not overwrite Suite's policy choices
 with the upstream preset.
-
-The repository-wide scan also exposes one pre-existing native-rule finding
-outside the former frontend scope. A file-specific warning override preserves
-that prior enforcement level: `no-unsafe-finally` in the E2E load runner (JWT
-refusal during final report writing). It does not disable anti-slop; remove it
-when its owner rewrites that control flow.

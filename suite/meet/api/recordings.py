@@ -48,32 +48,34 @@ def get_recordings() -> list[dict]:
 
 def delete_leftovers() -> None:
     """Delete recordings and transcripts whose file was purged from Drive, and recordings that failed long ago."""
-    leftovers = [
-        (doctype, name)
-        for doctype in ("Meet Transcription Job", "Meet Recording")
-        for name in frappe.db.sql(
-            f"""
-            SELECT kept.name
-            FROM `tab{doctype}` kept
-            LEFT JOIN `tabDrive Node` node ON node.name = kept.artifact
-            WHERE kept.artifact IS NOT NULL AND kept.artifact <> '' AND node.name IS NULL
-            """,
-            pluck=True,
-        )
-    ]
     failed_before = add_to_date(now_datetime(), days=-FAILED_RETENTION_DAYS)
-    leftovers += [
-        ("Meet Recording", name)
-        for name in frappe.get_all(
+    for doctype, query in (
+        (
+            "Meet Transcription Job",
+            """
+            SELECT job.name
+            FROM `tabMeet Transcription Job` job
+            LEFT JOIN `tabDrive Node` node ON node.name = job.artifact
+            WHERE job.artifact IS NOT NULL AND job.artifact <> '' AND node.name IS NULL
+            """,
+        ),
+        (
             "Meet Recording",
-            filters={"status": ["in", ("Failed", "Cancelled")], "modified": ["<", failed_before]},
-            pluck="name",
-        )
-    ]
-    for doctype, name in leftovers:
-        try:
-            frappe.delete_doc(doctype, name, ignore_permissions=True)
+            """
+            SELECT recording.name
+            FROM `tabMeet Recording` recording
+            LEFT JOIN `tabDrive Node` node ON node.name = recording.artifact
+            LEFT JOIN `tabMeet Transcription Job` job ON job.capture = recording.name
+            WHERE (recording.artifact IS NOT NULL AND recording.artifact <> '' AND node.name IS NULL)
+               OR (recording.status = 'Captured' AND job.name IS NULL)
+               OR (recording.status IN ('Failed', 'Cancelled') AND recording.modified < %(failed_before)s)
+            """,
+        ),
+    ):
+        for name in frappe.db.sql(query, {"failed_before": failed_before}, pluck=True):
+            try:
+                frappe.delete_doc(doctype, name, ignore_permissions=True)
+            except Exception:
+                frappe.db.rollback()
+                frappe.log_error(title=f"Could not delete {doctype} {name}")
             frappe.db.commit()
-        except Exception:
-            frappe.db.rollback()
-            frappe.log_error(title=f"Could not delete {doctype} {name}")

@@ -175,11 +175,11 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Pre-join while Leo is in the call: his avatar and “Leo Park is in the meeting”." },
 		},
 		previewSwitchHere: {
-			meta: { description: "Maya opens a meeting she is already in on another device: “You're in this meeting on another device”, anyone else in the call listed below it, and the button reads “Switch here” instead of “Join meeting”." },
+			meta: { description: "Maya opens a meeting she is already in on another device: “You're in this meeting on another device” and anyone else in the call listed below it." },
 			on: { SWITCH_HERE: "switchedHere" },
 		},
 		switchedHere: {
-			meta: { description: "Switch here pressed: this tab joins the call without asking, and the other device's tab is moved out." },
+			meta: { description: "Join meeting pressed, then Switch here in the “Switch to this device?” dialog: this tab joins the call, and the other device's tab is moved out." },
 		},
 		connecting: {
 			meta: { description: "Join pressed while the join request is slow: the call screen replaces the pre-join screen at once, with Maya's camera full size and the whole toolbar, before the server has answered. After five seconds a “Connecting…” toast appears; nothing else says she is not in the call yet." },
@@ -419,7 +419,7 @@ async function menuItem(page: Page, menu: string, label: string) {
 export const meet = defineFlow<Event, BaseScene>({
 	id: "meet",
 	title: "Meet",
-	source: "frontend/src/apps/meet/pages/Meeting.vue",
+	source: "frontend/src/apps/meet/pages/PlatformMeeting.vue",
 	open: openMeetScene,
 	machine,
 	async enter(scene) {
@@ -527,7 +527,7 @@ export const meet = defineFlow<Event, BaseScene>({
 			await openLink(scene, other, id);
 			await joinFromPreview(other);
 			await openLink(scene, scene.page, id);
-			await expect(button(scene.page, "Switch here")).toBeVisible({ timeout: 20_000 });
+			await expect(scene.page.getByText("You're in this meeting on another device")).toBeVisible({ timeout: 20_000 });
 		},
 		async PHONE(scene) {
 			await scene.page.setViewportSize(PHONE);
@@ -556,6 +556,7 @@ export const meet = defineFlow<Event, BaseScene>({
 			await expect(page.getByText("Could not turn on the camera. Enable permissions in browser settings.")).toBeVisible();
 		},
 		async SWITCH_HERE(scene) {
+			await button(scene.page, "Join meeting").click();
 			await button(scene.page, "Switch here").click();
 			await waitInCall(scene.page);
 			await expect(elsewhere.get(scene).getByText("Meeting moved to another device")).toBeVisible({ timeout: 20_000 });
