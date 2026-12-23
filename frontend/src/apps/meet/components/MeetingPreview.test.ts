@@ -40,7 +40,7 @@ describe('MeetingPreview', () => {
     expect(active).toContain('Bob')
     expect(active).toContain('Join meeting')
     expect(await renderPreview([])).toContain("You'll be the first to join this meeting")
-    const own = await renderPreview([{ user_id: 'me@x', subject: 'me', full_name: 'Me' }])
+    const own = await renderPreview([{ user_id: 'me@x', full_name: 'Me' }])
     expect(own).toContain("You're in this meeting on another device")
     expect(own).not.toContain("You'll be the first")
   })

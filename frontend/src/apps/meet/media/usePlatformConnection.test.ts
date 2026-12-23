@@ -38,7 +38,6 @@ vi.mock('@/platform/session', () => ({
 vi.mock('./platformSdk', () => ({ loadPlatformSdk: mocks.loadSdk }))
 
 const route: CallRoute = {
-  backend: 'alternate',
   call: 'test-call',
   end_to_end_encrypted: false,
   e2ee_pending: false,

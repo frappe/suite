@@ -916,8 +916,8 @@ async function leave() {
 
 const connection = useConnectionState()
 onMounted(async () => {
-  const joinNow = connection.justCreated
-  connection.justCreated = false
+  const joinNow = connection.justCreated === props.meetingId
+  connection.justCreated = ''
   document.addEventListener('fullscreenchange', syncFullscreen)
   loadMediaPreferences()
   await Promise.all([

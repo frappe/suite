@@ -213,7 +213,7 @@ afterEach(() => {
   autoHideToolbar.value = false
 })
 
-function mountPlatformMeeting(justCreated = false) {
+function mountPlatformMeeting(justCreated = '') {
   host = document.createElement('div')
   document.body.append(host)
   app = createApp(PlatformMeeting, {
@@ -239,11 +239,11 @@ async function settle() {
 
 it('joins a meeting you just created without the preview step', async () => {
   platform.initial = 'preview'
-  mountPlatformMeeting()
+  mountPlatformMeeting('another-room')
   await settle()
   expect(platform.enter).not.toHaveBeenCalled()
   app?.unmount()
-  mountPlatformMeeting(true)
+  mountPlatformMeeting('room-1')
   await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
 })
 

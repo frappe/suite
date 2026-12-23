@@ -47,8 +47,15 @@
 
           <h2 class="mb-7 text-3xl-semibold text-ink-gray-9">{{ __('Ready to join?') }}</h2>
 
+          <p v-if="!isGuest && isCurrentUserPresent" class="text-base text-ink-gray-7">
+            {{ __("You're in this meeting on another device") }}
+          </p>
           <AvatarGroup
-            v-if="!isGuest && props.previewParticipants !== undefined"
+            v-if="
+              !isGuest &&
+              props.previewParticipants !== undefined &&
+              (!isCurrentUserPresent || otherParticipants.length)
+            "
             :participants="otherParticipants"
             :max-displayed="2"
             :show-text="true"
@@ -164,6 +171,9 @@ const otherParticipants = computed(() =>
   (props.previewParticipants ?? []).filter(
     (participant) => participant.user_id !== session.user.value?.id,
   ),
+)
+const isCurrentUserPresent = computed(
+  () => otherParticipants.value.length < (props.previewParticipants ?? []).length,
 )
 
 watch(guestNameInputRef, (inputRef) => {
