@@ -19,6 +19,8 @@ import {
 	writerEditor,
 } from "../../helpers/writer";
 
+const BACKOFF_STEP_MS = 2_000;
+
 test.describe("Writer collaboration", () => {
 	let node = "";
 	let title = "";
@@ -73,7 +75,7 @@ test.describe("Writer collaboration", () => {
 		collaborator,
 		testApi,
 	}) => {
-		test.setTimeout(300_000);
+		test.setTimeout(120_000);
 		function failOnSectionSign() {
 			const originalDecode = TextDecoder.prototype.decode;
 			TextDecoder.prototype.decode = function (
@@ -89,6 +91,7 @@ test.describe("Writer collaboration", () => {
 			};
 		}
 
+		await owner.page.clock.install();
 		await owner.page.addInitScript(failOnSectionSign);
 		await openWriterDocument(owner.page, node);
 		await openWriterDocument(collaborator.page, node);
@@ -96,9 +99,12 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(collaborator.page, "Marked \u00a7 here");
 		await expectSaved(collaborator.page);
 
-		await expect(
-			owner.page.getByText("This document can't be edited in this browser version."),
-		).toBeVisible({ timeout: 240_000 });
+		await expect(async () => {
+			await owner.page.clock.runFor(BACKOFF_STEP_MS);
+			await expect(
+				owner.page.getByText("This document can't be edited in this browser version."),
+			).toBeVisible({ timeout: 100 });
+		}).toPass({ timeout: 90_000, intervals: [100] });
 		await expect(writerEditor(owner.page)).toHaveAttribute("contenteditable", "false");
 		await typeParagraph(collaborator.page, "Still saving");
 		await expectConverged(

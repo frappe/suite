@@ -175,6 +175,8 @@ function blockTexts(editor: Element): string[] {
 	return [...editor.children].map(textWithoutCarets);
 }
 
+export const MAX_BACKOFF_MS = 30_000;
+
 export async function expectSaved(page: Page): Promise<void> {
 	await expect(page.locator('[data-save-state="clean"]')).toBeVisible();
 }

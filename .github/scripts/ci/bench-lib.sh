@@ -31,13 +31,14 @@ dump_site() {
   mariadb-dump "${db[@]}" --single-transaction --hex-blob "$(site_config "$1" .db_name)" > "$2/dump.sql"
 }
 
+# restore_site <site> <dump directory>: the site gets a database of its own, so one dump serves many sites.
 restore_site() {
-  local name user password
+  local name password
+  name="_$(printf '%s' "$1" | sha256sum | cut -c1-16)"
   rm -rf "${bench:?}/sites/$1"
   cp -a "$2/site" "$bench/sites/$1"
-  name="$(site_config "$1" .db_name)"
-  user="$(site_config "$1" '.db_user // .db_name')"
+  merge_site_config "$1" "$(jq -nc --arg name "$name" '{db_name: $name, db_user: $name}')"
   password="$(site_config "$1" .db_password)"
-  mariadb "${db[@]}" -e "CREATE DATABASE \`$name\`; CREATE USER '$user'@'%' IDENTIFIED BY '$password'; GRANT ALL ON \`$name\`.* TO '$user'@'%';"
+  mariadb "${db[@]}" -e "CREATE DATABASE \`$name\`; CREATE USER '$name'@'%' IDENTIFIED BY '$password'; GRANT ALL ON \`$name\`.* TO '$name'@'%';"
   mariadb "${db[@]}" "$name" < "$2/dump.sql"
 }

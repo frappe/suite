@@ -8,6 +8,7 @@ import {
 	editorBlocks,
 	expectConverged,
 	expectSaved,
+	MAX_BACKOFF_MS,
 	openForCollab,
 	pasteHtml,
 	serverBlocks,
@@ -339,6 +340,7 @@ test.describe("Writer collaboration", () => {
 
 	test("a second tab says Saving… for the first tab's unsent edit and Saved once it is sent", async ({ owner }) => {
 		test.setTimeout(120_000);
+		await owner.page.clock.install();
 		await owner.page.route(PUSHES, dropPushes);
 		await openWriterDocument(owner.page, node);
 		await typeParagraph(owner.page, "Held in the first tab");
@@ -351,6 +353,7 @@ test.describe("Writer collaboration", () => {
 		expect(await editorBlocks(second)).not.toContain("Held in the first tab");
 
 		await owner.page.unroute(PUSHES, dropPushes);
+		await owner.page.clock.fastForward(MAX_BACKOFF_MS);
 		await expect(second.locator('[data-save-state="clean"]')).toBeVisible({ timeout: 60_000 });
 		await expectSaved(owner.page);
 	});

@@ -24,3 +24,9 @@ node ../apps/frappe/socketio.js > "$logs/socketio.log" 2>&1 &
 for n in 1 2; do
   ../env/bin/python -m frappe.utils.bench_helper frappe worker --queue short,default,long > "$logs/worker-$n.log" 2>&1 &
 done
+
+# A suite signs every test in as the same few users, so together they pass the per-user limits.
+cache_url="$(jq -r .redis_cache common_site_config.json)"
+(while sleep 10; do
+  redis-cli -u "$cache_url" --scan --pattern '*rl:suite.*' | xargs -r redis-cli -u "$cache_url" del > /dev/null
+done) &

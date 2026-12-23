@@ -78,4 +78,5 @@ task e2e_deps
 task browsers e2e_deps
 task assets suite_site
 task web assets
+if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
 finish

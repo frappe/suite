@@ -31,17 +31,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: unified, w: 8, run: "test:unified-all"}
-          - {name: drive, w: 8, run: "test:drive-backed-apps --workers=8"}
+          - {name: unified, w: 8, run: "test:unified-all", browsers: chromium-shell, site: '{}'}
+          - {name: drive, w: 6, run: "test:drive-backed-apps --workers=6", browsers: chromium-shell, site: '{}'}
+          - {name: sfu, w: 5, run: "test:meet --workers=5", browsers: firefox, backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}'}
+          - {name: flock, w: 5, run: "test:meet --workers=5", browsers: firefox, backend: flock, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.test","suite_cloud_secret":"e2e"}'}
     steps:
       - uses: actions/checkout@v7
       - name: Bench
         env:
           GH_TOKEN: ${{ github.token }}
           ASSETS: assets
-          BROWSERS: chromium-shell
-          SITE_CONFIG: '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
-        run: bash .github/scripts/ci/bench-up.sh
+          BROWSERS: ${{ matrix.browsers }}
+          MEET_E2E_BACKEND: ${{ matrix.backend }}
+          SITE_JSON: ${{ matrix.site }}
+          BASE_JSON: '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
+        run: SITE_CONFIG="$(jq -nc "$BASE_JSON + $SITE_JSON")" bash .github/scripts/ci/bench-up.sh
       - name: Onboard
         run: cd ~/pilot/benches/frappe-bench/sites && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.test execute suite.api.account.mark_onboarded
       - name: Test
@@ -52,9 +56,14 @@ jobs:
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
           BENCH_SITE: suite.test
           PLAYWRIGHT_WORKERS: ${{ matrix.w }}
+          SFU_URL: http://localhost:3000
+          FLOCK_URL: http://127.0.0.1:7880
+          MEET_E2E_BACKEND: ${{ matrix.backend }}
+          SFU_E2E_DISCONNECT_TEST: ${{ matrix.backend == 'sfu' }}
+          SFU_E2E_DISCONNECT_WAIT_MS: 7000
           CI: true
         run: |
-          export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
+          [ -z "$MEET_E2E_BACKEND" ] && export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
           (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
           yarn ${{ matrix.run }}
       - if: always()
