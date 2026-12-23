@@ -407,6 +407,7 @@ describe('renaming a version in the Versions panel', () => {
     kind: 'auto',
     pinned: 0,
     creation: null,
+    actor: 'ana@example.com',
     person: {
       id: 'ana@example.com',
       full_name: 'Ana Silva',

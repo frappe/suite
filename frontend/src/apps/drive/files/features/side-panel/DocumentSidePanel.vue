@@ -187,7 +187,7 @@ defineExpose({
       data-document-side-panel
       class="absolute bottom-0 right-0 top-0 z-20 w-full overflow-hidden border-l border-outline-gray-1 bg-surface-elevation-1 md:static md:box-content md:w-80 md:shrink-0 md:bg-surface-base"
     >
-      <div class="flex h-full w-full flex-col md:w-80 md:p-2">
+      <div v-if="isCommentsPanel" class="flex h-full w-full flex-col md:w-80 md:p-2">
         <div
           class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:pb-1 md:pl-3 md:pr-1.5"
         >
@@ -204,20 +204,7 @@ defineExpose({
         <div
           class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 [scrollbar-width:none] md:px-1 md:pb-2 md:pt-0.5 [&::-webkit-scrollbar]:hidden"
         >
-          <div v-if="showsVersionName" class="space-y-1">
-            <TextInput
-              ref="versionNameInput"
-              v-model="versionName"
-              :placeholder="__('Version name')"
-              :aria-label="__('Version name')"
-              :disabled="isSavingVersion"
-              @keydown.enter.prevent="saveNamedVersion"
-              @keydown.esc.prevent="stopNamingVersion"
-            />
-            <p class="text-p-xs text-ink-gray-5">{{ versionNameHint }}</p>
-          </div>
           <CommentList
-            v-if="isCommentsPanel"
             ref="commentList"
             v-model:open-thread="openThread"
             v-model:lit-thread="litThread"
@@ -234,7 +221,37 @@ defineExpose({
             :draft-label
             @sent="emit('commentSent')"
           />
-          <p v-else-if="lists.isLoading" class="px-2 text-sm text-ink-gray-5">
+        </div>
+      </div>
+      <div v-else class="flex h-full w-full flex-col md:w-80">
+        <div
+          class="flex min-h-12 items-center justify-between border-b pl-7 pr-4 md:min-h-0 md:border-b-0 md:px-4 md:pb-3 md:pt-4"
+        >
+          <h2 class="text-lg-semibold md:text-base-medium md:text-ink-gray-8">
+            {{ title }}
+          </h2>
+          <Button
+            variant="ghost"
+            icon="lucide-x"
+            :aria-label="__('Close panel')"
+            class="-me-2"
+            @click="closePanel"
+          />
+        </div>
+        <div class="min-h-0 flex-1 overflow-y-auto pb-2">
+          <div v-if="showsVersionName" class="space-y-1 px-4 pb-3">
+            <TextInput
+              ref="versionNameInput"
+              v-model="versionName"
+              :placeholder="__('Version name')"
+              :aria-label="__('Version name')"
+              :disabled="isSavingVersion"
+              @keydown.enter.prevent="saveNamedVersion"
+              @keydown.esc.prevent="stopNamingVersion"
+            />
+            <p class="text-p-xs text-ink-gray-5">{{ versionNameHint }}</p>
+          </div>
+          <p v-if="lists.isLoading" class="px-4 text-sm text-ink-gray-5">
             {{ __('Loading…') }}
           </p>
           <template v-else>
@@ -251,7 +268,7 @@ defineExpose({
               @download="emit('downloadVersion', $event)"
               @save-version="nameVersion"
             />
-            <p v-if="hasNoVersions" class="px-2 text-sm text-ink-gray-5">
+            <p v-if="hasNoVersions" class="px-4 pt-4 text-p-sm text-ink-gray-5">
               {{ __('No versions yet.') }}
             </p>
             <Button

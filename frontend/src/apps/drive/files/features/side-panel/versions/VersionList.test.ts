@@ -136,7 +136,7 @@ function mountList({
 }
 
 function rowOf(host: Element, seq: number) {
-  const rows = [...host.querySelectorAll('section > div > div')]
+  const rows = [...host.querySelectorAll('section li')]
   return rows[VERSIONS.findIndex((each) => each.seq === seq)]
 }
 
@@ -159,7 +159,27 @@ function menuItem(host: Element, seq: number, label: string) {
 }
 
 function linesOf(host: Element, seq: number) {
-  return [...rowButton(host, seq).querySelectorAll('p')].map((line) => line.textContent)
+  return linesIn(rowButton(host, seq))
+}
+
+function authorOf(row: Element) {
+  return row.lastElementChild!.firstElementChild!.firstElementChild!.textContent?.trim()
+}
+
+function words(line: Element) {
+  return line.textContent?.trim()
+}
+
+function lineText(line: Element) {
+  if (!line.children.length) {
+    return words(line)
+  }
+
+  return [...line.children].map(words).join(' ')
+}
+
+function linesIn(row: Element) {
+  return [...row.lastElementChild!.children].map(lineText)
 }
 
 describe('the versions list', () => {
@@ -171,21 +191,21 @@ describe('the versions list', () => {
     expect(headings).toEqual(['Today', expect.stringMatching(/^(Oct 8|8 Oct)$/)])
   })
 
-  it('names a named version, then who took it and when', () => {
+  it('names who took a named version and when, then its name', () => {
     const { host } = mountList()
 
     expect(linesOf(host, named.seq)).toEqual([
+      expect.stringMatching(/^Ana Silva (2:14\s?pm|14:14)$/i),
       'Before review',
-      expect.stringMatching(/^Ana Silva · (2:14\s?pm|14:14)$/i),
     ])
   })
 
-  it('gives an automatic version its time, then only who took it', () => {
+  it('names who took an automatic version and when, then calls it Autosave', () => {
     const { host } = mountList()
 
     expect(linesOf(host, automatic.seq)).toEqual([
-      expect.stringMatching(/^(9:05\s?am|09:05)$/i),
-      'Ana Silva',
+      expect.stringMatching(/^Ana Silva (9:05\s?am|09:05)$/i),
+      'Autosave',
     ])
   })
 
@@ -229,8 +249,8 @@ describe('who took a version', () => {
     })
     const savedByAna = fromPartial<DocumentVersion>({ ...automatic, seq: 5, creation: takenAt(10) })
     const { host } = mountList({ versions: [portedFromDeletedAccount, savedByGuest, savedByAna] })
-    const bylines = [...host.querySelectorAll('button[aria-pressed] p:last-child')].map(
-      (line) => line.textContent,
+    const bylines = [...host.querySelectorAll('section button[aria-pressed]')].map((row) =>
+      authorOf(row),
     )
 
     expect(bylines).toEqual(['gone@example.com', 'Guest', 'Ana Silva'])
@@ -242,9 +262,9 @@ describe('who took a version', () => {
       agent: { via: 'MCP', name: 'Claude' },
     })
     const { host } = mountList({ versions: [throughClaude] })
-    const byline = host.querySelector('button[aria-pressed] p:last-child')
+    const row = host.querySelector('section button[aria-pressed]')!
 
-    expect(byline?.textContent).toBe('Claude for Ana Silva')
+    expect(authorOf(row)).toBe('Claude for Ana Silva')
   })
 })
 

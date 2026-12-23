@@ -4,8 +4,10 @@ import { computed, nextTick, ref } from 'vue'
 
 import type { DocumentVersion } from '@/apps/drive'
 import { versionDays, versionTime } from '@/platform/collab/versionDates'
+import { translate as __ } from '@/platform/translation'
 
 import { waitForFocusBack } from '../../focusBack'
+import PersonAvatar from '../comments/PersonAvatar.vue'
 import { versionAuthor } from './versionAuthor'
 
 const props = defineProps<{
@@ -27,8 +29,8 @@ const emit = defineEmits<{
 const days = computed(() => versionDays(props.versions))
 const isCurrentShown = computed(() => !props.isCurrentHidden)
 const isCurrentViewed = computed(() => !previewed.value)
-const currentActionsClass = computed(() =>
-  isCurrentViewed.value ? '' : 'invisible group-hover:visible group-focus-within:visible',
+const currentRowClass = computed(() =>
+  isCurrentViewed.value ? 'bg-surface-gray-2' : 'hover:bg-surface-gray-1',
 )
 const menuRow = ref<number | null>(null)
 const renamingRow = ref<number | null>(null)
@@ -42,7 +44,21 @@ function isViewed(version: DocumentVersion) {
 }
 
 function versionRowClass(version: DocumentVersion) {
-  return isViewed(version) ? 'bg-surface-gray-1' : 'hover:bg-surface-gray-1'
+  return isViewed(version) ? 'bg-surface-gray-2' : 'hover:bg-surface-gray-1'
+}
+
+function rowBorderClass(dayIndex: number, index: number) {
+  const isLastOfDay = index === days.value[dayIndex].versions.length - 1
+  const isLastDay = dayIndex === days.value.length - 1
+  return !isLastOfDay || isLastDay ? 'border-b' : ''
+}
+
+function versionLabel(version: DocumentVersion) {
+  return version.label || __('Autosave')
+}
+
+function labelClass(version: DocumentVersion) {
+  return version.label ? 'text-ink-gray-7' : 'text-ink-gray-5'
 }
 
 function view(version: DocumentVersion | null) {
@@ -64,16 +80,6 @@ function actionsClass(version: DocumentVersion) {
   }
 
   return 'invisible group-hover:visible group-focus-within:visible'
-}
-
-function title(version: DocumentVersion) {
-  return version.label || versionTime(version)
-}
-
-function byline(version: DocumentVersion) {
-  const person = versionAuthor(version)
-  const time = version.label && versionTime(version)
-  return [person, time].filter(Boolean).join(' · ')
 }
 
 function noteMenu(version: DocumentVersion, isOpen: boolean) {
@@ -154,20 +160,28 @@ function actions(version: DocumentVersion): DropdownOptions {
 </script>
 
 <template>
-  <div class="space-y-1.5">
-    <div v-if="isCurrentShown" class="group flex items-center rounded-4 hover:bg-surface-gray-2">
+  <ul>
+    <li
+      v-if="isCurrentShown"
+      class="group relative border-y border-outline-gray-1"
+      :class="currentRowClass"
+    >
       <button
         type="button"
-        class="min-w-0 flex-1 py-2 pl-2 pr-2 text-left text-sm text-ink-gray-8"
+        class="flex w-full items-center gap-2 px-4 py-3 text-left"
         :aria-pressed="isCurrentViewed"
         @click="viewCurrent"
       >
-        {{ __('Current version') }}
+        <span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
+          <span class="lucide-file size-4 text-ink-gray-6" />
+        </span>
+        <span class="min-w-0 flex-1 truncate pr-8 text-sm-medium text-ink-gray-8">
+          {{ __('Current version') }}
+        </span>
       </button>
       <div
         v-if="canSaveVersion"
-        class="flex shrink-0 items-center pr-1"
-        :class="currentActionsClass"
+        class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center"
       >
         <Button
           size="sm"
@@ -178,67 +192,97 @@ function actions(version: DocumentVersion): DropdownOptions {
           @click="emit('saveVersion')"
         />
       </div>
-    </div>
-    <section v-for="day in days" :key="day.label" class="[&:first-child>h3]:pt-0">
-      <h3 v-if="day.label" class="px-2 pb-1 pt-2 text-sm-medium text-ink-gray-7">
-        {{ day.label }}
-      </h3>
-      <div class="space-y-1.5">
-        <div
-          v-for="version in day.versions"
-          :key="version.seq"
-          class="group flex items-center rounded-4"
-          :class="versionRowClass(version)"
+    </li>
+    <li v-for="(day, dayIndex) in days" :key="day.label">
+      <section>
+        <h3
+          v-if="day.label"
+          class="sticky top-0 z-10 border-b border-outline-gray-1 bg-surface-elevation-1 px-4 py-2 text-xs text-ink-gray-5 md:bg-surface-base"
         >
-          <div v-if="isRenaming(version)" class="min-w-0 flex-1 space-y-1 py-2 pl-2 pr-1">
-            <TextInput
-              ref="renameInputs"
-              v-model="newName"
-              :placeholder="__('Version name')"
-              :aria-label="__('New version name')"
-              :disabled="isSavingName"
-              @keydown.enter.prevent="saveName(version)"
-              @keydown.esc.prevent="stopRenaming"
-            />
-            <p class="text-p-xs text-ink-gray-5">{{ __('Enter to save · Esc to cancel') }}</p>
-          </div>
-          <button
-            v-else
-            type="button"
-            class="min-w-0 flex-1 py-2 pl-2 pr-1 text-left"
-            :aria-pressed="isViewed(version)"
-            @click="view(version)"
+          {{ day.label }}
+        </h3>
+        <ul>
+          <li
+            v-for="(version, index) in day.versions"
+            :key="version.seq"
+            class="group relative border-outline-gray-1"
+            :class="[rowBorderClass(dayIndex, index), versionRowClass(version)]"
           >
-            <p class="truncate text-sm text-ink-gray-6">{{ title(version) }}</p>
-            <p class="truncate text-xs text-ink-gray-5">{{ byline(version) }}</p>
-          </button>
-          <div class="flex shrink-0 items-center pr-1" :class="actionsClass(version)">
-            <Button
-              v-if="canRestore"
-              size="sm"
-              variant="ghost"
-              icon="lucide-undo-2"
-              :tooltip="__('Restore this version')"
-              :aria-label="__('Restore this version')"
-              :disabled="isRestoring"
-              @click="emit('restore', version)"
-            />
-            <Dropdown
-              :options="actions(version)"
-              align="end"
-              @update:open="noteMenu(version, $event)"
+            <div v-if="isRenaming(version)" class="space-y-1 py-2 pl-11 pr-4">
+              <TextInput
+                ref="renameInputs"
+                v-model="newName"
+                :placeholder="__('Version name')"
+                :aria-label="__('New version name')"
+                :disabled="isSavingName"
+                @keydown.enter.prevent="saveName(version)"
+                @keydown.esc.prevent="stopRenaming"
+              />
+              <p class="text-p-xs text-ink-gray-5">{{ __('Enter to save · Esc to cancel') }}</p>
+            </div>
+            <button
+              v-else
+              type="button"
+              class="flex w-full gap-2 px-4 py-3 text-left"
+              :aria-pressed="isViewed(version)"
+              @click="view(version)"
             >
+              <span
+                v-if="version.agent"
+                class="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-gray-7"
+                aria-hidden="true"
+              >
+                <span class="lucide-sparkle size-3 text-ink-white" />
+              </span>
+              <PersonAvatar
+                v-else
+                :user="version.actor"
+                :name="versionAuthor(version)"
+                :image="version.person.user_image"
+              />
+              <span class="min-w-0 flex-1 space-y-0.5">
+                <span class="flex items-baseline gap-1.5 pr-14">
+                  <span class="min-w-0 truncate text-sm-medium text-ink-gray-8">
+                    {{ versionAuthor(version) }}
+                  </span>
+                  <span class="shrink-0 text-xs text-ink-gray-5">{{ versionTime(version) }}</span>
+                </span>
+                <span class="block truncate text-sm" :class="labelClass(version)">
+                  {{ versionLabel(version) }}
+                </span>
+              </span>
+            </button>
+            <div
+              class="absolute right-2 top-1.5 flex items-center [@media(hover:none)]:visible"
+              :class="actionsClass(version)"
+            >
+              <Dropdown
+                :options="actions(version)"
+                align="end"
+                @update:open="noteMenu(version, $event)"
+              >
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="lucide-ellipsis"
+                  :aria-label="__('More version actions')"
+                  @focus="passFocusToNameBox"
+                />
+              </Dropdown>
               <Button
+                v-if="canRestore"
                 size="sm"
                 variant="ghost"
-                icon="lucide-ellipsis"
-                :aria-label="__('More version actions')"
-                @focus="passFocusToNameBox"
+                icon="lucide-undo-2"
+                :tooltip="__('Restore this version')"
+                :aria-label="__('Restore this version')"
+                :disabled="isRestoring"
+                @click="emit('restore', version)"
               />
-            </Dropdown>
-          </div>
-        </div>
-      </div>
-    </section>
-  </div>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </li>
+  </ul>
 </template>
