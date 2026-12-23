@@ -29,7 +29,7 @@ export default defineConfig({
 			],
 	use: {
 		baseURL,
-		trace: process.env.E2E_TRACE ?? "retain-on-failure",
+		trace: "on-first-retry",
 		video: "on-first-retry",
 		screenshot: "only-on-failure",
 		viewport: { width: 1440, height: 900 },

@@ -76,7 +76,7 @@ export const MEDIA_FAULT_SCRIPT = `(() => {
 		const cheapVideo = ${process.env.E2E_CHEAP_VIDEO === "1"};
 		navigator.mediaDevices.getUserMedia = async (constraints) => {
 			const video = cheapVideo && constraints?.video
-				? { ...(constraints.video === true ? {} : constraints.video), width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 10, max: 10 } }
+				? { ...(constraints.video === true ? {} : constraints.video), width: { ideal: ${process.env.E2E_VIDEO_WIDTH ?? 640} }, height: { ideal: ${Number(process.env.E2E_VIDEO_WIDTH ?? 640) * 9 / 16} }, frameRate: { ideal: ${process.env.E2E_VIDEO_FPS ?? 10}, max: ${process.env.E2E_VIDEO_FPS ?? 10} } }
 				: constraints?.video;
 			const stream = await originalGetUserMedia({ ...constraints, video });
 			for (const track of stream.getTracks()) localTracks[track.kind]?.push(track);
