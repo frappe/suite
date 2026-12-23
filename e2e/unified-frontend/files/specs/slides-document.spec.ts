@@ -162,7 +162,7 @@ test("losing edit access freezes the deck, sends no write and offers the changes
 	expect(seen.errors).toEqual([]);
 });
 
-const LINK_ONLY = { email: "slides-link-e2e@example.com", password: "Slides-Link-e2e-7731" };
+const LINK_ONLY_PASSWORD = "Slides-Link-e2e-7731";
 
 
 async function shareByLink(node: string, role: number): Promise<string> {
@@ -200,10 +200,11 @@ frappe.destroy()
 }
 
 async function linkOnlyPage(browser: Browser, baseURL: string, links: Record<string, string>) {
-	await ensureUserWithPassword(api, { ...LINK_ONLY, firstName: "Link only" });
+	const email = `${runTag("link-only")}@example.com`;
+	await ensureUserWithPassword(api, { email, password: LINK_ONLY_PASSWORD, firstName: "Link only" });
 	const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
 	const login = await visitor.request.post("/api/method/login", {
-		form: { usr: LINK_ONLY.email, pwd: LINK_ONLY.password },
+		form: { usr: email, pwd: LINK_ONLY_PASSWORD },
 	});
 	expect(login.ok()).toBe(true);
 	await visitor.addInitScript((held) => {

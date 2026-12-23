@@ -153,25 +153,23 @@ export default defineConfig(({ mode }) => ({
     sourcemap: true,
     reportCompressedSize: false,
     target: 'esnext',
-    ...(mergeChunksBelow
+    rolldownOptions: mergeChunksBelow
       ? {
-          rolldownOptions: {
-            output: {
-              strictExecutionOrder: true,
-              codeSplitting: {
-                groups: [
-                  {
-                    name: 'shared',
-                    minShareCount: 2,
-                    entriesAware: true,
-                    entriesAwareMergeThreshold: mergeChunksBelow * 1024,
-                  },
-                ],
-              },
+          output: {
+            strictExecutionOrder: true,
+            codeSplitting: {
+              groups: [
+                {
+                  name: 'shared',
+                  minShareCount: 2,
+                  entriesAware: true,
+                  entriesAwareMergeThreshold: mergeChunksBelow * 1024,
+                },
+              ],
             },
           },
         }
-      : {}),
+      : {},
     commonjsOptions: {
       include: [/tailwind.config.js/, /node_modules/],
     },

@@ -18,7 +18,7 @@ frappe_head() {
 
 suite() {
   rm -rf "$bench/apps/suite"
-  git clone -q --no-hardlinks --depth 1 "file://$GITHUB_WORKSPACE" "$bench/apps/suite"
+  cp -a "$GITHUB_WORKSPACE" "$bench/apps/suite"
   cd "$bench"
   uv pip install --quiet --python env/bin/python -e apps/suite
   printf 'frappe\nsuite\n' > sites/apps.txt

@@ -41,15 +41,13 @@ export default defineConfig({
 			name: "chromium",
 			use: {
 				...devices["Desktop Chrome"],
-				...(process.env.E2E_CHROME_PATH ? {} : { channel: "chrome" as const }),
+				channel: "chrome",
 				launchOptions: {
-					...(process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {}),
 					args: [
 						"--use-fake-ui-for-media-stream",
 						"--use-fake-device-for-media-stream",
 						"--allow-insecure-localhost",
 						"--autoplay-policy=no-user-gesture-required",
-						...(process.env.E2E_CHROME_ARGS ?? "").split(" ").filter(Boolean),
 						`--unsafely-treat-insecure-origin-as-secure=${baseURL}`,
 					],
 				},

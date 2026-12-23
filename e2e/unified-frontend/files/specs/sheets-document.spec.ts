@@ -362,11 +362,12 @@ test("a click on another cell while the cell menu is open selects that cell", as
 	await expect(nameBox).toHaveValue("F4");
 });
 
-const LINK_ONLY = { email: "sheets-link-e2e@example.com", password: "Sheets-Link-e2e-7731" };
+const LINK_ONLY_PASSWORD = "Sheets-Link-e2e-7731";
 
 
 test("a person who holds only an edit link opens and saves the sheet", async ({ browser, baseURL }) => {
-	await ensureUserWithPassword(api, { ...LINK_ONLY, firstName: "Link only" });
+	const email = `${runTag("link-only")}@example.com`;
+	await ensureUserWithPassword(api, { email, password: LINK_ONLY_PASSWORD, firstName: "Link only" });
 	const response = await api.put(`${DRIVE}/nodes/${sheet.name}/grants/$LINK`, { data: { role: 40 } });
 	expect(response.ok()).toBe(true);
 	// SAFETY: this successful Suite endpoint returns its owned threads/principal projection; subsequent assertions check the expected test fixture.
@@ -375,7 +376,7 @@ test("a person who holds only an edit link opens and saves the sheet", async ({ 
 
 	const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
 	const login = await visitor.request.post("/api/method/login", {
-		form: { usr: LINK_ONLY.email, pwd: LINK_ONLY.password },
+		form: { usr: email, pwd: LINK_ONLY_PASSWORD },
 	});
 	expect(login.ok()).toBe(true);
 	await visitor.addInitScript(

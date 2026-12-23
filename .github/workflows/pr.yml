@@ -29,6 +29,16 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
+          # Three quarters of the repository's bytes are files no job below reads, and the box's link is slow.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/wayfinder/
+            !/suite/locale/main.pot
+            !/suite/mail/docs/
+            !/suite/meet/sfu-server/assets/
+            !/suite/public/drive/fonts/
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend unified drive meet python
       - if: steps.changed.outputs.run == '1'
@@ -82,7 +92,10 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
-      - *checkout
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
       - id: changed
         run: bash .github/scripts/ci/changed.sh backend
       - name: Prepare

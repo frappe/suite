@@ -92,8 +92,11 @@ test.describe("Writer collaboration comments", () => {
 		await expect(row.getByLabel("Reply", { exact: true })).toHaveValue("");
 		await expect(row.getByRole("button", { name: "Send reply" })).toHaveCount(0);
 		await expect(threadHeader(row)).toHaveAttribute("aria-expanded", "true");
-		await row.getByText("A reply", { exact: true }).hover();
-		await expect(row.getByRole("button", { name: "More comment actions" })).toHaveCount(2);
+		await expect(async () => {
+			await threadHeader(row).hover();
+			await row.getByText("A reply", { exact: true }).hover();
+			await expect(row.getByRole("button", { name: "More comment actions" })).toHaveCount(2, { timeout: 1_000 });
+		}).toPass();
 		await row.getByRole("button", { name: "More comment actions" }).last().click();
 		await page.getByRole("menuitem", { name: "Edit" }).click();
 		await row.getByLabel("Edit comment").fill("A reply, edited");

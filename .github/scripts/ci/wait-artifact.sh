@@ -11,7 +11,7 @@ until url="$(get "$api/artifacts?name=$name" | jq -er '.artifacts[0].archive_dow
 done
 echo "Ready after ${SECONDS}s"
 mkdir -p "$dir"
-get --output "$dir.zip" "$url"
+python3 "$(dirname "$(readlink -f "$0")")/fetch.py" "$url" "$dir.zip"
 python3 -m zipfile -e "$dir.zip" "$dir"
 echo "Downloaded $(du -h "$dir.zip" | cut -f1) after ${SECONDS}s"
 rm "$dir.zip"
