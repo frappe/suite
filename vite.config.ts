@@ -157,6 +157,7 @@ export default defineConfig(({ mode }) => ({
       ? {
           rolldownOptions: {
             output: {
+              strictExecutionOrder: true,
               codeSplitting: {
                 groups: [
                   {

@@ -56,7 +56,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: arm-m0, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 0}
           - {name: arm-m60, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 60}
           - {name: arm-m150, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 150}
           - {name: x64-m150, os: ubuntu-26.04, pw: 3, shell: 1, merge: 150}
@@ -108,9 +107,9 @@ jobs:
             time yarn -s playwright install chromium --only-shell
             export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
           fi
-          if [ -n "${{ matrix.metrics }}" ]; then time node exp-metrics.mjs; exit; fi
+          node exp-metrics.mjs
           export E2E_CHROME_ARGS="${{ matrix.args }}"
           (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
-          yarn test:unified-all
+          yarn test:unified-all --max-failures=12
       - if: always()
         run: tail -n 60 "$RUNNER_TEMP"/bench-logs/*.log | cut -c1-300 || true

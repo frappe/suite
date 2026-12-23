@@ -17,11 +17,6 @@ function cpu() {
 }
 const variants = {
   base: [],
-  noopt: ['--js-flags=--no-opt --no-maglev'],
-  nogpu: ['--disable-gpu', '--disable-gpu-compositing'],
-  smallwindow: ['--force-device-scale-factor=0.25'],
-  misc: ['--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process,Translate,OptimizationHints,MediaRouter', '--js-flags=--no-opt --no-maglev', '--disable-background-networking'],
-  single: ['--js-flags=--single-threaded'],
 }
 for (const [name, args] of Object.entries(variants)) {
   const browser = await chromium.launch({ executablePath: exe, args })
