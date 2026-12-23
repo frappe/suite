@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/bench-lib.sh"
 site=suite.localhost
-TASKS_DEBUG=1 MAIL=1 SITE_CONFIG='{"allow_tests":true,"developer_mode":1,"mute_emails":1,"pause_scheduler":1,
+MAIL=1 SITE_CONFIG='{"allow_tests":true,"developer_mode":1,"mute_emails":1,"pause_scheduler":1,"root_login":"root","root_password":"root",
   "mail":{"server_url":"http://127.0.0.1:8080","username":"admin","password":"admin","verify_ssl":0}}' bash "$here/bench-up.sh"
 
 cd "$bench"

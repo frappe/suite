@@ -12,8 +12,8 @@ mail_apps() {
   # The tests of one run send more than Mailroom lets one tenant send in a minute.
   sed -i -E 's/^RATE_LIMIT = [0-9]+/RATE_LIMIT = 100000/' apps/mailroom/mailroom/api/tenant/__init__.py
   uv pip install --quiet --python env/bin/python -e apps/mailroom -e apps/suite_cloud
-  printf 'frappe\nsuite\nmailroom\nsuite_cloud\n' > sites/apps.txt
 }
+mail_app_list() { printf 'frappe\nsuite\nmailroom\nsuite_cloud\n' > "$bench/sites/apps.txt"; }
 
 mail_site() {
   cd "$bench"
@@ -42,7 +42,8 @@ mail_connection() {
 
 task mail_apps suite
 task processes mail_apps queues
-task mailroom_site mail_apps frappe_site
-task suite_cloud_site mail_apps frappe_site
+task mail_app_list mail_apps suite_site
+task mailroom_site mail_app_list
+task suite_cloud_site mail_app_list
 task stalwart
 task mail_connection web mailroom_site suite_cloud_site stalwart
