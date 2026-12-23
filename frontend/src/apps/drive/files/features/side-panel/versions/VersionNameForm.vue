@@ -2,16 +2,25 @@
 import { TextInput } from 'frappe-ui'
 import { ref } from 'vue'
 
-defineProps<{ label: string; isSaving: boolean }>()
+const props = defineProps<{ label: string; isSaving: boolean }>()
 const name = defineModel<string>({ required: true })
 const emit = defineEmits<{ save: []; cancel: [] }>()
+const form = ref<HTMLFormElement | null>(null)
 const input = ref<{ focus(): void } | null>(null)
+
+function noteFocusOut() {
+  setTimeout(() => {
+    if (form.value && !props.isSaving && !form.value.contains(document.activeElement)) {
+      emit('save')
+    }
+  })
+}
 
 defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
-  <form @submit.prevent="emit('save')">
+  <form ref="form" @submit.prevent="emit('save')" @focusout="noteFocusOut">
     <TextInput
       ref="input"
       v-model="name"

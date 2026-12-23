@@ -425,6 +425,19 @@ describe('renaming a version', () => {
     ])
   })
 
+  it('sends the new name when focus leaves the box', async () => {
+    const { sent, rename } = renamer()
+    const { host } = mountList({ rename })
+
+    await pickRename(host, automatic.seq)
+    await type('Before the review')
+    nameBox()?.blur()
+    await new Promise((resolve) => setTimeout(resolve))
+    await nextTick()
+
+    expect([sent, nameBox()]).toEqual([[[automatic.seq, 'Before the review']], null])
+  })
+
   it('sends the new name on Enter and shows the row again', async () => {
     const { sent, rename } = renamer()
     const { host } = mountList({ rename })

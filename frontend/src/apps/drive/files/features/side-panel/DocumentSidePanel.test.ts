@@ -199,6 +199,16 @@ describe('naming a version in the Versions panel', () => {
     expect([steps, nameBox()]).toEqual([[], null])
   })
 
+  it('saves the edits, then takes a version under the typed name, when focus leaves the box', async () => {
+    const { steps } = await openVersionsPanel()
+
+    await type('Before the review')
+    nameBox()?.blur()
+    await settled()
+
+    expect([steps, nameBox()]).toEqual([['saved', 'took named "Before the review"'], null])
+  })
+
   it('takes nothing and closes the box on Enter with an empty name', async () => {
     const { steps } = await openVersionsPanel()
 
