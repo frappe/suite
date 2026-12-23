@@ -1,6 +1,6 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, type App } from 'vue'
 
 import type {
@@ -90,13 +90,21 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function openVersionsPanel(isRefusingVersions = false) {
+interface VersionsPage {
+  rows: DocumentVersion[]
+  next_cursor: string | null
+}
+
+async function openVersionsPanel({
+  isRefusingVersions = false,
+  list = async (): Promise<VersionsPage> => ({ rows: [], next_cursor: null }),
+} = {}) {
   const steps: string[] = []
   const outsideButton = document.createElement('button')
   const session = fromPartial<DocumentSession>({
     comments: {},
     versions: {
-      list: async () => ({ rows: [], next_cursor: null }),
+      list,
       create: async (kind: string, label: string) => {
         if (isRefusingVersions) {
           document.body.append(outsideButton)
@@ -281,7 +289,7 @@ describe('naming a version in the Versions panel', () => {
   })
 
   it('keeps the box, the name and the cursor when the version fails to save', async () => {
-    const { steps } = await openVersionsPanel(true)
+    const { steps } = await openVersionsPanel({ isRefusingVersions: true })
 
     await type('Before the review')
     await press('Enter')
@@ -692,6 +700,9 @@ describe('reading the threads the Comments panel shows', () => {
 })
 
 describe('the versions list end', () => {
+  let isEndShown = false
+  let intersect: IntersectionObserverCallback | null = null
+
   function versionAt(seq: number) {
     return fromPartial<DocumentVersion>({
       seq,
@@ -702,84 +713,82 @@ describe('the versions list end', () => {
     })
   }
 
-  async function openPanelEndingIn(nextPage: () => Promise<DocumentVersion[]>) {
-    const reads: (string | undefined)[] = []
-    let intersect: IntersectionObserverCallback | null = null
+  function page(seq: number, nextCursor: string | null): VersionsPage {
+    return { rows: [versionAt(seq)], next_cursor: nextCursor }
+  }
 
+  async function scrollEnd(isShown: boolean) {
+    isEndShown = isShown
+    intersect?.(
+      [fromPartial<IntersectionObserverEntry>({ isIntersecting: isShown })],
+      fromPartial<IntersectionObserver>({}),
+    )
+    await settled()
+  }
+
+  beforeEach(() => {
+    isEndShown = false
     vi.stubGlobal(
       'IntersectionObserver',
       class {
         constructor(callback: IntersectionObserverCallback) {
           intersect = callback
         }
-        observe() {}
+        observe() {
+          queueMicrotask(() => void scrollEnd(isEndShown))
+        }
         disconnect() {}
       },
     )
-    const session = fromPartial<DocumentSession>({
-      versions: {
-        list: async (cursor?: string) => {
-          reads.push(cursor)
-          if (cursor) {
-            return { rows: await nextPage(), next_cursor: null }
-          }
-
-          return { rows: [versionAt(2)], next_cursor: 'page-2' }
-        },
-      },
-    })
-    const host = document.createElement('div')
-    document.body.append(host)
-    const app = createApp(() =>
-      h(DocumentSidePanel, {
-        panel: 'versions',
-        previewedVersion: null,
-        session,
-        canComment: true,
-        canEditDocument: false,
-        canShare: false,
-        canRestoreVersion: false,
-        canSaveVersion: false,
-        isRestoringVersion: false,
-        comments: noComments(),
-        places: null,
-        noun: 'document',
-        saveFirst: async () => {},
-      }),
-    )
-    app.use(translationPlugin).mount(host)
-    mounted = app
-    await settled()
-    async function scrollEnd(isShown: boolean) {
-      intersect?.(
-        [fromPartial<IntersectionObserverEntry>({ isIntersecting: isShown })],
-        fromPartial<IntersectionObserver>({}),
-      )
-      await settled()
-    }
-
-    return { host, reads, scrollEnd }
-  }
+  })
 
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('loads the next versions once the end scrolls into view', async () => {
-    const { host, reads, scrollEnd } = await openPanelEndingIn(async () => [versionAt(1)])
+  it('loads while the end stays in view, and stops once new rows push it away', async () => {
+    const reads: (string | undefined)[] = []
+    await openVersionsPanel({
+      list: async (cursor?: string) => {
+        reads.push(cursor)
+        if (cursor === 'page-3') {
+          isEndShown = false
+          return page(1, 'page-4')
+        }
 
-    await scrollEnd(true)
+        if (cursor === 'page-2') {
+          return page(2, 'page-3')
+        }
 
-    expect([reads, host.querySelectorAll('section li').length]).toEqual([[undefined, 'page-2'], 2])
-  })
+        if (cursor) {
+          return page(0, null)
+        }
 
-  it('tries a failed page again only after the end leaves view and comes back', async () => {
-    const { reads, scrollEnd } = await openPanelEndingIn(async () => {
-      throw new Error('offline')
+        return page(3, 'page-2')
+      },
     })
 
     await scrollEnd(true)
     await settled()
+
+    const rows = document.querySelectorAll('section li').length
+    expect([reads, rows]).toEqual([[undefined, 'page-2', 'page-3'], 3])
+  })
+
+  it('tries a failed page again only after the end leaves view and comes back', async () => {
+    const reads: (string | undefined)[] = []
+    await openVersionsPanel({
+      list: async (cursor?: string) => {
+        reads.push(cursor)
+        if (cursor) {
+          throw new Error('offline')
+        }
+
+        return page(1, 'page-2')
+      },
+    })
+
+    await scrollEnd(true)
     const afterFailure = [...reads]
     await scrollEnd(false)
     await scrollEnd(true)

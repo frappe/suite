@@ -65,32 +65,18 @@ const noVersionsNote = computed(() => {
 })
 const showsVersionName = computed(() => isNamingVersion.value && panel.value === 'versions')
 const versionRename = computed(() => (props.canSaveVersion ? renameShownVersion : undefined))
+const versionsScroll = useTemplateRef<HTMLElement>('versionsScroll')
 const versionsEnd = useTemplateRef<HTMLElement>('versionsEnd')
-const isVersionsEndShown = ref(false)
-const canLoadMoreVersions = computed(
-  () => isVersionsEndShown.value && !!lists.versionsCursor && !lists.isLoadingMore,
-)
-let triedCursor: string | null = null
 
 useIntersectionObserver(
   versionsEnd,
   ([entry]) => {
-    isVersionsEndShown.value = entry?.isIntersecting ?? false
-    if (!isVersionsEndShown.value) {
-      triedCursor = null
+    if (entry?.isIntersecting) {
+      void loadMoreVersions()
     }
   },
-  { rootMargin: '200px' },
+  { root: versionsScroll, rootMargin: '200px' },
 )
-
-watch(canLoadMoreVersions, (canLoad) => {
-  if (!canLoad || lists.versionsCursor === triedCursor) {
-    return
-  }
-
-  triedCursor = lists.versionsCursor
-  void loadMoreVersions()
-})
 
 watch(
   panel,
@@ -101,8 +87,6 @@ watch(
 
     if (kind !== 'versions') {
       stopNamingVersion()
-      isVersionsEndShown.value = false
-      triedCursor = null
     }
   },
   { immediate: true },
@@ -272,7 +256,7 @@ defineExpose({
             @click="closePanel"
           />
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto pb-2">
+        <div ref="versionsScroll" class="min-h-0 flex-1 overflow-y-auto pb-2">
           <VersionList
             :previewed="previewedVersion"
             :versions="lists.versions"
@@ -302,7 +286,12 @@ defineExpose({
           <p v-if="hasNoVersions" class="px-4 pt-4 text-p-sm text-ink-gray-5">
             {{ noVersionsNote }}
           </p>
-          <div v-if="lists.versionsCursor" ref="versionsEnd" class="flex justify-center py-2">
+          <div
+            v-if="lists.versionsCursor"
+            :key="lists.versionsCursor"
+            ref="versionsEnd"
+            class="flex justify-center py-2"
+          >
             <LoadingIndicator v-if="lists.isLoadingMore" class="size-4 text-ink-gray-5" />
           </div>
         </div>
