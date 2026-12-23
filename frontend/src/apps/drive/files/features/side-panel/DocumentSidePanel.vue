@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onKeyStroke } from '@vueuse/core'
-import { Button, toast } from 'frappe-ui'
-import { computed, nextTick, ref, watch } from 'vue'
+import { onKeyStroke, useIntersectionObserver } from '@vueuse/core'
+import { Button, LoadingIndicator, toast } from 'frappe-ui'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import type { DocumentPanel, DocumentSession, DocumentVersion } from '@/apps/drive'
 import type { VersionRestored } from '@/platform/collab'
@@ -65,6 +65,32 @@ const noVersionsNote = computed(() => {
 })
 const showsVersionName = computed(() => isNamingVersion.value && panel.value === 'versions')
 const versionRename = computed(() => (props.canSaveVersion ? renameShownVersion : undefined))
+const versionsEnd = useTemplateRef<HTMLElement>('versionsEnd')
+const isVersionsEndShown = ref(false)
+const canLoadMoreVersions = computed(
+  () => isVersionsEndShown.value && !!lists.versionsCursor && !lists.isLoadingMore,
+)
+let triedCursor: string | null = null
+
+useIntersectionObserver(
+  versionsEnd,
+  ([entry]) => {
+    isVersionsEndShown.value = entry?.isIntersecting ?? false
+    if (!isVersionsEndShown.value) {
+      triedCursor = null
+    }
+  },
+  { rootMargin: '200px' },
+)
+
+watch(canLoadMoreVersions, (canLoad) => {
+  if (!canLoad || lists.versionsCursor === triedCursor) {
+    return
+  }
+
+  triedCursor = lists.versionsCursor
+  void loadMoreVersions()
+})
 
 watch(
   panel,
@@ -75,6 +101,8 @@ watch(
 
     if (kind !== 'versions') {
       stopNamingVersion()
+      isVersionsEndShown.value = false
+      triedCursor = null
     }
   },
   { immediate: true },
@@ -274,14 +302,9 @@ defineExpose({
           <p v-if="hasNoVersions" class="px-4 pt-4 text-p-sm text-ink-gray-5">
             {{ noVersionsNote }}
           </p>
-          <Button
-            v-if="lists.versionsCursor"
-            class="w-full"
-            variant="ghost"
-            :label="__('Load more')"
-            :loading="lists.isLoadingMore"
-            @click="loadMoreVersions"
-          />
+          <div v-if="lists.versionsCursor" ref="versionsEnd" class="flex justify-center py-2">
+            <LoadingIndicator v-if="lists.isLoadingMore" class="size-4 text-ink-gray-5" />
+          </div>
         </div>
       </div>
     </aside>

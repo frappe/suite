@@ -35,6 +35,7 @@ vi.mock('frappe-ui', async () => {
             ),
           ]),
     }),
+    LoadingIndicator: emptyComponent,
     Textarea: emptyComponent,
     Tooltip: emptyComponent,
     Button: define({
@@ -677,5 +678,105 @@ describe('reading the threads the Comments panel shows', () => {
     await settled()
 
     expect(reads).toHaveLength(1)
+  })
+})
+
+describe('the versions list end', () => {
+  function versionAt(seq: number) {
+    return fromPartial<DocumentVersion>({
+      seq,
+      kind: 'auto',
+      creation: null,
+      actor: 'ana@example.com',
+      person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null },
+    })
+  }
+
+  async function openPanelEndingIn(nextPage: () => Promise<DocumentVersion[]>) {
+    const reads: (string | undefined)[] = []
+    let intersect: IntersectionObserverCallback | null = null
+
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          intersect = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const session = fromPartial<DocumentSession>({
+      versions: {
+        list: async (cursor?: string) => {
+          reads.push(cursor)
+          if (cursor) {
+            return { rows: await nextPage(), next_cursor: null }
+          }
+
+          return { rows: [versionAt(2)], next_cursor: 'page-2' }
+        },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(() =>
+      h(DocumentSidePanel, {
+        panel: 'versions',
+        previewedVersion: null,
+        session,
+        canComment: true,
+        canEditDocument: false,
+        canShare: false,
+        canRestoreVersion: false,
+        canSaveVersion: false,
+        isRestoringVersion: false,
+        comments: noComments(),
+        places: null,
+        noun: 'document',
+        saveFirst: async () => {},
+      }),
+    )
+    app.use(translationPlugin).mount(host)
+    mounted = app
+    await settled()
+    async function scrollEnd(isShown: boolean) {
+      intersect?.(
+        [fromPartial<IntersectionObserverEntry>({ isIntersecting: isShown })],
+        fromPartial<IntersectionObserver>({}),
+      )
+      await settled()
+    }
+
+    return { host, reads, scrollEnd }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('loads the next versions once the end scrolls into view', async () => {
+    const { host, reads, scrollEnd } = await openPanelEndingIn(async () => [versionAt(1)])
+
+    await scrollEnd(true)
+
+    expect([reads, host.querySelectorAll('section li').length]).toEqual([[undefined, 'page-2'], 2])
+  })
+
+  it('tries a failed page again only after the end leaves view and comes back', async () => {
+    const { reads, scrollEnd } = await openPanelEndingIn(async () => {
+      throw new Error('offline')
+    })
+
+    await scrollEnd(true)
+    await settled()
+    const afterFailure = [...reads]
+    await scrollEnd(false)
+    await scrollEnd(true)
+
+    expect([afterFailure, reads]).toEqual([
+      [undefined, 'page-2'],
+      [undefined, 'page-2', 'page-2'],
+    ])
   })
 })
