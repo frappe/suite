@@ -296,7 +296,7 @@ defineExpose({
             ref="versionsEnd"
             class="flex justify-center py-2"
           >
-            <LoadingIndicator v-if="lists.isLoadingMore" class="size-4 text-ink-gray-5" />
+            <LoadingIndicator v-if="lists.loadingCursor" class="size-4 text-ink-gray-5" />
           </div>
         </div>
       </div>

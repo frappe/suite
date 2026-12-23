@@ -11,7 +11,7 @@ interface PanelLists {
   versions: DocumentVersion[]
   versionsCursor: string | null
   isLoading: boolean
-  isLoadingMore: boolean
+  loadingCursor: string | null
 }
 
 type VersionChanges = Parameters<PanelSession['versions']['update']>[1]
@@ -40,11 +40,11 @@ async function loadVersions(session: PanelSession, lists: PanelLists) {
 
 async function loadMoreVersions(session: PanelSession, lists: PanelLists) {
   const cursor = lists.versionsCursor
-  if (!cursor || lists.isLoading || lists.isLoadingMore) {
+  if (!cursor || lists.loadingCursor === cursor) {
     return
   }
 
-  lists.isLoadingMore = true
+  lists.loadingCursor = cursor
   try {
     const page = await session.versions.list(cursor)
     if (lists.versionsCursor !== cursor) {
@@ -56,7 +56,9 @@ async function loadMoreVersions(session: PanelSession, lists: PanelLists) {
   } catch (error) {
     showError(error, __('Could not load more versions'))
   } finally {
-    lists.isLoadingMore = false
+    if (lists.loadingCursor === cursor) {
+      lists.loadingCursor = null
+    }
   }
 }
 
@@ -123,7 +125,7 @@ export function useDocumentPanel(session: PanelSession) {
     versions: [],
     versionsCursor: null,
     isLoading: false,
-    isLoadingMore: false,
+    loadingCursor: null,
   })
 
   return {
