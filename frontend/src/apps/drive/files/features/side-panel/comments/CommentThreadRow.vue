@@ -39,7 +39,7 @@ const textClass = computed(() => (props.isUnread ? 'text-ink-gray-9' : 'text-ink
 <template>
   <li class="group relative border-b border-outline-gray-1 hover:bg-surface-gray-1">
     <button type="button" class="flex w-full gap-2 px-4 py-3 text-left" @click="emit('open')">
-      <span class="relative shrink-0">
+      <span class="relative flex shrink-0">
         <span
           v-if="isUnread"
           class="absolute -left-[9px] top-2 size-1.5 rounded-full bg-surface-blue-7"
