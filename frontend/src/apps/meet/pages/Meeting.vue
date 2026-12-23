@@ -397,7 +397,9 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-meeti
 onScopeDispose(unregisterPaletteGroups)
 
 const connectionState = useConnectionState()
-const isPreparingAutoJoin = ref(session.isLoggedIn && connectionState.justCreated)
+const isPreparingAutoJoin = ref(
+  session.isLoggedIn && connectionState.justCreated === meetingId.value,
+)
 const currentUser = useCurrentUser()
 const mediaState = useMediaState()
 const participantStore = useParticipantStore()

@@ -2,7 +2,9 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
+import { useConnectionState } from '../composables/useConnectionState'
 import { autoHideToolbar } from '../data/mediaPreferences'
 import PlatformMeeting from './PlatformMeeting.vue'
 
@@ -15,7 +17,7 @@ interface ShareState {
 const shareState: ShareState = vi.hoisted(() => ({
   share: null,
   canShare: null,
-  leave: vi.fn(),
+  leave: vi.fn(async () => {}),
 }))
 
 interface GuestState {
@@ -47,9 +49,22 @@ const guest: GuestState = vi.hoisted(() => {
     },
   }
 })
-const platform: { state: Ref<string> | null; snapshot: Ref<unknown> | null } = vi.hoisted(() => ({
+const platform: {
+  initial: string
+  enter: ReturnType<typeof vi.fn>
+  leave: ReturnType<typeof vi.fn>
+  push: ReturnType<typeof vi.fn>
+  state: Ref<string> | null
+  snapshot: Ref<unknown> | null
+  setSource: ReturnType<typeof vi.fn>
+} = vi.hoisted(() => ({
+  initial: 'joined',
+  enter: vi.fn(),
+  leave: vi.fn(async () => {}),
+  push: vi.fn(async () => {}),
   state: null,
   snapshot: null,
+  setSource: vi.fn(async () => {}),
 }))
 const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
 
@@ -75,6 +90,7 @@ vi.mock('frappe-ui', async () => {
       setup: (props: { open?: boolean; title?: string }) => () =>
         props.open ? h('div', { role: 'dialog' }, props.title) : null,
     },
+    usePageMeta: vi.fn(),
     toast: Object.assign(vi.fn(), {
       error: vi.fn(),
       success: vi.fn(),
@@ -92,7 +108,7 @@ vi.mock('@/api', () => ({
 vi.mock('@/platform/feedback', () => ({ confirm: vi.fn(async () => true) }))
 vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
-  useRouter: () => ({ push: vi.fn(async () => {}) }),
+  useRouter: () => ({ push: platform.push }),
 }))
 vi.mock('@/platform/session', async () => {
   const { ref } = await import('vue')
@@ -118,10 +134,11 @@ vi.mock('../composables/useContentShare', () => {
 })
 vi.mock('../media/usePlatformConnection', () => ({
   usePlatformConnection: () => ({
-    client: shallowRef(undefined),
+    client: shallowRef({ setSource: platform.setSource }),
     sdk: shallowRef(undefined),
     snapshot: (platform.snapshot = shallowRef()),
-    state: (platform.state = ref('joined')),
+    encryption: shallowRef(undefined),
+    state: (platform.state = ref(platform.initial)),
     error: ref(''),
     closeCode: ref(''),
     route: ref({
@@ -132,19 +149,21 @@ vi.mock('../media/usePlatformConnection', () => ({
       recording: false,
       transcription: false,
     }),
+    routeLoaded: Promise.resolve(),
     callState: shallowRef(undefined),
     chatAccess: shallowRef(undefined),
     chatParams: () => undefined,
     guestName: ref(''),
-    enter: vi.fn(),
+    enter: platform.enter,
     control: vi.fn(),
     refreshStatus: vi.fn(),
-    leave: vi.fn(),
+    leave: platform.leave,
     isRecovering: ref(false),
     guestProof: () => guest.proof,
   }),
 }))
 vi.mock('../socket', () => ({ useSocket: () => guest.socket }))
+vi.mock('./Home.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingLayout.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingPictureInPicture.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingPreview.vue', () => ({ default: empty }))
@@ -186,7 +205,9 @@ beforeEach(() => {
   guest.emit.mockClear()
   guest.socket.on.mockClear()
   guest.socket.off.mockClear()
-  if (platform.state) platform.state.value = 'joined'
+  platform.initial = 'joined'
+  platform.enter.mockClear()
+  platform.push.mockClear()
 })
 
 afterEach(() => {
@@ -197,21 +218,16 @@ afterEach(() => {
   autoHideToolbar.value = false
 })
 
-function mountPlatformMeeting() {
+function mountPlatformMeeting(justCreated = '') {
   host = document.createElement('div')
   document.body.append(host)
   app = createApp(PlatformMeeting, {
     meetingId: 'room-1',
-    route: fromPartial({
-      call: 'call-1',
-      transport: 'direct-or-relay',
-      end_to_end_encrypted: false,
-      captions: false,
-      recording: false,
-      transcription: false,
-    }),
+    route: Promise.resolve(fromPartial({ call: 'call-1' })),
   })
-  app.use(createPinia())
+  const pinia = createPinia()
+  app.use(pinia)
+  useConnectionState(pinia).justCreated = justCreated
   app.mount(host)
   return host
 }
@@ -225,6 +241,77 @@ function header(root: HTMLElement) {
 async function settle() {
   for (let tick = 0; tick < 3; tick++) await nextTick()
 }
+
+it('joins a meeting you just created without the preview step', async () => {
+  platform.initial = 'preview'
+  mountPlatformMeeting('another-room')
+  await settle()
+  expect(platform.enter).not.toHaveBeenCalled()
+  app?.unmount()
+  const root = mountPlatformMeeting('room-1')
+  expect(root.querySelector('[data-toolbar]')).not.toBeNull()
+  await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
+})
+
+it('forgets the meeting you just created when you go away before it opens', () => {
+  mountPlatformMeeting('room-1')
+  const state = useConnectionState()
+  expect(state.justCreated).toBe('room-1')
+  void fromPartial<() => boolean>(vi.mocked(onBeforeRouteLeave).mock.lastCall![0])()
+  expect(state.justCreated).toBe('')
+})
+
+it('joins with the microphone and camera you wanted, however long they take to open', async () => {
+  platform.initial = 'preview'
+  const stop = vi.fn()
+  vi.stubGlobal('MediaStream', vi.fn())
+  vi.stubGlobal('navigator', {
+    mediaDevices: {
+      getUserMedia: ({ audio }: MediaStreamConstraints) =>
+        audio ? new Promise(() => {}) : Promise.resolve({ getTracks: () => [{ stop }] }),
+    },
+  })
+  platform.setSource.mockImplementation(async (source: string) => {
+    if (source === 'camera' && !stop.mock.calls.length) throw new Error('The camera is in use')
+  })
+  try {
+    mountPlatformMeeting('room-1')
+    await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
+    await settle()
+    platform.state!.value = 'joined'
+    await platform.enter.mock.calls[0]![0].onJoined()
+    expect(platform.setSource.mock.calls.map(([source, on]) => [source, on])).toEqual([
+      ['mic', true],
+      ['camera', true],
+      ['camera', true],
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('shows the call while it connects, and the preview again when that fails', async () => {
+  platform.initial = 'connecting'
+  const root = mountPlatformMeeting()
+  expect(root.querySelector('[data-toolbar]')).not.toBeNull()
+  platform.state!.value = 'preview'
+  await settle()
+  expect(root.querySelector('[data-toolbar]')).toBeNull()
+})
+
+it('goes back to Meet before the server confirms you left', async () => {
+  platform.leave.mockImplementationOnce(() => {
+    platform.state!.value = 'preview'
+    return new Promise(() => {})
+  })
+  const root = mountPlatformMeeting()
+  await settle()
+  root.querySelector<HTMLButtonElement>('[data-end-call]')!.click()
+  await vi.waitFor(() => expect(platform.push).toHaveBeenCalledWith({ name: 'meet-home' }))
+  await settle()
+  expect(platform.leave).toHaveBeenCalledOnce()
+  expect(root.querySelector('[data-toolbar]')).not.toBeNull()
+})
 
 describe('the meeting header in focus mode', () => {
   it('follows the toolbar visibility once a content share takes focus', async () => {

@@ -22,8 +22,6 @@ const test = base.extend({
 	},
 });
 
-const slowFirefoxLeave = "Flock keeps a Firefox participant who navigates away for over a minute";
-
 async function expectParticipantsAndVideo(hostPage: Page, guestPage: Page, guestName: string): Promise<void> {
 	await Promise.all([
 		expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
@@ -175,8 +173,7 @@ test.describe("E2EE", () => {
 		test(
 			"a participant can rejoin an E2EE meeting after leaving",
 			{ tag: "@meet-group-2" },
-			async ({ browserName, hostPage, createMeeting, createParticipant }) => {
-				test.skip(isFlockBackend && browserName === "firefox", slowFirefoxLeave);
+			async ({ hostPage, createMeeting, createParticipant }) => {
 				const meetingId = await createMeeting();
 				const guestName = "Guest Rejoin E2EE";
 				const guest = await createParticipant();
@@ -223,8 +220,7 @@ test.describe("E2EE", () => {
 		test(
 			"the host can leave and rejoin an E2EE meeting while a guest stays",
 			{ tag: "@meet-group-2" },
-			async ({ browserName, hostPage, createMeeting, createParticipant }) => {
-				test.skip(isFlockBackend && browserName === "firefox", slowFirefoxLeave);
+			async ({ hostPage, createMeeting, createParticipant }) => {
 				const meetingId = await createMeeting();
 				const guestName = "Guest Host Rejoin E2EE";
 				const guest = await createParticipant();

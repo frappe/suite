@@ -181,6 +181,17 @@ describe('Participant tile', () => {
     expect(video.dataset.zoom).toBe('1')
   })
 
+  it('shows the avatar until the first picture arrives', async () => {
+    const root = mountTile().root
+    const video = videoElement(root)
+    expect(root.querySelector('.participant-avatar')).not.toBeNull()
+    video.dispatchEvent(new Event('loadeddata'))
+    await vi.waitFor(() => expect(root.querySelector('.participant-avatar')).toBeNull())
+    video.dispatchEvent(new Event('emptied'))
+    await nextTick()
+    expect(root.querySelector('.participant-avatar')).not.toBeNull()
+  })
+
   it('leaves a non-interactive tile at its original scale', async () => {
     const root = mountTile({ interactive: false }).root
     const tile = tileElement(root, '.participant-tile')

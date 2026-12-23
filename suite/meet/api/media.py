@@ -56,6 +56,7 @@ def _preview_participants(room, call):
                 participants.append(
                     {
                         "user_id": pid,
+                        "subject": subject(pid),
                         "full_name": info["full_name"],
                         "avatar_url": None,
                         "is_guest": True,
@@ -65,6 +66,7 @@ def _preview_participants(room, call):
             participants.append(
                 {
                     "user_id": pid,
+                    "subject": subject(pid),
                     "full_name": u.full_name or pid,
                     "avatar_url": u.user_image,
                     "is_guest": False,

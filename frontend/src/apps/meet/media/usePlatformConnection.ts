@@ -60,12 +60,28 @@ const messages = () => ({
 
 export function usePlatformConnection(
   meetingId: string,
-  initialRoute: AlternateMediaRoute,
+  loading: Promise<AlternateMediaRoute>,
   reloadRoute: () => void,
 ) {
   const session = useSession()
 
-  const route = shallowRef(initialRoute)
+  const route = shallowRef<AlternateMediaRoute>({
+    backend: 'alternate',
+    call: null,
+    end_to_end_encrypted: false,
+    e2ee_pending: false,
+    transport: 'direct-or-relay',
+    recording: false,
+    transcription: false,
+    captions: false,
+  })
+  const routeLoaded = loading.then((loaded) => {
+    route.value = loaded
+    void loadPlatformSdk().then(
+      (loadedSdk) => (sdk.value ??= loadedSdk),
+      () => undefined,
+    )
+  })
   const sdk = shallowRef<Awaited<ReturnType<typeof loadPlatformSdk>>>()
   const client = shallowRef<PlatformSession>()
   const snapshot = shallowRef<MediaSnapshot>()
@@ -155,7 +171,8 @@ export function usePlatformConnection(
     ) {
       throw new Error('Meeting media route changed')
     }
-    route.value = { ...incoming, captions: incoming.captions === true }
+    const { participants } = route.value
+    route.value = { participants, ...incoming, captions: incoming.captions === true }
   }
 
   function createEncryption() {
@@ -317,8 +334,11 @@ export function usePlatformConnection(
     if (options.onJoined) onAdmitted = options.onJoined
     const switchFrom = options.switchHere ? conflict : undefined
     try {
+      await routeLoaded
+      if (disposed || activation !== epoch) return
       let connect = await prepareClient(activation)
       if (!connect) return
+      const entering = callParams()
       const response = await api<Admission>('enter', {
         switch_from: switchFrom,
         guest_name:
@@ -326,17 +346,21 @@ export function usePlatformConnection(
             ? guestName.value || undefined
             : undefined,
       })
-      if (disposed || activation !== epoch) return
+      if (disposed || activation !== epoch) {
+        const { guest_id = entering.guest_id, guest_session_token = entering.guest_session_token } =
+          response
+        const call_id = response.route?.call
+        if (call_id) await api('leave', { ...entering, call_id, guest_id, guest_session_token })
+        return
+      }
       if (response.status === 'route_changed') {
         reloadRoute()
         return
       }
       const encrypted = response.route?.end_to_end_encrypted
-      if (encrypted !== undefined && encrypted !== route.value.end_to_end_encrypted) {
-        route.value = { ...route.value, end_to_end_encrypted: encrypted }
-        connect = await prepareClient(activation)
-        if (!connect) return
-      }
+      const encryptionChanged =
+        encrypted !== undefined && encrypted !== route.value.end_to_end_encrypted
+      if (encryptionChanged) route.value = { ...route.value, end_to_end_encrypted: encrypted }
       applyRoute(response.route)
       if (response.guest_id && response.guest_session_token) {
         guestProof = {
@@ -363,13 +387,15 @@ export function usePlatformConnection(
         state.value = 'waiting'
         pollDelay = WAITING_POLL_MS
       } else if (response.status === 'joined') {
+        if (encryptionChanged) connect = await prepareClient(activation)
+        if (!connect) return
         await connect(response)
         if (disposed || activation !== epoch) return
         chatAccess.value = response.chat
         state.value = 'joined'
         telemetry.recordJoinSuccess()
         pollDelay = JOINED_POLL_MS
-        await onAdmitted?.()
+        void onAdmitted?.()
       } else {
         throw new Error('Invalid meeting admission')
       }
@@ -457,31 +483,29 @@ export function usePlatformConnection(
     }
   }
 
-  async function leave() {
+  async function leave(ready: Promise<unknown>) {
     clearTimeout(poll)
-    const activation = ++epoch
+    ++epoch
     const leaving = callParams()
     state.value = 'preview'
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
     telemetry.reset()
-    await safeLeaveClient()
-    try {
-      if (leaving.call_id) await api('leave', leaving)
-    } finally {
-      if (!disposed && activation === epoch) {
-        sessionStorage.removeItem(storageKey)
-        if (session.status.value !== 'authenticated') {
-          guestProof = undefined
-          sessionStorage.removeItem(guestKey)
-        }
-        connectionId.value = randomId()
-      }
+    sessionStorage.removeItem(storageKey)
+    if (session.status.value !== 'authenticated') {
+      guestProof = undefined
+      sessionStorage.removeItem(guestKey)
     }
+    connectionId.value = randomId()
+    await ready.catch(() => undefined)
+    await safeLeaveClient()
+    if (leaving.call_id) await api('leave', leaving)
   }
 
   onScopeDispose(() => {
+    if (['connecting', 'waiting', 'joined'].includes(state.value))
+      void leave(Promise.resolve()).catch(() => undefined)
     disposed = true
     ++epoch
     clearTimeout(poll)
@@ -498,6 +522,7 @@ export function usePlatformConnection(
     error,
     closeCode,
     route,
+    routeLoaded,
     callState,
     chatAccess,
     chatParams,

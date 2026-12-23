@@ -8,10 +8,10 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import frappe
-import requests
 from frappe import _
 
 from suite.meet import chat_history, flock
+from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
 
 MEET = {"backend": "meet"}
 HUMAN_EMPTY_GRACE_SECONDS = 60
@@ -32,6 +32,13 @@ def save(room, call):
 def require_meet(room):
     if load(room):
         frappe.throw(_("The current call uses a different media backend"), frappe.PermissionError)
+
+
+def require_meet_to_join(room):
+    """Nobody new joins the old SFU once the site calls on Flock; whoever is in a call there stays."""
+    require_meet(room)
+    if configuration(room):
+        frappe.throw(_("Calls moved to a new service. Reload the page to join."), frappe.PermissionError)
 
 
 def access_denied():
@@ -57,19 +64,8 @@ def endpoint(value, *, websocket=False):
         return value.rstrip("/")
 
 
-E2E_ALL_ROOMS_CACHE_KEY = "meet:e2e:flock_all_rooms"
-
-
-def _e2e_all_rooms_enabled() -> bool:
-    return bool(frappe.conf.get("allow_tests") and frappe.cache.get_value(E2E_ALL_ROOMS_CACHE_KEY))
-
-
-def flock_rooms() -> set[str]:
-    return {row.room for row in frappe.get_cached_doc("Meet Settings").get("flock_rooms") or []}
-
-
 def enabled() -> bool:
-    return bool(frappe.conf.get("meet_media_platform")) and (bool(flock_rooms()) or _e2e_all_rooms_enabled())
+    return is_suite_cloud_configured()
 
 
 def signaling_endpoint(api_url):
@@ -77,33 +73,31 @@ def signaling_endpoint(api_url):
     return f"{'wss' if url.scheme == 'https' else 'ws'}://{url.netloc}{url.path}/signal"
 
 
+def options() -> dict:
+    values = frappe.conf.get("meet_media_platform")
+    return values if isinstance(values, dict) else {}
+
+
 def configuration(room):
-    config = frappe.conf.get("meet_media_platform") or {}
-    if not isinstance(config, dict) or (room.name not in flock_rooms() and not _e2e_all_rooms_enabled()):
-        return None
+    """How a new call runs on Flock, or ``None`` without a connection. A wrong option keeps its default."""
     try:
-        connection = flock.get_client().connection
+        with muted_messages():
+            connection = flock.get_client().connection
     except frappe.ValidationError:
         return None
     api_url = endpoint(connection["flock_url"])
-    exclusion_url = endpoint(config.get("meet_sfu_url"))
     project = connection["flock_project"]
-    transport = config.get("transport", "direct-or-relay")
-    grant_ttl = config.get("grant_ttl", 300)
-    if not (
-        api_url
-        and exclusion_url
-        and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)
-        and transport in ("direct-or-relay", "relay-udp", "relay-tcp")
-        and type(grant_ttl) is int
-        and 15 <= grant_ttl <= 300
-    ):
+    if not (api_url and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)):
         return None
+    transport, grant_ttl = options().get("transport"), options().get("grant_ttl")
+    if transport not in ("direct-or-relay", "relay-udp", "relay-tcp"):
+        transport = "direct-or-relay"
+    if type(grant_ttl) is not int or not 15 <= grant_ttl <= 300:
+        grant_ttl = 300
     return {
         "project": project,
         "api_url": api_url,
         "signaling_url": signaling_endpoint(api_url),
-        "exclusion_url": exclusion_url,
         "transport": transport,
         "grant_ttl": grant_ttl,
         "encrypted": bool(room.e2ee_enabled),
@@ -111,8 +105,7 @@ def configuration(room):
 
 
 def captions_allowed(room) -> bool:
-    config = frappe.conf.get("meet_media_platform") or {}
-    return isinstance(config, dict) and bool(config.get("captions")) and not room.e2ee_enabled
+    return bool(options().get("captions")) and not room.e2ee_enabled
 
 
 def public_route(room, call):
@@ -128,39 +121,6 @@ def public_route(room, call):
         "transcription": media_recording.transcription_allowed(room),
         "captions": captions_allowed(room),
     }
-
-
-def authority_request(url, credential, payload=None):
-    result = _send_authority_request(url, credential, payload)
-    del credential
-    if result is None:
-        unavailable()
-    return result
-
-
-def _send_authority_request(url, credential, payload):
-    try:
-        response = requests.request(
-            "POST" if payload is not None else "GET",
-            url,
-            json=payload,
-            headers={"Authorization": f"Bearer {credential}"},
-            timeout=(2, 5),
-            allow_redirects=False,
-        )
-        if response.status_code == 200:
-            return response.json()
-    except (requests.RequestException, ValueError):
-        pass
-    return None
-
-
-def exclusion(room, call, action):
-    return authority_request(
-        f"{call['exclusion_url']}/internal/media-exclusion",
-        frappe.conf.get("sfu_secret", ""),
-        {"site": frappe.local.site, "room": room.name, "owner": call["id"], "action": action},
-    ).get("status")
 
 
 def platform(call, operation, **payload):
@@ -182,14 +142,7 @@ def describe(room):
     if call:
         return public_route(room, call)
     config = configuration(room)
-    if not config or room.has_active_recording():
-        return MEET
-    status = exclusion(room, {**config, "id": "0" * 32}, "status")
-    if status == "busy":
-        return MEET
-    if status != "available":
-        unavailable()
-    return public_route(room, config)
+    return public_route(room, config) if config else MEET
 
 
 def check_session(call, observed):
@@ -207,19 +160,11 @@ def check_session(call, observed):
         unavailable()
 
 
-def _release_exclusion(room, call):
-    if not call.get("exclusion_url"):
-        return
-    if exclusion(room, call, "release") not in ("released", "conflict"):
-        unavailable()
-
-
 def release_retired_call(room, call):
     if call["state"] == "starting":
         started_at = call.get("started_at")
         if started_at is not None and time.time() - started_at < STARTING_PIN_TIMEOUT_SECONDS:
             return False
-        _release_exclusion(room, call)
         save(room, None)
         return True
     if empty_until := call.get("empty_until"):
@@ -236,8 +181,6 @@ def release_retired_call(room, call):
     check_session(call, observed)
     if observed["status"] != "ended":
         return False
-    if exclusion(room, call, "release") != "released":
-        unavailable()
     chat_history.History(call["id"]).clear()
     save(room, None)
     return True
@@ -254,8 +197,6 @@ def open_call(room, expected):
     if call and call["state"] == "active":
         return call
     if not call:
-        if room.has_active_recording():
-            return None
         config = configuration(room)
         if not config:
             return None
@@ -276,12 +217,6 @@ def open_call(room, expected):
         if call["state"] != "starting":
             return call if call["state"] == "active" else None
 
-    status = exclusion(room, call, "acquire")
-    if status == "busy":
-        save(room, None)
-        return None
-    if status != "held":
-        unavailable()
     observed = platform(call, "sessions/ensure", operation_id=call["id"], e2ee_required=False)
     check_session(call, observed)
     if observed["status"] != "active":
@@ -305,7 +240,6 @@ def force_release_pin(room):
             )
         except frappe.ValidationError:
             pass
-    _release_exclusion(room, call)
     if call.get("id"):
         chat_history.History(call["id"]).clear()
     save(room, None)

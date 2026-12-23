@@ -427,7 +427,6 @@ class TestAlternateCallChat(AlternateCallTestCase):
             patch("suite.meet.media_route.end_call") as end,
             patch("suite.meet.media_route.platform", return_value={"status": "ended"}),
             patch("suite.meet.media_route.check_session"),
-            patch("suite.meet.media_route.exclusion", return_value="released"),
         ):
             self.assertTrue(media_route.release_retired_call(room, call))
             end.assert_called_once_with(call)

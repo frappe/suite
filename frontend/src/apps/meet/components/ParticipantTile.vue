@@ -31,6 +31,8 @@
       @pointerup="onZoomPointerEnd"
       @pointercancel="onZoomPointerEnd"
       @dblclick.stop="onZoomDoubleClick"
+      @loadeddata="hasPicture = true"
+      @emptied="hasPicture = false"
     />
 
     <LocalScreenShareCover
@@ -38,19 +40,25 @@
       :show-copy="showScreenShareCopy"
     />
 
-    <div
-      v-if="showAvatar && (!isVideoEnabled || isVideoPaused) && !participant.isLocalScreenShare"
-      class="absolute inset-0 flex items-center justify-center pointer-events-none"
-      :class="avatarBackgroundClass"
-    >
-      <div class="participant-avatar">
-        <MeetAvatar
-          size="3xl"
-          :image="participant.avatar"
-          :label="participant.user_name || participant.initials"
-        />
+    <Transition leave-active-class="transition-opacity delay-100" leave-to-class="opacity-0">
+      <div
+        v-if="
+          showAvatar &&
+          (!isVideoEnabled || isVideoPaused || (!isLocal && !hasPicture)) &&
+          !participant.isLocalScreenShare
+        "
+        class="absolute inset-0 flex items-center justify-center pointer-events-none"
+        :class="avatarBackgroundClass"
+      >
+        <div class="participant-avatar">
+          <MeetAvatar
+            size="3xl"
+            :image="participant.avatar"
+            :label="participant.user_name || participant.initials"
+          />
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <div
       v-if="showReaction && currentReaction"
@@ -268,6 +276,7 @@ const videoFit = computed(
     (props.interactive ? defaultVideoFit.value : undefined) ??
     (props.pinType === 'screenshare' ? 'fit' : 'fill'),
 )
+const hasPicture = ref(false)
 const isFullscreen = ref(false)
 const isTileMenuOpen = ref(false)
 

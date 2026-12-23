@@ -27,7 +27,7 @@ export const useStartMeeting = () => {
     }
 
     toast.dismiss(creatingToastId)
-    connectionState.justCreated = true
+    connectionState.justCreated = meet.code
     try {
       await router.push({
         name: 'meet-meeting',

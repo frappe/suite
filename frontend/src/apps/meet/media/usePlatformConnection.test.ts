@@ -27,7 +27,7 @@ vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
   api: {
     meet: {
-      media: { enter: 'enter', renew: 'renew' },
+      media: { enter: 'enter', renew: 'renew', leave: 'leave' },
       keys: { offer: 'offer', commit: 'commit', changes: 'changes' },
     },
   },
@@ -113,7 +113,9 @@ async function fixture(
     },
   })
   const scope = effectScope()
-  const connection = scope.run(() => usePlatformConnection('test-room', route, vi.fn()))!
+  const connection = scope.run(() =>
+    usePlatformConnection('test-room', Promise.resolve(route), vi.fn()),
+  )!
   await connection.enter()
   return { connection, emit, peer, recovery: recovery!, stop: () => scope.stop() }
 }
@@ -139,6 +141,47 @@ it('keeps remote tiles visible until the replacement activation has a roster', a
   } finally {
     stop()
   }
+})
+
+it('gives its place back when you leave before the server lets you in', async () => {
+  const { connection, stop } = await fixture()
+  await connection.leave(Promise.resolve())
+  mocks.mutation.mockReset()
+  let admit: (response: unknown) => void = () => {}
+  mocks.mutation.mockReturnValueOnce(new Promise((resolve) => (admit = resolve)))
+  const entering = connection.enter()
+  await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalledOnce())
+  const { connection_id } = mocks.mutation.mock.calls[0]![1]
+  stop()
+  admit({ status: 'joined', route: { ...route, call: 'next-call' } })
+  await entering
+  expect(mocks.mutation).toHaveBeenLastCalledWith(
+    'leave',
+    expect.objectContaining({ connection_id, call_id: 'next-call' }),
+    expect.anything(),
+  )
+})
+
+it.each(['joined', 'waiting'])('gives its place back when you go away once %s', async (status) => {
+  let joins = 0
+  const { connection, stop } = await fixture(() =>
+    joins++ ? new Promise(() => {}) : Promise.resolve(),
+  )
+  const admission = await mocks.mutation.mock.results[0]!.value
+  await connection.leave(Promise.resolve())
+  mocks.mutation.mockReset()
+  mocks.mutation.mockResolvedValueOnce({ ...admission, status })
+  void connection.enter()
+  await vi.waitFor(() => expect(joins === 2 || connection.state.value === 'waiting').toBe(true))
+  const { connection_id } = mocks.mutation.mock.calls[0]![1]
+  stop()
+  await vi.waitFor(() =>
+    expect(mocks.mutation).toHaveBeenLastCalledWith(
+      'leave',
+      expect.objectContaining({ connection_id, call_id: 'test-call' }),
+      expect.anything(),
+    ),
+  )
 })
 
 it('keeps an intermediary refusal retryable and forwards a typed authority denial', async () => {
@@ -231,7 +274,9 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   mocks.mutation.mockReset()
   const scope = effectScope()
   const encrypted = { ...route, end_to_end_encrypted: true }
-  const connection = scope.run(() => usePlatformConnection('test-room', encrypted, vi.fn()))!
+  const connection = scope.run(() =>
+    usePlatformConnection('test-room', Promise.resolve(encrypted), vi.fn()),
+  )!
   await connection.enter()
   expect(connection.state.value).toBe('preview')
   expect(connection.error.value).toContain('Update your browser')

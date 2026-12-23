@@ -11,7 +11,9 @@
             class="h-full w-full"
             :participant="previewParticipant"
             :is-local="true"
-            :is-video-enabled="isCameraOn"
+            :is-video-enabled="
+              isCameraOn && (useStockAdmission || Boolean(mediaStream?.getVideoTracks().length))
+            "
             :is-audio-enabled="isMicOn"
             :audio-stream="mediaStream"
             :video-ref="previewVideoRef"
@@ -61,6 +63,10 @@
             :show-text="true"
             alignment="left"
           />
+          <div
+            v-else-if="!isGuest && !useStockAdmission && props.previewParticipants === undefined"
+            class="min-h-[4.5rem]"
+          />
 
           <div
             v-if="terminalGuestSession"
@@ -93,7 +99,9 @@
               <template #prefix>
                 <span class="lucide-video h-5 w-5" aria-hidden="true" />
               </template>
-              {{ isCurrentUserPresent ? __('Switch here') : __('Join meeting') }}
+              {{
+                useStockAdmission && isCurrentUserPresent ? __('Switch here') : __('Join meeting')
+              }}
             </Button>
           </form>
         </div>
@@ -209,7 +217,9 @@ const {
 } = useMeetingPreviewPresence(props.meetingId, useStockAdmission)
 const participants = computed(() => props.previewParticipants ?? sfuParticipants.value)
 const isCurrentUserPresent = computed(() =>
-  useStockAdmission ? sfuCurrentUserPresent.value : false,
+  useStockAdmission
+    ? sfuCurrentUserPresent.value
+    : otherParticipants.value.length < participants.value.length,
 )
 const otherParticipants = computed(() =>
   participants.value.filter((participant) => participant.user_id !== session.user.value?.id),

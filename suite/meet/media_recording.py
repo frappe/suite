@@ -59,8 +59,7 @@ def allowed(room) -> bool:
 
 def transcription_allowed(room) -> bool:
     """Whether a host may also transcribe: the site attached a batch transcription worker."""
-    config = frappe.conf.get("meet_media_platform") or {}
-    return bool(config.get("transcription")) and bool(_base_allowed(room))
+    return bool(media_route.options().get("transcription")) and bool(_base_allowed(room))
 
 
 def _enqueue_delivery(output, capture: str, payload: dict) -> None:

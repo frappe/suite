@@ -41,7 +41,7 @@
     >
       <ParticipantTile
         v-if="showLocalTile"
-        :key="`local-${localParticipant.user_id}`"
+        key="local"
         :participant="localParticipant"
         :interactive="interactive"
         :is-local="true"
@@ -86,7 +86,10 @@
         :style="{ ...tileStyle, order: slot + 1 }"
       />
 
-      <template v-for="participant in renderedParticipants" :key="`group-${participant.user_id}`">
+      <template
+        v-for="participant in renderedParticipants"
+        :key="`group-${participant.tile_key ?? participant.user_id}`"
+      >
         <ParticipantTile
           v-bind="getParticipantTileBindings(participant)"
           @toggle-video-pause="toggleVideoPause(participant.user_id)"

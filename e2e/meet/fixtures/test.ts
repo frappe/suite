@@ -139,13 +139,14 @@ async function joinFromPreview(page: Page): Promise<void> {
 			.toHaveAttribute("data-video-enabled", "true", { timeout: 5_000 })
 			.catch(() => {});
 		try {
-			await joinButton.click({ timeout: previewTimeout });
-			if (isFlockBackend) {
-				const switchDialogButton = page.getByRole("button", { name: "Switch here" });
-				await expect(meetingLayout.or(switchDialogButton)).toBeVisible({ timeout: meetingReadyTimeout });
-				if (await switchDialogButton.isVisible().catch(() => false)) {
-					await switchDialogButton.click();
-				}
+			const [entered] = await Promise.all([
+				isFlockBackend
+					? page.waitForResponse(/suite\.meet\.api\.media\.enter/, { timeout: meetingReadyTimeout })
+					: undefined,
+				joinButton.click({ timeout: previewTimeout }),
+			]);
+			if ((await entered?.text())?.includes('"conflict"')) {
+				await page.getByRole("button", { name: "Switch here" }).click();
 			}
 			await waitForMeetingReady(page);
 			return;

@@ -7,14 +7,34 @@ from frappe.tests import IntegrationTestCase
 
 from suite.meet import flock, media_route
 from suite.meet.api.media import enter, route
-from suite.meet.api.meeting import create, get_sfu_connection_details
+from suite.meet.api.meeting import (
+    create,
+    get_approved_guest_connection_details,
+    get_sfu_connection_details,
+    get_sfu_presence_preview_token,
+    join_meeting,
+    join_meeting_as_guest,
+)
+from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.tests.utils import ensure_user
 
-PLATFORM = {"meet_sfu_url": "https://sfu.example.test"}
+CLIENT = flock.FlockClient(
+    {
+        "flock_url": "https://flock.example.test",
+        "flock_project": "p-acme",
+        "flock_secret": "flock-secret",
+        "flock_connection_source": "acme at https://cloud.example.test",
+    }
+)
 
 
 class TestMeetingMediaRoute(IntegrationTestCase):
-    def test_existing_rooms_use_meet_with_no_site_configuration(self):
+    def setUp(self):
+        client = patch("suite.meet.flock.get_client", side_effect=flock.FlockUnavailableError)
+        client.start()
+        self.addCleanup(client.stop)
+
+    def test_rooms_use_meet_while_the_site_has_no_flock_connection(self):
         meeting_id = create()
         self.assertEqual(route(meeting_id), {"backend": "meet"})
 
@@ -64,10 +84,8 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             get_sfu_connection_details(meeting_id)
 
-    def test_retired_call_releases_exclusion_and_returns_to_meet_for_e2ee(self):
+    def test_retired_call_is_released(self):
         meeting_id = create()
-        room = frappe.get_doc("Meet Room", meeting_id)
-        room.enable_e2ee()
         frappe.db.set_value(
             "Meet Room",
             meeting_id,
@@ -94,47 +112,55 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "status": "ended",
                 },
             ) as platform,
-            patch("suite.meet.media_route.exclusion", return_value="released") as exclusion,
         ):
             self.assertEqual(route(meeting_id), {"backend": "meet"})
             platform.assert_called_once()
             self.assertEqual(platform.call_args.kwargs, {"retire_idle": True})
-            self.assertEqual(exclusion.call_args.args[-1], "release")
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
-    def test_rooms_listed_in_meet_settings_call_flock_where_suite_cloud_points(self):
-        meeting_id = create()
-        room = frappe.get_doc("Meet Room", meeting_id)
-        client = flock.FlockClient(
-            {
-                "flock_url": "https://flock.example.test",
-                "flock_project": "p-acme",
-                "flock_secret": "flock-secret",
-                "flock_connection_source": "acme at https://cloud.example.test",
-            }
-        )
+    def test_every_room_of_a_connected_site_calls_flock_with_its_encryption(self):
+        room = frappe.get_doc("Meet Room", create())
         with (
-            patch.dict(frappe.conf, {"meet_media_platform": PLATFORM}),
-            patch("suite.meet.flock.get_client", return_value=client),
+            patch("suite.meet.flock.get_client", return_value=CLIENT),
+            patch.dict(frappe.conf, {"meet_media_platform": None}),
         ):
-            self.assertIsNone(media_route.configuration(room))
-            settings = frappe.get_doc("Meet Settings")
-            settings.append("flock_rooms", {"room": meeting_id})
-            settings.save()
-            self.addCleanup(self.clear_flock_rooms)
             self.assertEqual(
-                media_route.configuration(frappe.get_doc("Meet Room", meeting_id)),
+                media_route.configuration(room),
                 {
                     "project": "p-acme",
                     "api_url": "https://flock.example.test",
                     "signaling_url": "wss://flock.example.test/signal",
-                    "exclusion_url": "https://sfu.example.test",
                     "transport": "direct-or-relay",
                     "grant_ttl": 300,
                     "encrypted": False,
                 },
             )
-            self.assertTrue(media_route.enabled())
+            wrong = {"transport": "relay", "grant_ttl": None}
+            for options in (True, wrong):
+                with patch.dict(frappe.conf, {"meet_media_platform": options}):
+                    config = media_route.configuration(room)
+                    self.assertEqual((config["transport"], config["grant_ttl"]), ("direct-or-relay", 300))
+            for join in (join_meeting, get_sfu_presence_preview_token):
+                with self.assertRaisesRegex(frappe.PermissionError, "Reload the page"):
+                    join(room.name)
+                with (
+                    patch.object(MeetRoom, "is_user_banned", return_value=True),
+                    self.assertRaisesRegex(frappe.PermissionError, "banned"),
+                ):
+                    join(room.name)
+            frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
+            for allowed, answer in ((1, "Reload the page"), (0, "Guests are not allowed")):
+                room.db_set("allow_guest", allowed)
+                with self.assertRaisesRegex((frappe.PermissionError, frappe.ValidationError), answer):
+                    join_meeting_as_guest(room.name, "Ada")
+            with self.assertRaisesRegex(frappe.PermissionError, "Reload the page"):
+                get_approved_guest_connection_details(room.name, "guest_waiting")
+            self.assertFalse(route(room.name)["end_to_end_encrypted"])
+            room.enable_e2ee()
+            public = route(room.name)
+        self.assertEqual(public["backend"], "alternate")
+        self.assertTrue(public["end_to_end_encrypted"])
+        self.assertFalse(public["e2ee_pending"])
 
     def test_stale_starting_pin_expires_and_can_be_released_by_system_manager(self):
         meeting_id = create()
@@ -149,34 +175,11 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "started_at": 1.0,
                     "room": meeting_id,
                     "project": "example",
-                    "exclusion_url": "https://sfu.example.test",
                 }
             ),
         )
-        with patch("suite.meet.media_route.exclusion", return_value="released") as exclusion:
-            self.assertEqual(route(meeting_id), {"backend": "meet"})
-            exclusion.assert_called_once()
+        self.assertEqual(route(meeting_id), {"backend": "meet"})
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
-
-        frappe.db.set_value(
-            "Meet Room",
-            meeting_id,
-            "media_call",
-            json.dumps(
-                {
-                    "id": "e" * 32,
-                    "state": "starting",
-                    "started_at": 1.0,
-                    "room": meeting_id,
-                    "project": "example",
-                    "exclusion_url": "https://sfu.example.test",
-                }
-            ),
-        )
-        with patch("suite.meet.media_route.exclusion", side_effect=frappe.ValidationError):
-            with self.assertRaises(frappe.ValidationError):
-                route(meeting_id)
-        self.assertIsNotNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
         frappe.db.set_value(
             "Meet Room",
@@ -188,40 +191,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
 
         self.assertEqual(release_media_pin(meeting_id), {"released": True})
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
-
-    def test_e2e_backend_toggle_requires_allow_tests_and_routes_rooms_with_their_encryption(self):
-        from suite.meet.api.test_helpers import set_media_backend
-
-        room = frappe.get_doc("Meet Room", create())
-        self.addCleanup(lambda: frappe.cache.delete_value(media_route.E2E_ALL_ROOMS_CACHE_KEY))
-        client = flock.FlockClient(
-            {
-                "flock_url": "http://127.0.0.1:7880",
-                "flock_project": "e2e-project",
-                "flock_secret": "e2e-secret",
-                "flock_connection_source": "test",
-            }
-        )
-        with (
-            patch.dict(
-                frappe.conf,
-                {"allow_tests": True, "meet_media_platform": {"meet_sfu_url": "http://localhost:3000"}},
-            ),
-            patch.object(flock, "get_client", return_value=client),
-        ):
-            self.assertEqual(set_media_backend("flock"), {"backend": "flock"})
-            self.assertTrue(media_route.enabled())
-            self.assertFalse(media_route.configuration(room)["encrypted"])
-            room.enable_e2ee()
-            encrypted = media_route.configuration(room)
-            self.assertTrue(encrypted["encrypted"])
-            public = media_route.public_route(room, {**encrypted, "id": "c" * 32})
-            self.assertTrue(public["end_to_end_encrypted"])
-            self.assertFalse(public["e2ee_pending"])
-            with patch.dict(frappe.conf, {"allow_tests": False}):
-                self.assertIsNone(media_route.configuration(room))
-            self.assertEqual(set_media_backend("sfu"), {"backend": "sfu"})
-            self.assertIsNone(media_route.configuration(room))
 
     def test_route_exposes_active_participants_for_allowed_members_only(self):
         frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
@@ -247,7 +216,10 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             "status": "active",
         }
         with patch("suite.meet.media_route.platform", return_value=observed):
-            self.assertEqual([p["user_id"] for p in route(meeting_id)["participants"]], ["Administrator"])
+            self.assertEqual(
+                [(p["user_id"], p["subject"]) for p in route(meeting_id)["participants"]],
+                [("Administrator", media_route.subject("Administrator"))],
+            )
             suite_guest = "suite-guest-route@agency.example"
             ensure_user(suite_guest)
             frappe.get_doc("User", suite_guest).remove_roles("Suite User")
@@ -297,8 +269,3 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             joined = enter(meeting_id, uuid4().hex)
 
         self.assertEqual((joined["status"], joined["route"]["call"]), ("joined", call["id"]))
-
-    def clear_flock_rooms(self):
-        settings = frappe.get_doc("Meet Settings")
-        settings.flock_rooms = []
-        settings.save()

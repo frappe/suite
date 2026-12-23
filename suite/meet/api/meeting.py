@@ -285,12 +285,12 @@ def get_sfu_connection_details(meeting_id: str) -> dict:
 @dynamic_rate_limit()
 def join_meeting(meeting_id: str) -> dict:
     meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id, for_update=True)
-    media_route.require_meet(meeting)
 
     if meeting.is_user_banned(frappe.session.user):
         frappe.throw(_("You are banned from this meeting"), frappe.PermissionError)
 
     if meeting.can_join(frappe.session.user):
+        media_route.require_meet_to_join(meeting)
         result = meeting.join(frappe.session.user)
 
         if isinstance(result, dict):
@@ -393,13 +393,13 @@ def get_sfu_presence_preview_token(meeting_id: str) -> dict:
         meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
     except frappe.DoesNotExistError:
         frappe.throw(_("Meeting not found"))
-    media_route.require_meet(meeting)
 
     if meeting.is_user_banned(frappe.session.user):
         frappe.throw(_("You are banned from this meeting"), frappe.PermissionError)
 
     if not meeting.can_join(frappe.session.user):
         frappe.throw(_("Access denied"), frappe.PermissionError)
+    media_route.require_meet_to_join(meeting)
 
     if is_suite_guest(frappe.session.user) or (
         meeting.meeting_type == "restricted" and not meeting.is_user_approved(frappe.session.user)
@@ -449,7 +449,8 @@ def join_meeting_as_guest(
     if not frappe.db.exists("Meet Room", meeting_id):
         frappe.throw(_("Meeting not found"))
     meeting = frappe.get_doc("Meet Room", meeting_id)
-    media_route.require_meet(meeting)
+    if meeting.allows_guests():
+        media_route.require_meet_to_join(meeting)
     lease, guest_session_token = complete_guest_join(meeting, guest_name, lease, guest_session_token)
     if lease.status == "pending":
         return {
@@ -517,7 +518,7 @@ def get_approved_guest_connection_details(
         frappe.throw(_("Meeting not found"))
 
     meeting = frappe.get_doc("Meet Room", meeting_id)
-    media_route.require_meet(meeting)
+    media_route.require_meet_to_join(meeting)
     lease = guest_access.authorize(
         meeting_id,
         guest_id,

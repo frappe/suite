@@ -130,9 +130,9 @@ export async function expectRemoteTrackReplaced(
 	previousTrackId: string,
 	timeoutMs = 90_000,
 ): Promise<void> {
-	await expect
-		.poll(async () => (await readRemoteVideoProgress(page, participantName)).trackId, { timeout: timeoutMs })
-		.not.toBe(previousTrackId);
+	await expect(async () => {
+		expect((await readRemoteVideoProgress(page, participantName)).trackId).not.toBe(previousTrackId);
+	}).toPass({ timeout: timeoutMs });
 }
 
 declare global {

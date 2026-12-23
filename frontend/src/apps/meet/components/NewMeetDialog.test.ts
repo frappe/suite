@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: state.push }) }))
 vi.mock('../composables/useConnectionState', () => ({
-  useConnectionState: () => ({ justCreated: false }),
+  useConnectionState: () => ({ justCreated: '' }),
 }))
 vi.mock('@/api', () => ({
   api: {

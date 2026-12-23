@@ -38,8 +38,7 @@ export class StageRanking {
     this.hands = { ...hands }
     const ids = new Set(members.map((member) => member.id))
     for (const id of this.arrivals.keys()) if (!ids.has(id)) this.arrivals.delete(id)
-    for (const id of [...ids].sort(compareIds))
-      if (!this.arrivals.has(id)) this.arrivals.set(id, ++this.arrival)
+    for (const id of ids) if (!this.arrivals.has(id)) this.arrivals.set(id, ++this.arrival)
     for (const map of [this.candidates, this.recent])
       for (const id of map.keys()) if (!ids.has(id)) map.delete(id)
     for (const id of this.active) if (!ids.has(id)) this.active.delete(id)
