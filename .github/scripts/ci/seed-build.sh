@@ -13,6 +13,10 @@ dpkg-query -W -f '${Package}\n' | sort > /tmp/packages-before
 curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh | sh -s -- --ci --version "$pilot_version"
 dpkg-query -W -f '${Package}\n' | sort > /tmp/packages-after
 
+source "$(dirname "$0")/bench-lib.sh"
+start_mariadb
+wait_for_mariadb
+
 pilot new frappe-bench --frappe-branch develop
 for setting in \
   "admin_allow_site_to_pilot_communication false" "mariadb_existing true" "mariadb_host 127.0.0.1" \

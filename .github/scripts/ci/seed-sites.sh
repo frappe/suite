@@ -5,8 +5,6 @@ source "$(dirname "$0")/bench-lib.sh"
 site=suite.test
 out="$HOME/pilot/.ci/mariadb"
 cd "$bench"
-start_mariadb
-wait_for_mariadb
 pilot -b frappe-bench start > "$RUNNER_TEMP/pilot.log" 2>&1 &
 curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:7000/api/v1/health
 mkdir -p "$out"
