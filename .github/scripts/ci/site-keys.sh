@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cache keys of the installed sites, everything an install reads, and of the built frontend, all but what no build reads.
+# site-keys.sh [meet]: cache keys of the installed sites, everything an install reads, and of the built frontend, all but what no build reads.
 set -euo pipefail
 frappe="$(git -C "$HOME/pilot/benches/frappe-bench/apps/frappe" rev-parse --short=12 HEAD 2> /dev/null || true)"
 scripts="$(git ls-files -s .github/scripts/ci/bench-lib.sh | sha256sum | cut -c1-8)"
@@ -8,7 +8,7 @@ suite="$(git ls-files -s suite pyproject.toml ':(exclude,glob)suite/**/tests/**'
 echo "flock=flock-v1-$(uname -m)-$(git ls-files -s .github/scripts/ci/meet-tasks.sh | sha256sum | cut -c1-16)"
 echo "mariadb=mariadb-v1-10.6-$(uname -m)-$scripts"
 echo "frappe_site=frappe-site-v1-$frappe-$scripts"
-echo "suite_site=suite-site-v1-$frappe-$scripts-$suite"
+echo "sites=bench-sites-v1-${1:-suite}-$(uname -m)-$frappe-$scripts-$suite"
 echo "sqlite_site=sqlite-site-v2-$frappe-$suite"
 echo "bundles=bundles-v1-$(git ls-files -s frontend package.json pnpm-lock.yaml pnpm-workspace.yaml 'vite*.config.ts' 'tsconfig*.json' \
   scripts 'suite/*/content/converter-version.json' ':(exclude,glob)frontend/**/*.test.*' | sha256sum | cut -c1-16)"

@@ -22,23 +22,31 @@ flock_build() {
 }
 
 # Flock's control plane is a Frappe app, so it runs as a second site of this bench.
-flock_control() {
+export FLOCK_DATA_DIR="$bench/sites/flock-data" FRAPPE_SITE=control.localhost FLOCK_RECORDING_REALM=default FLOCK_CONTROL_REUSE_SESSION=1
+flock_app() {
   cd "$bench"
   uv pip install --quiet --python env/bin/python -e "$flock/apps/flock_control"
-  printf 'frappe\nsuite\nflock_control\n' > sites/apps.txt
   ln -sfn "$flock/apps/flock_control" apps/flock_control
-  restore_site control.localhost "$snapshot"
+  printf 'frappe\nsuite\nflock_control\n' > sites/apps.txt
+}
+
+create_more_sites() {
+  frappe_site control.localhost
   pilot frappe --site control.localhost install-app flock_control
-  export FLOCK_DATA_DIR="$flock/.dev/data" FRAPPE_SITE=control.localhost FLOCK_RECORDING_REALM=default FLOCK_CONTROL_REUSE_SESSION=1
   mkdir -p "$FLOCK_DATA_DIR"
   pilot frappe --site control.localhost execute flock_control.bootstrap.run
+}
+snapshot_files+=(control.localhost flock-data)
+
+flock_control() {
+  cd "$bench"
   nohup env/bin/gunicorn --chdir sites --config "$flock/apps/flock_control/flock_control/gunicorn_conf.py" \
     --workers 4 --timeout 30 --bind 127.0.0.1:8020 flock_control.api:application > "$logs/flock-control.log" 2>&1 &
 }
 
 flock_gateway() {
   cd "$flock"
-  FLOCK_DATA_DIR="$flock/.dev/data" CONTROL_URL=http://127.0.0.1:8020 SERVER_PORT=7880 RTC_LISTEN_IP="$media_ip" RTC_ANNOUNCED_IP="$media_ip" \
+  CONTROL_URL=http://127.0.0.1:8020 SERVER_PORT=7880 RTC_LISTEN_IP="$media_ip" RTC_ANNOUNCED_IP="$media_ip" \
     MEDIASOUP_WORKER_BIN="$flock/node_modules/mediasoup/worker/out/Release/mediasoup-worker" \
     nohup node packages/server/dist/index.js > "$logs/flock-gateway.log" 2>&1 &
   if ! timeout 40 bash -c 'until curl -sf http://127.0.0.1:7880/health | grep -q "\"ready\":true"; do sleep 0.5; done'; then
@@ -47,7 +55,7 @@ flock_gateway() {
   fi
   cd "$bench"
   pilot frappe --site "$site" execute suite.meet.api.test_helpers.configure_flock_backend \
-    --kwargs "$(jq -c '{flock_url: "http://127.0.0.1:7880", flock_project: .id, flock_secret: .secret}' "$flock/.dev/data/backend-alpha.json")"
+    --kwargs "$(jq -c '{flock_url: "http://127.0.0.1:7880", flock_project: .id, flock_secret: .secret}' "$FLOCK_DATA_DIR/backend-alpha.json")"
 }
 
 firefox_libraries() {
@@ -60,5 +68,7 @@ firefox_libraries() {
 
 task firefox_libraries browsers
 task flock_build
-task flock_control flock_build suite_site
+task flock_app flock_build suite
+site_needs+=(flock_app)
+task flock_control sites
 task flock_gateway flock_control

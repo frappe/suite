@@ -17,7 +17,7 @@ mail_app_list() { printf 'frappe\nsuite\nmailroom\nsuite_cloud\n' > "$bench/site
 
 mail_site() {
   cd "$bench"
-  restore_site "$1" "$snapshot"
+  frappe_site "$1"
   pilot frappe --site "$1" install-app "$2"
   merge_site_config "$1" '{"allow_tests": true, "developer_mode": 1, "mute_emails": 1}'
 }
@@ -47,8 +47,8 @@ mail_connection() {
 }
 
 task mail_apps suite
-task processes mail_apps queues
-task mail_app_list mail_apps suite_site
+process_needs+=(mail_apps)
+task mail_app_list mail_apps sites
 task mailroom_site mail_app_list
 task suite_cloud_site mail_app_list
 task stalwart

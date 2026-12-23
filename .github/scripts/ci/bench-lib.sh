@@ -25,11 +25,13 @@ pack_mariadb() {
     tar -C /out -cf - .' | tar -C "$mariadb_files" --no-same-owner -xf -
 }
 
+# start_mariadb <image> [data directory to start from]
 start_mariadb() {
-  local data="$RUNNER_TEMP/mysql"
+  local data="$RUNNER_TEMP/mysql" from="${2:-}"
   [[ -x "$mariadb_files/mariadbd" ]] || pack_mariadb "$1"
   mkdir -p "$RUNNER_TEMP/bench-logs"
-  cp -r --sparse=always "$mariadb_files/data" "$data"
+  [[ -d "$from" ]] || from="$mariadb_files/data"
+  [[ -d "$data" ]] || cp -r --sparse=always "$from" "$data"
   cat > "$data.sql" <<'SQL'
 DROP USER IF EXISTS root@'127.0.0.1', root@'::1';
 GRANT ALL ON *.* TO root@'%' IDENTIFIED BY 'root' WITH GRANT OPTION;
@@ -55,7 +57,17 @@ merge_site_config() {
   printf '%s\n' "$merged" > "$file"
 }
 
-installed() { mariadb "${db[@]}" -N -e "SELECT 1 FROM \`tabInstalled Application\` WHERE app_name = '$2'" "$(site_config "$1" .db_name)" | grep -q 1; }
+# save_snapshot <path under sites>...: keep those and the whole database for a later job.
+save_snapshot() {
+  local path
+  mariadb-admin "${db[@]}" shutdown
+  while [[ -e "$RUNNER_TEMP/mysql.pid" ]]; do sleep 0.1; done
+  rm -rf "$snapshot"; mkdir -p "$snapshot/sites"
+  for path in "$@"; do cp -a "$bench/sites/$path" "$snapshot/sites/"; done
+  cp -r --sparse=always "$RUNNER_TEMP/mysql" "$snapshot/data"
+  start_mariadb
+  wait_for_mariadb
+}
 
 dump_site() {
   cp -a "$bench/sites/$1" "$2/site"

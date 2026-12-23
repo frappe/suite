@@ -11,10 +11,10 @@ here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
 source "$here/bench-lib.sh"
 site=suite.localhost
-snapshot="$HOME/.cache/frappe-site"
-suite_snapshot="$HOME/.cache/suite-site"
+frappe_snapshot="$HOME/.cache/frappe-site"
+snapshot="$HOME/.cache/bench-sites"
 
-mdb() { start_mariadb mariadb:10.6; wait_for_mariadb || { cat "$RUNNER_TEMP/bench-logs/mariadb.log"; return 1; }; }
+mdb() { start_mariadb mariadb:10.6 "$snapshot/data"; wait_for_mariadb || { cat "$RUNNER_TEMP/bench-logs/mariadb.log"; return 1; }; }
 
 suite() {
   rm -rf "$bench/apps/suite"
@@ -31,28 +31,35 @@ queues() {
   for service in cache queue; do redis-server "config/redis_$service.conf" --daemonize yes; done
 }
 
-# A site with Frappe alone, and one with Suite as well, come from a dump where the job restored one from the cache.
-frappe_site() {
-  cd "$bench"
-  if [[ -f "$snapshot/dump.sql" && -f "$suite_snapshot/dump.sql" ]]; then
-    restore_site "$site" "$suite_snapshot"
-  elif [[ -f "$snapshot/dump.sql" ]]; then
-    restore_site "$site" "$snapshot"
+# The sites come from a copy of the whole database where the job restored one from the cache.
+sites() {
+  if [[ -d "$snapshot/data" ]]; then
+    cp -a "$snapshot/sites/." "$bench/sites/"
   else
-    pilot new-site "$site" --admin-password admin --apps frappe --skip-assets
-    rm -rf "$snapshot"; mkdir -p "$snapshot"
-    dump_site "$site" "$snapshot"
-  fi
-}
-
-suite_site() {
-  cd "$bench"
-  if ! installed "$site" suite; then
-    pilot frappe --site "$site" install-app suite
-    rm -rf "$suite_snapshot"; mkdir -p "$suite_snapshot"
-    dump_site "$site" "$suite_snapshot"
+    create_sites
+    save_snapshot "${snapshot_files[@]}"
   fi
   merge_site_config "$site" "${SITE_CONFIG:-{\}}"
+}
+
+snapshot_files=("$site")
+create_sites() {
+  frappe_site "$site"
+  pilot frappe --site "$site" install-app suite
+  create_more_sites
+}
+create_more_sites() { :; }
+
+# A site with Frappe alone takes longest to make and changes least, so it has a copy of its own.
+frappe_site() {
+  cd "$bench"
+  if [[ -f "$frappe_snapshot/dump.sql" ]]; then
+    restore_site "$1" "$frappe_snapshot"
+  else
+    pilot new-site "$1" --admin-password admin --apps frappe --skip-assets
+    rm -rf "$frappe_snapshot"; mkdir -p "$frappe_snapshot"
+    dump_site "$1" "$frappe_snapshot"
+  fi
 }
 
 e2e_deps() { cd "$GITHUB_WORKSPACE/e2e"; yarn install --frozen-lockfile --non-interactive; }
@@ -102,18 +109,20 @@ echo "127.0.0.1 $site" | sudo tee -a /etc/hosts > /dev/null
 task system
 task suite system
 task queues system
-task frappe_site mdb queues
-task suite_site frappe_site suite
-task e2e_deps
 task mdb system
+task e2e_deps
 task browsers e2e_deps
 [[ -z "${E2E_SHARD:-}" ]] || task shard e2e_deps
-task web processes suite_site
+site_needs=(mdb queues suite)
+process_needs=(suite queues)
+if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
+if [[ "${MAIL:-}" == 1 ]]; then source "$here/mail-tasks.sh"; fi
+task sites "${site_needs[@]}"
+task processes "${process_needs[@]}"
+task web processes sites
 if [[ -n "${ASSETS:-}" ]]; then
   task assets suite
   task warm web assets
 fi
-if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
-if [[ "${MAIL:-}" == 1 ]]; then source "$here/mail-tasks.sh"; else task processes suite queues; fi
 finish
 cat "$RUNNER_TEMP/assets.log" 2> /dev/null || true

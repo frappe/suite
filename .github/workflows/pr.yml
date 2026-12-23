@@ -205,7 +205,7 @@ jobs:
           fail-on-cache-miss: true
       - &keys
         id: keys
-        run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/ci/site-keys.sh ${{ startsWith(matrix.job, 'meet') && 'meet' || '' }} >> "$GITHUB_OUTPUT"
       - *node
       - parallel:
           - uses: actions/cache@v6
@@ -261,11 +261,11 @@ jobs:
             with:
               path: ~/.cache/frappe-site
               key: ${{ steps.keys.outputs.frappe_site }}
-          - &suite_site
+          - &sites
             uses: actions/cache@v6
             with:
-              path: ~/.cache/suite-site
-              key: ${{ steps.keys.outputs.suite_site }}
+              path: ~/.cache/bench-sites
+              key: ${{ steps.keys.outputs.sites }}
       - name: Test
         run: bash .github/scripts/ci/mail.sh
       - uses: actions/upload-artifact@v7
@@ -310,7 +310,7 @@ jobs:
           - uses: ./.github/actions/runtime
           - *mariadb
           - *frappe_site
-          - *suite_site
+          - *sites
           - uses: actions/cache@v6
             if: startsWith(matrix.job, 'meet')
             with:
