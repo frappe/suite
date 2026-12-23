@@ -1737,6 +1737,7 @@ const {
   },
   readEngineFormats: _readUsedFormats,
   clearEngineFormats: _clearEngineFormats,
+  markNumberFormat: () => _markNumberFormat(),
 })
 
 function _selectionScope() {
@@ -3519,7 +3520,7 @@ async function _markNumberFormat() {
   selectionNumberFormat.value = engine ? numberFormatMark(ids, own, engine) : null
 }
 function _syncNumberFormat(id) {
-  _markNumberFormat()
+  scheduleMenuMarks({ numberFormat: true })
   const sn = currentSheet.value
   const ours = formats.get(id, sn).numberFormat || ''
   activeNumberFormat.value = ours
@@ -4461,8 +4462,7 @@ function _onEngineVersion() {
   setTimeout(_refreshUsedCells)
   computeSelectionStats()
   _refreshFormulaBar()
-  scheduleMenuMarks()
-  _markNumberFormat()
+  scheduleMenuMarks({ numberFormat: true })
   const sn = currentSheet.value
   if (!sortFilter.hasFilter(sn)) return
   sortFilter

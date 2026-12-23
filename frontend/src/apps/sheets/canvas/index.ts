@@ -19,6 +19,7 @@ import { stepScroll, type StepAxis } from './input/wheel-step.js'
 import { createMarchingAnts } from './marching-ants.js'
 import { createOverlay } from './overlay.js'
 import { cellBox, cellText } from './painters/cell-text-box.js'
+import { autoAlign } from './painters/cell-text-style.js'
 import { createRenderLoop } from './render-loop.js'
 import { createRenderer } from './renderer.js'
 import { planRowRefit } from './row-refit.js'
@@ -599,8 +600,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getCell: (id) => getValue(id) ?? '',
     getActiveCell: act.activeId,
     getDrawnAlign(id) {
-      const p = parseCellId(id)
-      return (p && formatAt(p.row, p.col).drawnAlign) || 'left'
+      if (!parseCellId(id)) return 'left'
+      return (
+        cells.getStyle?.(id)?.align || autoAlign(String(getValue(id) ?? ''), cells.isNumber?.(id))
+      )
     },
     isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
     isEditing: () => editor.isOpen(),
