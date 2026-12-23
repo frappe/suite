@@ -32,14 +32,14 @@ function thread(
 const FIRST = thread('first')
 const SECOND = thread('second')
 
-function watchThreads(listed: DocumentThread[], readAt = ref<number | null>(1)) {
+function watchThreads(listed: DocumentThread[], readAt = ref<number | null>(1), user = 'ann') {
   const threads = shallowRef(listed)
   const open = ref<string | null>(null)
   const scope = effectScope()
   scopes.push(scope)
   const seen = scope.run(() =>
     useSeenThreads({
-      user: 'ann',
+      user,
       node: 'doc-1',
       threads: () => threads.value,
       readAt: () => readAt.value,
@@ -53,7 +53,7 @@ function watchThreads(listed: DocumentThread[], readAt = ref<number | null>(1)) 
   return { threads, open, seen, unread }
 }
 
-const KEY = 'suite:writer-seen-threads:ann:doc-1'
+const KEY = 'suite:seen-threads:ann:doc-1'
 const REPLIED = thread('first', [...FIRST.comments, said('first-2', '2026-10-01 10:00:00')])
 
 describe('the marks kept on this device', () => {
@@ -99,6 +99,10 @@ describe('the marks kept on this device', () => {
 
 describe('which threads changed since last opened', () => {
   it('shows none unread on a document first opened on this device, and keeps that', () => {
+    localStorage.setItem(
+      'suite:writer-seen-threads:ann:doc-1',
+      JSON.stringify({ first: { mark: 'stale', at: 1 } }),
+    )
     const { unread } = watchThreads([FIRST, SECOND])
 
     expect([unread(), Object.keys(readSeen('ann', 'doc-1') ?? {})]).toEqual([
@@ -177,6 +181,31 @@ describe('which threads changed since last opened', () => {
     expect([whileOpen, unread()]).toEqual([['second'], []])
   })
 
+  it('keeps a thread seen when the saved copy of my reply arrives after I leave it', async () => {
+    const { threads, open, unread } = watchThreads([FIRST])
+    const mine = (modified: string) => ({ ...said('first-2', modified), author: 'ann' })
+    open.value = 'first'
+    await nextTick()
+    threads.value = [thread('first', [...FIRST.comments, mine('2026-10-01 10:00:00')])]
+    await nextTick()
+    open.value = null
+    await nextTick()
+
+    threads.value = [thread('first', [...FIRST.comments, mine('2026-10-01 10:00:02')])]
+    await nextTick()
+    const afterSave = unread()
+    const byAgent = { ...said('first-3', '2026-10-01 11:00:00'), author: 'ann', agent: 'Helper' }
+    threads.value = [thread('first', [...FIRST.comments, mine('2026-10-01 10:00:02'), byAgent])]
+    await nextTick()
+
+    const visitor = watchThreads([FIRST], ref<number | null>(1), 'Guest')
+    const byVisitor = { ...said('first-2', '2026-10-01 10:00:00'), author: 'Guest' }
+    visitor.threads.value = [thread('first', [...FIRST.comments, byVisitor])]
+    await nextTick()
+
+    expect([afterSave, unread(), visitor.unread()]).toEqual([[], ['first'], ['first']])
+  })
+
   it('keeps a thread seen across a reload once opened', async () => {
     const { threads, seen } = watchThreads([FIRST, SECOND])
     threads.value = [thread('first', [...FIRST.comments, said('first-2', '2026-10-01 10:00:00')])]
@@ -192,14 +221,14 @@ describe('which threads changed since last opened', () => {
     threads.value = [thread('first', [...FIRST.comments, said('first-2', '2026-10-01 10:00:00')])]
     const before = unread()
     const { seen: otherTab } = watchThreads(threads.value)
-    const oldValue = localStorage.getItem('suite:writer-seen-threads:ann:doc-1')
+    const oldValue = localStorage.getItem('suite:seen-threads:ann:doc-1')
 
     otherTab.markSeen('first')
     window.dispatchEvent(
       new StorageEvent('storage', {
-        key: 'suite:writer-seen-threads:ann:doc-1',
+        key: 'suite:seen-threads:ann:doc-1',
         oldValue,
-        newValue: localStorage.getItem('suite:writer-seen-threads:ann:doc-1'),
+        newValue: localStorage.getItem('suite:seen-threads:ann:doc-1'),
       }),
     )
 
@@ -224,27 +253,24 @@ describe('which threads changed since last opened', () => {
 
   it('keeps the thread open here seen when another tab’s older marks arrive, without writing them back', async () => {
     const { threads, open, unread } = watchThreads([FIRST])
-    const older = localStorage.getItem('suite:writer-seen-threads:ann:doc-1')
+    const older = localStorage.getItem('suite:seen-threads:ann:doc-1')
     open.value = 'first'
     threads.value = [thread('first', [...FIRST.comments, said('first-2', '2026-10-01 10:00:00')])]
     await nextTick()
-    localStorage.setItem('suite:writer-seen-threads:ann:doc-1', older!)
+    localStorage.setItem('suite:seen-threads:ann:doc-1', older!)
 
     window.dispatchEvent(
-      new StorageEvent('storage', { key: 'suite:writer-seen-threads:ann:doc-1', newValue: older }),
+      new StorageEvent('storage', { key: 'suite:seen-threads:ann:doc-1', newValue: older }),
     )
 
-    expect([unread(), localStorage.getItem('suite:writer-seen-threads:ann:doc-1')]).toEqual([
-      [],
-      older,
-    ])
+    expect([unread(), localStorage.getItem('suite:seen-threads:ann:doc-1')]).toEqual([[], older])
   })
 
   it('keeps its marks when another document’s marks change on this device', () => {
     const { unread } = watchThreads([FIRST])
 
     window.dispatchEvent(
-      new StorageEvent('storage', { key: 'suite:writer-seen-threads:ann:doc-2', newValue: '{}' }),
+      new StorageEvent('storage', { key: 'suite:seen-threads:ann:doc-2', newValue: '{}' }),
     )
 
     expect(unread()).toEqual([])
