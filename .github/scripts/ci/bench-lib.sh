@@ -11,16 +11,35 @@ system() {
   sudo ldconfig
 }
 
+# The server out of its image, with a data directory made once: a thirtieth of the image to download, and no first start.
+mariadb_files="$HOME/.cache/mariadb"
+pack_mariadb() {
+  rm -rf "$mariadb_files"; mkdir -p "$mariadb_files"
+  docker run --rm --entrypoint bash "$1" -c '
+    set -e
+    mkdir -p /out/lib /out/share
+    mariadb-install-db --user=mysql --datadir=/out/data --auth-root-authentication-method=normal --skip-test-db --innodb-log-file-size=48M >&2
+    cp /usr/sbin/mariadbd /out/
+    ldd /usr/sbin/mariadbd | grep -o "/[^ ]*" | xargs cp -L -t /out/lib
+    cp -r /usr/share/mysql/english /usr/share/mysql/charsets /out/share/
+    tar -C /out -cf - .' | tar -C "$mariadb_files" --no-same-owner -xf -
+}
+
 start_mariadb() {
-  docker run --detach --name mariadb --network host --tmpfs /var/lib/mysql:rw,size=2g \
-    --env MARIADB_ROOT_PASSWORD=root --env MARIADB_ROOT_HOST=% "$1" \
+  local data="$RUNNER_TEMP/mysql"
+  [[ -x "$mariadb_files/mariadbd" ]] || pack_mariadb "$1"
+  mkdir -p "$RUNNER_TEMP/bench-logs"
+  cp -r --sparse=always "$mariadb_files/data" "$data"
+  echo "GRANT ALL ON *.* TO root@'%' IDENTIFIED BY 'root' WITH GRANT OPTION;" > "$data.sql"
+  "$mariadb_files"/lib/ld-linux-* --library-path "$mariadb_files/lib" "$mariadb_files/mariadbd" --no-defaults \
+    --datadir="$data" --socket="$data.sock" --pid-file="$data.pid" --init-file="$data.sql" --port=3306 --skip-name-resolve \
+    --lc-messages-dir="$mariadb_files/share" --character-sets-dir="$mariadb_files/share/charsets" \
     --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci \
-    --innodb-flush-log-at-trx-commit=0 --sync-binlog=0 --skip-log-bin \
-    --innodb-buffer-pool-size=512M --table-open-cache=4000 > /dev/null
+    --innodb-log-file-size=48M --innodb-flush-log-at-trx-commit=0 --innodb-flush-method=nosync --sync-binlog=0 --skip-log-bin \
+    --innodb-buffer-pool-size=512M --table-open-cache=4000 > "$RUNNER_TEMP/bench-logs/mariadb.log" 2>&1 &
 }
 
 wait_for_mariadb() {
-  # The image runs a first server without networking while it initialises, so only TCP counts.
   printf '[client]\nskip-ssl\n' > "$HOME/.my.cnf"
   timeout 60 bash -c 'until mariadb --host=127.0.0.1 --port=3306 --user=root -e "SELECT 1" > /dev/null 2>&1; do sleep 0.2; done'
 }

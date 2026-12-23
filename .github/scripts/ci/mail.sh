@@ -27,4 +27,11 @@ modules="$RUNNER_TEMP/mail-modules"
 (cd apps/suite && { grep -rl StalwartIntegrationTestCase --include='test_*.py' suite; echo suite/mail/tests/test_automation_sieve_compiles.py; }) \
   | sort -u | sed 's#/#.#g; s#\.py$##' > "$modules"
 export TYPE=server
-pilot frappe --site "$site" run-tests --app suite --module-list-path "$modules" --workers "${WORKERS:-6}" --retries 1
+run() { pilot frappe --site "$site" run-tests --app suite --module-list-path "$modules" --workers "${WORKERS:-6}" --retries 1 2>&1 | tee "$RUNNER_TEMP/mail-tests.log"; }
+if ! run; then
+  # A retry repeats a test but not a class whose setup failed, and setup waits on three services.
+  sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mail-tests.log" | sed -nE 's/^ *(ERROR|FAIL) +[^ ]+ \((.*)\)$/\2/p' | sed -E 's/\.[A-Z].*//' | sort -u > "$modules"
+  [[ -s "$modules" ]] || exit 1
+  echo "::warning::Running these again: $(paste -sd' ' "$modules")"
+  run
+fi

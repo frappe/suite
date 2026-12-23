@@ -50,24 +50,35 @@ new_site() {
     cp -a "$site_cache/$site" sites/
   else
     pilot new-site "$site" --admin-password admin --apps frappe suite --skip-assets
+    [[ "$(site_config "$site" .db_type)" == sqlite ]]
+    merge_site_config "$site" '{"allow_tests": true, "throttle_user_limit": 1000, "pause_scheduler": 1}'
+    pilot frappe --site "$site" disable-scheduler
     mkdir -p "$site_cache"
     cp -a "sites/$site" "$site_cache/"
   fi
-  [[ "$(site_config "$site" .db_type)" == sqlite ]]
-  merge_site_config "$site" '{"allow_tests": true, "throttle_user_limit": 1000, "pause_scheduler": 1}'
-  pilot frappe --site "$site" disable-scheduler
+}
+
+# The generated contracts are the ones committed.
+contracts() {
+  cd "$bench"
   pilot frappe --site "$site" execute suite.composition.contract.write_all
   git -C apps/suite diff --exit-code --stat -- ':(glob)frontend/src/**/contract.json'
 }
 
 mypy() { cd "$bench/apps/suite"; ../../env/bin/mypy; }
 
+# Some tests and the judge read yjs, which a bench with cached bundles has not installed.
+yjs_package() {
+  cd "$bench/apps/suite"
+  [[ ! -d node_modules/yjs ]] || return 0
+  npm install --silent --no-audit --no-fund --no-package-lock --prefix "$RUNNER_TEMP/yjs" "yjs@$(jq -r .dependencies.yjs package.json)"
+  mkdir -p node_modules
+  ln -s "$RUNNER_TEMP/yjs/node_modules/yjs" node_modules/yjs
+}
+
 yjs() {
   cd "$bench"
   ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
-  # The judge needs yjs alone, which a bench with cached bundles has not installed.
-  [[ -d apps/suite/node_modules/yjs ]] || npm install --silent --no-audit --no-fund --no-package-lock --prefix "$RUNNER_TEMP/yjs" "yjs@$(jq -r .dependencies.yjs apps/suite/package.json)"
-  [[ -d apps/suite/node_modules/yjs ]] || { mkdir -p apps/suite/node_modules; ln -s "$RUNNER_TEMP/yjs/node_modules/yjs" apps/suite/node_modules/yjs; }
   node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
 }
 
@@ -77,5 +88,6 @@ task suite frappe_head
 task queues system
 task bundles suite
 task new_site suite queues
-[[ "${SKIP_CHECKS:-}" == 1 ]] || { task mypy suite; task yjs bundles; }
+task yjs_package bundles
+[[ "${SKIP_CHECKS:-}" == 1 ]] || { task contracts new_site; task mypy suite; task yjs yjs_package; }
 finish

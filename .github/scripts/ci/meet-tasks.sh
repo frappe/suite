@@ -1,4 +1,4 @@
-# The media servers Meet's E2E suite needs, as extra tasks for bench-up.sh. MEET_E2E_BACKEND: sfu or flock.
+# Flock, the media server Meet's E2E suite calls through, as extra tasks for bench-up.sh.
 flock="$HOME/flock"
 flock_ref=d3052f819fe3b794dfa75ab20a1ac350a3527e2c
 media_ip="$(hostname -I | awk '{print $1}')"
@@ -6,28 +6,19 @@ logs="$RUNNER_TEMP/bench-logs"; mkdir -p "$logs"
 
 wait_url() { curl --fail --silent --show-error --output /dev/null --retry 60 --retry-all-errors --retry-delay 1 --retry-max-time 60 "$1"; }
 
-sfu() {
-  cd "$GITHUB_WORKSPACE/suite/meet/sfu-server"
-  yarn install --frozen-lockfile --non-interactive
-  yarn build
-  NODE_ENV=development PORT=3000 HOST=0.0.0.0 JWT_SECRET=e2e-test-secret-key-12345 MEDIASOUP_NUM_WORKERS=2 \
-    SOCKET_PING_INTERVAL=1000 SOCKET_PING_TIMEOUT=3000 WEBRTC_LISTEN_IP="$media_ip" WEBRTC_ANNOUNCED_IP="$media_ip" \
-    nohup yarn start > "$logs/sfu.log" 2>&1 &
-  wait_url http://127.0.0.1:3000/health
-}
-
-flock_source() {
+# The build comes from the cache where the job restored one.
+flock_build() {
+  [[ ! -f "$flock/packages/server/dist/index.js" ]] || return 0
   git init --quiet "$flock"
   cd "$flock"
   git fetch --quiet --depth 1 https://github.com/frappe/flock "$flock_ref"
   git checkout --quiet FETCH_HEAD
-}
-
-flock_server() {
-  cd "$flock"
+  # Two yarns that fill one cache at once corrupt it.
+  export YARN_CACHE_FOLDER="$RUNNER_TEMP/flock-yarn"
   yarn install --frozen-lockfile --non-interactive --ignore-engines --ignore-scripts
   ./scripts/fetch-mediasoup.sh
   yarn --ignore-engines build
+  rm -rf .git
 }
 
 # Flock's control plane is a Frappe app, so it runs as a second site of this bench.
@@ -59,13 +50,15 @@ flock_gateway() {
     --kwargs "$(jq -c '{flock_url: "http://127.0.0.1:7880", flock_project: .id, flock_secret: .secret}' "$flock/.dev/data/backend-alpha.json")"
 }
 
-firefox_libraries() { cd "$GITHUB_WORKSPACE/e2e"; yarn -s playwright install-deps firefox; }
+firefox_libraries() {
+  local firefox
+  firefox="$(dirname "$(find ~/.cache/ms-playwright -name libxul.so | head -1)")"
+  LD_LIBRARY_PATH="$firefox" ldd "$firefox/libxul.so" | grep "not found" || return 0
+  cd "$GITHUB_WORKSPACE/e2e"
+  yarn -s playwright install-deps firefox
+}
 
-task sfu
-task firefox_libraries e2e_deps
-if [[ "$MEET_E2E_BACKEND" == flock ]]; then
-  task flock_source
-  task flock_server flock_source
-  task flock_control flock_source suite_site
-  task flock_gateway flock_server flock_control
-fi
+task firefox_libraries browsers
+task flock_build
+task flock_control flock_build suite_site
+task flock_gateway flock_control

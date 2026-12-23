@@ -14,7 +14,7 @@ site=suite.localhost
 snapshot="$HOME/.cache/frappe-site"
 suite_snapshot="$HOME/.cache/suite-site"
 
-mdb() { start_mariadb "${MARIADB_IMAGE:-mariadb:10.6}"; wait_for_mariadb; }
+mdb() { start_mariadb mariadb:10.6; wait_for_mariadb || { cat "$RUNNER_TEMP/bench-logs/mariadb.log"; return 1; }; }
 
 suite() {
   rm -rf "$bench/apps/suite"

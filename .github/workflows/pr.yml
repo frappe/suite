@@ -251,6 +251,11 @@ jobs:
       - *keys
       - *node
       - parallel:
+          - &mariadb
+            uses: actions/cache@v6
+            with:
+              path: ~/.cache/mariadb
+              key: ${{ steps.keys.outputs.mariadb }}
           - &frappe_site
             uses: actions/cache@v6
             with:
@@ -303,8 +308,14 @@ jobs:
       - *node
       - parallel:
           - uses: ./.github/actions/runtime
+          - *mariadb
           - *frappe_site
           - *suite_site
+          - uses: actions/cache@v6
+            if: startsWith(matrix.job, 'meet')
+            with:
+              path: ~/flock
+              key: ${{ steps.keys.outputs.flock }}
           - uses: actions/cache/restore@v6
             with:
               path: ~/.cache/e2e-timings
