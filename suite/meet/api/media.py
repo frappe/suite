@@ -13,6 +13,7 @@ from suite.meet.api.meeting import (
     complete_guest_join,
     guest_join_identity,
 )
+from suite.meet.call_keys import CallKeys
 from suite.meet.media_route import subject
 from suite.meet.speech_context import make_hints
 from suite.meet.utils.user import get_user_info, validate_guest_name
@@ -388,6 +389,8 @@ def status(
         role="host" if room.owner == user else "cohost" if room.is_host_or_cohost(user) else "member",
         mute=slot.get("mute"),
     )
+    if call.get("encrypted"):
+        response["keys_revision"] = CallKeys(call_id, call["connections"]).revision()
     member_users = room.get_members()
     response["chatAvatars"] = {
         subject(member): avatar

@@ -30,3 +30,30 @@ export function encodeInfo(s: string): Uint8Array<ArrayBuffer> {
   out.set(src)
   return out
 }
+
+export async function deriveContentKey(
+  secret: Uint8Array<ArrayBuffer>,
+  info: string,
+): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey'])
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: encodeInfo(info) },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+export async function sessionFingerprintOf(
+  secret: Uint8Array<ArrayBuffer>,
+  keyVersion: number,
+): Promise<string> {
+  const prefix = new TextEncoder().encode(`meet-e2ee-session|${keyVersion}|`)
+  const input = new Uint8Array(prefix.length + secret.length)
+  input.set(prefix, 0)
+  input.set(secret, prefix.length)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input)).slice(0, 16)
+  const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0').toUpperCase())
+  return hex.join('').replace(/.{4}(?=.)/g, '$& ')
+}

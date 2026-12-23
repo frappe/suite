@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue'
 
+import { useE2EEState } from '../composables/useE2EEState'
 import type {
   MeetingRecoveryState,
   RecoveryTimelineEntry,
@@ -323,7 +324,13 @@ export function usePlatformDiagnostics(options: {
   }
 
   return {
-    statsSource: { snapshot: statsSnapshot, error, lifecycleState, recoveryTimeline },
+    statsSource: {
+      snapshot: statsSnapshot,
+      error,
+      lifecycleState,
+      recoveryTimeline,
+      encryptionActive: useE2EEState().isContextReady,
+    },
     buildProblemReport,
   }
 }

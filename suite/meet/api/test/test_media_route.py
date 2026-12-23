@@ -101,16 +101,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             self.assertEqual(exclusion.call_args.args[-1], "release")
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
-    def test_encrypted_room_uses_meet_even_when_it_is_opted_in(self):
-        meeting_id = create()
-        room = frappe.get_doc("Meet Room", meeting_id)
-        room.enable_e2ee()
-        with (
-            patch.dict(frappe.conf, {"meet_media_platform": PLATFORM}),
-            patch("suite.meet.media_route.flock_rooms", return_value={meeting_id}),
-        ):
-            self.assertEqual(route(meeting_id), {"backend": "meet"})
-
     def test_rooms_listed_in_meet_settings_call_flock_where_suite_cloud_points(self):
         meeting_id = create()
         room = frappe.get_doc("Meet Room", meeting_id)
@@ -140,6 +130,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "exclusion_url": "https://sfu.example.test",
                     "transport": "direct-or-relay",
                     "grant_ttl": 300,
+                    "encrypted": False,
                 },
             )
             self.assertTrue(media_route.enabled())
@@ -197,7 +188,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         self.assertEqual(release_media_pin(meeting_id), {"released": True})
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
-    def test_e2e_backend_toggle_requires_allow_tests_and_routes_non_e2ee_rooms(self):
+    def test_e2e_backend_toggle_requires_allow_tests_and_routes_rooms_with_their_encryption(self):
         from suite.meet.api.test_helpers import set_media_backend
 
         room = frappe.get_doc("Meet Room", create())
@@ -219,7 +210,13 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         ):
             self.assertEqual(set_media_backend("flock"), {"backend": "flock"})
             self.assertTrue(media_route.enabled())
-            self.assertIsNotNone(media_route.configuration(room))
+            self.assertFalse(media_route.configuration(room)["encrypted"])
+            room.enable_e2ee()
+            encrypted = media_route.configuration(room)
+            self.assertTrue(encrypted["encrypted"])
+            public = media_route.public_route(room, {**encrypted, "id": "c" * 32})
+            self.assertTrue(public["end_to_end_encrypted"])
+            self.assertFalse(public["e2ee_pending"])
             with patch.dict(frappe.conf, {"allow_tests": False}):
                 self.assertIsNone(media_route.configuration(room))
             self.assertEqual(set_media_backend("sfu"), {"backend": "sfu"})

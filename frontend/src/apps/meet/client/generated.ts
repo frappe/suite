@@ -1466,6 +1466,113 @@ const operationActivityVote: MutationRef<ActivityVoteInput, ActivityVoteOutput, 
     loadValidators: async () => (await import('./validators')).operationActivityVote,
   }
 
+export type KeysOfferInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  sender_id: number
+  key_package: string
+}
+
+export type KeysOfferOutput = { accepted: boolean }
+
+export type KeysOfferError = never
+
+const operationKeysOffer: MutationRef<KeysOfferInput, KeysOfferOutput, KeysOfferError> = {
+  id: 'keys_offer',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'keys.offer',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.keys.offer',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationKeysOffer,
+}
+
+export type KeysCommitInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  epoch: number
+  joined: Array<number>
+  commit?: string
+  welcome?: string
+}
+
+export type KeysCommitOutput = { accepted: boolean }
+
+export type KeysCommitError = never
+
+const operationKeysCommit: MutationRef<KeysCommitInput, KeysCommitOutput, KeysCommitError> = {
+  id: 'keys_commit',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'keys.commit',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.keys.commit',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationKeysCommit,
+}
+
+export type KeysChangesOutputKeyEpoch = {
+  epoch: number
+  commit: string | null
+  joined: Array<number>
+  welcome?: string
+}
+
+export type KeysChangesOutputKeyMember = {
+  participant: string
+  sender_id: number
+  key_package: string
+  keyed: boolean
+}
+
+export type KeysChangesInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  after: number
+}
+
+export type KeysChangesOutput = {
+  revision: number
+  epoch: number
+  epochs: Array<KeysChangesOutputKeyEpoch>
+  members: Array<KeysChangesOutputKeyMember>
+}
+
+export type KeysChangesError = never
+
+const operationKeysChanges: MutationRef<KeysChangesInput, KeysChangesOutput, KeysChangesError> = {
+  id: 'keys_changes',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'keys.changes',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.keys.changes',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationKeysChanges,
+}
+
 export type RoomDocumentOutputRoomUser = { user: string }
 
 export type RoomDocumentInput = { name: string }
@@ -1782,5 +1889,10 @@ export const api = {
     hand: operationActivityHand,
     create_poll: operationActivityCreatePoll,
     vote: operationActivityVote,
+  },
+  keys: {
+    offer: operationKeysOffer,
+    commit: operationKeysCommit,
+    changes: operationKeysChanges,
   },
 } as const

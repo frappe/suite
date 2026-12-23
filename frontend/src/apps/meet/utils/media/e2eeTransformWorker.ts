@@ -13,6 +13,8 @@ import {
 } from './frameCodec'
 
 const REPLAY_WINDOW = 100
+const SENDER_SWITCH_DELAY_MS = 500
+const RETAINED_KEY_MS = 2000
 
 const SENDER_KEY_CACHE_MAX = 64
 const DUMMY_VERIFY_MSG = new Uint8Array(0)
@@ -25,8 +27,8 @@ type EncodedFrame = {
 
 type WorkerOptions = {
   direction: 'send' | 'recv'
-  meetingSecret: Uint8Array<ArrayBuffer>
-  keyVersion: number
+  meetingSecret?: Uint8Array<ArrayBuffer>
+  keyVersion?: number
   senderId: number
   mediaType: string
   senderSigningPrivateKey?: CryptoKey
@@ -39,6 +41,7 @@ type WorkerMessage =
       type: 'updateContext'
       meetingSecret: Uint8Array<ArrayBuffer>
       keyVersion: number
+      senderId?: number
       senderSigningPrivateKey?: CryptoKey
       senderSigningPubs: Array<[number, CryptoKey]>
     }
@@ -73,8 +76,13 @@ class SendState {
     private signingPrivateKey: CryptoKey,
   ) {}
 
-  updateContext(meetingSecret: Uint8Array<ArrayBuffer>, signingPrivateKey: CryptoKey): void {
+  updateContext(
+    meetingSecret: Uint8Array<ArrayBuffer>,
+    signingPrivateKey: CryptoKey,
+    senderId = this.senderId,
+  ): void {
     this.meetingSecret.fill(0)
+    this.senderId = senderId
     this.meetingSecret = meetingSecret
     this.signingPrivateKey = signingPrivateKey
     this.nextGeneration = 0
@@ -313,6 +321,9 @@ let activeKeyVersion: number | null = null
 let activeMeetingSecret: Uint8Array<ArrayBuffer> | null = null
 let activeSenderSigningPrivateKey: CryptoKey | null = null
 let activeSenderSigningPubs: Array<[number, CryptoKey]> | null = null
+let activeSenderId: number | null = null
+let retainedRecvStates: { state: RecvState; keyVersion: number }[] = []
+let pendingSwitches: ReturnType<typeof setTimeout>[] = []
 let pendingRecvPrewarm: {
   mediaType: string
   senderSigningPubs: Array<[number, CryptoKey]>
@@ -326,9 +337,58 @@ async function applyPendingPrewarm(state: RecvState): Promise<void> {
   await state.prewarmFrameKeys(mediaType)
 }
 
+function updateContext(context: Extract<WorkerMessage, { type: 'updateContext' }>): void {
+  if (recvState && activeKeyVersion !== null && context.keyVersion !== activeKeyVersion) {
+    const retained = { state: recvState, keyVersion: activeKeyVersion }
+    retainedRecvStates.push(retained)
+    setTimeout(() => {
+      retainedRecvStates = retainedRecvStates.filter((entry) => entry !== retained)
+      retained.state.wipe()
+    }, RETAINED_KEY_MS)
+    recvState = null
+  }
+  activeKeyVersion = context.keyVersion
+  activeMeetingSecret = context.meetingSecret
+  activeSenderId = context.senderId ?? activeSenderId
+  activeSenderSigningPrivateKey = context.senderSigningPrivateKey ?? null
+  activeSenderSigningPubs = context.senderSigningPubs
+  if (sendState && context.senderSigningPrivateKey) {
+    sendState.updateContext(
+      context.meetingSecret,
+      context.senderSigningPrivateKey,
+      context.senderId,
+    )
+  }
+  if (recvState) {
+    recvState.updateContext(context.meetingSecret, context.senderSigningPubs)
+  } else {
+    pendingRecvPrewarm = {
+      mediaType: pendingRecvPrewarm?.mediaType ?? 'video',
+      senderSigningPubs: Array.from(
+        new Map([...(pendingRecvPrewarm?.senderSigningPubs ?? []), ...context.senderSigningPubs]),
+      ),
+    }
+  }
+}
+
+async function decryptRetained(
+  frame: EncodedFrame,
+  mediaType: string,
+): Promise<EncodedFrame | null> {
+  for (const { state, keyVersion } of retainedRecvStates) {
+    const decrypted = await state.decrypt(frame, keyVersion, mediaType)
+    if (decrypted) return decrypted
+  }
+  return null
+}
+
 self.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
   if (event.data.type === 'addSenderSigningPub') {
     recvState?.setSenderSigningPub(event.data.senderId, event.data.signingPub)
+    activeSenderSigningPubs = [
+      ...(activeSenderSigningPubs ?? []),
+      [event.data.senderId, event.data.signingPub],
+    ]
     if (recvState) {
       void recvState.warmSigningPub(event.data.signingPub)
     } else {
@@ -342,12 +402,11 @@ self.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
   }
   if (event.data.type === 'prewarm') {
     const incoming = event.data
-    if (recvState) {
+    const state = recvState
+    if (state) {
       void (async () => {
-        await Promise.all(
-          incoming.senderSigningPubs.map(([, pub]) => recvState?.warmSigningPub(pub)),
-        )
-        await recvState.prewarmFrameKeys(incoming.mediaType)
+        await Promise.all(incoming.senderSigningPubs.map(([, pub]) => state.warmSigningPub(pub)))
+        await state.prewarmFrameKeys(incoming.mediaType)
       })()
       return
     }
@@ -365,31 +424,25 @@ self.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
     return
   }
   if (event.data.type === 'updateContext') {
-    activeKeyVersion = event.data.keyVersion
-    activeMeetingSecret = event.data.meetingSecret
-    activeSenderSigningPrivateKey = event.data.senderSigningPrivateKey ?? null
-    activeSenderSigningPubs = event.data.senderSigningPubs
-    if (sendState && event.data.senderSigningPrivateKey) {
-      sendState.updateContext(event.data.meetingSecret, event.data.senderSigningPrivateKey)
-    }
-    if (recvState) {
-      recvState.updateContext(event.data.meetingSecret, event.data.senderSigningPubs)
+    const context = event.data
+    if (sendState && context.keyVersion !== activeKeyVersion) {
+      pendingSwitches.push(
+        setTimeout(() => {
+          pendingSwitches.shift()
+          updateContext(context)
+        }, SENDER_SWITCH_DELAY_MS),
+      )
     } else {
-      const merged = new Map<number, CryptoKey>()
-      for (const [id, pub] of pendingRecvPrewarm?.senderSigningPubs ?? []) {
-        merged.set(id, pub)
-      }
-      for (const [id, pub] of event.data.senderSigningPubs) {
-        merged.set(id, pub)
-      }
-      pendingRecvPrewarm = {
-        mediaType: pendingRecvPrewarm?.mediaType ?? 'video',
-        senderSigningPubs: Array.from(merged.entries()),
-      }
+      updateContext(context)
     }
     return
   }
   if (event.data.type === 'wipe') {
+    pendingSwitches.forEach(clearTimeout)
+    pendingSwitches = []
+    retainedRecvStates.forEach(({ state }) => state.wipe())
+    retainedRecvStates = []
+    activeSenderId = null
     recvState?.wipe()
     sendState?.wipe()
     recvState = null
@@ -414,8 +467,8 @@ self.addEventListener('rtctransform', (event: Event) => {
     }
   ).transformer
   const options = transformer.options
-  activeKeyVersion = activeKeyVersion ?? options.keyVersion
-  activeMeetingSecret = activeMeetingSecret ?? options.meetingSecret
+  activeKeyVersion = activeKeyVersion ?? options.keyVersion ?? null
+  activeMeetingSecret = activeMeetingSecret ?? options.meetingSecret ?? null
   activeSenderSigningPrivateKey =
     activeSenderSigningPrivateKey ?? options.senderSigningPrivateKey ?? null
   activeSenderSigningPubs = activeSenderSigningPubs ?? options.senderSigningPubs ?? []
@@ -423,30 +476,31 @@ self.addEventListener('rtctransform', (event: Event) => {
   const transform = new TransformStream<EncodedFrame, EncodedFrame>({
     async transform(frame, controller) {
       if (options.direction === 'send') {
-        if (!activeSenderSigningPrivateKey || !activeMeetingSecret) return
+        if (!activeSenderSigningPrivateKey || !activeMeetingSecret || activeKeyVersion === null)
+          return
         if (!sendState) {
           sendState = new SendState(
             activeMeetingSecret,
-            options.senderId,
+            activeSenderId ?? options.senderId,
             options.mediaType,
             activeSenderSigningPrivateKey,
           )
         }
-        const encrypted = await sendState.encrypt(frame, activeKeyVersion ?? options.keyVersion)
+        const encrypted = await sendState.encrypt(frame, activeKeyVersion)
         if (encrypted) controller.enqueue(encrypted)
         return
       }
 
-      if (!activeMeetingSecret) return
-      if (!recvState) {
-        recvState = new RecvState(activeMeetingSecret, activeSenderSigningPubs ?? [])
-      }
-      await applyPendingPrewarm(recvState)
-      const decrypted = await recvState.decrypt(
-        frame,
-        activeKeyVersion ?? options.keyVersion,
-        options.mediaType,
-      )
+      if (!activeMeetingSecret || activeKeyVersion === null) return
+      const state = (recvState ??= new RecvState(
+        activeMeetingSecret,
+        activeSenderSigningPubs ?? [],
+      ))
+      const keyVersion = activeKeyVersion
+      await applyPendingPrewarm(state)
+      const decrypted =
+        (await state.decrypt(frame, keyVersion, options.mediaType)) ??
+        (await decryptRetained(frame, options.mediaType))
       if (decrypted) controller.enqueue(decrypted)
     },
   })

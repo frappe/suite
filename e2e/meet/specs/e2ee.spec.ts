@@ -1,17 +1,35 @@
 import type { Page } from "@playwright/test";
 
-import { appUrl, expect, joinFromPreview, joinHostAndGuest, test } from "../fixtures/test";
+import { appUrl, expect, joinFromPreview, joinHostAndGuest, test as base } from "../fixtures/test";
 import { meetHostName } from "../helpers/auth";
 import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
+import { clearMeetingRateLimits } from "../helpers/meeting";
 import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
+
+const test = base.extend({
+	createMeeting: async ({ createMeeting, hostPage }, use) => {
+		await use(async (meetingType) => {
+			const meetingId = await createMeeting(meetingType);
+			if (isFlockBackend) {
+				const response = await hostPage.request.post(
+					`/api/v2/document/Meet Room/${meetingId}/method/enable_e2ee`,
+				);
+				expect(response.ok()).toBe(true);
+			}
+			return meetingId;
+		});
+	},
+});
+
+const slowFirefoxLeave = "Flock keeps a Firefox participant who navigates away for over a minute";
 
 async function expectParticipantsAndVideo(hostPage: Page, guestPage: Page, guestName: string): Promise<void> {
 	await Promise.all([
-		expect(hostPage.locator("[data-participant-id]")).toHaveCount(2, {
+		expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
 			timeout: 30_000,
 		}),
-		expect(guestPage.locator("[data-participant-id]")).toHaveCount(2, {
+		expect(guestPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
 			timeout: 30_000,
 		}),
 	]);
@@ -28,6 +46,7 @@ async function openMeetingAccessSettings(page: Page): Promise<void> {
 }
 
 async function enableE2EEInSettings(page: Page): Promise<void> {
+	if (isFlockBackend) return;
 	await openMeetingAccessSettings(page);
 	const toggle = page.getByRole("switch", { name: "End-to-end encryption" });
 	await expect(toggle).toBeVisible();
@@ -96,7 +115,10 @@ function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 }
 
 test.describe("E2EE", () => {
-	test.skip(({ browserName }) => isFlockBackend || browserName === "firefox", "E2EE runs on legacy SFU in Chromium");
+	test.skip(
+		({ browserName }) => browserName === "firefox" && !isFlockBackend,
+		"E2EE on the legacy SFU runs in Chromium",
+	);
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
 		const meetingId = await createMeeting();
 		const guestName = "Guest E2EE";
@@ -112,13 +134,49 @@ test.describe("E2EE", () => {
 		hostErrors.assertNoErrors();
 	});
 
+	test("Flock carries only encrypted media and Suite only encrypted chat", async ({
+		hostPage,
+		createMeeting,
+		createParticipant,
+	}) => {
+		test.skip(!isFlockBackend, "The Flock call page attaches its own transforms");
+		const meetingId = await createMeeting();
+		const [reader, bystander] = [await createParticipant(), await createParticipant()];
+		await bystander.page.addInitScript(() => {
+			Object.defineProperty(RTCRtpReceiver.prototype, "transform", { set() {} });
+		});
+		await joinHostAndGuest(hostPage, reader, meetingId, "Reader");
+		await bystander.joinAsGuest(meetingId, "Bystander");
+		await Promise.all([
+			expectRemoteVideoReceiving(reader.page, meetHostName),
+			expectRemoteVideoReceiving(reader.page, "Bystander"),
+		]);
+		const undecrypted = bystander.page
+			.locator("[data-testid^='participant-tile-']", { hasText: meetHostName })
+			.locator("video")
+			.first();
+		await expect(undecrypted).toBeAttached();
+		expect(await undecrypted.evaluate((video: HTMLVideoElement) => video.currentTime)).toBe(0);
+
+		const sent = hostPage.waitForRequest(/suite\.meet\.api\.chat\.send$/);
+		await hostPage.getByRole("button", { name: "Show chat" }).click();
+		await hostPage.getByPlaceholder("Type a message").fill("quarterly numbers");
+		await hostPage.getByRole("button", { name: "Send message" }).click();
+		expect((await sent).postDataJSON().message).toMatch(/^e2ee:\d+:/);
+		await reader.page.getByRole("button", { name: "Show chat" }).click();
+		await expect(
+			reader.page.getByTestId("chat-panel").getByText("quarterly numbers", { exact: true }),
+		).toBeVisible();
+	});
+
 	test.describe("heavy coverage", () => {
 		test.describe.configure({ timeout: 90_000 });
 
 		test(
 			"a participant can rejoin an E2EE meeting after leaving",
 			{ tag: "@meet-group-2" },
-			async ({ hostPage, createMeeting, createParticipant }) => {
+			async ({ browserName, hostPage, createMeeting, createParticipant }) => {
+				test.skip(isFlockBackend && browserName === "firefox", slowFirefoxLeave);
 				const meetingId = await createMeeting();
 				const guestName = "Guest Rejoin E2EE";
 				const guest = await createParticipant();
@@ -138,7 +196,8 @@ test.describe("E2EE", () => {
 				]);
 
 				await guest.page.goto(appUrl("/meet/"));
-				await expect(hostPage.locator("[data-participant-id]")).toHaveCount(1, {
+				await clearMeetingRateLimits(hostPage.request);
+				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(1, {
 					timeout: 30_000,
 				});
 
@@ -146,10 +205,10 @@ test.describe("E2EE", () => {
 				const guestErrors = capturePageErrors(guest.page, ["refresh_sfu_token", "403 (FORBIDDEN)"]);
 				await guest.joinAsGuest(meetingId, guestName);
 
-				await expect(hostPage.locator("[data-participant-id]")).toHaveCount(2, {
+				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
 					timeout: 30_000,
 				});
-				await expect(guest.page.locator("[data-participant-id]")).toHaveCount(2, {
+				await expect(guest.page.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
 					timeout: 30_000,
 				});
 				await Promise.all([
@@ -164,7 +223,8 @@ test.describe("E2EE", () => {
 		test(
 			"the host can leave and rejoin an E2EE meeting while a guest stays",
 			{ tag: "@meet-group-2" },
-			async ({ hostPage, createMeeting, createParticipant }) => {
+			async ({ browserName, hostPage, createMeeting, createParticipant }) => {
+				test.skip(isFlockBackend && browserName === "firefox", slowFirefoxLeave);
 				const meetingId = await createMeeting();
 				const guestName = "Guest Host Rejoin E2EE";
 				const guest = await createParticipant();
@@ -184,8 +244,9 @@ test.describe("E2EE", () => {
 				]);
 
 				await hostPage.goto(appUrl("/meet/"));
+				await clearMeetingRateLimits(hostPage.request);
 
-				await expect(guest.page.locator("[data-participant-id]")).toHaveCount(1, {
+				await expect(guest.page.locator("[data-participant-id]:not(audio)")).toHaveCount(1, {
 					timeout: 30_000,
 				});
 				await expect(guest.page.getByRole("toolbar", { name: "Meeting controls" })).toBeVisible();
@@ -197,10 +258,10 @@ test.describe("E2EE", () => {
 				await hostPage.goto(appUrl(`/meet/${meetingId}`));
 				await joinFromPreview(hostPage);
 
-				await expect(hostPage.locator("[data-participant-id]")).toHaveCount(2, {
+				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
 					timeout: 45_000,
 				});
-				await expect(guest.page.locator("[data-participant-id]")).toHaveCount(2, {
+				await expect(guest.page.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
 					timeout: 45_000,
 				});
 
@@ -273,16 +334,16 @@ test.describe("E2EE", () => {
 				await guestC.joinAsGuest(meetingId, guestCName);
 
 				await Promise.all([
-					expect(hostPage.locator("[data-participant-id]")).toHaveCount(4, {
+					expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(4, {
 						timeout: 45_000,
 					}),
-					expect(guestA.page.locator("[data-participant-id]")).toHaveCount(4, {
+					expect(guestA.page.locator("[data-participant-id]:not(audio)")).toHaveCount(4, {
 						timeout: 45_000,
 					}),
-					expect(guestB.page.locator("[data-participant-id]")).toHaveCount(4, {
+					expect(guestB.page.locator("[data-participant-id]:not(audio)")).toHaveCount(4, {
 						timeout: 45_000,
 					}),
-					expect(guestC.page.locator("[data-participant-id]")).toHaveCount(4, {
+					expect(guestC.page.locator("[data-participant-id]:not(audio)")).toHaveCount(4, {
 						timeout: 45_000,
 					}),
 				]);

@@ -55,6 +55,12 @@ import type {
   GuestRoomJoinOutput,
   GuestRoomTokenInput,
   GuestRoomTokenOutput,
+  KeysChangesInput,
+  KeysChangesOutput,
+  KeysCommitInput,
+  KeysCommitOutput,
+  KeysOfferInput,
+  KeysOfferOutput,
   MediaControlInput,
   MediaControlOutput,
   MediaEnterInput,
@@ -1974,6 +1980,144 @@ export const operationActivityVote: Validators<ActivityVoteInput, ActivityVoteOu
         type: 'object',
       },
       'activity_vote output',
+    )
+  },
+}
+
+export const operationKeysOffer: Validators<KeysOfferInput, KeysOfferOutput> = {
+  validateInput(value: unknown): asserts value is KeysOfferInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          sender_id: { title: 'Sender Id', type: 'integer' },
+          key_package: { title: 'Key Package', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'sender_id', 'key_package'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'keys_offer input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is KeysOfferOutput {
+    assertSchema(
+      value,
+      {
+        properties: { accepted: { title: 'Accepted', type: 'boolean' } },
+        required: ['accepted'],
+        title: 'KeyResult',
+        type: 'object',
+      },
+      'keys_offer output',
+    )
+  },
+}
+
+export const operationKeysCommit: Validators<KeysCommitInput, KeysCommitOutput> = {
+  validateInput(value: unknown): asserts value is KeysCommitInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          epoch: { title: 'Epoch', type: 'integer' },
+          joined: { items: { type: 'integer' }, title: 'Joined', type: 'array' },
+          commit: { title: 'Commit', type: 'string' },
+          welcome: { title: 'Welcome', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'epoch', 'joined'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'keys_commit input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is KeysCommitOutput {
+    assertSchema(
+      value,
+      {
+        properties: { accepted: { title: 'Accepted', type: 'boolean' } },
+        required: ['accepted'],
+        title: 'KeyResult',
+        type: 'object',
+      },
+      'keys_commit output',
+    )
+  },
+}
+
+export const operationKeysChanges: Validators<KeysChangesInput, KeysChangesOutput> = {
+  validateInput(value: unknown): asserts value is KeysChangesInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          after: { title: 'After', type: 'integer' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'after'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'keys_changes input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is KeysChangesOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          KeyEpoch: {
+            properties: {
+              epoch: { title: 'Epoch', type: 'integer' },
+              commit: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Commit' },
+              joined: { items: { type: 'integer' }, title: 'Joined', type: 'array' },
+              welcome: { title: 'Welcome', type: 'string' },
+            },
+            required: ['epoch', 'commit', 'joined'],
+            title: 'KeyEpoch',
+            type: 'object',
+          },
+          KeyMember: {
+            properties: {
+              participant: { title: 'Participant', type: 'string' },
+              sender_id: { title: 'Sender Id', type: 'integer' },
+              key_package: { title: 'Key Package', type: 'string' },
+              keyed: { title: 'Keyed', type: 'boolean' },
+            },
+            required: ['participant', 'sender_id', 'key_package', 'keyed'],
+            title: 'KeyMember',
+            type: 'object',
+          },
+        },
+        properties: {
+          revision: { title: 'Revision', type: 'integer' },
+          epoch: { title: 'Epoch', type: 'integer' },
+          epochs: { items: { $ref: '#/$defs/KeyEpoch' }, title: 'Epochs', type: 'array' },
+          members: { items: { $ref: '#/$defs/KeyMember' }, title: 'Members', type: 'array' },
+        },
+        required: ['revision', 'epoch', 'epochs', 'members'],
+        title: 'KeyChanges',
+        type: 'object',
+      },
+      'keys_changes output',
     )
   },
 }

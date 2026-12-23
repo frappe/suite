@@ -6,6 +6,7 @@ import { TransportError } from '@/platform/transport'
 import type { ChatTransport } from '../composables/useChat'
 import { isUnknownRecord } from '../types'
 import { SFUResponseError } from '../utils/SFUClient'
+import type { CallEncryption } from './callEncryption'
 
 const event = 'meet_chat'
 const durableEvents = new Set([
@@ -35,6 +36,7 @@ type Update = [event: string, value: unknown]
 export function createPlatformChat(
   getParams: () => HistoryInput | undefined,
   getSocket = getRealtimeSocket,
+  getEncryption: () => CallEncryption | undefined = () => undefined,
 ) {
   const listeners = new Map<string, Listener>()
   const pending = new Map<number, Update[]>()
@@ -51,8 +53,33 @@ export function createPlatformChat(
     return current
   }
 
+  let delivery = Promise.resolve()
+
   function dispatch(name: string, value: unknown) {
-    listeners.get(name)?.(value)
+    const encryption = getEncryption()
+    const listener = listeners.get(name)
+    if (!encryption || !listener) {
+      listener?.(value)
+      return
+    }
+    delivery = delivery
+      .then(async () => {
+        const opened = await encryption.open(value)
+        if (opened === undefined || listeners.get(name) !== listener) return
+        listener(name === 'chat:snapshot' ? markUnavailable(value, opened) : opened)
+      })
+      .catch((error: unknown) => console.error('Failed to deliver a chat update:', error))
+  }
+
+  function markUnavailable(sealed: unknown, opened: unknown) {
+    if (!isUnknownRecord(sealed) || !isUnknownRecord(opened)) return opened
+    const count = (messages: unknown) => (Array.isArray(messages) ? messages.length : 0)
+    return { ...opened, unavailable: count(opened.messages) < count(sealed.messages) }
+  }
+
+  async function seal(text: string) {
+    const encryption = getEncryption()
+    return encryption ? encryption.seal(text) : text
   }
 
   function flush() {
@@ -104,6 +131,7 @@ export function createPlatformChat(
       if (Array.isArray(entry) && entry[0] === 'reaction:message') {
         dispatch('reaction:message', entry[1])
       }
+      if (Array.isArray(entry) && entry[0] === 'keys:changed') getEncryption()?.update()
       return
     }
     if (
@@ -178,8 +206,9 @@ export function createPlatformChat(
       listeners.delete(name)
     },
     isConnected: () => Boolean(access),
-    async sendChatMessage(message, { clientId, replyToId } = {}) {
+    async sendChatMessage(text, { clientId, replyToId } = {}) {
       try {
+        const message = await seal(text)
         return await client.mutation(
           api.meet.chat.send,
           {
@@ -205,7 +234,7 @@ export function createPlatformChat(
     async editChatMessage(messageId, message) {
       await client.mutation(
         api.meet.chat.edit,
-        { ...params(), message_id: messageId, message },
+        { ...params(), message_id: messageId, message: await seal(message) },
         { silent: true },
       )
     },
@@ -258,12 +287,20 @@ export function createPlatformChat(
         throw new SFUResponseError(error.message)
       }
     },
-    createPoll(question: string, options: { text: string }[]) {
-      return client.mutation(
+    async createPoll(question: string, options: { text: string }[]) {
+      const texts = options.map((option) => option.text)
+      const [sealedQuestion, ...sealedOptions] = await Promise.all([question, ...texts].map(seal))
+      const poll = await client.mutation(
         api.meet.activity.create_poll,
-        { ...params(), question, options: options.map((option) => option.text) },
+        { ...params(), question: sealedQuestion, options: sealedOptions },
         { silent: true },
       )
+      if (!getEncryption()) return poll
+      return {
+        ...poll,
+        question,
+        options: poll.options.map((option, index) => ({ ...option, text: texts[index] })),
+      }
     },
     vote(pollId: string, optionId: string) {
       return client.mutation(

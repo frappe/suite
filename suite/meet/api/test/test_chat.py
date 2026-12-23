@@ -9,7 +9,7 @@ from suite.meet.api import activity, chat, media
 from suite.meet.chat_history import History
 
 
-class TestAlternateCallChat(IntegrationTestCase):
+class AlternateCallTestCase(IntegrationTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
         self.addCleanup(frappe.set_user, "Administrator")
@@ -62,6 +62,8 @@ class TestAlternateCallChat(IntegrationTestCase):
             "guest_session_token": proof,
         }
 
+
+class TestAlternateCallChat(AlternateCallTestCase):
     def test_only_the_admitted_guest_connection_can_send_or_fetch_history(self):
         admitted = self.make_guest()
         pending = self.make_guest(admitted=False)

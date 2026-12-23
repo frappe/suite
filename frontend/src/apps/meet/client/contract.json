@@ -3648,6 +3648,310 @@
       "bytes": false
     },
     {
+      "id": "keys_offer",
+      "kind": "mutation",
+      "publicName": "keys.offer",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.keys.offer",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "sender_id": {
+            "title": "Sender Id",
+            "type": "integer"
+          },
+          "key_package": {
+            "title": "Key Package",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "sender_id",
+          "key_package"
+        ],
+        "title": "KeyOffer",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "KeyResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "keys_commit",
+      "kind": "mutation",
+      "publicName": "keys.commit",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.keys.commit",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "joined": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Joined",
+            "type": "array"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "welcome": {
+            "title": "Welcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "epoch",
+          "joined"
+        ],
+        "title": "KeyCommit",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "KeyResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "keys_changes",
+      "kind": "mutation",
+      "publicName": "keys.changes",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.keys.changes",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "after": {
+            "title": "After",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "after"
+        ],
+        "title": "KeyChangesQuery",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "KeyEpoch": {
+            "properties": {
+              "epoch": {
+                "title": "Epoch",
+                "type": "integer"
+              },
+              "commit": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Commit"
+              },
+              "joined": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Joined",
+                "type": "array"
+              },
+              "welcome": {
+                "title": "Welcome",
+                "type": "string"
+              }
+            },
+            "required": [
+              "epoch",
+              "commit",
+              "joined"
+            ],
+            "title": "KeyEpoch",
+            "type": "object"
+          },
+          "KeyMember": {
+            "properties": {
+              "participant": {
+                "title": "Participant",
+                "type": "string"
+              },
+              "sender_id": {
+                "title": "Sender Id",
+                "type": "integer"
+              },
+              "key_package": {
+                "title": "Key Package",
+                "type": "string"
+              },
+              "keyed": {
+                "title": "Keyed",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "participant",
+              "sender_id",
+              "key_package",
+              "keyed"
+            ],
+            "title": "KeyMember",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "epochs": {
+            "items": {
+              "$ref": "#/$defs/KeyEpoch"
+            },
+            "title": "Epochs",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/$defs/KeyMember"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "epoch",
+          "epochs",
+          "members"
+        ],
+        "title": "KeyChanges",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "room_document",
       "kind": "query",
       "publicName": "rooms.get",

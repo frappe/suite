@@ -21,18 +21,41 @@ import {
   type Welcome,
 } from 'ts-mls'
 import { decodeKeyPackage, encodeKeyPackage } from 'ts-mls/keyPackage.js'
-import { encodeMlsMessage } from 'ts-mls/message.js'
+import { decodeMlsMessage, encodeMlsMessage } from 'ts-mls/message.js'
 import { decodeWelcome, encodeWelcome } from 'ts-mls/welcome.js'
+
+import { isUnknownRecord } from '../../types'
+import { bufferToBase64 } from './e2eePrimitives'
 
 const MEET_MLS_CIPHERSUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'
 const MEET_MLS_MEETING_SECRET_LABEL = 'meet-e2ee|meeting-secret|v1'
 
-type EpochMemberInput = {
+export type EpochMemberInput = {
   groupId: string
   userId: string
   deviceId: string
   senderId: number
   signingPubKey: string
+}
+
+export type EpochMember = Pick<EpochMemberInput, 'userId' | 'senderId' | 'signingPubKey'> & {
+  leafKey: string
+}
+
+type LeafIdentity = Pick<KeyPackage['leafNode'], 'credential' | 'signaturePublicKey'>
+
+function readMember({ credential, signaturePublicKey }: LeafIdentity): EpochMember {
+  if (credential.credentialType !== 'basic') throw new Error('Invalid MLS credential')
+  const identity: unknown = JSON.parse(new TextDecoder().decode(credential.identity))
+  if (
+    !isUnknownRecord(identity) ||
+    typeof identity.userId !== 'string' ||
+    typeof identity.senderId !== 'number' ||
+    typeof identity.signingPubKey !== 'string'
+  )
+    throw new Error('Invalid MLS credential')
+  const { userId, senderId, signingPubKey } = identity
+  return { userId, senderId, signingPubKey, leafKey: bufferToBase64(signaturePublicKey) }
 }
 
 type EpochStateResult = {
@@ -41,7 +64,7 @@ type EpochStateResult = {
   meetingSecret: Uint8Array<ArrayBuffer>
 }
 
-type EpochKeyPackage = {
+export type EpochKeyPackage = {
   publicPackage: KeyPackage
   privatePackage: PrivateKeyPackage
 }
@@ -81,9 +104,12 @@ export interface EpochProtocolProvider {
 }
 
 export class TsMlsEpochProtocolProvider implements EpochProtocolProvider {
-  async createGenesisEpoch(input: EpochMemberInput): Promise<EpochStateResult> {
+  async createGenesisEpoch(
+    input: EpochMemberInput,
+    offered?: EpochKeyPackage,
+  ): Promise<EpochStateResult> {
     const cipherSuite = await this.getCipherSuite()
-    const keyPackage = await this.generateKeyPackage(input)
+    const keyPackage = offered ?? (await this.generateKeyPackage(input))
     const state = await createGroup(
       new TextEncoder().encode(input.groupId),
       keyPackage.publicPackage,
@@ -119,6 +145,12 @@ export class TsMlsEpochProtocolProvider implements EpochProtocolProvider {
 
   encodeCommit(commit: MLSMessage): Uint8Array {
     return encodeMlsMessage(commit)
+  }
+
+  decodeCommit(encoded: Uint8Array): MLSMessage {
+    const decoded = decodeMlsMessage(encoded, 0)
+    if (!decoded) throw new Error('Invalid MLS commit')
+    return decoded[0]
   }
 
   encodeWelcome(welcome: Welcome): Uint8Array {
@@ -184,6 +216,57 @@ export class TsMlsEpochProtocolProvider implements EpochProtocolProvider {
     commit.consumed.forEach(zeroOutUint8Array)
     return {
       commit: commit.commit,
+      epoch: await this.buildStateResult(commit.newState),
+    }
+  }
+
+  memberOf(keyPackage: KeyPackage): EpochMember {
+    return readMember(keyPackage.leafNode)
+  }
+
+  keysOf({ leafNode }: KeyPackage): string[] {
+    return [leafNode.hpkePublicKey, leafNode.signaturePublicKey].map(bufferToBase64)
+  }
+
+  keysIn(state: ClientState): string[] {
+    return state.ratchetTree.flatMap((node) => {
+      if (!node) return []
+      const keys =
+        node.nodeType === 'leaf'
+          ? [node.leaf.hpkePublicKey, node.leaf.signaturePublicKey]
+          : [node.parent.hpkePublicKey]
+      return keys.map(bufferToBase64)
+    })
+  }
+
+  members(state: ClientState): (EpochMember & { leafIndex: number })[] {
+    return state.ratchetTree.flatMap((node, index) =>
+      node?.nodeType === 'leaf' ? [{ ...readMember(node.leaf), leafIndex: index / 2 }] : [],
+    )
+  }
+
+  async replaceMembers(
+    state: ClientState,
+    joining: KeyPackage[],
+    leaving: number[],
+  ): Promise<{ commit: MLSMessage; welcome?: Welcome; epoch: EpochStateResult }> {
+    const { clientConfig, ...rest } = state
+    const cipherSuite = await this.getCipherSuite()
+    const commit = await createCommit(
+      { state: { ...structuredClone(rest), clientConfig }, cipherSuite },
+      {
+        extraProposals: [
+          ...leaving.map((removed): Proposal => ({ proposalType: 'remove', remove: { removed } })),
+          ...joining.map((keyPackage): Proposal => ({ proposalType: 'add', add: { keyPackage } })),
+        ],
+        ratchetTreeExtension: true,
+        wireAsPublicMessage: true,
+      },
+    )
+    commit.consumed.forEach(zeroOutUint8Array)
+    return {
+      commit: commit.commit,
+      welcome: commit.welcome,
       epoch: await this.buildStateResult(commit.newState),
     }
   }

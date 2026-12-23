@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from secrets import token_urlsafe
 from time import time
@@ -12,6 +13,7 @@ import frappe
 
 MAX_MESSAGES = 200
 MAX_TEXT_BYTES = 32 * 1024
+CIPHERTEXT = re.compile(r"e2ee:[0-9]{1,10}:[A-Za-z0-9+/]+={0,2}")
 MAX_REACTIONS = 32
 IDLE_TTL = 60 * 60
 REALTIME_EVENT = "meet_chat"
@@ -86,6 +88,11 @@ class Snapshot(TypedDict):
     revision: int
     hands: dict[str, str]
     polls: list[PollSnapshot]
+
+
+def encrypted_size(size: int) -> int:
+    """Longest ciphertext text for a plaintext of this many bytes: epoch prefix, nonce and tag, base64."""
+    return len("e2ee:4294967295:") + 4 * ((size + 12 + 16 + 2) // 3)
 
 
 class History:
@@ -223,8 +230,8 @@ class History:
     def set_polls(self, polls: dict[str, StoredPoll], event: str, poll: Poll) -> None:
         self.update("polls", polls, event, poll)
 
-    def broadcast_reaction(self, reaction: dict[str, str]) -> None:
-        self.publish(self.subscription()["channel"], None, [["reaction:message", reaction]])
+    def broadcast(self, event: str, data: dict[str, str]) -> None:
+        self.publish(self.subscription()["channel"], None, [[event, data]])
 
     def append(self, message: Message) -> None:
         subscription = self.subscription()

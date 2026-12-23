@@ -13,7 +13,7 @@ from frappe.utils import get_system_timezone
 from suite.composition.http import BadRequest, Route
 from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 from suite.meet import content_share, links
-from suite.meet.api import activity, chat, media, meeting, recording, recordings, schedule
+from suite.meet.api import activity, chat, keys, media, meeting, recording, recordings, schedule
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http import shapes
 
@@ -109,6 +109,22 @@ class PollCreate(ChatConnection):
 class PollVote(ChatConnection):
     poll_id: str
     option_id: str
+
+
+class KeyOffer(ChatConnection):
+    sender_id: int
+    key_package: str
+
+
+class KeyCommit(ChatConnection):
+    epoch: int
+    joined: list[int]
+    commit: NotRequired[str]
+    welcome: NotRequired[str]
+
+
+class KeyChangesQuery(ChatConnection):
+    after: int
 
 
 class GuestRoomRef(RoomRef):
@@ -544,6 +560,9 @@ activity_react = activity.react
 activity_hand = activity.hand
 activity_create_poll = activity.create_poll
 activity_vote = activity.vote
+keys_offer = keys.offer
+keys_commit = keys.commit
+keys_changes = keys.changes
 
 
 CONTRACT_ROUTES = (
@@ -595,6 +614,23 @@ CONTRACT_ROUTES = (
             ("hand", ActivityHand, chat.ChatResult),
             ("create_poll", PollCreate, activity.Poll),
             ("vote", PollVote, chat.ChatResult),
+        )
+    ),
+    *(
+        Route(
+            "POST",
+            f"/api/v2/method/suite.meet.api.keys.{action}",
+            f"keys_{action}",
+            body=body,
+            output=output,
+            kind="mutation",
+            allow_guest=True,
+            public_name=f"keys.{action}",
+        )
+        for action, body, output in (
+            ("offer", KeyOffer, keys.KeyResult),
+            ("commit", KeyCommit, keys.KeyResult),
+            ("changes", KeyChangesQuery, keys.KeyChanges),
         )
     ),
     Route(

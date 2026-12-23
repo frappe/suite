@@ -9,10 +9,11 @@ from frappe import _
 from suite.meet import media_route
 from suite.meet.api.call_admission import admit
 from suite.meet.api.chat import JS_STRING_TRIM_WHITESPACE, ChatResult
-from suite.meet.chat_history import Poll
+from suite.meet.chat_history import CIPHERTEXT, Poll, encrypted_size
 from suite.utils.rate_limiter import dynamic_rate_limit
 
 MAX_ACTIVE_POLLS = 10
+MAX_POLL_TEXT_BYTES = 1500
 
 
 def _timestamp() -> str:
@@ -34,14 +35,15 @@ def react(
         return {"ok": True}
     if not isinstance(emoji, str) or len(emoji) > 64:
         frappe.throw(_("Invalid reaction emoji"))
-    admitted.history.broadcast_reaction(
+    admitted.history.broadcast(
+        "reaction:message",
         {
             "roomId": meeting_id,
             "reaction": emoji,
             "fromUser": admitted.participant,
             "fromName": admitted.name,
             "timestamp": _timestamp(),
-        }
+        },
     )
     return {"ok": True}
 
@@ -79,6 +81,13 @@ def hand(
     return {"ok": True}
 
 
+def _validate_encrypted_poll(question: str, options: list[str]) -> None:
+    limit = encrypted_size(MAX_POLL_TEXT_BYTES)
+    texts = [question, *options] if isinstance(options, list) else [question]
+    if not all(isinstance(text, str) and len(text) <= limit and CIPHERTEXT.fullmatch(text) for text in texts):
+        frappe.throw(_("Invalid poll data"))
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def create_poll(
@@ -95,14 +104,16 @@ def create_poll(
         frappe.throw(_("Only hosts can create polls"), frappe.PermissionError)
     if not question:
         frappe.throw(_("Invalid poll data"))
-    if (
+    if admitted.encrypted:
+        _validate_encrypted_poll(question, options)
+    elif (
         not question.strip(JS_STRING_TRIM_WHITESPACE)
         or len(question.encode("utf-16-le", errors="surrogatepass")) > 1000
     ):
         frappe.throw(_("Question must be between 1 and 500 characters."))
     if not isinstance(options, list) or not 2 <= len(options) <= 10:
         frappe.throw(_("Poll must have between 2 and 10 options"))
-    if any(
+    if not admitted.encrypted and any(
         not isinstance(option, str)
         or not option.strip(JS_STRING_TRIM_WHITESPACE)
         or len(option.encode("utf-16-le", errors="surrogatepass")) > 400

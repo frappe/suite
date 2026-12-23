@@ -79,11 +79,7 @@ def signaling_endpoint(api_url):
 
 def configuration(room):
     config = frappe.conf.get("meet_media_platform") or {}
-    if (
-        not isinstance(config, dict)
-        or room.e2ee_enabled
-        or (room.name not in flock_rooms() and not _e2e_all_rooms_enabled())
-    ):
+    if not isinstance(config, dict) or (room.name not in flock_rooms() and not _e2e_all_rooms_enabled()):
         return None
     try:
         connection = flock.get_client().connection
@@ -110,6 +106,7 @@ def configuration(room):
         "exclusion_url": exclusion_url,
         "transport": transport,
         "grant_ttl": grant_ttl,
+        "encrypted": bool(room.e2ee_enabled),
     }
 
 
@@ -124,8 +121,8 @@ def public_route(room, call):
     return {
         "backend": "alternate",
         "call": call.get("id"),
-        "end_to_end_encrypted": False,
-        "e2ee_pending": bool(room.e2ee_enabled),
+        "end_to_end_encrypted": bool(call.get("encrypted")),
+        "e2ee_pending": bool(room.e2ee_enabled and not call.get("encrypted")),
         "transport": call.get("transport", "direct-or-relay"),
         "recording": media_recording.allowed(room),
         "transcription": media_recording.transcription_allowed(room),
