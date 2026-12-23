@@ -1,39 +1,48 @@
-import { execSync } from "node:child_process";
-import { test, joinHostAndGuest } from "../fixtures/test";
+import { exec } from "node:child_process";
+import { promisify } from "node:util";
+import { test, joinFromPreview, appUrl } from "../fixtures/test";
+import { expect } from "@playwright/test";
 
-test("where a call spends CPU", async ({ hostPage, createMeeting, createParticipant }) => {
-	const sample = (label: string) => {
-		const out = execSync(`top -Hb -d 6 -n 2 -w 200 | awk '/^top/{n++} n==2 && $1 ~ /^[0-9]+$/ {s=""; for(i=12;i<=NF;i++) s=s" "$i; c[s]+=$9} END{for(k in c) if(c[k]>1) printf "%s=%d ",k,c[k]}'`).toString();
-		console.log(`THREADS ${label} ${out}`);
-	};
-	sample("home");
-	const guest = await createParticipant();
-	await joinHostAndGuest(hostPage, guest, await createMeeting(), "Guest");
-	await hostPage.waitForTimeout(3000);
-	sample("call");
-	for (const page of [hostPage]) {
-		const cdp = await page.context().newCDPSession(page);
-		await cdp.send("Profiler.enable");
-		await cdp.send("Profiler.start");
-		await page.waitForTimeout(5000);
-		const { profile } = (await cdp.send("Profiler.stop")) as any;
-		const self = new Map<string, number>();
-		const byId = new Map<number, any>(profile.nodes.map((n: any) => [n.id, n]));
-		profile.samples.forEach((id: number, i: number) => {
-			const f = byId.get(id).callFrame;
-			const k = `${f.functionName || "anon"}@${f.url.split("/").pop()}:${f.lineNumber}:${f.columnNumber}`;
-			self.set(k, (self.get(k) ?? 0) + profile.timeDeltas[i] / 1000);
-		});
-		console.log("PROFILE " + [...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k}=${v.toFixed(0)}ms`).join(" "));
-		console.log("ANIM " + await page.evaluate(() => JSON.stringify(document.getAnimations().map((a) => [(a as any).animationName ?? a.constructor.name, a.playState, (a.effect as any)?.target?.className?.toString?.().slice(0, 60)]).slice(0, 20))));
-		console.log("VIDEOS " + await page.evaluate(() => JSON.stringify([...document.querySelectorAll("video")].map((v) => [v.videoWidth, v.videoHeight, v.clientWidth, v.clientHeight]))));
-		let raf = await page.evaluate(() => new Promise((r) => { let n = 0; const o = window.requestAnimationFrame; window.requestAnimationFrame = (cb) => { n++; return o.call(window, cb); }; setTimeout(() => r(n), 3000); }));
-		console.log("RAF per 3s " + raf);
-		await page.context().clearPermissions();
-		await page.evaluate(() => 0);
+const sh = promisify(exec);
+const ticks = async () => {
+	const { stdout } = await sh(`for t in /proc/[0-9]*/task/[0-9]*; do c=$(tr '\\0' ' ' < $t/../../cmdline 2>/dev/null | grep -oE -- '--type=[a-z-]+' | head -1); echo "$t|$c|$(cat $t/stat 2>/dev/null)"; done | grep -a chrome || true`, { maxBuffer: 1e8 });
+	const m = new Map<string, number>();
+	for (const line of stdout.split("\n")) {
+		const [t, type, stat] = line.split("|");
+		if (!stat) continue;
+		const name = stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")"));
+		const f = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+		m.set(`${t}|${type.replace("--type=", "")}/${name}`, Number(f[11]) + Number(f[12]));
 	}
-	await guest.page.getByRole("button", { name: /camera/i }).first().click().catch(() => {});
-	await hostPage.getByRole("button", { name: /camera/i }).first().click().catch(() => {});
-	await hostPage.waitForTimeout(2000);
-	sample("cameras off");
+	return m;
+};
+async function phase<T>(label: string, run: () => Promise<T>): Promise<T> {
+	const before = await ticks();
+	const t0 = Date.now();
+	const value = await run();
+	const ms = Date.now() - t0;
+	const by = new Map<string, number>();
+	for (const [k, v] of await ticks()) {
+		const n = k.split("|")[1];
+		by.set(n, (by.get(n) ?? 0) + v - (before.get(k) ?? 0));
+	}
+	const total = [...by.values()].reduce((a, b) => a + b, 0);
+	console.log(`PHASE ${label} wall=${ms}ms cpu=${total * 10}ms ` + [...by].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k}=${v * 10}`).join(" "));
+	return value;
+}
+
+test("where a call spends CPU", async ({ browser, hostPage, createMeeting, createParticipant }) => {
+	test.setTimeout(200_000);
+	for (const round of [1, 2]) {
+		const id = await createMeeting();
+		await phase("home reload", async () => { await hostPage.goto(appUrl("/meet/")); await hostPage.waitForLoadState("networkidle"); });
+		await phase("preview", async () => { await hostPage.goto(appUrl(`/meet/${id}`)); await expect(hostPage.getByRole("button", { name: "Join meeting" })).toBeEnabled({ timeout: 30000 }); });
+		await phase("preview idle 3s", () => hostPage.waitForTimeout(3000));
+		await phase("join", () => joinFromPreview(hostPage));
+		await phase("alone 3s", () => hostPage.waitForTimeout(3000));
+		const guest = await phase("new context", () => createParticipant());
+		await phase("guest preview+join", () => guest.joinAsGuest(id, "Guest"));
+		await phase("call 3s", () => hostPage.waitForTimeout(3000));
+		await phase("close", () => guest.context.close());
+	}
 });
