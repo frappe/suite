@@ -51,11 +51,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: x64-shell-w2, os: ubuntu-26.04, pw: 2, shell: 1}
-          - {name: x64-shell-w4, os: ubuntu-26.04, pw: 4, shell: 1}
-          - {name: x64-chrome-nogpu-w3, os: ubuntu-26.04, pw: 3, args: "--disable-gpu --disable-software-rasterizer"}
-          - {name: arm-shell-w3, os: ubuntu-26.04-arm, pw: 3, shell: 1}
-          - {name: arm-shell-w5, os: ubuntu-26.04-arm, pw: 5, shell: 1}
+          - {name: metrics-x64, os: ubuntu-26.04, pw: 2, shell: 1, metrics: 1}
+          - {name: metrics-arm, os: ubuntu-26.04-arm, pw: 2, shell: 1, metrics: 1}
     steps:
       - uses: actions/checkout@v7
       - parallel:
@@ -104,6 +101,7 @@ jobs:
             time yarn -s playwright install chromium --only-shell
             export E2E_CHROME_PATH="$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
           fi
+          if [ -n "${{ matrix.metrics }}" ]; then time node exp-metrics.mjs; exit; fi
           export E2E_CHROME_ARGS="${{ matrix.args }}"
           (while sleep 5; do echo "LOAD $(cut -d' ' -f1-3 /proc/loadavg) $(top -bn1 | awk 'NR>7{split($12,a,"/"); c[a[1]]+=$9} END{for(k in c) if(c[k]>15) printf "%s=%d ",k,c[k]}')"; done) &
           yarn test:unified-all
