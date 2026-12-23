@@ -30,17 +30,22 @@ jobs:
           key: exp-seed-${{ matrix.os }}-${{ hashFiles('.github/scripts/ci/seed-*.sh') }}
   assets:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        merge: [0, 60, 150]
     steps:
       - uses: actions/checkout@v7
       - run: time npm install -g pnpm@12.10.1
       - run: time pnpm install --frozen-lockfile
       - run: time pnpm build
+        env:
+          SUITE_MERGE_CHUNKS_BELOW_KB: ${{ matrix.merge }}
       - run: |
           time tar --zstd -cf /tmp/assets.tar.zst --exclude='*.map' suite/public/frontend suite/public/noise-suppression suite/www/suite.html suite/www/service-worker.js suite/*/content/dist
           ls -la /tmp/assets.tar.zst
       - uses: actions/upload-artifact@v7
         with:
-          name: assets
+          name: assets-${{ matrix.merge }}
           path: /tmp/assets.tar.zst
           compression-level: 0
   unified:
@@ -51,8 +56,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: metrics-x64, os: ubuntu-26.04, pw: 2, shell: 1, metrics: 1}
-          - {name: metrics-arm, os: ubuntu-26.04-arm, pw: 2, shell: 1, metrics: 1}
+          - {name: arm-m0, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 0}
+          - {name: arm-m60, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 60}
+          - {name: arm-m150, os: ubuntu-26.04-arm, pw: 4, shell: 1, merge: 150}
+          - {name: x64-m150, os: ubuntu-26.04, pw: 3, shell: 1, merge: 150}
     steps:
       - uses: actions/checkout@v7
       - parallel:
@@ -70,7 +77,7 @@ jobs:
           - name: Assets
             uses: actions/download-artifact@v7
             with:
-              name: assets
+              name: assets-${{ matrix.merge }}
               path: /tmp/assets
       - run: echo "127.0.0.1 suite.test" | sudo tee -a /etc/hosts
       - run: bash .github/scripts/ci/bench-restore.sh

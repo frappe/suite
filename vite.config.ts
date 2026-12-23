@@ -59,6 +59,7 @@ const commonSiteConfig = fs.existsSync(commonSiteConfigPath)
   : {}
 const defaultSite = commonSiteConfig.default_site || 'localhost'
 const suiteBuild = String(Date.now())
+const mergeChunksBelow = Number(process.env.SUITE_MERGE_CHUNKS_BELOW_KB ?? 0)
 
 export default defineConfig(({ mode }) => ({
   root: path.resolve(__dirname, 'frontend'),
@@ -152,6 +153,24 @@ export default defineConfig(({ mode }) => ({
     sourcemap: true,
     reportCompressedSize: false,
     target: 'esnext',
+    ...(mergeChunksBelow
+      ? {
+          rolldownOptions: {
+            output: {
+              codeSplitting: {
+                groups: [
+                  {
+                    name: 'shared',
+                    minShareCount: 2,
+                    entriesAware: true,
+                    entriesAwareMergeThreshold: mergeChunksBelow * 1024,
+                  },
+                ],
+              },
+            },
+          },
+        }
+      : {}),
     commonjsOptions: {
       include: [/tailwind.config.js/, /node_modules/],
     },
