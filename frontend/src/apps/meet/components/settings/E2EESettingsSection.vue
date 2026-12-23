@@ -8,7 +8,7 @@
 import { SettingsRow, Switch, toast } from 'frappe-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
-import { api, useMutation } from '@/api'
+import { api, client, useMutation } from '@/api'
 import { confirm } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
@@ -59,6 +59,24 @@ onMounted(() => {
   isE2EEMediaSupported.value = getE2EETransformCapability() !== 'none'
 })
 
+async function restartEncrypted(): Promise<boolean> {
+  const isConfirmed = await confirm({
+    title: __('Restart the call with encryption?'),
+    message: __(
+      'Everyone rejoins automatically in a few seconds. Captions, recording, and transcripts are not available in this meeting afterwards, and encryption cannot be turned off again.',
+    ),
+    confirmLabel: __('Restart call'),
+    cancelLabel: __('Cancel'),
+  })
+  if (isConfirmed)
+    await client.mutation(
+      api.meet.rooms.enableEncryption,
+      { name: props.meetingId },
+      { silent: true },
+    )
+  return isConfirmed
+}
+
 watch(
   () => props.globallyEnabled,
   (enabled) => {
@@ -88,42 +106,29 @@ watch(
 
     isConvertingToE2EE.value = true
     try {
-      if (
-        props.restartsCall &&
-        !(await confirm({
-          title: __('Restart the call with encryption?'),
-          message: __(
-            'Everyone rejoins automatically in a few seconds. Captions, recording, and transcripts are not available in this meeting afterwards, and encryption cannot be turned off again.',
-          ),
-          confirmLabel: __('Restart call'),
-          cancelLabel: __('Cancel'),
-        }))
-      ) {
-        e2eeEnabled.value = false
+      if (props.restartsCall) {
+        e2eeEnabled.value = await restartEncrypted()
         return
       }
-      if (!props.restartsCall) {
-        const identity = await getIdentity()
-        await registerE2EEDeviceCall.run({
-          device_id: identity.deviceId,
-          ed25519_public_key: identity.authPublicKey,
-        })
-      }
+      const identity = await getIdentity()
+      await registerE2EEDeviceCall.run({
+        device_id: identity.deviceId,
+        ed25519_public_key: identity.authPublicKey,
+      })
 
       await enableEncryption.run({ name: props.meetingId })
       e2eeEnabled.value = true
 
-      if (!props.restartsCall)
-        document.dispatchEvent(
-          new CustomEvent('meet:e2ee-host-enabled', {
-            detail: {
-              keyVersion: 'v1-epoch',
-            },
-          }),
-        )
+      document.dispatchEvent(
+        new CustomEvent('meet:e2ee-host-enabled', {
+          detail: {
+            keyVersion: 'v1-epoch',
+          },
+        }),
+      )
 
       await props.refresh()
-      if (!props.restartsCall) toast.success(__('Meeting is now end-to-end encrypted'))
+      toast.success(__('Meeting is now end-to-end encrypted'))
     } catch (error) {
       console.error('Failed to enable E2EE:', error)
       e2eeEnabled.value = false
