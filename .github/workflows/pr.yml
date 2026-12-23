@@ -17,14 +17,20 @@ concurrency:
 env:
   BASE_SHA: ${{ github.event.pull_request.base.sha }}
   GH_TOKEN: ${{ github.token }}
+  HOSTED: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '1' || '' }}
 
 jobs:
   checks:
-    name: Checks
-    runs-on: suite-e2e-drive
+    name: ${{ matrix.part }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '["Build", "Checks"]' || '["Build and checks"]') }}
     steps:
       - &git
+        if: ${{ !env.HOSTED }}
         uses: actions/cache/restore@v6
         with:
           path: .git
@@ -47,11 +53,15 @@ jobs:
             !/suite/public/drive/fonts/
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend unified drive meet python
+      - if: env.HOSTED && steps.changed.outputs.run == '1'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - if: steps.changed.outputs.run == '1'
         run: bash .github/scripts/ci/install-node-modules.sh
       - parallel:
           - name: Build
-            if: steps.changed.outputs.run == '1'
+            if: steps.changed.outputs.run == '1' && startsWith(matrix.part, 'Build')
             run: bash .github/scripts/ci/build.sh "$RUNNER_TEMP/built"
             env:
               SUITE_MERGE_CHUNKS_BELOW_KB: 150
@@ -59,61 +69,70 @@ jobs:
             uses: actions/cache/restore@v6
             with:
               path: .cache
-              key: checks-${{ github.sha }}
-              restore-keys: checks-
+              key: checks-${{ runner.arch }}-${{ github.sha }}
+              restore-keys: checks-${{ runner.arch }}-
       - uses: actions/upload-artifact@v7
-        if: steps.changed.outputs.run == '1'
+        if: steps.changed.outputs.run == '1' && startsWith(matrix.part, 'Build')
         with:
           name: assets
           path: ${{ runner.temp }}/built/assets.tar.gz
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v7
-        if: steps.changed.outputs.meet == '1'
+        if: steps.changed.outputs.meet == '1' && startsWith(matrix.part, 'Build')
         with:
           name: noise
           path: ${{ runner.temp }}/built/noise.tar.gz
           compression-level: 0
           retention-days: 1
       - name: Check
+        if: endsWith(matrix.part, 'hecks')
         run: bash .github/scripts/ci/checks.sh
         env:
           FRONTEND: ${{ steps.changed.outputs.frontend }}
           PYTHON: ${{ steps.changed.outputs.python }}
       - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && endsWith(matrix.part, 'hecks') }}
         with:
           path: .cache
-          key: checks-${{ github.sha }}
+          key: checks-${{ runner.arch }}-${{ github.sha }}
       - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && !env.HOSTED }}
         with:
           path: .git
           key: git-v1-${{ github.sha }}
 
   unit:
-    name: Frontend tests
-    runs-on: suite-e2e-drive
+    name: Frontend tests ${{ matrix.shard }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '["1/2", "2/2"]' || '["1/1"]') }}
     steps:
       - *git
       - *checkout
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend
+      - if: env.HOSTED && steps.changed.outputs.run == '1'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - if: steps.changed.outputs.run == '1'
         run: bash .github/scripts/ci/install-node-modules.sh
       - name: Test
         if: steps.changed.outputs.run == '1'
-        run: bash .github/scripts/ci/unit-tests.sh
+        run: bash .github/scripts/ci/unit-tests.sh ${{ matrix.shard }}
 
   backend:
     name: Backend ${{ matrix.shard }}
-    runs-on: suite-e2e-drive
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/2, 2/2]
+        shard: ${{ fromJSON((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '["1/3", "2/3", "3/3"]' || '["1/2", "2/2"]') }}
     steps:
       - *git
       - uses: actions/checkout@v7
@@ -129,20 +148,34 @@ jobs:
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - id: changed
-        run: |
-          bash .github/scripts/ci/changed.sh backend
-          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/ci/changed.sh backend
+      - &node
+        if: env.HOSTED && steps.changed.outputs.run == '1'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - &seed
+        if: env.HOSTED && steps.changed.outputs.run == '1'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pilot
+          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh') }}
+          fail-on-cache-miss: true
+      - &keys
+        id: keys
+        if: steps.changed.outputs.run == '1'
+        run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
       - parallel:
           - uses: actions/cache@v6
             if: steps.changed.outputs.run == '1'
             with:
               path: ~/.cache/suite-sqlite-site
-              key: ${{ steps.changed.outputs.sqlite_site }}
+              key: ${{ steps.keys.outputs.sqlite_site }}
           - uses: actions/cache@v6
             if: steps.changed.outputs.run == '1'
             with:
               path: ~/.cache/suite-bundles
-              key: ${{ steps.changed.outputs.bundles }}
+              key: ${{ steps.keys.outputs.bundles }}
           - uses: actions/cache/restore@v6
             if: steps.changed.outputs.run == '1'
             with:
@@ -169,27 +202,28 @@ jobs:
 
   mail:
     name: Mail and Calendar
-    runs-on: suite-e2e-drive
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - *git
       - *checkout
       - id: changed
-        run: |
-          bash .github/scripts/ci/changed.sh mail
-          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/ci/changed.sh mail
+      - *node
+      - *seed
+      - *keys
       - &sites
         parallel:
           - uses: actions/cache@v6
             if: steps.changed.outputs.run == '1'
             with:
               path: ~/.cache/frappe-site
-              key: ${{ steps.changed.outputs.frappe_site }}
+              key: ${{ steps.keys.outputs.frappe_site }}
           - uses: actions/cache@v6
             if: steps.changed.outputs.run == '1'
             with:
               path: ~/.cache/suite-site
-              key: ${{ steps.changed.outputs.suite_site }}
+              key: ${{ steps.keys.outputs.suite_site }}
       - name: Test
         if: steps.changed.outputs.run == '1'
         run: bash .github/scripts/ci/mail.sh
@@ -200,18 +234,13 @@ jobs:
           path: ${{ runner.temp }}/bench-logs/
 
   e2e:
-    name: E2E ${{ matrix.suite }} ${{ matrix.shard }}
-    runs-on: ${{ matrix.suite == 'meet' && 'suite-e2e-meet' || 'suite-e2e-drive' }}
+    name: E2E ${{ matrix.job }}
+    runs-on: ${{ startsWith(matrix.job, 'meet') && ((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04' || 'suite-e2e-meet') || ((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive') }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {suite: unified, shard: 1/2}
-          - {suite: unified, shard: 2/2}
-          - {suite: drive, shard: 1/2}
-          - {suite: drive, shard: 2/2}
-          - {suite: meet, shard: 1/1}
+        job: ${{ fromJSON((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '["unified 1/4", "unified 2/4", "unified 3/4", "unified 4/4", "drive 1/3", "drive 2/3", "drive 3/3", "meet 1/4", "meet 2/4", "meet 3/4", "meet 4/4"]' || '["unified 1/2", "unified 2/2", "drive 1/2", "drive 2/2", "meet 1/2", "meet 2/2"]') }}
     steps:
       - *git
       - uses: actions/checkout@v7
@@ -233,29 +262,30 @@ jobs:
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - id: changed
-        run: |
-          bash .github/scripts/ci/changed.sh ${{ matrix.suite }}
-          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+        run: job='${{ matrix.job }}'; bash .github/scripts/ci/changed.sh "${job% *}"
+      - *node
+      - *seed
+      - *keys
       - parallel:
           - uses: actions/cache@v6
             if: steps.changed.outputs.run == '1'
             with:
               path: ~/.cache/frappe-site
-              key: ${{ steps.changed.outputs.frappe_site }}
+              key: ${{ steps.keys.outputs.frappe_site }}
           - uses: actions/cache@v6
             if: steps.changed.outputs.run == '1'
             with:
               path: ~/.cache/suite-site
-              key: ${{ steps.changed.outputs.suite_site }}
+              key: ${{ steps.keys.outputs.suite_site }}
       - name: Test
         if: steps.changed.outputs.run == '1'
         run: |
           bash .github/scripts/ci/load.sh &
-          bash .github/scripts/ci/e2e.sh ${{ matrix.suite }} ${{ matrix.shard }}
+          bash .github/scripts/ci/e2e.sh ${{ matrix.job }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.changed.outputs.run == '1' }}
         with:
-          name: e2e-${{ matrix.suite }}-${{ strategy.job-index }}
+          name: e2e-${{ strategy.job-index }}
           path: |
             e2e/*/results.xml
             e2e/*/test-results/
