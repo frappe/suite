@@ -9,6 +9,8 @@ pipeline='\.github/(scripts/|workflows/pr\.yml)'
 pattern() {
   case "$1" in
     frontend) echo '.*\.([cm]?[jt]s|[jt]sx|vue)$|frontend/|scripts/|tools/oxlint/|baselines/|package\.json|pnpm-|\.oxlintrc|\.prettier' ;;
+    # A change outside the module graph can reach any test: configuration, packages, fixtures, files that tests read.
+    every_unit) echo "frontend/src/test/|package\.json|pnpm-|[^/]+\.(ts|js|json)$|$pipeline|(frontend|suite)/(?!.*\.(vue|ts|js|mjs|md|py|html)$)(?!.*/(doctype|workspace|report|locale)/)" ;;
     python) echo '.*\.(py|html|css|[cm]?[jt]s|vue)$|pyproject\.toml|\.coveragerc' ;;
     backend) echo 'suite/(?!meet/(sfu-server|recorder-server|types)/)|skills/|pyproject\.toml|\.coveragerc' ;;
     mail) echo 'suite/(mail|calendar|suite_core)/|pyproject\.toml' ;;

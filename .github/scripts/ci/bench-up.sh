@@ -76,7 +76,7 @@ shard() {
 assets() {
   local name
   for name in ${ASSETS:-}; do
-    bash "$here/wait-artifact.sh" "$name" "$RUNNER_TEMP/$name"
+    python3 "$here/artifact.py" "$name" "$RUNNER_TEMP/$name"
     tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/$name/$name.tar.gz"
   done | tee "$RUNNER_TEMP/assets.log"
 }
