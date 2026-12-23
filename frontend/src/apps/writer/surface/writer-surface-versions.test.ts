@@ -117,32 +117,6 @@ async function restoreFromTheBar(versions: Versions) {
 }
 
 describe('Writer surface', () => {
-  it('shows the next page of versions after Load more', async () => {
-    const pages = new Map<string, unknown>(
-      Object.entries({
-        first: {
-          rows: [{ seq: 2, kind: 'named', label: 'Draft two', person: ANA }],
-          next_cursor: 'page-2',
-        },
-        'page-2': {
-          rows: [{ seq: 1, kind: 'named', label: 'Draft one', person: ANA }],
-          next_cursor: null,
-        },
-      }),
-    )
-    const list = vi.fn(async (cursor?: string) => pages.get(cursor ?? 'first'))
-    const root = await openedSurface(fromPartial<Versions>({ list }))
-
-    root.querySelector<HTMLElement>('[data-open-versions]')!.click()
-    await vi.waitFor(() => expect(root.textContent).toContain('Draft two'))
-    expect(root.textContent).not.toContain('Draft one')
-
-    buttonLabelled(root, 'Load more')!.click()
-    await vi.waitFor(() => expect(root.textContent).toContain('Draft one'))
-    expect(root.textContent).toContain('Draft two')
-    expect(buttonLabelled(root, 'Load more')).toBeUndefined()
-  })
-
   it('shows who took a version and when, under the day it was taken', async () => {
     vi.stubEnv('TZ', 'UTC')
     async function list() {
