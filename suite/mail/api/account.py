@@ -14,7 +14,7 @@ from frappe.utils import (
 )
 from frappe.utils.data import sha256_hash
 
-from suite.mail import classification, mailroom
+from suite.mail import classification, mailroom, resolve_business_user
 from suite.mail.account_setup import InvitationClosed, WeakPassword
 from suite.mail.api.mail import MAX_ATTACHMENT_SIZE, normalize_filter
 from suite.mail.api.utils import get_avatar_url
@@ -455,14 +455,14 @@ def set_reset_password_key(user: str) -> str:
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def send_reset_password_link(user: str) -> None:
-    """Send reset password link to the user, given by their ID or email.
+    """Send reset password link to the user, given by their business address, email or ID.
 
     The public "forgot password" form calls this, so it answers the same way whether or not the
     account exists and never returns where the link went: either would tell a stranger which
     addresses have accounts.
     """
 
-    user_id = get_user_by_email(user) or user
+    user_id = resolve_business_user(user) or get_user_by_email(user) or user
 
     if frappe.session.user != user_id:
         log_admin_action("send reset password link", user)
