@@ -29,13 +29,8 @@ stalwart() {
     sudo apt-get update -qq
     sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
   fi
-  # Docker now and then finds port 443 taken on a fresh machine, and free a moment later.
-  for _ in 1 2 3; do
-    ! bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh" || return 0
-    sudo ss -ltnp
-    sleep 1
-  done
-  return 1
+  # Some of GitHub's machines have a service of their own on port 443 of another loopback address.
+  STALWART_HTTPS_PORT=127.0.0.1:443 bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"
 }
 
 mail_connection() {
