@@ -13,17 +13,20 @@ system() {
 }
 
 # The server out of its image, with a data directory made once: a thirtieth of the image to download, and no first start.
-mariadb_files="$HOME/.cache/mariadb"
+# Our runner image has it, and other jobs keep it in the cache.
+mariadb_files="$HOME/pilot/.ci/mariadb"
+[[ -d "$mariadb_files" ]] || mariadb_files="$HOME/.cache/mariadb"
+unpack_mariadb() {
+  mkdir -p "$1/lib" "$1/share"
+  mariadb-install-db --user=mysql --datadir="$1/data" --auth-root-authentication-method=normal --skip-test-db --innodb-log-file-size=48M >&2
+  cp /usr/sbin/mariadbd "$1/"
+  ldd /usr/sbin/mariadbd | grep -o "/[^ ]*" | xargs cp -L -t "$1/lib"
+  cp -r /usr/share/mysql/english /usr/share/mysql/charsets "$1/share/"
+}
 pack_mariadb() {
   rm -rf "$mariadb_files"; mkdir -p "$mariadb_files"
-  docker run --rm --entrypoint bash "$1" -c '
-    set -e
-    mkdir -p /out/lib /out/share
-    mariadb-install-db --user=mysql --datadir=/out/data --auth-root-authentication-method=normal --skip-test-db --innodb-log-file-size=48M >&2
-    cp /usr/sbin/mariadbd /out/
-    ldd /usr/sbin/mariadbd | grep -o "/[^ ]*" | xargs cp -L -t /out/lib
-    cp -r /usr/share/mysql/english /usr/share/mysql/charsets /out/share/
-    tar -C /out -cf - .' | tar -C "$mariadb_files" --no-same-owner -xf -
+  docker run --rm --entrypoint bash "$1" -c "$(declare -f unpack_mariadb); set -e; unpack_mariadb /out; tar -C /out -cf - ." \
+    | tar -C "$mariadb_files" --no-same-owner -xf -
 }
 
 # start_mariadb <image> [data directory to start from]
