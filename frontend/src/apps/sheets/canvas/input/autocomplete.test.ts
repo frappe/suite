@@ -134,6 +134,18 @@ describe('autocomplete', () => {
     }
   })
 
+  it('keeps function argument hints in English, like the function names', () => {
+    setCatalog({ '(number1, ...)': '(nombre1, ...)' })
+    try {
+      const { popup, type } = setup()
+      type('=SU')
+      expect(popup().textContent).toContain('SUM(number1, ...)')
+      expect(popup().textContent).not.toContain('nombre1')
+    } finally {
+      setCatalog({})
+    }
+  })
+
   it('shows parameter help inside a call, without capturing keys', () => {
     const { ac, type, key, popup } = setup()
     type('=IF(A1>2,')

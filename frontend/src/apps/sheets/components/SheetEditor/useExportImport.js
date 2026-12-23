@@ -234,7 +234,7 @@ export function useExportImport({
     const ExcelJS = await _excel()
     return buildXlsx(
       {
-        cells,
+        cells: cells.readUsedSheet ? { ...cells, readSheet: cells.readUsedSheet } : cells,
         sheetNames,
         formats: getFormats?.(),
         merge: getMerge?.(),

@@ -9,6 +9,7 @@ import { showFailure } from './feedback'
 const FILTER_PANEL_W = 286
 const BLOCK_STRIP_ROWS = 16384
 const BLOCK_FIRST_ROWS = 64
+const BLOCK_MAX_ROWS = BLOCK_STRIP_ROWS * 16
 const EMPTY = 1
 const FILLED = 2
 function clampFilterLeft(left, wrapWidth) {
@@ -119,6 +120,9 @@ export function useSortFilter({
   async function detectContiguousBlock(r, c) {
     const sn = currentSheet.value
     const columns = new Map()
+    let extent = null
+    const lastRow = () =>
+      (extent ??= Promise.resolve(sheetExtent?.(sn)).then((ext) => ext?.maxRow ?? Infinity))
     for (;;) {
       const missing = new Map()
       let anchorMissing = false
@@ -130,18 +134,26 @@ export function useSortFilter({
         if (onAnchor && !anchorMissing) missing.clear()
         anchorMissing ||= onAnchor
         if (anchorMissing && !onAnchor) return false
-        const rows = Math.min(BLOCK_STRIP_ROWS, BLOCK_FIRST_ROWS * 16 ** (col?.reads ?? 0))
+        const rows = Math.min(BLOCK_MAX_ROWS, BLOCK_FIRST_ROWS * 16 ** (col?.reads ?? 0))
         const r0 = rr - (rr % rows)
         missing.set(`${cc}:${r0}:${rows}`, { cc, r0, rows })
         return false
       }
       const block = _blockAround(r, c, hasVal)
       if (!missing.size) return block
-      await _readColumns(sn, [...missing.values()], columns)
+      await _readColumns(sn, [...missing.values()], columns, lastRow)
     }
   }
 
-  async function _readColumns(sn, wanted, columns) {
+  async function _readColumns(sn, pieces, columns, lastRowOf) {
+    pieces.sort((a, b) => a.cc - b.cc || a.r0 - b.r0)
+    const wanted = []
+    for (const piece of pieces) {
+      const last = wanted.at(-1)
+      if (last?.cc === piece.cc && last.r0 + last.rows >= piece.r0)
+        last.rows = Math.max(last.rows, piece.r0 + piece.rows - last.r0)
+      else wanted.push({ ...piece })
+    }
     wanted.sort((a, b) => a.r0 - b.r0 || a.rows - b.rows || a.cc - b.cc)
     const rects = []
     for (let i = 0; i < wanted.length;) {
@@ -156,7 +168,16 @@ export function useSortFilter({
       rects.push({ r0, c0: cc, r1: r0 + rows - 1, c1: wanted[j].cc })
       i = j + 1
     }
-    const reads = await Promise.all(rects.map((rect) => readRect(sn, rect)))
+    const lastRow = rects.some((rect) => rect.r1 - rect.r0 + 1 > BLOCK_STRIP_ROWS)
+      ? await lastRowOf()
+      : Infinity
+    const reads = await Promise.all(
+      rects.map((rect) =>
+        rect.r0 > lastRow
+          ? { inputs: [] }
+          : readRect(sn, { ...rect, r1: Math.min(rect.r1, lastRow) }),
+      ),
+    )
     rects.forEach((rect, i) => {
       const { inputs } = reads[i]
       const { r0 } = rect

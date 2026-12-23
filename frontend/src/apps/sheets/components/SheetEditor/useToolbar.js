@@ -16,6 +16,7 @@ export function useToolbar({
   markDirty,
   readEngineFormats,
   clearEngineFormats,
+  markNumberFormat,
 }) {
   const activeFormat = ref({})
   const menuMarks = ref(NO_MARKS)
@@ -34,11 +35,16 @@ export function useToolbar({
   }
 
   let marksFrame = 0
-  function scheduleMenuMarks() {
+  let numberFormatStale = false
+  function scheduleMenuMarks({ numberFormat = false } = {}) {
+    numberFormatStale ||= numberFormat
     if (marksFrame) return
     marksFrame = requestAnimationFrame(() => {
       marksFrame = 0
       refreshMenuMarks()
+      if (!numberFormatStale) return
+      numberFormatStale = false
+      markNumberFormat?.()
     })
   }
 

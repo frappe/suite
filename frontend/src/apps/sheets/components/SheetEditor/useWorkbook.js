@@ -17,6 +17,7 @@ import {
   typedAsPercent,
   withTypedFormat,
 } from '../../engine/typed-formats.js'
+import { readUsedCells } from '../../engine/used-cells-read'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
 import { applyNumberFmt, steppedDecimals } from '../../utils/format-number.js'
@@ -565,6 +566,19 @@ export function useWorkbook({
     return readRect(sn, { r0: 0, c0: 0, r1: ext.maxRow, c1: ext.maxCol }, opts)
   }
 
+  async function readUsedSheet(sn) {
+    if (!engine) return { inputs: [], displays: [], numFmts: [] }
+    const read = await readUsedCells(engine.client, sn, { dayFirst: isDayFirst() })
+    const typedAt = typedInputs?.(sn)
+    if (typedAt)
+      read.inputs.forEach((row, r) =>
+        row.forEach((input, c) => {
+          if (input) row[c] = exactInput(input, typedAt(r, c))
+        }),
+      )
+    return read
+  }
+
   async function readFormulas() {
     if (!engine) return []
     const { client } = engine
@@ -636,6 +650,7 @@ export function useWorkbook({
     sheetExtent,
     usedCells,
     readWholeSheet,
+    readUsedSheet,
     readFormulas,
     readDisplays,
     readSourceRange,

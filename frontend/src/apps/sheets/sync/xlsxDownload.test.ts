@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib'
+import { Model } from '@ironcalc/wasm'
 import ExcelJS from 'exceljs'
 import { JSDOM } from 'jsdom'
 import JSZip from 'jszip'
@@ -142,7 +143,11 @@ async function browserDownload(steps: Step[]) {
   })
   await book.startEngine(await client.snapshot(), inProcessPort())
   const { buildXLSX } = useExportImport({
-    cells: { readSheet: book.readWholeSheet, formulas: () => book.readFormulas() },
+    cells: {
+      readSheet: book.readWholeSheet,
+      readUsedSheet: book.readUsedSheet,
+      formulas: () => book.readFormulas(),
+    },
     sheetNames: () => client.sheets,
     getFormats: () => stores.formats,
     getMerge: () => stores.merge,
@@ -167,7 +172,21 @@ describe("the browser's Download", () => {
     const server = await xlsxOf(new TestWorkbook().do(...everything))
     expect(await partsOf(await browserDownload(everything))).toEqual(await partsOf(server))
   })
+
+  it('reads only the used cells of a sheet whose cells are far apart', async () => {
+    const styleReads = vi.spyOn(Model.prototype, 'getCellStyle')
+    try {
+      const book = await readBack(await browserDownload([set(FAR_APART)]))
+      const main = book.getWorksheet('Main')!
+      expect([main.getCell('A1').value, main.getCell('Z1000').value]).toEqual(['a', 'z'])
+      expect(styleReads.mock.calls.length).toBeLessThanOrEqual(10)
+    } finally {
+      styleReads.mockRestore()
+    }
+  })
 })
+
+const FAR_APART = { A1: 'a', Z1000: 'z' }
 
 describe('the download call in the converter', () => {
   const limits = { cells: 1000, box: 1000, ms: 60_000 }
@@ -197,6 +216,23 @@ describe('the download call in the converter', () => {
     ]
     const answer = await xlsxAnswer({ revs: [2], limits: { ...limits, box: 10_000 } }, far)
     expect(answer).toEqual({ refused: { reason: 'download_too_large' } })
+  })
+
+  it('builds a sheet whose few cells are far apart, reading only those cells', async () => {
+    const far = [
+      ...packedFiles(copy).map((file) => Buffer.from(file, 'base64')),
+      gzipSync(JSON.stringify({ v: 1, frame: 1, ops: [set(FAR_APART)] })),
+    ]
+    const styleReads = vi.spyOn(Model.prototype, 'getCellStyle')
+    try {
+      const answer = await xlsxAnswer({ revs: [2], limits: { ...limits, box: 100_000 } }, far)
+      if (!('xlsx' in answer)) throw new Error(`refused: ${answer.refused.reason}`)
+      const main = (await readBack(Buffer.from(answer.xlsx, 'base64'))).getWorksheet('Main')!
+      expect([main.getCell('A1').value, main.getCell('Z1000').value]).toEqual(['a', 'z'])
+      expect(styleReads.mock.calls.length).toBeLessThanOrEqual(10)
+    } finally {
+      styleReads.mockRestore()
+    }
   })
 
   it('refuses when it runs past its time, with no file', async () => {

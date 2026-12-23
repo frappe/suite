@@ -959,6 +959,7 @@ const {
   changedDisplays: _changedDisplays,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
+  readUsedSheet: _readUsedSheet,
   sheetExtent: _sheetExtent,
   usedCells: _usedCells,
   readSourceRange: _readSourceRange,
@@ -1579,6 +1580,7 @@ const { user: userId, fullName: userFullName } = useCurrentUser()
 const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
   cells: {
     readSheet: _readWholeSheet,
+    readUsedSheet: _readUsedSheet,
     write: _writeInputs,
     formulas: () => _readFormulas(),
     addSheet: (name) => _dispatch(_command('addSheet', { name })),
@@ -1737,6 +1739,7 @@ const {
   },
   readEngineFormats: _readUsedFormats,
   clearEngineFormats: _clearEngineFormats,
+  markNumberFormat: () => _markNumberFormat(),
 })
 
 function _selectionScope() {
@@ -3519,7 +3522,7 @@ async function _markNumberFormat() {
   selectionNumberFormat.value = engine ? numberFormatMark(ids, own, engine) : null
 }
 function _syncNumberFormat(id) {
-  _markNumberFormat()
+  scheduleMenuMarks({ numberFormat: true })
   const sn = currentSheet.value
   const ours = formats.get(id, sn).numberFormat || ''
   activeNumberFormat.value = ours
@@ -4461,8 +4464,7 @@ function _onEngineVersion() {
   setTimeout(_refreshUsedCells)
   computeSelectionStats()
   _refreshFormulaBar()
-  scheduleMenuMarks()
-  _markNumberFormat()
+  scheduleMenuMarks({ numberFormat: true })
   const sn = currentSheet.value
   if (!sortFilter.hasFilter(sn)) return
   sortFilter
