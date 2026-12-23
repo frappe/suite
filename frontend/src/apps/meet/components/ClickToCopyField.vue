@@ -11,7 +11,7 @@
     </span>
     <Button
       size="sm"
-      :icon-left="copied ? 'lucide-check' : 'lucide-copy'"
+      :icon="copied ? 'lucide-check' : 'lucide-copy'"
       :label="copied ? __('Copied') : __('Copy')"
       class="shrink-0"
       @click="copyTextContentToClipboard"
