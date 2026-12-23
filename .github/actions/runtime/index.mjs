@@ -1,4 +1,4 @@
-const { appendFileSync } = require('node:fs')
+import { appendFileSync } from 'node:fs'
 
 const token = process.env.ACTIONS_RUNTIME_TOKEN
 console.log(`::add-mask::${token}`)

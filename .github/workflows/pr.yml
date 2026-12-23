@@ -160,6 +160,7 @@ jobs:
     steps:
       - *git
       - *checkout
+      # Not beside other steps: the runner rewrites the event file this reads at the start of each.
       - &node
         if: env.HOSTED
         uses: actions/setup-node@v7
@@ -205,8 +206,8 @@ jobs:
       - &keys
         id: keys
         run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - *node
       - parallel:
-          - *node
           - uses: actions/cache@v6
             with:
               path: ~/.cache/suite-sqlite-site
@@ -248,8 +249,8 @@ jobs:
       - *checkout
       - *seed
       - *keys
+      - *node
       - parallel:
-          - *node
           - &frappe_site
             uses: actions/cache@v6
             with:
@@ -299,8 +300,8 @@ jobs:
             !/suite/public/drive/fonts/
       - *seed
       - *keys
+      - *node
       - parallel:
-          - *node
           - uses: ./.github/actions/runtime
           - *frappe_site
           - *suite_site

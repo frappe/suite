@@ -2,4 +2,4 @@ name: Runtime
 description: Let scripts reach this run's artifacts, which GitHub otherwise lets only actions do. The REST API can too, but an hour's requests for the whole repository are fewer than some busy hours need.
 runs:
   using: node24
-  main: index.js
+  main: index.mjs
