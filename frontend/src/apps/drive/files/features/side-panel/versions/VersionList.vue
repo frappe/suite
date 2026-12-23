@@ -268,6 +268,16 @@ function actions(version: DocumentVersion): DropdownOptions {
               class="absolute right-2 top-1.5 flex items-center [@media(hover:none)]:visible"
               :class="actionsClass(version)"
             >
+              <Button
+                v-if="canRestore"
+                size="sm"
+                variant="ghost"
+                icon="lucide-undo-2"
+                :tooltip="__('Restore this version')"
+                :aria-label="__('Restore this version')"
+                :disabled="isRestoring"
+                @click="emit('restore', version)"
+              />
               <Dropdown
                 :options="actions(version)"
                 align="end"
@@ -281,16 +291,6 @@ function actions(version: DocumentVersion): DropdownOptions {
                   @focus="passFocusToNameBox"
                 />
               </Dropdown>
-              <Button
-                v-if="canRestore"
-                size="sm"
-                variant="ghost"
-                icon="lucide-undo-2"
-                :tooltip="__('Restore this version')"
-                :aria-label="__('Restore this version')"
-                :disabled="isRestoring"
-                @click="emit('restore', version)"
-              />
             </div>
             <VersionNameForm
               v-if="isRenaming(version)"
