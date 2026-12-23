@@ -4,7 +4,7 @@ from uuid import uuid4
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.meet import guest_access, media_route
+from suite.meet import guest_access, media_recording, media_route
 from suite.meet.api import activity, chat, media
 from suite.meet.chat_history import History
 
@@ -394,7 +394,7 @@ class TestAlternateCallChat(AlternateCallTestCase):
         activity.vote(*host, poll_id=poll["pollId"], option_id=poll["options"][0]["id"])
         activity.hand(*host, raised=True)
         with (
-            patch("suite.meet.api.media.time", return_value=100),
+            patch("suite.meet.media_route.time.time", return_value=100),
             patch("suite.meet.media_route.close_endpoint"),
         ):
             media.leave(*host)
@@ -432,6 +432,38 @@ class TestAlternateCallChat(AlternateCallTestCase):
             end.assert_called_once_with(call)
         self.assertFalse(frappe.cache.exists(History(self.call_id).state))
         self.assertIsNone(media_route.load(room))
+
+    def test_a_closed_page_frees_its_place_and_an_open_page_takes_it_back(self):
+        guest = self.make_guest()
+        host = (self.room, self.call_id, self.host_connection)
+
+        def report(kind, user, session="active-session"):
+            event = {
+                "type": f"participant_{kind}",
+                "room": self.room,
+                "session": session,
+                "subject": media_route.subject(user),
+            }
+            with patch("suite.meet.media_recording._verified_event", return_value=event):
+                media_recording.receive(b"", None)
+            room = frappe.get_doc("Meet Room", self.room)
+            call = media_route.load(room)
+            return [p["user_id"] for p in media._preview_participants(room, call)], call
+
+        everyone = [self.host, guest["guest_id"]]
+        self.assertEqual(report("left", self.host, session="earlier-session")[0], everyone)
+        self.assertEqual(report("left", guest["guest_id"])[0], [self.host])
+        self.assertEqual(report("joined", guest["guest_id"])[0], everyone)
+
+        report("left", guest["guest_id"])
+        with patch("suite.meet.media_route.time.time", return_value=100):
+            present, call = report("left", self.host)
+        self.assertEqual((present, call["empty_until"]), ([], 160))
+
+        self.assertEqual(media.status(*host)["status"], "joined")
+        present, call = report("left", guest["guest_id"])
+        self.assertEqual(present, [self.host])
+        self.assertNotIn("empty_until", call)
 
     def test_poll_limits_keep_question_whitespace_and_trim_options(self):
         host = (self.room, self.call_id, self.host_connection)
