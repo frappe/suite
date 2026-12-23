@@ -311,6 +311,7 @@ it('joins again when a call ends to restart with encryption, and stays out when 
       const { connection, emit, onRestart, stop } = await fixture()
       const localTracks = { mic: fromPartial<MediaStreamTrack>({}) }
       emit({ localTracks })
+      await Promise.resolve()
       const calls: { action: string; call: string | null }[] = []
       mocks.mutation.mockImplementation(
         async (action: string, input: { call_id: string | null }) => {
@@ -323,7 +324,8 @@ it('joins again when a call ends to restart with encryption, and stays out when 
         },
       )
       const error = Object.assign(new Error('ended'), { code: 'session_ended' })
-      emit({ state: 'closed', error, localTracks: {} })
+      emit({ localTracks: {} })
+      emit({ state: 'closed', error })
       await vi.advanceTimersByTimeAsync(3000)
 
       expect(calls[0]).toEqual({ action: 'status', call: 'test-call' })

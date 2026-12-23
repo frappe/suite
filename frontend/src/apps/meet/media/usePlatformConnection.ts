@@ -274,7 +274,6 @@ export function usePlatformConnection(
         next.recovery === 'recovering' && previous
           ? { ...next, participants: previous.participants }
           : next
-      if (next.state === 'joined') joinedTracks = next.localTracks
       telemetry.observeSnapshot(next)
       callEncryption?.snapshotChanged(next)
       if (state.value === 'connecting' && next.state === 'closed' && next.recovery !== 'recovering')
@@ -282,6 +281,7 @@ export function usePlatformConnection(
       queueMicrotask(() => {
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
+        if (latest.state === 'joined') joinedTracks = latest.localTracks
         if (latest.state !== 'closed' || latest.recovery === 'recovering') return
         if (errorCodeOf(latest.error) === 'session_ended') {
           void finishEndedCall()
