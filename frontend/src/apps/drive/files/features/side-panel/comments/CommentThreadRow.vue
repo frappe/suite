@@ -61,10 +61,10 @@ const textClass = computed(() => (props.isUnread ? 'text-ink-gray-9' : 'text-ink
         </span>
         <span
           v-if="hasPlace"
-          class="flex gap-1.5 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-sm text-ink-gray-7"
+          class="flex items-baseline gap-1.5 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-sm text-ink-gray-7"
         >
           <span class="truncate">{{ row.quote }}</span>
-          <span v-if="row.where" class="shrink-0 text-xs leading-5 text-ink-gray-5">
+          <span v-if="row.where" class="shrink-0 text-xs text-ink-gray-5">
             {{ row.where }}
           </span>
         </span>
