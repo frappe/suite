@@ -27,7 +27,7 @@ vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
   api: {
     meet: {
-      media: { enter: 'enter', renew: 'renew' },
+      media: { enter: 'enter', renew: 'renew', leave: 'leave' },
       keys: { offer: 'offer', commit: 'commit', changes: 'changes' },
     },
   },
@@ -141,6 +141,25 @@ it('keeps remote tiles visible until the replacement activation has a roster', a
   } finally {
     stop()
   }
+})
+
+it('gives its place back when you leave before the server lets you in', async () => {
+  const { connection, stop } = await fixture()
+  await connection.leave(Promise.resolve())
+  mocks.mutation.mockReset()
+  let admit: (response: unknown) => void = () => {}
+  mocks.mutation.mockReturnValueOnce(new Promise((resolve) => (admit = resolve)))
+  const entering = connection.enter()
+  await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalledOnce())
+  const { connection_id } = mocks.mutation.mock.calls[0]![1]
+  stop()
+  admit({ status: 'joined', route: { ...route, call: 'next-call' } })
+  await entering
+  expect(mocks.mutation).toHaveBeenLastCalledWith(
+    'leave',
+    expect.objectContaining({ connection_id, call_id: 'next-call' }),
+    expect.anything(),
+  )
 })
 
 it('keeps an intermediary refusal retryable and forwards a typed authority denial', async () => {

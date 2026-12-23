@@ -28,7 +28,7 @@ function holdPicture(video: HTMLMediaElement) {
   still.width = video.videoWidth
   still.height = video.videoHeight
   still.getContext('2d')?.drawImage(video, 0, 0)
-  still.className = `${video.className} absolute inset-0`
+  still.className = `${video.className} pointer-events-none absolute inset-0`
   still.style.transform = video.style.transform
   video.after(still)
   video.addEventListener('playing', () => still.remove(), { once: true })
@@ -182,6 +182,11 @@ export function usePlatformStage(
     if (previous instanceof HTMLVideoElement) {
       tileObserver?.unobserve(previous)
       cameraTiles.delete(previous)
+    }
+    const reusedFrom = element && cameraTiles.get(element)
+    if (reusedFrom) {
+      videoElements.delete(reusedFrom)
+      tileLayers.delete(reusedFrom)
     }
     setElement(videoElements, id, element)
     if (element) {

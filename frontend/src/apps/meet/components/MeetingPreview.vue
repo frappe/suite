@@ -11,7 +11,9 @@
             class="h-full w-full"
             :participant="previewParticipant"
             :is-local="true"
-            :is-video-enabled="isCameraOn"
+            :is-video-enabled="
+              isCameraOn && (useStockAdmission || Boolean(mediaStream?.getVideoTracks().length))
+            "
             :is-audio-enabled="isMicOn"
             :audio-stream="mediaStream"
             :video-ref="previewVideoRef"

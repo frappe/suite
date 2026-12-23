@@ -93,8 +93,8 @@
             :recording-loading="recording.stopping.value"
             :meeting-id="meetingId"
             :meeting-title="title"
-            :is-mic-on="Boolean(localTracks.mic ?? previewMic)"
-            :is-camera-on="Boolean(localTracks.camera ?? previewCamera)"
+            :is-mic-on="isOn('mic')"
+            :is-camera-on="isOn('camera')"
             :is-screen-sharing="Boolean(localTracks.screen)"
             :is-fullscreen="isFullscreen"
             :stats-visible="showStatsForNerds"
@@ -164,8 +164,8 @@
         :preview-participants="route.participants"
         :meeting-id="meetingId"
         :meeting-title="title"
-        :is-camera-on="Boolean(previewCamera)"
-        :is-mic-on="Boolean(previewMic)"
+        :is-camera-on="isOn('camera')"
+        :is-mic-on="isOn('mic')"
         :camera-permission-granted="cameraPermission"
         :microphone-permission-granted="micPermission"
         :media-stream="previewStream"
@@ -393,7 +393,6 @@ const isHandRaised = computed(() =>
 )
 const connection = useConnectionState()
 const isJoiningNewMeeting = ref(connection.justCreated === props.meetingId)
-connection.justCreated = ''
 const isEntering = computed(() => isJoiningNewMeeting.value || state.value === 'connecting')
 const previewMic = shallowRef<MediaStreamTrack>()
 const previewCamera = shallowRef<MediaStreamTrack>()
@@ -777,12 +776,16 @@ watchEffect(() => {
   if (previewElement.value) previewElement.value.srcObject = previewStream.value
 })
 const previewGeneration = { mic: 0, camera: 0 }
+const opening = ref({ mic: false, camera: false })
 const previewTrack = (source: 'mic' | 'camera') => (source === 'mic' ? previewMic : previewCamera)
+const isOn = (source: 'mic' | 'camera') =>
+  Boolean(localTracks.value[source] ?? previewTrack(source).value) || opening.value[source]
 const deviceId = (source: 'mic' | 'camera') =>
   source === 'mic' ? selectedMicId.value : selectedCameraId.value
 async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
   const generation = ++previewGeneration[source]
   const target = previewTrack(source)
+  opening.value[source] = enabled
   if (!enabled) {
     target.value?.stop()
     target.value = undefined
@@ -808,25 +811,31 @@ async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
         source === 'mic' ? __('Could not open the microphone.') : __('Could not open the camera.'),
       )
     }
+  } finally {
+    if (previewGeneration[source] === generation) opening.value[source] = false
   }
 }
 
 function togglePreview(source: 'mic' | 'camera') {
-  const enabled = !previewTrack(source).value
+  const enabled = !isOn(source)
   ;(source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
   void setPreview(source, enabled)
 }
 async function toggleSource(
   source: Source,
-  enabled = !(localTracks.value[source] ?? (source !== 'screen' && previewTrack(source).value)),
+  enabled = !(source === 'screen' ? localTracks.value.screen : isOn(source)),
 ) {
   if (!enabled && source !== 'screen') void setPreview(source, false)
+  const change = () =>
+    client.value?.setSource(source, enabled, source === 'screen' ? undefined : deviceId(source))
   try {
-    await client.value?.setSource(
-      source,
-      enabled,
-      source === 'screen' ? undefined : deviceId(source),
-    )
+    try {
+      await change()
+    } catch (cause) {
+      if (source === 'screen' || !previewTrack(source).value) throw cause
+      void setPreview(source, false)
+      await change()
+    }
     if (source !== 'screen') (source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
     if (source === 'mic' && enabled && isHandRaised.value) {
       await platformChat.activity.sendRaiseHand(false).catch((error: unknown) => {
@@ -863,7 +872,7 @@ async function changeDevice(event: unknown) {
     await client.value?.selectDevice(source, id).catch(() => {
       toast.error(__('Could not change the input device.'))
     })
-  } else if (previewTrack(source).value) {
+  } else if (isOn(source)) {
     await setPreview(source, true)
   }
 }
@@ -878,7 +887,7 @@ function join(name?: string) {
     name,
     async onJoined() {
       for (const source of ['mic', 'camera'] as const) {
-        if (previewTrack(source).value) await toggleSource(source, true)
+        if (isOn(source)) await toggleSource(source, true)
         void setPreview(source, false)
       }
       if (selectedSpeakerId.value && client.value?.speakerSupported) {
@@ -892,13 +901,14 @@ async function leave() {
   peopleOpen.value = false
   const leftMeetingId = props.meetingId
   isLeaving.value = true
+  connection.justCreated = ''
   guestRealtime.stop()
   const goHome = () => router.push({ name: 'meet-home' })
   const signedIn = session.status.value === 'authenticated'
   const sharing = contentShare.leave()
-  const departure = (signedIn ? goHome().finally(() => sharing) : sharing)
-    .then(disconnect)
-    .catch(() => console.error('Could not confirm departure with the meeting service'))
+  const departure = disconnect(signedIn ? goHome().finally(() => sharing) : sharing).catch(() =>
+    console.error('Could not confirm departure with the meeting service'),
+  )
   toast.dismiss()
   if (signedIn)
     toast.success(__('You left the meeting'), {
@@ -918,14 +928,14 @@ async function leave() {
 onMounted(async () => {
   document.addEventListener('fullscreenchange', syncFullscreen)
   loadMediaPreferences()
+  opening.value = { mic: micEnabled.value, camera: cameraEnabled.value }
   await routeLoaded
   if (isDisposed) return
+  connection.justCreated = ''
   void import('./Home.vue').catch(() => undefined)
-  await Promise.all([
-    micEnabled.value && setPreview('mic', true),
-    cameraEnabled.value && setPreview('camera', true),
-  ])
-  if (isJoiningNewMeeting.value && !isDisposed) join()
+  if (opening.value.mic) void setPreview('mic', true)
+  if (opening.value.camera) void setPreview('camera', true)
+  if (isJoiningNewMeeting.value) join()
   isJoiningNewMeeting.value = false
 })
 onBeforeRouteLeave(() =>
@@ -946,9 +956,7 @@ const toggleCamera = async () =>
 meetingControls.toggleMicrophone = toggleMicrophone
 meetingControls.toggleCamera = toggleCamera
 watchEffect(() => {
-  meetingControls.isMicOn = Boolean(
-    state.value === 'joined' ? localTracks.value.mic : previewMic.value,
-  )
+  meetingControls.isMicOn = isOn('mic')
 })
 let isDisposed = false
 onScopeDispose(() => {

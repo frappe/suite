@@ -338,6 +338,7 @@ export function usePlatformConnection(
       if (disposed || activation !== epoch) return
       let connect = await prepareClient(activation)
       if (!connect) return
+      const entering = callParams()
       const response = await api<Admission>('enter', {
         switch_from: switchFrom,
         guest_name:
@@ -345,7 +346,13 @@ export function usePlatformConnection(
             ? guestName.value || undefined
             : undefined,
       })
-      if (disposed || activation !== epoch) return
+      if (disposed || activation !== epoch) {
+        const { guest_id = entering.guest_id, guest_session_token = entering.guest_session_token } =
+          response
+        const call_id = response.route?.call
+        if (call_id) await api('leave', { ...entering, call_id, guest_id, guest_session_token })
+        return
+      }
       if (response.status === 'route_changed') {
         reloadRoute()
         return
@@ -388,7 +395,7 @@ export function usePlatformConnection(
         state.value = 'joined'
         telemetry.recordJoinSuccess()
         pollDelay = JOINED_POLL_MS
-        await onAdmitted?.()
+        void onAdmitted?.()
       } else {
         throw new Error('Invalid meeting admission')
       }
@@ -476,7 +483,7 @@ export function usePlatformConnection(
     }
   }
 
-  async function leave() {
+  async function leave(ready: Promise<unknown>) {
     clearTimeout(poll)
     ++epoch
     const leaving = callParams()
@@ -491,12 +498,14 @@ export function usePlatformConnection(
       sessionStorage.removeItem(guestKey)
     }
     connectionId.value = randomId()
+    await ready
     await safeLeaveClient()
     if (leaving.call_id) await api('leave', leaving)
   }
 
   onScopeDispose(() => {
     disposed = true
+    if (state.value === 'connecting') sessionStorage.removeItem(storageKey)
     ++epoch
     clearTimeout(poll)
     unsubscribe?.()

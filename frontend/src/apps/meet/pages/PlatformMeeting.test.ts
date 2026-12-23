@@ -55,6 +55,7 @@ const platform: {
   push: ReturnType<typeof vi.fn>
   state: Ref<string> | null
   snapshot: Ref<unknown> | null
+  setSource: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
   initial: 'joined',
   enter: vi.fn(),
@@ -62,6 +63,7 @@ const platform: {
   push: vi.fn(async () => {}),
   state: null,
   snapshot: null,
+  setSource: vi.fn(async () => {}),
 }))
 const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
 
@@ -131,7 +133,7 @@ vi.mock('../composables/useContentShare', () => {
 })
 vi.mock('../media/usePlatformConnection', () => ({
   usePlatformConnection: () => ({
-    client: shallowRef(undefined),
+    client: shallowRef({ setSource: platform.setSource }),
     sdk: shallowRef(undefined),
     snapshot: (platform.snapshot = shallowRef()),
     encryption: shallowRef(undefined),
@@ -248,6 +250,34 @@ it('joins a meeting you just created without the preview step', async () => {
   const root = mountPlatformMeeting('room-1')
   expect(root.querySelector('[data-toolbar]')).not.toBeNull()
   await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
+})
+
+it('joins with the microphone and camera you wanted, however long they take to open', async () => {
+  platform.initial = 'preview'
+  const stop = vi.fn()
+  vi.stubGlobal('MediaStream', vi.fn())
+  vi.stubGlobal('navigator', {
+    mediaDevices: {
+      getUserMedia: ({ audio }: MediaStreamConstraints) =>
+        audio ? new Promise(() => {}) : Promise.resolve({ getTracks: () => [{ stop }] }),
+    },
+  })
+  platform.setSource.mockImplementation(async (source: string) => {
+    if (source === 'camera' && !stop.mock.calls.length) throw new Error('The camera is in use')
+  })
+  try {
+    mountPlatformMeeting('room-1')
+    await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
+    await settle()
+    await platform.enter.mock.calls[0]![0].onJoined()
+    expect(platform.setSource.mock.calls.map(([source, on]) => [source, on])).toEqual([
+      ['mic', true],
+      ['camera', true],
+      ['camera', true],
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('shows the call while it connects, and the preview again when that fails', async () => {
