@@ -115,16 +115,18 @@ jobs:
         run: pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1
 
   e2e:
-    name: E2E ${{ matrix.v }}
+    name: E2E ${{ matrix.suite }} ${{ matrix.shard }}
     runs-on: ${{ matrix.suite == 'meet' && 'suite-e2e-meet' || 'suite-e2e-drive' }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {suite: unified, shard: 1/2, v: base}
-          - {suite: unified, shard: 1/2, v: spy, spy: 1}
-          - {suite: drive, shard: 1/2, v: spydrive, spy: 1}
+          - {suite: unified, shard: 1/2}
+          - {suite: unified, shard: 2/2}
+          - {suite: drive, shard: 1/2}
+          - {suite: drive, shard: 2/2}
+          - {suite: meet, shard: 1/1}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -161,8 +163,6 @@ jobs:
               key: ${{ steps.changed.outputs.suite_site }}
       - name: Test
         if: steps.changed.outputs.run == '1'
-        env:
-          PYSPY: ${{ matrix.spy }}
         run: |
           bash .github/scripts/ci/load.sh &
           bash .github/scripts/ci/e2e.sh ${{ matrix.suite }} ${{ matrix.shard }}
