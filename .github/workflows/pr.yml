@@ -224,7 +224,7 @@ jobs:
       - name: Prepare
         run: bash .github/scripts/ci/backend.sh
         env:
-          SKIP_CHECKS: ${{ strategy.job-index }}
+          CHECKS: ${{ strategy.job-index == 0 && '1' || '' }}
       - name: Test
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |

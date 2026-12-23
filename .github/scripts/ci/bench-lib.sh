@@ -30,7 +30,10 @@ start_mariadb() {
   [[ -x "$mariadb_files/mariadbd" ]] || pack_mariadb "$1"
   mkdir -p "$RUNNER_TEMP/bench-logs"
   cp -r --sparse=always "$mariadb_files/data" "$data"
-  echo "GRANT ALL ON *.* TO root@'%' IDENTIFIED BY 'root' WITH GRANT OPTION;" > "$data.sql"
+  cat > "$data.sql" <<'SQL'
+DROP USER IF EXISTS root@'127.0.0.1', root@'::1';
+GRANT ALL ON *.* TO root@'%' IDENTIFIED BY 'root' WITH GRANT OPTION;
+SQL
   "$mariadb_files"/lib/ld-linux-* --library-path "$mariadb_files/lib" "$mariadb_files/mariadbd" --no-defaults \
     --datadir="$data" --socket="$data.sock" --pid-file="$data.pid" --init-file="$data.sql" --port=3306 --skip-name-resolve \
     --lc-messages-dir="$mariadb_files/share" --character-sets-dir="$mariadb_files/share/charsets" \

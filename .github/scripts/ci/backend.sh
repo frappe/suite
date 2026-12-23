@@ -89,5 +89,5 @@ task queues system
 task bundles suite
 task new_site suite queues
 task yjs_package bundles
-[[ "${SKIP_CHECKS:-}" == 1 ]] || { task contracts new_site; task mypy suite; task yjs yjs_package; }
+[[ "${CHECKS-1}" != 1 ]] || { task contracts new_site; task mypy suite; task yjs yjs_package; }
 finish
