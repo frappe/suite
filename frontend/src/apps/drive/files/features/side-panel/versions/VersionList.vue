@@ -30,9 +30,10 @@ const emit = defineEmits<{
 const days = computed(() => versionDays(props.versions))
 const isCurrentViewed = computed(() => !previewed.value)
 const showsSaveButton = computed(() => props.canSaveVersion && !props.isNamingCurrent)
-const currentRowClass = computed(() =>
-  isCurrentViewed.value ? 'bg-surface-gray-2' : 'hover:bg-surface-gray-1',
-)
+const currentRowClass = computed(() => {
+  const isClickable = !isCurrentViewed.value || showsSaveButton.value
+  return isClickable ? 'hover:bg-surface-gray-1' : ''
+})
 const menuRow = ref<number | null>(null)
 const renamingRow = ref<number | null>(null)
 const newName = ref('')
