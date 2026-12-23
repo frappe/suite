@@ -449,7 +449,8 @@ def join_meeting_as_guest(
     if not frappe.db.exists("Meet Room", meeting_id):
         frappe.throw(_("Meeting not found"))
     meeting = frappe.get_doc("Meet Room", meeting_id)
-    media_route.require_meet_to_join(meeting)
+    if meeting.allows_guests():
+        media_route.require_meet_to_join(meeting)
     lease, guest_session_token = complete_guest_join(meeting, guest_name, lease, guest_session_token)
     if lease.status == "pending":
         return {
@@ -517,7 +518,7 @@ def get_approved_guest_connection_details(
         frappe.throw(_("Meeting not found"))
 
     meeting = frappe.get_doc("Meet Room", meeting_id)
-    media_route.require_meet(meeting)
+    media_route.require_meet_to_join(meeting)
     lease = guest_access.authorize(
         meeting_id,
         guest_id,

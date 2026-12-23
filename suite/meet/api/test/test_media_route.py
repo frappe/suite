@@ -9,9 +9,11 @@ from suite.meet import flock, media_route
 from suite.meet.api.media import enter, route
 from suite.meet.api.meeting import (
     create,
+    get_approved_guest_connection_details,
     get_sfu_connection_details,
     get_sfu_presence_preview_token,
     join_meeting,
+    join_meeting_as_guest,
 )
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.tests.utils import ensure_user
@@ -118,7 +120,10 @@ class TestMeetingMediaRoute(IntegrationTestCase):
 
     def test_every_room_of_a_connected_site_calls_flock_with_its_encryption(self):
         room = frappe.get_doc("Meet Room", create())
-        with patch("suite.meet.flock.get_client", return_value=CLIENT):
+        with (
+            patch("suite.meet.flock.get_client", return_value=CLIENT),
+            patch.dict(frappe.conf, {"meet_media_platform": None}),
+        ):
             self.assertEqual(
                 media_route.configuration(room),
                 {
@@ -143,6 +148,13 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     self.assertRaisesRegex(frappe.PermissionError, "banned"),
                 ):
                     join(room.name)
+            frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
+            for allowed, answer in ((1, "Reload the page"), (0, "Guests are not allowed")):
+                room.db_set("allow_guest", allowed)
+                with self.assertRaisesRegex((frappe.PermissionError, frappe.ValidationError), answer):
+                    join_meeting_as_guest(room.name, "Ada")
+            with self.assertRaisesRegex(frappe.PermissionError, "Reload the page"):
+                get_approved_guest_connection_details(room.name, "guest_waiting")
             self.assertFalse(route(room.name)["end_to_end_encrypted"])
             room.enable_e2ee()
             public = route(room.name)
