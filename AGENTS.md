@@ -10,14 +10,11 @@ Ship tier: prod
 
 ## Local bench
 
-Use `pilot dev` from this checkout, not a shared `~/frappe-bench`: that bench links a different Suite checkout, so it runs other code. Each checkout or worktree gets its own bench.
+Use `pilot dev` from this checkout; `pilot dev --help` lists the commands. Don't use a shared `~/frappe-bench`: it links a different Suite checkout, so it runs other code.
 
-- `pilot dev setup` creates the bench (about 3 minutes and 3 GB), or brings it up to date after a pull.
-- `pilot dev start --no-watch` starts it in the background and returns once the site answers. Leave out `--no-watch` only when you change `suite/public/js/*.bundle.js`: the asset watcher uses about 2.8 GB. `pilot dev stop` stops it.
-- `pilot dev info --json` has the site, URL, ports, paths and health. Don't work them out from config files.
-- `pilot dev logs -n 50 --grep <regex>` reads the log. `pilot dev exec -- <command>` runs a program with the bench's Python.
+- Start with `--no-watch`, unless you change `suite/public/js/*.bundle.js`: the asset watcher uses about 2.8 GB.
 - `pilot frappe --site <site> <command>` replaces `bench --site <site> <command>`.
-- Run `pilot dev stop` when you finish, and `pilot dev drop` before you delete a worktree.
+- Stop the bench when you finish, and drop it before you delete a worktree.
 
 ## Tests
 
