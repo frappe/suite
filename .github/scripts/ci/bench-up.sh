@@ -71,10 +71,10 @@ assets() {
   done | tee "$RUNNER_TEMP/assets.log"
 }
 
-web() {
-  bash "$here/bench-start.sh"
-  curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 --retry-max-time 60 "http://$site:8000/api/method/ping"
-}
+# The processes load all of Suite, which takes as long as the site does and needs only its code.
+processes() { bash "$here/bench-start.sh"; }
+
+web() { curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 --retry-max-time 60 "http://$site:8000/api/method/ping"; }
 
 # Each web process fills its caches on its first page, which is slow enough to fail the first tests.
 warm() {
@@ -94,13 +94,11 @@ task queues
 task frappe_site mdb queues
 task suite_site frappe_site suite
 task e2e_deps
-# The build job's checkout sets when tests start, so these downloads leave the box's link to it first.
-settle() { sleep 6; }
-task settle
-task mdb settle
-task browsers e2e_deps settle
+task mdb
+task browsers e2e_deps
+task processes suite queues
 task assets suite
-task web suite_site
+task web processes suite_site
 task warm web assets
 if [[ -n "${MEET_E2E_BACKEND:-}" ]]; then source "$here/meet-tasks.sh"; fi
 finish
