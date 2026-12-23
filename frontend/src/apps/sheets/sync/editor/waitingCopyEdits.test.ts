@@ -172,3 +172,49 @@ describe('two moves in one action', { timeout: 20_000 }, () => {
     expect(toast.info).not.toHaveBeenCalled()
   })
 })
+
+describe('edits on a copy in the same action as the duplicate', { timeout: 20_000 }, () => {
+  async function copied() {
+    const all = await two()
+    reply(all.ann, 'first', 'Main')
+    await all.ann.sync.commit()
+    await settle()
+    all.ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Copy' }))
+    all.ann.stores.comments.duplicateSheet('Main', 'Copy')
+    all.ann.stores.formats.duplicateSheet('Main', 'Copy')
+    await Promise.resolve()
+    return all
+  }
+
+  it('lands a reply put on the copy before the action ends', async () => {
+    const { sheet, ann, ben } = await copied()
+    reply(ann, 'second', 'Copy')
+    await ann.sync.commit()
+    await settle(200)
+    for (const editor of [ann, ben, await openEditor(sheet, 'cas')]) {
+      expect(repliesIn(editor, 'Copy')).toEqual(['first', 'second'])
+      expect(repliesIn(editor, 'Main')).toEqual(['first'])
+    }
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('lands a format put on the copy before the action ends', async () => {
+    const { sheet, ann, ben } = await copied()
+    ann.stores.formats.set('B2', { bold: true }, 'Copy')
+    await ann.sync.commit()
+    await settle(200)
+    for (const editor of [ann, ben, await openEditor(sheet, 'cas')]) {
+      expect(editor.stores.formats.get('B2', 'Copy')['bold']).toBe(true)
+      expect(editor.stores.formats.get('B2', 'Main')['bold']).toBeUndefined()
+    }
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('still copies what the duplicate copied, once', async () => {
+    const { sheet, ann, ben } = await copied()
+    await ann.sync.commit()
+    await settle(200)
+    for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+      expect(repliesIn(editor, 'Copy')).toEqual(['first'])
+  })
+})
