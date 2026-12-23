@@ -87,13 +87,16 @@ warm() {
 
 printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
 echo "127.0.0.1 $site" | sudo tee -a /etc/hosts > /dev/null
-task mdb
 task suite
 task queues
 task frappe_site mdb queues
 task suite_site frappe_site suite
 task e2e_deps
-task browsers e2e_deps
+# The build job's checkout sets when tests start, so these downloads leave the box's link to it first.
+settle() { sleep 6; }
+task settle
+task mdb settle
+task browsers e2e_deps settle
 task assets suite
 task web suite_site
 task warm web assets

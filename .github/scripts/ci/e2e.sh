@@ -24,8 +24,11 @@ if [[ "$suite" != meet ]]; then
 fi
 trap '(cd "$BENCH_PATH" && MYSQL_PWD=root mariadb --host=127.0.0.1 --user=root -t "$(jq -r .db_name sites/suite.localhost/site_config.json)" -e "select creation, method, left(error, 3000) from \`tabError Log\` order by creation desc limit 40") > "$RUNNER_TEMP/bench-logs/error-log.txt" 2>&1 || true' EXIT
 cd "$GITHUB_WORKSPACE/e2e"
+cpu() { awk '/usage_usec/{print int($2 / 1000000)}' /sys/fs/cgroup/cpu.stat; }
+before=$(cpu)
 case "$suite" in
   unified) PLAYWRIGHT_WORKERS="${WORKERS:-$((cores * 7 / 10))}" yarn test:unified-all --shard="$shard" ;;
   drive) yarn test:drive-backed-apps --workers="${WORKERS:-$((cores / 2))}" --shard="$shard" ;;
   meet) yarn test:meet --workers="${WORKERS:-$((cores / 2))}" --shard="$shard" ;;
 esac
+echo "CPU seconds $(($(cpu) - before))"

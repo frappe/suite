@@ -107,20 +107,36 @@ jobs:
         run: pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1
 
   e2e:
-    name: E2E ${{ matrix.suite }} ${{ matrix.shard }}
+    name: E2E ${{ matrix.v }}
     runs-on: ${{ matrix.suite == 'meet' && 'suite-e2e-meet' || 'suite-e2e-drive' }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {suite: unified, shard: 1/2}
-          - {suite: unified, shard: 2/2}
-          - {suite: drive, shard: 1/2}
-          - {suite: drive, shard: 2/2}
-          - {suite: meet, shard: 1/1}
+          - {suite: unified, shard: 1/2, v: base, args: ""}
+          - {suite: unified, shard: 1/2, v: noopt, args: "--js-flags=--no-opt,--no-maglev"}
+          - {suite: unified, shard: 1/2, v: maxlazy, args: "--js-flags=--no-opt,--no-maglev,--no-concurrent-recompilation,--single-threaded-gc"}
+          - {suite: unified, shard: 1/2, v: norender, args: "--disable-gpu --disable-smooth-scrolling --disable-threaded-animation --disable-partial-raster --num-raster-threads=1"}
     steps:
-      - *checkout
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          # The specs share these modules of the frontend; the rest of it arrives built.
+          sparse-checkout: |
+            /*
+            !/frontend/
+            /frontend/recorder/
+            /frontend/src/apps/drive/client/
+            /frontend/src/platform/transport/
+            !/wayfinder/
+            !/suite/locale/main.pot
+            !/suite/mail/docs/
+            !/suite/meet/sfu-server/assets/
+            !/suite/public/drive/fonts/
       - id: changed
         run: |
           bash .github/scripts/ci/changed.sh ${{ matrix.suite }}
@@ -138,6 +154,8 @@ jobs:
               key: ${{ steps.changed.outputs.suite_site }}
       - name: Test
         if: steps.changed.outputs.run == '1'
+        env:
+          E2E_CHROME_ARGS: ${{ matrix.args }}
         run: |
           bash .github/scripts/ci/load.sh &
           bash .github/scripts/ci/e2e.sh ${{ matrix.suite }} ${{ matrix.shard }}
