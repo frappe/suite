@@ -240,7 +240,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '["unified 1/4", "unified 2/4", "unified 3/4", "unified 4/4", "drive 1/3", "drive 2/3", "drive 3/3", "meet 1/4", "meet 2/4", "meet 3/4", "meet 4/4"]' || '["unified 1/2", "unified 2/2", "drive 1/2", "drive 2/2", "meet 1/2", "meet 2/2"]') }}
+        job: ${{ fromJSON((github.event.pull_request.head.repo.fork || github.ref_name == 'ci/fast-pr-hosted') && '["unified 1/4", "unified 2/4", "unified 3/4", "unified 4/4", "drive 1/4", "drive 2/4", "drive 3/4", "drive 4/4", "meet 1/4", "meet 2/4", "meet 3/4", "meet 4/4"]' || '["unified 1/2", "unified 2/2", "drive 1/2", "drive 2/2", "meet 1/2", "meet 2/2"]') }}
     steps:
       - *git
       - uses: actions/checkout@v7
@@ -277,6 +277,12 @@ jobs:
             with:
               path: ~/.cache/suite-site
               key: ${{ steps.keys.outputs.suite_site }}
+          - uses: actions/cache/restore@v6
+            if: steps.changed.outputs.run == '1'
+            with:
+              path: ~/.cache/e2e-timings
+              key: e2e-timings-${{ github.sha }}
+              restore-keys: e2e-timings-
       - name: Test
         if: steps.changed.outputs.run == '1'
         run: |
@@ -291,3 +297,38 @@ jobs:
             e2e/*/test-results/
             ${{ runner.temp }}/bench-logs/
           compression-level: 1
+
+  # How long each test took on develop decides which shard of a pull request runs it.
+  timings:
+    name: Timings
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    needs: [backend, e2e]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{backend-timings,e2e}-*'
+          path: ${{ runner.temp }}/results
+      - run: |
+          shopt -s globstar nullglob
+          mkdir -p ~/.cache/{e2e,backend}-timings
+          for suite in unified-frontend drive-backed-apps meet; do
+            files=("$RUNNER_TEMP"/results/e2e-*/**/"$suite"/results.xml)
+            [[ ${#files[@]} -eq 0 ]] || node .github/scripts/ci/shard.mjs merge "${files[@]}" > ~/.cache/e2e-timings/"$suite".json
+          done
+          files=("$RUNNER_TEMP"/results/backend-timings-*/timings.json)
+          [[ ${#files[@]} -eq 0 ]] || { head -c 400 "${files[0]}"; jq -s 'reduce .[] as $one ({}; . * $one)' "${files[@]}" > ~/.cache/backend-timings/timings.json; }
+          ls -l ~/.cache/*-timings
+      - uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/e2e-timings
+          key: e2e-timings-${{ github.sha }}
+      - uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/backend-timings
+          key: backend-timings-${{ github.sha }}

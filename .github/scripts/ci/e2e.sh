@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Bring up a bench and run one E2E suite against it: e2e.sh unified|drive|meet [shard]
 set -euo pipefail
-suite=$1 shard=${2:-1/1}
+suite=$1
+declare -A directories=([unified]=unified-frontend [drive]=drive-backed-apps [meet]=meet)
+directory="${directories[$suite]}"
+export E2E_SHARD="$directory ${2:-1/1}"
 here="$(dirname "$(readlink -f "$0")")"
 origin=http://suite.localhost:8000
 cores="$(bash "$here/../effective-cpus.sh")"
@@ -26,9 +29,12 @@ fi
 cd "$GITHUB_WORKSPACE/e2e"
 cpu() { awk '/usage_usec/{print int($2 / 1000000)}' /sys/fs/cgroup/cpu.stat; }
 before=$(cpu)
+# Enough browsers to keep the bench busy, and no more, or pages time out.
 case "$suite" in
-  unified) PLAYWRIGHT_WORKERS="${WORKERS:-$((cores * 7 / 10))}" yarn test:unified-all --shard="$shard" ;;
-  drive) yarn test:drive-backed-apps --workers="${WORKERS:-$((cores / 2))}" --shard="$shard" ;;
-  meet) yarn test:meet --workers="${WORKERS:-$((cores / 2))}" --shard="$shard" ;;
+  unified) workers=$((cores > 4 ? cores * 7 / 10 : 3)) ;;
+  drive) workers=$((cores > 4 ? cores / 2 : 3)) ;;
+  meet) workers=$((cores / 2)) ;;
 esac
+export PLAYWRIGHT_WORKERS="${WORKERS:-$workers}"
+yarn -s playwright test -c "$directory/playwright.config.ts" --workers="$PLAYWRIGHT_WORKERS" --test-list="$RUNNER_TEMP/shard"
 echo "CPU seconds $(($(cpu) - before))"

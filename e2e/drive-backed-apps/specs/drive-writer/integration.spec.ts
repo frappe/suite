@@ -21,7 +21,7 @@ import {
 } from "../../helpers/writer";
 import { frappeData } from "../../../shared/frappe";
 
-test("New › Document creates a Writer document in the open folder and opens it", async ({
+test("New, Document creates a Writer document in the open folder and opens it", async ({
 	owner,
 	run,
 }) => {

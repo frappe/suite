@@ -4,6 +4,7 @@
 #   ASSETS          artifacts of the built frontend to unpack; "" for none
 #   BROWSERS        Playwright browsers to install
 #   WEB_WORKERS     gunicorn processes
+#   E2E_SHARD       "<suite directory> <i/n>" to choose the tests of, listed in $RUNNER_TEMP/shard
 #   MAIL            1 for a mail server, with Mailroom and Suite Cloud connected to it
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
@@ -64,6 +65,13 @@ browsers() {
   done
 }
 
+shard() {
+  local suite shard
+  read -r suite shard <<< "$E2E_SHARD"
+  cd "$GITHUB_WORKSPACE/e2e"
+  node "$here/shard.mjs" pick "$suite" "$shard" "$HOME/.cache/e2e-timings/$suite.json" > "$RUNNER_TEMP/shard"
+}
+
 assets() {
   local name
   for name in ${ASSETS:-}; do
@@ -98,6 +106,7 @@ task suite_site frappe_site suite
 task e2e_deps
 task mdb system
 task browsers e2e_deps
+[[ -z "${E2E_SHARD:-}" ]] || task shard e2e_deps
 task web processes suite_site
 if [[ -n "${ASSETS:-}" ]]; then
   task assets suite

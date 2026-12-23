@@ -29,6 +29,7 @@ policy() {
   pnpm check:comments
 }
 python_tools() {
+  command -v uv > /dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh > /dev/null; PATH="$HOME/.local/bin:$PATH"; }
   uv venv --quiet --python 3.14 "$tools"
   uv pip install --quiet --python "$tools/bin/python" semgrep pip-audit "ruff==0.12.3" "coverage~=7.14.1"
   git clone --quiet --depth 1 https://github.com/frappe/semgrep-rules.git "$rules"
