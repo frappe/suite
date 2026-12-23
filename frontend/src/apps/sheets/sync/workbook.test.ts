@@ -1,5 +1,5 @@
 import { Model } from '@ironcalc/wasm'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createWorkbook } from '../core/workbook'
 import type { CellEdit, Step } from './steps'
@@ -21,6 +21,10 @@ const deleteRow = (n: number): Step => ({
 })
 const undoOf = (workbook: TestWorkbook, step: Step): Step[] =>
   workbook.apply({ ops: [step] })[0]?.undo ?? []
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('cell text', () => {
   const typed = [
@@ -539,7 +543,6 @@ describe('reading a workbook', () => {
     expect([styled, formatted, typed].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0])
     expect([cell?.numFmt, cell?.numFmt, cell?.shown]).toEqual(['$#,##0', '$#,##0', '$7'])
     expect([styled, formatted, typed].map((spy) => spy.mock.calls.length)).toEqual([1, 1, 0])
-    vi.restoreAllMocks()
   })
 })
 
