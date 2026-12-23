@@ -11,7 +11,11 @@ from frappe.utils.password import check_password, update_password
 from suite import mail
 from suite.mail import events
 from suite.mail.api import admin
-from suite.mail.api.account import send_reset_password_link, set_reset_password_key
+from suite.mail.api.account import (
+    get_user_for_reset_password_key,
+    send_reset_password_link,
+    set_reset_password_key,
+)
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
 from suite.suite_core.administration import update_user
 
@@ -104,11 +108,28 @@ class TestResetPassword(SuiteCloudTestCase):
         with self.set_user("Administrator"):
             update_user(self.email, enabled=False)
             mail.administer_account("delete", user=self.email, confirmation=self.email)
-            self.add_member("new-holder@backup.test")
+            self.add_member("")
+        holder = mail.resolve_business_user(self.email)
         sent_before = len(self.fake.emails)
 
         send_reset_password_link(f" {self.email.upper()} ")
 
+        [email] = self.fake.emails[sent_before:]
+        self.assertEqual(email["recipient"], self.email, "the holder has no backup email")
+        key = email["params"]["link"].rsplit("/", 1)[-1]
+        self.assertEqual(get_user_for_reset_password_key(key), self.email)
+        events.update_password(NEW_PASSWORD, key=key)
+        self.assertEqual(check_password(holder, NEW_PASSWORD), holder)
         self.assertEqual(
-            [email["recipient"] for email in self.fake.emails[sent_before:]], ["new-holder@backup.test"]
+            check_password(self.email, OLD_PASSWORD), self.email, "the earlier user's is as it was"
         )
+
+    def test_a_disabled_user_gets_no_reset_link(self) -> None:
+        self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
+        with self.set_user("Administrator"):
+            update_user(self.email, enabled=False)
+        sent_before = len(self.fake.emails)
+
+        send_reset_password_link(self.email)
+
+        self.assertEqual(self.fake.emails[sent_before:], [])

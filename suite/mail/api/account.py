@@ -9,7 +9,6 @@ from frappe.utils import (
     get_system_timezone,
     get_url,
     get_user_by_email,
-    get_user_display_id,
     now_datetime,
 )
 from frappe.utils.data import sha256_hash
@@ -20,7 +19,10 @@ from suite.mail.api.mail import MAX_ATTACHMENT_SIZE, normalize_filter
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import get_domains
 from suite.mail.doctype.identity.identity import fetch_identities
-from suite.mail.doctype.mail_account_request.mail_account_request import otp_cache_key
+from suite.mail.doctype.mail_account_request.mail_account_request import (
+    PLACEHOLDER_DOMAIN,
+    otp_cache_key,
+)
 from suite.mail.doctype.participant_identity.participant_identity import fetch_participant_identities
 from suite.mail.doctype.user_account.user_account import (
     get_account_apps,
@@ -427,14 +429,26 @@ def _get_client_config_from_dns() -> list[dict]:
         return []
 
 
+def get_own_address(user: str) -> str:
+    """Return the user's email, or their business address when the email is only a placeholder, or their ID.
+
+    A member given a reused address has a placeholder: the address is still the earlier user's email.
+    """
+
+    address = frappe.db.get_value("User", user, "email") or user
+    if address.endswith(f"@{PLACEHOLDER_DOMAIN}"):
+        return frappe.db.get_value("User Settings", {"user": user}, "username") or address
+    return address
+
+
 def get_backup_email(user: str) -> str:
-    """Return backup email for a user or the user's email if backup doesn't exist"""
+    """Return backup email for a user or the user's own address if backup doesn't exist"""
 
     if backup_email := frappe.db.get_value("User Settings", {"user": user}, "backup_email"):
         return backup_email
 
     if frappe.db.exists("User", user):
-        return frappe.db.get_value("User", user, "email")
+        return get_own_address(user)
 
     frappe.throw(_("User {0} does not exist.").format(frappe.bold(user)))
 
@@ -459,7 +473,7 @@ def send_reset_password_link(user: str) -> None:
 
     The public "forgot password" form calls this, so it answers the same way whether or not the
     account exists and never returns where the link went: either would tell a stranger which
-    addresses have accounts.
+    addresses have accounts. A disabled user gets no link, as they could not sign in with it.
     """
 
     user_id = resolve_business_user(user) or get_user_by_email(user) or user
@@ -467,7 +481,7 @@ def send_reset_password_link(user: str) -> None:
     if frappe.session.user != user_id:
         log_admin_action("send reset password link", user)
 
-    if not frappe.db.exists("User", user_id):
+    if not frappe.db.get_value("User", user_id, "enabled"):
         return
 
     email = get_backup_email(user_id)
@@ -485,11 +499,11 @@ def send_reset_password_link(user: str) -> None:
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def get_user_for_reset_password_key(key: str) -> str | None:
-    """Return the email of the user a reset password key belongs to, or their ID if they have none."""
+    """Return the address of the user a reset password key belongs to, or their ID if they have none."""
 
     hashed_key = sha256_hash(key)
     user = frappe.db.get_value("User", {"reset_password_key": hashed_key})
-    return get_user_display_id(user) if user else None
+    return get_own_address(user) if user else None
 
 
 @frappe.whitelist(methods=["POST"])
