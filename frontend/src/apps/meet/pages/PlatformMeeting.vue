@@ -887,7 +887,7 @@ function join(name?: string) {
     name,
     async onJoined() {
       for (const source of ['mic', 'camera'] as const) {
-        if (isOn(source)) await toggleSource(source, true)
+        if (state.value === 'joined' && isOn(source)) await toggleSource(source, true)
         void setPreview(source, false)
       }
       if (selectedSpeakerId.value && client.value?.speakerSupported) {
@@ -901,7 +901,6 @@ async function leave() {
   peopleOpen.value = false
   const leftMeetingId = props.meetingId
   isLeaving.value = true
-  connection.justCreated = ''
   guestRealtime.stop()
   const goHome = () => router.push({ name: 'meet-home' })
   const signedIn = session.status.value === 'authenticated'
@@ -938,8 +937,9 @@ onMounted(async () => {
   if (isJoiningNewMeeting.value) join()
   isJoiningNewMeeting.value = false
 })
-onBeforeRouteLeave(() =>
-  state.value === 'joined' && !isLeaving.value
+onBeforeRouteLeave(() => {
+  if (connection.justCreated === props.meetingId) connection.justCreated = ''
+  return state.value === 'joined' && !isLeaving.value
     ? confirm({
         title: __('Leave meeting?'),
         message: __('You will be disconnected from the meeting.'),
@@ -947,8 +947,8 @@ onBeforeRouteLeave(() =>
         cancelLabel: __('Stay'),
         destructive: true,
       })
-    : true,
-)
+    : true
+})
 const toggleMicrophone = async () =>
   state.value === 'joined' ? toggleSource('mic') : togglePreview('mic')
 const toggleCamera = async () =>

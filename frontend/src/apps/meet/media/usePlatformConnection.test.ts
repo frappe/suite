@@ -162,6 +162,28 @@ it('gives its place back when you leave before the server lets you in', async ()
   )
 })
 
+it('gives its place back when you go away while the media still connects', async () => {
+  let joins = 0
+  const { connection, stop } = await fixture(() =>
+    joins++ ? new Promise(() => {}) : Promise.resolve(),
+  )
+  const admission = await mocks.mutation.mock.results[0]!.value
+  await connection.leave(Promise.resolve())
+  mocks.mutation.mockReset()
+  mocks.mutation.mockResolvedValueOnce(admission)
+  void connection.enter()
+  await vi.waitFor(() => expect(joins).toBe(2))
+  const { connection_id } = mocks.mutation.mock.calls[0]![1]
+  stop()
+  await vi.waitFor(() =>
+    expect(mocks.mutation).toHaveBeenLastCalledWith(
+      'leave',
+      expect.objectContaining({ connection_id, call_id: 'test-call' }),
+      expect.anything(),
+    ),
+  )
+})
+
 it('keeps an intermediary refusal retryable and forwards a typed authority denial', async () => {
   const { recovery, stop } = await fixture()
   try {

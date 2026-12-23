@@ -358,11 +358,9 @@ export function usePlatformConnection(
         return
       }
       const encrypted = response.route?.end_to_end_encrypted
-      if (encrypted !== undefined && encrypted !== route.value.end_to_end_encrypted) {
-        route.value = { ...route.value, end_to_end_encrypted: encrypted }
-        connect = await prepareClient(activation)
-        if (!connect) return
-      }
+      const encryptionChanged =
+        encrypted !== undefined && encrypted !== route.value.end_to_end_encrypted
+      if (encryptionChanged) route.value = { ...route.value, end_to_end_encrypted: encrypted }
       applyRoute(response.route)
       if (response.guest_id && response.guest_session_token) {
         guestProof = {
@@ -389,6 +387,8 @@ export function usePlatformConnection(
         state.value = 'waiting'
         pollDelay = WAITING_POLL_MS
       } else if (response.status === 'joined') {
+        if (encryptionChanged) connect = await prepareClient(activation)
+        if (!connect) return
         await connect(response)
         if (disposed || activation !== epoch) return
         chatAccess.value = response.chat
@@ -498,14 +498,15 @@ export function usePlatformConnection(
       sessionStorage.removeItem(guestKey)
     }
     connectionId.value = randomId()
-    await ready
+    await ready.catch(() => undefined)
     await safeLeaveClient()
     if (leaving.call_id) await api('leave', leaving)
   }
 
   onScopeDispose(() => {
+    if (state.value === 'connecting' || state.value === 'joined')
+      void leave(Promise.resolve()).catch(() => undefined)
     disposed = true
-    if (state.value === 'connecting') sessionStorage.removeItem(storageKey)
     ++epoch
     clearTimeout(poll)
     unsubscribe?.()

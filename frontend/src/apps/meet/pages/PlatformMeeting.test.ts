@@ -2,6 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
 import { useConnectionState } from '../composables/useConnectionState'
 import { autoHideToolbar } from '../data/mediaPreferences'
@@ -252,6 +253,14 @@ it('joins a meeting you just created without the preview step', async () => {
   await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
 })
 
+it('forgets the meeting you just created when you go away before it opens', () => {
+  mountPlatformMeeting('room-1')
+  const state = useConnectionState()
+  expect(state.justCreated).toBe('room-1')
+  void fromPartial<() => boolean>(vi.mocked(onBeforeRouteLeave).mock.lastCall![0])()
+  expect(state.justCreated).toBe('')
+})
+
 it('joins with the microphone and camera you wanted, however long they take to open', async () => {
   platform.initial = 'preview'
   const stop = vi.fn()
@@ -269,6 +278,7 @@ it('joins with the microphone and camera you wanted, however long they take to o
     mountPlatformMeeting('room-1')
     await vi.waitFor(() => expect(platform.enter).toHaveBeenCalledOnce())
     await settle()
+    platform.state!.value = 'joined'
     await platform.enter.mock.calls[0]![0].onJoined()
     expect(platform.setSource.mock.calls.map(([source, on]) => [source, on])).toEqual([
       ['mic', true],
