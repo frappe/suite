@@ -175,12 +175,12 @@ defineExpose({ startEdit })
 
 <template>
   <div :data-open-thread="thread.name" class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-    <p v-if="row.where" class="truncate pt-1 text-xs text-ink-gray-5">
+    <p v-if="row.where" class="truncate pl-7 pt-1 text-xs text-ink-gray-5">
       {{ row.where }}
     </p>
     <p
       v-if="row.quote"
-      class="line-clamp-3 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-p-sm text-ink-gray-7"
+      class="ml-7 line-clamp-3 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-p-sm text-ink-gray-7"
       :class="quoteClass"
     >
       {{ row.quote }}
@@ -192,7 +192,6 @@ defineExpose({ startEdit })
             :user="comment.author"
             :name="authorLabel(comment)"
             :image="authorImage(comment)"
-            size="xs"
           />
           <span class="min-w-0 truncate text-sm-medium text-ink-gray-8">
             <DriveCommentAuthor :author="comment.author" :author-name="comment.author_name">{{
@@ -217,7 +216,7 @@ defineExpose({ startEdit })
         </p>
         <form
           v-if="isEditing(comment)"
-          class="mt-1.5 space-y-2"
+          class="mt-1.5 space-y-2 pl-7"
           @submit.prevent="saveEdit(comment)"
         >
           <MentionTextarea
@@ -240,12 +239,12 @@ defineExpose({ startEdit })
             />
           </div>
         </form>
-        <p v-else class="mt-1.5 whitespace-pre-wrap text-p-sm text-ink-gray-8">
+        <p v-else class="mt-1.5 whitespace-pre-wrap pl-7 text-p-sm text-ink-gray-8">
           <CommentText :content="comment.content" :mentions="comment.mentions" />
         </p>
         <p
           v-if="actions.isNotSent(comment.name)"
-          class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5"
+          class="mt-1 flex items-center gap-1.5 pl-7 text-xs text-ink-gray-5"
         >
           {{ __('Not sent') }}
           <button
