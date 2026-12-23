@@ -31,9 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: v640, w: 4, run: "test:meet --workers=4 --project=chromium", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', cheap: 1, browsers: '', width: 640, fps: 10}
-          - {name: nogpu, w: 4, run: "test:meet --workers=4 --project=chromium", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', cheap: 1, browsers: '', width: 640, fps: 10, args: --disable-gpu}
-          - {name: v320, w: 4, run: "test:meet --workers=4 --project=chromium", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', cheap: 1, browsers: '', width: 320, fps: 8, args: --disable-gpu}
+          - {name: trace, run: "test:meet --workers=1 --project=chromium exp-trace", backend: sfu, site: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000"}', cheap: 1, browsers: '', width: 640, fps: 10}
     steps:
       - uses: actions/checkout@v7
       - name: Bench
