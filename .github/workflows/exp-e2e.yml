@@ -47,6 +47,7 @@ jobs:
           BASE_JSON: '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://suite.test:8000","pause_scheduler":1}'
         run: SITE_CONFIG="$(jq -nc "$BASE_JSON + $SITE_JSON")" bash .github/scripts/ci/bench-up.sh
       - name: Onboard
+        if: ${{ !matrix.backend }}
         run: cd ~/pilot/benches/frappe-bench/sites && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.test execute suite.api.account.mark_onboarded
       - name: Test
         working-directory: e2e
@@ -70,6 +71,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: junit-${{ matrix.name }}
-          path: e2e/*/results.xml
+          path: |
+            e2e/*/results.xml
+            e2e/*/test-results/
+          compression-level: 1
       - if: always()
         run: tail -n 60 "$RUNNER_TEMP"/bench-logs/*.log | cut -c1-300 || true
