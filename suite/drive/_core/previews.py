@@ -121,7 +121,12 @@ def enqueue_render(node: str) -> None:
     quota for, to save a thumbnail. A preview is a free derived artifact and
     §9.2's daily gap sweep exists to cover failed renders, so the byte write
     wins and the miss is logged for triage.
+
+    A patch queues nothing: the files of a whole site would fill the queue, and
+    `frappe.enqueue` then refuses everyone's jobs. The gap sweep renders them.
     """
+    if frappe.flags.in_patch:
+        return
     try:
         frappe.enqueue(
             "suite.drive._core.previews.render",

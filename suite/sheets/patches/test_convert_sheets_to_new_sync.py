@@ -25,6 +25,10 @@ class TestConvertSheetsToNewSync(IntegrationTestCase):
         self.addCleanup(conf.stop)
         frappe.local.conf.pop("sheets_new_sync", None)
 
+        idle = patch.object(converts, "is_job_enqueued", return_value=False)
+        idle.start()
+        self.addCleanup(idle.stop)
+
         enqueue = patch.object(frappe, "enqueue")
         self.enqueue = enqueue.start()
         self.addCleanup(enqueue.stop)

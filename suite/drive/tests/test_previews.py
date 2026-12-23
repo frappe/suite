@@ -297,6 +297,16 @@ class TestPreviewContract(UnitTestCase):
         signed.assert_not_called()
 
     @patch("suite.drive._core.previews.frappe.enqueue")
+    def test_a_patch_queues_no_render(self, enqueue):
+        """One job per file of a whole site would fill the queue that everyone's jobs use."""
+        from suite.drive._core.previews import enqueue_render
+
+        with patch.dict(frappe.local.flags, in_patch=True):
+            enqueue_render("node")
+
+        enqueue.assert_not_called()
+
+    @patch("suite.drive._core.previews.frappe.enqueue")
     def test_enqueue_uses_the_post_commit_short_queue(self, enqueue):
         from suite.drive._core.previews import enqueue_render
 

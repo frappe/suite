@@ -8,9 +8,13 @@ Its `MAX_TRIES`th failure adds one more Error Log entry naming it, and from then
 Failures are counted from the Error Log, so a sheet gets `MAX_TRIES` more tries once its entries are cleared. A
 converter bundle of another version is not the sheet's failure: the run stops there, uses up no try, and says once an
 hour that the bundle needs a rebuild.
+
+A queued convert works in turns of `TURN_S`: it then queues the sheets left behind the jobs that wait, as a bench's
+only worker may be the one it holds.
 """
 
 import base64
+import time
 
 import frappe
 from frappe.query_builder import DocType, Table
@@ -31,7 +35,10 @@ from suite.sheets.sync.systems import new_sync_setting, system_of
 from suite.sheets.sync.tables import DOC_TABLE
 
 TIMEOUT = 6 * 60 * 60
+TURN_S = 30
 JOB_ID = "suite-sheets-convert-all"
+JOB_IDS = (JOB_ID, "suite-sheets-convert-all-next")
+FIRST_TURN = {"number": 0, "converted": 0, "failed": 0}
 QUEUE = "long"
 CONVERT_ALL = "suite.sheets.sync.converts.convert_all"
 MAX_TRIES = 3
@@ -44,11 +51,19 @@ class ConvertFailed(Exception):
     """A sheet that stays on today's sync, and why."""
 
 
-def convert_all(nodes: list[str] | None = None) -> dict:
-    """Convert each sheet in `nodes`, or every sheet, that is still on today's sync; print and answer the outcome."""
+def convert_all(nodes: list[str] | None = None, turn: dict[str, int] | None = None) -> dict:
+    """Convert each sheet in `nodes`, or every sheet, that is still on today's sync; print and answer the outcome.
+    With `turn`, its number and the totals of the turns before it, stop after `TURN_S` and queue the rest."""
     converted: dict[str, list[str]] = {}
     failed: dict[str, str] = {}
-    for node in nodes if nodes is not None else frappe.get_all("Sheet", pluck="node", order_by="creation"):
+    nodes = nodes if nodes is not None else frappe.get_all("Sheet", pluck="node", order_by="creation")
+    left: list[str] = []
+    ends = time.monotonic() + TURN_S
+    for index, node in enumerate(nodes):
+        if turn and index and time.monotonic() >= ends:
+            left = nodes[index:]
+            break
+
         if not node or not is_old(node):
             continue
 
@@ -71,7 +86,15 @@ def convert_all(nodes: list[str] | None = None) -> dict:
         print(f"{len(failed)} sheet(s) stay on today's sync:")
     for node, reason in failed.items():
         print(f"  {node}: {reason}")
-    log_outcome(converted, failed)
+    log_failures(failed)
+    before = turn or FIRST_TURN
+    totals = {"converted": before["converted"] + len(converted), "failed": before["failed"] + len(failed)}
+    if left:
+        queue_turn(left, {"number": before["number"] + 1, **totals})
+    else:
+        frappe.log_error(
+            title=FINISHED, message=f"Converted {totals['converted']}, failed {totals['failed']}"
+        )
     return {"converted": converted, "failed": failed}
 
 
@@ -79,7 +102,22 @@ def queue_convert(nodes: list[str] | None = None) -> None:
     """Put `convert_all` of `nodes`, or every sheet, on the long queue, unless a convert is queued or running there;
     raise when the queue can't be reached."""
     get_queue(QUEUE)
-    frappe.enqueue(CONVERT_ALL, queue=QUEUE, timeout=TIMEOUT, job_id=JOB_ID, deduplicate=True, nodes=nodes)
+    if not is_convert_queued():
+        queue_turn(nodes, FIRST_TURN)
+
+
+def queue_turn(nodes: list[str] | None, turn: dict[str, int]) -> None:
+    """Put one turn of the convert behind the jobs that wait. Turns alternate between `JOB_IDS`, as the running one
+    still holds its own."""
+    job_id = JOB_IDS[turn["number"] % len(JOB_IDS)]
+    frappe.enqueue(
+        CONVERT_ALL, queue=QUEUE, timeout=TIMEOUT, job_id=job_id, deduplicate=True, nodes=nodes, turn=turn
+    )
+
+
+def is_convert_queued() -> bool:
+    """Whether a turn of the convert waits or runs."""
+    return any(is_job_enqueued(job_id) for job_id in JOB_IDS)
 
 
 def retry_left() -> None:
@@ -89,7 +127,7 @@ def retry_left() -> None:
         return
 
     left = left_behind()
-    if not left or is_job_enqueued(JOB_ID):
+    if not left or is_convert_queued():
         return
 
     nodes = [node for node in left if is_old(node) and tries(node) < MAX_TRIES]
@@ -128,9 +166,9 @@ def tries(node: str) -> int:
     )
 
 
-def log_outcome(converted: dict[str, list[str]], failed: dict[str, str]) -> None:
-    """Put each sheet that stays on today's sync, each that just failed for the `MAX_TRIES`th time, and one line of
-    totals in the Error Log."""
+def log_failures(failed: dict[str, str]) -> None:
+    """Put each sheet that stays on today's sync, and each that just failed for the `MAX_TRIES`th time, in the
+    Error Log."""
     for node, reason in failed.items():
         frappe.log_error(
             title=STAYS, message=f"{node}: {reason}", reference_doctype="Drive Node", reference_name=node
@@ -143,7 +181,6 @@ def log_outcome(converted: dict[str, list[str]], failed: dict[str, str]) -> None
                 reference_doctype="Drive Node",
                 reference_name=node,
             )
-    frappe.log_error(title=FINISHED, message=f"Converted {len(converted)}, failed {len(failed)}")
 
 
 def is_old(node: str) -> bool:
