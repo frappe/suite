@@ -1,9 +1,22 @@
-import type { OpenSheetOptions } from '../../collab/open-sync'
+import type { CollabSession } from '@/platform/collab'
+
+import type { WorkbookClient, WorkerPort } from '../../core/client'
+import type { DateOrder } from '../../core/date-order'
 import { pageHost } from '../session/page'
 import type { GlueStores } from './glueStores'
 import type { FromWorker } from './messages'
-import { openEditorSync, type NewSyncOpened, type WorkerLink } from './open'
+import { openEditorSync, type WorkerLink } from './open'
+import type { OpenedSync, Selection } from './sheetSync'
 import type { EditorStores } from './storeEdits'
+
+export interface OpenSheetOptions {
+  session: CollabSession
+  stores: GlueStores
+  getSelection: () => Selection | null
+  newSheetOrder: DateOrder
+  startEngine: (port: WorkerPort) => Promise<WorkbookClient>
+  keepWaiting: () => Promise<boolean>
+}
 
 export function spawn(): WorkerLink {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -26,7 +39,7 @@ export async function openNewSync({
   session,
   stores,
   ...options
-}: OpenSheetOptions): Promise<NewSyncOpened> {
+}: OpenSheetOptions): Promise<OpenedSync> {
   if (!isEditorStores(stores)) throw new TypeError('The editor has no formats')
   const host = pageHost(session)
   const prepareRestore = async (version: number) =>

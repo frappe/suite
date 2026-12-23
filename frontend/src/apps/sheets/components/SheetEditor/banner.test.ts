@@ -143,6 +143,7 @@ vi.mock('./useWorkbook.js', () => ({
       },
     ),
 }))
+const loadBody = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('./usePersistence.js', async () => {
   const { ref } = await import('vue')
   return {
@@ -151,11 +152,20 @@ vi.mock('./usePersistence.js', async () => {
       legacyCurrent: ref(null),
       importedFrom: ref(null),
       loadSheet: vi.fn(async () => null),
-      loadBody: vi.fn(async () => {}),
+      loadBody,
       workbookJson: vi.fn(async () => '{}'),
     }),
   }
 })
+const exporter = vi.hoisted(() => ({
+  exportCSV: vi.fn(async () => {}),
+  exportXLSX: vi.fn(async () => {}),
+  print: vi.fn(async () => {}),
+  importCSV: vi.fn(),
+  importXLSX: vi.fn(),
+}))
+vi.mock('./useExportImport.js', () => ({ useExportImport: () => exporter }))
+
 vi.mock('./useCollabRoom', async () => {
   const { computed, ref } = await import('vue')
   return {
@@ -165,7 +175,6 @@ vi.mock('./useCollabRoom', async () => {
       preparing: ref(false),
       isDayFirst: ref(false),
       setDayFirst: vi.fn(),
-      conversion: ref(null),
       showFailedImport: vi.fn(),
       dispatch: vi.fn(),
       server: () => null,
@@ -383,6 +392,91 @@ describe('the sheet error and paused banners', () => {
 
     expect(reopened).not.toHaveBeenCalled()
     expect(closed).toHaveBeenCalledOnce()
+  })
+
+  it('says a sheet the convert gave up on could not be moved, and offers its Excel file', async () => {
+    collab.open.mockImplementation(async () => 'unmoved')
+    const { root } = await mountEditor(false)
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain("This sheet couldn't be moved to the new version"),
+    )
+    expect(button(root, 'Download .xlsx')).toBeDefined()
+    expect(button(root, 'Back to home')).toBeDefined()
+  })
+
+  it('says a sheet still on the old sync is being moved, and opens nothing in its place', async () => {
+    collab.open.mockImplementation(async () => 'old')
+    const { root } = await mountEditor(false)
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('This sheet is still being moved to the new version'),
+    )
+    expect(root.textContent).toContain('This can take up to an hour. Reload to try again.')
+    expect(button(root, 'Reload')).toBeDefined()
+    expect(button(root, 'Download .xlsx')).toBeUndefined()
+    expect(button(root, 'Back to home')).toBeDefined()
+  })
+})
+
+describe('a version from before the move to the new sync', () => {
+  it('says to make a copy in place of the grid, and keeps the version bar', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    const version = new TextEncoder().encode('{"schema":"sheets-document/2","codec":"yjs1"}')
+    app = createApp({
+      setup: () => () =>
+        h(SheetEditor, { id: 'sheet-1', version }, { banner: () => h('div', { 'data-bar': '' }) }),
+    })
+    app.use(createPinia())
+    app.mount(host)
+    const root = host
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('.sn-version-notice')?.textContent).toContain(
+        'This version is from before Sheets moved to its new format. Make a copy to see it.',
+      ),
+    )
+    expect(root.querySelector('[data-bar]')).not.toBeNull()
+    expect(root.querySelector('.sn-load-error')).toBeNull()
+  })
+
+  it('refuses to download it, and says to make a copy', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    const version = new TextEncoder().encode('{"schema":"sheets-document/2","codec":"yjs1"}')
+    const editor = ref<{ exportXLSX(): Promise<void>; whenLoaded(): Promise<void> } | null>(null)
+    app = createApp({
+      setup: () => () => h(SheetEditor, { id: 'sheet-1', version, ref: editor }),
+    })
+    app.use(createPinia())
+    app.mount(host)
+    const root = host
+    await vi.waitFor(() => expect(root.querySelector('.sn-version-notice')).not.toBeNull())
+    const { toast } = await import('frappe-ui')
+
+    await editor.value?.exportXLSX()
+
+    expect(exporter.exportXLSX).not.toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalledWith(
+      'This version is from before Sheets moved to its new format. Make a copy to see it.',
+    )
+  })
+})
+
+describe('a version from before editing together', () => {
+  it('shows its cells, with no notice', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    const body = { sheet: { cells: { A1: 'Tea' } } }
+    const version = new TextEncoder().encode(
+      JSON.stringify({ schema: 'sheet/1', sheets_data: JSON.stringify(body), head_seq: 3 }),
+    )
+    app = createApp({ setup: () => () => h(SheetEditor, { id: 'sheet-1', version }) })
+    app.use(createPinia())
+    app.mount(host)
+
+    await vi.waitFor(() => expect(loadBody).toHaveBeenCalledWith(body, { inDrive: true }))
+    expect(host.querySelector('.sn-version-notice')).toBeNull()
+    expect(host.querySelector('.sn-load-error')).toBeNull()
   })
 })
 

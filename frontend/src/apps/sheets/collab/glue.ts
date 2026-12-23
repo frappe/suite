@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import type { WorkbookClient } from '../core/client'
 import { validateCommand, type CellRange, type NonBatchCommand } from '../core/commands'
 import type { SheetCell } from '../engine/types'
-import type { GlueStores } from '../sync/editor/glueStores'
+import { STORE_NAMES, type GlueStores, type StoreName } from '../sync/editor/glueStores'
 import {
   buildWorkbookFromDoc,
   glueBatch,
@@ -29,11 +29,9 @@ import {
   pivotOutput,
   readEntries,
   restoreStores,
-  STORE_NAMES,
   storesOfRoot,
   writeStores,
   type SheetRef,
-  type StoreName,
 } from './stores'
 
 export interface RemoteChange {

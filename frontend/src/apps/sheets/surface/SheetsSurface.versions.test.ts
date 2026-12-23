@@ -1,11 +1,8 @@
-import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue'
-import * as Y from 'yjs'
 
 import type { DocumentSession, DocumentVersion } from '@/apps/drive'
 
-import { addSheet, axis, cellKey, initDoc, roots } from '../collab/schema'
 import SheetsSurface from './SheetsSurface.vue'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
@@ -95,6 +92,9 @@ vi.mock('./SheetSidePanel.vue', () => ({
 }))
 
 const docs = vi.hoisted(() => ({ live: fromPartial<Uint8Array | null>(null) }))
+vi.mock('@/apps/sheets/sync/editor/versions', () => ({
+  changesIn: async () => [{ sheet: 'Sheet1', cell: 'A1' }],
+}))
 vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
   default: defineComponent({
     props: {
@@ -161,32 +161,7 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
   }),
 }))
 
-function sheetDoc(cells: Record<string, string>) {
-  const doc = new Y.Doc()
-  initDoc(doc)
-  const id = addSheet(doc, 'Sheet1')
-  doc.transact(() => {
-    for (const [at, input] of Object.entries(cells)) {
-      const [row, col] = at.split(',').map(Number)
-      if (row === undefined || col === undefined)
-        throw new Error('Expected a row,column cell address')
-      roots(doc).inputs.set(
-        cellKey(id, axis(doc, id, 'rows').ensure(row), axis(doc, id, 'cols').ensure(col)),
-        input,
-      )
-    }
-  })
-  return doc
-}
-const versionDoc = sheetDoc({ '0,0': 'then', '3,2': '=A1' })
-const stored = new TextEncoder().encode(
-  JSON.stringify({
-    schema: 'sheets-document/2',
-    codec: 'yjs1',
-    lineage: 'l',
-    state: gzipSync(Y.encodeStateAsUpdate(versionDoc)).toString('base64'),
-  }),
-)
+const stored = new TextEncoder().encode(`${JSON.stringify({ schema: 'sheets-sync/1' })}\n`)
 const version = fromPartial<DocumentVersion>({
   seq: 3,
   kind: 'named',
@@ -226,18 +201,7 @@ beforeEach(() => {
   seen.liveConnects = true
   seen.liveReads = 0
   seen.restored = []
-  const live = new Y.Doc()
-  Y.applyUpdate(live, Y.encodeStateAsUpdate(versionDoc))
-  const sheetId = roots(live).sheets.get(0)
-  live.transact(() => {
-    const key = cellKey(
-      sheetId,
-      axis(live, sheetId, 'rows').idAt(0)!,
-      axis(live, sheetId, 'cols').idAt(0)!,
-    )
-    roots(live).inputs.set(key, 'now')
-  })
-  docs.live = Y.encodeStateAsUpdate(live)
+  docs.live = new TextEncoder().encode('{}')
 })
 afterEach(() => {
   unmount?.()

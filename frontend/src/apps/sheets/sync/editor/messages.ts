@@ -1,4 +1,3 @@
-import type { ChangedCell } from '../../collab/changes'
 import type { Axis, Run } from '../ids'
 import type { TabLines } from '../lists'
 import type {
@@ -18,6 +17,7 @@ import type {
   SyncRequest,
 } from '../session/types'
 import type { DateOrder, HeldLine, HeldObject, Style } from '../steps'
+import type { ChangedCell } from './sheetSync'
 
 export type PageEdit =
   | Edit

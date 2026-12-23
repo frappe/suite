@@ -17,6 +17,9 @@
         <template v-else-if="loadError.kind === 'unmoved'">{{
           __("This sheet couldn't be moved to the new version")
         }}</template>
+        <template v-else-if="loadError.kind === 'moving'">{{
+          __('This sheet is still being moved to the new version')
+        }}</template>
         <template v-else>{{ __("Couldn't open this sheet") }}</template>
       </h2>
       <p class="sn-load-error-sub">
@@ -32,10 +35,13 @@
         <template v-else-if="loadError.kind === 'unmoved'">{{
           __('Download it as Excel, then import it again to keep working on it.')
         }}</template>
+        <template v-else-if="loadError.kind === 'moving'">{{
+          __('This can take up to an hour. Reload to try again.')
+        }}</template>
         <template v-else>{{ loadError.message }}</template>
       </p>
       <Button
-        v-if="loadError.kind === 'crashed' || loadError.kind === 'collab'"
+        v-if="['crashed', 'collab', 'moving'].includes(loadError.kind)"
         variant="solid"
         @click="reloadPage"
         >{{ __('Reload') }}</Button
@@ -49,7 +55,9 @@
       >
       <Button
         v-if="!focused"
-        :variant="['crashed', 'collab', 'unmoved'].includes(loadError.kind) ? 'subtle' : 'solid'"
+        :variant="
+          ['crashed', 'collab', 'unmoved', 'moving'].includes(loadError.kind) ? 'subtle' : 'solid'
+        "
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
       >
@@ -276,6 +284,10 @@
 
             <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
+            </div>
+
+            <div v-if="versionNotice" class="sn-version-notice" role="status">
+              <p class="text-p-base text-ink-gray-7">{{ versionNotice }}</p>
             </div>
 
             <div v-if="pivotBuilding" class="sn-pivot-building" aria-busy="true">
@@ -743,9 +755,7 @@ import {
 } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import * as Y from 'yjs'
 
-import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
@@ -755,10 +765,6 @@ import { translate as __ } from '@/platform/translation'
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
 import { lineModeOf } from '../../canvas/selection'
-import { changedCellMap } from '../../collab/changes'
-import { buildWorkbookFromDoc } from '../../collab/load'
-import { readStoredVersion } from '../../collab/restore'
-import { isDocDayFirst } from '../../collab/schema'
 import { fromDayFirst, toDayFirst } from '../../core/date-order'
 import { borderFrom, drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
@@ -787,7 +793,8 @@ import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
 import { readImportPreview } from '../../sync/editor/importPreview'
-import { isOnNewSync } from '../../sync/versionKind'
+import { changedCellMap } from '../../sync/editor/sheetSync'
+import { isOnNewSync, readSheetBody } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { ptToPx, pxToPt } from '../../utils/font-points.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -1099,12 +1106,6 @@ const collab = useCollabRoom({
   onReopen: () => emit('reopen'),
   onStillPreparing: () => void _showPreview(),
   startEngine: _startEngineOn,
-  readConversion: () =>
-    client.query(
-      api.sheets.documents.conversion,
-      { name: props.id },
-      { context: props.requestContext },
-    ),
 })
 async function _startEngineOn(port) {
   await _startEngine(null, port)
@@ -1577,7 +1578,7 @@ const hAlignIcon = computed(() => {
 
 const { user: userId, fullName: userFullName } = useCurrentUser()
 
-const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
+const exporter = useExportImport({
   cells: {
     readSheet: _readWholeSheet,
     readUsedSheet: _readUsedSheet,
@@ -1631,6 +1632,21 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
     if (reason) throw new Error(reason)
   },
 })
+const { importCSV, importXLSX } = exporter
+function _isOldVersion() {
+  if (!versionNotice.value) return false
+  toast.warning(versionNotice.value)
+  return true
+}
+async function exportCSV() {
+  if (!_isOldVersion()) await exporter.exportCSV()
+}
+async function exportXLSX() {
+  if (!_isOldVersion()) await exporter.exportXLSX()
+}
+async function print(kind) {
+  if (!_isOldVersion()) await exporter.print(kind)
+}
 
 let grid = null
 watch(activeCell, (id) => {
@@ -2900,7 +2916,7 @@ async function _openCollab() {
   await _startEngine()
   let state
   try {
-    state = await collab.open(_client())
+    state = await collab.open()
   } catch (error) {
     console.error('[sheets] could not open the live room', error)
     collabState.value = 'failed'
@@ -2911,8 +2927,8 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
-  if (state === 'unmoved') {
-    loadError.value = { kind: 'unmoved', message: '' }
+  if (state === 'old' || state === 'unmoved') {
+    loadError.value = { kind: state === 'old' ? 'moving' : 'unmoved', message: '' }
     return true
   }
   if (state !== 'live') return false
@@ -2971,37 +2987,32 @@ async function _fitWrappedRows() {
   await grid?.fitWrappedRows?.()
 }
 
+const versionNotice = ref(null)
 async function _openVersion() {
+  const body = isOnNewSync(props.version) ? null : readSheetBody(props.version)
+  if (body) {
+    await loadBody(body, { inDrive: true })
+    _afterWorkbookLoaded()
+    void _recomputeAllPivots()
+    return
+  }
+  if (!isOnNewSync(props.version)) {
+    await _startEngine()
+    versionNotice.value = __(
+      'This version is from before Sheets moved to its new format. Make a copy to see it.',
+    )
+    return
+  }
   try {
-    if (isOnNewSync(props.version)) {
-      const { showVersion } = await import('../../sync/editor/versions')
-      const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
-      isDayFirst.value = shown.isDayFirst
-      _afterWorkbookLoaded()
-      return
-    }
-    const stored = await readStoredVersion(props.version)
-    if (!stored) throw new Error('unreadable version')
-    if ('body' in stored) await loadBody(stored.body, { inDrive: true })
-    else await _buildFromState(stored.state)
+    const { showVersion } = await import('../../sync/editor/versions')
+    const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
+    isDayFirst.value = shown.isDayFirst
   } catch (error) {
     console.error('[sheets] could not show a version', error)
     loadError.value = { kind: 'other', message: __("This version can't be shown.") }
     return
   }
   _afterWorkbookLoaded()
-  void _recomputeAllPivots()
-}
-async function _buildFromState(state) {
-  await _startEngine()
-  const doc = new Y.Doc()
-  try {
-    Y.applyUpdate(doc, state)
-    isDayFirst.value = isDocDayFirst(doc)
-    await buildWorkbookFromDoc(doc, _client(), _glueStores())
-  } finally {
-    doc.destroy()
-  }
 }
 function showChanges(cells) {
   grid?.setDiffOverlay(cells ? changedCellMap(cells) : null)

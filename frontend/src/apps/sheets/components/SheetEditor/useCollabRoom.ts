@@ -1,7 +1,6 @@
 import { toast } from 'frappe-ui'
 import { computed, shallowRef } from 'vue'
 
-import type { api, OutputOf } from '@/api'
 import { type CollabSession, type LostAccess } from '@/platform/collab'
 import { GUEST_USER } from '@/platform/collab/colours'
 import { fullName } from '@/platform/collab/names'
@@ -9,20 +8,22 @@ import { useSession } from '@/platform/session'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
-import type { RemoteChange } from '../../collab/glue'
-import { notConvertedBanner, notUpgradedBanner, upgradingBanner } from '../../collab/messages'
-import { openSheetSync } from '../../collab/open-sync'
-import type { RestoreNotice } from '../../collab/restore'
-import type { Selection } from '../../collab/selection'
-import type { OpenedSync, SheetSync, SyncStatus } from '../../collab/sheet-sync'
-import type { TypedInputs } from '../../collab/typed-inputs'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import { dateOrderIn } from '../../core/date-order'
 import type { SheetCell } from '../../engine/types'
 import type { GlueStores } from '../../sync/editor/glueStores'
+import type {
+  Banner,
+  OpenedSync,
+  RemoteChange,
+  RestoreNotice,
+  Selection,
+  SheetSync,
+  SyncStatus,
+  TypedInputs,
+} from '../../sync/editor/sheetSync'
+import { openNewSync } from '../../sync/editor/start'
 import { showFailure } from './feedback'
-
-export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>
 
 export interface CollabRoomOptions {
   session: CollabSession
@@ -31,11 +32,21 @@ export interface CollabRoomOptions {
   onRemote: (change: RemoteChange) => void
   onReopen: () => void
   onStillPreparing?: () => void
-  readConversion: () => Promise<SheetConversion>
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
-  open?: typeof openSheetSync
+  open?: typeof openNewSync
   maxRetryMs?: number
   commitSoonMs?: number
+}
+
+function notConvertedBanner(source: string | null): Banner {
+  const text = source
+    ? __("{0} couldn't be converted to a sheet. It's shown read-only and nothing was changed.", [
+        source,
+      ])
+    : __(
+        "This spreadsheet couldn't be converted to a sheet. It's shown read-only and nothing was changed.",
+      )
+  return { text }
 }
 
 const FIRST_RETRY_MS = 500
@@ -50,15 +61,13 @@ export function useCollabRoom({
   onRemote,
   onReopen,
   onStillPreparing,
-  readConversion,
   startEngine,
-  open = openSheetSync,
+  open = openNewSync,
   maxRetryMs = MAX_RETRY_MS,
   commitSoonMs = COMMIT_SOON_MS,
 }: CollabRoomOptions) {
   const sync = shallowRef<SheetSync | null>(null)
   const status = shallowRef<SyncStatus | null>(null)
-  const conversion = shallowRef<SheetConversion | null>(null)
   const failedImport = shallowRef<{ source: string | null } | null>(null)
   const preparing = shallowRef(false)
   const canUndo = shallowRef(false)
@@ -79,33 +88,25 @@ export function useCollabRoom({
   let localDepth = 0
   let opening: Promise<unknown> | null = null
 
-  function openRoom(client: WorkbookClient): Promise<OpenedSync['state']> {
-    const run = openNow(client)
+  function openRoom(): Promise<OpenedSync['state']> {
+    const run = openNow()
     opening = run.catch(() => {})
     return run
   }
 
-  async function openNow(client: WorkbookClient): Promise<OpenedSync['state']> {
+  async function openNow(): Promise<OpenedSync['state']> {
     const newSheetOrder = dateOrderIn(userTimeZone(suiteSession))
     waits = 0
     const opened = await open({
       session,
-      client,
       stores: getStores(),
       getSelection,
       newSheetOrder,
       startEngine,
       keepWaiting,
     })
-    if (conversion.value) conversion.value = null
     preparing.value = false
-    if (opened.state !== 'live') {
-      if (opened.state === 'unconverted') {
-        conversion.value = { state: 'pending' }
-        void waitForConversion()
-      }
-      return opened.state
-    }
+    if (opened.state !== 'live') return opened.state
     if (closed) {
       await opened.sync.close()
       return 'disabled'
@@ -126,15 +127,6 @@ export function useCollabRoom({
 
   function retryAfter(attempt: number): number {
     return Math.min(maxRetryMs, Math.round(FIRST_RETRY_MS * RETRY_GROWTH ** attempt))
-  }
-
-  async function waitForConversion(attempt = 0) {
-    const answer = await readConversion().catch(() => null)
-    if (closed) return
-    if (answer?.state === 'converted') return onReopen()
-    if (answer) conversion.value = answer
-    if (answer?.state !== 'refused')
-      retry = setTimeout(() => void waitForConversion(attempt + 1), retryAfter(attempt))
   }
 
   function attach(s: SheetSync) {
@@ -246,14 +238,11 @@ export function useCollabRoom({
   const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
-    if (preparing.value || conversion.value || failedImport.value) return 'closed'
+    if (preparing.value || failedImport.value) return 'closed'
     return status.value?.editingState ?? 'editing'
   })
   const banner = computed(() => {
     if (failedImport.value) return notConvertedBanner(failedImport.value.source)
-    if (conversion.value?.state === 'refused')
-      return notUpgradedBanner(conversion.value.outcome ?? null, conversion.value.reason ?? null)
-    if (conversion.value) return upgradingBanner()
     return status.value?.banner ?? null
   })
 
@@ -347,7 +336,6 @@ export function useCollabRoom({
     isLive,
     isDayFirst,
     setDayFirst,
-    conversion,
     preparing,
     showFailedImport,
     dispatch,

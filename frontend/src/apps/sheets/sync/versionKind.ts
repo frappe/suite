@@ -12,8 +12,17 @@ export function isOnNewSync(bytes: Uint8Array): boolean {
   }
 }
 
-const SAVED_COPY_START = new TextEncoder().encode('{"head":')
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export function isSavedCopy(bytes: Uint8Array): boolean {
-  return SAVED_COPY_START.every((byte, i) => bytes[i] === byte)
+export function readSheetBody(bytes: Uint8Array): Record<string, unknown> | null {
+  try {
+    const version: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (!isRecord(version) || version.schema !== 'sheet/1') return null
+    if (typeof version.sheets_data !== 'string') return null
+    const body: unknown = JSON.parse(version.sheets_data || '{}')
+    return isRecord(body) ? body : null
+  } catch {
+    return null
+  }
 }

@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, reactive, shallowRef, watch, type Ref } from 'vue'
 
-import type { RemoteCursor } from '../../collab/presence'
+import type { RemoteCursor } from '../../sync/editor/presence'
 
 const NAME_SHOWN_MS = 3000
 const DOT_REACH = 6
