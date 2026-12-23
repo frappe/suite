@@ -6,6 +6,8 @@ export interface LoadFailureOptions {
 }
 
 const RELOAD_KEY = 'suite:load-failure-reload'
+const LEAVING_MS = 5000
+let isLeaving = false
 
 const STALE_CHUNK_MESSAGES = [
   'Unable to preload CSS',
@@ -31,10 +33,23 @@ export function installLoadFailureRecovery(
   const removeAfterEach = router.afterEach((to, _from, failure) => {
     if (!failure && to.name !== options.errorRoute) forgetReload()
   })
+  const onBeforeUnload = () => {
+    isLeaving = true
+  }
+  window.addEventListener('beforeunload', onBeforeUnload)
   return () => {
+    window.removeEventListener('beforeunload', onBeforeUnload)
     removeErrorHandler()
     removeAfterEach()
   }
+}
+
+function retryIfStillHere(router: Router, recover: () => void): void {
+  const from = router.currentRoute.value
+  setTimeout(() => {
+    isLeaving = false
+    if (router.currentRoute.value === from) recover()
+  }, LEAVING_MS)
 }
 
 export function recoverFromLoadFailure(
@@ -43,6 +58,10 @@ export function recoverFromLoadFailure(
   to: RouteLocationNormalized,
   options: LoadFailureOptions,
 ): void {
+  if (isLeaving) {
+    retryIfStillHere(router, () => recoverFromLoadFailure(router, error, to, options))
+    return
+  }
   console.error(`Could not load ${to.fullPath}`, error)
   if (to.name === options.errorRoute) return
   if (isStaleChunkError(error) && claimReload()) {
@@ -53,6 +72,10 @@ export function recoverFromLoadFailure(
 }
 
 export function openLoadError(router: Router, options: LoadFailureOptions): void {
+  if (isLeaving) {
+    retryIfStillHere(router, () => openLoadError(router, options))
+    return
+  }
   const route = router.currentRoute.value
   if (route.name === options.errorRoute || route.matched.length === 0) return
   void router.replace({ name: options.errorRoute, query: { redirect: route.fullPath } })
