@@ -218,11 +218,20 @@ export class SharedWorkbook {
     const view = this.grid.view(tab)
     if (!view) return null
     const cell = { sheet: view.sheet, row, col }
+    const known: Partial<CellNow> = {}
     return {
-      shown: engine.shown(cell),
-      content: engine.content(cell),
-      isNumber: engine.isNumber(cell),
-      numFmt: engine.numFmt(cell),
+      get shown() {
+        return (known.shown ??= engine.shown(cell))
+      },
+      get content() {
+        return (known.content ??= engine.content(cell))
+      },
+      get isNumber() {
+        return (known.isNumber ??= engine.isNumber(cell))
+      },
+      get numFmt() {
+        return (known.numFmt ??= engine.numFmt(cell))
+      },
     }
   }
 

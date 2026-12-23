@@ -529,6 +529,18 @@ describe('reading a workbook', () => {
     expect(read.names()).toMatchObject([{ name: 'Rate', formula: 'Main!$A$1' }])
     expect(read.cellAt(MAIN, 0, 0)).toMatchObject({ shown: '$7', content: '7', isNumber: true })
   })
+
+  it('asks the engine only for what is read of a cell', () => {
+    const styled = vi.spyOn(Model.prototype, 'getCellStyle')
+    const formatted = vi.spyOn(Model.prototype, 'getFormattedCellValue')
+    const typed = vi.spyOn(Model.prototype, 'getCellType')
+    const cell = read.cellAt(MAIN, 0, 0)
+    expect(cell?.content).toBe('7')
+    expect([styled, formatted, typed].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0])
+    expect([cell?.numFmt, cell?.numFmt, cell?.shown]).toEqual(['$#,##0', '$#,##0', '$7'])
+    expect([styled, formatted, typed].map((spy) => spy.mock.calls.length)).toEqual([1, 1, 0])
+    vi.restoreAllMocks()
+  })
 })
 
 describe('taking back unsent steps', () => {
