@@ -43,7 +43,7 @@ vi.mock('frappe-ui', async () => {
       setup:
         (props, { emit }) =>
         () =>
-          render('button', { onClick: () => emit('click') }, props.label),
+          render('button', { type: 'button', onClick: () => emit('click') }, props.label),
     }),
     TextInput: define({
       props: { modelValue: String },
@@ -139,7 +139,7 @@ async function openVersionsPanel(isRefusingVersions = false) {
     await nextTick()
   }
 
-  return { steps, host, view }
+  return { steps, view }
 }
 
 function nameBox() {
@@ -168,12 +168,13 @@ async function settled() {
 }
 
 describe('naming a version in the Versions panel', () => {
-  it('opens a name box at the top with the cursor in it and the keys to use', async () => {
-    const { host } = await openVersionsPanel()
+  it('opens a name box on Current version with the cursor in it', async () => {
+    await openVersionsPanel()
 
-    expect([document.activeElement === nameBox(), host.textContent]).toEqual([
+    const currentRow = document.querySelector('[data-document-side-panel] ul > li')
+    expect([document.activeElement === nameBox(), nameBox()?.closest('li')]).toEqual([
       true,
-      expect.stringContaining('Enter to save · Esc to cancel'),
+      currentRow,
     ])
   })
 
@@ -207,26 +208,13 @@ describe('naming a version in the Versions panel', () => {
     expect([steps, nameBox()]).toEqual([[], null])
   })
 
-  it('shows the name box in place of Current version, which comes back once the box closes', async () => {
-    const { host } = await openVersionsPanel()
-    const isCurrentShownWhileNaming = host.textContent?.includes('Current version')
-
-    await press('Escape')
-    await settled()
-
-    expect([isCurrentShownWhileNaming, host.textContent?.includes('Current version')]).toEqual([
-      false,
-      true,
-    ])
-  })
-
-  it('puts Current version back when another version is viewed with no name typed', async () => {
-    const { host, view } = await openVersionsPanel()
+  it('closes the box when another version is viewed with no name typed', async () => {
+    const { view } = await openVersionsPanel()
 
     await type('   ')
     await view(fromPartial<DocumentVersion>({ seq: 1, kind: 'auto', label: null }))
 
-    expect([nameBox(), host.textContent?.includes('Current version')]).toEqual([null, true])
+    expect(nameBox()).toBeNull()
   })
 
   it('keeps the box and its name when another version is viewed', async () => {
@@ -456,7 +444,7 @@ describe('renaming a version in the Versions panel', () => {
 
   function renameItem(host: Element) {
     return [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'Rename',
+      (item) => item.textContent === 'Name this version',
     )
   }
 

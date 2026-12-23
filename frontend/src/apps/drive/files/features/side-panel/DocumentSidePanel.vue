@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { onKeyStroke } from '@vueuse/core'
-import { Button, TextInput, toast } from 'frappe-ui'
+import { Button, toast } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
 import type { DocumentPanel, DocumentSession, DocumentVersion } from '@/apps/drive'
 import type { VersionRestored } from '@/platform/collab'
 import { restoredByOther } from '@/platform/collab/restoreNotices'
+import { translate as __ } from '@/platform/translation'
 
 import CommentList from './comments/CommentList.vue'
 import type { CommentNoun, ThreadPlaces } from './comments/places'
 import type { DocumentComments } from './comments/useDocumentComments'
 import { useDocumentPanel } from './versions/useDocumentPanel'
 import VersionList from './versions/VersionList.vue'
+import VersionNameForm from './versions/VersionNameForm.vue'
 
 const props = defineProps<{
   session: DocumentSession
@@ -48,17 +50,21 @@ const { lists, loadVersions, loadMoreVersions, saveVersion, renameVersion } = us
 const isSavingVersion = ref(false)
 const isNamingVersion = ref(false)
 const versionName = ref('')
-const versionNameInput = ref<{ focus(): void } | null>(null)
+const versionNameForm = ref<{ focus(): void } | null>(null)
 const commentList = ref<InstanceType<typeof CommentList> | null>(null)
 
 const isCommentsPanel = computed(() => panel.value === 'comments')
 const title = computed(() => (isCommentsPanel.value ? 'Comments' : 'Versions'))
 const hasNoVersions = computed(() => !lists.versions.length)
+const noVersionsNote = computed(() => {
+  if (lists.isLoading) {
+    return __('Loading…')
+  }
+
+  return __('No versions yet.')
+})
 const showsVersionName = computed(() => isNamingVersion.value && panel.value === 'versions')
 const versionRename = computed(() => (props.canSaveVersion ? renameShownVersion : undefined))
-const versionNameHint = computed(() =>
-  isSavingVersion.value ? 'Saving first…' : 'Enter to save · Esc to cancel',
-)
 
 watch(
   panel,
@@ -105,7 +111,7 @@ function closePanel() {
 async function startNamingVersion() {
   isNamingVersion.value = true
   await nextTick()
-  versionNameInput.value?.focus()
+  versionNameForm.value?.focus()
 }
 
 async function nameVersion() {
@@ -141,7 +147,7 @@ async function saveNamedVersion() {
   }
 
   await nextTick()
-  versionNameInput.value?.focus()
+  versionNameForm.value?.focus()
 }
 
 async function renameShownVersion(version: DocumentVersion, label: string) {
@@ -239,47 +245,43 @@ defineExpose({
           />
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto pb-2">
-          <div v-if="showsVersionName" class="space-y-1 px-4 pb-3">
-            <TextInput
-              ref="versionNameInput"
-              v-model="versionName"
-              :placeholder="__('Version name')"
-              :aria-label="__('Version name')"
-              :disabled="isSavingVersion"
-              @keydown.enter.prevent="saveNamedVersion"
-              @keydown.esc.prevent="stopNamingVersion"
-            />
-            <p class="text-p-xs text-ink-gray-5">{{ versionNameHint }}</p>
-          </div>
-          <p v-if="lists.isLoading" class="px-4 text-sm text-ink-gray-5">
-            {{ __('Loading…') }}
+          <VersionList
+            :previewed="previewedVersion"
+            :versions="lists.versions"
+            :can-restore="canRestoreVersion"
+            :is-restoring="isRestoringVersion"
+            :can-save-version="canSaveVersion"
+            :is-naming-current="showsVersionName"
+            :rename="versionRename"
+            @update:previewed="(shown) => emit('update:previewedVersion', shown)"
+            @restore="emit('restoreVersion', $event)"
+            @download="emit('downloadVersion', $event)"
+            @save-version="nameVersion"
+          >
+            <template #current>
+              <VersionNameForm
+                v-if="showsVersionName"
+                ref="versionNameForm"
+                v-model="versionName"
+                class="min-w-0 flex-1"
+                :label="__('Version name')"
+                :is-saving="isSavingVersion"
+                @save="saveNamedVersion"
+                @cancel="stopNamingVersion"
+              />
+            </template>
+          </VersionList>
+          <p v-if="hasNoVersions" class="px-4 pt-4 text-p-sm text-ink-gray-5">
+            {{ noVersionsNote }}
           </p>
-          <template v-else>
-            <VersionList
-              :previewed="previewedVersion"
-              :versions="lists.versions"
-              :can-restore="canRestoreVersion"
-              :is-restoring="isRestoringVersion"
-              :can-save-version="canSaveVersion"
-              :is-current-hidden="showsVersionName"
-              :rename="versionRename"
-              @update:previewed="(shown) => emit('update:previewedVersion', shown)"
-              @restore="emit('restoreVersion', $event)"
-              @download="emit('downloadVersion', $event)"
-              @save-version="nameVersion"
-            />
-            <p v-if="hasNoVersions" class="px-4 pt-4 text-p-sm text-ink-gray-5">
-              {{ __('No versions yet.') }}
-            </p>
-            <Button
-              v-if="lists.versionsCursor"
-              class="w-full"
-              variant="ghost"
-              :label="__('Load more')"
-              :loading="lists.isLoadingMore"
-              @click="loadMoreVersions"
-            />
-          </template>
+          <Button
+            v-if="lists.versionsCursor"
+            class="w-full"
+            variant="ghost"
+            :label="__('Load more')"
+            :loading="lists.isLoadingMore"
+            @click="loadMoreVersions"
+          />
         </div>
       </div>
     </aside>

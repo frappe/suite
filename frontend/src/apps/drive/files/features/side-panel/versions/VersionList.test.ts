@@ -373,7 +373,8 @@ describe('renaming a version', () => {
   }
 
   async function pickRename(host: Element, seq: number) {
-    menuItem(host, seq, 'Rename').click()
+    const item = menuItem(host, seq, 'Rename') ?? menuItem(host, seq, 'Name this version')
+    item.click()
     await nextTick()
     await nextTick()
   }
@@ -394,15 +395,15 @@ describe('renaming a version', () => {
     return menuOf(host, seq).map((item) => item.textContent)
   }
 
-  it('offers Rename on automatic and named versions, not on one kept before a restore', () => {
+  it('offers Rename on named versions and a name on automatic ones, not on one kept before a restore', () => {
     const { rename } = renamer()
     const { host } = mountList({ rename })
 
     expect(VERSIONS.map((each) => labelsOf(host, each.seq))).toEqual([
       ['Download'],
       ['Rename', 'Download'],
-      ['Rename', 'Download'],
-      ['Rename', 'Download'],
+      ['Name this version', 'Download'],
+      ['Name this version', 'Download'],
     ])
   })
 
