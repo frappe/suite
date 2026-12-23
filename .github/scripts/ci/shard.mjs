@@ -1,7 +1,3 @@
-// Choose one shard's E2E tests so that every shard takes about as long, from how long each test took on develop.
-//   shard.mjs pick <suite directory> <i/n> <timings.json>    writes a Playwright test list to stdout
-//   shard.mjs merge <results.xml>...                         writes timings.json to stdout
-// Run it in e2e/.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 

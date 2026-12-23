@@ -19,7 +19,6 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def signed_url(url: str) -> str:
     """Exchange the API's artifact URL for the storage URL it redirects to."""
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}"})
-    # The API lists an artifact a moment before it can serve it.
     for _ in range(ATTEMPTS):
         try:
             urllib.request.build_opener(NoRedirect).open(request)

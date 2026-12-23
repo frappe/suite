@@ -314,6 +314,16 @@ jobs:
         with:
           pattern: '{backend-timings,e2e}-*'
           path: ${{ runner.temp }}/results
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/e2e-timings
+          key: e2e-timings-${{ github.sha }}
+          restore-keys: e2e-timings-
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/backend-timings
+          key: backend-timings-${{ github.sha }}
+          restore-keys: backend-timings-
       - run: |
           shopt -s globstar nullglob
           mkdir -p ~/.cache/{e2e,backend}-timings
@@ -322,8 +332,7 @@ jobs:
             [[ ${#files[@]} -eq 0 ]] || node .github/scripts/ci/shard.mjs merge "${files[@]}" > ~/.cache/e2e-timings/"$suite".json
           done
           files=("$RUNNER_TEMP"/results/backend-timings-*/timings.json)
-          [[ ${#files[@]} -eq 0 ]] || { head -c 400 "${files[0]}"; jq -s 'reduce .[] as $one ({}; . * $one)' "${files[@]}" > ~/.cache/backend-timings/timings.json; }
-          ls -l ~/.cache/*-timings
+          [[ ${#files[@]} -eq 0 ]] || jq -s 'reduce .[] as $one ({}; . * $one)' "${files[@]}" > ~/.cache/backend-timings/timings.json
       - uses: actions/cache/save@v6
         with:
           path: ~/.cache/e2e-timings

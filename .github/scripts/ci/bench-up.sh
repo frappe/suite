@@ -65,6 +65,7 @@ browsers() {
   done
 }
 
+# Every shard gets the tests that together took about as long on develop.
 shard() {
   local suite shard
   read -r suite shard <<< "$E2E_SHARD"
