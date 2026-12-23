@@ -10,11 +10,7 @@ Ship tier: prod
 
 ## Local bench
 
-Use `pilot dev` from this checkout; `pilot dev --help` lists the commands. Don't use a shared `~/frappe-bench`: it links a different Suite checkout, so it runs other code.
-
-- Start with `--no-watch`, unless you change `suite/public/js/*.bundle.js`: the asset watcher uses about 2.8 GB.
-- `pilot frappe --site <site> <command>` replaces `bench --site <site> <command>`.
-- Stop the bench when you finish, and drop it before you delete a worktree.
+Use `pilot dev` (see `--help`), not a shared `~/frappe-bench`. `pilot frappe` replaces `bench`.
 
 ## Tests
 
