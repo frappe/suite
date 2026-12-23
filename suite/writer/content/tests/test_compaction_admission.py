@@ -128,6 +128,27 @@ class TestCompactionAdmission(CompactionCase):
             resource.RLIMIT_AS, (size_kb * 1024 + admission.PER_COMPACTION, resource.RLIM_INFINITY)
         )
 
+    def test_the_cap_ends_with_the_compaction_so_the_job_can_start_other_programs(self):
+        node = self.new_document()
+        self.type_into(node, ["one"])
+        before = resource.getrlimit(resource.RLIMIT_AS)
+        during = []
+        enough = admission.enough_memory
+
+        def read_cap() -> bool:
+            during.append(resource.getrlimit(resource.RLIMIT_AS))
+            return enough()
+
+        with (
+            patch.object(admission, "forked_for_job", return_value=True),
+            patch.object(admission, "enough_memory", read_cap),
+        ):
+            self.compact(node)
+
+        self.assertEqual(self.doc_row(node).body_rev, 1)
+        self.assertNotEqual(during, [before])
+        self.assertEqual(resource.getrlimit(resource.RLIMIT_AS), before)
+
     def test_a_job_under_another_jobs_horse_id_leaves_the_process_address_space_alone(self):
         job = Job.create(admission.limit_memory, connection=get_redis_conn())
         size_kb = 2**30

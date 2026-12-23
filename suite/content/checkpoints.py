@@ -93,7 +93,8 @@ class Compaction:
             return
 
         try:
-            self.attempt()
+            with admission.limited_memory():
+                self.attempt()
         finally:
             admission.free_place(place)
 
@@ -105,7 +106,6 @@ class Compaction:
             if not admission.enough_memory():
                 raise compaction.CompactionFailed("insufficient_memory")
 
-            admission.limit_memory()
             snapshot = self.fit_snapshot()
             if snapshot is None or snapshot.head_rev == snapshot.base:
                 frappe.db.rollback()

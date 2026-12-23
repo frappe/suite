@@ -3,6 +3,8 @@
 import os
 import resource
 import secrets
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import frappe
 from frappe.utils.background_jobs import get_redis_conn
@@ -70,6 +72,18 @@ def forked_for_job() -> bool:
     """Whether this process is a horse RQ forked for the job it runs."""
     job = get_current_job()
     return job is not None and os.environ.get("RQ_JOB_ID") == job.id
+
+
+@contextmanager
+def limited_memory() -> Iterator[None]:
+    """Cap this work horse's address space for the block only: a program the job starts later would inherit the cap,
+    and Node can't start under it."""
+    before = resource.getrlimit(resource.RLIMIT_AS)
+    limit_memory()
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_AS, before)
 
 
 def limit_memory() -> None:
