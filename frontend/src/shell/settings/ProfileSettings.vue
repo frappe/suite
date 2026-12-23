@@ -78,18 +78,20 @@
         />
       </div>
 
-      <SettingsDialogRow
-        :title="__('Password')"
-        :part-title="__('Change password')"
-        :description="__('Manage password and account access.')"
-        :action="__('Change password')"
-        section="account.profile.password"
-      >
-        <template #default="{ close }">
-          <ChangePasswordForm @saved="close" />
-        </template>
-      </SettingsDialogRow>
-      <slot />
+      <div>
+        <SettingsDialogRow
+          :title="__('Password')"
+          :part-title="__('Change password')"
+          :description="__('Manage password and account access.')"
+          :action="__('Change password')"
+          section="account.profile.password"
+        >
+          <template #default="{ close }">
+            <ChangePasswordForm @saved="close" />
+          </template>
+        </SettingsDialogRow>
+        <slot />
+      </div>
     </div>
   </SettingsTabContent>
 </template>
