@@ -51,8 +51,13 @@ def site_of(url: str) -> str:
     return urlsplit(url).hostname or ""
 
 
-def connect_mailroom(stalwart_url: str, stalwart_user: str, stalwart_password: str) -> Credentials:
-    """Register the Stalwart as the default cluster and answer the API keys of a client user."""
+def connect_mailroom(
+    stalwart_url: str, stalwart_version: str, stalwart_user: str, stalwart_password: str
+) -> Credentials:
+    """Register the Stalwart as the default cluster and answer the API keys of a client user.
+
+    Mailroom picks the names it sends by the version. Without one it assumes its own default release.
+    """
 
     from frappe.core.doctype.user.user import generate_keys
 
@@ -66,6 +71,7 @@ def connect_mailroom(stalwart_url: str, stalwart_user: str, stalwart_password: s
             "cluster_type": "External",
             "hostname": MAIL_HOST,
             "base_url": stalwart_url,
+            "stalwart_version": stalwart_version,
             "admin_username": stalwart_user,
             "admin_password": stalwart_password,
             "enabled": 1,
@@ -168,6 +174,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--suite-cloud-url", required=True)
     parser.add_argument("--mailroom-url", required=True)
     parser.add_argument("--stalwart-url", required=True)
+    parser.add_argument("--stalwart-version", required=True)
     parser.add_argument("--stalwart-user", required=True)
     parser.add_argument("--stalwart-password", required=True)
     parser.add_argument("--relay-port", required=True, type=int)
@@ -177,7 +184,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     with site(site_of(args.mailroom_url)):
-        client = connect_mailroom(args.stalwart_url, args.stalwart_user, args.stalwart_password)
+        client = connect_mailroom(
+            args.stalwart_url, args.stalwart_version, args.stalwart_user, args.stalwart_password
+        )
     with site(site_of(args.suite_cloud_url)):
         tenant = connect_suite_cloud(args.mailroom_url, client, args.relay_port)
     add_site_config(
