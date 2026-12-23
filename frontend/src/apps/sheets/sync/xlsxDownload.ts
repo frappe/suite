@@ -1,11 +1,10 @@
 import type { WorkbookClient } from '../core/client'
-import { MAX_VIEWPORT_CELLS } from '../core/limits'
 import { createChartEngine } from '../engine/charts'
 import { createCondFormatEngine } from '../engine/cond-format'
 import { createFormatsEngine } from '../engine/formats'
 import { createMergeEngine } from '../engine/merge'
 import { createSheetValues } from '../engine/sheet-values'
-import { parseSparkline } from '../engine/sparkline'
+import { readUsedCells } from '../engine/used-cells-read'
 import { buildXlsx, type XlsxCells, type XlsxSource, type XZip } from '../engine/xlsx-export'
 import { askedSheet, withEngine, type Asked } from './asked'
 import { formatsOf } from './editor/formatLayers'
@@ -63,42 +62,16 @@ function sheetReads(
   let slots = 0
   return {
     async readSheet(sheet) {
-      if (isLate()) throw new TooSlow()
-      const { cells: used } = await client.usedCells({ sheet })
-      let [maxRow, maxCol] = [-1, -1]
-      for (let i = 0; i < used.length; i += 2) {
-        maxRow = Math.max(maxRow, (used[i] ?? 0) - 1)
-        maxCol = Math.max(maxCol, (used[i + 1] ?? 0) - 1)
-      }
-      const inputs: string[][] = []
-      const displays: string[][] = []
-      const numFmts: string[][] = []
-      if (maxRow < 0) return { inputs, displays, numFmts }
-      slots += (maxRow + 1) * (maxCol + 1)
+      const read = await readUsedCells(client, sheet, {
+        dayFirst,
+        beforeChunk: () => {
+          if (isLate()) throw new TooSlow()
+        },
+      })
+      const cols = read.inputs.reduce((most, row) => Math.max(most, row.length), 0)
+      slots += read.inputs.length * cols
       if (slots > box) throw new TooLarge()
-      const step = Math.max(1, Math.floor(MAX_VIEWPORT_CELLS / (maxCol + 1)))
-      for (let r = 0; r <= maxRow; r += step) {
-        const res = await client.readViewport({
-          sheet,
-          r1: r + 1,
-          c1: 1,
-          r2: Math.min(r + step - 1, maxRow) + 1,
-          c2: maxCol + 1,
-          includeInputs: true,
-          includeNumFmts: true,
-          dayFirst,
-        })
-        inputs.push(...(res.inputs ?? []))
-        displays.push(...res.values)
-        numFmts.push(...(res.numFmts ?? []))
-      }
-      inputs.forEach((row, i) =>
-        row.forEach((input, j) => {
-          const shown = displays[i]
-          if (parseSparkline(input) && shown) shown[j] = ''
-        }),
-      )
-      return { inputs, displays, numFmts }
+      return read
     },
     formulas: () =>
       Promise.all(

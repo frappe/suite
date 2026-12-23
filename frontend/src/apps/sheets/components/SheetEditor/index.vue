@@ -959,6 +959,7 @@ const {
   changedDisplays: _changedDisplays,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
+  readUsedSheet: _readUsedSheet,
   sheetExtent: _sheetExtent,
   usedCells: _usedCells,
   readSourceRange: _readSourceRange,
@@ -1579,6 +1580,7 @@ const { user: userId, fullName: userFullName } = useCurrentUser()
 const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
   cells: {
     readSheet: _readWholeSheet,
+    readUsedSheet: _readUsedSheet,
     write: _writeInputs,
     formulas: () => _readFormulas(),
     addSheet: (name) => _dispatch(_command('addSheet', { name })),

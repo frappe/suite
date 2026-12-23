@@ -6,7 +6,7 @@ import { dayFirstCode, dayFirstShown, shownInput, toDayFirst } from './date-orde
 import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
 import { createWorkbook, WorkbookError, type Workbook } from './workbook.js'
 
-export type ReadWhat = 'display' | 'input' | 'style'
+export type ReadWhat = 'display' | 'input' | 'style' | 'numFmt'
 
 export interface ApplyResult {
   id: string | null
@@ -20,6 +20,7 @@ export interface CellRead {
   display?: string
   input?: string
   style?: ExtendedCellStyle
+  numFmt?: string
 }
 
 export interface ErrorBody {
@@ -254,6 +255,7 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
     const wantDisplay = what.includes('display')
     const wantInput = what.includes('input')
     const wantStyle = what.includes('style')
+    const wantNumFmt = what.includes('numFmt')
     const read = shownReads(w, field(p, 'dayFirst') === true)
 
     return {
@@ -263,7 +265,11 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
         const out: CellRead = { row, col }
         if (wantDisplay) out.display = read.getDisplayValue(sheet, row, col)
         if (wantInput) out.input = read.getInput(sheet, row, col)
-        if (wantStyle) out.style = read.getStyle(sheet, row, col)
+        if (wantStyle || wantNumFmt) {
+          const style = read.getStyle(sheet, row, col)
+          if (wantStyle) out.style = style
+          if (wantNumFmt) out.numFmt = style.style.num_fmt
+        }
         return out
       }),
     }
