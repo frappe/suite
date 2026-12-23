@@ -425,17 +425,28 @@ describe('renaming a version', () => {
     ])
   })
 
-  it('sends the new name when focus leaves the box', async () => {
-    const { sent, rename } = renamer()
+  it('sends the name once when focus leaves the box while it saves', async () => {
+    const sent: string[] = []
+    const saving = Promise.withResolvers<boolean>()
+    async function rename(_row: DocumentVersion, label: string) {
+      sent.push(label)
+      return saving.promise
+    }
+
     const { host } = mountList({ rename })
 
     await pickRename(host, automatic.seq)
     await type('Before the review')
-    nameBox()?.blur()
+    await press('Enter')
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    outside.focus()
+    await new Promise((resolve) => setTimeout(resolve))
+    saving.resolve(true)
     await new Promise((resolve) => setTimeout(resolve))
     await nextTick()
 
-    expect([sent, nameBox()]).toEqual([[[automatic.seq, 'Before the review']], null])
+    expect([sent, nameBox()]).toEqual([['Before the review'], null])
   })
 
   it('sends the new name on Enter and shows the row again', async () => {

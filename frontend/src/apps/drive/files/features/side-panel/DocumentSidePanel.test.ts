@@ -301,6 +301,20 @@ describe('naming a version in the Versions panel', () => {
       true,
     ])
   })
+
+  it('keeps the box and the name, but leaves the cursor where it went, when a save on leaving fails', async () => {
+    await openVersionsPanel({ isRefusingVersions: true })
+
+    await type('Before the review')
+    nameBox()?.blur()
+    await settled()
+    await settled()
+
+    expect([nameBox()?.value, document.activeElement === nameBox()]).toEqual([
+      'Before the review',
+      false,
+    ])
+  })
 })
 
 describe('Escape over a shown version', () => {

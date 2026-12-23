@@ -138,7 +138,7 @@ function stopNamingVersion() {
   versionName.value = ''
 }
 
-async function saveNamedVersion() {
+async function saveNamedVersion(isLeaving: boolean) {
   const label = versionName.value.trim()
   if (!label) {
     stopNamingVersion()
@@ -155,6 +155,10 @@ async function saveNamedVersion() {
 
   if (isSaved) {
     stopNamingVersion()
+    return
+  }
+
+  if (isLeaving) {
     return
   }
 

@@ -129,7 +129,7 @@ function passFocusToNameBox() {
   focusBack.focused()
 }
 
-async function saveName(version: DocumentVersion) {
+async function saveName(version: DocumentVersion, isLeaving: boolean) {
   const label = newName.value.trim()
   if (!label || label === version.label || !props.rename) {
     stopRenaming()
@@ -149,7 +149,9 @@ async function saveName(version: DocumentVersion) {
     return
   }
 
-  await focusNameBox()
+  if (!isLeaving) {
+    await focusNameBox()
+  }
 }
 
 function renameOption(version: DocumentVersion) {
@@ -297,7 +299,7 @@ function actions(version: DocumentVersion): DropdownOptions {
               class="pb-3 pl-11 pr-4"
               :label="__('New version name')"
               :is-saving="isSavingName"
-              @save="saveName(version)"
+              @save="saveName(version, $event)"
               @cancel="stopRenaming"
             />
           </li>
