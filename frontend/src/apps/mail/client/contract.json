@@ -13123,6 +13123,476 @@
       "bytes": false
     },
     {
+      "id": "get_provider_imports",
+      "kind": "query",
+      "publicName": "providerImports.list",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.provider_imports.get_provider_imports",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "title": "AccountInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "ProviderImport": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "provider": {
+                "enum": [
+                  "Gmail",
+                  "iCloud",
+                  "Yahoo",
+                  "Other"
+                ],
+                "title": "Provider",
+                "type": "string"
+              },
+              "email_address": {
+                "title": "Email Address",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "stage": {
+                "title": "Stage",
+                "type": "string"
+              },
+              "failure": {
+                "title": "Failure",
+                "type": "string"
+              },
+              "folders_created": {
+                "title": "Folders Created",
+                "type": "integer"
+              },
+              "messages_copied": {
+                "title": "Messages Copied",
+                "type": "integer"
+              },
+              "messages_skipped": {
+                "title": "Messages Skipped",
+                "type": "integer"
+              },
+              "messages_failed": {
+                "title": "Messages Failed",
+                "type": "integer"
+              },
+              "creation": {
+                "title": "Creation",
+                "type": "string"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Completed At"
+              }
+            },
+            "required": [
+              "name",
+              "account",
+              "provider",
+              "email_address",
+              "status",
+              "stage",
+              "failure",
+              "folders_created",
+              "messages_copied",
+              "messages_skipped",
+              "messages_failed",
+              "creation",
+              "completed_at"
+            ],
+            "title": "ProviderImport",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "is_available": {
+            "title": "Is Available",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/ProviderImport"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "is_available",
+          "rows"
+        ],
+        "title": "ProviderImports",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "start_provider_import",
+      "kind": "mutation",
+      "publicName": "providerImports.start",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.provider_imports.start_provider_import",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          }
+        },
+        "required": [
+          "account",
+          "provider",
+          "email_address",
+          "password"
+        ],
+        "title": "StartInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "failure": {
+            "title": "Failure",
+            "type": "string"
+          },
+          "folders_created": {
+            "title": "Folders Created",
+            "type": "integer"
+          },
+          "messages_copied": {
+            "title": "Messages Copied",
+            "type": "integer"
+          },
+          "messages_skipped": {
+            "title": "Messages Skipped",
+            "type": "integer"
+          },
+          "messages_failed": {
+            "title": "Messages Failed",
+            "type": "integer"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "provider",
+          "email_address",
+          "status",
+          "stage",
+          "failure",
+          "folders_created",
+          "messages_copied",
+          "messages_skipped",
+          "messages_failed",
+          "creation",
+          "completed_at"
+        ],
+        "title": "ProviderImport",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "resume_provider_import",
+      "kind": "mutation",
+      "publicName": "providerImports.resume",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.provider_imports.resume_provider_import",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ResumeInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "failure": {
+            "title": "Failure",
+            "type": "string"
+          },
+          "folders_created": {
+            "title": "Folders Created",
+            "type": "integer"
+          },
+          "messages_copied": {
+            "title": "Messages Copied",
+            "type": "integer"
+          },
+          "messages_skipped": {
+            "title": "Messages Skipped",
+            "type": "integer"
+          },
+          "messages_failed": {
+            "title": "Messages Failed",
+            "type": "integer"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "provider",
+          "email_address",
+          "status",
+          "stage",
+          "failure",
+          "folders_created",
+          "messages_copied",
+          "messages_skipped",
+          "messages_failed",
+          "creation",
+          "completed_at"
+        ],
+        "title": "ProviderImport",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "delete_provider_import",
+      "kind": "mutation",
+      "publicName": "providerImports.delete",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.provider_imports.delete_provider_import",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NameInput",
+        "type": "object"
+      },
+      "output": {
+        "type": "null"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "add_identity",
       "kind": "mutation",
       "publicName": "identities.create",

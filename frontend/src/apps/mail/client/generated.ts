@@ -4957,6 +4957,165 @@ const operationRenewMemberSuiteLogin: MutationRef<
   loadValidators: async () => (await import('./validators')).operationRenewMemberSuiteLogin,
 }
 
+export type GetProviderImportsOutputProviderImport = {
+  name: string
+  account: string
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: string
+  stage: string
+  failure: string
+  folders_created: number
+  messages_copied: number
+  messages_skipped: number
+  messages_failed: number
+  creation: string
+  completed_at: string | null
+}
+
+export type GetProviderImportsInput = { account: string }
+
+export type GetProviderImportsOutput = {
+  is_available: boolean
+  rows: Array<GetProviderImportsOutputProviderImport>
+}
+
+export type GetProviderImportsError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationGetProviderImports: QueryRef<
+  GetProviderImportsInput,
+  GetProviderImportsOutput,
+  GetProviderImportsError
+> = {
+  id: 'get_provider_imports',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'providerImports.list',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.provider_imports.get_provider_imports',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationGetProviderImports,
+}
+
+export type StartProviderImportInput = {
+  account: string
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  password: string
+  host?: string | null
+  port?: number | null
+}
+
+export type StartProviderImportOutput = {
+  name: string
+  account: string
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: string
+  stage: string
+  failure: string
+  folders_created: number
+  messages_copied: number
+  messages_skipped: number
+  messages_failed: number
+  creation: string
+  completed_at: string | null
+}
+
+export type StartProviderImportError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationStartProviderImport: MutationRef<
+  StartProviderImportInput,
+  StartProviderImportOutput,
+  StartProviderImportError
+> = {
+  id: 'start_provider_import',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.start',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.provider_imports.start_provider_import',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationStartProviderImport,
+}
+
+export type ResumeProviderImportInput = { name: string; password?: string | null }
+
+export type ResumeProviderImportOutput = {
+  name: string
+  account: string
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: string
+  stage: string
+  failure: string
+  folders_created: number
+  messages_copied: number
+  messages_skipped: number
+  messages_failed: number
+  creation: string
+  completed_at: string | null
+}
+
+export type ResumeProviderImportError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationResumeProviderImport: MutationRef<
+  ResumeProviderImportInput,
+  ResumeProviderImportOutput,
+  ResumeProviderImportError
+> = {
+  id: 'resume_provider_import',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.resume',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.provider_imports.resume_provider_import',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationResumeProviderImport,
+}
+
+export type DeleteProviderImportInput = { name: string }
+
+export type DeleteProviderImportOutput = null
+
+export type DeleteProviderImportError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationDeleteProviderImport: MutationRef<
+  DeleteProviderImportInput,
+  DeleteProviderImportOutput,
+  DeleteProviderImportError
+> = {
+  id: 'delete_provider_import',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.delete',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.provider_imports.delete_provider_import',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationDeleteProviderImport,
+}
+
 export type AddIdentityInputAddress = { display_name: string | null; email: string }
 
 export type AddIdentityInput = {
@@ -8529,6 +8688,12 @@ export const api = {
     list: operationGetOwnCredentials,
     create: operationCreateOwnCredential,
     revoke: operationRevokeOwnCredential,
+  },
+  providerImports: {
+    list: operationGetProviderImports,
+    start: operationStartProviderImport,
+    resume: operationResumeProviderImport,
+    delete: operationDeleteProviderImport,
   },
   threads: {
     list: operationGetThreads,

@@ -123,6 +123,8 @@ import type {
   DeleteMessagesOutput,
   DeleteParticipantIdentitiesInput,
   DeleteParticipantIdentitiesOutput,
+  DeleteProviderImportInput,
+  DeleteProviderImportOutput,
   DeletePushSubscriptionsInput,
   DeletePushSubscriptionsOutput,
   DeleteSieveScriptInput,
@@ -237,6 +239,8 @@ import type {
   GetOwnCredentialsOutput,
   GetParticipantIdentitiesInput,
   GetParticipantIdentitiesOutput,
+  GetProviderImportsInput,
+  GetProviderImportsOutput,
   GetQuotaInput,
   GetQuotaOutput,
   GetReadThreadsInput,
@@ -337,6 +341,8 @@ import type {
   ResendOtpOutput,
   RestoreReturnedMailInput,
   RestoreReturnedMailOutput,
+  ResumeProviderImportInput,
+  ResumeProviderImportOutput,
   RetryAccountCreationInput,
   RetryAccountCreationOutput,
   RetryFailedMailInput,
@@ -389,6 +395,8 @@ import type {
   SignupOutput,
   SnoozeMailsInput,
   SnoozeMailsOutput,
+  StartProviderImportInput,
+  StartProviderImportOutput,
   SubscribeMailboxInput,
   SubscribeMailboxOutput,
   SyncChangesInput,
@@ -6521,6 +6529,245 @@ export const operationRenewMemberSuiteLogin: Validators<
   },
   validateOutput(value: unknown): asserts value is RenewMemberSuiteLoginOutput {
     assertSchema(value, { type: 'null' }, 'renew_member_suite_login output')
+  },
+}
+
+export const operationGetProviderImports: Validators<
+  GetProviderImportsInput,
+  GetProviderImportsOutput
+> = {
+  validateInput(value: unknown): asserts value is GetProviderImportsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { account: { title: 'Account', type: 'string' } },
+        required: ['account'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_provider_imports input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetProviderImportsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          ProviderImport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              provider: {
+                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+                title: 'Provider',
+                type: 'string',
+              },
+              email_address: { title: 'Email Address', type: 'string' },
+              status: { title: 'Status', type: 'string' },
+              stage: { title: 'Stage', type: 'string' },
+              failure: { title: 'Failure', type: 'string' },
+              folders_created: { title: 'Folders Created', type: 'integer' },
+              messages_copied: { title: 'Messages Copied', type: 'integer' },
+              messages_skipped: { title: 'Messages Skipped', type: 'integer' },
+              messages_failed: { title: 'Messages Failed', type: 'integer' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+            },
+            required: [
+              'name',
+              'account',
+              'provider',
+              'email_address',
+              'status',
+              'stage',
+              'failure',
+              'folders_created',
+              'messages_copied',
+              'messages_skipped',
+              'messages_failed',
+              'creation',
+              'completed_at',
+            ],
+            title: 'ProviderImport',
+            type: 'object',
+          },
+        },
+        properties: {
+          is_available: { title: 'Is Available', type: 'boolean' },
+          rows: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Rows', type: 'array' },
+        },
+        required: ['is_available', 'rows'],
+        title: 'ProviderImports',
+        type: 'object',
+      },
+      'get_provider_imports output',
+    )
+  },
+}
+
+export const operationStartProviderImport: Validators<
+  StartProviderImportInput,
+  StartProviderImportOutput
+> = {
+  validateInput(value: unknown): asserts value is StartProviderImportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          password: { title: 'Password', type: 'string' },
+          host: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host' },
+          port: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Port' },
+        },
+        required: ['account', 'provider', 'email_address', 'password'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'start_provider_import input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is StartProviderImportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          status: { title: 'Status', type: 'string' },
+          stage: { title: 'Stage', type: 'string' },
+          failure: { title: 'Failure', type: 'string' },
+          folders_created: { title: 'Folders Created', type: 'integer' },
+          messages_copied: { title: 'Messages Copied', type: 'integer' },
+          messages_skipped: { title: 'Messages Skipped', type: 'integer' },
+          messages_failed: { title: 'Messages Failed', type: 'integer' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+        },
+        required: [
+          'name',
+          'account',
+          'provider',
+          'email_address',
+          'status',
+          'stage',
+          'failure',
+          'folders_created',
+          'messages_copied',
+          'messages_skipped',
+          'messages_failed',
+          'creation',
+          'completed_at',
+        ],
+        title: 'ProviderImport',
+        type: 'object',
+      },
+      'start_provider_import output',
+    )
+  },
+}
+
+export const operationResumeProviderImport: Validators<
+  ResumeProviderImportInput,
+  ResumeProviderImportOutput
+> = {
+  validateInput(value: unknown): asserts value is ResumeProviderImportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          password: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Password' },
+        },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'resume_provider_import input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ResumeProviderImportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          status: { title: 'Status', type: 'string' },
+          stage: { title: 'Stage', type: 'string' },
+          failure: { title: 'Failure', type: 'string' },
+          folders_created: { title: 'Folders Created', type: 'integer' },
+          messages_copied: { title: 'Messages Copied', type: 'integer' },
+          messages_skipped: { title: 'Messages Skipped', type: 'integer' },
+          messages_failed: { title: 'Messages Failed', type: 'integer' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+        },
+        required: [
+          'name',
+          'account',
+          'provider',
+          'email_address',
+          'status',
+          'stage',
+          'failure',
+          'folders_created',
+          'messages_copied',
+          'messages_skipped',
+          'messages_failed',
+          'creation',
+          'completed_at',
+        ],
+        title: 'ProviderImport',
+        type: 'object',
+      },
+      'resume_provider_import output',
+    )
+  },
+}
+
+export const operationDeleteProviderImport: Validators<
+  DeleteProviderImportInput,
+  DeleteProviderImportOutput
+> = {
+  validateInput(value: unknown): asserts value is DeleteProviderImportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { name: { title: 'Name', type: 'string' } },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'delete_provider_import input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is DeleteProviderImportOutput {
+    assertSchema(value, { type: 'null' }, 'delete_provider_import output')
   },
 }
 

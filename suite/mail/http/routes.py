@@ -166,6 +166,12 @@ from suite.mail.api.mail import (
     update_draft_mail,
     update_mailbox,
 )
+from suite.mail.api.provider_imports import (
+    delete_provider_import,
+    get_provider_imports,
+    resume_provider_import,
+    start_provider_import,
+)
 from suite.mail.api.scheduled import (
     cancel_scheduled_mail,
     dismiss_failed_mail,
@@ -256,6 +262,7 @@ from suite.mail.http.preferences import (
     update_preferences,
     update_regional_preferences,
 )
+from suite.mail.http.provider_imports import CONTRACT_ROUTES as PROVIDER_IMPORT_CONTRACT_ROUTES
 from suite.mail.http.push import CONTRACT_ROUTES as PUSH_CONTRACT_ROUTES
 from suite.mail.http.push import ROUTES as PUSH_ROUTES
 from suite.mail.http.push import (
@@ -625,6 +632,7 @@ ROUTES += PREFERENCE_ROUTES
 
 CONTRACT_ROUTES += ADMIN_ACTION_CONTRACT_ROUTES
 CONTRACT_ROUTES += CREDENTIAL_CONTRACT_ROUTES
+CONTRACT_ROUTES += PROVIDER_IMPORT_CONTRACT_ROUTES
 
 
 ROUTES += IDENTITY_ROUTES
