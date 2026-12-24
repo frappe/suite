@@ -51,6 +51,10 @@ vi.mock('frappe-ui', () => ({
         })
     },
   }),
+  Progress: defineComponent({
+    props: { value: { type: Number, default: 0 } },
+    setup: (props) => () => h('progress', { value: props.value, max: 100 }),
+  }),
   Button: defineComponent({
     props: { label: { type: String, default: '' }, disabled: Boolean, loading: Boolean },
     setup: (props) => () => h('button', { disabled: props.disabled || props.loading }, props.label),
@@ -117,14 +121,38 @@ it('starts an import from a named provider without sending a server of its own',
   })
 })
 
-it('shows a running import in place of the form', () => {
-  state.listing.rows = [{ ...failed, status: 'In Progress', failure: '', stage: 'Copying' }]
-  const root = mount()
+it('shows how far a running import is, and the time left once there is one, in place of the form', () => {
+  const running = { ...failed, status: 'In Progress', failure: '', stage: 'Reading' }
+  state.listing.rows = [
+    { ...running, progress: 12, messages_found: 5000, messages_read: 1204, seconds_left: null },
+  ]
+  const reading = mount()
+  const status = (root: HTMLElement) => root.querySelector('[role="status"]')?.textContent
 
-  expect(root.querySelector('[role="status"]')?.textContent).toBe(
-    'Copying your mail into this account.',
+  expect(status(reading)).toContain('Step 1 of 2: reading your mail from Gmail.')
+  expect(status(reading)).toContain('1,204 of 5,000 messages read. A large account can take hours.')
+  expect(reading.querySelector('progress')?.value).toBe(12)
+  expect(reading.querySelector('button')).toBeNull()
+  app.unmount()
+
+  state.listing.rows = [
+    {
+      ...running,
+      stage: 'Copying',
+      progress: 80,
+      messages_found: 5000,
+      messages_read: 5000,
+      messages_written: 3000,
+      seconds_left: 700,
+    },
+  ]
+  const copying = mount()
+
+  expect(status(copying)).toContain('Step 2 of 2: copying your mail into this account.')
+  expect(status(copying)).toContain(
+    '3,000 of 5,000 messages copied. About 12 minutes left in this step.',
   )
-  expect(root.querySelector('button')).toBeNull()
+  expect(copying.querySelector('progress')?.value).toBe(80)
 })
 
 it('resumes a refused sign-in only once the app password is entered again', async () => {

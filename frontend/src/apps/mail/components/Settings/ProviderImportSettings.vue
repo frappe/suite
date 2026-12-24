@@ -4,9 +4,11 @@
       v-if="isUnavailable"
       :title="__('Importing from another account isn’t available on this server.')"
     />
-    <template v-else-if="latest && isRunning">
-      <Alert :title="progressText" />
-    </template>
+    <div v-else-if="latest && isRunning" class="flex flex-col gap-2" role="status">
+      <p class="text-base text-ink-gray-8">{{ progressText }}</p>
+      <Progress :value="latest.progress" size="md" :aria-label="__('Import progress')" />
+      <p class="text-p-sm text-ink-gray-6">{{ countText }} {{ timeLeftText }}</p>
+    </div>
     <template v-else>
       <Alert
         v-if="latest"
@@ -82,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { Alert, Button, ErrorMessage, FormControl } from 'frappe-ui'
+import { Alert, Button, ErrorMessage, FormControl, Progress } from 'frappe-ui'
 import { computed, onScopeDispose, reactive } from 'vue'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
@@ -135,9 +137,29 @@ const from = computed(() =>
 )
 const progressText = computed(() => {
   if (latest.value?.stage === 'Reading')
-    return __('Reading your mail from {0}. A large account can take hours.', [from.value ?? ''])
-  if (latest.value?.stage === 'Copying') return __('Copying your mail into this account.')
+    return __('Step 1 of 2: reading your mail from {0}.', [from.value ?? ''])
+  if (latest.value?.stage === 'Copying')
+    return __('Step 2 of 2: copying your mail into this account.')
   return __('Your import is waiting to start.')
+})
+const countText = computed(() => {
+  const row = latest.value
+  if (!row?.stage) return ''
+  if (!row.messages_found) return __('Counting your messages.')
+  const found = row.messages_found.toLocaleString()
+  if (row.stage === 'Reading')
+    return __('{0} of {1} messages read.', [row.messages_read.toLocaleString(), found])
+  return __('{0} of {1} messages copied.', [row.messages_written.toLocaleString(), found])
+})
+const timeLeftText = computed(() => {
+  const seconds = latest.value?.seconds_left
+  if (!latest.value?.stage) return ''
+  if (seconds == null) return __('A large account can take hours.')
+  if (seconds < 60) return __('Less than a minute left in this step.')
+  const minutes = Math.round(seconds / 60)
+  if (minutes === 1) return __('About a minute left in this step.')
+  if (minutes < 90) return __('About {0} minutes left in this step.', [String(minutes)])
+  return __('About {0} hours left in this step.', [String(Math.round(minutes / 60))])
 })
 const resultText = computed(() => {
   const row = latest.value
