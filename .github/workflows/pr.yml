@@ -32,7 +32,6 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
-      unit: ${{ steps.plan.outputs.unit }}
       tests: ${{ steps.plan.outputs.tests }}
     steps:
       - uses: actions/checkout@v7
@@ -117,26 +116,6 @@ jobs:
           path: .git
           key: git-v1-${{ github.sha }}
 
-  unit:
-    name: Frontend tests
-    needs: plan
-    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.outputs.unit == '1') }}
-    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
-    timeout-minutes: 10
-    steps:
-      - *git
-      - *checkout
-      - id: changed
-        run: bash .github/scripts/ci/changed.sh frontend every_unit
-      - *node
-      - if: steps.changed.outputs.run == '1'
-        run: bash .github/scripts/ci/install-node-modules.sh
-      - name: Test
-        if: steps.changed.outputs.run == '1'
-        run: bash .github/scripts/ci/unit-tests.sh
-        env:
-          EVERY_UNIT: ${{ steps.changed.outputs.every_unit }}
-
   tests:
     name: ${{ matrix.slot.name }}
     needs: plan
@@ -146,16 +125,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # plan.mjs knows a branch's slots by their order. It gives each one suite, so that the slowest suite takes least, from
-        # the seconds the suites take on an ARM runner and the speed of the other runners against that.
+        # plan.mjs knows a branch's slots by their order. It gives each one kind of test, so that the last to end ends soonest,
+        # from the seconds each kind takes on an ARM runner, the speed of the other runners against that, and when they start.
         slot: >-
           ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON(needs.plan.outputs.tests) || fromJSON('[
-            {"name":"E2E 1","runner":"ubuntu-26.04-arm"},
-            {"name":"E2E 2","runner":"ubuntu-26.04-arm"},
-            {"name":"E2E 3","runner":"ubuntu-26.04"},
-            {"name":"E2E 4 or Node servers","runner":"ubuntu-26.04"},
-            {"name":"E2E 5 or Mail and Calendar","runner":"suite-e2e-drive"},
-            {"name":"E2E 6 or Backend","runner":"suite-e2e-drive"}]') }}
+            {"name":"Tests 1","runner":"ubuntu-26.04-arm"},
+            {"name":"Tests 2","runner":"ubuntu-26.04"},
+            {"name":"Tests 3","runner":"ubuntu-26.04"},
+            {"name":"Tests 4","runner":"ubuntu-26.04"},
+            {"name":"Tests 5","runner":"suite-e2e-drive"},
+            {"name":"Tests 6","runner":"suite-e2e-drive"},
+            {"name":"Tests 7","runner":"suite-e2e-drive"}]') }}
     env:
       HOSTED: ${{ startsWith(matrix.slot.runner, 'ubuntu') && '1' || '' }}
     steps:
@@ -202,7 +182,9 @@ jobs:
           name: timings
           path: ~/.cache/e2e-timings/
           retention-days: 1
-      - if: contains(fromJSON('["backend", "servers"]'), steps.slot.outputs.role) || steps.slot.outputs.build == '1'
+      - if: contains(fromJSON('["backend", "unit"]'), steps.slot.outputs.role) || steps.slot.outputs.build == '1'
+        run: git sparse-checkout add --skip-checks /frontend/
+      - if: steps.slot.outputs.role == 'servers'
         run: git sparse-checkout disable
       - uses: actions/cache/restore@v6
         if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), steps.slot.outputs.role)
@@ -271,6 +253,14 @@ jobs:
         with:
           path: ~/.cache/assets
           key: ${{ steps.keys.outputs.assets }}
+      - name: Packages for the frontend tests
+        if: steps.slot.outputs.role == 'unit'
+        run: bash .github/scripts/ci/install-node-modules.sh
+      - name: Frontend tests
+        if: steps.slot.outputs.role == 'unit'
+        run: bash .github/scripts/ci/unit-tests.sh ${{ steps.slot.outputs.shard }}
+        env:
+          EVERY_UNIT: ${{ steps.slot.outputs.every_unit }}
       - name: Mail and calendar tests
         if: steps.slot.outputs.role == 'mail'
         run: bash .github/scripts/ci/mail.sh

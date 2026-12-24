@@ -52,7 +52,7 @@ const pick = (suite, shard, timingsFile) => {
   const [index, speeds] = shard.split('/')
   const timings = read(timingsFile)
   const known = Object.values(timings).sort((a, b) => a - b)
-  const typical = known[known.length >> 1] ?? 1
+  const typical = known[known.length >> 1] ?? 5
   const shards = speeds.split(',').map((runner) => {
     const [speed, start] = runner.split('@').map(Number)
     return { seconds: 0, speed, start, tests: [] }

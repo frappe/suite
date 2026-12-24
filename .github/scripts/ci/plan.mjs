@@ -9,50 +9,83 @@ execFileSync('bash', [join(import.meta.dirname, 'changed.sh'), ...areas], { env:
 const changed = Object.fromEntries(
   readFileSync(flags, 'utf8').trim().split('\n').map((line) => [line.split('=')[0], line.endsWith('=1')]),
 )
-const servers = changed.realtime || changed.sfu || changed.recorder
 
-const serverFlags = Object.fromEntries(['realtime', 'sfu', 'recorder'].map((server) => [server, changed[server] ? '1' : '']))
-
+const testsAtOnce = 2.5
+const e2e = ['unified', 'drive', 'meet']
 const secondsOnArm = {
   ...(changed.unified && { unified: changed.files ? 230 : 60 }),
   ...(changed.drive && { drive: 165 }),
   ...(changed.meet && { meet: 285 }),
+  ...((changed.frontend || changed.every_unit) && { unit: 100 }),
+  ...(changed.backend && { backend: 200 }),
+  ...(changed.mail && { mail: 60 }),
+  ...((changed.realtime || changed.sfu || changed.recorder) && { servers: 100 }),
 }
-const testsAtOnce = 2.5
-const arm = { start: 0, unified: 1, drive: 1 }
-const x64 = { start: 0, unified: 0.75, drive: 0.75, meet: 0.75 }
-const box = { start: 17, unified: 1.2, drive: 1.2, meet: 1.2 }
-const hosted = { ...arm, meet: x64.meet }
+const most = { unit: 2, mail: 1, servers: 1 }
+const speeds = {
+  arm: { unified: 1, drive: 1, unit: 1, backend: 1, mail: 1 },
+  x64: { unified: 0.75, drive: 0.75, meet: 0.75, servers: 1 },
+  box: { unified: 1.2, drive: 1.2, meet: 1.2, unit: 2, backend: 2.3, mail: 1.3 },
+}
+const starts = {
+  arm: { unified: 50, drive: 50, unit: 22, backend: 45, mail: 30 },
+  x64: { unified: 52, drive: 52, meet: 52, servers: 15 },
+  box: { unified: 62, drive: 62, meet: 62, unit: 38, backend: 55, mail: 40 },
+}
+const kindFor = (role) => (role === 'meet' || role === 'servers' ? 'x64' : 'arm')
+
+const finish = (role, kinds) => {
+  if (e2e.includes(role)) {
+    const speed = kinds.reduce((sum, kind) => sum + speeds[kind][role], 0)
+    return (secondsOnArm[role] + kinds.reduce((sum, kind) => sum + speeds[kind][role] * starts[kind][role], 0)) / speed
+  }
+  return Math.max(...kinds.map((kind) => starts[kind][role] + secondsOnArm[role] / kinds.length / speeds[kind][role]))
+}
 
 const share = (slots) => {
-  const suites = Object.keys(secondsOnArm)
-  let best = { seconds: Infinity, chosen: [] }
+  const roles = Object.keys(secondsOnArm)
+  const options = [...roles, null]
+  let best = { end: Infinity, total: Infinity, chosen: [] }
   const visit = (chosen) => {
     if (chosen.length < slots.length) {
-      for (const suite of suites) if (slots[chosen.length][suite]) visit([...chosen, suite])
+      const kind = slots[chosen.length]
+      const same = kind === slots[chosen.length - 1] ? options.indexOf(chosen.at(-1)) : 0
+      for (const role of options.slice(same))
+        if (role === null || kind === 'any' || speeds[kind][role]) visit([...chosen, role])
       return
     }
-    const seconds = Math.max(
-      ...suites.map((suite) => {
-        const runners = slots.filter((_, index) => chosen[index] === suite)
-        const speed = runners.reduce((sum, runner) => sum + runner[suite], 0)
-        return (secondsOnArm[suite] + runners.reduce((sum, runner) => sum + runner[suite] * runner.start, 0)) / speed
-      }),
-    )
-    if (seconds < best.seconds) best = { seconds, chosen }
+    const ends = roles.map((role) => {
+      const kinds = slots.filter((_, index) => chosen[index] === role).map((kind) => (kind === 'any' ? kindFor(role) : kind))
+      return kinds.length === 0 || kinds.length > (most[role] ?? Infinity) ? Infinity : finish(role, kinds)
+    })
+    const end = Math.max(...ends)
+    const total = ends.reduce((sum, one) => sum + one, 0)
+    if (end < best.end || (end === best.end && total < best.total)) best = { end, total, chosen }
   }
-  if (suites.length) visit([])
-  const roles = best.chosen.map((suite, index) => {
-    const sharing = slots.map((_, other) => other).filter((other) => best.chosen[other] === suite)
+  visit([])
+  return best
+}
+
+const describe = (slots, chosen) =>
+  chosen.map((role, index) => {
+    if (role === null) return {}
+    const sharing = chosen.flatMap((other, position) => (other === role ? [position] : []))
+    const kinds = sharing.map((position) => (slots[position] === 'any' ? kindFor(role) : slots[position]))
+    const first = Math.min(...kinds.map((kind) => starts[kind][role]))
+    const number = sharing.indexOf(index) + 1
+    const flag = (name) => (changed[name] ? '1' : '')
     return {
-      role: 'e2e',
-      suite,
-      projects: suite === 'unified' && !changed.files ? 'shell home' : '',
-      shard: `${sharing.indexOf(index) + 1}/${sharing.map((other) => `${slots[other][suite]}@${slots[other].start * testsAtOnce}`).join(',')}`,
+      role: e2e.includes(role) ? 'e2e' : role,
+      suite: role,
+      shard: e2e.includes(role)
+        ? `${number}/${kinds.map((kind) => `${speeds[kind][role]}@${(starts[kind][role] - first) * testsAtOnce}`).join(',')}`
+        : `${number}/${sharing.length}`,
+      projects: role === 'unified' && !changed.files ? 'shell home' : '',
+      build: index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
+      ...(role === 'unit' && { every_unit: flag('every_unit') }),
+      ...(role === 'servers' && { realtime: flag('realtime'), sfu: flag('sfu'), recorder: flag('recorder') }),
     }
   })
-  return { seconds: best.seconds, roles }
-}
 
 const output = (values) => {
   for (const [key, value] of Object.entries(values)) {
@@ -63,45 +96,38 @@ const output = (values) => {
 }
 
 const slot = (index) => {
-  const slots = [
-    { speed: arm },
-    { speed: arm },
-    { speed: x64 },
-    { speed: x64, role: servers && 'servers' },
-    { speed: box, role: changed.mail && 'mail' },
-    { speed: box, role: changed.backend && 'backend' },
-  ]
-  if (slots[index].role) return output({ role: slots[index].role, shard: '1/1', ...serverFlags })
-  const free = slots.filter(({ role }) => !role)
-  const role = share(free.map(({ speed }) => speed)).roles[free.indexOf(slots[index])]
-  output({ ...role, build: role && index === 0 ? '1' : '' })
+  const slots = ['arm', 'x64', 'x64', 'x64', 'box', 'box', 'box']
+  output(describe(slots, share(slots).chosen)[index])
+}
+
+const names = {
+  unified: 'E2E unified',
+  drive: 'E2E drive',
+  meet: 'E2E meet',
+  unit: 'Frontend tests',
+  backend: 'Backend',
+  mail: 'Mail and Calendar',
+  servers: 'Node servers',
 }
 
 const fork = () => {
-  const jobs = [
-    ...(servers ? [{ name: 'Node servers', runner: 'ubuntu-26.04', role: 'servers', ...serverFlags }] : []),
-    ...(changed.mail ? [{ name: 'Mail and Calendar', runner: 'ubuntu-26.04-arm', role: 'mail' }] : []),
-    ...(changed.backend
-      ? ['1/2', '2/2'].map((shard) => ({ name: `Backend ${shard}`, runner: 'ubuntu-26.04-arm', role: 'backend', shard }))
-      : []),
-  ]
-  const unit = changed.frontend || changed.every_unit
-  const planAndFrontend = 2
-  const most = 8 + (changed.drive ? 1 : 0) + (changed.meet ? 2 : 0) - planAndFrontend - (unit ? 1 : 0) - jobs.length
-  let shared = { roles: [] }
-  for (let count = Object.keys(secondsOnArm).length; count > 0 && count <= most; count++) {
-    shared = share(Array(count).fill(hosted))
-    if (shared.seconds < 60) break
+  const planAndChecks = 2
+  const count = 8 + (changed.drive ? 1 : 0) + (changed.meet ? 2 : 0) - planAndChecks
+  let slots = []
+  let shared = { chosen: [] }
+  for (let used = Object.keys(secondsOnArm).length; used > 0 && used <= count; used++) {
+    slots = Array(used).fill('any')
+    shared = share(slots)
+    if (shared.end < 105) break
   }
-  shared.roles.forEach((role, index) =>
-    jobs.push({
-      name: `E2E ${role.suite} ${role.shard.split('/')[0]}/${role.shard.split(',').length}`,
-      runner: role.suite === 'meet' ? 'ubuntu-26.04' : 'ubuntu-26.04-arm',
-      ...role,
-      build: index === 0 ? '1' : '',
-    }),
-  )
-  output({ unit: unit ? '1' : '', tests: jobs })
+  const jobs = describe(slots, shared.chosen).filter(({ role }) => role)
+  output({
+    tests: jobs.map((job) => ({
+      name: `${names[job.suite]} ${job.shard.split('/')[0]}`,
+      runner: kindFor(job.suite) === 'x64' ? 'ubuntu-26.04' : 'ubuntu-26.04-arm',
+      ...job,
+    })),
+  })
 }
 
 const [command, index] = process.argv.slice(2)
