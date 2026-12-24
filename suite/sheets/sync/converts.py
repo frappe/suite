@@ -27,7 +27,7 @@ from suite.sheets.sync import copies, fast_copies, imports, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
 from suite.sheets.sync.old_log import mark_moved
-from suite.sheets.sync.systems import new_sync_setting, system_of
+from suite.sheets.sync.systems import system_of
 from suite.sheets.sync.tables import DOC_TABLE
 
 TIMEOUT = 6 * 60 * 60
@@ -83,11 +83,8 @@ def queue_convert(nodes: list[str] | None = None) -> None:
 
 
 def retry_left() -> None:
-    """Every hour, on a site set to `new`: queue the convert of the sheets still on today's sync that failed fewer
+    """Every hour: queue the convert of the sheets still on today's sync that failed fewer
     than `MAX_TRIES` times, unless a convert is queued or running. With none left it only reads `left_behind`."""
-    if new_sync_setting() != "new":
-        return
-
     left = left_behind()
     if not left or is_job_enqueued(JOB_ID):
         return

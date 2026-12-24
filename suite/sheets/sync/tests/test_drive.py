@@ -52,7 +52,6 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
         for started in (
-            patch.dict(frappe.local.conf, sheets_new_sync="new"),
             patch.object(places, "request_calculation"),
             patch.object(places, "run_now", return_value=False),
         ):

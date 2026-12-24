@@ -8,8 +8,9 @@ from suite.content import jobs, log
 from suite.content.conversions import refused_attempt, status_of
 from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets_drive
-from suite.sheets.doctype.sheet.storage import decode_sheets_data
+from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.drive import DOCTYPE, NODE_FIELD, docname_for_node
+from suite.sheets.sync import imports
 from suite.sheets.sync.systems import system_of
 
 MAX_TITLE_LEN = 280
@@ -17,12 +18,15 @@ MAX_TITLE_LEN = 280
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_sheet(name: str, compressed: int = 0) -> dict:
+    """Answer the workbook of a sheet that is not on the new sync: the one it waits for, or its old body."""
     sheets_drive.require_sheet(name)
     doc = frappe.get_doc("Sheet", name)
-    if system_of(doc.get(NODE_FIELD)) == "new":
+    node = doc.get(NODE_FIELD)
+    if system_of(node) == "new":
         raise drive.DriveConflict(_("This sheet has moved. Reload the page to open it."))
 
-    raw = doc.sheets_data
+    waited = imports.waited_workbook(node) if imports.is_waiting(node) else None
+    raw = doc.sheets_data if waited is None else encode_sheets_data(waited)
     return {
         "name": doc.name,
         "title": doc.node_title,

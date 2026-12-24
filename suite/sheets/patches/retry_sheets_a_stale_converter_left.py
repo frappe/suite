@@ -8,7 +8,6 @@ import frappe
 from frappe.utils.logging import connection_for, log_table
 
 from suite.sheets.sync import converts
-from suite.sheets.sync.systems import new_sync_setting
 
 STALE = "%: the converter failed: the built converter is of another version"
 
@@ -25,8 +24,7 @@ def execute() -> None:
         if converts.tries(node) < converts.MAX_TRIES:
             logs.delete("Error Log", {"method": converts.GIVEN_UP, "reference_name": node})
     logs.commit()
-    if new_sync_setting() == "new":
-        frappe.db.after_commit.add(queue_left)
+    frappe.db.after_commit.add(queue_left)
 
 
 def queue_left() -> None:

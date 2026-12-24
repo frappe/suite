@@ -2,7 +2,6 @@ import subprocess
 from unittest.mock import patch
 
 import frappe
-from frappe.installer import update_site_config
 from frappe.utils.synchronization import filelock
 
 from suite.sheets.content import agent
@@ -29,15 +28,7 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
     test_writes_inside_a_minute_of_the_copy_leave_it_owed_to_the_sweep = None
     test_new_fields_are_refused_by_their_code_on_a_spreadsheet_on_todays_log = None
 
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        update_site_config("sheets_new_sync", "new")
-        cls.addClassCleanup(update_site_config, "sheets_new_sync", "None")
-
-    def setUp(self):
-        super().setUp()
-        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
+    ON_TODAYS_SYNC = False
 
     def cells(self, node: str) -> dict[str, dict[str, str]]:
         return {

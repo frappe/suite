@@ -15,8 +15,8 @@ from suite import content, drive
 from suite.content import jobs, log, logged, scheduling, tables, touches
 from suite.content.http import routes
 from suite.sheets import content as sheets_content
-from suite.sheets import fill_new_sheet
 from suite.sheets.content.tests.test_pushes import call_route, opened
+from suite.sheets.drive import typed_workbook
 from suite.sheets.sync.old_log import mark_moved
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync, remove_test_users
 from suite.tests.utils import ensure_user
@@ -229,8 +229,14 @@ class TestMovedSheet(IntegrationTestCase):
 
         self.assertEqual((self.doc().mode, self.doc().versioned_rev), ("moved", 1))
 
-    def test_a_new_sheet_waiting_for_its_first_cells_cannot_be_marked_moved(self):
-        fill_new_sheet(self.node, [["one"]], {})
+    def test_a_sheet_whose_seed_job_is_still_queued_cannot_be_marked_moved(self):
+        scheduling.enqueue(
+            "suite.sheets.content.conversion.seed",
+            f"suite-sheets-seed-{self.node}",
+            node=self.node,
+            workbook=typed_workbook([["one"]], {}),
+            enqueue_after_commit=True,
+        )
         frappe.db.commit()
         self.assertFalse(mark_moved(self.doc_id, 0))
 

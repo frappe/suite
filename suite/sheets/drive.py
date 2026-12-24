@@ -1,12 +1,14 @@
 """Sheets' one declaration to Drive (§10.7).
 
 Drive owns a sheet's title, place, grants, lifecycle, versions, comments, and
-byte charge. Sheets owns the body. A sheet's live body is its collaborative
-document on the content layer (`suite.sheets.content`, wrapped round `SPEC` by
-`with_content`); `sheets_data` is the old body, which the content layer converts
-and these callbacks still write for a sheet it hasn't converted. A sheet on Sheets'
-own sync (`suite.sheets.sync`) has its body there instead. Everything Drive needs
-is the `SPEC` below, registered through the `drive_content_types` hook.
+byte charge. Sheets owns the body. Every new sheet, import and copy starts on
+Sheets' own sync (`suite.sheets.sync`), with an empty log on the content layer
+marked moved, so that layer never converts it, and no `sheets_data`. A sheet
+made before the new sync keeps its old body until the convert moves it:
+`sheets_data`, or its collaborative document on the content layer
+(`suite.sheets.content`, wrapped round `SPEC` by `with_content`). The callbacks
+below still read and write that old body for such a sheet. Everything Drive
+needs is the `SPEC` below, registered through the `drive_content_types` hook.
 
 Every callable here takes and returns names, never documents, and reaches Drive
 only through `from suite import drive` (ARCHITECTURE.md, rule 2.2).
@@ -71,8 +73,7 @@ from suite.sheets.doctype.sheet.storage import (
     decode_sheets_data,
     encode_sheets_data,
 )
-from suite.sheets.sync import contents, copies, imports, reads, rows, starts
-from suite.sheets.sync.systems import new_sync_setting
+from suite.sheets.sync import contents, converts, copies, imports, reads, rows, starts
 from suite.sheets.time_zone import date_order, user_time_zone
 
 DOCTYPE = "Sheet"
@@ -190,6 +191,11 @@ def import_from_file(file_node: str, node: str) -> str:
     of its values, as the browser's CSV import types them in. The body names
     the file it came from, for the editor's notice after the first open.
     """
+    return _insert_sheet(node, imported_workbook(file_node))
+
+
+def imported_workbook(file_node: str) -> str:
+    """Read one xlsx or CSV file node as the `sheets_data` JSON `import_from_file` describes."""
     stream, _mime = drive.read_file(file_node)
     try:
         raw = _read_bounded(stream, MAX_IMPORT_BYTES, _("spreadsheet"))
@@ -197,8 +203,7 @@ def import_from_file(file_node: str, node: str) -> str:
         stream.close()
     is_xlsx = zipfile.is_zipfile(io.BytesIO(raw))
     source_title = drive.node_title(file_node)
-    workbook = _workbook_from_xlsx(raw, source_title) if is_xlsx else _workbook_from_csv(raw, source_title)
-    return _insert_sheet(node, workbook)
+    return _workbook_from_xlsx(raw, source_title) if is_xlsx else _workbook_from_csv(raw, source_title)
 
 
 def version_bytes(docname: str) -> tuple[io.BytesIO, str]:
@@ -310,35 +315,39 @@ _LOGGED_SPEC = with_content(_ROW_SPEC)
 
 
 def create_started(node: str) -> str:
-    """Insert one empty sheet bound to `node`, on the new sync when the site puts new sheets there."""
-    docname = _LOGGED_SPEC.create_empty(node)
-    if new_sync_setting() == "new":
-        starts.start(node, contents.beginning(copies.empty_copy()))
-
+    """Insert one empty sheet bound to `node`, on the new sync."""
+    docname = _insert_sheet(node, None)
+    starts.start(node, contents.beginning(copies.empty_copy()))
     return docname
 
 
 def import_started(file_node: str, node: str) -> str:
-    """Import one file into a sheet bound to `node`, which starts on the new sync when the site puts new sheets there."""
-    docname = _LOGGED_SPEC.import_from_file(file_node, node)
-    if new_sync_setting() == "new":
-        imports.wait(node)
-
+    """Import one file into a sheet bound to `node`, which waits for its cells before it starts on the new sync."""
+    docname = _insert_sheet(node, None)
+    imports.wait(node, imported_workbook(file_node))
     return docname
 
 
 def duplicate_started(source_docname: str, node: str) -> str:
-    """Copy one sheet under a new node, onto the sync that the source is on. One that waits for its cells waits in both."""
-    if imports.is_waiting(node_of(source_docname) or ""):
-        docname = duplicate(source_docname, node)
-        imports.wait(node)
+    """Copy one sheet under a new node, on the new sync, or waiting for the cells its source waits for; refused for a
+    sheet still on today's sync, which a tab can't open: it says whether the sheet is still being moved or never will be."""
+    source_node = node_of(source_docname) or ""
+    if imports.is_waiting(source_node):
+        docname = _insert_sheet(node, None)
+        imports.wait(node, imports.waited_workbook(source_node) or EMPTY_WORKBOOK)
         return docname
 
     source = synced_doc(source_docname)
+    if source is None and converts.is_given_up(source_node):
+        raise drive.DriveConflict(
+            _("This sheet couldn't be moved to the new version. Download it as Excel, then import it again.")
+        )
     if source is None:
-        return _LOGGED_SPEC.duplicate(source_docname, node)
+        raise drive.DriveConflict(
+            _("This sheet is still being moved to the new version. Try again in an hour.")
+        )
 
-    docname = _LOGGED_SPEC.create_empty(node)
+    docname = _insert_sheet(node, None)
     starts.start(node, contents.read(source.id))
     text = frappe.db.get_value(DOCTYPE, source_docname, "html")
     frappe.db.set_value(DOCTYPE, docname, "html", text, update_modified=False)
@@ -364,8 +373,10 @@ def synced_doc(docname: str) -> frappe._dict | None:
 
 
 def purge_sheet(docname: str) -> None:
-    """Delete the sheet and everything both syncs have of it."""
-    starts.purge(node_of(docname) or "")
+    """Delete the sheet and everything both syncs and the import table have of it."""
+    node = node_of(docname) or ""
+    starts.purge(node)
+    imports.forget(node)
     _LOGGED_SPEC.on_purge(docname)
 
 
@@ -441,11 +452,11 @@ def _cell_formats(number_formats: dict[str, str]) -> dict:
     return {"cells": cells, "cols": {}, "rows": {}}
 
 
-def _insert_sheet(node: str, plain: str) -> str:
-    """Insert one sheet bound to `node`."""
+def _insert_sheet(node: str, plain: str | None) -> str:
+    """Insert one sheet bound to `node`, with `plain` as its old body, or none."""
     document = frappe.new_doc(DOCTYPE)
     document.set(NODE_FIELD, node)
-    document.sheets_data = encode_sheets_data(plain)
+    document.sheets_data = None if plain is None else encode_sheets_data(plain)
     document.head_seq = 0
     document.insert(ignore_permissions=True)
     return document.name

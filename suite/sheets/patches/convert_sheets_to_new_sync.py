@@ -1,15 +1,13 @@
-"""Queue the convert of every sheet still on today's sync, once, on a site that puts new sheets on the new sync."""
+"""Queue the convert of every sheet still on today's sync, once."""
 
 import frappe
 
 from suite.sheets.sync import converts
-from suite.sheets.sync.systems import new_sync_setting
 
 
 def execute() -> None:
-    """Queue the convert once migrate has committed this patch; a site set to `off` or `test` converts by hand."""
-    if new_sync_setting() == "new":
-        frappe.db.after_commit.add(queue_convert)
+    """Queue the convert once migrate has committed this patch."""
+    frappe.db.after_commit.add(queue_convert)
 
 
 def queue_convert() -> None:

@@ -183,3 +183,5 @@ suite.suite_core.patches.store_public_links_default
 suite.sheets.patches.retry_sheets_a_stale_converter_left
 # Runs before the fixture sync, which would otherwise save every Website User who holds a Suite role.
 suite.suite_core.patches.make_suite_users_system_users
+# Sheets: imports wait in their own table, not in sheets_data and a moved content log.
+suite.sheets.patches.move_waiting_imports
