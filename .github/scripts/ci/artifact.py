@@ -65,7 +65,9 @@ def fetch(url: str) -> bytes:
     size = int(content_range.rpartition("/")[2])
     step = size // PARTS + 1
     with ThreadPoolExecutor(PARTS) as pool:
-        return b"".join(pool.map(lambda first: part(first, min(first + step, size) - 1)[0], range(0, size, step)))
+        return b"".join(
+            pool.map(lambda first: part(first, min(first + step, size) - 1)[0], range(0, size, step))
+        )
 
 
 def main() -> None:

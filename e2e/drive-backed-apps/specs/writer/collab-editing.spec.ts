@@ -85,7 +85,7 @@ test.describe("Writer collaboration", () => {
 		await expect(writerEditor(owner.page).getByText("Ann")).toBeVisible();
 
 		await owner.page.keyboard.press("Shift+Home");
-		await owner.page.getByRole("button", { name: "Bold" }).click();
+		await owner.page.getByRole("button", { name: "Bold" }).first().click();
 		await expectSaved(owner.page);
 
 		await expect(boldMention(owner.page)).toBeVisible();
