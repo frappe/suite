@@ -25,9 +25,10 @@ yjs() {
 
 install_and_contracts() { install; contracts; }
 
-# The shards of the tests share these out: backend-checks.sh <number>/<count>
-checks=(install_and_contracts mypy yjs)
-for i in "${!checks[@]}"; do
-  if ((i % ${1#*/} == ${1%/*} - 1)); then task "${checks[i]}"; fi
-done
+# The first shard of the tests has the check that takes as long as the others together: backend-checks.sh <number>/<count>
+if ((${1%/*} == 1)); then task install_and_contracts; fi
+if ((${1%/*} == ${1#*/})); then
+  task mypy
+  task yjs
+fi
 finish
