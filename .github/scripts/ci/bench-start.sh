@@ -29,6 +29,9 @@ export PYTHONUNBUFFERED=1
 node "$here/front.mjs" 8000 8001 "$bench/sites/assets" > "$logs/front.log" 2>&1 &
 PYTHONPATH="$RUNNER_TEMP" ../env/bin/gunicorn --bind 127.0.0.1:8001 --workers "$web_workers" --threads 8 \
   --worker-class gthread --timeout 120 --preload ci_wsgi:application > "$logs/web.log" 2>&1 &
+# Socket.IO drops a site's namespace when its last socket leaves, also while a page is still signing in to it, and that page
+# then never hears an event. Tests that end beside others make that common.
+sed -i 's/cleanupEmptyChildNamespaces: true/cleanupEmptyChildNamespaces: false/' ../apps/frappe/realtime/index.js
 node ../apps/frappe/socketio.js > "$logs/socketio.log" 2>&1 &
 for n in 1 2 3 4; do
   ../env/bin/python -m frappe.utils.bench_helper frappe worker --queue short,default,long > "$logs/worker-$n.log" 2>&1 &
