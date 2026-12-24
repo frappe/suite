@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -17,45 +17,63 @@ const scope = config.include.map((pattern) => {
   return new RegExp(`^${source}${pattern.includes('/**') ? '/' : '$'}`)
 })
 
-const run = spawnSync(
-  'pnpm',
-  [
-    'exec',
-    'vue-tsc',
-    '-p',
-    configName,
-    '--pretty',
-    'false',
-    '--incremental',
-    '--tsBuildInfoFile',
-    '.cache/typecheck.tsbuildinfo',
-  ],
-  {
-    cwd: appRoot,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-    env: {
-      ...process.env,
-      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim(),
-    },
-  },
-)
-if (run.error) throw run.error
+const shares = Number(process.env.TYPECHECK_SHARES ?? 1)
+const commands =
+  shares > 1
+    ? Array.from({ length: shares }, (_, index) => [
+        'node',
+        'scripts/vue-tsc-shard.mjs',
+        configName,
+        `${index + 1}/${shares}`,
+      ])
+    : [
+        [
+          'pnpm',
+          'exec',
+          'vue-tsc',
+          '-p',
+          configName,
+          '--pretty',
+          'false',
+          '--incremental',
+          '--tsBuildInfoFile',
+          '.cache/typecheck.tsbuildinfo',
+        ],
+      ]
 
-if (run.signal) abort(`vue-tsc was terminated by ${run.signal}.`)
-if (![0, 1, 2].includes(run.status)) abort(`vue-tsc exited with status ${run.status}.`)
+const check = ([command, ...args]) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: appRoot,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim(),
+      },
+    })
+    let output = ''
+    for (const stream of [child.stdout, child.stderr])
+      stream.setEncoding('utf8').on('data', (text) => (output += text))
+    child.on('error', reject)
+    child.on('close', (status, signal) => resolve({ status, signal, output }))
+  })
+const runs = await Promise.all(commands.map(check))
+const output = runs.map((run) => run.output).join('')
+for (const run of runs) {
+  if (run.signal) abort(`vue-tsc was terminated by ${run.signal}.`)
+  if (![0, 1, 2].includes(run.status)) abort(`vue-tsc exited with status ${run.status}.`)
+}
 
 const errors = []
-for (const line of `${run.stdout}${run.stderr}`.split('\n')) {
+for (const line of output.split('\n')) {
   if (!line.trim()) continue
   if (/^\s/.test(line) && errors.length) errors[errors.length - 1].push(line)
   else errors.push([line])
 }
 
 const diagnostic = /^(.+?)\(\d+,\d+\): error TS\d+:/
-if (run.status !== 0 && !errors.some((error) => diagnostic.test(error[0]))) {
-  abort(`vue-tsc exited with status ${run.status} and printed no diagnostics.`)
-}
+for (const run of runs)
+  if (run.status !== 0 && !run.output.split('\n').some((line) => diagnostic.test(line)))
+    abort(`vue-tsc exited with status ${run.status} and printed no diagnostics.`)
 
 const fileOf = (error) => error[0].match(diagnostic)?.[1]?.replaceAll('\\', '/')
 const inScope = []
@@ -79,8 +97,7 @@ console.log('Typecheck passed (0 errors in scope).')
 if (compareBaseline('out-of-scope type error', outside, 'typecheck.json')) process.exit(1)
 
 function abort(message) {
-  const output = `${run.stdout}${run.stderr}`.trim()
-  if (output) console.error(output.split('\n').slice(-20).join('\n'))
+  if (output.trim()) console.error(output.trim().split('\n').slice(-20).join('\n'))
   console.error(`\nTypecheck failed: ${message}`)
   process.exit(1)
 }
