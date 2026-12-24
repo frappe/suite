@@ -94,6 +94,8 @@ def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
         },
     )
 
+    policy.clear_frappe_legacy_2fa(user)
+
     challenges.grant_fresh_proof(user, method="method_added")
     codes = recovery_codes.ensure_generated(user)
     notifications.record_event("totp_confirmed", user, "ok")
@@ -174,6 +176,7 @@ def remove_totp(user: str) -> None:
                 "totp_last_used_step": 0,
             },
         )
+    policy.clear_frappe_legacy_2fa(user)
     if remaining_after <= 0:
         recovery_codes.clear_codes(user)
         sessions.revoke_other_sessions(user)
@@ -183,7 +186,8 @@ def remove_totp(user: str) -> None:
 
 
 def _verify_frappe_legacy_totp(user: str, cleaned: str) -> bool:
-    from frappe.twofactor import get_default
+    """Claims the code for Suite, which accepts it for longer, and for Frappe's own login endpoint."""
+    from frappe.twofactor import claim_totp_code, get_default
     from frappe.utils.password import decrypt
 
     encrypted = get_default(f"{user}_otpsecret")
@@ -193,7 +197,7 @@ def _verify_frappe_legacy_totp(user: str, cleaned: str) -> bool:
     matched_step = _match_totp_step(secret, cleaned)
     if matched_step is None:
         return False
-    return _claim_legacy_replay_step(user, matched_step)
+    return _claim_legacy_replay_step(user, matched_step) and claim_totp_code(user, cleaned)
 
 
 def _claim_legacy_replay_step(user: str, step: int) -> bool:

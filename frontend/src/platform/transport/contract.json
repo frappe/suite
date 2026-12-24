@@ -2169,6 +2169,14 @@
             "title": "Password Login Enabled",
             "type": "boolean"
           },
+          "login_label": {
+            "title": "Login Label",
+            "type": "string"
+          },
+          "email_link_enabled": {
+            "title": "Email Link Enabled",
+            "type": "boolean"
+          },
           "passkey_supported": {
             "title": "Passkey Supported",
             "type": "boolean"
@@ -2193,6 +2201,8 @@
           "workspace_name",
           "workspace_logo",
           "password_login_enabled",
+          "login_label",
+          "email_link_enabled",
           "passkey_supported",
           "rp_id",
           "trusted_sign_in_url",
@@ -2339,6 +2349,61 @@
         "ChallengeExpired",
         "ChallengeInvalid",
         "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_login_email_link",
+      "kind": "mutation",
+      "publicName": "security.sendLoginLink",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/login/email-link",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailLinkInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "RateLimitExceededError"
       ],
       "entity": null,
       "nodeParams": [],

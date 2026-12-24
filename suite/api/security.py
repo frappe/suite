@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal, NotRequired, TypedDict
 
 import frappe
+from frappe import _
 
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.suite_core import security
@@ -30,6 +31,11 @@ class LoginConfigQuery(TypedDict):
 class PasswordLoginInput(TypedDict):
     usr: str
     pwd: str
+    redirect_to: NotRequired[str | None]
+
+
+class EmailLinkInput(TypedDict):
+    email: str
     redirect_to: NotRequired[str | None]
 
 
@@ -151,6 +157,15 @@ def security_login_password(usr: str, pwd: str, redirect_to: str | None = None) 
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+def security_login_email_link(email: str, redirect_to: str | None = None) -> OkOutput:
+    """Frappe sends the link and limits how often. It never says whether the address has an account."""
+    from frappe.www.login import send_login_link
+
+    send_login_link(email, redirect_to)
+    return {"ok": True}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def security_login_verify_code(
     challenge_id: str, code: str, method: security.MfaCodeMethod
 ) -> security.LoginResult:
@@ -178,6 +193,10 @@ def security_login_webauthn_finish(
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def security_recovery_start(usr: str, pwd: str, recovery_token: str) -> RedirectOutput:
+    if "recovery_token" in frappe.request.args:
+        frappe.throw(
+            _("Send the recovery authorization in the request body, not in the address."), BadRequest
+        )
     result = security.start_admin_recovery(usr, pwd, recovery_token)
     return {"redirect_to": result["redirect_to"]}
 
@@ -313,6 +332,17 @@ ROUTES = (
         errors=_AUTH_ERRORS,
         kind="mutation",
         public_name="security.loginPassword",
+    ),
+    Route(
+        "POST",
+        "security/login/email-link",
+        "security_login_email_link",
+        allow_guest=True,
+        body=EmailLinkInput,
+        output=OkOutput,
+        errors=(frappe.RateLimitExceededError,),
+        kind="mutation",
+        public_name="security.sendLoginLink",
     ),
     Route(
         "POST",

@@ -31,7 +31,10 @@ local destination. Never redirect to an external address supplied during sign-in
   eligible methods available. Never downgrade an enrolled account to password alone.
   Before proof of identity, errors must not disclose accounts or enrolled methods.
 - Accept whatever name Frappe's own login accepts: an email address, `Administrator`, or a
-  username or mobile number where the site allows those.
+  username or mobile number where the site allows those, or an LDAP name and password.
+- Offer Frappe's emailed sign-in link where the site allows it. Like a provider, the link vouches
+  for the person, never for their second factor. Where Frappe's own 2FA covers someone without a
+  method, ask for the code Frappe sends.
 - When the site's rule says a password has expired, a password sign-in emails Frappe's reset
   link and goes no further. This comes before the second factor, so no recovery code is spent.
 - Every new sign-in requires the applicable checks. No remembered-device exemption, and no
@@ -131,9 +134,8 @@ of the same factor.
   status and policy at completion. Reject expired, replayed, wrong-site or wrong-account
   challenges, including simultaneous attempts. Rate-limit sign-in, verification and
   recovery attempts. A refused recovery must not tell whether the password was right. Encrypt TOTP secrets and store only hashes of recovery codes.
-- Known limits. An authenticator enrolled in Frappe's 2FA keeps a separate record of used codes
-  on Frappe's login endpoint and on Suite's, so one code can work once on each within its
-  validity window. A social sign-in waiting for its second factor is not tied to the browser
+- Known limits. Suite has no screen for changing a site's domain, so the warning before a change
+  that requires re-enrollment comes with that screen. A social sign-in waiting for its second factor is not tied to the browser
   that started it. The deadline is shown after a password sign-in and in settings, not after a
   provider sign-in.
 - WebDAV must reject account passwords whenever a second factor is required or

@@ -166,6 +166,14 @@ def has_frappe_legacy_2fa(user: str) -> bool:
     return bool(get_default(f"{user}_otpsecret") and get_default(f"{user}_otplogin"))
 
 
+def clear_frappe_legacy_2fa(user: str) -> None:
+    """Forget Frappe's own authenticator, which would count again once Suite's is removed."""
+    from frappe.twofactor import clear_default
+
+    clear_default(f"{user}_otpsecret")
+    clear_default(f"{user}_otplogin")
+
+
 def enrolled_methods(user: str, *, for_update: bool = False) -> EnrolledMethods:
     """Return confirmed authentication methods for a user. Recovery codes do not count.
 

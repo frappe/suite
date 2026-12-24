@@ -685,6 +685,8 @@ export type SecurityLoginConfigGetOutput = {
   workspace_name: string
   workspace_logo: string
   password_login_enabled: boolean
+  login_label: string
+  email_link_enabled: boolean
   passkey_supported: boolean
   rp_id: string
   trusted_sign_in_url: string
@@ -756,6 +758,31 @@ const operationSecurityLoginPassword: MutationRef<
     'RateLimited',
   ],
   loadValidators: async () => (await import('./validators')).operationSecurityLoginPassword,
+}
+
+export type SecurityLoginEmailLinkInput = { email: string; redirect_to?: string | null }
+
+export type SecurityLoginEmailLinkOutput = { ok: boolean }
+
+export type SecurityLoginEmailLinkError = 'RateLimitExceededError'
+
+const operationSecurityLoginEmailLink: MutationRef<
+  SecurityLoginEmailLinkInput,
+  SecurityLoginEmailLinkOutput,
+  SecurityLoginEmailLinkError
+> = {
+  id: 'security_login_email_link',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'security.sendLoginLink',
+  method: 'POST',
+  path: 'security/login/email-link',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationSecurityLoginEmailLink,
 }
 
 export type SecurityLoginVerifyCodeInput = {
@@ -2460,6 +2487,7 @@ export const api = {
   security: {
     loginConfig: operationSecurityLoginConfigGet,
     loginPassword: operationSecurityLoginPassword,
+    sendLoginLink: operationSecurityLoginEmailLink,
     verifyMfaCode: operationSecurityLoginVerifyCode,
     beginWebAuthnLogin: operationSecurityLoginWebauthnBegin,
     finishWebAuthnLogin: operationSecurityLoginWebauthnFinish,

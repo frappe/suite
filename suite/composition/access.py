@@ -1,7 +1,11 @@
 """Authenticated access gates shared by browser, API and Drive WebDAV requests."""
 
+from urllib.parse import urlparse
+
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
+from frappe.www.login import get_login_with_email_link_ratelimit
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import redirect
 
@@ -29,6 +33,9 @@ _PASSWORD_METHODS = frozenset(
         "suite.api.routes.errors_post",
         "suite.api.routes.logout",
         "frappe.handler.logout",
+        "suite.api.routes.security_status_get",
+        "suite.api.routes.security_reauth_webauthn_begin",
+        "suite.api.routes.security_reauth_verify",
         "suite.mail.events.update_password",
         "frappe.core.doctype.user.user.update_password",
     }
@@ -36,6 +43,7 @@ _PASSWORD_METHODS = frozenset(
 _ENROLLMENT_METHODS = frozenset(
     {
         "logout",
+        "login",
         "frappe.translate.get_boot_translations",
         "suite.api.routes.account_get",
         "suite.api.routes.account_patch",
@@ -143,14 +151,36 @@ def on_social_login(user: str, provider: str | None = None, claims: dict | None 
     """A provider vouches for the person, never for their second factor: who has one verifies it on
     Suite's login page before a session exists."""
     if security.is_enrolled(user):
-        raise HTTPException(response=redirect(security.begin_social_second_factor(user)))
-    frappe.flags.suite_social_login = True
+        raise HTTPException(response=redirect(security.begin_second_factor(user, event="social_login")))
+    frappe.flags.suite_first_factor = "social_login"
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=get_login_with_email_link_ratelimit, seconds=60 * 60)
+def login_via_key(key: str) -> None:
+    """Frappe's emailed sign-in link, sent on to Suite's login page when a second factor is owed."""
+    from frappe.www.login import login_via_key as sign_in
+
+    user_key, redirect_key = f"one_time_login_key:{key}", f"one_time_login_redirect:{key}"
+    user = frappe.cache.get_value(user_key)
+    owes_second_factor = user and (security.is_enrolled(user) or security.requires_frappe_2fa(user))
+    if not owes_second_factor or security.is_admin_recovery_required(user):
+        frappe.flags.suite_first_factor = "email_link"
+        sign_in(key)
+        return
+
+    asked_for = urlparse(frappe.cache.get_value(redirect_key) or "")
+    frappe.cache.delete_value([user_key, redirect_key])
+    frappe.local.response["type"] = "redirect"
+    frappe.local.response["location"] = security.begin_second_factor(
+        user, event="email_link", redirect_to=asked_for._replace(scheme="", netloc="").geturl()
+    )
 
 
 def on_session_creation(login_manager) -> None:
-    """Signing in through a provider lets someone without a password set up their first method."""
-    if frappe.flags.pop("suite_social_login", False):
-        security.grant_fresh_proof(login_manager.user, method="social_login")
+    """Signing in without a password lets someone who may have none set up their first method."""
+    if method := frappe.flags.pop("suite_first_factor", None):
+        security.grant_fresh_proof(login_manager.user, method=method)
 
 
 def _require_second_factor(user: str) -> None:

@@ -67,6 +67,8 @@ import type {
   SecurityFactorRemoveOutput,
   SecurityLoginConfigGetInput,
   SecurityLoginConfigGetOutput,
+  SecurityLoginEmailLinkInput,
+  SecurityLoginEmailLinkOutput,
   SecurityLoginPasswordInput,
   SecurityLoginPasswordOutput,
   SecurityLoginVerifyCodeInput,
@@ -1167,6 +1169,8 @@ export const operationSecurityLoginConfigGet: Validators<
           workspace_name: { title: 'Workspace Name', type: 'string' },
           workspace_logo: { title: 'Workspace Logo', type: 'string' },
           password_login_enabled: { title: 'Password Login Enabled', type: 'boolean' },
+          login_label: { title: 'Login Label', type: 'string' },
+          email_link_enabled: { title: 'Email Link Enabled', type: 'boolean' },
           passkey_supported: { title: 'Passkey Supported', type: 'boolean' },
           rp_id: { title: 'Rp Id', type: 'string' },
           trusted_sign_in_url: { title: 'Trusted Sign In Url', type: 'string' },
@@ -1180,6 +1184,8 @@ export const operationSecurityLoginConfigGet: Validators<
           'workspace_name',
           'workspace_logo',
           'password_login_enabled',
+          'login_label',
+          'email_link_enabled',
           'passkey_supported',
           'rp_id',
           'trusted_sign_in_url',
@@ -1257,6 +1263,40 @@ export const operationSecurityLoginPassword: Validators<
         type: 'object',
       },
       'security_login_password output',
+    )
+  },
+}
+
+export const operationSecurityLoginEmailLink: Validators<
+  SecurityLoginEmailLinkInput,
+  SecurityLoginEmailLinkOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginEmailLinkInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          email: { title: 'Email', type: 'string' },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+        },
+        required: ['email'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_email_link input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginEmailLinkOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_login_email_link output',
     )
   },
 }

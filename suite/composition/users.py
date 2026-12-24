@@ -94,3 +94,15 @@ def on_security_user_update(doc, method: str | None = None) -> None:
         security.revoke_user_challenges(doc.name)
         return
     security.ensure_grace_started(doc.name)
+
+
+def before_rename(doc, method: str | None, old: str, new: str, merge: bool = False) -> None:
+    from suite.suite_core import security
+
+    security.before_user_rename(old, new.strip().lower(), merge=bool(merge))
+
+
+def after_rename(doc, method: str | None, old: str, new: str, merge: bool = False) -> None:
+    from suite.suite_core import security
+
+    security.after_user_rename(old, new)

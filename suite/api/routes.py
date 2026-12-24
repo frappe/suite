@@ -53,6 +53,7 @@ from suite.api.security import (
     security_credential_rename,
     security_factor_remove,
     security_login_config_get,
+    security_login_email_link,
     security_login_password,
     security_login_verify_code,
     security_login_webauthn_begin,

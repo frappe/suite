@@ -11,12 +11,13 @@ from typing import NoReturn, TypedDict
 import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
-from frappe.utils.password import check_password, set_encrypted_password
+from frappe.utils.password import set_encrypted_password
 
 from suite.suite_core.administration import require_admin, revoke_api_access
 from suite.suite_core.security import (
     challenges,
     notifications,
+    passwords,
     policy,
     recovery_codes,
     sessions,
@@ -70,7 +71,7 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
 
     recovery_codes.clear_codes(cleaned_user)
-    _clear_frappe_legacy_2fa(cleaned_user)
+    policy.clear_frappe_legacy_2fa(cleaned_user)
 
     token = secrets.token_urlsafe(24)
     expires_at = now_datetime() + timedelta(hours=ADMIN_RECOVERY_TTL_HOURS)
@@ -126,7 +127,7 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
     attempts = resolved or identifier
     challenges.count_attempt("admin_recovery", attempts)
     try:
-        canonical = check_password(resolved or "", pwd, delete_tracker_cache=False)
+        canonical, _is_local = passwords.verify_sign_in(resolved, identifier, pwd)
     except frappe.AuthenticationError:
         _refuse_recovery(attempts, "bad_password")
 
@@ -201,14 +202,19 @@ def delete_user_security_data(user: str) -> None:
         frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
     if frappe.db.exists("Suite Security Factor", user):
         frappe.delete_doc("Suite Security Factor", user, ignore_permissions=True, force=True)
-    _clear_frappe_legacy_2fa(user)
+    policy.clear_frappe_legacy_2fa(user)
 
 
-def _clear_frappe_legacy_2fa(user: str) -> None:
-    try:
-        from frappe.twofactor import clear_default
+def before_user_rename(old: str, new: str, *, merge: bool) -> None:
+    """Frappe is about to point both people's records at one user, who can have only one of these."""
+    challenges.revoke_user_challenges(old)
+    if merge and frappe.db.exists("Suite Security Factor", new):
+        frappe.delete_doc(
+            "Suite Security Factor", old, ignore_permissions=True, force=True, ignore_missing=True
+        )
 
-        clear_default(f"{user}_otpsecret")
-        clear_default(f"{user}_otplogin")
-    except Exception:
-        pass
+
+def after_user_rename(old: str, new: str) -> None:
+    """The record is named after its user: left behind, it would leave them without a second factor."""
+    if frappe.db.exists("Suite Security Factor", old):
+        frappe.rename_doc("Suite Security Factor", old, new, force=True, show_alert=False)

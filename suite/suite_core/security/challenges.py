@@ -26,10 +26,10 @@ RATE_LIMIT_MAX_ATTEMPTS = 10
 _CHALLENGE_PREFIX = "suite:sec:ch:"
 _FRESH_PROOF_PREFIX = "suite:sec:reauth:"
 _RATE_PREFIX = "suite:sec:rl:"
-_USER_CHALLENGES_PREFIX = "suite:sec:uch:"
+_USER_GENERATION_PREFIX = "suite:sec:ugen:"
 
 _ONE_FACTOR_METHODS = frozenset(
-    {"password", "social_login", "sent_code", "admin_recovery", "reauth_password"}
+    {"password", "social_login", "email_link", "sent_code", "admin_recovery", "reauth_password"}
 )
 
 _COUNT_ATTEMPT = """
@@ -38,7 +38,7 @@ if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return count
 """
 _FORGIVE_ATTEMPT = """
-if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('DECR', KEYS[1]) end
+if tonumber(redis.call('GET', KEYS[1]) or 0) > 0 then return redis.call('DECR', KEYS[1]) end
 return 0
 """
 
@@ -55,8 +55,15 @@ def _fresh_proof_key(user: str, sid: str) -> str:
     return f"{_FRESH_PROOF_PREFIX}{_site_name()}:{user}:{sid}"
 
 
-def _user_challenges_key(user: str) -> str:
-    return f"{_USER_CHALLENGES_PREFIX}{_site_name()}:{user}"
+def _user_generation(user: str | None) -> str | None:
+    """Changes when the user's pending challenges are revoked."""
+    if not user:
+        return None
+    return frappe.cache.get_value(_user_generation_key(user), use_local_cache=False)
+
+
+def _user_generation_key(user: str) -> str:
+    return f"{_USER_GENERATION_PREFIX}{_site_name()}:{user}"
 
 
 def create_challenge(
@@ -74,11 +81,10 @@ def create_challenge(
         "purpose": purpose,
         "user": user,
         "origin": origin,
+        "generation": _user_generation(user),
         "payload": payload or {},
     }
     frappe.cache.set_value(_challenge_key(challenge_id), json.dumps(record), expires_in_sec=ttl)
-    if user:
-        _track_user_challenge(user, challenge_id, ttl)
     return challenge_id
 
 
@@ -116,17 +122,8 @@ def delete_challenge(challenge_id: str) -> None:
 
 
 def revoke_user_challenges(user: str) -> None:
-    """Invalidate all tracked pending challenges for a user."""
-    key = _user_challenges_key(user)
-    raw = frappe.cache.get_value(key, use_local_cache=False)
-    if raw:
-        try:
-            ids = json.loads(raw)
-        except ValueError:
-            ids = []
-        for cid in ids:
-            frappe.cache.delete_value(_challenge_key(cid))
-    frappe.cache.delete_value(key)
+    """Invalidate every pending challenge of a user, however many there are."""
+    frappe.cache.set_value(_user_generation_key(user), secrets.token_hex(8))
 
 
 def grant_fresh_proof(user: str, *, method: str, sid: str | None = None) -> None:
@@ -209,18 +206,6 @@ def _rate_key(bucket: str, identifier: str) -> bytes:
     return frappe.cache.make_key(f"{_RATE_PREFIX}{_site_name()}:{bucket}:{identifier.lower()}")
 
 
-def _track_user_challenge(user: str, challenge_id: str, ttl: int) -> None:
-    key = _user_challenges_key(user)
-    raw = frappe.cache.get_value(key, use_local_cache=False)
-    try:
-        existing = json.loads(raw) if raw else []
-    except ValueError:
-        existing = []
-    existing = [cid for cid in existing[-19:] if isinstance(cid, str)]
-    existing.append(challenge_id)
-    frappe.cache.set_value(key, json.dumps(existing), expires_in_sec=max(ttl, CHALLENGE_TTL_SECONDS))
-
-
 def _atomic_pop(key: str) -> Any:
     """Read and delete a cached value in one step, so a challenge works only once.
 
@@ -255,6 +240,8 @@ def _validate_challenge_raw(
         frappe.throw(_("This verification challenge belongs to a different site."), ChallengeInvalid)
     if record.get("purpose") != purpose:
         frappe.throw(_("Invalid verification challenge."), ChallengeInvalid)
+    if record.get("generation") != _user_generation(record.get("user")):
+        frappe.throw(_("This verification challenge has expired. Try again."), ChallengeExpired)
     if user is not None and record.get("user") != user:
         frappe.throw(_("This verification challenge belongs to a different account."), ChallengeInvalid)
     if origin is not None and record.get("origin") != origin:

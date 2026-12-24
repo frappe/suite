@@ -14,7 +14,7 @@ from suite.suite_core.security.auth_flow import (
     begin_mfa_webauthn,
     begin_passkey_login,
     begin_reauth_webauthn,
-    begin_social_second_factor,
+    begin_second_factor,
     disable_mfa,
     finish_mfa_webauthn,
     finish_passkey_login,
@@ -62,6 +62,8 @@ from suite.suite_core.security.policy import (
 from suite.suite_core.security.recovery import (
     AdminResetResult,
     admin_reset_user,
+    after_user_rename,
+    before_user_rename,
     delete_user_security_data,
     start_admin_recovery,
 )

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ErrorMessage, FormControl } from 'frappe-ui'
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
-import { api, client, useMutation } from '@/api'
+import { api, client, useMutation, useQuery } from '@/api'
 import { toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
+import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 
 import { isEmail } from './onboarding'
 
@@ -25,11 +27,20 @@ const canSubmit = computed(
 const changePassword = useMutation(api.suite.account.changePassword, { silent: true })
 const saveCredentials = useMutation(api.mail.settings.updateCredentials, { silent: true })
 
+const security = useQuery(api.suite.security.getStatus)
+const reauthOpen = ref(false)
+
 async function submit(): Promise<void> {
-  await changePassword.run({
-    old_password: temporaryPassword || passwordForm.temporary,
-    new_password: passwordForm.password,
-  })
+  try {
+    await changePassword.run({
+      old_password: temporaryPassword || passwordForm.temporary,
+      new_password: passwordForm.password,
+    })
+  } catch (error) {
+    if (!(error instanceof TransportError && error.type === 'FreshProofRequired')) throw error
+    reauthOpen.value = true
+    return
+  }
   passwordForm.temporary = passwordForm.password = ''
   await session.refresh()
   const backupEmail = passwordForm.backupEmail.trim()
@@ -83,7 +94,14 @@ defineExpose({
         )
       "
     />
-    <ErrorMessage :message="changePassword.error?.message" />
+    <ErrorMessage :message="reauthOpen ? undefined : changePassword.error?.message" />
     <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
   </form>
+  <ReauthDialog
+    v-model:open="reauthOpen"
+    enrolled
+    :credentials="security.data?.credentials ?? []"
+    :passkey-origin-supported="security.data?.passkey_supported"
+    @verified="submit"
+  />
 </template>

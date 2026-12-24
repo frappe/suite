@@ -57,7 +57,7 @@
                 type="text"
                 name="username"
                 autocomplete="username webauthn"
-                :label="__('Email')"
+                :label="loginLabel"
                 variant="outline"
                 :autofocus="!canUsePasskey"
               />
@@ -189,6 +189,31 @@
           />
 
           <form
+            v-else-if="step === 'email-link'"
+            class="flex flex-col gap-4"
+            @submit.prevent="submitEmailLink"
+          >
+            <FormControl
+              v-model="email"
+              type="email"
+              autocomplete="email"
+              :label="__('Email')"
+              variant="outline"
+              autofocus
+            />
+            <ErrorMessage :message="errorMessage" />
+            <Button
+              class="mt-2 w-full"
+              size="md"
+              type="submit"
+              variant="solid"
+              :label="__('Email me a link')"
+              :disabled="!email"
+              :loading="emailLink.isPending"
+            />
+          </form>
+
+          <form
             v-else-if="step === 'recovery'"
             class="flex flex-col gap-4"
             @submit.prevent="submitAdminRecovery"
@@ -197,7 +222,7 @@
               v-model="email"
               type="text"
               autocomplete="username"
-              :label="__('Email')"
+              :label="loginLabel"
               variant="outline"
               autofocus
             />
@@ -230,13 +255,22 @@
         </div>
 
         <nav
-          v-if="step !== 'signed-in' && (step !== 'primary' || passwordEnabled)"
+          v-if="step !== 'signed-in' && (step !== 'primary' || passwordEnabled || emailLinkEnabled)"
           class="enter mt-6 flex flex-wrap items-center justify-center gap-x-1"
           style="--delay: 0.22s"
           :aria-label="step === 'mfa' ? __('Other ways to verify') : __('Other sign-in options')"
         >
           <template v-if="step === 'primary'">
             <Button
+              v-if="emailLinkEnabled"
+              class="text-ink-gray-5"
+              variant="ghost"
+              size="sm"
+              :label="__('Email me a sign-in link')"
+              @click="openEmailLink"
+            />
+            <Button
+              v-if="passwordEnabled"
               class="text-ink-gray-5"
               variant="ghost"
               size="sm"
@@ -289,6 +323,7 @@ import SuiteMark from '@/shell/SuiteMark.vue'
 const route = useRoute()
 
 const passwordLogin = useMutation(api.suite.security.loginPassword, { silent: true })
+const emailLink = useMutation(api.suite.security.sendLoginLink, { silent: true })
 const verifyCode = useMutation(api.suite.security.verifyMfaCode, { silent: true })
 const beginWebAuthn = useMutation(api.suite.security.beginWebAuthnLogin, { silent: true })
 const finishWebAuthn = useMutation(api.suite.security.finishWebAuthnLogin, { silent: true })
@@ -321,20 +356,28 @@ function takeSocialVerification() {
 }
 
 const initialRecoveryToken = takeInitialRecoveryToken()
-const socialVerification = takeSocialVerification()
+const socialVerification = ref(takeSocialVerification())
 const config = useQuery(api.suite.security.loginConfig, () => ({
   redirect_to: safeRedirectTarget(),
 }))
-const step = ref<'primary' | 'mfa' | 'recovery' | 'signed-in' | 'password-expired'>(
-  initialRecoveryToken ? 'recovery' : socialVerification ? 'mfa' : 'primary',
+type Step =
+  | 'primary'
+  | 'mfa'
+  | 'recovery'
+  | 'signed-in'
+  | 'password-expired'
+  | 'email-link'
+  | 'email-link-sent'
+const step = ref<Step>(
+  initialRecoveryToken ? 'recovery' : socialVerification.value ? 'mfa' : 'primary',
 )
 const email = ref('')
 const password = ref('')
 const code = ref('')
 const recoveryToken = ref(initialRecoveryToken)
 const recoveryFromLink = ref(Boolean(initialRecoveryToken))
-const challengeId = ref(socialVerification?.challenge ?? '')
-const mfaMethods = ref<string[]>(socialVerification?.methods ?? [])
+const challengeId = ref(socialVerification.value?.challenge ?? '')
+const mfaMethods = ref<string[]>(socialVerification.value?.methods ?? [])
 type MfaMode = 'webauthn' | 'totp' | 'recovery' | 'sent_code'
 const chosenMfaMode = ref<MfaMode | null>(null)
 const errorMessage = ref('')
@@ -350,6 +393,8 @@ const hasWebAuthnMfa = computed(
   () => mfaMethods.value.includes('passkey') || mfaMethods.value.includes('security_key'),
 )
 const passwordEnabled = computed(() => config.data?.password_login_enabled !== false)
+const loginLabel = computed(() => config.data?.login_label ?? __('Email'))
+const emailLinkEnabled = computed(() => config.data?.email_link_enabled === true)
 const socialProviders = computed(() => config.data?.social_providers ?? [])
 const workspaceTitle = computed(() => config.data?.workspace_name || __('Frappe Suite'))
 const workspaceLogo = computed(() => config.data?.workspace_logo || null)
@@ -408,6 +453,18 @@ const copy = computed(() => {
   if (step.value === 'signed-in') {
     return { title: __('You’re signed in'), subtitle: signedInNotice.value }
   }
+  if (step.value === 'email-link') {
+    return {
+      title: __('Sign in by email'),
+      subtitle: __('We’ll email you a link that signs you in.'),
+    }
+  }
+  if (step.value === 'email-link-sent') {
+    return {
+      title: __('Check your email'),
+      subtitle: __('If {0} has an account here, a sign-in link is on its way.', [email.value]),
+    }
+  }
   if (step.value === 'password-expired') {
     return {
       title: __('Your password has expired'),
@@ -431,11 +488,11 @@ function openSocialLogin(authUrl: string) {
 }
 
 function safeRedirectTarget(): string {
-  return signInDestination(socialVerification?.destination ?? route.query['redirect-to'])
+  return signInDestination(socialVerification.value?.destination ?? route.query['redirect-to'])
 }
 
 function finishSignIn(destination: string | null | undefined) {
-  window.location.assign(socialVerification ? safeRedirectTarget() : signInDestination(destination))
+  window.location.assign(signInDestination(socialVerification.value?.destination ?? destination))
 }
 
 function showSignedInNotice(notice: string, destination: string | null) {
@@ -502,6 +559,21 @@ async function submitPassword() {
     finishSignIn(result.redirect_to)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : __('Incorrect email or password')
+  }
+}
+
+function openEmailLink() {
+  errorMessage.value = ''
+  step.value = 'email-link'
+}
+
+async function submitEmailLink() {
+  errorMessage.value = ''
+  try {
+    await emailLink.run({ email: email.value.trim(), redirect_to: safeRedirectTarget() })
+    step.value = 'email-link-sent'
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : __('Could not send the link')
   }
 }
 
@@ -579,6 +651,7 @@ function switchMfaMode(mode: MfaMode) {
 
 function resetToPrimary() {
   step.value = 'primary'
+  socialVerification.value = null
   challengeId.value = ''
   mfaMethods.value = []
   code.value = ''

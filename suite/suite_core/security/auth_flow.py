@@ -8,13 +8,13 @@ import frappe
 from frappe import _
 from frappe.auth import LoginManager, validate_ip_address
 from frappe.utils import cint
-from frappe.utils.password import check_password
 
 from suite.suite_core.administration import require_admin
 from suite.suite_core.security import (
     challenges,
     frappe_codes,
     notifications,
+    passwords,
     policy,
     recovery_codes,
     sessions,
@@ -38,6 +38,8 @@ class LoginConfig(TypedDict):
     workspace_name: str
     workspace_logo: str
     password_login_enabled: bool
+    login_label: str
+    email_link_enabled: bool
     passkey_supported: bool
     rp_id: str
     trusted_sign_in_url: str
@@ -136,7 +138,9 @@ def login_config(origin: str | None = None, redirect_to: str | None = None) -> L
     return {
         "workspace_name": workspace_name,
         "workspace_logo": workspace_logo,
-        "password_login_enabled": not cint(frappe.get_system_settings("disable_user_pass_login")),
+        "password_login_enabled": passwords.local_login_is_enabled() or passwords.ldap_is_enabled(),
+        "login_label": _login_label(),
+        "email_link_enabled": bool(cint(frappe.get_system_settings("login_with_email_link"))),
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
         "rp_id": cfg["rp_id"],
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
@@ -144,13 +148,22 @@ def login_config(origin: str | None = None, redirect_to: str | None = None) -> L
     }
 
 
+def _login_label() -> str:
+    names = [_("Email")]
+    if cint(frappe.get_system_settings("allow_login_using_mobile_number")):
+        names.append(_("Mobile"))
+    if cint(frappe.get_system_settings("allow_login_using_user_name")) or passwords.ldap_is_enabled():
+        names.append(_("Username"))
+    return " / ".join(names)
+
+
 def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginResult:
     """Verify a password; create a session only when nothing else is owed.
 
-    `usr` is whatever Frappe's own login accepts: an email address, "Administrator", or a username or
-    mobile number where the site allows those.
+    `usr` is whatever Frappe's own login accepts: an email address, "Administrator", a username or
+    mobile number where the site allows those, or an LDAP name.
     """
-    if cint(frappe.get_system_settings("disable_user_pass_login")):
+    if not passwords.local_login_is_enabled() and not passwords.ldap_is_enabled():
         frappe.throw(_("Login with username and password is not allowed."), frappe.AuthenticationError)
 
     identifier = (usr or "").strip()
@@ -163,7 +176,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
     attempts = user or identifier
     challenges.count_attempt("login", attempts)
     try:
-        canonical = check_password(user or "", pwd, delete_tracker_cache=False)
+        canonical, is_local = passwords.verify_sign_in(user, identifier, pwd)
     except frappe.AuthenticationError:
         notifications.record_event("password_login", attempts, "failed")
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
@@ -172,7 +185,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
     _check_account_can_sign_in(canonical)
     safe_dest = policy.safe_redirect_path(redirect_to)
 
-    if _password_expired(canonical) and not policy.is_admin_recovery_required(canonical):
+    if is_local and _password_expired(canonical) and not policy.is_admin_recovery_required(canonical):
         return _send_password_reset(canonical)
 
     if policy.is_enrolled(canonical):
@@ -247,15 +260,21 @@ def _not_signed_in(
     }
 
 
-def begin_social_second_factor(user: str) -> str:
-    """Where to finish a social sign-in with the account's own second factor.
+def begin_second_factor(user: str, *, event: str, redirect_to: str | None = None) -> str:
+    """Where to finish a sign-in that began outside the login page, at a provider or in an email.
 
-    The challenge travels in the fragment, so it stays out of server logs and referrers.
+    Someone without a method of their own gets the code Frappe's 2FA sends. The challenge travels in
+    the fragment, so it stays out of server logs and referrers.
     """
     _check_account_can_sign_in(user)
-    challenge_id = challenges.create_challenge(purpose="mfa_login", user=user)
-    notifications.record_event("social_login", user, "mfa_required")
-    methods = ",".join(_available_second_factors(user))
+    payload: dict = {"redirect_to": policy.safe_redirect_path(redirect_to)}
+    available = _available_second_factors(user)
+    if not policy.is_enrolled(user):
+        payload["sent_counter"] = frappe_codes.send(user)
+        available = ["sent_code"]
+    challenge_id = challenges.create_challenge(purpose="mfa_login", user=user, payload=payload)
+    notifications.record_event(event, user, "mfa_required")
+    methods = ",".join(available)
     return f"/login#verify={challenge_id}&methods={methods}"
 
 
@@ -387,7 +406,7 @@ def reauth_verify(
 
     challenges.count_attempt("reauth", user)
     try:
-        check_password(user, password or "", delete_tracker_cache=False)
+        passwords.confirm(user, password or "")
     except frappe.AuthenticationError:
         frappe.throw(_("Incorrect password."), frappe.AuthenticationError)
 
@@ -455,6 +474,7 @@ def disable_mfa(user: str) -> None:
                 "totp_last_used_step": 0,
             },
         )
+    policy.clear_frappe_legacy_2fa(user)
     recovery_codes.clear_codes(user)
     sessions.revoke_other_sessions(user)
     notifications.record_event("mfa_disabled", user, "ok")

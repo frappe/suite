@@ -95,6 +95,7 @@ def _reset_password_without_login(
     """Apply a password reset for an MFA-enrolled user without auto-signing them in."""
     from frappe.core.doctype.user.user import handle_password_test_fail, test_password_strength
     from frappe.utils import today
+    from frappe.utils.password import is_password_reused
     from frappe.utils.password import update_password as set_local_password
 
     from suite.suite_core.security import notifications
@@ -106,6 +107,10 @@ def _reset_password_without_login(
     feedback = test_password_strength(new_password).get("feedback")
     if feedback and not feedback.get("password_policy_validation_passed", False):
         handle_password_test_fail(feedback)
+    if is_password_reused(user, new_password):
+        frappe.throw(
+            _("New password cannot be the same as your current password. Please choose a different password.")
+        )
     frappe.get_doc("User", user).validate_reset_password()
     logout = cint(logout_all_sessions) or cint(frappe.get_system_settings("logout_on_password_reset"))
     set_local_password(user, new_password, logout_all_sessions=bool(logout))
@@ -126,6 +131,10 @@ def _replace_temporary_password(
     from frappe.utils.password import check_password
     from frappe.utils.password import update_password as set_local_password
 
+    from suite.suite_core import security
+
+    if not key and security.is_enrolled(user):
+        security.require_fresh_proof(user)
     result = _get_user_for_update_password(key, old_password)
     if result.get("message"):
         frappe.local.response.http_status_code = 410
@@ -150,8 +159,6 @@ def _replace_temporary_password(
 
         end_temporary_password(user, allow_expired=bool(key))
     if frappe.session.user == "Guest":
-        from suite.suite_core import security
-
         if (
             security.is_enrolled(user)
             or security.is_admin_recovery_required(user)

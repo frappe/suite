@@ -67,6 +67,7 @@ export const mutationEffects = {
   },
   account_sessions_revoke: { invalidates: ['account_sessions_list'] },
   security_login_password: { invalidates: ['account_get'] },
+  security_login_email_link: 'none',
   security_login_verify_code: { invalidates: ['account_get'] },
   security_login_webauthn_begin: 'none',
   security_login_webauthn_finish: { invalidates: ['account_get'] },

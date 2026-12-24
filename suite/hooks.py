@@ -170,6 +170,7 @@ has_permission = {
 }
 
 override_whitelisted_methods = {
+    "frappe.www.login.login_via_key": "suite.composition.access.login_via_key",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
     "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",
@@ -209,7 +210,11 @@ doc_events = {
             "suite.composition.users.on_trash",
             "suite.mail.email_suggestions.clear_directory_addresses",
         ],
-        "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
+        "before_rename": ["suite.composition.users.before_rename"],
+        "after_rename": [
+            "suite.composition.users.after_rename",
+            "suite.mail.email_suggestions.clear_directory_addresses",
+        ],
     },
     "Suite Settings": {
         "validate": ["suite.mail.signup.validate_settings"],
