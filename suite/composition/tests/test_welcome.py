@@ -13,7 +13,7 @@ from suite.api import routes
 from suite.composition.welcome import finish_site_setup, give_starter_files
 from suite.content import compaction, snapshot
 from suite.draw import content as draw_content
-from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
+from suite.sheets.sync import imports, places
 from suite.slides.http import routes as slides_routes
 from suite.writer.content.tests.drive_callback_case import exported
 
@@ -96,7 +96,7 @@ class TestWelcome(IntegrationTestCase):
         self.assertFalse(routes.account_get()["needs_welcome"])
 
     def test_the_first_admin_gets_one_starter_file_of_each_kind_with_something_in_it(self):
-        keep_new_sheets_on_todays_sync(self)
+        self.enterContext(patch.object(places, "request_calculation"))
         person = new_person()
         with queued_jobs() as run_jobs:
             give_starter_files(person, admin=True)
@@ -110,7 +110,7 @@ class TestWelcome(IntegrationTestCase):
         deck = slides_routes.presentation_read(starter(person, "Presentation"))
         self.assertIn("Company kickoff", deck["slides"][0]["elements"][0]["content"])
 
-        budget = frappe.db.get_value("Sheet", {"node": starter(person, "Sheet")}, "html")
+        budget = imports.waited_workbook(starter(person, "Sheet"))
         for text in ("Category", "Marketing", "Total"):
             self.assertIn(text, budget)
 

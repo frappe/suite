@@ -9,8 +9,10 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.background_jobs import get_redis_conn
 
 from suite import drive
+from suite.sheets import api, fill_new_sheet
 from suite.sheets import content as sheets_content
-from suite.sheets import fill_new_sheet
+from suite.sheets import drive as sheets_drive
+from suite.sheets.doctype.sheet.storage import decode_sheets_data
 from suite.sheets.sync import imports, places, rows
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.tests.support import remove_test_users
@@ -21,6 +23,68 @@ from suite.tests.utils import ensure_user
 
 OWNER = "sheets-imports-owner@example.com"
 CHECK = "suite.sheets.sync.imports.queue_interrupted"
+
+
+class TestImportTable(IntegrationTestCase):
+    """A sheet that waits for its first cells keeps them in the import table, never in its row's old body."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER)
+
+    def setUp(self):
+        super().setUp()
+        ensure_user(OWNER)
+        sheets_content.turn_on()
+        self.enterContext(patch.object(places, "request_calculation"))
+        frappe.set_user(OWNER)
+        self.addCleanup(frappe.set_user, "Administrator")
+        self.home = drive.personal_root_for(OWNER) or drive.ensure_personal_root(OWNER)
+
+    def waiting_sheet(self, rows: list[list[str | None]]) -> str:
+        node = drive.create_document(self.home, f"Import {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+        fill_new_sheet(node, rows, {})
+        return node
+
+    def cells(self, workbook: str | None) -> dict:
+        return json.loads(workbook or "{}")["sheet"]["sheets"]["Sheet1"]["rows"]
+
+    def test_the_cells_wait_in_the_import_table_and_the_old_body_stays_empty(self):
+        node = self.waiting_sheet([["Budget", "12"]])
+
+        self.assertTrue(imports.is_waiting(node))
+        self.assertEqual(imports.waiting_nodes().count(node), 1)
+        self.assertEqual(self.cells(imports.waited_workbook(node)), {"0": ["Budget", "12"]})
+        self.assertIsNone(frappe.db.get_value("Sheet", {"node": node}, "sheets_data"))
+        self.assertEqual(imports.preview_of(node)["tabs"][0]["rows"], {"0": ["Budget", "12"]})
+
+    def test_a_tab_that_falls_back_to_the_old_load_reads_the_cells_it_waits_for(self):
+        node = self.waiting_sheet([["Budget"]])
+        docname = frappe.db.get_value("Sheet", {"node": node}, "name")
+
+        plain = api.get_sheet(docname)["sheets_data"]
+        packed = api.get_sheet(docname, compressed=1)["sheets_data"]
+
+        self.assertEqual(self.cells(plain), {"0": ["Budget"]})
+        self.assertEqual(decode_sheets_data(packed), plain)
+
+    def test_a_copy_of_a_waiting_sheet_waits_for_the_same_cells(self):
+        source = self.waiting_sheet([["Budget"]])
+
+        copy = drive.copy(source, self.home)
+
+        self.assertTrue(imports.is_waiting(copy))
+        self.assertEqual(imports.waited_workbook(copy), imports.waited_workbook(source))
+
+    def test_a_purge_forgets_what_the_table_keeps(self):
+        node = self.waiting_sheet([["Budget"]])
+        docname = frappe.db.get_value("Sheet", {"node": node}, "name")
+
+        sheets_drive.purge_sheet(docname)
+
+        self.assertFalse(imports.is_waiting(node))
+        self.assertIsNone(imports.waited_workbook(node))
 
 
 class TestInterruptedImports(IntegrationTestCase):
@@ -44,7 +108,6 @@ class TestInterruptedImports(IntegrationTestCase):
         self.made: list[str] = []
         all_waiting = imports.waiting_nodes
         for started in (
-            patch.dict(frappe.local.conf, sheets_new_sync="new"),
             patch.object(places, "queue_worker"),
             patch.object(imports, "waiting_nodes", lambda: [n for n in all_waiting() if n in self.made]),
         ):

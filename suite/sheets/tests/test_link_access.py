@@ -139,9 +139,7 @@ class TestSheetBodyThroughDrive(IntegrationTestCase):
             kwargs = {"method": method, "headers": headers}
             return make_request(target=self.CLIENT.open, args=(path,), kwargs=kwargs).status_code
 
-        for endpoint in ("get_sheet", "get_conversion"):
-            with self.subTest(endpoint):
-                self.assertEqual((ask("GET", endpoint), ask("POST", endpoint)), (200, 403))
+        self.assertEqual((ask("GET", "get_sheet"), ask("POST", "get_sheet")), (200, 403))
 
     def test_a_guest_without_a_link_is_refused(self):
         self._link(drive.READ)

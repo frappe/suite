@@ -23,7 +23,7 @@ from suite.sheets.content.tests.support import DEVELOP_BODY, in_job, require_con
 from suite.sheets.content.tests.test_pushes import call_route
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
 from suite.sheets.sync import contents, converts, fast_copies, node, places, rows, upgrades, versions
-from suite.sheets.sync.systems import new_sync_setting, system_of
+from suite.sheets.sync.systems import system_of
 from suite.sheets.sync.tests.support import (
     add_sheet,
     delete_sheet,
@@ -110,13 +110,12 @@ class TestConvertAll(IntegrationTestCase):
         finally:
             frappe.set_user(OWNER)
 
-    def hourly(self, *, setting: str = "new", running: bool | None = False) -> list[str] | None:
+    def hourly(self, *, running: bool | None = False) -> list[str] | None:
         """Run the hourly retry as the scheduler does; answer the sheets it queued, None when it queued nothing.
         `running` None reads the convert job's real state in the queue."""
         frappe.set_user("Administrator")
         try:
             with (
-                patch.dict(frappe.local.conf, sheets_new_sync=setting),
                 patch.object(converts, "is_job_enqueued", return_value=running)
                 if running is not None
                 else contextlib.nullcontext(),
@@ -155,7 +154,6 @@ class TestConvertAll(IntegrationTestCase):
         content.write(APP, sheet, type_in_first_cell("Typed after the conversion"))
         before = log.find(APP, sheet)
         self.assertNotEqual(self.body_rev_of(before.id), before.head_rev)
-        setting = new_sync_setting()
 
         outcome = self.convert_all([sheet])
 
@@ -169,7 +167,6 @@ class TestConvertAll(IntegrationTestCase):
         self.assertIn("Typed after the conversion", html)
         self.assertIn("Rent", html)
         self.assertIn("=Budget!B2*2", html)
-        self.assertEqual(new_sync_setting(), setting)
 
     def test_a_sheet_never_opened_on_todays_sync_converts_from_its_old_body(self):
         sheet = self.old_sheet(logged_in=False)
@@ -416,12 +413,11 @@ class TestConvertAll(IntegrationTestCase):
 
         self.assertIsNone(self.hourly(running=True))
 
-    def test_a_site_that_keeps_new_sheets_off_the_new_sync_queues_nothing(self):
-        self.old_sheet()
+    def test_a_site_whose_config_still_names_the_old_setting_retries_too(self):
+        old = self.old_sheet()
 
-        for setting in ("off", "test"):
-            with self.subTest(setting):
-                self.assertIsNone(self.hourly(setting=setting))
+        with patch.dict(frappe.local.conf, sheets_new_sync="off"):
+            self.assertIn(old, self.hourly())
 
     def test_an_import_waiting_to_start_is_not_queued(self):
         waiting, old = self.old_sheet(), self.old_sheet()
@@ -510,7 +506,6 @@ class TestConvertAll(IntegrationTestCase):
 
         frappe.set_user("Administrator")
         with (
-            patch.dict(frappe.local.conf, sheets_new_sync="new"),
             patch.object(converts, "is_job_enqueued", return_value=False),
             patch.object(frappe, "enqueue") as enqueue,
         ):

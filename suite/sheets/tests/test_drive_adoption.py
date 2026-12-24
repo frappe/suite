@@ -1178,6 +1178,9 @@ class TestSheetsInDrive(IntegrationTestCase):
         return frappe.db.get_value("Drive Node", node, "content_docname")
 
     def _body(self, node: str) -> str:
+        if imports.is_waiting(node):
+            return imports.waited_workbook(node) or ""
+
         return decode_sheets_data(frappe.db.get_value(DOCTYPE, self._docname(node), "sheets_data"))
 
     def _write_body(self, node: str, body: dict) -> None:
@@ -1261,12 +1264,16 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertEqual(rows["0"], ["Name", "Amount"])
         self.assertEqual(frappe.db.get_value("Drive Node", source, source_fields, as_dict=True), before)
 
-    def test_an_import_waits_for_the_new_sync_where_new_sheets_start_on_it(self):
+    def test_an_import_waits_for_the_new_sync_in_its_own_table(self):
         source = self._xlsx_node(simple_workbook())
-        with mock.patch.dict(frappe.local.conf, sheets_new_sync="new"):
-            node = drive.import_document(self.root.node, "Waits", content_doctype=DOCTYPE, from_node=source)
+        node = drive.import_document(self.root.node, "Waits", content_doctype=DOCTYPE, from_node=source)
 
         self.assertTrue(imports.is_waiting(node))
+        self.assertIsNone(frappe.db.get_value(DOCTYPE, {"node": node}, "sheets_data"))
+        self.assertEqual(
+            json.loads(imports.waited_workbook(node))["sheet"]["sheets"]["Data"]["rows"]["0"],
+            ["Name", "Amount"],
+        )
 
     def test_a_caller_who_cannot_read_the_file_cannot_import_it(self):
         source = self._xlsx_node(simple_workbook())

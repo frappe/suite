@@ -165,7 +165,6 @@ class TestSyncRoutes(IntegrationTestCase):
         self.assertEqual(answers, [(200, {"state": "old"}), *[(409, {"collab": "old"})] * 3])
 
     def test_a_failed_import_shows_every_reader_what_was_imported_and_changes_nothing(self):
-        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
         self.enterContext(patch.object(places, "request_calculation"))
         root = frappe.db.get_value("Drive Root", drive.ensure_personal_root(OWNER), "node")
         self.node = drive.create_document(root, f"Import {uuid.uuid4().hex[:8]}", content_doctype="Sheet")

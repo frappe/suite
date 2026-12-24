@@ -1,5 +1,6 @@
 """Sheets on the new sync, made straight in its tables, for a node that needs no document."""
 
+import dataclasses
 import gzip
 import secrets
 from unittest import TestCase
@@ -15,6 +16,8 @@ from frappe.utils import add_to_date, get_test_client, now_datetime
 from suite.content import log, tables
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_seed
+from suite.drive._core.content import clear_registry_cache
+from suite.sheets import drive as sheets_drive
 from suite.sheets.content import APP
 from suite.sheets.sync import copies, reads, rows, saves, starts
 from suite.sheets.sync.ids import Line
@@ -212,5 +215,9 @@ class OpenSheet:
 
 
 def keep_new_sheets_on_todays_sync(case: TestCase) -> None:
-    """Make every sheet `case` creates start on today's sync, as on a site set to `off`, for the rest of the test."""
-    case.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="off"))
+    """Make every sheet `case` creates start on today's sync, with an old body and a log, as before the new sync, for
+    the rest of the test."""
+    spec = dataclasses.replace(sheets_drive.SPEC, create_empty=sheets_drive._LOGGED_SPEC.create_empty)
+    case.enterContext(patch.object(sheets_drive, "SPEC", spec))
+    clear_registry_cache()
+    case.addCleanup(clear_registry_cache)

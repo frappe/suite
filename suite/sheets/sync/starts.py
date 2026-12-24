@@ -14,11 +14,10 @@ from suite.content import log
 from suite.content.db import Unhex, insert_into
 from suite.sheets.content import APP
 from suite.sheets.sync import copies, fast_copies, rows
-from suite.sheets.sync.contents import Contents, beginning
+from suite.sheets.sync.contents import Contents
 from suite.sheets.sync.labels import EVERYTHING
 from suite.sheets.sync.lists import Tabs, replayed
 from suite.sheets.sync.old_log import mark_moved
-from suite.sheets.sync.systems import new_sync_setting
 from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
 
 DELETE_PURGED = "suite.sheets.sync.starts.delete_purged"
@@ -104,25 +103,3 @@ def delete_rows(doc_id: str) -> None:
         frappe.qb.from_(table).delete().where(key == doc_id).run()
 
     fast_copies.forget(doc_id)
-
-
-def create_test_sheet(user: str, title: str = "New sync test") -> str:
-    """Create an empty sheet on the new sync in `user`'s own drive, and answer its node.
-
-    For `frappe execute`, on a site whose `sheets_new_sync` is `test` or `new`.
-    """
-    setting = new_sync_setting()
-    if setting == "off":
-        raise drive.DriveConflict(_("Set sheets_new_sync to test or new in the site's config first"))
-
-    frappe.set_user(user)
-    home = drive.personal_root_for(user) or drive.ensure_personal_root(user)
-    if not home:
-        raise drive.DriveNotFound(_("{0} has no drive of their own").format(user))
-
-    node = drive.create_document(home, f"{title} {frappe.generate_hash(length=6)}", content_doctype="Sheet")
-    if setting == "test":
-        start(node, beginning(copies.empty_copy()))
-
-    frappe.db.commit()
-    return node
