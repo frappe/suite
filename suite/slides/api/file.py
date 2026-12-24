@@ -1,13 +1,17 @@
 import mimetypes
+import os
 
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.storage.serve import find_blob, stream_blob
 from frappe.storage.url import PRIVATE_PREFIX
+from frappe.utils import get_files_path
 from werkzeug.exceptions import Forbidden, NotFound
 from werkzeug.utils import send_file
 from werkzeug.wrappers import Response
+
+MEDIA_TYPES = ("image/", "video/", "audio/")
 
 
 def get_file_metadata(src: str) -> tuple[str, str]:
@@ -16,14 +20,19 @@ def get_file_metadata(src: str) -> tuple[str, str]:
     """
     if src.startswith("/files"):
         src = "/public" + src
-    file_path = frappe.get_site_path() + src
-    mimetype = mimetypes.guess_type(file_path)[0] or "video/mp4"
+    file_path = os.path.realpath(frappe.get_site_path() + src)
+    roots = [os.path.realpath(get_files_path(is_private=is_private)) for is_private in (0, 1)]
+    if not file_path.startswith(tuple(root + os.sep for root in roots)) or not os.path.isfile(file_path):
+        raise NotFound
 
-    return file_path, mimetype
+    return file_path, mimetypes.guess_type(file_path)[0] or "application/octet-stream"
 
 
 def get_media_response(src: str) -> Response:
-    """Streams the file, honouring the Range header (206 / 416) as a browser expects."""
+    """Streams the file, honouring the Range header (206 / 416) as a browser expects.
+
+    A type that could run script on the site's origin, such as HTML or SVG, is sent as a download.
+    An `<img>` still draws an SVG sent that way."""
     if blob := find_blob(src, is_private=src.startswith(PRIVATE_PREFIX)):
         response = stream_blob(*blob)
     else:
@@ -33,8 +42,10 @@ def get_media_response(src: str) -> Response:
             environ=frappe.local.request.environ,
             conditional=True,
             mimetype=mimetype,
+            as_attachment=mimetype == "image/svg+xml" or not mimetype.startswith(MEDIA_TYPES),
         )
     response.headers["Accept-Ranges"] = "bytes"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 

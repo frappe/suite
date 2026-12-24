@@ -133,7 +133,11 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
           : item.kind === 'range'
             ? `<span style="font-size:11px;color:var(--ink-gray-5);">${__('Tab to fill range')}</span>`
             : `<span style="font-size:11px;color:var(--ink-gray-5);">${AC_FUNS.get(item.name) ?? ''}</span>`
-      row.innerHTML = `<span style="font-weight:600;min-width:80px;color:var(--ink-gray-9);">${item.name}</span>${right}`
+      const name = document.createElement('span')
+      name.style.cssText = 'font-weight:600;min-width:80px;color:var(--ink-gray-9);'
+      name.textContent = item.name
+      row.innerHTML = right
+      row.prepend(name)
       row.addEventListener('mousedown', (e) => {
         e.preventDefault()
         accept(item)

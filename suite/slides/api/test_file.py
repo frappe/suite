@@ -2,6 +2,7 @@
 # See license.txt
 
 from contextlib import contextmanager
+from pathlib import Path
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -336,6 +337,21 @@ class TestMediaRanges(IntegrationTestCase):
 
     def test_single_byte_range(self):
         self.assert_range("bytes=0-0", 0, 0)
+
+    def test_a_file_kept_on_disk_runs_no_script_and_stays_inside_the_files_folders(self):
+        name = frappe.generate_hash(length=10)
+        for extension, disposition in (("png", "inline"), ("svg", "attachment"), ("html", "attachment")):
+            path = Path(frappe.get_site_path("private", "files", f"{name}.{extension}"))
+            path.write_bytes(b"<svg/>")
+            self.addCleanup(path.unlink)
+            with self.subTest(extension=extension), media_request():
+                response = get_media_response(f"/private/files/{name}.{extension}")
+                self.assertTrue(response.headers.get("Content-Disposition", "inline").startswith(disposition))
+                self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+                read_body(response)
+
+        with media_request(), self.assertRaises(NotFound):
+            get_media_response("/private/files/../../site_config.json")
 
     def test_range_past_the_end_is_unsatisfiable(self):
         with self.assertRaises(RequestedRangeNotSatisfiable):

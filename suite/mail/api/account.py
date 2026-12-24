@@ -41,7 +41,7 @@ from suite.mail.utils.user import (
 from suite.suite_core import suite_email
 from suite.utils import user_context
 from suite.utils.rate_limiter import dynamic_rate_limit
-from suite.utils.user import is_suite_admin, is_system_manager
+from suite.utils.user import RESERVED_USERS, is_suite_admin, is_system_manager
 
 _SRV_SERVICE_MAP = {
     "_submissions": ("SMTP", "SSL/TLS"),
@@ -474,6 +474,7 @@ def send_reset_password_link(user: str) -> None:
     The public "forgot password" form calls this, so it answers the same way whether or not the
     account exists and never returns where the link went: either would tell a stranger which
     addresses have accounts. A disabled user gets no link, as they could not sign in with it.
+    Nor does Administrator, whose password is only ever reset from the server.
     """
 
     user_id = resolve_business_user(user) or get_user_by_email(user) or user
@@ -481,8 +482,10 @@ def send_reset_password_link(user: str) -> None:
     if frappe.session.user != user_id:
         log_admin_action("send reset password link", user)
 
-    if not frappe.db.get_value("User", user_id, "enabled"):
+    user_row = frappe.db.get_value("User", user_id, ["name", "enabled"])
+    if not user_row or not user_row[1] or user_row[0] in RESERVED_USERS:
         return
+    user_id = user_row[0]
 
     email = get_backup_email(user_id)
     key = set_reset_password_key(user_id)

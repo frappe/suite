@@ -27,6 +27,7 @@ describe('measuring centred text', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     Reflect.deleteProperty(document, 'fonts')
   })
 
@@ -56,6 +57,26 @@ describe('measuring centred text', () => {
     })
 
     await vi.waitFor(() => expect(measured?.[0].transform).toBe('none'))
+  })
+
+  it('keeps markup that could run script out of the page', async () => {
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { ready: Promise.resolve(), load: async () => [] },
+    })
+    const added: string[] = []
+    const append = document.body.appendChild.bind(document.body)
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node) => {
+      if (node instanceof HTMLElement) added.push(node.innerHTML)
+      return append(node)
+    })
+
+    await transformElements([
+      { ...centredText('a'), content: '<p>Hello<img src="x" onerror="alert(1)"></p>' },
+    ])
+
+    expect(added).toContain('<p>Hello</p>')
+    expect(added.join()).not.toContain('onerror')
   })
 
   it('waits for a font the text uses, however long it takes', async () => {
