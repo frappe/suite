@@ -563,5 +563,3 @@ export function useConnection(
     guestProof: () => guestProof ?? null,
   }
 }
-
-export const ciExperiment = 1798137131
