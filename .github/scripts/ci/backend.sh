@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bring up a bench with an SQLite site for the backend tests.
+# Bring up a bench for the backend tests, with an SQLite site, or for backend-checks.sh: backend.sh [checks]
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
@@ -71,7 +71,11 @@ task system
 task frappe_head system
 task suite frappe_head
 task queues system
-task bundles suite
-task new_site suite queues
-task yjs_package bundles
+if [[ "${1:-}" == checks ]]; then
+  task yjs_package suite
+else
+  task bundles suite
+  task new_site suite queues
+  task yjs_package bundles
+fi
 finish

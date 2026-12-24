@@ -9,7 +9,7 @@ by_hand='(CREATE|ALTER) (TABLE|INDEX|UNIQUE)|add_index|add_unique|def (turn_on|e
 mapfile -t declaring < <(git grep -lE "$by_hand" -- ':(glob)suite/**/*.py' ':(exclude,glob)suite/**/test*')
 suite="$(git ls-files -s pyproject.toml suite/hooks.py suite/patches.txt suite/modules.txt ':(glob)suite/**/*.json' "${declaring[@]}" \
   ':(exclude)suite/public' ':(exclude)suite/meet/sfu-server' ':(exclude)suite/meet/recorder-server' ':(exclude,glob)suite/**/tests/**' | sha256sum | cut -c1-16)"
-echo "flock=flock-v1-$(uname -m)-$(git ls-files -s .github/scripts/ci/meet-tasks.sh | sha256sum | cut -c1-16)"
+echo "flock=flock-v1-$(uname -m)-$(git ls-files -s .github/scripts/ci/{meet-tasks.sh,keep-packages.mjs} | sha256sum | cut -c1-16)"
 echo "mariadb=mariadb-v1-10.6-$(uname -m)-$scripts"
 echo "frappe_site=frappe-site-v1-$frappe-$scripts"
 echo "sites=bench-sites-v1-${1:-suite}-$(uname -m)-$frappe-$scripts-$suite"

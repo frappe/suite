@@ -18,6 +18,9 @@ flock_build() {
   yarn install --frozen-lockfile --non-interactive --ignore-engines --ignore-scripts
   ./scripts/fetch-mediasoup.sh
   yarn --ignore-engines build
+  # The server needs a tenth of what builds it, and our box's link is slow.
+  node "$here/keep-packages.mjs" node_modules @flock/server
+  find node_modules/mediasoup/worker -mindepth 1 -maxdepth 1 ! -name out -exec rm -rf {} +
   rm -rf .git
 }
 

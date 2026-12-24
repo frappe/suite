@@ -23,12 +23,14 @@ const secondsOnArm = {
 }
 const most = { unit: 2, mail: 1, servers: 1 }
 const speeds = {
+  builder: { unified: 1, drive: 1 },
   arm: { unified: 1, drive: 1, unit: 1, backend: 1, mail: 1 },
-  x64: { unified: 0.75, drive: 0.75, meet: 0.75, servers: 1 },
-  box: { unified: 1.2, drive: 1.2, meet: 1.2, unit: 2, backend: 2.3, mail: 1.3 },
+  x64: { unified: 0.75, drive: 0.9, meet: 0.75, servers: 1 },
+  box: { unified: 1.8, drive: 1.6, meet: 3, unit: 2, backend: 2.3, mail: 1.3 },
 }
 const starts = {
-  arm: { unified: 50, drive: 50, unit: 22, backend: 45, mail: 30 },
+  builder: { unified: 57, drive: 57 },
+  arm: { unified: 52, drive: 52, unit: 22, backend: 45, mail: 30 },
   x64: { unified: 52, drive: 52, meet: 52, servers: 15 },
   box: { unified: 62, drive: 62, meet: 62, unit: 38, backend: 55, mail: 40 },
 }
@@ -96,7 +98,7 @@ const output = (values) => {
 }
 
 const slot = (index) => {
-  const slots = ['arm', 'x64', 'x64', 'x64', 'box', 'box', 'box']
+  const slots = ['builder', 'x64', 'x64', 'x64', 'box', 'box', 'box']
   output(describe(slots, share(slots).chosen)[index])
 }
 

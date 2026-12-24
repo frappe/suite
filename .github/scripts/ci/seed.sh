@@ -28,24 +28,7 @@ uv pip install --quiet --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4
 uv pip uninstall --quiet --python env/bin/python suite
 
 # Nothing here builds Frappe's frontend, so of its packages only the realtime server's stay.
-node - apps/frappe/node_modules <<'JS'
-const fs = require('node:fs')
-const path = require('node:path')
-const root = path.resolve(process.argv[2])
-const kept = new Set()
-const queue = ['socket.io', '@redis/client', 'cookie']
-while (queue.length) {
-  const name = queue.pop()
-  const manifest = path.join(root, name, 'package.json')
-  if (kept.has(name) || !fs.existsSync(manifest)) continue
-  kept.add(name)
-  queue.push(...Object.keys(JSON.parse(fs.readFileSync(manifest, 'utf8')).dependencies ?? {}))
-}
-for (const entry of fs.readdirSync(root)) {
-  const names = entry.startsWith('@') ? fs.readdirSync(path.join(root, entry)).map((name) => `${entry}/${name}`) : [entry]
-  for (const name of names) if (!kept.has(name)) fs.rmSync(path.join(root, name), { recursive: true })
-}
-JS
+node "$here/keep-packages.mjs" apps/frappe/node_modules socket.io @redis/client cookie
 
 mkdir -p "$HOME/pilot/.ci/bin"
 e2e="$HOME/pilot/.ci/e2e"; mkdir -p "$e2e"

@@ -27,11 +27,18 @@ export function run(cmd, args) {
   })
 }
 
+export async function runAll(builds, atOnce) {
+  const queue = [...builds]
+  await Promise.all(
+    Array.from({ length: atOnce }, async () => {
+      while (queue.length) await run('pnpm', queue.shift())
+    }),
+  )
+}
+
 if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
-    for (const args of contentBuilds) {
-      await run('pnpm', args)
-    }
+    await runAll(contentBuilds, 4)
   } catch (error) {
     console.error(error.message)
     process.exit(1)

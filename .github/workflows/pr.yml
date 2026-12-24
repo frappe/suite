@@ -84,7 +84,7 @@ jobs:
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - id: changed
-        run: bash .github/scripts/ci/changed.sh frontend python
+        run: bash .github/scripts/ci/changed.sh frontend python backend
       - &node
         name: Node 24
         if: env.HOSTED
@@ -97,11 +97,16 @@ jobs:
               path: .cache
               key: checks-${{ runner.arch }}-${{ github.sha }}
               restore-keys: checks-${{ runner.arch }}-
-      - name: Check
-        run: bash .github/scripts/ci/checks.sh
-        env:
-          FRONTEND: ${{ steps.changed.outputs.frontend }}
-          PYTHON: ${{ steps.changed.outputs.python }}
+      - parallel:
+          - name: Check
+            run: bash .github/scripts/ci/checks.sh
+            env:
+              FRONTEND: ${{ steps.changed.outputs.frontend }}
+              PYTHON: ${{ steps.changed.outputs.python }}
+          # The box's image has a bench. On GitHub's runners the jobs that bring one up for the tests do this.
+          - name: Check the backend
+            if: ${{ !env.HOSTED && steps.changed.outputs.backend == '1' }}
+            run: bash .github/scripts/ci/backend.sh checks && bash .github/scripts/ci/backend-checks.sh 1/1
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         with:
@@ -284,7 +289,7 @@ jobs:
               pilot frappe --site test_site run-tests --app suite --workers "$((cores > 4 ? cores : 6))" \
                 --shard ${{ steps.slot.outputs.shard }} --retries 1 --timings-path ~/.cache/backend-timings/timings.json --write-timings "$RUNNER_TEMP/timings.json"
           - name: Backend checks
-            if: steps.slot.outputs.role == 'backend'
+            if: env.HOSTED && steps.slot.outputs.role == 'backend'
             run: bash .github/scripts/ci/backend-checks.sh ${{ steps.slot.outputs.shard }}
       - uses: actions/upload-artifact@v7
         if: ${{ steps.slot.outputs.role == 'backend' && github.event_name != 'pull_request' && !cancelled() }}
