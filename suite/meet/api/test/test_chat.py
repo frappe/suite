@@ -437,6 +437,7 @@ class TestAlternateCallChat(AlternateCallTestCase):
         frappe.set_user(self.host)
         room = frappe.get_doc("Meet Room", self.room)
         with (
+            patch.object(frappe.db, "commit"),
             patch.object(type(room), "recording_policy_lock"),
             patch("suite.meet.media_route.end_call") as end,
         ):

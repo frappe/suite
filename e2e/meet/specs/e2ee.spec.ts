@@ -133,7 +133,7 @@ test.describe("E2EE", () => {
 		await openMeetingAccessSettings(hostPage);
 		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
 		await hostPage.getByRole("button", { name: "Restart call" }).click();
-		await expect(hostPage.getByText("Restarting the call with end-to-end encryption.")).toBeVisible();
+		await expect(hostPage.getByText("Restarting the call with end-to-end encryption")).toBeVisible();
 		await hostPage.getByRole("dialog", { name: "Settings" }).press("Escape");
 
 		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");

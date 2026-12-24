@@ -355,7 +355,7 @@ const {
   (tracks) => {
     void setPreview('mic', Boolean(tracks.mic))
     void setPreview('camera', Boolean(tracks.camera))
-    toast.info(__('Restarting the call with end-to-end encryption.'))
+    toast.info(__('Restarting the call with end-to-end encryption'))
   },
 )
 
