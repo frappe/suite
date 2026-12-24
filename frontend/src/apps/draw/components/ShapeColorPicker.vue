@@ -480,26 +480,20 @@ async function pickScreenColor() {
   display: contents;
 }
 .color-trigger-anchor :deep(.color-trigger) {
-  width: 26px !important;
-  height: 26px !important;
-  padding: 0;
-  border-radius: 5px !important;
+  @apply !size-6.5 p-0 !rounded-2;
   border: 1px solid var(--outline-gray-2);
   background: var(--color) !important;
 }
 .color-trigger-anchor :deep(.color-trigger--property) {
-  width: 28px !important;
-  height: 28px !important;
-  padding: 0 6px;
-  border-radius: 6px !important;
+  @apply !size-7 py-0 px-1.5 !rounded-3;
   background: conic-gradient(
     from 45deg,
-    #ef4444,
-    #f59e0b,
-    #10b981,
-    #3b82f6,
-    #a855f7,
-    #ef4444
+    var(--ink-red-5),
+    var(--ink-amber-5),
+    var(--ink-green-5),
+    var(--ink-blue-5),
+    var(--ink-violet-5),
+    var(--ink-red-5)
   ) !important;
   box-shadow: inset 0 0 0 1px var(--outline-gray-2);
 }
@@ -508,47 +502,46 @@ async function pickScreenColor() {
 }
 .color-picker {
   outline: none;
-  width: 264px;
-  padding: 18px;
+  @apply w-66 p-4.5;
   color: var(--ink-gray-8);
   background: var(--surface-elevation-2);
-  border-radius: 12px;
+  @apply rounded-6;
 }
 .color-picker--property {
   width: 198px;
-  padding: 14px;
+  @apply p-3.5;
 }
 .color-picker--property-object {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  @apply gap-3;
   width: 386px;
   max-width: var(--reka-popover-content-available-width, calc(100vw - 32px));
 }
 .color-picker section + section {
-  margin-top: 16px;
+  @apply mt-4;
 }
 .color-picker--property section + section {
-  margin-top: 12px;
+  @apply mt-3;
 }
 .color-picker--property-object section + section {
   margin-top: 0;
 }
 h3 {
-  margin: 0 0 8px;
+  @apply mt-0 mx-0 mb-2;
   color: var(--ink-gray-7);
-  font-size: 13px;
+  @apply text-sm;
   font-weight: 400;
-  line-height: 20px;
+  @apply leading-5;
 }
 .color-picker--property h3 {
-  margin-bottom: 6px;
+  @apply mb-1.5;
 }
 .color-row,
 .color-grid {
   display: grid;
   grid-template-columns: repeat(5, 34px);
-  gap: 6px;
+  @apply gap-1.5;
 }
 .color-picker--property .color-row,
 .color-picker--property .color-grid {
@@ -557,40 +550,35 @@ h3 {
 }
 .color-picker--property-object .color-row {
   grid-template-columns: repeat(5, 26px);
-  gap: 4px;
+  @apply gap-1;
 }
 .color-picker--property-object .color-grid {
   grid-template-columns: repeat(6, 26px);
-  gap: 4px;
+  @apply gap-1;
 }
 .color-row button,
 .color-grid button {
   position: relative;
-  width: 34px;
-  height: 34px;
-  padding: 0;
+  @apply size-8.5 p-0;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 6px;
+  @apply rounded-3;
   cursor: pointer;
 }
 .color-shortcut {
   position: absolute;
   right: 3px;
-  bottom: 2px;
-  font-size: 10px;
+  @apply bottom-0.5 text-2xs;
   font-weight: 500;
-  line-height: 12px;
+  @apply leading-3;
   pointer-events: none;
 }
 .color-picker--property .color-row button,
 .color-picker--property .color-grid button {
-  width: 30px;
-  height: 30px;
+  @apply size-7.5;
 }
 .color-picker--property-object .color-row button,
 .color-picker--property-object .color-grid button {
-  width: 26px;
-  height: 26px;
+  @apply size-6.5;
 }
 .none-color {
   --checker-color: color-mix(in srgb, var(--ink-gray-9) 18%, transparent);
@@ -607,7 +595,7 @@ h3 {
 .none-color .color-shortcut {
   color: var(--ink-gray-8);
   background: var(--surface-elevation-2);
-  border-radius: 2px;
+  @apply rounded-1;
 }
 .none-color:hover {
   color: var(--ink-gray-9);
@@ -642,13 +630,12 @@ h3 {
 }
 .stroke-option {
   display: flex;
-  width: 30px;
-  height: 26px;
+  @apply w-7.5 h-6.5;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  @apply p-0;
   border: 1px solid transparent;
-  border-radius: 5px;
+  @apply rounded-2;
   background: var(--surface-gray-2);
   color: var(--ink-gray-8);
   cursor: pointer;
@@ -667,8 +654,7 @@ h3 {
   outline-offset: 2px;
 }
 .stroke-option svg {
-  width: 24px;
-  height: 12px;
+  @apply w-6 h-3;
 }
 .stroke-option path {
   fill: none;
@@ -685,12 +671,11 @@ h3 {
 }
 .color-picker :deep(.hex-field input) {
   font-weight: 400;
-  line-height: 20px;
+  @apply leading-5;
 }
 .color-picker :deep(.hex-prefix) {
   display: flex;
-  width: 24px;
-  height: 24px;
+  @apply size-6;
   align-items: center;
   justify-content: center;
 }

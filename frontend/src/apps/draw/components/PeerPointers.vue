@@ -232,10 +232,10 @@ const shown = computed(() => {
 
 .peer-name {
   fill: var(--peer-solid);
-  font-size: 12px;
+  @apply text-xs;
   font-weight: 500;
   paint-order: stroke;
-  stroke: var(--surface-base, white);
+  stroke: var(--surface-base);
   stroke-width: 3px;
 }
 </style>
