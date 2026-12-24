@@ -15,6 +15,7 @@ from suite.sheets.content import CONVERTER_BUILD
 from suite.sheets.sync import upgrades
 
 HEAP_MB = 1024
+IMPORT_FLAGS = ("--liftoff-only", "--max-semi-space-size=8", "--single-threaded-gc")
 TIMEOUT_S = 240
 OUT_OF_MEMORY = re.compile(r"heap out of memory|allocation failed|out of memory", re.IGNORECASE)
 OUT_OF_DATE = "Sheets: the converter bundle is out of date, rebuild it"
@@ -53,6 +54,8 @@ def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
 
     bundle = CONVERTER_BUILD.resolve()
     command = [node_path, "--permission", f"--allow-fs-read={bundle}", f"--max-old-space-size={HEAP_MB}"]
+    if header.get("workbook"):
+        command.extend(IMPORT_FLAGS)
     frames = checker.framed([json.dumps(header).encode(), *parts])
     try:
         done = checker.subprocess.run(

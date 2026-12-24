@@ -131,13 +131,14 @@ class TestConvertAll(IntegrationTestCase):
             (call.args[0], call.kwargs["queue"], call.kwargs["job_id"], call.kwargs["deduplicate"]),
             ("suite.sheets.sync.converts.convert_all", "long", "suite-sheets-convert-all", True),
         )
+        self.assertTrue(call.kwargs["queued"])
         return call.kwargs["nodes"]
 
     def run_queued(self, queued: list[str], mine: list[str]) -> dict:
         """Run the queued convert on this test's sheets only, as the long worker would."""
         frappe.set_user("Administrator")
         try:
-            return converts.convert_all([node for node in queued if node in mine])
+            return converts.convert_all([node for node in queued if node in mine], queued=True)
         finally:
             frappe.set_user(OWNER)
 
@@ -443,6 +444,49 @@ class TestConvertAll(IntegrationTestCase):
         (given_up,) = self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})
         self.assertIn(sheet, given_up)
         self.assertEqual((system_of(sheet), log.find(APP, sheet).mode), ("old", "active"))
+
+    def test_a_sheet_that_kills_the_convert_job_uses_up_its_tries_and_stops_holding_back_the_rest(self):
+        bad, good = self.old_sheet(), self.old_sheet()
+        convert = converts.convert
+
+        def killed_on_bad(node: str) -> list[str]:
+            if node == bad:
+                raise SystemExit("worker ran out of memory")
+            return convert(node)
+
+        with patch.object(converts, "convert", killed_on_bad):
+            for _ in range(converts.MAX_TRIES):
+                queued = self.hourly() or []
+                self.assertIn(bad, queued)
+                with self.assertRaises(SystemExit):
+                    self.run_queued(queued, [bad, good])
+                frappe.db.rollback()
+
+        queued = self.hourly() or []
+
+        self.assertNotIn(bad, queued)
+        self.assertIn(good, queued)
+        self.assertEqual(len(self.error_logs({"method": converts.STAYS, "reference_name": bad})), 3)
+        self.assertEqual(len(self.error_logs({"method": converts.GIVEN_UP, "reference_name": bad})), 1)
+        self.assertEqual(system_of(bad), "old")
+
+    def test_a_run_by_hand_charges_no_try_to_the_sheet_it_is_converting(self):
+        sheet = self.old_sheet()
+
+        def checked_mid_run(node: str) -> list[str]:
+            with (
+                patch.object(converts, "is_job_enqueued", return_value=False),
+                patch.object(frappe, "enqueue"),
+            ):
+                converts.retry_left()
+            raise SystemExit("stopped by hand")
+
+        with patch.object(converts, "convert", checked_mid_run), self.assertRaises(SystemExit):
+            self.convert_all([sheet])
+        frappe.db.rollback()
+
+        self.assertEqual(self.error_logs({"method": converts.STAYS, "reference_name": sheet}), [])
+        self.assertIn(sheet, self.hourly() or [])
 
     def test_a_third_failure_in_a_run_by_hand_also_names_the_sheet(self):
         sheet = self.old_sheet()
