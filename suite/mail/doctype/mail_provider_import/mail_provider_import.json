@@ -1,6 +1,5 @@
 {
  "actions": [],
- "autoname": "hash",
  "creation": "2026-12-24 12:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -252,7 +251,6 @@
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Provider Import",
- "naming_rule": "Random",
  "owner": "Administrator",
  "permissions": [
   {

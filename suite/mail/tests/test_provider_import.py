@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import uuid
 from unittest import mock
 
 import frappe
@@ -135,6 +136,7 @@ class TestProviderImport(IntegrationTestCase):
 
     def test_a_completed_import_reports_what_was_copied_and_forgets_the_source(self) -> None:
         name = self.start()
+        self.assertEqual(uuid.UUID(name).version, 7)
         self.assertEqual(self.row(name)["status"], "Queued")
         self.enqueue.assert_called_once_with(name)
 
