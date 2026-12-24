@@ -75,3 +75,13 @@ class TestMoveWaitingImports(IntegrationTestCase):
         self.assertEqual(imports.notes_of(doc), {"dropped": ["charts"]})
         self.assertIsNone(imports.waited_workbook(started))
         self.assertFalse(imports.is_waiting(started))
+
+    def test_a_row_that_fails_is_logged_and_the_others_are_still_copied(self):
+        odd = self.sheet(encode_sheets_data("[]"), started=True)
+        waiting = self.sheet(encode_sheets_data(WORKBOOK))
+
+        move_waiting_imports.execute()
+
+        self.assertEqual(imports.waited_workbook(waiting), WORKBOOK)
+        logged = {"method": move_waiting_imports.FAILED, "error": ["like", f"%{odd}%"]}
+        self.assertEqual(connection_for("Error Log").count("Error Log", logged), 1)
