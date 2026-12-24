@@ -101,7 +101,7 @@ const overflowTools = computed(() =>
 <style scoped>
 .drawing-toolbar {
   position: absolute;
-  top: 12px;
+  @apply top-3;
   right: 0;
   left: 0;
   z-index: 1;
@@ -113,32 +113,23 @@ const overflowTools = computed(() =>
 .drawing-toolbar__surface {
   display: flex;
   align-items: center;
-  gap: 5px;
+  @apply gap-1 h-9 p-1 rounded-5;
   max-width: calc(100% - 32px);
-  height: 36px;
-  padding: 3px;
   overflow-x: auto;
   scrollbar-width: none;
-  border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
   background: var(--surface-elevation-2);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--draw-panel-shadow);
   pointer-events: auto;
 }
 
 .drawing-toolbar__surface :deep(button) {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
+  @apply size-7 min-w-7 p-0 rounded-3;
   pointer-events: auto;
 }
 
 .drawing-toolbar__surface :deep(button svg),
 .drawing-toolbar__surface :deep(button [class*='lucide-']) {
-  width: 16px;
-  height: 16px;
+  @apply size-4;
 }
 
 .drawing-toolbar__surface :deep(button.drawing-tool svg) {
@@ -153,13 +144,11 @@ const overflowTools = computed(() =>
 
 @media (pointer: coarse) {
   .drawing-toolbar__surface {
-    height: 52px;
+    @apply h-13;
   }
 
   .drawing-toolbar__surface :deep(button) {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
+    @apply size-11 min-w-11;
   }
 }
 </style>

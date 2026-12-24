@@ -5,9 +5,9 @@ again for the sheets still left, so a killed or failed job leaves none behind; i
 `pilot frappe --site <site> execute suite.sheets.sync.converts.convert_all`. A sheet starts on the new sync with what it
 holds now as its first copy; one that fails is listed, with its reason in the Error Log, and stays on today's sync.
 Its `MAX_TRIES`th failure adds one more Error Log entry naming it, and from then on the hourly retry leaves it.
-Failures are counted from the Error Log, so a sheet gets `MAX_TRIES` more tries once its entries are cleared. A
-converter bundle of another version is not the sheet's failure: the run stops there, uses up no try, and says once an
-hour that the bundle needs a rebuild.
+Failures are counted from the Error Log, so a sheet gets `MAX_TRIES` more tries once its entries are cleared. A sheet
+whose convert stopped the whole job counts one failure at the next hourly run. A converter bundle of another version is
+not the sheet's failure: the run stops there, uses up no try, and says once an hour that the bundle needs a rebuild.
 """
 
 import base64
@@ -23,12 +23,11 @@ from suite.content import snapshot as content_snapshot
 from suite.content.snapshot import fallback_rev
 from suite.content.tables import table
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, fast_copies, imports, starts
+from suite.sheets.sync import copies, fast_copies, imports, rows, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
 from suite.sheets.sync.old_log import mark_moved
-from suite.sheets.sync.systems import new_sync_setting, system_of
-from suite.sheets.sync.tables import DOC_TABLE
+from suite.sheets.sync.systems import system_of
 
 TIMEOUT = 6 * 60 * 60
 JOB_ID = "suite-sheets-convert-all"
@@ -38,20 +37,27 @@ MAX_TRIES = 3
 STAYS = "Sheets: a sheet stays on today's sync"
 FINISHED = "Sheets: convert to the new sync finished"
 GIVEN_UP = f"Sheets: a sheet failed to convert {MAX_TRIES} times; the hourly convert leaves it"
+CONVERTING_KEY = "sheets_convert_converting"
+KILLED = "the convert job stopped while converting it"
 
 
 class ConvertFailed(Exception):
     """A sheet that stays on today's sync, and why."""
 
 
-def convert_all(nodes: list[str] | None = None) -> dict:
-    """Convert each sheet in `nodes`, or every sheet, that is still on today's sync; print and answer the outcome."""
+def convert_all(nodes: list[str] | None = None, queued: bool = False) -> dict:
+    """Convert each sheet in `nodes`, or every sheet, that is still on today's sync; print and answer the outcome.
+
+    As the `queued` job it keeps the sheet it is converting in the cache, so a sheet that stops the job counts a failure.
+    """
     converted: dict[str, list[str]] = {}
     failed: dict[str, str] = {}
     for node in nodes if nodes is not None else frappe.get_all("Sheet", pluck="node", order_by="creation"):
         if not node or not is_old(node):
             continue
 
+        if queued:
+            frappe.cache.set_value(CONVERTING_KEY, node)
         try:
             converted[node] = convert(node)
         except node_child.ConverterOutOfDate as stale:
@@ -63,6 +69,8 @@ def convert_all(nodes: list[str] | None = None) -> dict:
             frappe.db.rollback()
             failed[node] = str(error) or type(error).__name__
 
+    if queued:
+        frappe.cache.delete_value(CONVERTING_KEY)
     print(f"Converted {len(converted)} sheet(s) to the new sync.")
     for node, dropped in converted.items():
         if dropped:
@@ -79,19 +87,21 @@ def queue_convert(nodes: list[str] | None = None) -> None:
     """Put `convert_all` of `nodes`, or every sheet, on the long queue, unless a convert is queued or running there;
     raise when the queue can't be reached."""
     get_queue(QUEUE)
-    frappe.enqueue(CONVERT_ALL, queue=QUEUE, timeout=TIMEOUT, job_id=JOB_ID, deduplicate=True, nodes=nodes)
+    frappe.enqueue(
+        CONVERT_ALL, queue=QUEUE, timeout=TIMEOUT, job_id=JOB_ID, deduplicate=True, nodes=nodes, queued=True
+    )
 
 
 def retry_left() -> None:
-    """Every hour, on a site set to `new`: queue the convert of the sheets still on today's sync that failed fewer
+    """Every hour: queue the convert of the sheets still on today's sync that failed fewer
     than `MAX_TRIES` times, unless a convert is queued or running. With none left it only reads `left_behind`."""
-    if new_sync_setting() != "new":
-        return
-
     left = left_behind()
     if not left or is_job_enqueued(JOB_ID):
         return
 
+    if (killed := frappe.cache.get_value(CONVERTING_KEY)) and is_old(killed):
+        log_failure(killed, KILLED)
+    frappe.cache.delete_value(CONVERTING_KEY)
     nodes = [node for node in left if is_old(node) and tries(node) < MAX_TRIES]
     if nodes:
         queue_convert(nodes)
@@ -101,15 +111,11 @@ def left_behind() -> list[str]:
     """Answer, in one query, every sheet with no live row on the new sync, oldest first; none where its tables are
     missing."""
     sheet = DocType("Sheet")
-    doc = Table(DOC_TABLE)
     query = (
-        frappe.qb.from_(sheet)
-        .left_join(doc)
-        .on((doc.node == sheet.node) & (doc.state == "live"))
+        rows.without_live_doc(frappe.qb.from_(sheet), sheet.node)
         .select(sheet.node)
         .where(sheet.node.isnotnull())
         .where(sheet.node != "")
-        .where(doc.id.isnull())
         .orderby(sheet.creation)
     )
     try:
@@ -137,18 +143,23 @@ def log_outcome(converted: dict[str, list[str]], failed: dict[str, str]) -> None
     """Put each sheet that stays on today's sync, each that just failed for the `MAX_TRIES`th time, and one line of
     totals in the Error Log."""
     for node, reason in failed.items():
-        frappe.log_error(
-            title=STAYS, message=f"{node}: {reason}", reference_doctype="Drive Node", reference_name=node
-        )
-        if tries(node) == MAX_TRIES:
-            frappe.log_error(
-                title=GIVEN_UP,
-                message=f"{node} failed to convert {MAX_TRIES} times, so the hourly convert leaves it on today's "
-                f"sync. Convert it by hand with convert_all(nodes=['{node}']).",
-                reference_doctype="Drive Node",
-                reference_name=node,
-            )
+        log_failure(node, reason)
     frappe.log_error(title=FINISHED, message=f"Converted {len(converted)}, failed {len(failed)}")
+
+
+def log_failure(node: str, reason: str) -> None:
+    """Put one failure of the sheet in the Error Log, and name it once more at its `MAX_TRIES`th."""
+    frappe.log_error(
+        title=STAYS, message=f"{node}: {reason}", reference_doctype="Drive Node", reference_name=node
+    )
+    if tries(node) == MAX_TRIES:
+        frappe.log_error(
+            title=GIVEN_UP,
+            message=f"{node} failed to convert {MAX_TRIES} times, so the hourly convert leaves it on today's "
+            f"sync. Convert it by hand with convert_all(nodes=['{node}']).",
+            reference_doctype="Drive Node",
+            reference_name=node,
+        )
 
 
 def is_old(node: str) -> bool:

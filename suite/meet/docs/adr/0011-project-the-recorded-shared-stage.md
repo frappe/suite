@@ -1,5 +1,7 @@
 # Project the recorded Shared Stage in the recorder browser
 
+Status: superseded by [ADR 0020](0020-run-every-call-on-flock.md). Kept for its reasons; the code it describes is gone.
+
 The recorder browser owns recorded Shared Stage policy: the SFU supplies an authenticated recorder-safe projection, and one browser Module applies it to the standard Meet stores and `MeetingLayout`. SFU-owned layout and recorder branches inside the shared participant layout were rejected because they would spread recording policy away from the rendered capture and reduce reuse.
 
 ## Consequences

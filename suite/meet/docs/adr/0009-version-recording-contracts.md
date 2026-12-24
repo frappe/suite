@@ -1,5 +1,7 @@
 # Version recording contracts with shared semantic vectors
 
+Status: superseded by [ADR 0020](0020-run-every-call-on-flock.md). Kept for its reasons; the code it describes is gone.
+
 Recording-specific messages crossing process Seams use immutable, language-neutral JSON contract files containing finite vocabularies, exact message shapes, and accepted and rejected vectors. Python and TypeScript Adapters retain independent fail-closed validators and run the same vectors against their production parsers; generated validators and new runtime schema dependencies were rejected because shared behavior can be enforced without coupling security validation to one implementation toolchain.
 
 ## Consequences

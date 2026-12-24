@@ -1,7 +1,6 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue'
 
-import type { Participant } from '../utils/media/ParticipantManager'
-import type { SharedStageState } from '../utils/sharedStage'
+import type { Participant, SharedStageState } from '../types'
 import type { User } from './useCurrentUser'
 import type { GridLayout } from './useGridLayout'
 import type { RaiseHandStore } from './useRaiseHandStore'

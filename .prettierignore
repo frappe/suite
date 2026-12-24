@@ -7,7 +7,6 @@ frontend/components.d.ts
 
 # Build output and dependencies.
 frontend/dist/
-frontend/dist-recorder/
 node_modules/
 frontend/test-results/
 coverage/

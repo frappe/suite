@@ -45,9 +45,7 @@ class TestMailExchangeAndSpam(StalwartIntegrationTestCase):
             "\r\n"
             "Imported body.\r\n"
         )
-        file = frappe.get_doc(
-            {"doctype": "File", "file_name": "import.eml", "content": eml, "is_private": 1}
-        ).insert(ignore_permissions=True)
+        file = self.create_file(self.member, "import.eml", eml)
 
         with self.set_user(self.member.email):
             inbox = {(m["role"] or "").lower(): m["id"] for m in get_mailboxes(self.account)}["inbox"]

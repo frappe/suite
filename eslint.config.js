@@ -9,7 +9,6 @@ const config = defineConfigWithVueTs(
   {
     ignores: [
       'frontend/dist/**',
-      'frontend/dist-recorder/**',
       'frontend/packages/collab-prosemirror/dist/**',
       'node_modules/**',
       'tools/oxlint/anti-slop/**',

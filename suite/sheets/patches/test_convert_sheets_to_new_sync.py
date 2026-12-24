@@ -49,14 +49,12 @@ class TestConvertSheetsToNewSync(IntegrationTestCase):
 
         self.assertEqual(self.queued(), [(CONVERT_ALL, "long")])
 
-    def test_a_site_that_keeps_new_sheets_off_the_new_sync_queues_nothing(self):
-        for setting in ("off", "test"):
-            frappe.local.conf["sheets_new_sync"] = setting
-            self.forget_patch()
+    def test_a_site_whose_config_still_names_the_old_setting_queues_the_convert_too(self):
+        frappe.local.conf["sheets_new_sync"] = "off"
 
-            run_single(PATCH)
+        run_single(PATCH)
 
-        self.assertEqual(self.queued(), [])
+        self.assertEqual(self.queued(), [(CONVERT_ALL, "long")])
 
     def test_migrate_goes_on_and_converts_nothing_when_the_queue_is_down(self):
         title = "Sheets: queueing the convert to the new sync failed"

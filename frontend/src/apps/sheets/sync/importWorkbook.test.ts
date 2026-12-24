@@ -128,6 +128,26 @@ describe('the styles of an import', () => {
   })
 })
 
+describe('the rows of an import (L-75)', () => {
+  it('leave 1,000 empty rows below a tab past 1,000 rows, up to the last row a sheet has, each one usable', () => {
+    const endingAt = (row: number) => ({ rows: { [String(row - 1)]: ['x'] } })
+    const { workbook } = imported(
+      file({ Big: endingAt(50_000), Small: endingAt(900), Full: endingAt(1_048_000) }),
+    )
+    const copy = workbook.save(0)
+    const reopened = new SharedWorkbook(copy, () => copy)
+
+    for (const opened of [workbook, reopened]) {
+      const extents = ['0.1', '0.2', '0.3'].map((tab) => opened.shownExtent(tab).rows)
+      expect(extents).toEqual([51_000, 1_000, 1_048_576])
+      const lastRows = ['0.1', '0.2', '0.3'].map((tab, i) =>
+        opened.lists.tab(tab)!.rows.at(extents[i]! - 1),
+      )
+      expect(lastRows.every(Boolean)).toBe(true)
+    }
+  })
+})
+
 describe('a one-cell array formula (L-59)', () => {
   const plan = (below: unknown[] = ['2', '5']) => ({
     ...file({

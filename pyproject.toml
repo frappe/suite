@@ -120,8 +120,6 @@ ignore_errors = true
 [tool.bench]
 validation-ignore = [
     # standalone services, each deployed and run outside the Frappe site
-    "suite/meet/sfu-server/*",
-    "suite/meet/recorder-server/*",
     "suite/sheets/collab-server/*",
 ]
 

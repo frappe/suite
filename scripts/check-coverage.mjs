@@ -11,20 +11,16 @@ const reported = new Set(
     path.relative(frontendRoot, file.replaceAll('\\', '/')).replaceAll('\\', '/'),
   ),
 )
-const eligible = ['src', 'recorder']
-  .flatMap((directory) =>
-    fs
-      .readdirSync(path.join(frontendRoot, directory), { recursive: true })
-      .map((file) => `${directory}/${file.replaceAll('\\', '/')}`),
-  )
+const eligible = fs
+  .readdirSync(path.join(frontendRoot, 'src'), { recursive: true })
+  .map((file) => `src/${file.replaceAll('\\', '/')}`)
   .filter(
     (file) =>
-      (file.startsWith('src/') ? /\.(js|ts|vue)$/.test(file) : /\.(ts|vue)$/.test(file)) &&
+      /\.(js|ts|vue)$/.test(file) &&
       !/\.(test\.(js|ts)|d\.ts)$/.test(file) &&
       !/(^|\/)test-utils\.(js|ts)$/.test(file) &&
       !file.includes('/__fixtures__/') &&
       !file.startsWith('src/test/') &&
-      file !== 'recorder/frappeUi.ts' &&
       !file.startsWith('src/apps/sheets/core/ironcalc-gate/'),
   )
 const missing = eligible.filter((file) => !reported.has(file)).sort()

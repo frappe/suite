@@ -9,12 +9,7 @@
       @keydown.enter.prevent="$emit('click')"
       @keydown.space.prevent="$emit('click')"
     >
-      <AvatarGroup
-        :participants="avatarParticipants"
-        :error="null"
-        :maxDisplayed="2"
-        :size="size"
-      />
+      <AvatarGroup :participants="avatarParticipants" :maxDisplayed="2" :size="size" />
     </div>
   </Tooltip>
 </template>

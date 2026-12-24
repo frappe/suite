@@ -16,7 +16,7 @@ import { Button } from 'frappe-ui'
 import EmojiPicker from '@/platform/emoji-picker/EmojiPicker.vue'
 import { translate as __ } from '@/platform/translation'
 
-import { isChatReaction } from '../../../../../suite/meet/types/chatReactions'
+import { isChatReaction } from '../utils/chatReactions'
 
 const { size = 'xs' } = defineProps<{ size?: 'xs' | 'md' }>()
 const emit = defineEmits<{ select: [emoji: string] }>()

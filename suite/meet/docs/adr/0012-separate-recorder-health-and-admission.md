@@ -1,5 +1,7 @@
 # Separate recorder health from Recording Startup admission
 
+Status: superseded by [ADR 0020](0020-run-every-call-on-flock.md). Kept for its reasons; the code it describes is gone.
+
 Frappe treats Meet Media Deployment configuration, cached Recorder Readiness, advisory Recording Capacity, and authoritative Recording Startup admission as distinct facts. Periodic authenticated probes update a short-lived health record for preflight and operations, while only the recorder's reservation response decides admission; synchronous participant-request health calls and queued recording requests were rejected because they add latency without removing races.
 
 ## Consequences

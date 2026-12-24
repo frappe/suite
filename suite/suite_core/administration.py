@@ -9,7 +9,7 @@ from frappe.utils import add_to_date, get_user_by_email, now_datetime, validate_
 from frappe.utils.password import remove_encrypted_password, update_password
 
 from suite.suite_core import account_state
-from suite.utils.user import is_suite_admin, is_user_enabled, suite_guests
+from suite.utils.user import is_outranked_by, is_suite_admin, is_user_enabled, suite_guests
 
 ADMIN_ROLES_SQL = """
 SELECT parent FROM `tabHas Role`
@@ -63,6 +63,8 @@ def guard_user_change(user: str, *, is_admin: bool | None = None, enabled: bool 
     target = next((row for row in rows if row.name == user), None)
     if target is None:
         frappe.throw(_("User does not exist"), frappe.DoesNotExistError)
+    if is_outranked_by(caller, user):
+        frappe.throw(_("A business Admin cannot change a technical manager"), frappe.PermissionError)
     if enabled is False and user == caller:
         frappe.throw(_("You cannot disable your own account"), frappe.ValidationError)
     admins = {row[0] for row in frappe.db.sql(ADMIN_ROLES_SQL)}
@@ -134,27 +136,25 @@ def create_user(email: str, first_name: str, last_name: str | None = None, *, ro
 def replace_temporary_password(user: str) -> dict:
     """Gives a user of a site without a mail directory a new temporary password."""
     require_credential_authority(user)
-    if not frappe.db.get_value("User", user, "name", for_update=True):
+    canonical = frappe.db.get_value("User", user, "name", for_update=True)
+    if not canonical:
         frappe.throw(_("User does not exist"), frappe.DoesNotExistError)
-    credential = issue_temporary_password(user)
+    credential = issue_temporary_password(canonical)
     from suite.suite_core.audit import record
 
-    record("replace_temporary", user, "completed")
+    record("replace_temporary", canonical, "completed")
     return credential
 
 
 def require_credential_authority(user: str) -> str:
     """Only an Admin issues credentials, never their own nor those of someone who outranks them."""
     caller = require_admin()
-    if user in ("Guest", "Administrator"):
+    canonical = frappe.db.get_value("User", user, "name") or user
+    if canonical.strip().casefold() in ("guest", "administrator"):
         frappe.throw(_("Recovery identities cannot receive temporary passwords"), frappe.PermissionError)
-    if user == caller:
+    if canonical.strip().casefold() == caller.casefold():
         frappe.throw(_("Change your own password from account settings"), frappe.PermissionError)
-    if (
-        "System Manager" in frappe.get_roles(user)
-        and caller != "Administrator"
-        and "System Manager" not in frappe.get_roles(caller)
-    ):
+    if is_outranked_by(caller, canonical):
         frappe.throw(
             _("A business Admin cannot replace a technical manager's credentials"), frappe.PermissionError
         )

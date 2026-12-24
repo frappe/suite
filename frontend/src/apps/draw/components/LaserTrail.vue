@@ -9,7 +9,7 @@ type Stroke = { id: number; points: Sample[] }
 const props = withDefaults(
   defineProps<{ scale: number; color?: string; radius?: number; duration?: number }>(),
   {
-    color: '#ff0033',
+    color: 'var(--ink-red-5)',
     radius: 1.25,
     duration: 1000,
   },
