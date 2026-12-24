@@ -99,7 +99,7 @@ assets() {
 # The processes load all of Suite, which takes as long as the site does and needs only its code.
 processes() { bash "$here/bench-start.sh"; }
 
-web() { curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 --retry-max-time ${WEB_WAIT:-60} "http://$site:8000/api/method/ping" || { curl -s "http://$site:8000/api/method/ping" | head -c 3000; return 1; }; }
+web() { curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 1 --retry-max-time 60 "http://$site:8000/api/method/ping" || { curl -s "http://$site:8000/api/method/ping" | head -c 3000; return 1; }; }
 
 # Each web process fills its caches on its first page, which is slow enough to fail the first tests.
 warm() {

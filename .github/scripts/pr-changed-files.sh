@@ -9,4 +9,4 @@ if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   git fetch --no-tags --depth=1 origin "$base"
 fi
 
-git diff --name-only "$base" "$head"
+git diff --no-renames --name-only "$base" "$head"

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import {
 	expect,
 	test as base,
@@ -234,15 +233,7 @@ async function buildParticipant(browser: Browser): Promise<Participant> {
 	};
 }
 
-const cpuSeconds = () => Number(readFileSync("/sys/fs/cgroup/cpu.stat", "utf8").match(/usage_usec (\d+)/)![1]) / 1e6;
-
-export const test = base.extend<TestFixtures & { cpu: void }>({
-	cpu: [async ({}, use, info) => {
-		const before = cpuSeconds();
-		const started = Date.now();
-		await use();
-		console.log(`COST ${(cpuSeconds() - before).toFixed(1)}cpu ${((Date.now() - started) / 1000).toFixed(1)}s ${info.project.name} ${info.title.slice(0, 80)}`);
-	}, { auto: true }],
+export const test = base.extend<TestFixtures>({
 	hostPage: async ({ browser }, use) => {
 		const context = await browser.newContext();
 		await prepareContext(context);

@@ -26,17 +26,9 @@ application = frappe.app.application_with_statics()
 PY
 cd sites
 export PYTHONUNBUFFERED=1
-web_port=8000
-if [[ "${FRONT:-1}" == 1 ]]; then
-  web_port=8001
-  node "$here/front.mjs" 8000 "$web_port" "$bench/sites/assets" > "$logs/front.log" 2>&1 &
-fi
-if [[ "${WEB_SERVER:-gunicorn}" == gunicorn ]]; then
-  PYTHONPATH="$RUNNER_TEMP" ../env/bin/gunicorn --bind "127.0.0.1:$web_port" --workers "$web_workers" --threads 8 \
-    --worker-class gthread --timeout 120 --preload ci_wsgi:application > "$logs/web.log" 2>&1 &
-else
-  DEV_SERVER=1 ../env/bin/python -m frappe.utils.bench_helper frappe serve --port 8000 --noreload > "$logs/web.log" 2>&1 &
-fi
+node "$here/front.mjs" 8000 8001 "$bench/sites/assets" > "$logs/front.log" 2>&1 &
+PYTHONPATH="$RUNNER_TEMP" ../env/bin/gunicorn --bind 127.0.0.1:8001 --workers "$web_workers" --threads 8 \
+  --worker-class gthread --timeout 120 --preload ci_wsgi:application > "$logs/web.log" 2>&1 &
 node ../apps/frappe/socketio.js > "$logs/socketio.log" 2>&1 &
 for n in 1 2 3 4; do
   ../env/bin/python -m frappe.utils.bench_helper frappe worker --queue short,default,long > "$logs/worker-$n.log" 2>&1 &
