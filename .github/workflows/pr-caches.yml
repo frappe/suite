@@ -63,7 +63,7 @@ jobs:
             make: bash .github/scripts/ci/bench-up.sh
           - name: Meet sites
             runner: suite-e2e-drive
-            make: &meet MEET_E2E_BACKEND=flock BROWSERS=firefox SITE_CONFIG='{"allow_tests":true}' bash .github/scripts/ci/bench-up.sh
+            make: &meet MEET_E2E_BACKEND=flock BROWSERS=firefox SITE_CONFIG='{"allow_tests":true,"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.localhost","suite_cloud_secret":"e2e"}' bash .github/scripts/ci/bench-up.sh
             for: meet
           - name: Meet sites
             runner: ubuntu-26.04
