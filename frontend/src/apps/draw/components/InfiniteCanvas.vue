@@ -1683,6 +1683,18 @@ const stopFitOnOpen = watch(
   },
 )
 
+const showsEmptyHint = computed(
+  () =>
+    shown.value &&
+    editable.value &&
+    !props.phone &&
+    !allShapes.value.length &&
+    !pendingRectangle.value &&
+    !pendingLine.value &&
+    !pendingText.value &&
+    !pendingDraw.value &&
+    !textEditor.value,
+)
 
 function centroid(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
@@ -4477,6 +4489,13 @@ onBeforeUnmount(() => {
     <div v-if="!shown" class="canvas-loading" role="status" :aria-label="__('Opening drawing')">
       <LoadingIndicator class="size-5 text-ink-gray-5" />
     </div>
+    <div v-if="showsEmptyHint" class="canvas-empty-hint" data-empty-hint>
+      <span class="lucide-shapes size-6 text-ink-gray-4" aria-hidden="true" />
+      <p class="text-base text-ink-gray-5">{{ __('Pick a tool above to start drawing') }}</p>
+      <p class="text-p-sm text-ink-gray-5">
+        {{ __('Or press R for a rectangle, T for text, P to draw freely') }}
+      </p>
+    </div>
     <svg
       class="canvas-surface"
       :class="{ 'is-hidden': !shown }"
@@ -5385,6 +5404,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.canvas-empty-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  @apply gap-2 px-6;
+  text-align: center;
+  pointer-events: none;
 }
 
 .canvas-surface.is-hidden,

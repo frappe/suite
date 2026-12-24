@@ -1692,3 +1692,64 @@ describe('hand-test fixes: pen loops, live drags, view-only zoom and pasted pict
     expect(toast.warning).toHaveBeenCalledOnce()
   })
 })
+
+describe('an empty drawing', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function mountEmpty(options: CanvasOptions = {}) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 600 }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, fitted: true, ...options })
+    await nextTick()
+    const hint = () => mounted.canvas.querySelector('[data-empty-hint]')
+    const mouse = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number) =>
+      mounted.canvas.dispatchEvent(pointerEvent(type, 1, x, y, 'mouse'))
+    return { ...mounted, hint, mouse }
+  }
+
+  it('shows a short hint in the middle of the board to someone who can edit', async () => {
+    const { hint } = await mountEmpty({ editable: true, activeTool: 'select' })
+
+    expect(hint()?.textContent).toContain('Pick a tool above to start drawing')
+    expect(hint()?.getAttribute('aria-hidden')).toBeNull()
+  })
+
+  it('hides the hint as soon as the first shape is drawn', async () => {
+    const { hint, mouse, doc } = await mountEmpty({ editable: true, activeTool: 'rectangle' })
+    expect(hint()).not.toBeNull()
+
+    mouse('pointerdown', 300, 200)
+    mouse('pointermove', 360, 240)
+    await nextTick()
+    expect(hint()).toBeNull()
+
+    mouse('pointermove', 420, 280)
+    mouse('pointerup', 420, 280)
+    await nextTick()
+    await nextTick()
+    expect(readScene(doc).rectangles).toHaveLength(1)
+    expect(hint()).toBeNull()
+  })
+
+  it('shows no hint to someone who can only view, while it opens, or once it has shapes', async () => {
+    expect((await mountEmpty({ editable: false })).hint()).toBeNull()
+    app?.unmount()
+    host?.remove()
+
+    expect((await mountEmpty({ editable: true, loading: true })).hint()).toBeNull()
+    app?.unmount()
+    host?.remove()
+
+    const drawn = await mountEmpty({
+      editable: true,
+      initial: {
+        rectangles: [{ id: 'a', x: 0, y: 0, width: 40, height: 40, rotation: 0, cornerRadius: 0 }],
+        lines: [],
+      },
+    })
+    expect(drawn.hint()).toBeNull()
+  })
+})
