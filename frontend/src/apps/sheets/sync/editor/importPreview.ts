@@ -1,6 +1,7 @@
 import type { CollabSession } from '@/platform/collab'
 
 import { cellId } from '../../utils/cells'
+import { ironcalcSheetNames } from '../../utils/legacy-sheet'
 import { syncRequester } from '../session/page'
 import { isRecord } from './values'
 
@@ -30,7 +31,9 @@ function tabIn(value: unknown): PreviewTab | null {
 export function previewIn(answer: unknown): PreviewTab[] {
   const preview = isRecord(answer) ? answer.preview : null
   if (!isRecord(preview) || !Array.isArray(preview.tabs)) return []
-  return preview.tabs.map(tabIn).filter((tab): tab is PreviewTab => tab !== null)
+  const tabs = preview.tabs.map(tabIn).filter((tab): tab is PreviewTab => tab !== null)
+  const renamed = ironcalcSheetNames(tabs.map((tab) => tab.name))
+  return tabs.map((tab) => ({ ...tab, name: renamed[tab.name] ?? tab.name }))
 }
 
 export async function readImportPreview(page: Page): Promise<PreviewTab[]> {
