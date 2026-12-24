@@ -10,13 +10,18 @@ const unescape = (text) =>
       : String.fromCodePoint(decimal ? Number(decimal) : Number.parseInt(hex, 16)),
   )
 
-const merge = (files) => {
-  const seconds = {}
+const read = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {})
+
+const merge = (previousFile, ...files) => {
+  const previous = read(previousFile)
+  const seconds = { ...previous }
   for (const file of files)
     for (const [, name, spec, time] of readFileSync(file, 'utf8').matchAll(
       /<testcase name="([^"]*)" classname="([^"]*)" time="([^"]*)"/g,
-    ))
-      seconds[unescape(spec) + separator + unescape(name)] = Number(time)
+    )) {
+      const key = unescape(spec) + separator + unescape(name)
+      seconds[key] = (Number(time) + (previous[key] ?? Number(time))) / 2
+    }
   return seconds
 }
 
@@ -33,7 +38,7 @@ const collect = (suite) => {
       for (const test of spec.tests) {
         const path = [...titles, spec.title]
         if (path.some((title) => title.includes('›'))) throw new Error(`Rename this test, its title holds the separator of a test list: "${path.join(' ')}"`)
-        tests.set(`[${test.projectName}]${separator}${spec.file}${separator}${path.join(separator)}`, spec.file + separator + path.join(separator))
+        tests.set(`[${test.projectName}]${separator}${spec.file}${separator}${path.join(separator)}`, `${spec.file}${separator}[${test.projectName}] ${path.join(separator)}`)
       }
     for (const child of node.suites ?? []) visit(child, [...titles, child.title])
   }
@@ -43,7 +48,7 @@ const collect = (suite) => {
 
 const pick = (suite, shard, timingsFile) => {
   const [index, count] = shard.split('/').map(Number)
-  const timings = existsSync(timingsFile) ? JSON.parse(readFileSync(timingsFile, 'utf8')) : {}
+  const timings = read(timingsFile)
   const known = Object.values(timings).sort((a, b) => a - b)
   const typical = known[known.length >> 1] ?? 1
   const shards = Array.from({ length: count }, () => ({ seconds: 0, tests: [] }))
@@ -61,4 +66,4 @@ const pick = (suite, shard, timingsFile) => {
 }
 
 const [command, ...rest] = process.argv.slice(2)
-process.stdout.write(command === 'merge' ? JSON.stringify(merge(rest)) : pick(...rest).join('\n') + '\n')
+process.stdout.write(command === 'merge' ? JSON.stringify(merge(...rest)) : pick(...rest).join('\n') + '\n')

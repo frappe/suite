@@ -28,14 +28,11 @@ if [[ "$suite" != meet ]]; then
   (cd "$BENCH_PATH/sites" && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.localhost execute suite.api.account.mark_onboarded)
 fi
 cd "$GITHUB_WORKSPACE/e2e"
-cpu() { awk '/usage_usec/{print int($2 / 1000000)}' /sys/fs/cgroup/cpu.stat; }
-before=$(cpu)
 # Enough browsers to keep the bench busy, and no more, or pages time out.
 case "$suite" in
   unified) workers=$((cores > 4 ? cores * 7 / 10 : 3)) ;;
   drive) workers=$((cores > 4 ? cores / 2 : 3)) ;;
   meet) workers=$((cores / 2)) ;;
 esac
-export PLAYWRIGHT_WORKERS="${WORKERS:-$workers}"
+export PLAYWRIGHT_WORKERS=$workers PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME=1
 yarn -s playwright test -c "$directory/playwright.config.ts" --workers="$PLAYWRIGHT_WORKERS" --test-list="$RUNNER_TEMP/shard"
-echo "CPU seconds $(($(cpu) - before))"

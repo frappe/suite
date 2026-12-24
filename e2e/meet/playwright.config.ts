@@ -38,23 +38,6 @@ export default defineConfig({
 	},
 	projects: [
 		{
-			name: "chromium",
-			use: {
-				...devices["Desktop Chrome"],
-				channel: "chrome",
-				launchOptions: {
-					args: [
-						"--use-fake-ui-for-media-stream",
-						"--use-fake-device-for-media-stream",
-						"--allow-insecure-localhost",
-						"--autoplay-policy=no-user-gesture-required",
-						`--unsafely-treat-insecure-origin-as-secure=${baseURL}`,
-					],
-				},
-				permissions: ["camera", "microphone"],
-			},
-		},
-		{
 			name: "firefox",
 			use: {
 				...devices["Desktop Firefox"],
@@ -71,6 +54,23 @@ export default defineConfig({
 						"media.autoplay.default": 0,
 					},
 				},
+			},
+		},
+		{
+			name: "chromium",
+			use: {
+				...devices["Desktop Chrome"],
+				channel: "chrome",
+				launchOptions: {
+					args: [
+						"--use-fake-ui-for-media-stream",
+						"--use-fake-device-for-media-stream",
+						"--allow-insecure-localhost",
+						"--autoplay-policy=no-user-gesture-required",
+						`--unsafely-treat-insecure-origin-as-secure=${baseURL}`,
+					],
+				},
+				permissions: ["camera", "microphone"],
 			},
 		},
 	],

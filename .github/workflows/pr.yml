@@ -427,10 +427,16 @@ jobs:
           mkdir -p ~/.cache/{e2e,backend}-timings
           for suite in unified-frontend drive-backed-apps meet; do
             files=("$RUNNER_TEMP"/results/e2e-*/**/"$suite"/results.xml)
-            [[ ${#files[@]} -eq 0 ]] || node .github/scripts/ci/shard.mjs merge "${files[@]}" > ~/.cache/e2e-timings/"$suite".json
+            [[ ${#files[@]} -eq 0 ]] || {
+              node .github/scripts/ci/shard.mjs merge ~/.cache/e2e-timings/"$suite".json "${files[@]}" > merged.json
+              mv merged.json ~/.cache/e2e-timings/"$suite".json
+            }
           done
           files=("$RUNNER_TEMP"/results/backend-timings-*/timings.json)
-          [[ ${#files[@]} -eq 0 ]] || jq -s 'reduce .[] as $one ({}; . * $one)' "${files[@]}" > ~/.cache/backend-timings/timings.json
+          [[ ${#files[@]} -eq 0 ]] || {
+            jq -s 'reduce .[] as $one ({}; . * $one)' "${files[@]}" > merged.json
+            mv merged.json ~/.cache/backend-timings/timings.json
+          }
       - uses: actions/cache/save@v6
         with:
           path: ~/.cache/e2e-timings
