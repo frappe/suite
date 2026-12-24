@@ -84,9 +84,8 @@ jobs:
           path: ~/.cache/assets
           key: ${{ steps.changed.outputs.assets }}
       - if: env.HOSTED && steps.changed.outputs.run == '1' && steps.built.outputs.cache-hit != 'true'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+        name: Node 24
+        run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: Build
         if: steps.changed.outputs.run == '1' && steps.built.outputs.cache-hit != 'true'
         run: |
@@ -130,9 +129,8 @@ jobs:
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend python
       - if: env.HOSTED && steps.changed.outputs.frontend == '1'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+        name: Node 24
+        run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - parallel:
           - if: steps.changed.outputs.frontend == '1'
             run: bash .github/scripts/ci/install-node-modules.sh
@@ -175,12 +173,11 @@ jobs:
       - *checkout
       - id: changed
         run: bash .github/scripts/ci/changed.sh every_unit
-      # Not beside other steps: the runner rewrites the event file this reads at the start of each.
+      # GitHub's images carry it; setup-node takes seconds to say so.
       - &node
+        name: Node 24
         if: env.HOSTED
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+        run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - run: bash .github/scripts/ci/install-node-modules.sh
       - name: Test
         run: bash .github/scripts/ci/unit-tests.sh ${{ matrix.shard }}
@@ -200,9 +197,8 @@ jobs:
           persist-credentials: false
       - id: changed
         run: bash .github/scripts/ci/changed.sh realtime sfu recorder
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
+      - name: Node 24
+        run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: Test
         run: bash .github/scripts/ci/servers.sh
         env:
