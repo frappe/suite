@@ -6,7 +6,11 @@ status: accepted
 
 Decision and context: [`0002-server-sync-ironcalc-on-server.md`](0002-server-sync-ironcalc-on-server.md). The calculation engine was chosen in [ADR 0001](0001-sheets-ironcalc-calculation-core.md).
 
+This file was `0002-design-server-sync.md`. It has the number 0005 so that each ADR number is used once. It is the design of ADR 0002, not a second decision.
+
 Results marked A1 to A12 come from the [appendix](#appendix-measurements). Limits, targets and settings are choices, not results. Paths are relative to the suite repo.
+
+**State of the design.** Sheets runs on this design. The browser has no Yjs editor any more: it opens a sheet only from a saved copy and the changes after it. The measurements in the appendix were taken on the Yjs system. In the appendix, "today" means that system as it was when the measurement was made. In the sections "Which system a sheet uses", "Web addresses" and "Moving a sheet", "today's system" means the old Yjs system. Those sections describe how a sheet moves from it to this one. The way back that "Moving a sheet" describes no longer exists in the browser: since #2017 it cannot open a Yjs sheet.
 
 ## Where the code lives
 
@@ -138,14 +142,16 @@ The browser gets the changes it missed, adjusts its own and sends them again in 
 | `__sheets_sync_session` | Browser number, user, last sequence, last id counter |
 | `__sheets_sync_lines` | Per tab: its name, whether it is alive, the row runs and the column runs |
 | `__sheets_sync_copy` | Saved copies: rev, chunk number, checksum, the gzipped chunk |
+| `__sheets_sync_import` | A new sheet's first cells while they wait to be typed in: node, the gzipped workbook, the import notes, when it was made. The row goes when the sheet has started. An import, and a program's first cells, wait here and not in the old `sheets_data` |
 | DocType `Sheet Fast Copy` | Links to the fast cache files. Frappe deletes a stored file after 24 hours if no DocType links to it. |
 
 ### Which system a sheet uses
 
 - A sheet is on server sync if it has a live row in `__sheets_sync_doc`. The server decides, never the browser (`suite/sheets/sync/systems.py`).
-- Its row in the old table then has the mode `moved`. Both are written in one transaction.
+- A sheet that moved from the old system has its row in the old table in the mode `moved`. Both are written in one transaction. A new sheet has no old row at all.
 - Every new sheet, import and copy starts on the new sync. The site setting `sheets_new_sync` (`off`, `test` or `new`) is gone since the server stopped writing the old body: no site can start a sheet on today's sync. On update, a site queues the convert of its other sheets once, and the hourly retry moves the ones left. An import or a program's first cells wait in their own table, not in `sheets_data`. The old bodies, logs and code stay, so reverting this change and #2017 brings the old sheets back as they were.
-- Creating, copying and importing a sheet on server sync also writes its old row as `moved`. Otherwise the background converter would turn it into a Yjs sheet.
+- A sheet with no live row and no waiting import is an old sheet. The server answers `old` for it, or `unmoved` once the convert has given up. A sheet whose first cells wait in the import table answers `preparing`, or `failed` for a while after the job failed.
+- Copying an old sheet is refused. The old bodies, logs and code are kept on purpose, as a fallback: reverting #2017 and #2058 brings the old sheets back as they were.
 
 ### Drive
 
@@ -157,13 +163,13 @@ Under `/api/suite/sheets/`:
 
 | Address | Does |
 |---|---|
-| `GET {node}/sync` | Open: rev, rooms, where to download the copy, the changes after it. Or `old` for a sheet on today's system. |
+| `GET {node}/sync` | Open: rev, rooms, where to download the copy, the changes after it. Or `old`, `unmoved`, `preparing` or `failed`, as in "Which system a sheet uses". |
 | `GET {node}/sync/changes?after=` | Catch up |
 | `POST {node}/sync/changes` | Save |
 | `POST {node}/sync/session` | Get a browser number |
 | `GET {node}/sync/copy/{rev}/{file}` | Download a copy's file, with the same access check |
 
-Live updates use the same rooms and socket code as today, with their own event name.
+Live updates use the content layer's rooms and socket code, with their own event name.
 
 ## The saved copy
 
@@ -204,7 +210,7 @@ An agent's write becomes a change through the same Node code and the same save a
 4. In one transaction, with the old row locked: the old rev must still be R, the old row becomes `moved` and the new row becomes live. Live rooms move too, so open tabs ask the server again.
 5. An open tab is told in words it already knows. A pull gets the `rebuild` frame, which makes it reopen. A save gets 409 `moved`, which keeps its unsent edits as a recovery copy.
 
-**Back:** with no new changes, delete the new row and make the old one active. With new changes, today's converter builds a Yjs document from the new contents. That works up to the old 4 MiB limit, about 100,000 filled cells.
+**Back (no longer possible since #2017, because the browser cannot open a Yjs sheet):** with no new changes, delete the new row and make the old one active. With new changes, today's converter builds a Yjs document from the new contents. That works up to the old 4 MiB limit, about 100,000 filled cells.
 
 ## Known limits
 

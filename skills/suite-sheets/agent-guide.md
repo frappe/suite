@@ -202,7 +202,7 @@ frappectl -s <profile> method call suite.drive.http.routes.node_create -f parent
 
 The answer is the spreadsheet's row. Its `name` is the node that every call in [The loop](#the-loop) takes. The file stays in the folder beside the spreadsheet. Trash it as in step 11 when the user does not want it.
 
-The spreadsheet converts after the import. Until then, a read answers "This spreadsheet is not converted yet". Read again in a minute.
+A background job types the imported cells in after the import. Until then, a read answers "This spreadsheet is not converted yet". Read again in a minute.
 
 What the import refuses:
 
@@ -399,7 +399,7 @@ More on some rows:
 
 ## A spreadsheet that never converts
 
-A spreadsheet from before live editing is converted before it can be read or written. A read, a write or a tab that opens it asks for the conversion. The conversion most often lands within a minute. Until then a read answers "This spreadsheet is not converted yet", and a write is refused with `unconverted`.
+A spreadsheet from before live editing is converted before it can be read or written. New spreadsheets and imports start on the new sync, so only an old spreadsheet can stay unconverted. A read, a write or a tab that opens it asks for the conversion. The conversion most often lands within a minute. Until then a read answers "This spreadsheet is not converted yet", and a write is refused with `unconverted`.
 
 When both still answer that after a few tries a minute apart, stop asking. Either the spreadsheet cannot be converted and stays read-only, or the site converts nothing right now. More calls change neither.
 

@@ -1,5 +1,7 @@
 # IronCalc differential report
 
+Status: historical, September 2026. The two engines that this report compares with IronCalc, `formula.js` and `engine2.js`, have been removed. IronCalc is the only engine ([ADR 0001](../adr/0001-sheets-ironcalc-calculation-core.md)), pinned at 0.9.0 now. The measurements stay as the evidence behind that ADR. The harness named here is not in the repository. Today's check of an IronCalc upgrade is `frontend/src/apps/sheets/core/ironcalc-gate/`.
+
 Three-way comparison: old engine (`../formula.js`) vs new engine (`../engine2.js`)
 vs [IronCalc](https://github.com/ironcalc/IronCalc) (`@ironcalc/wasm` 0.8.4, Rust
 engine compiled to wasm). Same harness, same fixture grid, same corpus and seed

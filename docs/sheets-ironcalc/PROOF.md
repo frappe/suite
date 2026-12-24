@@ -1,5 +1,7 @@
 # Proof — formula engine rebuild
 
+Status: historical, September 2026. This is the proof for an in-house formula engine that Sheets did not keep. The engine files it names have been removed, so its commands no longer run. Sheets uses IronCalc ([ADR 0001](../adr/0001-sheets-ironcalc-calculation-core.md)). Today's check of an IronCalc upgrade is `frontend/src/apps/sheets/core/ironcalc-gate/`.
+
 Don't take my word for any of this. Run it.
 
 ## Verify the gates yourself (no extra setup)
