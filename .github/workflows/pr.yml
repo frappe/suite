@@ -116,7 +116,7 @@ jobs:
             !/suite/mail/docs/
             !/suite/public/drive/fonts/
       - id: changed
-        run: bash .github/scripts/ci/changed.sh frontend python backend
+        run: bash .github/scripts/ci/changed.sh frontend python backend realtime
       - &node
         name: Node 24
         if: env.HOSTED
@@ -148,6 +148,10 @@ jobs:
           - name: Check the backend
             if: ${{ !env.HOSTED && steps.changed.outputs.backend == '1' }}
             run: bash .github/scripts/ci/backend.sh checks && bash .github/scripts/ci/backend-checks.sh 1/1
+      # After the checks and not beside them, because one of these tests has 50 ms.
+      - name: Realtime tests
+        if: ${{ !cancelled() && steps.changed.outputs.realtime == '1' }}
+        run: node --test 'realtime/*.test.js'
       # It has findings already, so it reports without failing. Knip exits with 1 for findings and more for its own errors.
       # After the checks and not beside them, because together they can take more memory than the box gives a runner.
       - name: Report unused code
