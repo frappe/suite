@@ -176,7 +176,7 @@
     v-model:open="showSettingsDialog"
     :meeting-id="meetingId"
     :is-preview="false"
-    :does-encryption-restart-call="mediaOnly"
+    :enable-encryption-for-next-call="mediaOnly"
     @device-changed="$emit('device-changed', $event)"
   />
   <Dialog

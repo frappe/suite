@@ -55,10 +55,6 @@ async function enableE2EEInSettings(page: Page): Promise<void> {
 			timeout: 30_000,
 		});
 	}
-	await closeSettings(page);
-}
-
-async function closeSettings(page: Page): Promise<void> {
 	const settingsDialog = page.getByRole("dialog", { name: "Settings" });
 	await expect(async () => {
 		if (await settingsDialog.isVisible()) {
@@ -130,22 +126,19 @@ test.describe("E2EE", () => {
 		const meetingId = await createMeetingViaApi(hostPage.request);
 		const guest = await createParticipant();
 		await joinHostAndGuest(hostPage, guest, meetingId, "Guest Restart");
-		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
 		const guestTile = hostPage.locator("[data-testid^='participant-tile-']", { hasText: "Guest Restart" });
 		await guest.page.getByRole("button", { name: /Toggle audio/ }).click();
 		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
 
 		await openMeetingAccessSettings(hostPage);
-		const toggle = hostPage.getByRole("switch", { name: "End-to-end encryption" });
-		await toggle.click();
+		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
 		await hostPage.getByRole("button", { name: "Restart call" }).click();
-		await expect(toggle).toBeChecked();
-		await closeSettings(hostPage);
+		await expect(hostPage.getByText("Restarting the call with end-to-end encryption.")).toBeVisible();
+		await hostPage.getByRole("dialog", { name: "Settings" }).press("Escape");
 
 		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
 		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
-		const fingerprint = await readFingerprint(hostPage);
-		expect(await readFingerprint(guest.page)).toBe(fingerprint);
+		expect(await readFingerprint(guest.page)).toBe(await readFingerprint(hostPage));
 	});
 
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {

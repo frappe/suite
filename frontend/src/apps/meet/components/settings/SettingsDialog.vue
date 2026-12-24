@@ -24,7 +24,7 @@
         <MeetingAccessSettingsTab
           v-if="open && activeTab === CONTROLS_TAB && meetingId"
           :meeting-id="meetingId"
-          :does-encryption-restart-call="doesEncryptionRestartCall"
+          :enable-encryption-for-next-call="enableEncryptionForNextCall"
         />
       </SettingsPanel>
       <SettingsPanel v-for="tab in tabs" :key="tab.id" :value="tab.id">
@@ -68,7 +68,7 @@ const props = defineProps<{
   meetingId?: string
   isPreview?: boolean
   devicesOnly?: boolean
-  doesEncryptionRestartCall?: boolean
+  enableEncryptionForNextCall?: boolean
 }>()
 
 type DeviceChange = { type: string; deviceId: string }

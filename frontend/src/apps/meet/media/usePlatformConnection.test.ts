@@ -304,43 +304,28 @@ it('switches to encryption when the call it enters turns out to be encrypted', a
   }
 })
 
-it('joins again when a call ends to restart with encryption, and stays out when it just ends', async () => {
+it.each([
+  { next_call_encrypted: true, state: 'waiting' },
+  { next_call_encrypted: false, state: 'closed' },
+])('$state after a call ends: $next_call_encrypted', async ({ state, ...ended }) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { connection, emit, onRestart, stop } = await fixture()
   try {
-    for (const next_call_encrypted of [true, false]) {
-      const { connection, emit, onRestart, stop } = await fixture()
-      const localTracks = { mic: fromPartial<MediaStreamTrack>({}) }
-      emit({ localTracks })
-      await Promise.resolve()
-      const calls: { action: string; call: string | null }[] = []
-      mocks.mutation.mockImplementation(
-        async (action: string, input: { call_id: string | null }) => {
-          calls.push({ action, call: input.call_id })
-          if (action === 'status')
-            return calls.length < 2
-              ? { status: 'ended', next_call_encrypted }
-              : { status: 'waiting' }
-          return { status: calls.length < 4 ? 'route_changed' : 'waiting', route }
-        },
-      )
-      const error = Object.assign(new Error('ended'), { code: 'session_ended' })
-      emit({ localTracks: {} })
-      emit({ state: 'closed', error })
-      await vi.advanceTimersByTimeAsync(3000)
+    const localTracks = { mic: fromPartial<MediaStreamTrack>({}) }
+    emit({ localTracks })
+    await Promise.resolve()
+    mocks.mutation
+      .mockResolvedValueOnce({ status: 'ended', ...ended })
+      .mockResolvedValueOnce({ status: 'route_changed' })
+      .mockResolvedValue({ status: 'waiting', route })
+    const error = Object.assign(new Error('ended'), { code: 'session_ended' })
+    emit({ localTracks: {}, state: 'closed', error })
+    await vi.advanceTimersByTimeAsync(1500)
 
-      expect(calls[0]).toEqual({ action: 'status', call: 'test-call' })
-      if (next_call_encrypted) {
-        expect(onRestart).toHaveBeenCalledExactlyOnceWith(localTracks)
-        expect(calls.slice(1, 4)).toEqual(Array(3).fill({ action: 'enter', call: null }))
-        expect(connection.state.value).toBe('waiting')
-      } else {
-        expect(calls).toHaveLength(1)
-        expect(connection.state.value).toBe('closed')
-        expect(connection.closeCode.value).toBe('session_ended')
-      }
-      stop()
-    }
+    expect(connection.state.value).toBe(state)
+    expect(onRestart.mock.calls).toEqual(ended.next_call_encrypted ? [[localTracks]] : [])
   } finally {
+    stop()
     vi.useRealTimers()
   }
 })

@@ -119,7 +119,7 @@ export function usePlatformConnection(
   const WAITING_POLL_MS = 2000
   const JOINED_POLL_MS = 5000
   const ENCRYPTION_WAIT_MS = 5000
-  const RESTART_ATTEMPTS = 30
+  const RESTART_RETRIES = 30
   const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
   const safeLeaveClient = () => {
     closeEncryption()
@@ -283,10 +283,7 @@ export function usePlatformConnection(
         const latest = instance.getSnapshot()
         if (latest.state === 'joined') joinedTracks = latest.localTracks
         if (latest.state !== 'closed' || latest.recovery === 'recovering') return
-        if (errorCodeOf(latest.error) === 'session_ended') {
-          void finishEndedCall()
-          return
-        }
+        if (errorCodeOf(latest.error) === 'session_ended') return void finishEndedCall()
         telemetry.recordSessionCloseError(latest.error)
         closeCode.value = errorCodeOf(latest.error)
         state.value = 'closed'
@@ -325,23 +322,20 @@ export function usePlatformConnection(
   }
 
   let onAdmitted: (() => Promise<void>) | undefined
-  let joinedTracks: MediaSnapshot['localTracks'] | undefined
+  let joinedTracks: MediaSnapshot['localTracks'] = {}
 
   async function finishEndedCall(status?: CallStatus) {
     clearTimeout(poll)
     const activation = ++epoch
     state.value = 'connecting'
-    const { end_to_end_encrypted: wasEncrypted } = route.value
-    if (!wasEncrypted) status ??= await api<CallStatus>('status').catch(() => undefined)
-    if (disposed || activation !== epoch) return
+    status ??= await api<CallStatus>('status').catch(() => undefined)
     await safeLeaveClient()
     if (disposed || activation !== epoch) return
-    if (!wasEncrypted && status?.next_call_encrypted) {
+    if (status?.next_call_encrypted && !route.value.end_to_end_encrypted) {
       route.value = { ...route.value, call: null }
-      if (joinedTracks) onRestart(joinedTracks)
+      onRestart(joinedTracks)
       state.value = 'preview'
-      await enter({ restarting: true })
-      return
+      return enter({ retries: RESTART_RETRIES })
     }
     closeCode.value = 'session_ended'
     state.value = 'closed'
@@ -352,10 +346,10 @@ export function usePlatformConnection(
     options: {
       name?: string
       switchHere?: boolean
-      restarting?: boolean
+      retries?: number
       onJoined?: () => Promise<void>
     } = {},
-  ) {
+  ): Promise<void> {
     if (disposed || state.value === 'connecting') return
     clearTimeout(poll)
     const activation = ++epoch
@@ -374,21 +368,13 @@ export function usePlatformConnection(
       let connect = await prepareClient(activation)
       if (!connect) return
       const entering = callParams()
-      const request = () =>
-        api<Admission>('enter', {
-          switch_from: switchFrom,
-          guest_name:
-            session.status.value !== 'authenticated' && (!guestProof || previous !== 'waiting')
-              ? guestName.value || undefined
-              : undefined,
-        })
-      let response = await request()
-      for (let attempt = 0; options.restarting && attempt < RESTART_ATTEMPTS; attempt++) {
-        if (disposed || activation !== epoch || response.status !== 'route_changed') break
-        await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
-        if (disposed || activation !== epoch) return
-        response = await request()
-      }
+      const response = await api<Admission>('enter', {
+        switch_from: switchFrom,
+        guest_name:
+          session.status.value !== 'authenticated' && (!guestProof || previous !== 'waiting')
+            ? guestName.value || undefined
+            : undefined,
+      })
       if (disposed || activation !== epoch) {
         const { guest_id = entering.guest_id, guest_session_token = entering.guest_session_token } =
           response
@@ -397,6 +383,12 @@ export function usePlatformConnection(
         return
       }
       if (response.status === 'route_changed') {
+        if (options.retries) {
+          await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
+          if (disposed || activation !== epoch) return
+          state.value = 'preview'
+          return enter({ retries: options.retries - 1 })
+        }
         reloadRoute()
         return
       }
@@ -461,10 +453,7 @@ export function usePlatformConnection(
       await enter()
       return
     }
-    if (result.status === 'ended') {
-      await finishEndedCall(result)
-      return
-    }
+    if (result.status === 'ended') return finishEndedCall(result)
     if (result.status === 'removed' || result.status === 'denied') {
       if (result.status === 'denied') {
         guestProof = undefined
