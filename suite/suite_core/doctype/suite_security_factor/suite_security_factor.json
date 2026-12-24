@@ -50,7 +50,12 @@
  ],
  "module": "Suite Core",
  "name": "Suite Security Factor",
- "permissions": [],
+ "permissions": [
+  {
+   "read": 1,
+   "role": "Administrator"
+  }
+ ],
  "sort_field": "modified",
  "sort_order": "DESC"
 }

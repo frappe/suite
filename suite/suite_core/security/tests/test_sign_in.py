@@ -382,6 +382,8 @@ class TestSignIn(IntegrationTestCase):
         ).insert(ignore_permissions=True)
         manager.add_roles("System Manager")
         with self.set_user(manager.name):
+            for doctype in ("Suite Security Factor", "Suite Security Credential"):
+                self.assertFalse(frappe.has_permission(doctype, "write"))
             renamed = frappe.rename_doc("User", self.user, "renamed-factor@example.com", force=True)
         self.addCleanup(challenges.clear_rate_limit, "login", renamed)
 
