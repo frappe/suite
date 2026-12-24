@@ -59,3 +59,6 @@ stalwart-cli
 # UI states captures
 /e2e/ui-states/out/
 /e2e/ui-states/.runs/
+
+# Vandelay, the program provider imports run: fetched at install, never committed
+/bin/

@@ -272,6 +272,7 @@ scheduler_events = {
         "suite.drive.webdav.locks.purge_expired_locks",
         "suite.drive.jobs.purge_expired_downloads",
         "suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges",
+        "suite.mail.provider_import.expire",
         "suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges",
         "suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges",
         "suite.sheets.sync.converts.retry_left",

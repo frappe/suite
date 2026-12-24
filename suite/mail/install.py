@@ -5,9 +5,12 @@ from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 
 def after_install() -> None:
+    from suite.mail import provider_import
+
     add_rate_limits()
     create_new_folder("Frappe Mail", "Home")
     generate_jmap_push_keys()
+    provider_import.fetch_tool()
 
 
 def after_migrate() -> None:
