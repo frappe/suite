@@ -14,7 +14,7 @@ GUEST_ROLE = "Suite Guest"
 def is_administrator(user: str) -> bool:
     """Returns True if the user is Administrator else False."""
 
-    return user == "Administrator"
+    return bool(user) and user.strip().casefold() == "administrator"
 
 
 @request_cache
@@ -77,6 +77,20 @@ def suite_guests(users: Iterable[str]) -> set[str]:
     )
 
 
+def is_outranked_by(user: str, other: str) -> bool:
+    """Returns True if `other` is a technical identity that `user` has no authority over.
+
+    Administrator is above System Managers, who are above everyone else, Suite Admins included.
+    """
+
+    def rank(name: str) -> int:
+        if is_administrator(name):
+            return 2
+        return int("System Manager" in frappe.get_roles(name))
+
+    return rank(other) > rank(user)
+
+
 def is_user_enabled(user: str) -> bool:
     """Returns True if the user account is enabled else False."""
 
@@ -124,8 +138,9 @@ def assign_suite_role(user: User, method: str | None = None) -> None:
 def generate_user_keys(user: str) -> dict:
     """Generates API and Secret keys for the user."""
 
+    user = frappe.db.get_value("User", user, "name") or user
     session_user = frappe.session.user
-    if is_system_manager(session_user) or session_user == user:
+    if session_user == user or (is_system_manager(session_user) and not is_outranked_by(session_user, user)):
         with user_context("Administrator"):
             return generate_keys(user)
 

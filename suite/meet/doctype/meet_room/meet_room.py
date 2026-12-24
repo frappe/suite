@@ -582,6 +582,7 @@ class MeetRoom(Document):
             frappe.throw(_("Only hosts and co-hosts can convert meetings to E2EE"), frappe.PermissionError)
 
         self.recording_policy_lock()
+        self.flags.for_update = True
         self.reload()
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can convert meetings to E2EE"), frappe.PermissionError)
@@ -613,6 +614,11 @@ class MeetRoom(Document):
                 after_commit=True,
             )
 
+        call = media_route.load(self)
+        if call and call["state"] == "active" and not call.get("encrypted"):
+            from suite.meet.api import media
+
+            media.finish_call(self, call)
         return True
 
     @frappe.whitelist(methods=["POST"])

@@ -52,14 +52,11 @@ describe('on the new sync, a day-first sheet', { timeout: 20_000 }, () => {
     expect(book.displayValue('A1', MAIN)).toBe('25/12/2026')
   })
 
-  it.fails(
-    'finds dates as they are shown (L-187: reads.ts findInputs ignores the day-first order)',
-    async () => {
-      const { book, type } = await editor('dmy')
-      await type({ A1: '25/12/2026' })
-      expect(await book.findCells(MAIN, '25/12')).toEqual([{ row: 1, col: 1, input: '25/12/2026' }])
-    },
-  )
+  it('finds dates as they are shown', async () => {
+    const { book, type } = await editor('dmy')
+    await type({ A1: '25/12/2026' })
+    expect(await book.findCells(MAIN, '25/12')).toEqual([{ row: 1, col: 1, input: '25/12/2026' }])
+  })
 
   it('formats dates as they are shown', async () => {
     const { book, type } = await editor('dmy')
@@ -162,22 +159,31 @@ describe('on the new sync, changing the date order', { timeout: 20_000 }, () => 
     },
   )
 
-  it.fails(
-    'keeps a date that undo brings back (L-187: undo takes back the date order change first)',
-    async () => {
-      const ann = await editor('mdy')
-      await ann.type({ A1: '3/4/2026' })
-      await settle()
-      await ann.type({ A1: 'gone' })
-      await settle()
-      ann.setDayFirst(true)
-      await settle()
-      await ann.sync.undo()
-      await settle()
-      expect(await stored(ann.editor)).toEqual({ A1: '3/4/2026' })
-      expect(ann.sync.isDayFirst).toBe(true)
-    },
-  )
+  it('keeps a date that undo brings back, as the date order is not an undo step', async () => {
+    const ann = await editor('mdy')
+    await ann.type({ A1: '3/4/2026' })
+    await settle()
+    await ann.type({ A1: 'gone' })
+    await settle()
+    ann.setDayFirst(true)
+    await settle()
+    await ann.sync.undo()
+    await settle()
+    expect(await stored(ann.editor)).toEqual({ A1: '3/4/2026' })
+    expect(ann.sync.isDayFirst).toBe(true)
+  })
+
+  it('does not make the date order a step to undo', async () => {
+    const ann = await editor('mdy')
+    await ann.type({ A1: '3/4/2026' })
+    await settle()
+    await ann.sync.undo()
+    await settle()
+    ann.setDayFirst(true)
+    await settle()
+    expect((await ann.sync.undo()).done).toBe(false)
+    expect(ann.sync.isDayFirst).toBe(true)
+  })
 
   it('keeps a filter on text that only starts like a date', async () => {
     const ann = await editor('mdy')

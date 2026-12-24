@@ -1,8 +1,6 @@
 import uuid
-from unittest.mock import patch
 
 import frappe
-from frappe.installer import update_site_config
 from frappe.tests import IntegrationTestCase
 
 from suite import drive
@@ -29,13 +27,10 @@ class TestSheetsHelper(OpenSheet, IntegrationTestCase):
         ensure_user(OWNER)
         logged.ensure_tables()
         frappe.db.commit()
-        update_site_config("sheets_new_sync", "new")
-        cls.addClassCleanup(update_site_config, "sheets_new_sync", "None")
 
     def setUp(self):
         super().setUp()
         require_converter(self)
-        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
         if log.mode(sheets_content.APP) != "on":
             sheets_content.turn_on()
             frappe.db.commit()

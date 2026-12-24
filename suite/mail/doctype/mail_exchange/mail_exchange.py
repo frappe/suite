@@ -74,7 +74,7 @@ from suite.mail.utils.validation import (
 from suite.suite_core import suite_email
 from suite.utils import log_error, reconnect_on_failure
 from suite.utils.dt import parse_iso_datetime
-from suite.utils.file import compress_directory, extract_compressed_file
+from suite.utils.file import compress_directory, extract_compressed_file, require_readable_file
 from suite.utils.permissions import OwnerFromUser
 from suite.utils.user import is_administrator
 from suite.utils.validation import parse_json
@@ -614,6 +614,8 @@ class MailExchange(OwnerFromUser, Document):
 
         if self.operation == "Import":
             self.validate_import()
+            if self.import_file and not self.flags.get("ignore_permissions"):
+                require_readable_file(self.import_file)
         elif self.operation == "Export":
             self.validate_export()
 

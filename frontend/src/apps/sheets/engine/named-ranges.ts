@@ -194,6 +194,15 @@ export function createNamedRanges({
     if (changed) _notify()
   }
 
+  function dropSheet(name: string) {
+    const lc = String(name || '').toLowerCase()
+    const gone = Object.entries(_store).filter(
+      ([, e]) => String(e.sheet || '').toLowerCase() === lc,
+    )
+    for (const [k] of gone) delete _store[k]
+    if (gone.length) _notify()
+  }
+
   function _remap(sheet: string, mapCol: IndexMap | null, mapRow: IndexMap | null) {
     const lc = String(sheet || '').toLowerCase()
     let changed = false
@@ -248,6 +257,7 @@ export function createNamedRanges({
     followMove,
     renameSheet,
     deleteSheet,
+    dropSheet,
     snapshot,
     restore,
     setOnChange,

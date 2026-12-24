@@ -38,6 +38,7 @@ interface CallStatus {
   participants?: Record<string, string>
   chatAvatars?: Record<string, string>
   keys_revision?: number
+  next_call_encrypted?: boolean
 }
 
 export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
@@ -62,6 +63,7 @@ export function usePlatformConnection(
   meetingId: string,
   loading: Promise<AlternateMediaRoute>,
   reloadRoute: () => void,
+  onRestart: (tracks: MediaSnapshot['localTracks']) => void,
 ) {
   const session = useSession()
 
@@ -117,6 +119,7 @@ export function usePlatformConnection(
   const WAITING_POLL_MS = 2000
   const JOINED_POLL_MS = 5000
   const ENCRYPTION_WAIT_MS = 5000
+  const RESTART_RETRIES = 30
   const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
   const safeLeaveClient = () => {
     closeEncryption()
@@ -278,7 +281,9 @@ export function usePlatformConnection(
       queueMicrotask(() => {
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
+        if (latest.state === 'joined') joinedTracks = latest.localTracks
         if (latest.state !== 'closed' || latest.recovery === 'recovering') return
+        if (errorCodeOf(latest.error) === 'session_ended') return void finishEndedCall()
         telemetry.recordSessionCloseError(latest.error)
         closeCode.value = errorCodeOf(latest.error)
         state.value = 'closed'
@@ -317,10 +322,35 @@ export function usePlatformConnection(
   }
 
   let onAdmitted: (() => Promise<void>) | undefined
+  let joinedTracks: MediaSnapshot['localTracks'] = {}
+
+  async function finishEndedCall(status?: CallStatus) {
+    clearTimeout(poll)
+    const activation = ++epoch
+    const wasJoined = state.value === 'joined'
+    state.value = 'connecting'
+    status ??= await api<CallStatus>('status').catch(() => undefined)
+    await safeLeaveClient()
+    if (disposed || activation !== epoch) return
+    if (status?.next_call_encrypted && !route.value.end_to_end_encrypted) {
+      route.value = { ...route.value, end_to_end_encrypted: true }
+      if (wasJoined) onRestart(joinedTracks)
+      state.value = 'preview'
+      return enter({ retries: RESTART_RETRIES })
+    }
+    closeCode.value = 'session_ended'
+    state.value = 'closed'
+    error.value = messages().session_ended
+  }
 
   async function enter(
-    options: { name?: string; switchHere?: boolean; onJoined?: () => Promise<void> } = {},
-  ) {
+    options: {
+      name?: string
+      switchHere?: boolean
+      retries?: number
+      onJoined?: () => Promise<void>
+    } = {},
+  ): Promise<void> {
     if (disposed || state.value === 'connecting') return
     clearTimeout(poll)
     const activation = ++epoch
@@ -336,6 +366,7 @@ export function usePlatformConnection(
     try {
       await routeLoaded
       if (disposed || activation !== epoch) return
+      if (previous !== 'waiting') route.value = { ...route.value, call: null }
       let connect = await prepareClient(activation)
       if (!connect) return
       const entering = callParams()
@@ -354,6 +385,12 @@ export function usePlatformConnection(
         return
       }
       if (response.status === 'route_changed') {
+        if (options.retries) {
+          await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
+          if (disposed || activation !== epoch) return
+          state.value = 'preview'
+          return enter({ retries: options.retries - 1 })
+        }
         reloadRoute()
         return
       }
@@ -418,7 +455,8 @@ export function usePlatformConnection(
       await enter()
       return
     }
-    if (result.status === 'removed' || result.status === 'ended' || result.status === 'denied') {
+    if (result.status === 'ended') return finishEndedCall(result)
+    if (result.status === 'removed' || result.status === 'denied') {
       if (result.status === 'denied') {
         guestProof = undefined
         sessionStorage.removeItem(guestKey)
@@ -426,11 +464,7 @@ export function usePlatformConnection(
       closeCode.value = result.status
       state.value = 'closed'
       error.value =
-        result.status === 'denied'
-          ? __('Your request to join was declined.')
-          : result.status === 'ended'
-            ? messages().session_ended
-            : messages().removed
+        result.status === 'denied' ? __('Your request to join was declined.') : messages().removed
       await safeLeaveClient()
       return
     }

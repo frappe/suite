@@ -112,7 +112,7 @@
     "exceljs": "4.4.0",
     "file-saver": "^2.0.5",
     "firebase": "^12.2.1",
-    "frappe-ui": "github:frappe/frappe-ui#7847ec1cdf01ad30f06e67edc1f33bd66399f742",
+    "frappe-ui": "github:frappe/frappe-ui#597c5398a647285f6ab83220e4ccf54679f6c831",
     "hash-wasm": "^4.12.0",
     "hast-util-to-html": "^9.0.5",
     "idb-keyval": "^6.2.2",

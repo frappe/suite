@@ -23,7 +23,7 @@ from suite.sheets.content.tests.support import DEVELOP_BODY, in_job, require_con
 from suite.sheets.content.tests.test_pushes import call_route
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
 from suite.sheets.sync import contents, converts, fast_copies, node, places, rows, upgrades, versions
-from suite.sheets.sync.systems import new_sync_setting, system_of
+from suite.sheets.sync.systems import system_of
 from suite.sheets.sync.tests.support import (
     add_sheet,
     delete_sheet,
@@ -110,13 +110,12 @@ class TestConvertAll(IntegrationTestCase):
         finally:
             frappe.set_user(OWNER)
 
-    def hourly(self, *, setting: str = "new", running: bool | None = False) -> list[str] | None:
+    def hourly(self, *, running: bool | None = False) -> list[str] | None:
         """Run the hourly retry as the scheduler does; answer the sheets it queued, None when it queued nothing.
         `running` None reads the convert job's real state in the queue."""
         frappe.set_user("Administrator")
         try:
             with (
-                patch.dict(frappe.local.conf, sheets_new_sync=setting),
                 patch.object(converts, "is_job_enqueued", return_value=running)
                 if running is not None
                 else contextlib.nullcontext(),
@@ -132,13 +131,14 @@ class TestConvertAll(IntegrationTestCase):
             (call.args[0], call.kwargs["queue"], call.kwargs["job_id"], call.kwargs["deduplicate"]),
             ("suite.sheets.sync.converts.convert_all", "long", "suite-sheets-convert-all", True),
         )
+        self.assertTrue(call.kwargs["queued"])
         return call.kwargs["nodes"]
 
     def run_queued(self, queued: list[str], mine: list[str]) -> dict:
         """Run the queued convert on this test's sheets only, as the long worker would."""
         frappe.set_user("Administrator")
         try:
-            return converts.convert_all([node for node in queued if node in mine])
+            return converts.convert_all([node for node in queued if node in mine], queued=True)
         finally:
             frappe.set_user(OWNER)
 
@@ -155,7 +155,6 @@ class TestConvertAll(IntegrationTestCase):
         content.write(APP, sheet, type_in_first_cell("Typed after the conversion"))
         before = log.find(APP, sheet)
         self.assertNotEqual(self.body_rev_of(before.id), before.head_rev)
-        setting = new_sync_setting()
 
         outcome = self.convert_all([sheet])
 
@@ -169,7 +168,6 @@ class TestConvertAll(IntegrationTestCase):
         self.assertIn("Typed after the conversion", html)
         self.assertIn("Rent", html)
         self.assertIn("=Budget!B2*2", html)
-        self.assertEqual(new_sync_setting(), setting)
 
     def test_a_sheet_never_opened_on_todays_sync_converts_from_its_old_body(self):
         sheet = self.old_sheet(logged_in=False)
@@ -416,12 +414,11 @@ class TestConvertAll(IntegrationTestCase):
 
         self.assertIsNone(self.hourly(running=True))
 
-    def test_a_site_that_keeps_new_sheets_off_the_new_sync_queues_nothing(self):
-        self.old_sheet()
+    def test_a_site_whose_config_still_names_the_old_setting_retries_too(self):
+        old = self.old_sheet()
 
-        for setting in ("off", "test"):
-            with self.subTest(setting):
-                self.assertIsNone(self.hourly(setting=setting))
+        with patch.dict(frappe.local.conf, sheets_new_sync="off"):
+            self.assertIn(old, self.hourly())
 
     def test_an_import_waiting_to_start_is_not_queued(self):
         waiting, old = self.old_sheet(), self.old_sheet()
@@ -447,6 +444,49 @@ class TestConvertAll(IntegrationTestCase):
         (given_up,) = self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})
         self.assertIn(sheet, given_up)
         self.assertEqual((system_of(sheet), log.find(APP, sheet).mode), ("old", "active"))
+
+    def test_a_sheet_that_kills_the_convert_job_uses_up_its_tries_and_stops_holding_back_the_rest(self):
+        bad, good = self.old_sheet(), self.old_sheet()
+        convert = converts.convert
+
+        def killed_on_bad(node: str) -> list[str]:
+            if node == bad:
+                raise SystemExit("worker ran out of memory")
+            return convert(node)
+
+        with patch.object(converts, "convert", killed_on_bad):
+            for _ in range(converts.MAX_TRIES):
+                queued = self.hourly() or []
+                self.assertIn(bad, queued)
+                with self.assertRaises(SystemExit):
+                    self.run_queued(queued, [bad, good])
+                frappe.db.rollback()
+
+        queued = self.hourly() or []
+
+        self.assertNotIn(bad, queued)
+        self.assertIn(good, queued)
+        self.assertEqual(len(self.error_logs({"method": converts.STAYS, "reference_name": bad})), 3)
+        self.assertEqual(len(self.error_logs({"method": converts.GIVEN_UP, "reference_name": bad})), 1)
+        self.assertEqual(system_of(bad), "old")
+
+    def test_a_run_by_hand_charges_no_try_to_the_sheet_it_is_converting(self):
+        sheet = self.old_sheet()
+
+        def checked_mid_run(node: str) -> list[str]:
+            with (
+                patch.object(converts, "is_job_enqueued", return_value=False),
+                patch.object(frappe, "enqueue"),
+            ):
+                converts.retry_left()
+            raise SystemExit("stopped by hand")
+
+        with patch.object(converts, "convert", checked_mid_run), self.assertRaises(SystemExit):
+            self.convert_all([sheet])
+        frappe.db.rollback()
+
+        self.assertEqual(self.error_logs({"method": converts.STAYS, "reference_name": sheet}), [])
+        self.assertIn(sheet, self.hourly() or [])
 
     def test_a_third_failure_in_a_run_by_hand_also_names_the_sheet(self):
         sheet = self.old_sheet()
@@ -510,7 +550,6 @@ class TestConvertAll(IntegrationTestCase):
 
         frappe.set_user("Administrator")
         with (
-            patch.dict(frappe.local.conf, sheets_new_sync="new"),
             patch.object(converts, "is_job_enqueued", return_value=False),
             patch.object(frappe, "enqueue") as enqueue,
         ):

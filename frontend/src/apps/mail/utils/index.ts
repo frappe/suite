@@ -20,6 +20,7 @@ import {
 } from '@/apps/mail/utils/pendingRemovals'
 import { awaitRuns, claimRuns, offerRun, type Run } from '@/apps/mail/utils/runningActs'
 import { reportMutationError } from '@/platform/feedback'
+import { htmlText } from '@/platform/htmlText'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -68,11 +69,7 @@ export const raiseToast = (
     return toast.success(message, action || duration || secondaryAction ? options : undefined)
   }
 
-  const div = document.createElement('div')
-  div.innerHTML = message
-  const text =
-    div.textContent || div.innerText || __('Could not perform the action. Try again later.')
-  toast.error(text)
+  toast.error(htmlText(message) || __('Could not perform the action. Try again later.'))
 }
 
 export function raiseError(error: unknown): void {

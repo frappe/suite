@@ -115,6 +115,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private isActing = false
   private ownTabs: { n: number; edit: TabEdit }[] = []
   private copiedTabs = new Set<string>()
+  private spare: PageEdit[] = []
   private arranging: ((isShown: boolean) => void)[] = []
   private readonly undoing = new Set<{
     before: Set<string>
@@ -221,6 +222,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     if (edit.do !== 'duplicate') return
     this.copiedTabs.add(edit.sheet)
     this.edits.ids.copy(edit.from, edit.sheet)
+    queueMicrotask(() => this.settleCopies())
   }
 
   private showTab(edit: TabEdit): void {
@@ -248,12 +250,19 @@ export class EditorSync implements SheetSync, ServerEdits {
     return result
   }
 
-  private changedStores(): PageEdit[] {
+  private settleCopies(): void {
     const copied = this.copiedTabs
+    if (!copied.size) return
     this.copiedTabs = new Set()
-    return this.edits
+    const rest = this.edits
       .take(this.lists)
       .filter((edit) => !('sheet' in edit && edit.sheet && copied.has(edit.sheet)))
+    this.spare.push(...rest)
+  }
+
+  private changedStores(): PageEdit[] {
+    this.settleCopies()
+    return [...this.spare.splice(0), ...this.edits.take(this.lists)]
   }
 
   private sendUnsaid(): void {

@@ -29,9 +29,7 @@ class TestCalendarExchangeAndNotifications(StalwartIntegrationTestCase):
             for i, title in enumerate(titles)
         )
         ics = f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Suite Tests//EN\r\n{vevents}END:VCALENDAR\r\n"
-        file = frappe.get_doc(
-            {"doctype": "File", "file_name": "import.ics", "content": ics, "is_private": 1}
-        ).insert(ignore_permissions=True)
+        file = self.create_file(self.member, "import.ics", ics)
 
         with self.set_user(self.member.email):
             create_calendar_import(self.account, "ics", file.file_url)

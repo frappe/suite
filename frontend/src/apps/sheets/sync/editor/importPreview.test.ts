@@ -46,4 +46,15 @@ describe('the preview of a sheet being prepared', () => {
 
     expect(previewIn({ preview: { tabs } })).toEqual([{ name: 'Kept', cells: { C5: 'ok' } }])
   })
+
+  it('names each tab as the live sheet will, so the tab picked stays picked (L-55)', () => {
+    const tabs = ['Q1:Q2', 'Plan', 'plan', 'Q1_Q2'].map((name) => ({ name, rows: {} }))
+
+    expect(previewIn({ preview: { tabs } }).map((tab) => tab.name)).toEqual([
+      'Q1_Q2 (2)',
+      'Plan',
+      'plan (2)',
+      'Q1_Q2',
+    ])
+  })
 })

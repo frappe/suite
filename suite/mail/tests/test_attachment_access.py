@@ -54,3 +54,33 @@ class TestAttachmentAccess(IntegrationTestCase):
                 self.assertFalse(frappe.has_permission("File", ptype, self.file.name))
         with self.assertRaises(Forbidden):
             download_private_file(self.file.file_url)
+
+    def test_two_people_uploading_the_same_name_in_chunks_each_get_their_own_file(self):
+        def send(user: str, half: bytes, chunk_index: int):
+            chunk = {"chunk_index": str(chunk_index), "chunk_byte_offset": str(4 * chunk_index)}
+            with (
+                self.set_user(user),
+                upload_request(half, "plan.txt", total_chunk_count="2", total_file_size="8", **chunk),
+            ):
+                return upload_file()
+
+        send(UPLOADER, b"mine", 0)
+        send(OTHER, b"them", 0)
+
+        self.assertEqual(send(UPLOADER, b"MINE", 1).get_content(), b"mineMINE")
+        self.assertEqual(send(OTHER, b"THEM", 1).get_content(), b"themTHEM")
+
+    def test_someone_without_desk_access_cannot_upload_a_web_page(self):
+        visitor = frappe.get_doc(
+            doctype="User",
+            email=f"no-desk-{frappe.generate_hash(length=6)}@example.com",
+            first_name="No Desk",
+            user_type="Website User",
+            send_welcome_email=0,
+        ).insert(ignore_permissions=True)
+
+        with self.set_user(visitor.name):
+            with upload_request(b"<script></script>", "page.html"):
+                self.assertRaises(frappe.ValidationError, upload_file)
+            with upload_request(b"hello", "note.txt"):
+                self.assertEqual(upload_file().file_name, "note.txt")

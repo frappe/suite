@@ -151,9 +151,7 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                     )
 
     def test_failed_import_can_be_retried(self):
-        missing = frappe.get_doc(
-            {"doctype": "File", "file_name": "empty.zip", "content": b"not an archive", "is_private": 1}
-        ).insert(ignore_permissions=True)
+        missing = self.create_file(self.member, "empty.zip", b"not an archive")
 
         with self.set_user(self.member.email):
             create_mail_import(self.account, "mbox", missing.file_url, mailbox=self.inbox)
