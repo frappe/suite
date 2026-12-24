@@ -1617,9 +1617,11 @@ const exporter = useExportImport({
   holdSaves: (run) => collab.holdCommits(run),
   askLocation: (file) => importLocationRef.value?.ask(file) ?? Promise.resolve(null),
   deleteSheet: (name) => deleteSheetAndNames(name),
-  clearLooks: (name, { names = false } = {}) => {
-    _sheetTabs.clearLooks(name)
-    if (names) dropSheetNames(name)
+  reorderSheets: (names) => _sheetTabs.reorderSheets(names),
+  clearLooks: (name) => _sheetTabs.clearLooks(name),
+  dropNames: (name) => {
+    namedRanges.dropSheet(name)
+    _syncDefinedNames()
   },
   getActiveCell: () => parseCellId(grid?.getActiveCell?.() || 'A1'),
   flush: async () => {

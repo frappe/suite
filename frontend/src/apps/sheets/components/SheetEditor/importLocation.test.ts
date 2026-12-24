@@ -70,6 +70,7 @@ function importer(ed: Editor, where: ImportLocation, { current = 'Main', at = 'A
     return maxRow < 0 ? null : { maxRow, maxCol }
   }
   const asked: number[] = []
+  const dropped: string[] = []
   const facts: unknown[] = []
   const io = useExportImport({
     cells: {
@@ -102,7 +103,9 @@ function importer(ed: Editor, where: ImportLocation, { current = 'Main', at = 'A
     getTabColors: () => stores.tabColors,
     renameSheet: tabs.renameSheet,
     deleteSheet: tabs.deleteSheet,
+    reorderSheets: tabs.reorderSheets,
     clearLooks: tabs.clearLooks,
+    dropNames: (sheet: string) => dropped.push(sheet),
     getActiveCell: () => parseCellId(at),
     askLocation: async (file: { sheets: number }) => {
       asked.push(file.sheets)
@@ -120,7 +123,7 @@ function importer(ed: Editor, where: ImportLocation, { current = 'Main', at = 'A
       return out
     },
   })
-  return { ...io, asked, facts, tabs }
+  return { ...io, asked, facts, tabs, dropped }
 }
 
 async function twoPeople() {
@@ -225,17 +228,21 @@ describe('import location choices', { timeout: 30_000 }, () => {
     expect(await shownIn(ben, 'Main (2)')).toEqual({ A1: 'new' })
   })
 
-  it("replaces the spreadsheet: the file's sheets only, same names reused in place, and one undo brings the old back", async () => {
+  it("replaces the spreadsheet: the file's sheets only, in the file's order, same names reused in place, old names dropped, and one undo brings the old back", async () => {
     const { ann, ben } = await twoPeople()
     const io = importer(ann, 'replaceBook')
     const file = await xlsx({ Plan: [['p']], Main: [['new', { f: 'Plan!A1' }]] })
     await io.importXLSX(picked(file, 'book.xlsx'))
-    await vi.waitFor(() => expect(ben.client.sheets).toEqual(['Main', 'Plan']))
+    await vi.waitFor(() => expect(ben.client.sheets).toEqual(['Plan', 'Main']))
+    expect(ann.client.sheets).toEqual(['Plan', 'Main'])
+    expect(io.tabs.sheetNames.value).toEqual(['Plan', 'Main'])
+    expect(io.dropped.toSorted()).toEqual(['Data', 'Main'])
     expect(await shownIn(ben, 'Main', true)).toEqual({ A1: 'new new', B1: '=Plan!A1 p' })
     expect(await shownIn(ben, 'Plan')).toEqual({ A1: 'p' })
 
     await undone(ann)
-    expect(ben.client.sheets).toEqual(['Main', 'Data'])
+    await vi.waitFor(() => expect(ben.client.sheets).toEqual(['Main', 'Data']))
+    expect(ann.client.sheets).toEqual(['Main', 'Data'])
     expect(await shownIn(ben, 'Main')).toEqual({ A1: 'old', B2: '15%' })
     expect(await shownIn(ben, 'Data')).toEqual({ A1: 'kept' })
   })

@@ -175,7 +175,9 @@ function _cellIn(cell) {
  * @param {<T>(run: () => Promise<T>) => Promise<T>} [opts.holdSaves] – runs an import as one change, saved after it ends
  * @param {(file: import('./importLocation').ImportFileInfo) => Promise<import('./importLocation').ImportLocation | null>} [opts.askLocation] – asked with the file's name, sheet count and names, row count and the current tab, cell, last used row and tab count; says where the file's data goes; null cancels the import
  * @param {(name: string) => boolean} [opts.deleteSheet] – deletes a sheet, as its tab menu does
- * @param {(name: string, opts?: { names?: boolean }) => void} [opts.clearLooks] – drops a sheet's formats, merges, rules, notes, objects and sizes, keeping its cells; names: also its named ranges
+ * @param {(names: string[]) => void} [opts.reorderSheets] – puts the tabs in this order, as dragging them does
+ * @param {(name: string) => void} [opts.clearLooks] – drops a sheet's formats, merges, rules, notes, objects and sizes, keeping its cells
+ * @param {(name: string) => void} [opts.dropNames] – drops the named ranges on a sheet, for a file that replaces the spreadsheet
  * @param {() => { row: number, col: number } | null} [opts.getActiveCell] – the selected cell
  */
 export function useExportImport({
@@ -205,7 +207,9 @@ export function useExportImport({
   holdSaves = (run) => run(),
   askLocation,
   deleteSheet,
+  reorderSheets,
   clearLooks,
+  dropNames,
   getActiveCell,
 }) {
   function _fileName(ext) {
@@ -457,7 +461,8 @@ export function useExportImport({
     const { targets, gone } = replaces(where)
       ? await _replacing(names, where)
       : await _inserting(names)
-    await _ingestWorkbook(wb, await _zip(buf), targets, gone)
+    const order = where === 'replaceBook' ? targets.map((t) => t.name) : null
+    await _ingestWorkbook(wb, await _zip(buf), targets, gone, order)
     return targets.length
   }
 
@@ -496,7 +501,8 @@ export function useExportImport({
 
   async function _reuse(name, withNames) {
     const had = (await cells.usedCells?.(name)) ?? []
-    clearLooks?.(name, { names: withNames })
+    clearLooks?.(name)
+    if (withNames) dropNames?.(name)
     return { name, had, wrote: new Set() }
   }
 
@@ -520,7 +526,18 @@ export function useExportImport({
     if (!gone.length) return
     await cells.idle().catch(() => {})
     syncNames?.()
-    for (const name of gone) deleteSheet?.(name)
+    for (const name of gone) {
+      dropNames?.(name)
+      deleteSheet?.(name)
+    }
+  }
+
+  async function _ordered(order) {
+    await cells.idle().catch(() => {})
+    syncNames?.()
+    const now = sheetNames()
+    if (now.length === order.length && now.every((name, i) => name === order[i])) return
+    reorderSheets?.(order)
   }
 
   async function _pasteAt(sn, where) {
@@ -547,7 +564,7 @@ export function useExportImport({
     }
   }
 
-  async function _ingestWorkbook(wb, zip, targets, gone) {
+  async function _ingestWorkbook(wb, zip, targets, gone, order = null) {
     const stores = _stores(wb)
     const heights = zip && (await _customHeights(zip))
     const sheets = wb.worksheets.slice(0, targets.length)
@@ -577,6 +594,7 @@ export function useExportImport({
       }
       if (zip) await _ingestCharts(zip, renames, views)
       await _dropSheets(gone)
+      if (order) await _ordered(order)
     } finally {
       await cells.idle().catch(() => {})
       syncNames?.()
