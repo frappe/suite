@@ -142,12 +142,12 @@ function navigateTo(event: MouseEvent) {
   left: 0;
   bottom: calc(100% + 12px);
   width: min(160px, calc(100vw - 32px));
-  height: 96px;
+  @apply h-24;
   overflow: hidden;
   border: 1px solid var(--outline-elevation-2);
-  border-radius: 12px;
+  @apply rounded-6;
   background: var(--draw-paper, var(--surface-base));
-  box-shadow: var(--shadow-2xl);
+  @apply shadow-xl;
   cursor: crosshair;
   touch-action: manipulation;
 }

@@ -1683,6 +1683,18 @@ const stopFitOnOpen = watch(
   },
 )
 
+const showsEmptyHint = computed(
+  () =>
+    shown.value &&
+    editable.value &&
+    !allShapes.value.length &&
+    !pendingRectangle.value &&
+    !pendingLine.value &&
+    !pendingText.value &&
+    !pendingDraw.value &&
+    !textEditor.value,
+)
+
 function centroid(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
@@ -4475,6 +4487,14 @@ onBeforeUnmount(() => {
     />
     <div v-if="!shown" class="canvas-loading" role="status" :aria-label="__('Opening drawing')">
       <LoadingIndicator class="size-5 text-ink-gray-5" />
+      <p class="text-p-sm text-ink-gray-5">{{ __('Opening drawing…') }}</p>
+    </div>
+    <div v-if="showsEmptyHint" class="canvas-empty-hint" data-empty-hint>
+      <span class="lucide-shapes size-6 text-ink-gray-4" aria-hidden="true" />
+      <p class="text-base text-ink-gray-5">{{ __('Pick a tool above to start drawing') }}</p>
+      <p class="text-p-sm text-ink-gray-5">
+        {{ __('Or press R for a rectangle, T for text, P to draw freely') }}
+      </p>
     </div>
     <svg
       class="canvas-surface"
@@ -4731,9 +4751,7 @@ onBeforeUnmount(() => {
           :y="marquee.y"
           :width="marquee.width"
           :height="marquee.height"
-          fill="#4285f422"
-          stroke="#4285f4"
-          vector-effect="non-scaling-stroke"
+          class="selection-marquee"
         />
         <template v-if="lassoOutline.length > 1">
           <path
@@ -4757,7 +4775,7 @@ onBeforeUnmount(() => {
         <LaserTrail
           ref="eraserTrail"
           :scale="viewport.scale"
-          color="rgb(23 23 23 / 22%)"
+          color="var(--draw-eraser-trail)"
           :radius="2.5"
           :duration="200"
         />
@@ -5137,39 +5155,35 @@ onBeforeUnmount(() => {
 <style scoped>
 .command-feedback {
   position: absolute;
-  left: 16px;
-  bottom: 68px;
+  @apply left-4 bottom-17;
   max-width: min(440px, calc(100% - 32px));
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--surface-base);
+  @apply py-2.5 px-3 rounded-4;
+  background: var(--surface-elevation-2);
   color: var(--ink-gray-9);
-  font-size: 13px;
-  box-shadow: var(--shadow-sm);
+  @apply text-sm;
+  box-shadow: var(--draw-panel-shadow);
   pointer-events: none;
 }
 .property-toolbar {
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 6px;
+  @apply gap-1.5;
   right: auto;
-  bottom: 16px;
+  @apply bottom-4;
   left: 50%;
   z-index: 1;
   width: max-content;
   max-width: calc(100% - 32px);
-  height: 38px;
-  padding: 4px;
+  @apply h-9 p-1;
   overflow-x: auto;
   scrollbar-width: none;
   white-space: nowrap;
   transform: translateX(-50%);
-  border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
+  @apply rounded-5;
   background: var(--surface-elevation-2);
   color: var(--ink-gray-8);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--draw-panel-shadow);
   pointer-events: none;
 }
 .property-toolbar::-webkit-scrollbar {
@@ -5179,28 +5193,22 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 .property-toolbar :deep(.property-text-control--size input) {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 6px;
+  @apply h-7 min-h-7 py-0 px-1.5;
   text-align: center;
   pointer-events: auto;
 }
 .property-size-chevron {
-  width: 12px;
-  height: 12px;
+  @apply size-3;
   flex: 0 0 auto;
 }
 .property-color-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  @apply gap-1.5;
   flex: 0 0 auto;
 }
 .property-color {
-  width: 28px !important;
-  height: 28px !important;
-  padding: 0 6px;
-  border-radius: 6px !important;
+  @apply !size-7 py-0 px-1.5 !rounded-3;
 }
 .property-color :deep(.truncate) {
   display: none;
@@ -5218,15 +5226,10 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 .property-toolbar :deep(.property-tool) {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
+  @apply size-7 min-w-7 p-0 rounded-3;
 }
 .property-toolbar :deep(.property-tool-icon) {
-  width: 16px;
-  height: 16px;
+  @apply size-4;
   flex: 0 0 auto;
 }
 .property-toolbar :deep(.property-tool[data-state='active']) {
@@ -5237,18 +5240,14 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .property-toolbar :deep(.property-text-control--font) {
-  width: 116px;
+  @apply w-29;
 }
 .property-toolbar :deep(.property-text-control--size) {
   flex: 0 0 60px;
-  width: 60px;
-  min-width: 60px;
-  max-width: 60px;
+  @apply w-15 min-w-15 max-w-15;
 }
 .property-text-control :deep(button) {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 8px;
+  @apply h-7 min-h-7 py-0 px-2;
 }
 :global(
   body:has(.property-text-control--font[data-state='open']):not(
@@ -5266,7 +5265,7 @@ onBeforeUnmount(() => {
       ~ div [data-slot='content'][role='listbox']
     )
 ) {
-  width: 116px !important;
+  @apply !w-29;
   min-width: 0 !important;
 }
 :global(
@@ -5287,9 +5286,7 @@ onBeforeUnmount(() => {
     )
     [data-slot='content'][role='listbox']
 ) {
-  width: 116px !important;
-  min-width: 116px;
-  max-width: 116px;
+  @apply !w-29 min-w-29 max-w-29;
 }
 :global(
   body:has(.property-text-control--size[data-state='open'])
@@ -5297,7 +5294,7 @@ onBeforeUnmount(() => {
       :has(~ div [data-slot='content'][role='listbox'])
     )
 ) {
-  width: 60px !important;
+  @apply !w-15;
   min-width: 0 !important;
 }
 :global(
@@ -5307,9 +5304,7 @@ onBeforeUnmount(() => {
     )
     [data-slot='content'][role='listbox']
 ) {
-  width: 60px !important;
-  min-width: 60px;
-  max-width: 60px;
+  @apply !w-15 min-w-15 max-w-15;
 }
 :global(
   body:has(.property-text-control--font[data-state='open'])
@@ -5319,7 +5314,7 @@ onBeforeUnmount(() => {
   body:has(.property-text-control--size[data-state='open'])
     > div:has(> [data-slot='content'][role='listbox'])
 ) {
-  bottom: 50px !important;
+  @apply !bottom-12.5;
   height: auto !important;
   min-height: 0 !important;
   max-height: calc(100vh - 72px) !important;
@@ -5336,14 +5331,12 @@ onBeforeUnmount(() => {
 }
 @container draw-canvas (max-width: 760px) {
   .property-toolbar {
-    right: 16px;
-    bottom: 64px;
-    left: 16px;
+    @apply right-4 bottom-16 left-4;
     width: auto;
     transform: none;
   }
   .property-toolbar :deep(.property-text-control--font) {
-    width: 104px;
+    @apply w-26;
   }
 }
 @media (max-width: 600px) {
@@ -5360,32 +5353,22 @@ onBeforeUnmount(() => {
 }
 .history-controls {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  @apply right-4 bottom-4;
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 5px;
-  height: 36px;
-  padding: 3px;
-  border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
+  @apply gap-1 h-9 p-1 rounded-5;
   background: var(--surface-elevation-2);
   color: var(--ink-gray-8);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--draw-panel-shadow);
 }
 
 .history-controls :deep(button) {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
+  @apply size-7 min-w-7 p-0 rounded-3;
 }
 
 .history-control-icon {
-  width: 16px;
-  height: 16px;
+  @apply size-4;
   stroke-width: 1.5;
 }
 
@@ -5393,6 +5376,7 @@ onBeforeUnmount(() => {
   --draw-paper: var(--surface-base);
   --draw-ink: var(--ink-gray-9);
   --selection-blue: var(--ink-blue-5);
+  --draw-eraser-trail: color-mix(in srgb, var(--draw-ink) 22%, transparent);
 
   container: draw-canvas / inline-size;
   position: relative;
@@ -5412,8 +5396,23 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  @apply gap-2;
+}
+
+.canvas-empty-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  @apply gap-2 px-6;
+  text-align: center;
+  pointer-events: none;
 }
 
 .canvas-surface.is-hidden,
@@ -5505,14 +5504,12 @@ onBeforeUnmount(() => {
   position: absolute;
   z-index: 3;
   max-width: min(280px, calc(100% - 32px));
-  padding: 6px 10px;
+  @apply py-1.5 px-2.5;
   overflow: hidden;
-  border-radius: 7px;
+  @apply rounded-4;
   background: var(--surface-gray-10);
   color: var(--ink-base);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
+  @apply text-sm-semibold leading-5;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5523,25 +5520,21 @@ onBeforeUnmount(() => {
   position: absolute;
   bottom: -5px;
   left: 50%;
-  width: 10px;
-  height: 10px;
+  @apply size-2.5;
   background: var(--surface-gray-10);
   content: '';
   transform: translateX(-50%) rotate(45deg);
 }
 .crop-hint {
   position: absolute;
-  top: 72px;
+  @apply top-18;
   left: 50%;
   z-index: 3;
-  margin: 0;
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: var(--surface-base);
-  box-shadow: var(--shadow-sm);
+  @apply m-0 py-1.5 px-2.5 rounded-4;
+  background: var(--surface-elevation-2);
+  box-shadow: var(--draw-panel-shadow);
   color: var(--ink-gray-8);
-  font-size: 13px;
-  line-height: 20px;
+  @apply text-sm leading-5;
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -5580,7 +5573,7 @@ onBeforeUnmount(() => {
 }
 
 .crop-mask {
-  fill: rgb(0 0 0 / 42%);
+  @apply fill-black-overlay-400;
   fill-rule: evenodd;
 }
 .crop-frame {
@@ -5633,7 +5626,7 @@ onBeforeUnmount(() => {
   text-align: center;
   box-sizing: border-box;
   overflow: hidden;
-  padding: 0;
+  @apply p-0;
   resize: none;
   outline: 0 !important;
 }
@@ -5650,6 +5643,13 @@ onBeforeUnmount(() => {
 .drawn-ellipse.is-pending,
 .drawn-line.is-pending {
   stroke-dasharray: 4 3;
+}
+
+.selection-marquee {
+  fill: color-mix(in srgb, var(--selection-blue) 13%, transparent);
+  stroke: var(--selection-blue);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
 }
 
 .selection-outline {
@@ -5729,8 +5729,7 @@ onBeforeUnmount(() => {
   position: absolute;
   z-index: 1;
   display: flex;
-  width: 20px;
-  height: 20px;
+  @apply size-5;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--selection-blue);
@@ -5773,47 +5772,37 @@ onBeforeUnmount(() => {
 
 .viewport-panel {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
+  @apply left-4 bottom-4;
   z-index: 1;
-  border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
+  @apply rounded-5;
   background: var(--surface-elevation-2);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--draw-panel-shadow);
 }
 .viewport-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  height: 36px;
-  padding: 3px;
+  @apply gap-1 h-9 p-1;
 }
 .viewport-controls :deep(button) {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 6px;
+  @apply size-7 min-w-7 p-0 rounded-3;
 }
 
 .viewport-controls :deep(.zoom-reset) {
-  width: 56px;
+  @apply w-14;
 }
 
 .zoom-label {
-  min-width: 40px;
+  @apply min-w-10;
   color: var(--ink-gray-8);
   font-family: InterVar, ui-sans-serif, system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: normal;
+  @apply text-xs;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .viewport-control-icon {
-  width: 16px;
-  height: 16px;
+  @apply size-4;
   stroke-width: 1.5;
 }
 
@@ -5821,11 +5810,7 @@ onBeforeUnmount(() => {
   .property-toolbar,
   .history-controls,
   .viewport-controls {
-    height: 52px;
-  }
-
-  .property-toolbar {
-    padding: 3px;
+    @apply h-13;
   }
 
   .property-toolbar :deep(.property-color),
@@ -5833,19 +5818,15 @@ onBeforeUnmount(() => {
   .property-toolbar :deep(.color-trigger--property),
   .history-controls :deep(button),
   .viewport-controls :deep(button) {
-    width: 44px !important;
-    min-width: 44px;
-    height: 44px !important;
-    min-height: 44px;
+    @apply !size-11 min-w-11 min-h-11;
   }
 
   .property-text-control :deep(button) {
-    height: 44px;
-    min-height: 44px;
+    @apply h-11 min-h-11;
   }
 
   .viewport-controls :deep(.zoom-reset) {
-    width: 56px !important;
+    @apply !w-14;
   }
 }
 
