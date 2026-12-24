@@ -23,6 +23,11 @@ for setting in \
 done
 pilot -b frappe-bench init
 
+# A job that seeds goes on to start a server of its own, on the same port and from data of its own.
+mariadb-admin "${db[@]}" shutdown
+while [[ -e "$RUNNER_TEMP/mysql.pid" ]]; do sleep 0.1; done
+rm -rf "$RUNNER_TEMP/mysql"
+
 cd "$bench"
 uv pip install --quiet --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4" -e "$GITHUB_WORKSPACE"
 uv pip uninstall --quiet --python env/bin/python suite
