@@ -19,6 +19,7 @@ pattern() {
     files) echo "$app_shell|frontend/(?!src/apps/(meet|mail|calendar)/|src/shims/)|suite/(?!meet/|mail/|calendar/|public/meet/)|e2e/unified-frontend/" ;;
     drive) echo "$app_shell|frontend/(packages|src/apps/(drive|writer|sheets|slides|draw))/|suite/(content|drive|writer|slides|sheets|draw|public/(drive|slides))/|e2e/drive-backed-apps/" ;;
     meet) echo "$app_shell|frontend/src/(apps/(meet|calendar)|shims)/|suite/(meet|calendar|public/meet)/|realtime/|e2e/meet/" ;;
+    realtime) echo 'realtime/' ;;
     *) echo "Unknown area $1" >&2; exit 2 ;;
   esac
 }
