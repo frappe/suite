@@ -178,7 +178,7 @@ async function joinHostAndGuest(
 	await Promise.all(
 		[hostPage, guest.page].map((page) =>
 			expect(page.locator("[data-testid^='participant-tile-']")).toHaveCount(2, {
-				timeout: meetingReadyTimeout,
+				timeout: 15_000,
 			}),
 		),
 	);

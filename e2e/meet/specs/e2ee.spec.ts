@@ -199,7 +199,7 @@ test.describe("E2EE", () => {
 				});
 
 				const hostErrors = capturePageErrors(hostPage);
-				const guestErrors = capturePageErrors(guest.page, ["refresh_sfu_token", "403 (FORBIDDEN)"]);
+				const guestErrors = capturePageErrors(guest.page, ["refresh_sfu_token", "a status of 403"]);
 				await guest.joinAsGuest(meetingId, guestName);
 
 				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
@@ -247,7 +247,7 @@ test.describe("E2EE", () => {
 				});
 				await expect(guest.page.getByRole("toolbar", { name: "Meeting controls" })).toBeVisible();
 
-				const teardownErrors = ["request_consumer_keyframe", "refresh_sfu_token", "403 (FORBIDDEN)"];
+				const teardownErrors = ["request_consumer_keyframe", "refresh_sfu_token", "a status of 403"];
 				const hostErrors = capturePageErrors(hostPage, teardownErrors);
 				const guestErrors = capturePageErrors(guest.page, teardownErrors);
 
@@ -381,7 +381,7 @@ test.describe("E2EE", () => {
 
 		const guestErrors = capturePageErrors(guest.page, [
 			"refresh_sfu_token",
-			"403 (FORBIDDEN)",
+			"a status of 403",
 			"request_consumer_keyframe",
 			"ERR_INTERNET_DISCONNECTED",
 			"Firefox can’t establish a connection to the server",

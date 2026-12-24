@@ -9,7 +9,7 @@ shards() { local i; for ((i = 1; i <= $2; i++)); do echo "${1:+$1 }$i/$2"; done;
 answer() { echo "$1=$(jq -Rsc 'split("\n") | map(select(. != ""))')" | tee -a "$GITHUB_OUTPUT"; }
 
 # The organisation runs some twenty jobs at once, so more shards than these wait for each other.
-units=2 backend=3 unified=4 drive=3 meet=7
+units=2 backend=3 unified=4 drive=3 meet=8
 if changed every_unit; then units=3; fi
 # One job of our box has the cores of several of those.
 if [[ -z "${HOSTED:-}" ]]; then units=1 backend=2; fi
