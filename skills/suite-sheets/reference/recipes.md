@@ -13,7 +13,7 @@ For "upload this Excel file and convert it", make the three calls of the guide's
 
 After an import:
 
-- The spreadsheet converts first. Until then, a read answers "This spreadsheet is not converted yet". Read again in a minute.
+- A background job types the cells in first. Until then, a read answers "This spreadsheet is not converted yet". Read again in a minute.
 - A workbook of over 200 sheets keeps its first 200 and drops the rest, with no refusal. Tell the user when the file has more.
 - The file stays in Drive beside the spreadsheet. Trash it only when the user asks.
 
