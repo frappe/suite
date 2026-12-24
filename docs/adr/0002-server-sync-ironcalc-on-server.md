@@ -13,7 +13,7 @@ Written December 2026. The decision was carried out:
 
 - **Sheets runs on server sync.** The server saves the changes in one order. Every browser opens a sheet from a saved copy and the changes after it, with IronCalc in a Web Worker. The code is in `suite/sheets/sync/` and `frontend/src/apps/sheets/sync/`.
 - **The browser has no Yjs editor.** Since [#2017](https://github.com/frappe/suite/pull/2017) the editor does not open an old sheet and does not read a Yjs document. A sheet that has not moved shows a notice. The user can download it as .xlsx and import it again.
-- **Old Yjs data and the code that reads it are kept on purpose,** as a fallback. `frontend/src/apps/sheets/collab/` holds the readers. They read an old Yjs sheet so that a job can move it to server sync. The old tables stay in the database. A later change is planned to remove them, after a backup. A version saved before the move can still be previewed and downloaded. It cannot be copied.
+- **Old Yjs data and the code that reads it are kept on purpose,** as a fallback. `frontend/src/apps/sheets/collab/` holds the readers. They read an old Yjs sheet so that a job can move it to server sync. The old tables stay in the database. A later change may remove them, after a backup. A version saved before the move is not shown in the browser: its preview asks the user to make a copy, and the server converts that version for the copy.
 - **Writer and Slides stay on Yjs.** Nothing here touches the shared content layer.
 
 The steps in [The work, in order](#the-work-in-order) have a note on each.

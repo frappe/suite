@@ -64,7 +64,7 @@ Nothing changes the workbook except a command passed to `client.dispatch()`. A c
 
 ### How this meets server sync
 
-The commands above are how the engine in the worker is changed. They are not what is sent to the server. A user action reaches the server as a **change** with ids for rows, columns and tabs ([ADR 0005, "A change"](../../docs/adr/0005-design-server-sync.md#a-change)). `fe/sync/editor/` turns an action into a change, and applies every change that arrives, in rev order, to the workbook in this worker. `fe/sync/engine.ts` and `fe/sync/workbook.ts` hold the parts of the engine that server sync needs, such as the text that IronCalc gives back changed (`cellText`). The same IronCalc build runs in short Node jobs on the server.
+The commands above are how the engine in the worker is changed. They are not what is sent to the server. A user action reaches the server as a **change** with ids for rows, columns and tabs ([ADR 0005, "A change"](../../docs/adr/0005-design-server-sync.md#a-change)). `fe/sync/editor/` turns an action into a change, and applies every change that arrives, in rev order, to the workbook in this worker. `fe/sync/engine.ts` and `fe/sync/workbook.ts` hold the parts of the engine that server sync needs, such as the text that IronCalc gives back changed (`cellText`). A moved sheet runs in `fe/sync/editor/worker.ts`, which hosts `core/worker.ts`'s `createWorkerHost` together with the sync session. The same IronCalc build runs in short Node jobs on the server.
 
 ### Reading values
 
@@ -85,7 +85,7 @@ IronCalc decides what typed text means. `1,000` is the number 1000, `$1,000` is 
 
 - **Whole-workbook recalculation.** IronCalc has no dependency graph: every applied change recalculates every formula. ADR 0001 measured about 90 ms for 100,000 simple cells and about 9 s for heavy sheets. The worker keeps the page responsive; `batch` keeps paste, fill and load to one recalculation. Incremental recalculation is upstream work, not part of this spec.
 - **Pinned engine.** An upgrade of `@ironcalc/wasm` must pass the gate tests in `fe/core/ironcalc-gate/`: Excel-verified answers, seeded random formulas, and a body saved by the earlier version. A raise of the version also raises `APPLY_VERSION`, so open tabs reload ([ADR 0005, "Apply version"](../../docs/adr/0005-design-server-sync.md#apply-version)).
-- **Few engine imports.** The grid and the feature layers reach the engine only through `client` and `cell-provider`. Only `fe/core/`, `fe/sync/`, `fe/surface/recovery.ts` and the job entry `fe/collab/converter-entry.ts` import `@ironcalc/wasm`.
+- **Few engine imports.** The grid and the feature layers reach the engine only through `client` and `cell-provider`. Only `fe/core/`, `fe/sync/`, `fe/surface/recovery.ts`, the job entry `fe/collab/converter-entry.ts` and test helpers import `@ironcalc/wasm`.
 
 ### Deleting rows and columns
 

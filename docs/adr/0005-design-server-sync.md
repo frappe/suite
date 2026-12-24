@@ -10,7 +10,7 @@ This file was `0002-design-server-sync.md`. It has the number 0005 so that each 
 
 Results marked A1 to A12 come from the [appendix](#appendix-measurements). Limits, targets and settings are choices, not results. Paths are relative to the suite repo.
 
-**State of the design.** Sheets runs on this design. The browser has no Yjs editor any more: it opens a sheet only from a saved copy and the changes after it. The measurements in the appendix were taken on the Yjs system. In the appendix, "today" means that system as it was when the measurement was made. The parts that describe how a sheet moved from the old system to this one, and the way back, are marked "Moving to server sync" below.
+**State of the design.** Sheets runs on this design. The browser has no Yjs editor any more: it opens a sheet only from a saved copy and the changes after it. The measurements in the appendix were taken on the Yjs system. In the appendix, "today" means that system as it was when the measurement was made. In the sections "Which system a sheet uses", "Web addresses" and "Moving a sheet", "today's system" means the old Yjs system. Those sections describe how a sheet moves from it to this one. The way back that "Moving a sheet" describes no longer exists in the browser: since #2017 it cannot open a Yjs sheet.
 
 ## Where the code lives
 
@@ -208,7 +208,7 @@ An agent's write becomes a change through the same Node code and the same save a
 4. In one transaction, with the old row locked: the old rev must still be R, the old row becomes `moved` and the new row becomes live. Live rooms move too, so open tabs ask the server again.
 5. An open tab is told in words it already knows. A pull gets the `rebuild` frame, which makes it reopen. A save gets 409 `moved`, which keeps its unsent edits as a recovery copy.
 
-**Back:** with no new changes, delete the new row and make the old one active. With new changes, today's converter builds a Yjs document from the new contents. That works up to the old 4 MiB limit, about 100,000 filled cells.
+**Back (no longer possible since #2017, because the browser cannot open a Yjs sheet):** with no new changes, delete the new row and make the old one active. With new changes, today's converter builds a Yjs document from the new contents. That works up to the old 4 MiB limit, about 100,000 filled cells.
 
 ## Known limits
 
