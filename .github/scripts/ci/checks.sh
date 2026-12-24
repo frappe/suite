@@ -16,7 +16,8 @@ typecheck() { node scripts/typecheck.mjs; }
 typecheck_sheets() { pnpm typecheck:sheets; }
 typecheck_e2e() { cd e2e; yarn install --frozen-lockfile --non-interactive; yarn typecheck; }
 oxlint() { pnpm exec oxlint --threads=4 --quiet .; }
-eslint() { node scripts/lint.mjs; }
+# Without its cache it takes 3 GB, which beside oxlint's 2 GB comes close to what the box gives a runner.
+eslint() { settled oxlint; node scripts/lint.mjs; }
 untranslated() { pnpm check:untranslated; }
 formatting() { pnpm format:check; }
 policy() {

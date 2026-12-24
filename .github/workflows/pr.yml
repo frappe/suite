@@ -154,17 +154,18 @@ jobs:
               FRONTEND: ${{ steps.changed.outputs.frontend }}
               PYTHON: ${{ steps.changed.outputs.python }}
               BUILD: ${{ steps.build.outputs.build }}
-          # It has findings already, so it reports without failing. Knip exits with 1 for findings and more for its own errors.
-          - name: Report unused code
-            if: steps.changed.outputs.frontend == '1'
-            run: |
-              for workspace in root e2e sfu-server; do
-                nice pnpm knip:$workspace || [[ $? == 1 ]]
-              done
           # The box's image has a bench. On GitHub's runners the jobs that bring one up for the tests do this.
           - name: Check the backend
             if: ${{ !env.HOSTED && steps.changed.outputs.backend == '1' }}
             run: bash .github/scripts/ci/backend.sh checks && bash .github/scripts/ci/backend-checks.sh 1/1
+      # It has findings already, so it reports without failing. Knip exits with 1 for findings and more for its own errors.
+      # After the checks and not beside them, because together they can take more memory than the box gives a runner.
+      - name: Report unused code
+        if: ${{ !cancelled() && steps.changed.outputs.frontend == '1' }}
+        run: |
+          for workspace in root e2e sfu-server; do
+            pnpm knip:$workspace || [[ $? == 1 ]]
+          done
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         with:
