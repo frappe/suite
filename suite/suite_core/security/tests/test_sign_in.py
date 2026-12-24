@@ -698,7 +698,8 @@ class TestSignIn(IntegrationTestCase):
     def test_requests_signed_with_an_api_key_share_no_proof(self) -> None:
         self.addCleanup(frappe.set_user, frappe.session.user)
         frappe.set_user(self.user)
-        security.reauth_verify(self.user, method="password", password=PASSWORD)
+        with self.assertRaises(FreshProofRequired):
+            security.reauth_verify(self.user, method="password", password=PASSWORD)
         self.assertFalse(challenges.has_fresh_proof(self.user))
         frappe.session.sid = "a-browser"
         security.reauth_verify(self.user, method="password", password=PASSWORD)

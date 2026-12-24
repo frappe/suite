@@ -370,6 +370,7 @@ def reauth_verify(
     With `method="password"`, `credential` answers `begin_reauth_webauthn(after_password=True)`: a
     key that cannot verify its holder counts beside the password, never alone.
     """
+    challenges.require_browser_session(user)
     if method == "webauthn":
         webauthn.verify_authentication(
             challenge_id=challenge_id or "",

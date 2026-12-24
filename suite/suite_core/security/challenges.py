@@ -181,6 +181,12 @@ def clear_fresh_proof(user: str, *, sid: str | None = None, sid_hash: str | None
         frappe.cache.delete_value(_fresh_proof_key(user, session_hash))
 
 
+def require_browser_session(user: str) -> None:
+    """Refuse to confirm an identity where the proof could not be kept, before it spends a code."""
+    if not _session_hash(user, None):
+        frappe.throw(_("Sign in to Suite in a browser to change security settings."), FreshProofRequired)
+
+
 def _session_hash(user: str, sid: str | None) -> str | None:
     """Fresh proofs are keyed by the stored session id, so a revoke can clear them.
 
