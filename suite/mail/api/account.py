@@ -473,7 +473,8 @@ def send_reset_password_link(user: str) -> None:
 
     The public "forgot password" form calls this, so it answers the same way whether or not the
     account exists and never returns where the link went: either would tell a stranger which
-    addresses have accounts. A disabled user gets no link, as they could not sign in with it.
+    addresses have accounts. A failure to send is logged, and only a Suite Admin is told of it.
+    A disabled user gets no link, as they could not sign in with it.
     """
 
     user_id = resolve_business_user(user) or get_user_by_email(user) or user
@@ -488,12 +489,19 @@ def send_reset_password_link(user: str) -> None:
     key = set_reset_password_key(user_id)
 
     link = get_url("/mail/reset-password/" + key)
-    suite_email.send(
-        "password-reset",
-        email,
-        {"link": link},
-        local={"subject": _("Reset Password"), "template": "reset_password", "args": {"link": link}},
-    )
+    printed = len(frappe.local.message_log)
+    try:
+        suite_email.send(
+            "password-reset",
+            email,
+            {"link": link},
+            local={"subject": _("Reset Password"), "template": "reset_password", "args": {"link": link}},
+        )
+    except Exception:
+        if is_suite_admin(frappe.session.user):
+            raise
+        log_mail_error(_("Password reset email was not sent"), frappe.get_traceback())
+        del frappe.local.message_log[printed:]
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)

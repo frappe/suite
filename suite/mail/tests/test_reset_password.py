@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.auth import CookieManager, LoginManager
 from frappe.utils import set_request
+from frappe.utils.logging import connection_for
 from frappe.utils.password import check_password, update_password
 
 from suite import mail
@@ -18,6 +19,7 @@ from suite.mail.api.account import (
 )
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
 from suite.suite_core.administration import update_user
+from suite.suite_core.suite_email import EmailNotSentError
 
 OLD_PASSWORD = "a-strong-password-9"
 NEW_PASSWORD = "Another-strong-pw-9"
@@ -133,3 +135,22 @@ class TestResetPassword(SuiteCloudTestCase):
         send_reset_password_link(self.email)
 
         self.assertEqual(self.fake.emails[sent_before:], [])
+
+    def test_only_an_admin_sees_why_a_reset_email_was_not_sent(self) -> None:
+        self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
+        refused = {"status": "Failed", "error": "550 No such user"}
+        self.enterContext(patch.object(self.fake, "send_email", return_value=refused))
+        logged = {"method": "[Mail] Password reset email was not sent"}
+        logged_before = connection_for("Error Log").count("Error Log", logged)
+        frappe.clear_messages()
+
+        for user in ("Guest", self.email):
+            with self.subTest(user=user), self.set_user(user):
+                send_reset_password_link(self.email)
+                self.assertEqual(frappe.get_message_log(), [])
+
+        self.assertEqual(connection_for("Error Log").count("Error Log", logged), logged_before + 2)
+        with self.set_user("Administrator"):
+            self.assertRaisesRegex(
+                EmailNotSentError, "550 No such user", send_reset_password_link, self.email
+            )
