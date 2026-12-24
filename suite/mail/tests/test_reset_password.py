@@ -124,6 +124,21 @@ class TestResetPassword(SuiteCloudTestCase):
             check_password(self.email, OLD_PASSWORD), self.email, "the earlier user's is as it was"
         )
 
+    def test_administrator_gets_no_reset_link(self) -> None:
+        self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
+        frappe.db.delete("User Settings", {"user": "Administrator"})
+        frappe.get_doc(
+            doctype="User Settings", user="Administrator", backup_email="attacker@backup.test"
+        ).insert(ignore_permissions=True)
+        key_before = frappe.db.get_value("User", "Administrator", "reset_password_key")
+        sent_before = len(self.fake.emails)
+
+        for target in ("Administrator", "administrator"):
+            send_reset_password_link(target)
+
+        self.assertEqual(self.fake.emails[sent_before:], [])
+        self.assertEqual(frappe.db.get_value("User", "Administrator", "reset_password_key"), key_before)
+
     def test_a_disabled_user_gets_no_reset_link(self) -> None:
         self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
         with self.set_user("Administrator"):

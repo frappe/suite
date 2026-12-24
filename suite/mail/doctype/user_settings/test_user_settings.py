@@ -17,14 +17,14 @@ from suite.mail.jmap import SuiteJMAPClient
 from suite.mail.utils.user import DEFAULT_UNDO_SEND_PERIOD, get_undo_send_period
 
 
-def make_user(prefix: str) -> str:
+def make_user(prefix: str, *roles: str) -> str:
     return (
         frappe.get_doc(
             doctype="User",
             email=f"{prefix}-{frappe.generate_hash(length=6)}@example.test",
             first_name=prefix.title(),
             send_welcome_email=0,
-            roles=[{"role": "Suite User"}],
+            roles=[{"role": role} for role in ("Suite User", *roles)],
         )
         .insert(ignore_permissions=True)
         .name
@@ -94,6 +94,47 @@ class IntegrationTestUserSettings(IntegrationTestCase):
 
         with self.set_user(stranger), self.assertRaises(frappe.PermissionError):
             settings.sync_accounts()
+
+    def test_settings_are_created_for_oneself_only(self):
+        member = make_user("member")
+        other = make_user("other")
+        frappe.db.delete("User Settings", {"user": ["in", [member, other, "Administrator"]]})
+
+        with self.set_user(member):
+            for user in (other, "Administrator"):
+                with self.subTest(user=user), self.assertRaises(frappe.PermissionError):
+                    frappe.get_doc(
+                        doctype="User Settings", user=user, backup_email="attacker@example.test"
+                    ).insert()
+            own = frappe.get_doc(
+                doctype="User Settings", user=member, backup_email="me@example.test"
+            ).insert()
+        self.assertEqual(own.owner, member)
+
+    def test_a_suite_admin_changes_a_members_settings_but_not_a_system_managers(self):
+        admin = make_user("admin", "Suite Admin")
+        member = frappe.get_doc("User Settings", {"user": make_user("member")})
+        technical = frappe.get_doc("User Settings", {"user": make_user("technical", "System Manager")})
+
+        with self.set_user(admin):
+            member.backup_email = "new@example.test"
+            member.save()
+            technical.backup_email = "attacker@example.test"
+            self.assertRaises(frappe.PermissionError, technical.save)
+            self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", technical.name)
+
+        self.assertEqual(
+            frappe.db.get_value("User Settings", member.name, "backup_email"), "new@example.test"
+        )
+        self.assertFalse(frappe.db.get_value("User Settings", technical.name, "backup_email"))
+
+        with self.set_user(technical.user):
+            technical.reload()
+            technical.backup_email = "mine@example.test"
+            technical.save()
+        self.assertEqual(
+            frappe.db.get_value("User Settings", technical.name, "backup_email"), "mine@example.test"
+        )
 
     def test_sync_accounts_mirrors_the_servers_account_list(self):
         user = make_user("sync")

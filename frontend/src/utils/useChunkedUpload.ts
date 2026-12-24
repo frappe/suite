@@ -29,7 +29,6 @@ interface ChunkedUploadOptions {
   doctype?: string
   docname?: string
   fieldname?: string
-  method?: string
   type?: string
   file_url?: string
   upload_endpoint?: string
@@ -60,7 +59,6 @@ export function useChunkedUpload() {
       if (options.doctype) form.append('doctype', options.doctype)
       if (options.docname) form.append('docname', options.docname)
       if (options.fieldname) form.append('fieldname', options.fieldname)
-      if (options.method) form.append('method', options.method)
       if (options.type) form.append('type', options.type)
       return form
     }

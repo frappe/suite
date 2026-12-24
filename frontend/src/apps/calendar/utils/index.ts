@@ -1,5 +1,6 @@
 import { toast } from 'frappe-ui'
 
+import { htmlText } from '@/platform/htmlText'
 import { translate as __ } from '@/platform/translation'
 
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
@@ -7,11 +8,7 @@ export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 export const raiseToast = (message: string, type = 'success') => {
   if (type === 'success') return toast.success(message)
 
-  const div = document.createElement('div')
-  div.innerHTML = message
-  const text =
-    div.textContent || div.innerText || __('Could not perform the action. Try again later.')
-  toast.error(text)
+  toast.error(htmlText(message) || __('Could not perform the action. Try again later.'))
 }
 
 export const locationUrl = (str: string): string | null => {

@@ -130,6 +130,22 @@ describe('a style written to every selected box', () => {
     expect(element('t').content.match(/color: rgb\(1, 2, 3\)/g)).toHaveLength(2)
     expect(element('t').width).toBe(300)
   })
+
+  it('keeps markup that could run script out of the page while it measures', () => {
+    const added: string[] = []
+    const append = document.body.appendChild.bind(document.body)
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node) => {
+      if (node instanceof HTMLElement) added.push(node.innerHTML)
+      return append(node)
+    })
+    const unsafe = sized(20, 'one', 'center') + '<img src="x" onerror="alert(1)">'
+    select({ id: 'a', content: unsafe, left: 400 }, { id: 'b', content: unsafe, left: 400 })
+
+    formatSelectedText('fontSize', 40)
+
+    expect(added).toHaveLength(4)
+    expect(added.join()).not.toContain('onerror')
+  })
 })
 
 describe('the second step of a burst', () => {

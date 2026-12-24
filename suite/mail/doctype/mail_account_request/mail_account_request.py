@@ -152,6 +152,7 @@ class MailAccountRequest(Document):
 
     def validate(self) -> None:
         self.validate_backup_email()
+        self.validate_suite_user()
         if self.expires_at and get_datetime(self.expires_at) > add_to_date(now_datetime(), days=7):
             frappe.throw(_("Invitation links cannot remain valid for more than seven days"))
         if not self.is_new() and (self.has_value_changed("account") or self.has_value_changed("is_admin")):
@@ -207,6 +208,14 @@ class MailAccountRequest(Document):
             self.invited_by = self.invited_by or user
         else:
             self.invited_by = user
+
+    def validate_suite_user(self) -> None:
+        """Only account creation links a user: it replaces the linked user's backup email and password."""
+
+        previous = self.get_doc_before_save()
+        linked = previous.suite_user if previous else None
+        if (self.suite_user or None) != (linked or None) and not self.flags.get("ignore_permissions"):
+            frappe.throw(_("The Suite user is set when the account is created"), frappe.PermissionError)
 
     def validate_account(self) -> None:
         """Validates the primary account email."""

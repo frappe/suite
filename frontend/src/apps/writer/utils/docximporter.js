@@ -89,8 +89,7 @@ function _ensureCellContent(table) {
 }
 
 export function _normaliseHtml(html) {
-  const container = document.createElement('div')
-  container.innerHTML = html
+  const container = new DOMParser().parseFromString(html, 'text/html').body
   _sanitise(container)
   for (const table of Array.from(container.querySelectorAll('table'))) {
     _normaliseHeaderRow(table)
