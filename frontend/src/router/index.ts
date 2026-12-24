@@ -10,6 +10,7 @@ import {
 
 import { api, client, writesSettled } from '@/api'
 import { areaDefinitions, areaIsAvailable, areaTabIcon, findArea } from '@/composition/appRegistry'
+import { signInDestination } from '@/composition/auth/destination'
 import { takeLinkFragment } from '@/composition/linkFragment'
 import { needsSiteSetup } from '@/composition/onboarding/onboarding'
 import { redirectOldPath } from '@/composition/redirects'
@@ -139,6 +140,16 @@ router.beforeEach(async (to, from) => {
   const joining = to.name === 'suite-join'
   if (session.user.value?.must_change_password === true) {
     return to.path === '/suite/welcome' || joining ? true : '/suite/welcome'
+  }
+  if (session.user.value?.security_enrollment_required === true) {
+    return to.path === '/suite/security-setup' || joining ? true : '/suite/security-setup'
+  }
+  if (to.path === '/suite/security-setup') {
+    return '/home'
+  }
+  if (to.path === '/login') {
+    window.location.assign(signInDestination(to.query['redirect-to']))
+    return false
   }
 
   if (!to.meta.allowGuest) {

@@ -72,7 +72,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     serveNoiseSuppressionAssets(),
     frappeui({
-      frappeProxy: { source: '^/(desk|app|login|api|assets|files|private|f/|(drive/)?l/)' },
+      frappeProxy: { source: '^/(desk|app|api|assets|files|private|f/|(drive/)?l/)' },
       codeLanguages: false,
       lucideIcons: false,
       jinjaBootData: true,

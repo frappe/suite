@@ -1,0 +1,17 @@
+import { expect, it } from 'vitest'
+
+import { signInDestination } from '@/composition/auth/destination'
+
+it('returns people to the page they asked for, and never to another site', () => {
+  expect(signInDestination('/drive/recent?tab=1#top')).toBe('/drive/recent?tab=1#top')
+  for (const outside of [
+    'https://evil.example/x',
+    '//evil.example/x',
+    '/\\evil.example/x',
+    '/\t/evil.example/x',
+    'javascript:alert(1)',
+    '/login?redirect-to=/login',
+    undefined,
+  ])
+    expect(signInDestination(outside)).toBe('/home')
+})

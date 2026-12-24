@@ -32,6 +32,7 @@ dependencies = [
     "openpyxl~=3.1.5",  # sheets: xlsx import (previously only a transitive dep via frappe)
     # sheets — AI Assist (Claude)
     "anthropic>=0.40",
+    "webauthn>=2.5.0,<3",
 ]
 
 [build-system]

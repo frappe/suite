@@ -66,6 +66,30 @@ export const mutationEffects = {
     invalidates: ['invitations_get', 'users_get', 'people_get', 'people_lookup'],
   },
   account_sessions_revoke: { invalidates: ['account_sessions_list'] },
+  security_login_password: { invalidates: ['account_get'] },
+  security_login_verify_code: { invalidates: ['account_get'] },
+  security_login_webauthn_begin: 'none',
+  security_login_webauthn_finish: { invalidates: ['account_get'] },
+  security_recovery_start: { invalidates: ['account_get'] },
+  security_reauth_webauthn_begin: 'none',
+  security_reauth_verify: { invalidates: ['security_status_get'] },
+  security_webauthn_register_begin: 'none',
+  security_webauthn_register_finish: {
+    invalidates: ['security_status_get', 'account_get', 'security_admin_policy_get'],
+  },
+  security_credential_rename: { invalidates: ['security_status_get'] },
+  security_factor_remove: {
+    invalidates: ['security_status_get', 'account_get', 'security_admin_policy_get'],
+  },
+  security_totp_begin: 'none',
+  security_totp_confirm: {
+    invalidates: ['security_status_get', 'account_get', 'security_admin_policy_get'],
+  },
+  security_recovery_codes_regenerate: { invalidates: ['security_status_get'] },
+  security_admin_policy_patch: {
+    invalidates: ['security_admin_policy_get', 'security_status_get', 'account_get'],
+  },
+  security_admin_user_reset: { invalidates: ['security_admin_policy_get'] },
 } as const
 
 export const registration: OwnerRegistration = {

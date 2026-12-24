@@ -2,9 +2,13 @@
 
 import frappe
 from frappe import _
+from werkzeug.exceptions import HTTPException
+from werkzeug.utils import redirect
 
 from suite import mail
+from suite.suite_core import security
 from suite.suite_core.account_state import read, require_temporary_valid
+from suite.suite_core.security.errors import EnrollmentRequired
 from suite.utils.user import is_suite_admin
 
 
@@ -27,6 +31,24 @@ _PASSWORD_METHODS = frozenset(
         "frappe.handler.logout",
         "suite.mail.events.update_password",
         "frappe.core.doctype.user.user.update_password",
+    }
+)
+_ENROLLMENT_METHODS = frozenset(
+    {
+        "logout",
+        "frappe.translate.get_boot_translations",
+        "suite.api.routes.account_get",
+        "suite.api.routes.workspace_get",
+        "suite.api.routes.errors_post",
+        "suite.api.routes.logout",
+        "frappe.handler.logout",
+        "suite.api.routes.security_status_get",
+        "suite.api.routes.security_reauth_webauthn_begin",
+        "suite.api.routes.security_reauth_verify",
+        "suite.api.routes.security_webauthn_register_begin",
+        "suite.api.routes.security_webauthn_register_finish",
+        "suite.api.routes.security_totp_begin",
+        "suite.api.routes.security_totp_confirm",
     }
 )
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
@@ -60,6 +82,13 @@ def require_access(user: str, *, method: str = "", page: bool = False) -> None:
         if method in _PASSWORD_METHODS or page:
             return
         frappe.throw(_("Change your temporary password before using Suite"), PasswordChangeRequired)
+    if security.is_enrollment_overdue(user):
+        if method in _ENROLLMENT_METHODS or page:
+            return
+        frappe.throw(
+            _("Set up two-factor authentication or a passkey before using Suite"),
+            EnrollmentRequired,
+        )
     if not has_directory:
         return
     if not method.startswith(_MAIL_ACCOUNT_METHODS) or method.startswith(_SPAM_SCAN_METHODS):
@@ -84,13 +113,70 @@ def authenticated_request() -> None:
     require_access(frappe.session.user, method=method, page=page)
 
 
-def on_login(login_manager) -> None:
-    user = login_manager.user
-    if user in ("Guest", "Administrator"):
-        return
-    require_temporary_valid(user)
+def resolve_login_user(identifier: str) -> str:
+    from frappe.utils import get_user_by_email
+
+    if mail.is_directory_configured():
+        holder = mail.resolve_business_user(identifier)
+        if holder:
+            return holder
+    return get_user_by_email(identifier) or identifier
+
+
+def require_site_not_suspended() -> None:
     if mail.is_directory_configured() and mail.provider_health()["suspended"]:
         frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
+
+
+def on_social_login(user: str, provider: str | None = None, claims: dict | None = None) -> None:
+    """A provider vouches for the person, never for their second factor: who has one verifies it on
+    Suite's login page before a session exists."""
+    if security.is_enrolled(user):
+        raise HTTPException(response=redirect(security.begin_social_second_factor(user)))
+    frappe.flags.suite_social_login = True
+
+
+def on_session_creation(login_manager) -> None:
+    """Signing in through a provider lets someone without a password set up their first method."""
+    if frappe.flags.pop("suite_social_login", False):
+        security.grant_fresh_proof(login_manager.user, method="social_login")
+
+
+def _require_second_factor(user: str) -> None:
+    if getattr(frappe.flags, "suite_mfa_verified", False):
+        return
+    if security.is_admin_recovery_required(user):
+        frappe.throw(
+            _("An administrator reset your sign-in methods. Use the recovery link they gave you."),
+            frappe.AuthenticationError,
+        )
+    if not security.is_enrolled(user) or _verified_by_frappe(user):
+        return
+    frappe.throw(
+        _("Two-factor authentication is required. Sign in through the Suite login page."),
+        frappe.AuthenticationError,
+    )
+
+
+def _verified_by_frappe(user: str) -> bool:
+    """Frappe checks the code of its own authenticator in its login request, and nowhere else."""
+    request = getattr(frappe.local, "request", None)
+    if not request or request.path != "/api/method/login":
+        return False
+    methods = security.enrolled_methods(user)
+    return methods["frappe_totp"] and methods["total"] == 1
+
+
+def on_login(login_manager) -> None:
+    user = login_manager.user
+    if user == "Guest":
+        return
+    _require_second_factor(user)
+    if user == "Administrator":
+        return
+    require_temporary_valid(user)
+    require_site_not_suspended()
+    security.ensure_grace_started(user)
 
 
 def before_login(login_manager) -> None:
