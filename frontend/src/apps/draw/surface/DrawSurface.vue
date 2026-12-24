@@ -26,6 +26,7 @@ import {
 import { othersPresentWarning } from '@/platform/collab/restoreNotices'
 import UsersBar from '@/platform/collab/UsersBar.vue'
 import { versionTitle } from '@/platform/collab/versionDates'
+import { LoadFailed } from '@/platform/load-failed'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
 import { useInteractionWithin } from '@/platform/shortcuts'
@@ -97,7 +98,6 @@ const notice = computed(() => {
     )
   if (mode.value === 'refused')
     return __('This drawing could not be upgraded for live editing, so it opens read only.')
-  if (mode.value === 'failed') return __('Could not open this drawing.')
   if (hasTooManyShapes.value)
     return __(
       'This drawing has more than {0} shapes, the most Draw can show. Editing is paused so nothing is lost.',
@@ -342,6 +342,10 @@ function reload() {
   else location.reload()
 }
 
+async function retryOpening() {
+  reload()
+}
+
 async function leave(): Promise<boolean> {
   await editor.value?.flush()
   if (!hasUnsent.value || room.value?.status.isKeptOnDevice) return true
@@ -381,8 +385,11 @@ onBeforeUnmount(() => {
     ref="surfaceRoot"
     class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface-base text-ink-gray-8"
   >
-    <div v-if="!readable" class="m-auto px-6 text-center" role="alert">
-      {{ __('You no longer have permission to read this drawing.') }}
+    <div v-if="!readable" class="m-auto max-w-md px-6 text-center" role="alert">
+      <span class="lucide-lock-keyhole mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
+      <p class="mt-2 text-p-sm text-ink-gray-6">
+        {{ __('You no longer have permission to read this drawing.') }}
+      </p>
     </div>
     <template v-else>
       <DriveDocumentHeader
@@ -427,7 +434,7 @@ onBeforeUnmount(() => {
         role="status"
       >
         <span>{{ notice }}</span>
-        <Button v-if="mode === 'failed' || isPaused" :label="__('Reload')" @click="reload" />
+        <Button v-if="isPaused" :label="__('Reload')" @click="reload" />
       </div>
       <div class="relative flex min-h-0 flex-1">
         <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -435,8 +442,15 @@ onBeforeUnmount(() => {
             ref="editor"
             class="min-h-0 flex-1"
             :phone="phone"
-            :inert="!!previewed || undefined"
+            :inert="!!previewed || mode === 'failed' || undefined"
           />
+          <div
+            v-if="mode === 'failed' && !previewed"
+            class="absolute inset-0 z-10 flex items-center justify-center bg-surface-base px-6"
+            data-open-failed
+          >
+            <LoadFailed :title="__('Could not open this drawing.')" :retry="retryOpening" />
+          </div>
           <div
             v-if="previewed"
             class="absolute inset-0 z-10 flex flex-col bg-surface-base"

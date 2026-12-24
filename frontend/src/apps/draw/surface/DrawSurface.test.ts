@@ -404,6 +404,28 @@ it('brings the rail back when the drawing fails to open', async () => {
   expect(host.textContent).toContain('Could not open this drawing.')
 })
 
+it('shows a clear error with a retry over the board, not a blank board, when the drawing fails to open', async () => {
+  const opened = openDrawing()
+  opened.mode.value = 'failed'
+  await nextTick()
+
+  const error = host.querySelector('[data-open-failed] [role="alert"]')
+  expect(error?.textContent).toContain('Could not open this drawing.')
+  expect([...host.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+    'Retry',
+  ])
+  expect(committed.inert).toBe(true)
+})
+
+it('shows a lock and a short line when read access goes, like the other editors', async () => {
+  const opened = openDrawing()
+  opened.readable.value = false
+  await nextTick()
+
+  expect(host.querySelector('.lucide-lock-keyhole')).not.toBeNull()
+  expect(host.textContent).toContain('You no longer have permission to read this drawing.')
+})
+
 it('brings the rail back and hides the header when read access goes', async () => {
   const opened = openDrawing()
   expect(railHidden.value).toBe(true)
@@ -451,16 +473,16 @@ it('opens the room on mount, and on leaving writes the open text and stroke befo
   expect(committed.order).toEqual(['commit', 'close'])
 })
 
-it('reopens a failed drawing in place from its notice when it is in a call', async () => {
+it('reopens a failed drawing in place from its Retry button when it is in a call', async () => {
   const opened = openDrawing({ focused: true })
   opened.mode.value = 'failed'
   await nextTick()
 
-  const reload = [...host.querySelectorAll('button')].find(
-    (button) => button.textContent === 'Reload',
+  const retry = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Retry',
   )
-  expect(reload).toBeDefined()
-  reload!.click()
+  expect(retry).toBeDefined()
+  retry!.click()
   await nextTick()
 
   expect(opened.reopen).toHaveBeenCalledOnce()
