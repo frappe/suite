@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
+from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts, holds_account
 from suite.utils.user import is_suite_admin, is_system_manager
 
 SPAM = "Spam"
@@ -170,7 +170,7 @@ def get_permission_query_condition(user: str | None = None) -> str | None:
     if is_system_manager(user) or is_suite_admin(user):
         return ""
 
-    accounts = get_user_jmap_accounts(user)
+    accounts = [account for account in get_user_jmap_accounts(user) if holds_account(account, user)]
     if not accounts:
         return "1=0"
 
@@ -186,11 +186,7 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
     if is_system_manager(user) or is_suite_admin(user):
         return True
 
-    accounts = get_user_jmap_accounts(user)
-    if not accounts:
-        return False
-
-    return doc.account in accounts
+    return holds_account(doc.account, user)
 
 
 def on_doctype_update() -> None:

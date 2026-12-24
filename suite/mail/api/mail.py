@@ -78,6 +78,7 @@ from suite.mail.doctype.user_account.user_account import (
     get_account_apps,
     get_user_for_jmap_account,
     get_user_personal_jmap_account,
+    holds_account,
     is_jmap_account_belongs_to_user,
 )
 from suite.mail.email_suggestions import EmailSuggestions
@@ -220,6 +221,8 @@ def get_mailboxes(account: str) -> list[dict]:
         }
         for s in mailbox_settings
     }
+    if not holds_account(account):
+        settings_map = {key: {"icon": s["icon"], "color": s["color"]} for key, s in settings_map.items()}
 
     result = []
     for mailbox in mailboxes:
@@ -2783,9 +2786,8 @@ def render_avatar(email: str, size: int = 128, *, strict: bool = False) -> bytes
 def get_email_suggestions(account: str, text: str, limit: int = 10) -> list[dict]:
     """Suggest up to `limit` {name, email, user_image} recipients matching `text`."""
 
-    get_user_for_jmap_account(account, raise_exception=True)
-
-    suggestions = EmailSuggestions(account).get_suggestions(text, cint(limit) or 10)
+    holds = holds_account(account, get_user_for_jmap_account(account, raise_exception=True))
+    suggestions = EmailSuggestions(account, local=holds).get_suggestions(text, cint(limit) or 10)
     enrich_contacts_with_user_images(suggestions)
     return suggestions
 
@@ -2801,6 +2803,8 @@ def create_mailbox(
     automation_rules: dict | None = None,
 ) -> str:
     """Creates a new mailbox and initializes its settings for the given account."""
+
+    holds_account(account, raise_exception=True)
 
     with pause_automation_sieve_build():
         mailbox_id = add_mailbox(account, name, None, parent)
@@ -2832,7 +2836,7 @@ def update_mailbox(
 ) -> None:
     """Updates Mailbox Settings for the given mailbox ID."""
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     with pause_automation_sieve_build():
         set_mailbox_settings(
@@ -2854,6 +2858,7 @@ def update_mailbox(
 def delete_mailbox(account: str, id: str, name: str) -> None:
     """Deletes the mailbox with the given mailbox ID, followed by its settings."""
 
+    holds_account(account, raise_exception=True)
     delete_mailboxes(account, [id])
     frappe.db.delete("Mailbox Settings", {"account": account, "mailbox_id": id})
     build_automation_sieve(account, activate=True)
@@ -2864,6 +2869,8 @@ def get_screened_addresses(account: str) -> list[dict]:
     """Returns the screened email addresses (each with its `action`) for the given account."""
 
     is_jmap_account_belongs_to_user(account, raise_exception=True)
+    if not holds_account(account):
+        return []
 
     return get_screened_email_addresses(account)
 
@@ -2889,7 +2896,7 @@ def screen_email_address(account: str, email: str, action: str = "Spam") -> None
     existing rule for the sender.
     """
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     _screen_email_addresses(account, [email], action)
 
@@ -2909,7 +2916,7 @@ def screen_email_addresses(
     automated flows like auto-junk pass `override=False` so they never clobber a manual decision.
     """
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     _screen_email_addresses(account, emails, action, override)
 
@@ -2922,10 +2929,14 @@ def _screen_email_addresses(
 
     Trusting a domain lifts the account's blocks on addresses at that domain: the Spam Senders block
     runs before the Screening gate, so a kept block would silently beat the newer trust. Global rules
-    are left alone."""
+    are left alone. Only for whoever holds the account: someone it is shared with moves mail in it
+    but leaves its owner's rules alone."""
 
     if action not in ("Spam", "Accepted"):
         frappe.throw(_("Invalid screening action: {0}").format(action))
+
+    if not holds_account(account, get_user_for_jmap_account(account, allow_system_manager=False)):
+        return
 
     emails = [normalize_screened_value(email) for email in emails]
     emails = [email for email in dict.fromkeys(emails) if email]
@@ -3046,7 +3057,7 @@ def unscreen_email_addresses(account: str, emails: list[str]) -> None:
     the screening sieve blocks are rebuilt explicitly here.
     """
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     if not emails:
         return
@@ -3156,7 +3167,7 @@ def allow_screening_senders(
     the interface holds on to these to undo the verdict.
     """
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     if not from_emails:
         return {}
@@ -3192,7 +3203,7 @@ def screen_out_senders(account: str, from_emails: list[str]) -> dict[str, list[s
     needs them back.
     """
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     if not from_emails:
         return {}
@@ -3249,7 +3260,7 @@ def block_senders(account: str, from_emails: list[str], ids: list[str] | None = 
     blocked — goes there now. The rest of what they sent stays where it is, but the answer says how
     much of it is in the Inbox, so the interface can offer to move that too."""
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
     if not from_emails:
         return {"inbox": 0}
 
@@ -3281,7 +3292,7 @@ def undo_screening_verdict(account: str, from_emails: list[str], ids: list[str])
     the keyword on — exactly where and what they were.
     """
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
 
     if from_emails:
         unscreen_email_addresses(account, [normalize_screened_value(e) for e in from_emails])

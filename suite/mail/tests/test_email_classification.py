@@ -283,6 +283,7 @@ class _Mail:
         return mock.patch.multiple(
             mail_message,
             get_user_for_jmap_account=mock.Mock(return_value=USER),
+            holds_account=mock.Mock(return_value=True),
             get_account_client=mock.Mock(return_value=mail_message.account_view(self.client, ACCOUNT)),
             get_jmap_client=mock.Mock(return_value=self.client),
             get_cached_mailboxes=mock.Mock(return_value=MAILBOXES),

@@ -10,7 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import cint
 
 from suite.mail.doctype.address_book.address_book import validate_address_book_name_format
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account, holds_account
 from suite.mail.jmap import (
     JMAP_REFUSALS,
     chunked_get,
@@ -353,9 +353,12 @@ def fetch_contact_cards(
 def get_contact_cards(account: str, ids: list[str]) -> list[dict]:
     """Returns a list of contact cards for the provided IDs in the same order as ids."""
 
-    get_user_for_jmap_account(account, raise_exception=True)
+    user = get_user_for_jmap_account(account, raise_exception=True)
 
-    cached_contact_cards = _get_cached_contact_cards(account, ids)
+    holds = holds_account(account, user)
+    cached_contact_cards: dict[str, dict | None] = {}
+    if holds:
+        cached_contact_cards = _get_cached_contact_cards(account, ids)
 
     contact_cards = {}
     ids_to_fetch = []
@@ -381,7 +384,7 @@ def get_contact_cards(account: str, ids: list[str]) -> list[dict]:
             contact_cards_to_cache[contact_card["id"]] = contact_card
             contact_cards[contact_card["id"]] = contact_card
 
-        if contact_cards_to_cache:
+        if contact_cards_to_cache and holds:
             _cache_contact_cards(account, contact_cards_to_cache)
 
     return [contact_cards[id] for id in ids if id in contact_cards]

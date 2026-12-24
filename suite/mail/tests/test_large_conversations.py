@@ -10,7 +10,7 @@ from unittest import mock
 
 from frappe.tests import UnitTestCase
 
-from suite.mail import classification, conversations, kept_queries
+from suite.mail import classification, conversations, kept_queries, kept_threads
 from suite.mail.api import mail as mail_api
 from suite.mail.kept_threads import SHORT_CATCH_UP
 from suite.mail.store import Entity, get_data_store
@@ -683,6 +683,13 @@ class MergedPlacement(UnitTestCase):
                 )
             if hasattr(module, "get_user_for_jmap_account"):
                 stack.enter_context(mock.patch.object(module, "get_user_for_jmap_account", return_value="u"))
+
+            if hasattr(module, "holds_account"):
+                stack.enter_context(mock.patch.object(module, "holds_account", return_value=True))
+
+        for module in (conversations, kept_queries, kept_threads):
+            stack.enter_context(mock.patch.object(module, "reader_holds_account", return_value=True))
+
         stack.enter_context(
             mock.patch.object(
                 mail_api,

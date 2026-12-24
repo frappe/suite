@@ -5,7 +5,7 @@ Stalwart sorts a folder's mail again on every Email/query: 0.14 s in an account 
 (implementation.md §Stage 4). An answer changes only with the account's mail, which moves its Email
 state: while the state is the one it was asked at, the answer holds, and a list read again asks
 the server for the state alone (8 ms). Kept in the cache for `KEPT_FOR` seconds, for every user of
-the account, as the answer is the account's; never for a search of the mail's words (`FULL_TEXT`).
+the account who hold it (see `holds_account`); never for a search of the mail's words (`FULL_TEXT`).
 """
 
 import hashlib
@@ -13,6 +13,8 @@ import json
 from typing import Any, TypedDict
 
 import frappe
+
+from suite.mail.doctype.user_account.user_account import reader_holds_account
 
 KEPT_FOR = 10 * 60
 
@@ -32,12 +34,21 @@ FULL_TEXT = frozenset({"text", "from", "to", "cc", "bcc", "subject", "body", "he
 
 
 def held(window: Any) -> Answer | None:
-    return frappe.cache.get_value(_key(window)) if is_keepable(window.filter) else None
+    if not is_kept(window):
+        return None
+
+    return frappe.cache.get_value(_key(window))
 
 
 def keep(window: Any, answer: Answer) -> None:
-    if is_keepable(window.filter):
+    if is_kept(window):
         frappe.cache.set_value(_key(window), answer, expires_in_sec=KEPT_FOR)
+
+
+def is_kept(window: Any) -> bool:
+    """Whether the window's answer is kept for whoever reads it now."""
+
+    return is_keepable(window.filter) and reader_holds_account(window.account)
 
 
 def is_keepable(filter: dict | None) -> bool:

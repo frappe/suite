@@ -28,7 +28,11 @@ from jmap import MethodError
 from suite.mail import classification
 from suite.mail.doctype.mail_queue.mail_queue import MailQueue
 from suite.mail.doctype.sieve_script.sieve_script import UNSCREENED_KEYWORD
-from suite.mail.doctype.user_account.user_account import get_account_users, get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import (
+    get_account_users,
+    get_user_for_jmap_account,
+    holds_account,
+)
 from suite.mail.jmap import (
     SetResult,
     SuiteJMAPClient,
@@ -829,9 +833,13 @@ def get_thread_email_ids(account: str, thread_ids: list[str]) -> dict[str, list[
 def get_messages(account: str, ids: list[str]) -> list[dict]:
     """Returns a list of messages for the provided IDs in the same order as ids."""
 
-    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    user = get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
 
-    cached_messages = _get_cached_messages(account, ids)
+    holds = holds_account(account, user)
+    cached_messages: dict[str, dict | None] = {}
+    if holds:
+        cached_messages = _get_cached_messages(account, ids)
+
     classify = classification.is_enabled()
     mailboxes = get_cached_mailboxes(account)
 
@@ -901,7 +909,7 @@ def cache_fetched(
 
     messages_to_cache = (
         {id: message for id, message in messages.items() if not message.get("date_unknown")}
-        if _may_cache(account, fetched_at)
+        if holds_account(account, client.user) and _may_cache(account, fetched_at)
         else {}
     )
     for id in _written_since(account, list(messages_to_cache), fetched_at):
@@ -1448,12 +1456,16 @@ def fetch_blobs(account: str, blobs: list[str] | list[tuple[str, str | None]]) -
     if not account:
         frappe.throw(_("Account is required."))
 
-    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    user = get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
 
     if isinstance(blobs, list) and all(isinstance(b, str) for b in blobs):
         blobs = [(blob_id, None) for blob_id in blobs]
 
-    cached_blobs = _get_cached_blobs(account, [blob_id for blob_id, _name in blobs])
+    blob_ids = [blob_id for blob_id, _name in blobs]
+    holds = holds_account(account, user)
+    cached_blobs: dict[str, bytes | None] = {}
+    if holds:
+        cached_blobs = _get_cached_blobs(account, blob_ids)
 
     result = {}
     blobs_to_fetch = []
@@ -1475,7 +1487,7 @@ def fetch_blobs(account: str, blobs: list[str] | list[tuple[str, str | None]]) -
             blobs_to_cache[blob_id] = content
             result[blob_id] = content
 
-        if blobs_to_cache:
+        if blobs_to_cache and holds:
             _cache_blobs(account, blobs_to_cache)
 
         return result
@@ -2060,12 +2072,20 @@ def fetch_changes(
     """Fetch changes from the server and remove MailMessage documents from the cache.
 
     A failure is raised: the caller knows whether someone waits on the answer (see
-    locked_fetch_changes and sync_account_changes).
+    locked_fetch_changes and sync_account_changes). Only whoever holds the account syncs it:
+    someone it is shared with would patch and drop the owner's copies from what they can see, so
+    on a push their tabs are only told to read again.
     """
 
     found = no_list_changes()
     ctx = ctx or {}
     logger = get_push_logger(ctx)
+    if not holds_account(account, user):
+        logger.debug("account-not-held")
+        if email_state:
+            frappe.publish_realtime("mail_changed", user=user)
+
+        return found
 
     current_state = get_sync_state(account, type="email")
 

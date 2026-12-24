@@ -7,7 +7,11 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt
 
 from suite.mail.doctype.sieve_script.sieve_script import build_automation_sieve, maybe_build_automation_sieve
-from suite.mail.doctype.user_account.user_account import account_apps_cache_key, get_user_jmap_accounts
+from suite.mail.doctype.user_account.user_account import (
+    account_apps_cache_key,
+    get_user_jmap_accounts,
+    holds_account,
+)
 from suite.mail.jmap import (
     chunked_set,
     format_set_error,
@@ -548,8 +552,7 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
     if is_system_manager(user) or is_suite_admin(user):
         return True
 
-    accounts = get_user_jmap_accounts(user)
-    if not accounts:
-        return False
+    if ptype in {"read", "select"}:
+        return doc.name in get_user_jmap_accounts(user)
 
-    return doc.name in accounts
+    return holds_account(doc.name, user)

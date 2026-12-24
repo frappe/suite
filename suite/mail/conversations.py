@@ -43,7 +43,11 @@ from suite.mail.doctype.mail_message.mail_message import (
     mutable_fields,
     recipients_of,
 )
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import (
+    get_user_for_jmap_account,
+    holds_account,
+    reader_holds_account,
+)
 from suite.mail.jmap import SuiteJMAPClient, get_account_client, get_cached_mailboxes
 from suite.mail.kept_threads import (
     Kept,
@@ -408,11 +412,16 @@ def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
     A snippet not kept yet is read from what the server indexed at delivery: its preview and
     recipients, at about 1 ms a message; only a message with attachments has its structure read, at
     about 24 ms. It is kept, and its full body, 60 ms and some 25 KB, read after in the background
-    for the snippet read from it to take its place (see keep_snippets).
+    for the snippet read from it to take its place (see keep_snippets). Someone the account is
+    shared with reads each from the server.
     """
 
     if not ids:
         return {}
+
+    if not reader_holds_account(account):
+        return _read_snippets(account, ids)
+
     store = get_data_store(account)
     snippets = {id: snippet for id, snippet in store.get_many(Entity.EMAIL_PREVIEW, ids).items() if snippet}
     if missing := [id for id in ids if id not in snippets]:
@@ -587,8 +596,14 @@ def _reactions(account: str, client: SuiteJMAPClient, emails: list[dict]) -> dic
     ids = [email["id"] for email in emails if could_be_reaction(email)]
     if not ids:
         return {}
+
+    holds = holds_account(account, client.user)
     store = get_data_store(account)
-    known = {id: held for id, held in store.get_many(Entity.EMAIL_REACTION, ids).items() if held is not None}
+    known: dict[str, list[str]] = {}
+    if holds:
+        stored = store.get_many(Entity.EMAIL_REACTION, ids)
+        known = {message_id: emoji for message_id, emoji in stored.items() if emoji is not None}
+
     if unknown := [id for id in ids if id not in known]:
         with client.batch() as b:
             h = b.mail.email.get(ids=unknown, properties=["id", "preview"])
@@ -598,7 +613,9 @@ def _reactions(account: str, client: SuiteJMAPClient, emails: list[dict]) -> dic
             if is_emoji(next(iter((email.get("preview") or "").split()), ""))
         ]
         found = {id: [] for id in unknown} | _read_reactions(client, maybe)
-        store.set_many(Entity.EMAIL_REACTION, found)
+        if holds:
+            store.set_many(Entity.EMAIL_REACTION, found)
+
         known.update(found)
     return {id: emoji for id, emoji in known.items() if emoji}
 
