@@ -28,8 +28,8 @@ policy() {
   pnpm test:coverage-reporting
   pnpm check:comments
 }
-# The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
 build() { bash "$here/share-build.sh"; }
+# The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
 bundle_budget() {
   SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
   pnpm check:bundle-budget --built
