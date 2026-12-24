@@ -67,68 +67,51 @@ const share = (slots) => {
   return best
 }
 
-const describe = (slots, chosen, builds) =>
-  chosen.map((role, index) => {
-    if (role === null) return {}
+const names = {
+  unified: 'Unified Frontend E2E',
+  drive: 'Drive E2E',
+  meet: 'Meet E2E',
+  unit: 'Frontend tests',
+  backend: 'Backend tests',
+  mail: 'Mail and Calendar tests',
+}
+const runners = { builder: 'ubuntu-26.04-arm', arm: 'ubuntu-26.04-arm', x64: 'ubuntu-26.04', box: 'suite-e2e-drive' }
+const fork = process.env.HOSTED === '1'
+
+const describe = (slots, chosen) =>
+  chosen.flatMap((role, index) => {
+    if (role === null) return []
     const sharing = chosen.flatMap((other, position) => (other === role ? [position] : []))
     const kinds = sharing.map((position) => (slots[position] === 'any' ? kindFor(role) : slots[position]))
     const first = Math.min(...kinds.map((kind) => starts[kind][role]))
     const number = sharing.indexOf(index) + 1
-    const flag = (name) => (changed[name] ? '1' : '')
     return {
+      name: names[role] + (sharing.length > 1 ? ` ${number}` : ''),
+      runner: runners[slots[index] === 'any' ? kindFor(role) : slots[index]],
       role: e2e.includes(role) ? 'e2e' : role,
       suite: role,
       shard: e2e.includes(role)
         ? `${number}/${kinds.map((kind) => `${speeds[kind][role]}@${(starts[kind][role] - first) * testsAtOnce}`).join(',')}`
         : `${number}/${sharing.length}`,
       projects: role === 'meet' ? 'chromium' : role === 'unified' && !changed.files ? 'shell home' : '',
-      build: builds && index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
-      ...(role === 'unit' && { every_unit: flag('every_unit') }),
+      build: !fork && index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
+      every_unit: changed.every_unit ? '1' : '',
     }
   })
 
-const output = (values) => {
-  for (const [key, value] of Object.entries(values)) {
-    const line = `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}\n`
-    process.stdout.write(line)
-    appendFileSync(process.env.GITHUB_OUTPUT, line)
-  }
-}
+const branchSlots = ['builder', 'x64', 'x64', 'x64', 'box', 'box', 'box']
 
-const slot = (index) => {
-  const slots = ['builder', 'x64', 'x64', 'x64', 'box', 'box', 'box']
-  output(describe(slots, share(slots).chosen, true)[index])
-}
-
-const names = {
-  unified: 'E2E unified',
-  drive: 'E2E drive',
-  meet: 'E2E meet',
-  unit: 'Frontend tests',
-  backend: 'Backend',
-  mail: 'Mail and Calendar',
-}
-
-const fork = () => {
+const forkSlots = () => {
   const planAndChecks = 2
   const count = 8 + (changed.drive ? 1 : 0) + (changed.meet ? 2 : 0) - planAndChecks
-  let slots = []
-  let shared = { chosen: [] }
-  for (let used = Object.keys(secondsOnArm).length; used > 0 && used <= count; used++) {
-    slots = Array(used).fill('any')
-    shared = share(slots)
-    if (shared.end < 105) break
+  for (let used = Object.keys(secondsOnArm).length; used < count; used++) {
+    const slots = Array(used).fill('any')
+    if (share(slots).end < 105) return slots
   }
-  const jobs = describe(slots, shared.chosen, false).filter(({ role }) => role)
-  output({
-    tests: jobs.map((job) => ({
-      name: `${names[job.suite]} ${job.shard.split('/')[0]}`,
-      runner: kindFor(job.suite) === 'x64' ? 'ubuntu-26.04' : 'ubuntu-26.04-arm',
-      ...job,
-    })),
-  })
+  return Array(count).fill('any')
 }
 
-const [command, index] = process.argv.slice(2)
-if (command === 'fork') fork()
-else slot(Number(index))
+const slots = Object.keys(secondsOnArm).length === 0 ? [] : fork ? forkSlots() : branchSlots
+const tests = `tests=${JSON.stringify(describe(slots, share(slots).chosen))}\n`
+process.stdout.write(tests)
+appendFileSync(process.env.GITHUB_OUTPUT, tests)

@@ -56,11 +56,10 @@ env:
   HOSTED: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '1' || '' }}
 
 jobs:
-  # A branch of this repository has the same slots whatever it changes, each of which finds its own work, so nothing waits
-  # for this. A fork has a slot for each thing it needs.
+  # Which tests the change needs and on which runners, so that the last to end ends soonest. plan.mjs reckons with the seconds
+  # each kind takes on an ARM runner, the speed of the other runners against that, and when they start.
   plan:
     name: Plan
-    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
@@ -74,7 +73,7 @@ jobs:
           sparse-checkout: .github
       - id: plan
         run: |
-          node .github/scripts/ci/plan.mjs fork
+          node .github/scripts/ci/plan.mjs
           mkdir -p ~/.cache/test-timings && echo '{}' > ~/.cache/test-timings/none.json
       # Every shard has to choose its tests by the same times, so one job reads them for all.
       - uses: actions/cache/restore@v6
@@ -163,23 +162,13 @@ jobs:
   tests:
     name: ${{ matrix.slot.name }}
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.result == 'success' && needs.plan.outputs.tests != '[]') }}
+    if: needs.plan.outputs.tests != '[]'
     runs-on: ${{ matrix.slot.runner }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        # plan.mjs knows a branch's slots by their order. It gives each one kind of test, so that the last to end ends soonest,
-        # from the seconds each kind takes on an ARM runner, the speed of the other runners against that, and when they start.
-        slot: >-
-          ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON(needs.plan.outputs.tests) || fromJSON('[
-            {"name":"Tests 1","runner":"ubuntu-26.04-arm"},
-            {"name":"Tests 2","runner":"ubuntu-26.04"},
-            {"name":"Tests 3","runner":"ubuntu-26.04"},
-            {"name":"Tests 4","runner":"ubuntu-26.04"},
-            {"name":"Tests 5","runner":"suite-e2e-drive"},
-            {"name":"Tests 6","runner":"suite-e2e-drive"},
-            {"name":"Tests 7","runner":"suite-e2e-drive"}]') }}
+        slot: ${{ fromJSON(needs.plan.outputs.tests) }}
     env:
       HOSTED: ${{ startsWith(matrix.slot.runner, 'ubuntu') && '1' || '' }}
     steps:
@@ -201,112 +190,90 @@ jobs:
             !/suite/mail/docs/
             !/suite/public/drive/fonts/
       - *node
-      - id: slot
-        run: |
-          mkdir -p ~/.cache/test-timings && echo '{}' > ~/.cache/test-timings/none.json
-          if [[ -n "$ROLE" ]]; then
-            bash .github/scripts/ci/changed.sh frontend every_unit
-            jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$SLOT" >> "$GITHUB_OUTPUT"
-          else
-            node .github/scripts/ci/plan.mjs slot ${{ strategy.job-index }}
-          fi
-        env:
-          ROLE: ${{ matrix.slot.role }}
-          SLOT: ${{ toJSON(matrix.slot) }}
-      - uses: actions/cache/restore@v6
-        if: ${{ !matrix.slot.role && strategy.job-index == 0 }}
-        with:
-          path: ~/.cache/test-timings
-          key: test-timings-${{ github.run_id }}
-          restore-keys: test-timings-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !matrix.slot.role && strategy.job-index == 0 }}
-        with:
-          name: timings
-          path: ~/.cache/test-timings/
-          retention-days: 1
-      - if: contains(fromJSON('["backend", "unit"]'), steps.slot.outputs.role) || steps.slot.outputs.build == '1'
+      - if: matrix.slot.role == 'unit'
+        run: bash .github/scripts/ci/changed.sh frontend
+      - if: contains(fromJSON('["backend", "unit"]'), matrix.slot.role) || matrix.slot.build == '1'
         run: git sparse-checkout add --skip-checks /frontend/
       - uses: actions/cache/restore@v6
-        if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), steps.slot.outputs.role)
+        if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), matrix.slot.role)
         with:
           path: ~/pilot
           key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
           restore-keys: bench-seed-v1-${{ runner.arch }}-
       # GitHub drops caches when the repository has too many. This takes minutes, but passes.
       - name: Make the bench that the cache lacks
-        if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), steps.slot.outputs.role)
+        if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), matrix.slot.role)
         run: "[[ -d ~/pilot ]] || bash .github/scripts/ci/seed.sh"
       - id: keys
-        if: contains(fromJSON('["e2e", "mail", "backend"]'), steps.slot.outputs.role)
-        run: bash .github/scripts/ci/site-keys.sh ${{ steps.slot.outputs.suite == 'meet' && 'meet' || '' }} >> "$GITHUB_OUTPUT"
+        if: contains(fromJSON('["e2e", "mail", "backend"]'), matrix.slot.role)
+        run: bash .github/scripts/ci/site-keys.sh ${{ matrix.slot.suite == 'meet' && 'meet' || '' }} >> "$GITHUB_OUTPUT"
       - parallel:
           - uses: ./.github/actions/runtime
-            if: steps.slot.outputs.role == 'e2e' || steps.slot.outputs.role == 'backend'
+            if: matrix.slot.role == 'e2e' || matrix.slot.role == 'backend'
           - uses: actions/cache@v6
-            if: contains(fromJSON('["e2e", "mail"]'), steps.slot.outputs.role)
+            if: contains(fromJSON('["e2e", "mail"]'), matrix.slot.role)
             with:
               path: ~/.cache/mariadb
               key: ${{ steps.keys.outputs.mariadb }}
           - uses: actions/cache@v6
-            if: contains(fromJSON('["e2e", "mail"]'), steps.slot.outputs.role)
+            if: contains(fromJSON('["e2e", "mail"]'), matrix.slot.role)
             with:
               path: ~/.cache/frappe-site
               key: ${{ steps.keys.outputs.frappe_site }}
           - uses: actions/cache@v6
-            if: contains(fromJSON('["e2e", "mail"]'), steps.slot.outputs.role)
+            if: contains(fromJSON('["e2e", "mail"]'), matrix.slot.role)
             with:
               path: ~/.cache/bench-sites
               key: ${{ steps.keys.outputs.sites }}
           - uses: actions/cache@v6
-            if: steps.slot.outputs.suite == 'meet'
+            if: matrix.slot.suite == 'meet'
             with:
               path: ~/flock
               key: ${{ steps.keys.outputs.flock }}
           - uses: actions/cache@v6
-            if: steps.slot.outputs.role == 'backend'
+            if: matrix.slot.role == 'backend'
             with:
               path: ~/.cache/suite-sqlite-site
               key: ${{ steps.keys.outputs.sqlite_site }}
           - uses: actions/cache@v6
-            if: steps.slot.outputs.role == 'backend'
+            if: matrix.slot.role == 'backend'
             with:
               path: ~/.cache/suite-bundles
               key: ${{ steps.keys.outputs.bundles }}
       - name: E2E tests
-        if: steps.slot.outputs.role == 'e2e'
-        run: bash .github/scripts/ci/e2e.sh ${{ steps.slot.outputs.suite }} ${{ steps.slot.outputs.shard }}
+        if: matrix.slot.role == 'e2e'
+        run: bash .github/scripts/ci/e2e.sh ${{ matrix.slot.suite }} ${{ matrix.slot.shard }}
         env:
-          E2E_PROJECTS: ${{ steps.slot.outputs.projects }}
-          BUILD: ${{ steps.slot.outputs.build }}
+          E2E_PROJECTS: ${{ matrix.slot.projects }}
+          BUILD: ${{ matrix.slot.build }}
       - name: Packages for the frontend tests
-        if: steps.slot.outputs.role == 'unit'
+        if: matrix.slot.role == 'unit'
         run: bash .github/scripts/ci/install-node-modules.sh
       - name: Frontend tests
-        if: steps.slot.outputs.role == 'unit'
-        run: bash .github/scripts/ci/unit-tests.sh ${{ steps.slot.outputs.shard }}
+        if: matrix.slot.role == 'unit'
+        run: bash .github/scripts/ci/unit-tests.sh ${{ matrix.slot.shard }}
         env:
-          EVERY_UNIT: ${{ steps.slot.outputs.every_unit }}
+          EVERY_UNIT: ${{ matrix.slot.every_unit }}
       - name: Mail and calendar tests
-        if: steps.slot.outputs.role == 'mail'
+        if: matrix.slot.role == 'mail'
         run: bash .github/scripts/ci/mail.sh
       - name: Bench for the backend tests
-        if: steps.slot.outputs.role == 'backend'
+        if: matrix.slot.role == 'backend'
         run: bash .github/scripts/ci/backend.sh
       - parallel:
           - name: Backend tests
-            if: steps.slot.outputs.role == 'backend'
+            if: matrix.slot.role == 'backend'
             working-directory: /home/runner/pilot/benches/frappe-bench
             run: |
               python3 "$GITHUB_WORKSPACE/.github/scripts/ci/artifact.py" get timings "$RUNNER_TEMP/timings"
               cores="$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")"
               pilot frappe --site test_site run-tests --app suite --workers "$((cores > 4 ? cores : 6))" \
-                --shard ${{ steps.slot.outputs.shard }} --retries 1 --timings-path "$RUNNER_TEMP/timings/backend.json"
+                --shard ${{ matrix.slot.shard }} --retries 1 --timings-path "$RUNNER_TEMP/timings/backend.json"
           - name: Backend checks
-            if: env.HOSTED && steps.slot.outputs.role == 'backend'
-            run: bash .github/scripts/ci/backend-checks.sh ${{ steps.slot.outputs.shard }}
+            if: env.HOSTED && matrix.slot.role == 'backend'
+            run: bash .github/scripts/ci/backend-checks.sh ${{ matrix.slot.shard }}
       - uses: actions/upload-artifact@v7
-        if: ${{ steps.slot.outputs.role == 'e2e' && !cancelled() || steps.slot.outputs.role == 'mail' && failure() }}
+        if: ${{ matrix.slot.role == 'e2e' && !cancelled() || matrix.slot.role == 'mail' && failure() }}
         with:
           name: e2e-${{ strategy.job-index }}
           path: |
