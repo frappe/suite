@@ -1,4 +1,6 @@
 import { dateOrderIn, valueFromDayFirst } from '../core/date-order'
+import { MAX_ROWS } from '../core/limits'
+import { DEFAULT_TOTAL_ROWS } from '../core/view-model'
 import type { MergeSlice } from '../engine/merge'
 import { colLabel, parseCellId } from '../utils/cells'
 import { planLegacySheet, type LegacyFormulaCell } from '../utils/legacy-sheet'
@@ -62,6 +64,7 @@ export interface TabContent {
   cells: CellEdit[]
   rows: number
   cols: number
+  usedRows?: number
   formats?: Record<string, Style>
   rowFormats?: [at: number, style: Style][]
   colFormats?: [at: number, style: Style][]
@@ -241,6 +244,7 @@ function planned(saved: ImportedWorkbook): PlannedImport {
       if (!tab) continue
       tab.cells.push([rowOf(row - 1), rowOf(col - 1), input, null, null])
       tab.rows = Math.max(tab.rows, row)
+      tab.usedRows = Math.max(tab.usedRows ?? 0, row)
       tab.cols = Math.max(tab.cols, col)
     }
 
@@ -319,6 +323,8 @@ function unknownFormulas(workbook: SharedWorkbook, source: ImportSource) {
   })
 }
 
+const spareBelow = (used: number) => Math.min(MAX_ROWS, used + DEFAULT_TOTAL_ROWS)
+
 export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): SharedWorkbook {
   const ids = tabs.map((_, i) => `0.${i + 1}`)
   const copy: SavedCopy = {
@@ -330,12 +336,15 @@ export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): Shar
       names: [],
       styles: [null],
       cells: 0,
-      tabs: tabs.map(({ name, rows, cols }, i) => ({
+      tabs: tabs.map(({ name, rows, cols, usedRows = 0 }, i) => ({
         id: ids[i]!,
         name,
         alive: 1,
-        rows: [[0, 1, rows, 1]],
+        rows: [[0, 1, Math.max(rows, spareBelow(usedRows)), 1]],
         cols: [[0, 1, cols, 1]],
+        ...(usedRows > DEFAULT_TOTAL_ROWS && {
+          objects: [[`${ids[i]}/extent`, 'extent', { rows: spareBelow(usedRows) }]],
+        }),
       })),
     },
     chunks: {},
