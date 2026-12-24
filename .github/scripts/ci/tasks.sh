@@ -16,8 +16,11 @@ task() {
         sleep 0.1
       done
     done
-    local from; from=$(since)
-    if (set -euo pipefail; "$name") > "$tasks_dir/$name.log" 2>&1; then
+    local from status=0; from=$(since)
+    # In the background, because a shell ignores -e in whatever it runs as a condition.
+    (set -euo pipefail; "$name") > "$tasks_dir/$name.log" 2>&1 &
+    wait $! || status=$?
+    if [[ $status -eq 0 ]]; then
       echo "$from $(since) $name" >> "$tasks_dir/timeline"
       touch "$tasks_dir/$name.done"
     else
@@ -33,6 +36,7 @@ finish() {
   for name in "${tasks[@]}"; do
     until [[ -e "$tasks_dir/$name.done" || -e "$tasks_dir/$name.failed" ]]; do sleep 0.1; done
   done
+  touch "$tasks_dir/timeline"
   sort -n "$tasks_dir/timeline"
   if [[ -e "$tasks_dir/failures" ]]; then
     while read -r name; do echo "::group::$name"; cat "$tasks_dir/$name.log"; echo "::endgroup::"; done < "$tasks_dir/failures"

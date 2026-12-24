@@ -23,8 +23,11 @@ yjs() {
   node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
 }
 
-task mypy
-task install
-task contracts install
-task yjs
+install_and_contracts() { install; contracts; }
+
+# The shards of the tests share these out: backend-checks.sh <index> <count>
+checks=(install_and_contracts mypy yjs)
+for i in "${!checks[@]}"; do
+  if ((i % $2 == $1)); then task "${checks[i]}"; fi
+done
 finish

@@ -5,7 +5,7 @@
 set -euo pipefail
 SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
 mkdir -p "$1"
-tar -czf "$1/noise.tar.gz" suite/public/noise-suppression &
+tar -czf "$1/noise.tar.gz" suite/public/noise-suppression & noise=$!
 tar -cf - --exclude=.vite suite/public/frontend suite/www/suite.html suite/www/service-worker.js suite/*/content/dist \
   | gzip -1 > "$1/assets.tar.gz"
-wait
+wait $noise
