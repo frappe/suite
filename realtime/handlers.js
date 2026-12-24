@@ -1,6 +1,13 @@
 const send_reply = require("./acknowledge");
 
+const REVOCATION_DELIVERED_MS = 1000;
+
 const suite_handlers = (socket) => {
+	socket.onAnyOutgoing((event) => {
+		if (event !== "suite_session_ended") return;
+		setTimeout(() => make_client_reconnect(socket), REVOCATION_DELIVERED_MS);
+	});
+
 	socket.on("guest_subscribe", async (payload, untrustedAcknowledge) => {
 		function acknowledge(reply) {
 			send_reply(untrustedAcknowledge, reply);
@@ -99,5 +106,9 @@ const validate_guest = async (socket, payload) => {
 };
 
 const guest_room = (guest_id) => `guest:${guest_id}`;
+
+function make_client_reconnect(socket) {
+	socket.conn.close();
+}
 
 module.exports = suite_handlers;

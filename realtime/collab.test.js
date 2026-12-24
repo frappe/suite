@@ -55,6 +55,7 @@ function connect(nsp, user = "a@example.com", faults = {}) {
 		nsp,
 		heard: [],
 		emit() {},
+		onAnyOutgoing() {},
 		on(event, handler) {
 			handlers.set(event, handler);
 		},

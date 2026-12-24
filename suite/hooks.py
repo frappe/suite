@@ -209,6 +209,9 @@ doc_events = {
         ],
         "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
     },
+    "Activity Log": {
+        "after_insert": ["suite.suite_core.ended_sessions.after_activity_logged"],
+    },
     "Suite Settings": {
         "validate": ["suite.mail.signup.validate_settings"],
         "on_update": ["suite.drive.framework.on_suite_settings_update"],
