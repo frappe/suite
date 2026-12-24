@@ -1164,7 +1164,6 @@ onBeforeUnmount(() => {
           v-model:previewed-version="previewed"
           :session="session"
           :can-comment="access.canComment.value"
-          :can-edit-document="access.writable.value"
           :can-share="session.canShare.value"
           :can-restore-version="canRestoreVersions"
           :can-save-version="canRestoreVersions"

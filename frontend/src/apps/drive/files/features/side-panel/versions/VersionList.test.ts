@@ -136,7 +136,7 @@ function mountList({
 }
 
 function rowOf(host: Element, seq: number) {
-  const rows = [...host.querySelectorAll('section > div > div')]
+  const rows = [...host.querySelectorAll('section li')]
   return rows[VERSIONS.findIndex((each) => each.seq === seq)]
 }
 
@@ -159,7 +159,15 @@ function menuItem(host: Element, seq: number, label: string) {
 }
 
 function linesOf(host: Element, seq: number) {
-  return [...rowButton(host, seq).querySelectorAll('p')].map((line) => line.textContent)
+  return linesIn(rowButton(host, seq))
+}
+
+function linesIn(row: Element) {
+  return [...row.lastElementChild!.children].map((line) => line.textContent?.trim())
+}
+
+function bylineOf(row: Element) {
+  return linesIn(row).at(-1)
 }
 
 describe('the versions list', () => {
@@ -171,21 +179,12 @@ describe('the versions list', () => {
     expect(headings).toEqual(['Today', expect.stringMatching(/^(Oct 8|8 Oct)$/)])
   })
 
-  it('names a named version, then who took it and when', () => {
+  it('shows its name, or Autosave for an automatic one, then who took it and when', () => {
     const { host } = mountList()
 
-    expect(linesOf(host, named.seq)).toEqual([
-      'Before review',
-      expect.stringMatching(/^Ana Silva · (2:14\s?pm|14:14)$/i),
-    ])
-  })
-
-  it('gives an automatic version its time, then only who took it', () => {
-    const { host } = mountList()
-
-    expect(linesOf(host, automatic.seq)).toEqual([
-      expect.stringMatching(/^(9:05\s?am|09:05)$/i),
-      'Ana Silva',
+    expect([linesOf(host, named.seq), linesOf(host, automatic.seq)]).toEqual([
+      ['Before review', expect.stringMatching(/^Ana Silva · (2:14\s?pm|14:14)$/i)],
+      ['Autosave', expect.stringMatching(/^Ana Silva · (9:05\s?am|09:05)$/i)],
     ])
   })
 
@@ -229,11 +228,13 @@ describe('who took a version', () => {
     })
     const savedByAna = fromPartial<DocumentVersion>({ ...automatic, seq: 5, creation: takenAt(10) })
     const { host } = mountList({ versions: [portedFromDeletedAccount, savedByGuest, savedByAna] })
-    const bylines = [...host.querySelectorAll('button[aria-pressed] p:last-child')].map(
-      (line) => line.textContent,
-    )
+    const bylines = [...host.querySelectorAll('section button[aria-pressed]')].map(bylineOf)
 
-    expect(bylines).toEqual(['gone@example.com', 'Guest', 'Ana Silva'])
+    expect(bylines).toEqual([
+      expect.stringMatching(/^gone@example\.com · /),
+      expect.stringMatching(/^Guest · /),
+      expect.stringMatching(/^Ana Silva · /),
+    ])
   })
 
   it('names the agent a version came through, then the person, and no path', () => {
@@ -242,9 +243,9 @@ describe('who took a version', () => {
       agent: { via: 'MCP', name: 'Claude' },
     })
     const { host } = mountList({ versions: [throughClaude] })
-    const byline = host.querySelector('button[aria-pressed] p:last-child')
+    const row = host.querySelector('section button[aria-pressed]')!
 
-    expect(byline?.textContent).toBe('Claude for Ana Silva')
+    expect(bylineOf(row)).toMatch(/^Claude for Ana Silva · /)
   })
 })
 
@@ -352,8 +353,8 @@ describe('renaming a version', () => {
     return document.querySelector<HTMLInputElement>('input[aria-label="New version name"]')
   }
 
-  async function pickRename(host: Element, seq: number) {
-    menuItem(host, seq, 'Rename').click()
+  async function pickRename(host: Element, seq: number, label = 'Rename') {
+    menuItem(host, seq, label).click()
     await nextTick()
     await nextTick()
   }
@@ -374,15 +375,15 @@ describe('renaming a version', () => {
     return menuOf(host, seq).map((item) => item.textContent)
   }
 
-  it('offers Rename on automatic and named versions, not on one kept before a restore', () => {
+  it('offers Rename on named versions and a name on automatic ones, not on one kept before a restore', () => {
     const { rename } = renamer()
     const { host } = mountList({ rename })
 
     expect(VERSIONS.map((each) => labelsOf(host, each.seq))).toEqual([
       ['Download'],
       ['Rename', 'Download'],
-      ['Rename', 'Download'],
-      ['Rename', 'Download'],
+      ['Name this version', 'Download'],
+      ['Name this version', 'Download'],
     ])
   })
 
@@ -404,11 +405,35 @@ describe('renaming a version', () => {
     ])
   })
 
+  it('sends the name once when focus leaves the box while it saves', async () => {
+    const sent: string[] = []
+    const saving = Promise.withResolvers<boolean>()
+    async function rename(_row: DocumentVersion, label: string) {
+      sent.push(label)
+      return saving.promise
+    }
+
+    const { host } = mountList({ rename })
+
+    await pickRename(host, automatic.seq, 'Name this version')
+    await type('Before the review')
+    await press('Enter')
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    outside.focus()
+    await new Promise((resolve) => setTimeout(resolve))
+    saving.resolve(true)
+    await new Promise((resolve) => setTimeout(resolve))
+    await nextTick()
+
+    expect([sent, nameBox()]).toEqual([['Before the review'], null])
+  })
+
   it('sends the new name on Enter and shows the row again', async () => {
     const { sent, rename } = renamer()
     const { host } = mountList({ rename })
 
-    await pickRename(host, automatic.seq)
+    await pickRename(host, automatic.seq, 'Name this version')
     await type('  Before the review ')
     await press('Enter')
 

@@ -312,8 +312,6 @@ async function setDocumentLocked(lock: boolean) {
 
 const canSaveVersion = computed(() => readable.value && writes.writable.value && collabLive.value)
 
-const canEditDocument = computed(() => readable.value && writes.writable.value)
-
 const showEditingPaused = computed(
   () => !editable.value && editingPaused.value && writes.writable.value,
 )
@@ -896,7 +894,6 @@ onBeforeUnmount(() => {
                 :previewed-version="preview.version"
                 :session="session"
                 :can-comment="canComment"
-                :can-edit-document="canEditDocument"
                 :can-share="session.canShare.value"
                 :can-restore-version="canRestoreVersion"
                 :can-save-version="canSaveVersion"

@@ -1,8 +1,9 @@
 <template>
-  <Avatar v-if="image" :image="image" :label="name" size="sm" shape="circle" />
+  <Avatar v-if="image" :image="image" :label="name" :size shape="circle" />
   <span
     v-else
-    class="peer-colour inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-medium"
+    class="peer-colour inline-flex shrink-0 items-center justify-center rounded-full font-medium"
+    :class="INITIALS_CLASS[size]"
     :style="colourStyle(personColour(user))"
     :data-initials="initialsOf(name)"
     aria-hidden="true"
@@ -15,7 +16,14 @@ import { Avatar } from 'frappe-ui'
 import { colourStyle, personColour } from '@/platform/collab/colours'
 import { initialsOf } from '@/platform/collab/peers'
 
-defineProps<{ user: string; name: string; image?: string | null }>()
+const INITIALS_CLASS = { xs: 'size-4 text-[8px]', sm: 'size-5 text-[10px]' }
+
+const { size = 'sm' } = defineProps<{
+  user: string
+  name: string
+  image?: string | null
+  size?: 'xs' | 'sm'
+}>()
 </script>
 
 <style scoped>

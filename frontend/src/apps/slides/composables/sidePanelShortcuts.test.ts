@@ -109,7 +109,6 @@ async function openBeside(panel: DocumentPanel, previewedVersion: DocumentVersio
             previewedVersion,
             session,
             canComment: true,
-            canEditDocument: true,
             canShare: false,
             canRestoreVersion: true,
             canSaveVersion: true,

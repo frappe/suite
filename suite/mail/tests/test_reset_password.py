@@ -8,10 +8,16 @@ from frappe.auth import CookieManager, LoginManager
 from frappe.utils import set_request
 from frappe.utils.password import check_password, update_password
 
+from suite import mail
 from suite.mail import events
 from suite.mail.api import admin
-from suite.mail.api.account import send_reset_password_link, set_reset_password_key
+from suite.mail.api.account import (
+    get_user_for_reset_password_key,
+    send_reset_password_link,
+    set_reset_password_key,
+)
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
+from suite.suite_core.administration import update_user
 
 OLD_PASSWORD = "a-strong-password-9"
 NEW_PASSWORD = "Another-strong-pw-9"
@@ -28,15 +34,7 @@ class TestResetPassword(SuiteCloudTestCase):
         frappe.delete_doc("User", self.email, force=True, ignore_permissions=True, ignore_missing=True)
         frappe.db.delete("Mail Account Request", {"account": self.email})
         frappe.local.request_ip = "127.0.0.1"
-        admin.add_member(
-            "reset-member",
-            DOMAIN,
-            is_admin=False,
-            send_invite=False,
-            backup_email="reset-member@backup.test",
-            first_name="Reset",
-            last_name="Member",
-        )
+        self.add_member("reset-member@backup.test")
         update_password(self.email, OLD_PASSWORD)
         self.mail_password = self.fake.passwords.get(self.email)
         set_request(path="/random")
@@ -44,6 +42,17 @@ class TestResetPassword(SuiteCloudTestCase):
         frappe.local.cookie_manager = CookieManager()
         frappe.local.login_manager = LoginManager()
         frappe.set_user("Guest")
+
+    def add_member(self, backup_email: str) -> None:
+        admin.add_member(
+            "reset-member",
+            DOMAIN,
+            is_admin=False,
+            send_invite=False,
+            backup_email=backup_email,
+            first_name="Reset",
+            last_name="Member",
+        )
 
     def test_a_reset_link_sets_the_new_password_on_the_site_but_not_the_mail_account(self) -> None:
         key = set_reset_password_key(self.email)
@@ -93,3 +102,34 @@ class TestResetPassword(SuiteCloudTestCase):
         self.assertEqual(
             [email["recipient"] for email in self.fake.emails[sent_before:]], ["reset-member@backup.test"]
         )
+
+    def test_a_reset_request_for_a_reused_address_reaches_its_current_holder(self) -> None:
+        self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
+        with self.set_user("Administrator"):
+            update_user(self.email, enabled=False)
+            mail.administer_account("delete", user=self.email, confirmation=self.email)
+            self.add_member("")
+        holder = mail.resolve_business_user(self.email)
+        sent_before = len(self.fake.emails)
+
+        send_reset_password_link(f" {self.email.upper()} ")
+
+        [email] = self.fake.emails[sent_before:]
+        self.assertEqual(email["recipient"], self.email, "the holder has no backup email")
+        key = email["params"]["link"].rsplit("/", 1)[-1]
+        self.assertEqual(get_user_for_reset_password_key(key), self.email)
+        events.update_password(NEW_PASSWORD, key=key)
+        self.assertEqual(check_password(holder, NEW_PASSWORD), holder)
+        self.assertEqual(
+            check_password(self.email, OLD_PASSWORD), self.email, "the earlier user's is as it was"
+        )
+
+    def test_a_disabled_user_gets_no_reset_link(self) -> None:
+        self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
+        with self.set_user("Administrator"):
+            update_user(self.email, enabled=False)
+        sent_before = len(self.fake.emails)
+
+        send_reset_password_link(self.email)
+
+        self.assertEqual(self.fake.emails[sent_before:], [])
