@@ -1979,6 +1979,7 @@ export const operationSecurityAdminPolicyGet: Validators<
                 title: 'Grace Deadline',
               },
               grace_days_used: { title: 'Grace Days Used', type: 'integer' },
+              covered_by_frappe_2fa: { title: 'Covered By Frappe 2Fa', type: 'boolean' },
             },
             required: [
               'name',
@@ -1990,6 +1991,7 @@ export const operationSecurityAdminPolicyGet: Validators<
               'enrolled_methods_count',
               'grace_deadline',
               'grace_days_used',
+              'covered_by_frappe_2fa',
             ],
             title: 'AdminUserSecurityRow',
             type: 'object',

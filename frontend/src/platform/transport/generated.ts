@@ -1500,6 +1500,7 @@ export type SecurityAdminPolicyGetOutputAdminUserSecurityRow = {
   enrolled_methods_count: number
   grace_deadline: string | null
   grace_days_used: number
+  covered_by_frappe_2fa: boolean
 }
 
 export type SecurityAdminPolicyGetInput = Record<string, never>

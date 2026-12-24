@@ -48,6 +48,7 @@ class TestSignIn(IntegrationTestCase):
         ).insert(ignore_permissions=True)
         self.user = user.name
         update_password(self.user, PASSWORD)
+        frappe.db.set_single_value("Suite Settings", {"mfa_policy": "Optional", "mfa_grace_days": 0})
         self.addCleanup(frappe.flags.pop, "suite_mfa_verified", None)
         self.addCleanup(frappe.flags.pop, "suite_first_factor", None)
         for bucket, identifier in (("login", USER), ("reauth", self.user), ("mfa_verify", self.user)):
@@ -254,6 +255,7 @@ class TestSignIn(IntegrationTestCase):
         self._enroll_authenticator()
         self.addCleanup(frappe.set_user, frappe.session.user)
         frappe.set_user(self.user)
+        frappe.session.sid = "a-browser"
 
         def sign_in_again(user: str) -> None:
             access.on_login(frappe._dict(user=user))

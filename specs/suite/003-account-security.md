@@ -60,7 +60,8 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
   or password plus an existing factor. A signed-in browser alone is insufficient.
   A touch-only security key counts beside the password, never alone.
   For first enrollment, require fresh primary authentication. Proof from the password alone
-  stops counting in every session once the person enrolls.
+  stops counting in every session once the person enrolls, also when two sessions enroll at once.
+  Proof belongs to one browser session: a request signed with an API key or app token has none.
 - Count only confirmed methods. Canceling setup leaves the prior state intact.
   On first enrollment issue recovery codes and prompt the person to save them.
   Allow copying or downloading once. Thereafter show only the remaining count.
@@ -83,6 +84,8 @@ Allow a grace period in days, including zero for immediate enforcement. Time alr
 - Grace starts when a person first becomes subject to the requirement, including on
   promotion or account activation. Show the deadline at sign-in and in settings.
   Signing in again does not restart it. Enrolled people always verify, even in grace.
+- Someone covered by Frappe's own 2FA must enroll even where Suite's policy is Optional, and
+  gets no grace period. Show them as required and overdue, and do not offer to turn 2FA off.
 - At the deadline, existing sessions also lose ordinary access until enrollment.
   Allow only the required setup, recovery and sign-out actions, and send every other page
   to setup. Preserve invitation,
@@ -111,6 +114,8 @@ authentication and a single-use, expiring recovery authorization delivered throu
 the verified channel. Restrict access to re-enrollment until a new method is confirmed
 and new codes issued, even on optional sites. An expired authorization leaves the
 account restricted. Email access alone cannot recover 2FA.
+Where a site turned password sign-in off and does not use LDAP, a password someone still has here
+keeps counting for this and for confirming their identity. It never signs them in by itself.
 
 Notify the account owner of method changes, recovery code use or regeneration,
 password changes and Admin resets. Record policy changes, authentication outcomes,
