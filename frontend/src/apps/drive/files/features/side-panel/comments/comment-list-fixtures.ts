@@ -88,6 +88,7 @@ export function fakeDrafts(
       text: '',
       isSent: false,
       isPosting: false,
+      isHeld: false,
       ...draft,
     }
   }
@@ -102,12 +103,24 @@ export function fakeDrafts(
     write: (draft: ShownDraft, text: string) => {
       draft.text = text
     },
+    hold: (draft: ShownDraft) => {
+      draft.isHeld = true
+    },
+    release: (draft: ShownDraft) => {
+      draft.isHeld = false
+    },
     discard: (draft: ShownDraft) => {
       drafts.value = drafts.value.filter((kept) => kept.clientId !== draft.clientId)
     },
     post: async (draft: ShownDraft) => {
       posted.push(draft.clientId)
-      return answers.shift() ?? null
+      draft.isSent = true
+      const thread = answers.shift() ?? null
+      if (thread) {
+        list.discard(draft)
+      }
+
+      return thread
     },
     quoteOf: (anchor: string) => quotes[anchor] ?? '',
     isWholeDocumentOnly: false,
@@ -124,7 +137,6 @@ interface CommentListOptions {
   isRefusingRemove?: boolean
   refusedReplies?: number
   heldReplies?: Promise<void>
-  canEditDocument?: boolean
   canShare?: boolean
   drafts?: ReturnType<typeof fakeDrafts>['list']
   noun?: FileNoun
@@ -139,7 +151,6 @@ export function showList({
   isRefusingRemove = false,
   refusedReplies = 0,
   heldReplies = Promise.resolve(),
-  canEditDocument = false,
   canShare = true,
   drafts = fakeDrafts().list,
   noun = 'document',
@@ -259,7 +270,6 @@ export function showList({
       node: 'doc-1',
       places: PLACES,
       canComment,
-      canEditDocument,
       canShare,
       actions,
       drafts,
@@ -272,7 +282,7 @@ export function showList({
   )
   app.use(translationPlugin).mount(host)
   mounted = app
-  return { host, asked, opened, lit, listed, replyIds, sent }
+  return { host, asked, opened, lit, listed, shown, replyIds, sent }
 }
 
 export function rows(host: Element) {
@@ -280,7 +290,9 @@ export function rows(host: Element) {
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
     const pieces: string[] = []
     while (walker.nextNode()) {
-      pieces.push(walker.currentNode.textContent?.trim() ?? '')
+      if (!walker.currentNode.parentElement?.closest('[role="menuitem"]')) {
+        pieces.push(walker.currentNode.textContent?.trim() ?? '')
+      }
     }
 
     return pieces.filter(Boolean).join(' ')
@@ -289,6 +301,10 @@ export function rows(host: Element) {
 
 export function buttonNamed(host: Element, name: string) {
   return [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === name)
+}
+
+export function pressedTab(host: Element) {
+  return host.querySelector('button[aria-pressed="true"]')?.textContent?.trim()
 }
 
 export function labelled(host: Element, label: string) {
@@ -318,8 +334,8 @@ export async function letHandlersAttach() {
 }
 
 export function openRows(host: Element) {
-  return [...host.querySelectorAll('li:not([role="none"]) > button[aria-expanded="true"]')].map(
-    (button) => button.closest('li')!.dataset.thread ?? '',
+  return [...host.querySelectorAll<HTMLElement>('[data-open-thread]')].map(
+    (view) => view.dataset.openThread ?? '',
   )
 }
 

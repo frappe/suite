@@ -146,20 +146,71 @@ describe('commenting from the editor', () => {
     expect([pointed, textClass(), textScrolls.length]).toEqual(['is-lit', 'is-open', 1])
   })
 
-  it('opens the comments panel on the thread whose highlighted text is clicked', async () => {
-    const { root, editor } = await openedOnText((doc) => [threadOnWorld(doc)])
+  async function clickWorld(editor: TiptapEditor) {
     await vi.waitFor(() => expect(editor.view.dom.querySelector('[data-thread]')).not.toBeNull())
-
     const world = editor.view.dom.querySelector('[data-thread]')!
     editor.view.someProp('handleClick', (click) =>
       click(editor.view, 8, fromPartial({ target: world })),
     )
     await settled()
+  }
 
-    const expanded = root.querySelector('aside li > button[aria-expanded="true"]')
-    expect(expanded?.closest('li')?.textContent).toContain('About the world')
+  function openThread(root: Element) {
+    return root.querySelector<HTMLElement>('aside [data-open-thread]')
+  }
+
+  function listedThreads(root: Element) {
+    return [...root.querySelectorAll<HTMLElement>('aside li[data-thread]')].map(
+      (row) => row.dataset.thread,
+    )
+  }
+
+  it('opens the panel on only the thread whose highlighted text is clicked, until All comments', async () => {
+    const { root, editor } = await openedOnText((doc) => [threadOnWorld(doc), PLAN])
+
+    await clickWorld(editor)
+    const shown = [openThread(root)?.dataset.openThread, openThread(root)?.textContent]
+    buttonNamed(root, 'All comments').click()
+    await settled()
+
+    expect([shown, openThread(root), listedThreads(root).sort()]).toEqual([
+      ['world', expect.stringContaining('About the world')],
+      null,
+      ['plan', 'world'],
+    ])
+  })
+
+  it('leaves the open thread for the new box on starting a comment on the text', async () => {
+    const { root, editor } = await openedOnText((doc) => [threadOnWorld(doc), PLAN])
+    await clickWorld(editor)
+
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    pressCommentKeys(editor)
+    await settled()
+
+    expect([draftCount(root), openThread(root), listedThreads(root)]).toEqual([1, null, []])
   })
 })
+
+const PLAN = fromPartial<DocumentThread>({
+  name: 'plan',
+  resolved: false,
+  comments: [
+    {
+      name: 'c2',
+      author: 'ann@example.com',
+      author_name: null,
+      person: { full_name: 'Ann' },
+      content: 'About the plan',
+      creation: new Date().toISOString(),
+    },
+  ],
+})
+
+function buttonNamed(root: Element, label: string) {
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('aside button')]
+  return buttons.find((button) => button.textContent?.trim() === label)!
+}
 
 function threadOnWorld(doc: Doc) {
   const text = fromPartial<XmlText>(

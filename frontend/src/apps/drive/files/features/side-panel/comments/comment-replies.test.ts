@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-import { errors } from './comment-list-fakes'
+import { confirmed, errors } from './comment-list-fakes'
 import {
   buttonNamed,
   click,
-  labelled,
   letHandlersAttach,
   LONGEST,
   openRows,
@@ -70,13 +69,27 @@ describe('replying in an open thread', () => {
     return event.defaultPrevented
   }
 
-  it('puts the cursor in the reply box of a thread opened from the list', async () => {
+  it('puts the cursor on All comments in a thread opened from the list, and back on its row on leaving or Esc', async () => {
     const { host } = showList()
 
     await click(rowButton(host, 'Is this right?'))
     await nextTick()
+    const inThread = document.activeElement?.textContent
+    await click(buttonNamed(host, 'All comments'))
+    await nextTick()
+    const isBackOnRow = document.activeElement === rowButton(host, 'Is this right?')
+    await click(rowButton(host, 'Is this right?'))
+    await nextTick()
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    await settled()
 
-    expect([replyBox(), document.activeElement === replyBox()]).toEqual([expect.anything(), true])
+    expect([
+      inThread,
+      isBackOnRow,
+      document.activeElement === rowButton(host, 'Is this right?'),
+    ]).toEqual(['All comments', true, true])
   })
 
   it('leaves the cursor where it was when the thread is opened from its text', async () => {
@@ -239,31 +252,42 @@ describe('replying in an open thread', () => {
     ])
   })
 
-  it('shows the send arrow only once there is text, and sends from it', async () => {
+  it('shows Reply only once there is text, and sends from it', async () => {
     const { host, asked } = showList()
     await click(rowButton(host, 'Is this right?'))
 
-    const isShownEmpty = !!labelled(host, 'Send reply')
+    const isShownEmpty = !!buttonNamed(host, 'Reply')
     await type('Agreed')
-    await click(labelled(host, 'Send reply'))
+    await click(buttonNamed(host, 'Reply'))
     await settled()
 
     expect([isShownEmpty, asked]).toEqual([false, ['reply on-text "Agreed"']])
   })
 
-  it('keeps the thread open with its words when Drive refuses to resolve it', async () => {
-    const { host } = showList({ isRefusingResolve: true })
-    await click(rowButton(host, 'Looks good overall'))
+  it('empties a half-typed reply on Discard only once confirmed', async () => {
+    const { host } = showList()
+    await click(rowButton(host, 'Is this right?'))
     await type('Half a reply')
 
-    await click(
-      host.querySelector<HTMLButtonElement>(
-        'li[data-thread="whole"] button[aria-label="Resolve"]',
-      ) ?? undefined,
-    )
+    confirmed.answer = false
+    await click(buttonNamed(host, 'Discard'))
+    await settled()
+    const kept = replyBox()?.value
+    confirmed.answer = true
+    await click(buttonNamed(host, 'Discard'))
     await settled()
 
-    expect([openRows(host), replyBox()?.value]).toEqual([['whole'], 'Half a reply'])
+    expect([confirmed.asked.length, kept, replyBox()?.value]).toEqual([2, 'Half a reply', ''])
+  })
+
+  it('keeps the thread open when Drive refuses to resolve it', async () => {
+    const { host } = showList({ isRefusingResolve: true })
+    await click(rowButton(host, 'Looks good overall'))
+
+    await click(buttonNamed(host, 'Resolve'))
+    await settled()
+
+    expect(openRows(host)).toEqual(['whole'])
   })
 
   it('keeps a half-typed reply when another thread is opened and back', async () => {
@@ -271,8 +295,10 @@ describe('replying in an open thread', () => {
     await click(rowButton(host, 'Is this right?'))
     await type('Half a reply')
 
+    await click(buttonNamed(host, 'All comments'))
     await click(rowButton(host, 'Looks good overall'))
     const otherBox = replyBox()?.value
+    await click(buttonNamed(host, 'All comments'))
     await click(rowButton(host, 'Is this right?'))
 
     expect([otherBox, replyBox()?.value]).toEqual(['', 'Half a reply'])
@@ -281,7 +307,7 @@ describe('replying in an open thread', () => {
   it('offers no reply box in a resolved thread', async () => {
     const { host } = showList()
 
-    await click(buttonNamed(host, 'Resolved · 1'))
+    await click(buttonNamed(host, 'Resolved 1'))
     await click(rowButton(host, 'Fixed the title'))
 
     expect(replyBox()).toBeNull()

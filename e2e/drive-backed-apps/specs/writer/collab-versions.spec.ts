@@ -270,7 +270,7 @@ test.describe("Writer collaboration", () => {
 
 		await nameVersion(page, "Right after typing");
 
-		await expect(panel.getByText("Saving first…")).toBeVisible();
+		await expect(panel.getByRole("textbox", { name: "Version name" })).toBeDisabled();
 		await panel.getByRole("button", { name: /^Right after typing/ }).click();
 		await expect(page.getByLabel("Version preview")).toContainText("Typed just before saving");
 		await page.unroute(PUSHES, slowPushes);
@@ -394,7 +394,8 @@ test.describe("Writer collaboration", () => {
 		const commentsHeading = (await comments
 			.getByRole("heading", { name: "Comments" })
 			.boundingBox())!;
-		expect((await comments.getByRole("button", { name: "Add a comment" }).boundingBox())!.x).toBe(
+		const composer = comments.locator("form", { has: page.getByLabel("Add a comment", { exact: true }) });
+		expect(await composer.evaluate((form) => form.lastElementChild!.getBoundingClientRect().x)).toBe(
 			commentsHeading.x,
 		);
 
@@ -499,7 +500,7 @@ async function slowPushes(route: Route) {
 	await route.continue();
 }
 
-const AUTOMATIC_VERSION = /^\d{1,2}:\d{2}/;
+const AUTOMATIC_VERSION = /^Autosave/;
 
 async function openVersions(page: Page) {
 	await toggleWriterPanel(page, "Versions");

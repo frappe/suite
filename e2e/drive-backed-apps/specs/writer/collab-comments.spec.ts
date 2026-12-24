@@ -18,18 +18,26 @@ async function openComments(page: Page) {
 
 async function commentOnDocument(page: Page, text: string) {
 	const panel = await openComments(page);
-	await panel.getByRole("button", { name: "Add a comment" }).click();
 	await panel.getByLabel("Add a comment", { exact: true }).fill(text);
 	await panel.getByRole("button", { name: "Comment", exact: true }).click();
 	return panel;
 }
 
 function threadRow(panel: Locator, text: string) {
-	return panel.getByRole("listitem").filter({ hasText: text });
+	return panel.locator("li[data-thread]").filter({ hasText: text });
 }
 
-function threadHeader(row: Locator) {
-	return row.locator(":scope > button");
+function openedThread(panel: Locator) {
+	return panel.locator("[data-open-thread]");
+}
+
+async function openThread(panel: Locator, text: string) {
+	await threadRow(panel, text).locator(":scope > button").click();
+	return openedThread(panel);
+}
+
+async function backToList(panel: Locator) {
+	await panel.getByRole("button", { name: "All comments" }).click();
 }
 
 async function startCommentOnLastWord(page: Page, line: string) {
@@ -85,23 +93,20 @@ test.describe("Writer collaboration comments", () => {
 		const panel = await commentOnDocument(page, "Whole document note");
 		const row = threadRow(panel, "Whole document note");
 
-		await expect(threadHeader(row)).toHaveAttribute("aria-expanded", "true");
-		await row.getByLabel("Reply", { exact: true }).fill("A reply");
-		await row.getByRole("button", { name: "Send reply" }).click();
-		await expect(row.getByText("A reply", { exact: true })).toBeVisible();
-		await expect(row.getByLabel("Reply", { exact: true })).toHaveValue("");
-		await expect(row.getByRole("button", { name: "Send reply" })).toHaveCount(0);
-		await expect(threadHeader(row)).toHaveAttribute("aria-expanded", "true");
-		await expect(async () => {
-			await threadHeader(row).hover();
-			await row.getByText("A reply", { exact: true }).hover();
-			await expect(row.getByRole("button", { name: "More comment actions" })).toHaveCount(2, { timeout: 1_000 });
-		}).toPass();
-		await row.getByRole("button", { name: "More comment actions" }).last().click();
+		const thread = await openThread(panel, "Whole document note");
+		const reply = panel.getByRole("combobox", { name: "Reply" });
+		await reply.fill("A reply");
+		await panel.getByRole("button", { name: "Reply", exact: true }).click();
+		await expect(thread.getByText("A reply", { exact: true })).toBeVisible();
+		await expect(reply).toHaveValue("");
+		const replyItem = thread.getByRole("listitem").filter({ hasText: "A reply" });
+		await replyItem.hover();
+		await replyItem.getByRole("button", { name: "More comment actions" }).click();
 		await page.getByRole("menuitem", { name: "Edit" }).click();
-		await row.getByLabel("Edit comment").fill("A reply, edited");
-		await row.getByRole("button", { name: "Save" }).click();
-		await expect(row.getByText("A reply, edited", { exact: true })).toBeVisible();
+		await thread.getByLabel("Edit comment").fill("A reply, edited");
+		await thread.getByRole("button", { name: "Save" }).click();
+		await expect(thread.getByText("A reply, edited", { exact: true })).toBeVisible();
+		await backToList(panel);
 		await row.hover();
 		await row.getByRole("button", { name: "Resolve" }).click();
 		await expect(row).toHaveCount(0);
@@ -110,15 +115,18 @@ test.describe("Writer collaboration comments", () => {
 		await row.hover();
 		await row.getByRole("button", { name: "Resolve" }).click();
 		await expect(row).toHaveCount(0);
-		await panel.getByRole("button", { name: "Resolved · 1" }).click();
-		await threadHeader(row).click();
+		await panel.getByRole("radio", { name: /^Resolved/ }).click();
+		await row.hover();
 		await row.getByRole("button", { name: "Reopen" }).click();
-		await threadHeader(row).click();
-		await expect(row.getByLabel("Reply", { exact: true })).toBeFocused();
+		await expect(row).toHaveCount(0);
+		await panel.getByRole("radio", { name: /^Open/ }).click();
+		await expect(row).toContainText("1 reply");
 
-		for (const text of ["Whole document note", "A reply, edited"]) {
-			await panel.getByText(text, { exact: true }).hover();
-			await panel.getByRole("button", { name: "More comment actions" }).click();
+		await openThread(panel, "Whole document note");
+		for (const text of ["A reply, edited", "Whole document note"]) {
+			const comment = thread.getByRole("listitem").filter({ hasText: text });
+			await comment.hover();
+			await comment.getByRole("button", { name: "More comment actions" }).click();
 			await page.getByRole("menuitem", { name: "Delete" }).click();
 			await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 			await expect(panel.getByText(text, { exact: true })).toHaveCount(0);
@@ -152,13 +160,17 @@ test.describe("Writer collaboration comments", () => {
 
 		const panel = await commentOnDocument(owner.page, "Read me");
 		await expect(row).toContainText("Unread");
-		await threadHeader(row).click();
+		await openThread(watching, "Read me");
+		await backToList(watching);
 		await expect(row).not.toContainText("Unread");
-		await threadHeader(row).click();
-		await threadRow(panel, "Read me").getByLabel("Reply", { exact: true }).fill("A reply");
+		await openThread(panel, "Read me");
+		await panel.getByRole("combobox", { name: "Reply" }).fill("A reply");
 		await owner.page.keyboard.press("Enter");
+		await expect(openedThread(panel).getByText("A reply", { exact: true })).toBeVisible();
+		await backToList(panel);
 		await expect(row).toContainText("Unread");
-		await threadHeader(row).click();
+		await openThread(watching, "Read me");
+		await backToList(watching);
 		await expect(row).not.toContainText("Unread");
 		await collaborator.page.reload();
 		await openComments(collaborator.page);
@@ -176,7 +188,6 @@ test.describe("Writer collaboration comments", () => {
 		const [handle = ""] = collaborator.user.email.split("@");
 		await openWriterDocument(page, node);
 		const panel = await openComments(page);
-		await panel.getByRole("button", { name: "Add a comment" }).click();
 		const box = panel.getByLabel("Add a comment", { exact: true });
 		await box.pressSequentially(`Ask @${handle}`);
 		const option = panel.getByRole("option");
@@ -206,15 +217,18 @@ test.describe("Writer collaboration comments", () => {
 		await drafts.getByRole("button", { name: "Comment", exact: true }).click();
 
 		const panel = page.getByRole("complementary", { name: "Comments" });
-		const row = threadRow(panel, "About this word");
-		await expect(row).not.toContainText("Text deleted");
+		const thread = openedThread(panel);
+		await expect(thread).toContainText("About this word");
+		await expect(thread).not.toContainText("Text deleted");
 		await expect(drafts.getByLabel("Add a comment on the text")).toHaveCount(0);
 		await expect(writerEditor(page).locator("[data-thread]")).toHaveText("sentence");
 
 		await writerEditor(page).locator("[data-thread]").dblclick();
 		await page.keyboard.press("Backspace");
-		await expect(row).toContainText("Text deleted");
-		await expect(row).toContainText("sentence");
+		await expect(thread).toContainText("Text deleted");
+		await expect(thread).toContainText("sentence");
+		await backToList(panel);
+		await expect(threadRow(panel, "About this word")).toContainText("Text deleted");
 	});
 
 	test("after a comment on selection, the bubble hides and a double-click starts the next comment", async ({
@@ -232,9 +246,9 @@ test.describe("Writer collaboration comments", () => {
 		await bubble.getByRole("button", { name: "Comment" }).click();
 
 		const panel = page.getByRole("complementary", { name: "Comments" });
-		const draft = panel.locator("form").filter({ has: page.getByLabel("Add a comment on the text") });
-		await expect(draft).toContainText("first");
-		await expect(draft).not.toContainText("second");
+		await expect(panel.getByLabel("Add a comment on the text")).toHaveValue("");
+		await expect(panel).toContainText("first");
+		await expect(panel).not.toContainText("second");
 	});
 
 	test("restoring a version puts a comment back on the words it brought back, for good", async ({
@@ -246,11 +260,13 @@ test.describe("Writer collaboration comments", () => {
 		await drafts.getByLabel("Add a comment on the text").fill("About this word");
 		await drafts.getByRole("button", { name: "Comment", exact: true }).click();
 		const panel = page.getByRole("complementary", { name: "Comments" });
-		await expect(threadRow(panel, "About this word")).not.toContainText("Text deleted");
+		const thread = openedThread(panel);
+		await expect(thread).toContainText("About this word");
+		await expect(thread).not.toContainText("Text deleted");
 		await saveNamedVersion(owner.context.request, node, "With the word");
 		await writerEditor(page).locator("[data-thread]").dblclick();
 		await page.keyboard.press("Backspace");
-		await expect(threadRow(panel, "About this word")).toContainText("Text deleted");
+		await expect(thread).toContainText("Text deleted");
 		await expectSaved(page);
 
 		await toggleWriterPanel(page, "Versions");
@@ -267,7 +283,7 @@ test.describe("Writer collaboration comments", () => {
 		await expect(threadRow(reopened, "About this word")).not.toContainText("Text deleted");
 	});
 
-	test("an unposted comment stays on the device through a reload until discarded", async ({
+	test("an unposted comment stays on the device through a reload as a draft until discarded", async ({
 		owner,
 	}) => {
 		const { page } = owner;
@@ -277,9 +293,13 @@ test.describe("Writer collaboration comments", () => {
 
 		await page.reload();
 		const reopened = await openComments(page);
-		await expect(reopened.getByLabel("Add a comment on the text")).toHaveValue("Not sent yet");
+		const draft = reopened.locator("li[data-draft]").filter({ hasText: "Not sent yet" });
+		await expect(draft).toContainText("Draft");
+		await expect(reopened.getByLabel("Add a comment on the text")).toHaveCount(0);
 
-		await reopened.getByRole("button", { name: "Cancel" }).click();
+		await draft.getByRole("button", { name: "Open draft: Not sent yet" }).click();
+		await expect(reopened.getByLabel("Add a comment on the text")).toHaveValue("Not sent yet");
+		await reopened.getByRole("button", { name: "Discard" }).click();
 		await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
 		await expect(reopened.getByLabel("Add a comment on the text")).toHaveCount(0);
 		await page.reload();
@@ -302,10 +322,10 @@ test.describe("Writer collaboration comments", () => {
 		await expect(reopened.getByLabel("Add a comment on the text")).toHaveCount(0);
 		await reopened.getByRole("button", { name: "Retry" }).click();
 
-		const row = threadRow(reopened, "Sent while offline");
-		await expect(threadHeader(row)).toHaveAttribute("aria-expanded", "true");
+		await expect(openedThread(reopened)).toContainText("Sent while offline");
 		await expect(reopened).not.toContainText("Not posted");
-		await expect(row).toHaveCount(1);
+		await backToList(reopened);
+		await expect(threadRow(reopened, "Sent while offline")).toHaveCount(1);
 	});
 
 	test("a comment Drive took but whose answer was lost makes one thread once retried", async ({ owner }) => {
@@ -326,23 +346,22 @@ test.describe("Writer collaboration comments", () => {
 		const { page } = owner;
 		await openWriterDocument(page, node);
 		const panel = await commentOnDocument(page, "Needs a reply");
-		const row = threadRow(panel, "Needs a reply");
-		await expect(threadHeader(row)).toHaveAttribute("aria-expanded", "true");
+		const thread = await openThread(panel, "Needs a reply");
 
 		await page.route("**/api/suite/drive/threads/*/comments", loseAnswer);
 		const answerLost = page.waitForEvent("requestfailed", (request) =>
 			/\/api\/suite\/drive\/threads\/[^/]+\/comments/.test(request.url()),
 		);
-		await row.getByLabel("Reply", { exact: true }).fill("Sent twice");
+		await panel.getByRole("combobox", { name: "Reply" }).fill("Sent twice");
 		await page.keyboard.press("Enter");
 		await answerLost;
-		await expect(row.getByLabel("Reply", { exact: true })).toHaveValue("");
-		await expect(row.getByText("Not sent")).toBeVisible();
+		await expect(panel.getByRole("combobox", { name: "Reply" })).toHaveValue("");
+		await expect(thread.getByText("Not sent")).toBeVisible();
 
 		await page.unroute("**/api/suite/drive/threads/*/comments", loseAnswer);
-		await row.getByRole("button", { name: "Retry" }).click();
+		await thread.getByRole("button", { name: "Retry" }).click();
 
-		await expect(row.getByText("Not sent")).toHaveCount(0);
-		await expect(row.getByText("Sent twice", { exact: true })).toHaveCount(1);
+		await expect(thread.getByText("Not sent")).toHaveCount(0);
+		await expect(thread.getByText("Sent twice", { exact: true })).toHaveCount(1);
 	});
 });

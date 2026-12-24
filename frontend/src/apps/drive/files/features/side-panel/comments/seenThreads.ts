@@ -20,7 +20,7 @@ interface SeenOptions {
   openThread: () => string | null
 }
 
-const PREFIX = 'suite:writer-seen-threads:'
+const PREFIX = 'suite:seen-threads:'
 
 export function readSeen(user: string, node: string): SeenMarks | null {
   try {
@@ -65,17 +65,22 @@ function keyOf(user: string, node: string) {
   return `${PREFIX}${user}:${node}`
 }
 
-export function threadMark(thread: DocumentThread) {
-  const [latest = ''] = thread.comments
+function isByOthers(comment: DocumentThread['comments'][number], user: string) {
+  return user === 'Guest' || !!comment.agent || comment.author !== user
+}
+
+function threadMark(thread: DocumentThread, user: string) {
+  const others = thread.comments.filter((comment) => isByOthers(comment, user))
+  const [latest = ''] = others
     .map((comment) => comment.modified ?? '')
     .sort()
     .reverse()
-  return `${thread.comments.length}:${latest}:${thread.resolved}`
+  return `${others.length}:${latest}:${thread.resolved}`
 }
 
-function marksOf(threads: DocumentThread[], at: number): SeenMarks {
+function marksOf(threads: DocumentThread[], user: string, at: number): SeenMarks {
   return Object.fromEntries(
-    threads.map((thread) => [thread.name, { mark: threadMark(thread), at }]),
+    threads.map((thread) => [thread.name, { mark: threadMark(thread, user), at }]),
   )
 }
 
@@ -85,7 +90,7 @@ function startingMarks(user: string, node: string, threads: DocumentThread[], at
     return kept
   }
 
-  const marks = marksOf(threads, at)
+  const marks = marksOf(threads, user, at)
   keepSeen(user, node, marks)
   return marks
 }
@@ -107,13 +112,20 @@ function merged(marks: SeenMarks, incoming: SeenMarks) {
   return kept
 }
 
-function withSeen(marks: SeenMarks, threads: DocumentThread[], name: string | null, at: number) {
+function withSeen(
+  marks: SeenMarks,
+  threads: DocumentThread[],
+  user: string,
+  name: string | null,
+  at: number,
+) {
   const thread = threads.find((listed) => listed.name === name)
   if (!thread) {
     return marks
   }
 
-  return { ...marks, [thread.name]: later({ mark: threadMark(thread), at }, marks[thread.name]) }
+  const seen = { mark: threadMark(thread, user), at }
+  return { ...marks, [thread.name]: later(seen, marks[thread.name]) }
 }
 
 function followOtherTabs(key: string, follow: (marks: SeenMarks) => void) {
@@ -131,6 +143,7 @@ function followOtherTabs(key: string, follow: (marks: SeenMarks) => void) {
 
 function isUnreadIn(
   marks: SeenMarks | null,
+  user: string,
   openThread: () => string | null,
   thread: DocumentThread,
 ) {
@@ -138,7 +151,7 @@ function isUnreadIn(
     return false
   }
 
-  return marks[thread.name]?.mark !== threadMark(thread)
+  return marks[thread.name]?.mark !== threadMark(thread, user)
 }
 
 export function useSeenThreads({ user, node, threads, readAt, openThread }: SeenOptions) {
@@ -152,7 +165,8 @@ export function useSeenThreads({ user, node, threads, readAt, openThread }: Seen
       return
     }
 
-    marks.value = withSeen(merged(marks.value, readSeen(user, node) ?? {}), threads(), name, at)
+    const kept = merged(marks.value, readSeen(user, node) ?? {})
+    marks.value = withSeen(kept, threads(), user, name, at)
     keepSeen(user, node, marks.value)
   }
 
@@ -166,7 +180,7 @@ export function useSeenThreads({ user, node, threads, readAt, openThread }: Seen
   })
 
   function isUnread(thread: DocumentThread) {
-    return isUnreadIn(marks.value, openThread, thread)
+    return isUnreadIn(marks.value, user, openThread, thread)
   }
 
   return { isUnread, markSeen }
