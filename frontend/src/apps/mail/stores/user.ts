@@ -124,7 +124,7 @@ export const userStore = defineStore('mail-user', () => {
     () => userQuery.error,
     (error) => {
       if (error && 'type' in error && error.type === 'AuthenticationError')
-        void router.push({ name: 'mail-login' })
+        window.location.assign('/login')
     },
   )
 

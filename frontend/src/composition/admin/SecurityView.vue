@@ -213,6 +213,7 @@
       v-model:open="reauthOpen"
       :enrolled="!!myStatus.data?.enrolled"
       :has-passkey="!!myStatus.data?.passkey_supported && !!myStatus.data.credentials.length"
+      :has-authenticator="!!myStatus.data?.totp_enabled"
       @verified="onReauthVerified"
     />
   </DashboardLayout>

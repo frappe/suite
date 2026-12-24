@@ -167,18 +167,20 @@
   },
   {
    "default": "Optional",
-   "description": "Whether two-factor authentication or a passkey is required for Suite accounts.",
+   "description": "Whether two-factor authentication or a passkey is required for Suite accounts. Set in Suite, under Admin, Security.",
    "fieldname": "mfa_policy",
    "fieldtype": "Select",
    "label": "Two-factor Policy",
-   "options": "Optional\nAdmins only\nEveryone"
+   "options": "Optional\nAdmins only\nEveryone",
+   "read_only": 1
   },
   {
    "default": "0",
    "description": "Days before newly covered accounts must enroll. Zero enforces immediately.",
    "fieldname": "mfa_grace_days",
    "fieldtype": "Int",
-   "label": "Enrollment Grace Period (Days)"
+   "label": "Enrollment Grace Period (Days)",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_security",

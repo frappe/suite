@@ -81,9 +81,7 @@ def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
         user,
         {
             "totp_confirmed": 1,
-            "totp_confirmed_at": now_datetime(),
             "totp_last_used_step": matched_step,
-            "totp_last_used_at": now_datetime(),
         },
     )
 
@@ -125,10 +123,7 @@ def verify_code(user: str, code: str) -> bool:
         frappe.db.set_value(
             "Suite Security Factor",
             user,
-            {
-                "totp_last_used_step": matched_step,
-                "totp_last_used_at": now_datetime(),
-            },
+            {"totp_last_used_step": matched_step},
         )
         return True
 
@@ -163,7 +158,7 @@ def clear(user: str) -> None:
         frappe.db.set_value(
             "Suite Security Factor",
             user,
-            {"totp_confirmed": 0, "totp_confirmed_at": None, "totp_last_used_step": 0},
+            {"totp_confirmed": 0, "totp_last_used_step": 0},
         )
 
 

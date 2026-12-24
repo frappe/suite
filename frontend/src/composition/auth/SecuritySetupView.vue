@@ -174,6 +174,8 @@ async function runWithFreshProof(action: () => Promise<void>) {
       passkeyCancelled.value = true
       return
     }
+    if (error instanceof TransportError && error.type === 'ChallengeExpired')
+      totpChallenge.value = null
     errorMessage.value = error instanceof Error ? error.message : __('Could not complete setup')
   }
 }

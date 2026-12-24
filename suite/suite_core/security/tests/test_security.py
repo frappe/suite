@@ -108,6 +108,15 @@ class TestSecurityInvariants(unittest.TestCase):
             ):
                 self.assertEqual(policy.get_site_policy()["allowed_origins"], [origin])
 
+    def test_passkeys_work_behind_a_proxy_that_ends_tls(self) -> None:
+        for forwarded in ("https, http", "http", "https"):
+            request = MagicMock(headers={"Host": "alpha.suite.example", "X-Forwarded-Proto": forwarded})
+            with (
+                self.subTest(forwarded=forwarded),
+                patch.object(frappe.local, "request", request, create=True),
+            ):
+                self.assertEqual(policy.request_origin(), "https://alpha.suite.example")
+
     def test_challenges_are_single_use_and_bound_to_site_user_and_origin(self) -> None:
         cid = challenges.create_challenge(
             purpose="mfa_login",

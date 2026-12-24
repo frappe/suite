@@ -65,8 +65,7 @@ function button(label: string) {
 it('confirms with the password and a recovery code', async () => {
   const verified = await open(false)
   expect(button('Verify with passkey')).toBeUndefined()
-  button('Use a recovery code instead')!.click()
-  await nextTick()
+  expect(button('Use an authenticator code instead')).toBeUndefined()
 
   const [password, code] = document.querySelectorAll('input')
   for (const [input, value] of [

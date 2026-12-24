@@ -126,7 +126,8 @@ only, so no Frappe code is asked after a provider sign-in. They must still enrol
 entering any app.
 
 Suite's sign-in does not work with Frappe's own 2FA. Where that covers someone who has no Suite
-method, refuse their password rather than skip the check, and say that an administrator has to turn
+method, refuse their password, and their emailed link where Frappe would ask it for a code, rather
+than skip the check. Say that an administrator has to turn
 Frappe's 2FA off and can require Suite's instead. Nothing is migrated: people set up a method again.
 
 - Before verification, deny ordinary app, API and realtime access. Recheck account

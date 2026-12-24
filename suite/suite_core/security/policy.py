@@ -11,7 +11,6 @@ from frappe import _
 from frappe.utils import cint, get_datetime, get_url, now_datetime
 
 from suite.suite_core.security.errors import SecurityError
-from suite.utils.user import is_suite_admin
 
 PolicyMode = Literal["Optional", "Admins only", "Everyone"]
 UserSecurityState = Literal["enrolled", "overdue", "in_grace", "optional"]
@@ -105,9 +104,7 @@ def request_origin() -> str | None:
         return origin.strip().rstrip("/")
     host = request.headers.get("Host") or getattr(request, "host", "")
     scheme = request.headers.get("X-Forwarded-Proto") or getattr(request, "scheme", "https")
-    if host:
-        return f"{scheme}://{host}".rstrip("/")
-    return None
+    return _browser_origin(urlparse(f"{scheme.split(',')[0].strip()}://{host}")) or None
 
 
 def safe_redirect_path(target: str | None, default: str = "/home") -> str:
@@ -129,7 +126,7 @@ def is_admin_user(user: str) -> bool:
     if user == "Administrator":
         return True
     roles = set(frappe.get_roles(user))
-    return "Suite Admin" in roles or "System Manager" in roles or is_suite_admin(user)
+    return "Suite Admin" in roles or "System Manager" in roles
 
 
 def is_subject_to_policy(user: str, policy: PolicyMode | None = None) -> bool:
@@ -151,6 +148,14 @@ def requires_frappe_2fa(user: str) -> bool:
     from frappe.twofactor import two_factor_is_enabled
 
     return bool(two_factor_is_enabled(user=user))
+
+
+def frappe_2fa_message() -> str:
+    return _(
+        "This site still uses Frappe's own two-factor authentication, which Suite's sign-in "
+        "page does not support. Ask your administrator to turn it off in System Settings and "
+        "require Suite's instead."
+    )
 
 
 def lock_account(user: str) -> None:

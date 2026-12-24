@@ -132,6 +132,7 @@ def _replace_temporary_password(
     from frappe.utils.password import update_password as set_local_password
 
     from suite.suite_core import security
+    from suite.suite_core.security import notifications
 
     if not key and security.is_enrolled(user):
         security.require_fresh_proof(user)
@@ -158,6 +159,7 @@ def _replace_temporary_password(
         from suite.suite_core.account_state import end_temporary_password
 
         end_temporary_password(user, allow_expired=bool(key))
+    notifications.notify_password_changed(user)
     if frappe.session.user == "Guest":
         if security.is_enrolled(user):
             return "/login"

@@ -7,11 +7,8 @@
   "user",
   "totp_secret",
   "totp_confirmed",
-  "totp_confirmed_at",
   "totp_last_used_step",
-  "totp_last_used_at",
   "recovery_codes_json",
-  "recovery_codes_generated_at",
   "grace_started_at"
  ],
  "fields": [
@@ -35,30 +32,15 @@
    "label": "TOTP Confirmed"
   },
   {
-   "fieldname": "totp_confirmed_at",
-   "fieldtype": "Datetime",
-   "label": "TOTP Confirmed At"
-  },
-  {
    "default": "0",
    "fieldname": "totp_last_used_step",
    "fieldtype": "Int",
    "label": "TOTP Last Used Step"
   },
   {
-   "fieldname": "totp_last_used_at",
-   "fieldtype": "Datetime",
-   "label": "TOTP Last Used At"
-  },
-  {
    "fieldname": "recovery_codes_json",
    "fieldtype": "Long Text",
    "label": "Recovery Codes"
-  },
-  {
-   "fieldname": "recovery_codes_generated_at",
-   "fieldtype": "Datetime",
-   "label": "Recovery Codes Generated At"
   },
   {
    "fieldname": "grace_started_at",

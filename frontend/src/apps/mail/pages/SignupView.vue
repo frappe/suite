@@ -114,9 +114,9 @@
     />
   </form>
   <div class="mt-6 text-center">
-    <router-link class="text-center text-base-medium hover:underline" :to="{ name: 'mail-login' }">
+    <a class="text-center text-base-medium hover:underline" href="/login">
       {{ __('Already have an account? Log in.') }}
-    </router-link>
+    </a>
   </div>
 </template>
 
@@ -153,7 +153,7 @@ const settings = useQuery(api.mail.public.signupSettings)
 watch(
   () => settings.data,
   (data) => {
-    if (data && !data.allow_signup) router.replace({ name: 'mail-login' })
+    if (data && !data.allow_signup) window.location.replace('/login')
   },
 )
 const signupDomains = useQuery(api.mail.public.signupDomains)

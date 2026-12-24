@@ -176,14 +176,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
 
     if policy.requires_frappe_2fa(canonical):
         notifications.record_event("password_login", canonical, "frappe_2fa")
-        frappe.throw(
-            _(
-                "This site still uses Frappe's own two-factor authentication, which Suite's sign-in "
-                "page does not support. Ask your administrator to turn it off in System Settings and "
-                "require Suite's instead."
-            ),
-            frappe.AuthenticationError,
-        )
+        frappe.throw(policy.frappe_2fa_message(), frappe.AuthenticationError)
 
     challenges.clear_rate_limit("login", attempts)
     policy.ensure_grace_started(canonical)

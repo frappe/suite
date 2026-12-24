@@ -155,6 +155,7 @@
       v-model:open="reauthOpen"
       :enrolled="!!status.data?.enrolled"
       :has-passkey="!!status.data?.passkey_supported && !!status.data.credentials.length"
+      :has-authenticator="!!status.data?.totp_enabled"
       @verified="onReauthVerified"
     />
 

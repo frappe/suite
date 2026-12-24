@@ -164,12 +164,19 @@ def on_social_login(user: str, provider: str | None = None, claims: dict | None 
 def login_via_key(key: str) -> None:
     """Frappe's emailed sign-in link, sent on to Suite's login page when a second factor is owed.
 
+    Where Frappe would ask for a code of its own, which that page cannot take, the link is refused.
     Frappe commits a GET request only when asked."""
+    from frappe.twofactor import get_verification_method
     from frappe.www.login import login_via_key as sign_in
 
     user_key, redirect_key = f"one_time_login_key:{key}", f"one_time_login_redirect:{key}"
     user = frappe.cache.get_value(user_key)
     if not user or not security.is_enrolled(user):
+        if user and security.requires_frappe_2fa(user) and get_verification_method() != "Email":
+            frappe.respond_as_web_page(
+                _("Not Permitted"), security.frappe_2fa_message(), http_status_code=403
+            )
+            return
         frappe.flags.suite_first_factor = "email_link"
         sign_in(key)
         return

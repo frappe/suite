@@ -6,7 +6,6 @@ import hashlib
 import hmac
 import json
 import secrets
-from datetime import datetime
 
 import frappe
 from frappe import _
@@ -72,7 +71,7 @@ def generate_and_store(user: str) -> list[str]:
     frappe.db.get_value("User", user, "name", for_update=True)
     if not frappe.db.exists("Suite Security Factor", user):
         frappe.get_doc({"doctype": "Suite Security Factor", "user": user}).insert(ignore_permissions=True)
-    _store(user, json.dumps(entries), now_datetime())
+    _store(user, json.dumps(entries))
     return plaintext_codes
 
 
@@ -86,17 +85,13 @@ def ensure_generated(user: str) -> list[str] | None:
 def clear_codes(user: str) -> None:
     """Invalidate all recovery codes for a user."""
     if frappe.db.exists("Suite Security Factor", user):
-        _store(user, "", None)
+        _store(user, "")
 
 
-def _store(user: str, codes_json: str, generated_at: datetime | None) -> None:
+def _store(user: str, codes_json: str) -> None:
     """Write only the code fields. Saving the document would delete the authenticator secret,
     because Frappe drops a stored password that the document was loaded without."""
-    frappe.db.set_value(
-        "Suite Security Factor",
-        user,
-        {"recovery_codes_json": codes_json, "recovery_codes_generated_at": generated_at},
-    )
+    frappe.db.set_value("Suite Security Factor", user, "recovery_codes_json", codes_json)
 
 
 def consume(user: str, code: str) -> int:

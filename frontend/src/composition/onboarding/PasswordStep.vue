@@ -101,6 +101,7 @@ defineExpose({
     v-model:open="reauthOpen"
     enrolled
     :has-passkey="!!security.data?.passkey_supported && !!security.data.credentials.length"
+    :has-authenticator="!!security.data?.totp_enabled"
     @verified="submit"
   />
 </template>

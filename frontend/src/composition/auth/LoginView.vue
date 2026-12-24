@@ -15,20 +15,23 @@
         </p>
 
         <div class="enter mt-8 flex w-full flex-col gap-4" style="--delay: 0.16s">
+          <Alert
+            v-if="
+              (step === 'primary' || (step === 'mfa' && mfaMethods.includes('passkey'))) &&
+              browserSupportsWebAuthn &&
+              config.data &&
+              !config.data.passkey_supported
+            "
+            :title="__('Passkeys work on your trusted sign-in address')"
+            :description="
+              __('Open {0} to sign in with a passkey.', [config.data.trusted_sign_in_url])
+            "
+            :primary-action="{
+              label: __('Open trusted address'),
+              onClick: openTrustedAddress,
+            }"
+          />
           <template v-if="step === 'primary'">
-            <Alert
-              v-if="browserSupportsWebAuthn && config.data && !config.data.passkey_supported"
-              :title="__('Passkeys work on your trusted sign-in address')"
-              :description="
-                __('Open {0} to use a passkey, or sign in with your password here.', [
-                  config.data.trusted_sign_in_url,
-                ])
-              "
-              :primary-action="{
-                label: __('Open trusted address'),
-                onClick: openTrustedAddress,
-              }"
-            />
             <Button
               v-if="canUsePasskey"
               class="w-full"

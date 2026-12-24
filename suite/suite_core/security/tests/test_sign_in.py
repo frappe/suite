@@ -377,7 +377,12 @@ class TestSignIn(IntegrationTestCase):
     def test_renaming_a_user_keeps_their_second_factor(self) -> None:
         secret, codes = self._enroll_authenticator()
         waiting = security.password_login(USER, PASSWORD)["challenge_id"]
-        renamed = frappe.rename_doc("User", self.user, "renamed-factor@example.com", force=True)
+        manager = frappe.get_doc(
+            doctype="User", email="renames@example.com", first_name="Renames", send_welcome_email=0
+        ).insert(ignore_permissions=True)
+        manager.add_roles("System Manager")
+        with self.set_user(manager.name):
+            renamed = frappe.rename_doc("User", self.user, "renamed-factor@example.com", force=True)
         self.addCleanup(challenges.clear_rate_limit, "login", renamed)
 
         with self.assertRaises(ChallengeExpired):
@@ -454,6 +459,22 @@ class TestSignIn(IntegrationTestCase):
             self._open_email_link()
         manager.login_as.assert_called_once_with(self.user)
 
+    def test_an_emailed_link_is_refused_where_frappe_would_ask_for_its_own_code(self) -> None:
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        link = _generate_temporary_login_link(USER, 10)
+        set_request(method="GET", path="/api/method/frappe.www.login.login_via_key")
+        frappe.local.response = frappe._dict()
+        with (
+            patch("frappe.twofactor.two_factor_is_enabled", return_value=True),
+            patch("frappe.twofactor.get_verification_method", return_value="OTP App"),
+            patch.object(frappe.local, "request_ip", frappe.generate_hash(), create=True),
+            patch.object(frappe.local, "login_manager", create=True) as manager,
+        ):
+            access.login_via_key(key=link.split("key=")[1])
+        manager.login_as.assert_not_called()
+        self.assertEqual(frappe.local.response.http_status_code, 403)
+        self.assertIn("System Settings", frappe.local.message)
+
     def test_replacing_a_temporary_password_needs_fresh_proof_once_enrolled(self) -> None:
         self._enroll_authenticator()
         write_account_state(
@@ -471,7 +492,9 @@ class TestSignIn(IntegrationTestCase):
             with self.assertRaises(FreshProofRequired):
                 update_password(**change)
             challenges.grant_fresh_proof(self.user, method="totp")
-            update_password(**change)
+            with patch("suite.suite_core.security.notifications.notify_password_changed") as told:
+                update_password(**change)
+        told.assert_called_once_with(self.user)
         self.assertEqual(check_password(self.user, "harbor-Sunrise-77"), self.user)
 
     def test_requests_signed_with_an_api_key_share_no_proof(self) -> None:

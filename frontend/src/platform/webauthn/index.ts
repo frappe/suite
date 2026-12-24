@@ -87,8 +87,6 @@ export async function createWebAuthnCredential(
     throw new Error('WebAuthn registration returned no credential')
   }
   const response = credential.response
-  const transports =
-    typeof response.getTransports === 'function' ? response.getTransports() : undefined
 
   return {
     id: credential.id,
@@ -98,7 +96,6 @@ export async function createWebAuthnCredential(
     response: {
       clientDataJSON: arrayBufferToBase64Url(response.clientDataJSON),
       attestationObject: arrayBufferToBase64Url(response.attestationObject),
-      transports,
     },
     clientExtensionResults: credential.getClientExtensionResults(),
   }

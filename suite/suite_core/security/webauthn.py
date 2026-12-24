@@ -156,14 +156,8 @@ def finish_registration(
     if frappe.db.exists("Suite Security Credential", {"credential_id_hash": credential_id_hash}):
         frappe.throw(_("This passkey is already registered."), CredentialConflict)
 
-    transports = []
-    response_obj = credential.get("response") if isinstance(credential, dict) else None
-    if isinstance(response_obj, dict) and isinstance(response_obj.get("transports"), list):
-        transports = [str(t) for t in response_obj["transports"] if isinstance(t, str)]
-
-    aaguid = str(verification.aaguid or "")
     label = credential_names.default_label(
-        aaguid=aaguid,
+        aaguid=str(verification.aaguid or ""),
         user_agent=frappe.get_request_header("User-Agent"),
     )
 
@@ -176,10 +170,6 @@ def finish_registration(
             "credential_id_hash": credential_id_hash,
             "public_key": bytes_to_base64url(verification.credential_public_key),
             "sign_count": cint(verification.sign_count),
-            "transports": json.dumps(transports),
-            "aaguid": aaguid,
-            "backup_eligible": 1 if verification.credential_device_type == "multi_device" else 0,
-            "backup_state": 1 if verification.credential_backed_up else 0,
         }
     )
     doc.insert(ignore_permissions=True)

@@ -51,7 +51,7 @@
           variant="outline"
         />
         <Button
-          v-if="enrolled"
+          v-if="enrolled && hasAuthenticator"
           class="self-start"
           variant="ghost"
           size="sm"
@@ -60,7 +60,7 @@
               ? __('Use a recovery code instead')
               : __('Use an authenticator code instead')
           "
-          @click="factor = factor === 'totp' ? 'recovery' : 'totp'"
+          @click="useRecoveryCode = !useRecoveryCode"
         />
         <ErrorMessage :message="localError" />
       </form>
@@ -83,7 +83,7 @@
 
 <script setup lang="ts">
 import { Button, Dialog, ErrorMessage, FormControl } from 'frappe-ui'
-import { ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
 import { translate as __ } from '@/platform/translation'
@@ -93,6 +93,7 @@ const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{
   enrolled: boolean
   hasPasskey?: boolean
+  hasAuthenticator?: boolean
 }>()
 const emit = defineEmits<{ verified: [] }>()
 
@@ -104,7 +105,10 @@ const localError = ref('')
 const passkeyBusy = ref(false)
 const passwordBusy = ref(false)
 
-const factor = ref<'totp' | 'recovery'>('totp')
+const useRecoveryCode = ref(false)
+const factor = computed(() =>
+  props.hasAuthenticator && !useRecoveryCode.value ? 'totp' : 'recovery',
+)
 
 const beginWebAuthn = useMutation(api.suite.security.beginReauthWebAuthn, { silent: true })
 const reauthMutation = useMutation(api.suite.security.reauthVerify, { silent: true })
@@ -114,7 +118,7 @@ watch(open, (isOpen) => {
     password.value = ''
     totpCode.value = ''
     recoveryCode.value = ''
-    factor.value = 'totp'
+    useRecoveryCode.value = false
     localError.value = ''
   }
 })

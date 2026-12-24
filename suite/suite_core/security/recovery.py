@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.model.rename_doc import rename_doc
 
 from suite.suite_core.administration import require_admin, revoke_api_access
 from suite.suite_core.security import (
@@ -76,4 +77,4 @@ def before_user_rename(old: str, new: str, *, merge: bool) -> None:
 def after_user_rename(old: str, new: str) -> None:
     """The record is named after its user: left behind, it would leave them without a second factor."""
     if frappe.db.exists("Suite Security Factor", old):
-        frappe.rename_doc("Suite Security Factor", old, new, force=True, show_alert=False)
+        rename_doc("Suite Security Factor", old, new, force=True, ignore_permissions=True, show_alert=False)
