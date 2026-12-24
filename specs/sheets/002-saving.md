@@ -1,6 +1,18 @@
 # Sheets: when a sheet is saved
 
-Status: superseded. A sheet is now saved only through the Drive content layer's room (`suite/sheets/content/`, `frontend/src/apps/sheets/collab/room.ts`, `SheetEditor/useCollabRoom.ts`): every action is committed to the sheet's Y.Doc and pushed as it happens, and versions are the content layer's. `sheets_data` is only read, for a sheet the server has not converted yet and for a guest on a share link. The save path below (`save_sheet`, `Sheet Op Log`, `Sheet Seq`) has been removed, and `suite.sheets.patches.drop_dead_doctypes` drops its tables once Drive's migration has read them.
+Status: superseded by [ADR 0002](../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0005](../../docs/adr/0005-design-server-sync.md). Read those for how a sheet is saved today. The text below is the design from before server sync. It is kept as history and does not describe the code.
+
+## How a sheet is saved today
+
+- One user action is one change. The browser sends it to the server, which checks it, gives it a rev and stores it. The code is `suite/sheets/sync/saves.py` and `changes.py` (the server), and `frontend/src/apps/sheets/sync/session/` (the browser). The rules are in ADR 0005, sections "A change" and "What the server checks".
+- The tables are `__sheets_sync_doc`, `__sheets_sync_change`, `__sheets_sync_session`, `__sheets_sync_lines` and `__sheets_sync_copy` (`suite/sheets/sync/tables.py`). A background job writes a saved copy: the whole sheet at one rev. A sheet opens from its newest saved copy and the changes after it ([ADR 0005, "The saved copy"](../../docs/adr/0005-design-server-sync.md#the-saved-copy)).
+- Unsent changes are kept on the device and sent again after a reload. An edit that the server refuses is adjusted by the browser and sent again, or dropped with a notice to its author.
+- Versions are Drive's, as before. Sheets answers Drive through `suite/sheets/drive.py` and `suite/sheets/sync/versions.py`. A version is the same format as a saved copy, in one file.
+- `Sheet Op Log`, `Sheet Seq`, `Sheet Collab State` and `Sheet Cell` are gone: `suite.sheets.patches.drop_dead_doctypes` drops them. `Sheet.sheets_data`, which held the body of an old sheet, is not the place where edits are saved any more.
+
+## Before server sync
+
+The rest of this file is the old design, written for the Hocuspocus and command-log systems.
 
 Scope: what Sheets stores, when it saves, what happens to edits that have not been saved, and how versions work. It assumes the calculation core in [001](001-calculation-core.md). Saving while several people edit at once is in [003](003-collaboration.md).
 
@@ -8,7 +20,7 @@ Terms such as Content Document and Version are defined in [`suite/drive/CONTEXT.
 
 Code: `suite/sheets/versioning/save.py` (`save_sheet`), `suite/sheets/doctype/sheet/storage.py` (encoding), `suite/sheets/drive.py` (Drive callbacks), `frontend/src/apps/sheets/components/SheetEditor/usePersistence.js` (the client side).
 
-## Today (on `forge/drive-layer`)
+## Then (on `forge/drive-layer`)
 
 - The client sends the whole workbook, plus the ops since the last save, about 2 seconds after the last edit.
 - `save_sheet` appends the ops to `Sheet Op Log` (numbered by `Sheet Seq`), then overwrites `Sheet.sheets_data` with the whole workbook and sets `head_seq`.

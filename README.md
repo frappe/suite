@@ -116,7 +116,7 @@ would reuse some of its tables.
 
 - [**Frappe Framework**](https://github.com/frappe/frappe): Provides the database, authentication, permissions, realtime events, and APIs shared by Drive, Writer, Sheets, Slides, Meet, Mail, and Calendar.
 - [**Frappe UI**](https://github.com/frappe/frappe-ui): Power the interface and reusable components across every Suite product.
-- [**Yjs**](https://github.com/yjs/yjs): Keeps documents in Writer and spreadsheets in Sheets synchronized during realtime collaboration.
+- [**Yjs**](https://github.com/yjs/yjs): Keeps documents in Writer and presentations in Slides synchronized during realtime collaboration. Sheets has its own sync: the server puts every change in one order.
 - [**mediasoup**](https://github.com/versatica/mediasoup): Powers Meet's WebRTC selective forwarding unit for group video calls.
 
 ## Migrating from the Standalone Apps

@@ -11,6 +11,14 @@ Agents verified this decision by hands-on probe and source review on 2026-09-01.
 IronCalc runs as `@ironcalc/wasm` in the browser and as `@ironcalc/nodejs` in a
 server sidecar. Building an equivalent engine in-house would take years.
 
+## Update, December 2026
+
+The decision to use IronCalc stands. Three details were changed by [ADR 0002](0002-server-sync-ironcalc-on-server.md), so read the text below with these in mind:
+
+- **The server runs the browser's wasm build in short Node jobs,** not `@ironcalc/nodejs` in a sidecar. The "Server side" section is superseded.
+- **The command log is now a log of changes.** One user action is one change. The server gives each change a rev, and the browser adjusts a change that it had to send again. The idea, that every client applies the same changes in the same order, is the same.
+- **IronCalc is pinned at 0.9.0** (`package.json`), not 0.8.x. An upgrade must pass the gate tests in `frontend/src/apps/sheets/core/ironcalc-gate/`: Excel-verified answers, seeded random formulas, and a body saved by the earlier version.
+
 ## Why
 
 - IronCalc supports 494 Excel-conformant functions, dynamic arrays and spill,
