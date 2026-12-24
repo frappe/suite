@@ -216,11 +216,8 @@ through the real package and icon resolvers.
 From the bench directory, run
 `COVERAGE_RCFILE="$PWD/apps/suite/.coveragerc" bench --site <test-site> run-tests --app suite --coverage`.
 Frappe writes `sites/coverage.xml`; Suite's config enables branch coverage and
-excludes test code from the report. CI uploads both reports and the trusted
-`coverage-report.yml` workflow updates the PR description. Missing reports remain
-unavailable; deltas use the latest successful scheduled run on the base branch.
-Exclusion changes also change the denominator, so old baseline percentages may
-not be comparable until a new baseline is collected.
+excludes test code from the report. CI uploads both reports for develop; pull
+requests run without coverage.
 
 ### Releasing
 

@@ -75,7 +75,6 @@ ENV PATH="/opt/hostedtoolcache/Python/${PYTHON_VERSION}/x64/bin:/opt/hostedtoolc
 ENV YARN_CACHE_FOLDER=/var/cache/yarn
 ENV COREPACK_HOME=/var/cache/corepack
 ENV UV_CACHE_DIR=/var/cache/uv
-ENV PLAYWRIGHT_BROWSERS_PATH=/home/runner/pilot/.ci/browsers
 
 COPY --from=yarn-cache /usr/local/ /opt/hostedtoolcache/node/24.12.0/x64/
 COPY --from=yarn-cache --chown=runner:runner /var/cache/corepack/ /var/cache/corepack/
@@ -137,13 +136,6 @@ RUN pilot new frappe-bench --frappe-branch develop --database sqlite \
     && rm -rf /tmp/suite-cache /var/cache/yarn/* /home/runner/.cache/puccinialin /home/runner/pilot/benches/frappe-bench/logs/*
 
 COPY --from=mariadb --chown=runner:runner /mariadb/ /home/runner/pilot/.ci/mariadb/
-COPY --chown=runner:runner e2e/package.json e2e/yarn.lock /home/runner/pilot/.ci/e2e/
-RUN cd /home/runner/pilot/.ci/e2e \
-    && yarn install --frozen-lockfile --non-interactive \
-    && yarn -s playwright install chromium --only-shell \
-    && yarn -s playwright install --with-deps firefox \
-    && sudo rm -rf /var/lib/apt/lists/* /var/cache/yarn/*
-
 COPY --chown=runner:runner package.json pnpm-lock.yaml pnpm-workspace.yaml /tmp/pnpm/
 RUN cd /tmp/pnpm \
     && npm install --global --force --silent "pnpm@$(jq -r .devEngines.packageManager.version package.json)" \

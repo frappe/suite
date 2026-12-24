@@ -3,35 +3,6 @@ name: Suite Linters
 on:
   schedule:
     - cron: "47 2 * * *"
-  pull_request:
-    paths:
-      - "suite/**"
-      - "frontend/**"
-      - "scripts/**"
-      - "*.js"
-      - "*.ts"
-      - "tsconfig*.json"
-      - "e2e/**"
-      - "**/*.js"
-      - "**/*.jsx"
-      - "**/*.mjs"
-      - "**/*.cjs"
-      - "**/*.ts"
-      - "**/*.tsx"
-      - "**/*.mts"
-      - "**/*.cts"
-      - "**/*.py"
-      - "**/*.vue"
-      - "**/*.html"
-      - "**/*.css"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "knip.json"
-      - "pyproject.toml"
-      - ".coveragerc"
-      - ".github/scripts/**"
-      - ".github/workflows/suite-linter.yml"
   workflow_dispatch:
 
 permissions:

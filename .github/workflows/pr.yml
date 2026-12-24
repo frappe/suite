@@ -4,8 +4,7 @@ name: PR
 # times each test for the shards of both.
 on:
   pull_request:
-  push:
-    branches: [ci/fast-pr, ci/fast-pr-hosted]
+  workflow_dispatch:
   schedule:
     - cron: "23 1 * * *"
     - cron: "53 1 * * *"
@@ -21,7 +20,7 @@ concurrency:
 # runs on the box, which leaves GitHub's runners to them; a fork's code only ever runs on GitHub's.
 env:
   BASE_SHA: ${{ github.event.pull_request.base.sha }}
-  HOSTED: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && '1' || '' }}
+  HOSTED: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '1' || '' }}
 
 jobs:
   # Which jobs the change needs, and how many of each.
@@ -48,7 +47,7 @@ jobs:
   # The E2E jobs set up while this builds, and take the result as soon as it is there.
   build:
     name: Build
-    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - &git
@@ -121,7 +120,7 @@ jobs:
 
   checks:
     name: Checks
-    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - *git
@@ -162,7 +161,7 @@ jobs:
     name: Frontend tests ${{ matrix.shard }}
     needs: plan
     if: needs.plan.outputs.unit != '[]'
-    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -210,7 +209,7 @@ jobs:
     name: Backend ${{ matrix.shard }}
     needs: plan
     if: needs.plan.outputs.backend != '[]'
-    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -264,7 +263,7 @@ jobs:
               mkdir -p ~/.cache/backend-timings
               cores="$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")"
               pilot frappe --site test_site run-tests --app suite --workers "$((cores > 4 ? cores : 6))" \
-                --shard ${{ matrix.shard }} --retries 1 --timings-path ~/.cache/backend-timings/timings.json --write-timings "$${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}_TEMP/timings.json"
+                --shard ${{ matrix.shard }} --retries 1 --timings-path ~/.cache/backend-timings/timings.json --write-timings "$RUNNER_TEMP/timings.json"
           - name: Check
             run: bash .github/scripts/ci/backend-checks.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
       - uses: actions/upload-artifact@v7
@@ -277,7 +276,7 @@ jobs:
     name: Mail and Calendar
     needs: plan
     if: needs.plan.outputs.mail == '1'
-    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]')) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - *git

@@ -175,7 +175,7 @@ suite/<product>/
 - Ruff formats and lints: `line-length = 110`, double quotes, spaces, rules
   `F E W I UP B RUF` (`pyproject.toml`). `ruff format --check .` and
   `ruff check .` both fail CI, at the version pinned in
-  `.pre-commit-config.yaml` and `suite-linter.yml`.
+  `.pre-commit-config.yaml`, `suite-linter.yml` and `.github/scripts/ci/checks.sh`.
 - mypy type-checks `suite/drive` and `suite/composition` (`[tool.mypy]` in
   `pyproject.toml`; run `mypy` from the app directory inside a bench). Tests
   and patches are excluded. **Target:** an empty `ignore_errors` module list.

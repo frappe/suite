@@ -26,8 +26,6 @@ pattern() {
 
 if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
   bash .github/scripts/pr-changed-files.sh "$BASE_SHA" "$GITHUB_SHA" > "$changed"
-elif [[ -s .github/exp-changed ]]; then
-  cp .github/exp-changed "$changed"
 else
   git ls-files > "$changed"
 fi

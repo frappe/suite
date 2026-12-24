@@ -5,38 +5,6 @@ on:
     branches: [develop]
   schedule:
     - cron: "17 22 * * *"
-  pull_request:
-    paths:
-      - "suite/**"
-      - "skills/**"
-      - "frontend/**"
-      - "scripts/**"
-      - "tools/oxlint/**"
-      - "**/*.js"
-      - "**/*.mjs"
-      - "**/*.cjs"
-      - "**/*.jsx"
-      - "**/*.ts"
-      - "**/*.mts"
-      - "**/*.cts"
-      - "**/*.tsx"
-      - "**/*.vue"
-      - ".pre-commit-config.yaml"
-      - "baselines/**"
-      - "*.js"
-      - "*.ts"
-      - "tsconfig*.json"
-      - ".oxlintrc.json"
-      - ".prettierrc"
-      - ".prettierignore"
-      - "realtime/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "pyproject.toml"
-      - ".coveragerc"
-      - ".github/scripts/**"
-      - ".github/workflows/suite-ci.yml"
   workflow_dispatch:
     inputs:
       mariadb_backend_only:

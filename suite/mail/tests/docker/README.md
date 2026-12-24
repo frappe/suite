@@ -13,9 +13,9 @@ The backend tests in `suite/mail/tests/` and `suite/calendar/tests/` come in two
 
 ## Live tests in CI
 
-The **Mail and Calendar** job of `suite-ci.yml` runs every live test on pull requests that
-change `suite/mail`, `suite/calendar` or `suite/suite_core`, and on every push to develop. It runs
-them against the real Suite Cloud and Mailroom, so a change in either app that breaks Suite fails
+The **Mail and Calendar** job runs every live test: that of `pr.yml` on pull requests that
+change `suite/mail`, `suite/calendar` or `suite/suite_core`, that of `suite-ci.yml` on every push to
+develop. It runs them against the real Suite Cloud and Mailroom, so a change in either app that breaks Suite fails
 this job:
 
 1. The bench gets `suite_cloud` and `mailroom` from their `develop` branches, each on its own site.
