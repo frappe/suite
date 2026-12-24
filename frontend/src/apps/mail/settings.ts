@@ -190,6 +190,13 @@ export const mailSettings = {
           description: () => __('Bring in mail or contacts from a file.'),
         },
         {
+          id: 'provider',
+          label: () => __('Import from another account'),
+          description: () =>
+            __('Copy your mail straight from Gmail, iCloud, Yahoo or another mail server.'),
+          keywords: () => __('migrate, move, imap, google, app password'),
+        },
+        {
           id: 'export',
           label: () => __('Export'),
           description: () => __('Download a copy of your mail or contacts.'),

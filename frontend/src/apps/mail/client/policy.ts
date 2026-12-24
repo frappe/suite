@@ -218,6 +218,8 @@ export const registration: OwnerRegistration = {
       return {
         effects: { invalidates: ['mail.get_own_credentials', 'mail.get_member_credentials'] },
       }
+    if (reference.kind === 'mutation' && reference.publicName?.startsWith('providerImports.'))
+      return { effects: { invalidates: ['mail.get_provider_imports'] } }
     if (reference.kind === 'mutation' && reference.publicName?.startsWith('admin.')) {
       if (reference.id === 'change_member_password') return { effects: 'none' }
       const domain = reference.publicName.startsWith('admin.domains.')
