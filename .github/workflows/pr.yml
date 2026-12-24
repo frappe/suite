@@ -29,6 +29,7 @@ jobs:
       unit: ${{ steps.plan.outputs.unit }}
       backend: ${{ steps.plan.outputs.backend }}
       mail: ${{ steps.plan.outputs.mail }}
+      servers: ${{ steps.plan.outputs.servers }}
       e2e: ${{ steps.plan.outputs.e2e }}
     steps:
       - uses: actions/checkout@v7
@@ -108,6 +109,12 @@ jobs:
         with:
           path: ~/.cache/assets
           key: ${{ steps.changed.outputs.assets }}
+      # The E2E jobs load fewer, larger chunks than production does, so the budget needs a build of its own.
+      - name: Bundle budget
+        if: steps.changed.outputs.frontend == '1' && steps.built.outputs.cache-hit != 'true'
+        run: |
+          SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
+          pnpm check:bundle-budget --built
 
   checks:
     name: Checks
@@ -175,6 +182,32 @@ jobs:
         run: bash .github/scripts/ci/unit-tests.sh ${{ matrix.shard }}
         env:
           EVERY_UNIT: ${{ steps.relevant.outputs.every_unit }}
+
+  servers:
+    name: Node servers
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result == 'skipped' || needs.plan.outputs.servers == '1') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
+      - name: Relevant
+        id: relevant
+        run: bash .github/scripts/ci/changed.sh realtime sfu recorder
+      - if: steps.relevant.outputs.run == '1'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test
+        if: steps.relevant.outputs.run == '1'
+        run: bash .github/scripts/ci/servers.sh
+        env:
+          REALTIME: ${{ steps.relevant.outputs.realtime }}
+          SFU: ${{ steps.relevant.outputs.sfu }}
+          RECORDER: ${{ steps.relevant.outputs.recorder }}
 
   backend:
     name: Backend ${{ matrix.shard }}
