@@ -1,0 +1,143 @@
+name: PR caches
+
+# What pull requests restore on GitHub's runners instead of making it. On our box, PR's own run for develop leaves the same.
+on:
+  push:
+    branches: [ci/fast-pr-hosted]
+  # A new seed takes in a week of Frappe.
+  schedule:
+    - cron: "11 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seed:
+    name: Bench ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    env:
+      SEED: ${{ github.event_name != 'push' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: seed
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pilot
+          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
+          lookup-only: true
+      - if: env.SEED || !steps.seed.outputs.cache-matched-key
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: env.SEED || !steps.seed.outputs.cache-matched-key
+        run: bash .github/scripts/ci/seed.sh
+      - if: env.SEED || !steps.seed.outputs.cache-matched-key
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pilot
+          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}-${{ github.run_id }}
+
+  sites:
+    name: ${{ matrix.name }}
+    needs: seed
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Sites
+            runner: ubuntu-26.04-arm
+            make: bash .github/scripts/ci/bench-up.sh
+          - name: Meet sites
+            runner: ubuntu-26.04
+            make: MEET_E2E_BACKEND=flock BROWSERS=firefox bash .github/scripts/ci/bench-up.sh
+            for: meet
+          - name: Backend site
+            runner: ubuntu-26.04-arm
+            make: bash .github/scripts/ci/backend.sh
+            for: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/pilot
+          key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
+          fail-on-cache-miss: true
+      - id: keys
+        run: bash .github/scripts/ci/site-keys.sh ${{ matrix.for == 'meet' && 'meet' || '' }} >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: sites
+        if: matrix.for != 'backend'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/bench-sites
+          key: ${{ steps.keys.outputs.sites }}
+      - if: matrix.for != 'backend'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/mariadb
+          key: ${{ steps.keys.outputs.mariadb }}
+      - if: matrix.for != 'backend'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/frappe-site
+          key: ${{ steps.keys.outputs.frappe_site }}
+      - if: matrix.for == 'meet'
+        uses: actions/cache@v6
+        with:
+          path: ~/flock
+          key: ${{ steps.keys.outputs.flock }}
+      - id: sqlite_site
+        if: matrix.for == 'backend'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/suite-sqlite-site
+          key: ${{ steps.keys.outputs.sqlite_site }}
+      - id: bundles
+        if: matrix.for == 'backend'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/suite-bundles
+          key: ${{ steps.keys.outputs.bundles }}
+      - if: ${{ matrix.for == 'backend' && !(steps.sqlite_site.outputs.cache-hit == 'true' && steps.bundles.outputs.cache-hit == 'true') || matrix.for != 'backend' && steps.sites.outputs.cache-hit != 'true' }}
+        run: ${{ matrix.make }}
+
+  assets:
+    name: Frontend
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: keys
+        run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - id: assets
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/assets
+          key: ${{ steps.keys.outputs.assets }}
+      - if: steps.assets.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: steps.assets.outputs.cache-hit != 'true'
+        run: |
+          bash .github/scripts/ci/install-node-modules.sh
+          bash .github/scripts/ci/build.sh ~/.cache/assets
+        env:
+          SUITE_MERGE_CHUNKS_BELOW_KB: 150

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build the frontend, hand it to the E2E jobs, then run every static check beside each other.
-#   ASSETS_OUT      file for the built frontend
+# Run every static check beside each other.
 #   FRONTEND, PYTHON  1 to run that half of the checks
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"

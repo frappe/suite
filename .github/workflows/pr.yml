@@ -1,28 +1,32 @@
 name: PR
 
+# Pull requests run what they changed. Develop runs everything on our box after a push, and on GitHub's runners every night,
+# which times each test and fills the caches on both.
 on:
   pull_request:
   push:
     branches: [ci/fast-pr, ci/fast-pr-hosted]
+  schedule:
+    - cron: "23 1 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # A branch of this repository runs on our own box; a fork's code only ever runs on GitHub's runners.
 env:
   BASE_SHA: ${{ github.event.pull_request.base.sha }}
-  HOSTED: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted') && '1' || '' }}
+  HOSTED: ${{ (github.event_name == 'schedule' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted') && '1' || '' }}
 
 jobs:
   # On GitHub's runners, starting only the jobs a change needs leaves more for everyone. Our box starts a runner
   # so slowly that each job there finds out for itself, in its Relevant step.
   plan:
     name: Plan
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted'
+    if: github.event_name == 'schedule' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
@@ -44,7 +48,7 @@ jobs:
   # The E2E jobs set up while this builds, and take the result as soon as it is there.
   build:
     name: Build
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - &git
@@ -118,7 +122,7 @@ jobs:
 
   checks:
     name: Checks
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository || github.ref_name == 'ci/fast-pr-hosted') && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - *git
