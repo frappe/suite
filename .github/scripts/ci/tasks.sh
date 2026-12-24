@@ -2,7 +2,7 @@
 #   task <name> [needed task...]   runs function <name> in the background once its needs are done
 #   TASKS_NICE                     how far the tasks after it give way to others, 0 to 19
 #   settled <name>                 waits until that task has passed or failed
-#   finish                         waits for all, prints a timeline and each failed task's log; what needs a failed task is skipped
+#   finish                         waits for all, TASKS_SECONDS at most, or 7 minutes, prints a timeline and each failed task's log; what needs a failed task is skipped
 tasks_dir="$(mktemp -d)"
 tasks=()
 tasks_t0=$EPOCHREALTIME
@@ -38,11 +38,20 @@ settled() { until [[ -e "$tasks_dir/$1.done" || -e "$tasks_dir/$1.failed" ]]; do
 
 finish() {
   local name
-  for name in "${tasks[@]}"; do settled "$name"; done
+  for name in "${tasks[@]}"; do
+    until [[ -e "$tasks_dir/$name.done" || -e "$tasks_dir/$name.failed" ]]; do
+      if (($(since | cut -d. -f1) >= ${TASKS_SECONDS:-420})); then
+        echo "$(since) - $name HANGS" >> "$tasks_dir/timeline"
+        echo "$name" >> "$tasks_dir/failures"
+        break
+      fi
+      sleep 0.1
+    done
+  done
   touch "$tasks_dir/timeline"
   sort -n "$tasks_dir/timeline"
   if [[ -e "$tasks_dir/failures" ]]; then
-    while read -r name; do echo "::group::$name"; cat "$tasks_dir/$name.log"; echo "::endgroup::"; done < "$tasks_dir/failures"
+    while read -r name; do echo "::group::$name"; cat "$tasks_dir/$name.log" || true; echo "::endgroup::"; done < "$tasks_dir/failures"
     echo "::error::Failed: $(paste -sd' ' "$tasks_dir/failures")"
     return 1
   fi

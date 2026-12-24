@@ -114,12 +114,12 @@ web() { curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-
 # Each web process fills its caches on its first page, which is slow enough to fail the first tests.
 warm() {
   local jar="$RUNNER_TEMP/warm-cookies" origin="http://$site:8000" path
-  curl --fail --silent --output /dev/null --cookie-jar "$jar" --data 'usr=Administrator&pwd=admin' "$origin/api/method/login"
+  curl --fail --silent --max-time 60 --output /dev/null --cookie-jar "$jar" --data 'usr=Administrator&pwd=admin' "$origin/api/method/login"
   for _ in {1..6}; do
     for path in /drive /mail /calendar /meet/ /api/suite/account /api/suite/drive/roots; do
       echo "$origin$path"
     done
-  done | xargs -P 12 -n 1 curl --silent --output /dev/null --cookie "$jar" --write-out '%{http_code} %{time_total} %{url}\n'
+  done | xargs -P 12 -n 1 curl --silent --max-time 60 --output /dev/null --cookie "$jar" --write-out '%{http_code} %{time_total} %{url}\n' || true
 }
 
 printf '%s\n' "$HOME/pilot/bin" "$HOME/pilot/.ci/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"

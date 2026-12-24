@@ -11,7 +11,6 @@ export default defineConfig({
 	outputDir: resolve(__dirname, "test-results"),
 	retries: isCI ? 2 : 0,
 	workers: isCI ? 2 : 1,
-	maxFailures: undefined,
 	timeout: isCI ? 90_000 : 60_000,
 	expect: {
 		timeout: 10_000,
@@ -38,25 +37,6 @@ export default defineConfig({
 	},
 	projects: [
 		{
-			name: "firefox",
-			use: {
-				...devices["Desktop Firefox"],
-				launchOptions: {
-					firefoxUserPrefs: {
-						"media.peerconnection.ice.obfuscate_host_addresses": false,
-						"media.peerconnection.ice.loopback": true,
-						"media.navigator.permission.disabled": true,
-						"media.navigator.streams.fake": true,
-						"media.navigator.video.default_width": 320,
-						"media.navigator.video.default_height": 240,
-						"media.navigator.video.default_fps": 10,
-						"layout.frame_rate": 20,
-						"media.autoplay.default": 0,
-					},
-				},
-			},
-		},
-		{
 			name: "chromium",
 			use: {
 				...devices["Desktop Chrome"],
@@ -71,6 +51,21 @@ export default defineConfig({
 					],
 				},
 				permissions: ["camera", "microphone"],
+			},
+		},
+		{
+			name: "firefox",
+			use: {
+				...devices["Desktop Firefox"],
+				launchOptions: {
+					firefoxUserPrefs: {
+						"media.peerconnection.ice.obfuscate_host_addresses": false,
+						"media.peerconnection.ice.loopback": true,
+						"media.navigator.permission.disabled": true,
+						"media.navigator.streams.fake": true,
+						"media.autoplay.default": 0,
+					},
+				},
 			},
 		},
 	],
