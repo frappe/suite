@@ -11,8 +11,8 @@ answer() { echo "$1=$(jq -Rsc 'split("\n") | map(select(. != ""))')" | tee -a "$
 # The organisation runs some twenty jobs at once, so more shards than these wait for each other.
 units=2 backend=3 unified=4 drive=3 meet=8
 if changed every_unit; then units=3; fi
-# One job of our box has the cores of several of those.
-if [[ -z "${HOSTED:-}" ]]; then units=1 backend=2; fi
+# One job of our box has the cores of several of those, which leaves room for another E2E shard.
+if [[ -z "${HOSTED:-}" ]]; then units=1 backend=2 unified=5; fi
 if changed realtime || changed sfu || changed recorder; then echo servers=1 >> "$GITHUB_OUTPUT"; fi
 if changed mail; then echo mail=1 >> "$GITHUB_OUTPUT"; fi
 if changed frontend || changed every_unit; then shards "" "$units"; fi | answer unit
