@@ -63,10 +63,10 @@ def set_away(room_id, participant, away):
     if not call or call["state"] != "active":
         return
     for user, slot in call["connections"].items():
-        if subject(user) == participant:
+        if slot.get("endpoint") and subject(user) == participant:
             slot["away"] = away
-    update_empty_grace(call)
-    save(room, call)
+            update_empty_grace(call)
+            save(room, call)
 
 
 def access_denied():
