@@ -32,6 +32,7 @@ from suite.utils import execute_with_logging, generate_otp
 from suite.utils.user import is_suite_admin, is_system_manager
 
 OTP_TTL_SECONDS = 10 * 60
+PLACEHOLDER_DOMAIN = "identity.test"
 SUITE_MARK = "assets/suite/frontend/pwa/suite/apple-icon-180.png"
 
 
@@ -477,7 +478,7 @@ class MailAccountRequest(Document):
         if not self.suite_user and frappe.get_all(
             "User", or_filters={"name": identity, "email": identity}, limit=1
         ):
-            identity = f"suite-{self.name}@identity.test"
+            identity = f"suite-{self.name}@{PLACEHOLDER_DOMAIN}"
         existing = read(identity)
         with setup_stage("drive"):
             if not self.suite_user or not frappe.db.exists("User", identity):
