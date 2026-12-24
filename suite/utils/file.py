@@ -4,6 +4,14 @@ import zipfile
 
 import frappe
 from frappe import _
+from frappe.core.doctype.file.utils import find_file_by_url
+
+
+def require_readable_file(file_url: str) -> None:
+    """Refuse a file URL the session user cannot read, answering the same when no such file exists."""
+
+    if not find_file_by_url(file_url):
+        frappe.throw(_("You do not have permission to read this file."), frappe.PermissionError)
 
 
 def extract_compressed_file(file_path: str, destination: str) -> None:

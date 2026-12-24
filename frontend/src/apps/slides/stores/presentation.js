@@ -6,6 +6,7 @@ import { normalizeZIndices } from '@/apps/slides/stores/element'
 import { drawnFontsReady } from '@/apps/slides/utils/bundledFonts'
 import { normalizeColor } from '@/apps/slides/utils/color'
 import { migrateShadow } from '@/apps/slides/utils/oldShadow'
+import { sanitizeSlideHTML } from '@/apps/slides/utils/sanitizeSlideHTML'
 import { appDocumentTitle } from '@/platform/page-meta'
 import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
@@ -53,7 +54,7 @@ function placeForMeasuring(el) {
     tempDiv.style.whiteSpace = 'pre'
   }
 
-  tempDiv.innerHTML = el.content || ''
+  tempDiv.innerHTML = sanitizeSlideHTML(el.content || '')
   document.body.appendChild(tempDiv)
   return tempDiv
 }

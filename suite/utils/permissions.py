@@ -1,9 +1,21 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+from typing import TYPE_CHECKING
 
-class OwnerFromUser:
-    """Pin ``owner`` to the record's ``user`` field on insert.
+import frappe
+from frappe import _
+
+from suite.utils.user import is_outranked_by
+
+if TYPE_CHECKING:
+    from frappe.model.document import Document as _Record
+else:
+    _Record = object
+
+
+class OwnerFromUser(_Record):
+    """Keep ``owner`` equal to the record's ``user`` field, and say who may name that user.
 
     The Suite User role grants access through Frappe's ``if_owner``, which keys off the
     standard ``owner`` (created-by) field rather than the doctype's own ``user`` field.
@@ -12,14 +24,56 @@ class OwnerFromUser:
     ``owner = user`` keeps ``if_owner`` aligned with the intended user regardless of who
     actually created the record.
 
-    Mix in *before* ``Document`` so this ``before_insert`` is picked up:
+    Frappe does not apply ``if_owner`` to ``create``, so the session user may name someone else
+    only when a role lets them create the doctype for anyone, and never for a user who outranks
+    them. Server code acting for a user passes ``ignore_permissions``.
+
+    Mix in *before* ``Document`` so these hooks are picked up:
     ``class Foo(OwnerFromUser, Document): ...``
     """
 
+    if TYPE_CHECKING:
+        user: str
+
     def before_insert(self) -> None:
         if getattr(self, "user", None):
+            if not self._acts_for_self() and not self._may_create_for_anyone():
+                frappe.throw(_("You can only create this for yourself"), frappe.PermissionError)
             self.owner = self.user
 
         super_before_insert = getattr(super(), "before_insert", None)
         if callable(super_before_insert):
             super_before_insert()
+
+    def before_validate(self) -> None:
+        self._refuse_higher_ranked_user()
+        before = self.get_doc_before_save()
+        if before and before.user != self.user and not self.flags.get("ignore_permissions"):
+            frappe.throw(_("This cannot be given to another user"), frappe.PermissionError)
+
+    def on_trash(self) -> None:
+        self._refuse_higher_ranked_user()
+
+    def on_cancel(self) -> None:
+        self._refuse_higher_ranked_user()
+
+    def before_update_after_submit(self) -> None:
+        self._refuse_higher_ranked_user()
+
+    def _acts_for_self(self) -> bool:
+        return bool(self.flags.get("ignore_permissions")) or self.user == frappe.session.user
+
+    def _may_create_for_anyone(self) -> bool:
+        if frappe.session.user == "Administrator":
+            return True
+        roles = frappe.get_roles()
+        return any(
+            row.create and not row.if_owner and not row.permlevel and row.role in roles
+            for row in self.meta.permissions
+        )
+
+    def _refuse_higher_ranked_user(self) -> None:
+        if not self._acts_for_self() and is_outranked_by(frappe.session.user, self.user):
+            frappe.throw(
+                _("You do not have permission to change this user's records"), frappe.PermissionError
+            )

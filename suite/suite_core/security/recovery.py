@@ -13,7 +13,7 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 from frappe.utils.password import check_password, set_encrypted_password
 
-from suite.suite_core.administration import outranks, require_admin, revoke_api_access
+from suite.suite_core.administration import require_admin, revoke_api_access
 from suite.suite_core.security import (
     challenges,
     notifications,
@@ -22,6 +22,7 @@ from suite.suite_core.security import (
     sessions,
 )
 from suite.suite_core.security.errors import SecurityError
+from suite.utils.user import is_outranked_by
 
 ADMIN_RECOVERY_TTL_HOURS = 24
 
@@ -44,9 +45,9 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
     require_admin()
     challenges.require_fresh_proof(actor)
 
-    cleaned_user = (target_user or "").strip()
+    cleaned_user = frappe.db.get_value("User", (target_user or "").strip(), "name")
     cleaned_reason = (reason or "").strip()
-    if not cleaned_user or not frappe.db.exists("User", cleaned_user):
+    if not cleaned_user:
         raise frappe.DoesNotExistError(_("User not found."))
     if cleaned_user == actor:
         frappe.throw(
@@ -54,7 +55,7 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         )
     if cleaned_user in ("Guest", "Administrator"):
         frappe.throw(_("This account cannot be reset here."), SecurityError)
-    if outranks(cleaned_user, actor):
+    if is_outranked_by(actor, cleaned_user):
         frappe.throw(
             _("A business Admin cannot reset a technical manager's sign-in methods."), frappe.PermissionError
         )

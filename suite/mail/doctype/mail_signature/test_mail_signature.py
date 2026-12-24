@@ -143,5 +143,15 @@ class TestGivingAnIdentityASavedSignature(IntegrationTestCase):
 
         self.assertEqual(links_of(self.theirs), [])
 
+    def test_a_signature_cannot_be_put_in_someone_elses_list(self) -> None:
+        own = frappe.get_doc("Mail Signature", self.first.name)
+        own.user = OTHER
+        self.assertRaises(frappe.PermissionError, own.save)
+
+        planted = frappe.get_doc(
+            doctype="Mail Signature", user=OTHER, signature_name="Planted", html_body=NEW
+        )
+        self.assertRaises(frappe.PermissionError, planted.insert)
+
     def test_a_deleted_signature_is_no_error(self) -> None:
         link_identity("acc|a", "no-such-signature", OLD)

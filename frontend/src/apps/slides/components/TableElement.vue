@@ -42,7 +42,7 @@ import {
 } from '@/apps/slides/utils/color'
 import { isResizingColumn } from '@/apps/slides/utils/columnResizing'
 import { selectionColor } from '@/apps/slides/utils/constants'
-import { sanitizeSlideHTML } from '@/apps/slides/utils/helpers'
+import { sanitizeSlideHTML } from '@/apps/slides/utils/sanitizeSlideHTML'
 import {
   frameResizeAttribute,
   getTableWidth,
