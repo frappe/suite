@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 import frappe
 import openpyxl
-from frappe.installer import update_site_config
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
@@ -43,14 +42,11 @@ class TestXlsxRoutes(IntegrationTestCase):
         for user in (OWNER, READER, OUTSIDER):
             ensure_user(user)
 
-        update_site_config("sheets_new_sync", "new")
-        cls.addClassCleanup(update_site_config, "sheets_new_sync", "None")
         frappe.db.commit()
 
     def setUp(self):
         super().setUp()
         require_converter(self)
-        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
         self.folder = frappe.db.get_value("Drive Root", drive.ensure_personal_root(OWNER), "node")

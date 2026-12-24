@@ -92,14 +92,12 @@ import { computed, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
-import type { Participant } from '../utils/media/ParticipantManager'
+import type { Participant } from '../types'
 import { getInitials } from '../utils/text'
 import PeopleParticipantTile from './PeopleParticipantTile.vue'
 import PeopleWaitingSection from './PeopleWaitingSection.vue'
 
-const meetingCtx = useMeetingContext()
 const stage = useMeetingStage()
 
 interface LobbyUser {
@@ -126,7 +124,7 @@ interface Props {
   isCameraOn: boolean
   creatorUserId: string
   coHosts: string[]
-  lobbyUsers?: LobbyUser[]
+  lobbyUsers: LobbyUser[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -137,7 +135,7 @@ const props = withDefaults(defineProps<Props>(), {
   isCameraOn: false,
   creatorUserId: '',
   coHosts: () => [],
-  lobbyUsers: undefined,
+  lobbyUsers: () => [],
 })
 
 const emit = defineEmits<{
@@ -164,28 +162,20 @@ const isHost = computed(() => {
   return props.currentUser.user_id === props.creatorUserId
 })
 
-const lobbyUsers = computed(() => {
-  if (props.lobbyUsers !== undefined) {
-    return props.lobbyUsers
-  }
-  return meetingCtx?.lobbyStore.lobbyUsers || []
-})
-
 const filteredLobbyUsers = computed(() => {
   if (!searchQuery.value.trim()) {
-    return lobbyUsers.value
+    return props.lobbyUsers
   }
 
   const query = searchQuery.value.toLowerCase().trim()
-  return lobbyUsers.value.filter((user) => {
+  return props.lobbyUsers.filter((user) => {
     const name = (user.name || user.userId || '').toLowerCase()
     return name.includes(query)
   })
 })
 
 const participantsList = computed(() => {
-  const raisedHands =
-    stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore.raisedHands ?? {}
+  const raisedHands = stage?.activity?.raisedHands.value ?? {}
 
   return Object.values(props.participants).sort((a, b) => {
     const aRaised = raisedHands[a.user_id]
@@ -299,7 +289,7 @@ const handleRejectLobbyUser = (participantId: string) => {
 const handleApproveAllLobbyUsers = () => {
   emit(
     'approveAllLobbyUsers',
-    lobbyUsers.value.map((user) => user.userId),
+    props.lobbyUsers.map((user) => user.userId),
   )
 }
 </script>

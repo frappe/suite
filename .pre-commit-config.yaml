@@ -102,31 +102,6 @@ repos:
               pnpm-lock\.yaml
           )$
 
-      - id: knip-sfu-server
-        name: Knip (SFU Server)
-        entry: pnpm knip:sfu-server
-        language: system
-        pass_filenames: false
-        files: |
-          (?x)^(
-              suite/meet/sfu-server/.*|
-              knip\.json|
-              package\.json|
-              pnpm-lock\.yaml
-          )$
-
-      - id: biome-sfu-server
-        name: Biome Check (SFU Server)
-        entry: bash -c 'cd suite/meet/sfu-server && node_modules/.bin/biome check --write --config-path biome.json "${@/#suite\/meet\/sfu-server\//}"' --
-        language: system
-        files: "suite/meet/sfu-server/.*\\.(js|ts|json)$"
-        exclude: |
-          (?x)^(
-              .*node_modules.*|
-              suite/meet/sfu-server/dist/.*|
-              suite/meet/sfu-server/tsconfig\.json
-          )$
-
       - id: meet-type-policy
         name: Meet Type Policy
         entry: pnpm check:meet-types
@@ -135,8 +110,6 @@ repos:
         files: |
           (?x)^(
               frontend/src/apps/meet/.*\.(ts|tsx|vue)|
-              frontend/recorder/.*\.(ts|tsx|vue)|
-              suite/meet/(types|sfu-server/src|recorder-server/src)/.*\.(ts|tsx)|
               suite/meet/type-policy/.*|
               e2e/meet/.*\.(ts|tsx)|
               package\.json|

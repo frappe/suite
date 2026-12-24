@@ -21,10 +21,8 @@ import ExtendedParagraph from '@/apps/writer/extensions/extended-paragraph'
 import FontFamily from '@/apps/writer/extensions/font-family'
 import { FontSize } from '@/apps/writer/extensions/font-size'
 import { HeadingAnchors } from '@/apps/writer/extensions/heading-anchors'
-import { JoinAdjacentLists } from '@/apps/writer/extensions/join-adjacent-lists'
 import { WriterKeyboard } from '@/apps/writer/extensions/keyboard'
 import { LinkEditing } from '@/apps/writer/extensions/link-editing'
-import { ListJoin } from '@/apps/writer/extensions/list-join'
 import MediaDownload from '@/apps/writer/extensions/media-download'
 import { MediaInsert } from '@/apps/writer/extensions/media-insert'
 import { Image, Video } from '@/apps/writer/extensions/media-sizes'
@@ -63,7 +61,6 @@ const MEDIA_EXTENSIONS: AnyExtension[] = [Image, ImageGroup, ImageViewer, Video]
 
 const EDITING_EXTENSIONS: AnyExtension[] = [
   Heading,
-  ListJoin,
   ReceivedContentGuard,
   FontSize,
   FontFamily,
@@ -93,7 +90,6 @@ const EDITING_EXTENSIONS: AnyExtension[] = [
   TabsExtension,
   TabTrailingNode,
   HiddenWhenEmpty,
-  JoinAdjacentLists,
 ]
 
 function writerKit(options: WriterEditorOptions) {
@@ -101,7 +97,6 @@ function writerKit(options: WriterEditorOptions) {
     ...WRITER_STARTER_KIT,
     trailingNode: { node: 'paragraph', notAfter: 'tab' },
     gapcursor: false,
-    listJoin: false,
   }
   if (options.isCollaborative) {
     starterKit.undoRedo = false

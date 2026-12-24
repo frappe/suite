@@ -3,7 +3,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SFU_DEPLOY_DIR="$SCRIPT_DIR/../sfu-server/deploy"
 TEST_HASH='$2a$14$B28NG7UTkSTQFMM/Fly87.LUrKQTceAYHvLY0sTYoIJ.XU7qZ39qG'
 ALLOY_IMAGE='grafana/alloy:v1.18.1@sha256:0f4434c92b3e6cdac38bb129b344e1790c246f7b6e2eaffcc16a5fa363240e33'
 VALIDATION_SECRET="$SCRIPT_DIR/secrets/sfu_metrics_token"
@@ -59,14 +58,8 @@ alloy_validate() {
     validate --stability.level=generally-available /etc/alloy/config.alloy
 }
 
-alloy_validate "$SFU_DEPLOY_DIR/alloy/sfu.alloy"
 alloy_validate "$SCRIPT_DIR/alloy/frappe.alloy"
 
-docker compose \
-  -f "$SFU_DEPLOY_DIR/docker-compose.yml" \
-  --env-file "$SFU_DEPLOY_DIR/.env.example" \
-  --profile observability \
-  config >/dev/null
 docker compose \
   -f "$SCRIPT_DIR/alloy/docker-compose.frappe.yml" \
   --env-file "$SCRIPT_DIR/alloy/.env.example" \

@@ -16,7 +16,7 @@ export function getPlatform(): Platform {
   return 'unknown'
 }
 
-export function isMobileDevice(): boolean {
+function isMobileDevice(): boolean {
   return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
 }
 

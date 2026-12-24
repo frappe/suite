@@ -66,6 +66,14 @@ describe('autocomplete', () => {
     expect(ac.items.some((i) => i.kind === 'sheet' && i.name === 'Summary')).toBe(true)
   })
 
+  it('shows a sheet name as text, since anyone who can edit the sheet chose it', () => {
+    const name = 'Su<img src=x onerror=alert(1)>'
+    const { popup, type } = setup({ sheetNames: () => [name] })
+    type('=SU')
+    expect(popup().textContent).toContain(name)
+    expect(popup().querySelector('img')).toBeNull()
+  })
+
   it('rounds the sheet badge with a frappe-ui radius', () => {
     const { popup, type } = setup()
     type('=Sal')

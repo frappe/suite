@@ -16,7 +16,7 @@ because the E2E workflows require MariaDB and Redis service containers.
   same-repository pull requests (`head.repo.full_name == github.repository`).
   Fork pull requests run on GitHub-hosted runners instead; fork code never
   reaches these scale sets.
-- The Yarn Classic cache for `e2e/` and the SFU server is baked into the runner
+- The Yarn Classic cache for `e2e/` is baked into the runner
   image. Each runner receives a private writable copy-on-write view, so cache
   misses and dependency changes remain pod-local and are discarded with the
   runner. The root workspace uses pnpm, and jobs install it from

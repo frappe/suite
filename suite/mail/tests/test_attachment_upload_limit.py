@@ -51,5 +51,20 @@ class TestAttachmentUploadLimit(IntegrationTestCase):
             with self.assertRaises(MaxFileSizeReachedError):
                 upload_file()
 
+    def test_a_chunked_upload_that_understates_its_size_is_refused_once_over_the_limit(self):
+        def send(chunk_index: int):
+            with upload_request(
+                b"x" * 20 * MB,
+                "understated.bin",
+                chunk_index=str(chunk_index),
+                total_chunk_count="3",
+                chunk_byte_offset="0",
+                total_file_size="1",
+            ):
+                return upload_file()
+
+        self.assertIsNone(send(0))
+        self.assertRaises(MaxFileSizeReachedError, send, 1)
+
     def test_compose_is_told_the_limit(self):
         self.assertEqual(get_user_info().max_attachment_size, LIMIT)

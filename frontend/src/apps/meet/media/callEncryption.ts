@@ -2,18 +2,18 @@ import { translate as __ } from '@/platform/translation'
 
 import { useE2EEState } from '../composables/useE2EEState'
 import { isUnknownRecord } from '../types'
-import { importEd25519PublicKey } from '../utils/media/e2ee'
 import {
   bufferToBase64,
   bytesFromBase64,
   deriveContentKey,
+  importEd25519PublicKey,
   INFO_CHAT,
   sessionFingerprintOf,
 } from '../utils/media/e2eePrimitives'
 import { createCallKeys, type CallKey, type CallKeyServer } from './callKeys'
-import type { MediaSnapshot, PlatformSdk } from './platformSdk'
+import type { MediaSdk, MediaSnapshot } from './sdk'
 
-type SessionOptions = ConstructorParameters<PlatformSdk['MeetingSession']>[0]
+type SessionOptions = ConstructorParameters<MediaSdk['MeetingSession']>[0]
 type SigningPubs = [number, CryptoKey][]
 type AdoptedKey = CallKey & { signingPubs: Map<number, CryptoKey> }
 type Receiver = { worker: Worker; connection?: string; senders: Set<number> }

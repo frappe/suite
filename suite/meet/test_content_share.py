@@ -7,8 +7,7 @@ from frappe.utils import now_datetime
 
 from suite import drive
 from suite.content.http.tests.limits import requested
-from suite.meet import content_share
-from suite.meet.api.meeting import join_meeting_as_guest
+from suite.meet import content_share, guest_access
 from suite.tests.utils import ensure_user
 
 HOST = "content-share-host@example.com"
@@ -26,7 +25,6 @@ class TestContentShare(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
-        frappe.conf.sfu_secret = "test-sfu-secret"
         frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
         frappe.clear_cache(doctype="Meet Settings")
         self.addCleanup(frappe.set_user, "Administrator")
@@ -61,11 +59,8 @@ class TestContentShare(IntegrationTestCase):
 
     def _join_guest(self) -> tuple[str, dict[str, str]]:
         frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
-        return guest["guest_id"], {
-            "guest_id": guest["guest_id"],
-            "guest_session_token": guest["guest_session_token"],
-        }
+        lease, proof = guest_access.create_lease(self.room.name, "Visitor", admitted=True)
+        return lease.guest_id, {"guest_id": lease.guest_id, "guest_session_token": proof}
 
     def test_an_admitted_member_gets_the_link_the_sharer_minted_at_the_chosen_role(self):
         started = self._start(role="view")

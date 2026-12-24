@@ -46,7 +46,6 @@ OWNED_SURFACE = (
     "suite/writer",
     "suite/slides",
     "suite/sheets",
-    "suite/meet/api/recording.py",
 )
 
 
@@ -125,7 +124,6 @@ class TestNoBareSavepointRollbackOnTheSurface(UnitTestCase):
             "suite/drive/patches/build/ports.py",
             "suite/writer/api/docs.py",
             "suite/slides/doctype/presentation/presentation.py",
-            "suite/meet/api/recording.py",
         ):
             self.assertIn(expected, swept)
 
