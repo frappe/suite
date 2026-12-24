@@ -1,3 +1,4 @@
+from . import __version__ as app_version
 
 app_name = "suite"
 app_title = "Frappe Suite"
