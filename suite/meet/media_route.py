@@ -41,34 +41,32 @@ def require_meet_to_join(room):
         frappe.throw(_("Calls moved to a new service. Reload the page to join."), frappe.PermissionError)
 
 
-def set_away(room, call, slot, away):
-    if bool(slot.get("away")) != away:
-        slot["away"] = away
-        update_empty_grace(call)
-        save(room, call)
+def present(call):
+    slots = (call.get("connections") or {}).items()
+    return [user for user, slot in slots if slot.get("endpoint") and not slot.get("away")]
 
 
 def update_empty_grace(call):
-    """Count down to the end of a call nobody is connected to, and stop when someone comes back."""
-    if any(slot.get("endpoint") and not slot.get("away") for slot in call["connections"].values()):
+    if present(call):
         call.pop("empty_until", None)
         call.pop("end_operation", None)
     elif "empty_until" not in call:
         call.update(empty_until=time.time() + HUMAN_EMPTY_GRACE_SECONDS, end_operation=uuid4().hex)
 
 
-def track_presence(event):
-    """Mark whoever closed the page as away. They keep their place, because the report can be late:
-    their page takes the mark back when it is still open."""
-    if not frappe.db.exists("Meet Room", {"name": event.get("room")}):
+def set_away(room_id, participant, away):
+    """Flock can report a closed page late, so the person keeps their place and an open page clears the mark."""
+    if not frappe.db.exists("Meet Room", room_id):
         return
-    room = frappe.get_doc("Meet Room", event["room"], for_update=True)
+    room = frappe.get_doc("Meet Room", room_id, for_update=True)
     call = load(room)
-    if not call or call["state"] != "active" or call["session"] != event.get("session"):
+    if not call or call["state"] != "active":
         return
     for user, slot in call["connections"].items():
-        if slot.get("endpoint") and subject(user) == event.get("subject"):
-            set_away(room, call, slot, event["type"] == "participant_left")
+        if subject(user) == participant:
+            slot["away"] = away
+    update_empty_grace(call)
+    save(room, call)
 
 
 def access_denied():

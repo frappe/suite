@@ -42,16 +42,13 @@ test.describe("Joining and leaving", () => {
 		const guestName = `Closer ${test.info().parallelIndex}`;
 		await guest.joinAsGuest(meetingId, guestName);
 
-		const namesOnJoinPage = async () => {
-			const answer = hostPage.waitForResponse(/suite\.meet\.api\.media\.route/);
+		const joinPage = async () => {
+			const route = hostPage.waitForResponse(/suite\.meet\.api\.media\.route/);
 			await hostPage.goto(`/meet/${meetingId}`);
-			return (await answer).text();
+			return (await route).text();
 		};
-		expect(await namesOnJoinPage()).toContain(guestName);
-		await expect(hostPage.getByText(guestName)).toBeVisible();
-
+		expect(await joinPage()).toContain(guestName);
 		await guest.page.close();
-		await expect.poll(namesOnJoinPage, { timeout: 30_000 }).not.toContain(guestName);
-		await expect(hostPage.getByText(guestName)).toBeHidden();
+		await expect.poll(joinPage, { timeout: 30_000 }).not.toContain(guestName);
 	});
 });

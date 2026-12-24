@@ -34,11 +34,7 @@ def _preview_participants(room, call):
         or (room.meeting_type == "restricted" and not room.is_user_approved(user))
     ):
         return []
-    active_ids = [
-        pid
-        for pid, slot in (call.get("connections") or {}).items()
-        if slot.get("endpoint") and not slot.get("away")
-    ]
+    active_ids = media_route.present(call)
     if not active_ids:
         return []
     member_ids = [pid for pid in active_ids if not pid.startswith("guest_")]
@@ -289,9 +285,9 @@ def enter(
     if not slot or not slot.get("endpoint"):
         chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
-        media_route.update_empty_grace(call)
-        media_route.save(room, call)
-    media_route.set_away(room, call, slot, False)
+    slot.pop("away", None)
+    media_route.update_empty_grace(call)
+    media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
     return {**response, **result}
 
@@ -388,11 +384,7 @@ def status(
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}
     if slot.get("away"):
-        room = room_doc(meeting_id, lock=True)
-        call = current_call(room, call_id)
-        slot = call["connections"].get(user, {})
-        if slot.get("connection") == requested:
-            media_route.set_away(room, call, slot, False)
+        media_route.set_away(room.name, subject(user), False)
     response.update(
         status="joined",
         chat=chat_access(room, call, user, lease),
