@@ -77,6 +77,17 @@ class TestImportTable(IntegrationTestCase):
         self.assertTrue(imports.is_waiting(copy))
         self.assertEqual(imports.waited_workbook(copy), imports.waited_workbook(source))
 
+    def test_cells_over_the_size_limit_are_refused_before_they_wait(self):
+        node = drive.create_document(self.home, f"Import {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+
+        with (
+            patch.object(imports, "MAX_SHEETS_DATA_BYTES", 10),
+            self.assertRaisesRegex(frappe.ValidationError, "limit"),
+        ):
+            fill_new_sheet(node, [["Budget", "12"]], {})
+
+        self.assertFalse(imports.is_waiting(node))
+
     def test_a_purge_forgets_what_the_table_keeps(self):
         node = self.waiting_sheet([["Budget"]])
         docname = frappe.db.get_value("Sheet", {"node": node}, "name")

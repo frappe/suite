@@ -146,11 +146,15 @@ class TestUnmovedSheet(IntegrationTestCase):
         self.assertNotEqual(response.status_code, 200)
         self.assertIn("TOO_LARGE", response.get_data(as_text=True))
 
-    def test_a_copy_of_it_is_refused_and_makes_no_sheet(self):
+    def test_a_copy_of_it_is_refused_with_why_and_makes_no_sheet(self):
         sheets = frappe.db.count("Sheet")
         parent = frappe.db.get_value("Drive Node", self.node, "parent_node")
 
-        with self.assertRaises(drive.DriveConflict):
+        with self.assertRaisesRegex(drive.DriveConflict, "still being moved"):
+            drive.copy(self.node, parent)
+        frappe.db.rollback()
+        self.fail_convert(converts.MAX_TRIES)
+        with self.assertRaisesRegex(drive.DriveConflict, "couldn't be moved"):
             drive.copy(self.node, parent)
 
         frappe.db.rollback()

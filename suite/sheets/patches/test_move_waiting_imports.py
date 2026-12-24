@@ -1,3 +1,4 @@
+import json
 import uuid
 
 import frappe
@@ -58,5 +59,19 @@ class TestMoveWaitingImports(IntegrationTestCase):
         move_waiting_imports.execute()
 
         self.assertIsNone(imports.waited_workbook(broken))
-        logged = {"method": "Sheets: a waiting import could not be moved", "error": ["like", f"%{broken}%"]}
+        logged = {"method": move_waiting_imports.FAILED, "error": ["like", f"%{broken}%"]}
         self.assertEqual(connection_for("Error Log").count("Error Log", logged), 1)
+
+    def test_the_notes_of_an_import_that_started_are_copied_for_its_first_open(self):
+        started = self.sheet("{}", started=True)
+        doc = rows.find_doc(started)
+        notes = {"dropped": ["charts"], "lineage": doc.lineage, "rev": int(doc.head_rev)}
+        frappe.db.set_value(
+            "Sheet", {"node": started}, "sheets_data", encode_sheets_data(json.dumps({"import_notes": notes}))
+        )
+
+        move_waiting_imports.execute()
+
+        self.assertEqual(imports.notes_of(doc), {"dropped": ["charts"]})
+        self.assertIsNone(imports.waited_workbook(started))
+        self.assertFalse(imports.is_waiting(started))

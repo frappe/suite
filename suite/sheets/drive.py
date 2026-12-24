@@ -73,7 +73,7 @@ from suite.sheets.doctype.sheet.storage import (
     decode_sheets_data,
     encode_sheets_data,
 )
-from suite.sheets.sync import contents, copies, imports, reads, rows, starts
+from suite.sheets.sync import contents, converts, copies, imports, reads, rows, starts
 from suite.sheets.time_zone import date_order, user_time_zone
 
 DOCTYPE = "Sheet"
@@ -314,9 +314,6 @@ def access_changed(node: str) -> None:
 _LOGGED_SPEC = with_content(_ROW_SPEC)
 
 
-UNMOVED = "This sheet couldn't be moved to the new version. Download it as Excel, then import it again."
-
-
 def create_started(node: str) -> str:
     """Insert one empty sheet bound to `node`, on the new sync."""
     docname = _insert_sheet(node, None)
@@ -333,7 +330,7 @@ def import_started(file_node: str, node: str) -> str:
 
 def duplicate_started(source_docname: str, node: str) -> str:
     """Copy one sheet under a new node, on the new sync, or waiting for the cells its source waits for; refused for a
-    sheet still on today's sync, which a tab can't open."""
+    sheet still on today's sync, which a tab can't open: it says whether the sheet is still being moved or never will be."""
     source_node = node_of(source_docname) or ""
     if imports.is_waiting(source_node):
         docname = _insert_sheet(node, None)
@@ -341,8 +338,14 @@ def duplicate_started(source_docname: str, node: str) -> str:
         return docname
 
     source = synced_doc(source_docname)
+    if source is None and converts.is_given_up(source_node):
+        raise drive.DriveConflict(
+            _("This sheet couldn't be moved to the new version. Download it as Excel, then import it again.")
+        )
     if source is None:
-        raise drive.DriveConflict(_(UNMOVED))
+        raise drive.DriveConflict(
+            _("This sheet is still being moved to the new version. Try again in an hour.")
+        )
 
     docname = _insert_sheet(node, None)
     starts.start(node, contents.read(source.id))

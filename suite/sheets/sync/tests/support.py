@@ -217,7 +217,10 @@ class OpenSheet:
 def keep_new_sheets_on_todays_sync(case: TestCase) -> None:
     """Make every sheet `case` creates start on today's sync, with an old body and a log, as before the new sync, for
     the rest of the test."""
-    spec = dataclasses.replace(sheets_drive.SPEC, create_empty=sheets_drive._LOGGED_SPEC.create_empty)
+    old_way = sheets_drive._LOGGED_SPEC
+    spec = dataclasses.replace(
+        sheets_drive.SPEC, create_empty=old_way.create_empty, import_from_file=old_way.import_from_file
+    )
     case.enterContext(patch.object(sheets_drive, "SPEC", spec))
     clear_registry_cache()
     case.addCleanup(clear_registry_cache)

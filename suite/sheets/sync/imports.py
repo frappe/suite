@@ -11,10 +11,12 @@ import json
 from functools import partial
 
 import frappe
+from frappe import _
 from frappe.query_builder import Table
 from frappe.utils import cint, now_datetime
 
 from suite.content.db import Unhex, insert_into
+from suite.sheets.doctype.sheet.storage import MAX_SHEETS_DATA_BYTES
 from suite.sheets.sync import fast_copies, places, rows, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
@@ -34,7 +36,16 @@ REQUEUES_TTL_S = 24 * 60 * 60
 
 
 def wait(node: str, workbook: str) -> None:
-    """Let a new sheet wait for the cells of `workbook`, in the caller's transaction."""
+    """Let a new sheet wait for the cells of `workbook`, in the caller's transaction; refused over the size limit."""
+    size = len(workbook.encode())
+    if size > MAX_SHEETS_DATA_BYTES:
+        frappe.throw(
+            _(
+                "This spreadsheet is {0} MB, over the {1} MB limit. Remove some data or split it across multiple spreadsheets."
+            ).format(f"{size / (1024 * 1024):.1f}", MAX_SHEETS_DATA_BYTES // (1024 * 1024)),
+            frappe.ValidationError,
+        )
+
     doc = rows.find_doc(node)
     if doc:
         starts.delete_rows(doc.id)
