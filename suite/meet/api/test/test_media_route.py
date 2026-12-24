@@ -7,15 +7,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite.meet import flock, media_route
 from suite.meet.api.media import enter, route
-from suite.meet.api.meeting import (
-    create,
-    get_approved_guest_connection_details,
-    get_sfu_connection_details,
-    get_sfu_presence_preview_token,
-    join_meeting,
-    join_meeting_as_guest,
-)
-from suite.meet.doctype.meet_room.meet_room import MeetRoom
+from suite.meet.api.meeting import create
 from suite.tests.utils import ensure_user
 
 CLIENT = flock.FlockClient(
@@ -34,9 +26,9 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         client.start()
         self.addCleanup(client.stop)
 
-    def test_rooms_use_meet_while_the_site_has_no_flock_connection(self):
+    def test_a_site_without_a_flock_connection_has_no_calls(self):
         meeting_id = create()
-        self.assertEqual(route(meeting_id), {"backend": "meet"})
+        self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
 
     def test_late_joiner_sees_current_call_encryption_after_policy_changes(self):
         meeting_id = create()
@@ -70,7 +62,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             self.assertEqual(
                 route(meeting_id),
                 {
-                    "backend": "alternate",
                     "call": "a" * 32,
                     "end_to_end_encrypted": False,
                     "e2ee_pending": True,
@@ -81,8 +72,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "participants": [],
                 },
             )
-        with self.assertRaises(frappe.PermissionError):
-            get_sfu_connection_details(meeting_id)
 
     def test_retired_call_is_released(self):
         meeting_id = create()
@@ -113,7 +102,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 },
             ) as platform,
         ):
-            self.assertEqual(route(meeting_id), {"backend": "meet"})
+            self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
             platform.assert_called_once()
             self.assertEqual(platform.call_args.kwargs, {"retire_idle": True})
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
@@ -140,25 +129,9 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 with patch.dict(frappe.conf, {"meet_media_platform": options}):
                     config = media_route.configuration(room)
                     self.assertEqual((config["transport"], config["grant_ttl"]), ("direct-or-relay", 300))
-            for join in (join_meeting, get_sfu_presence_preview_token):
-                with self.assertRaisesRegex(frappe.PermissionError, "Reload the page"):
-                    join(room.name)
-                with (
-                    patch.object(MeetRoom, "is_user_banned", return_value=True),
-                    self.assertRaisesRegex(frappe.PermissionError, "banned"),
-                ):
-                    join(room.name)
-            frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
-            for allowed, answer in ((1, "Reload the page"), (0, "Guests are not allowed")):
-                room.db_set("allow_guest", allowed)
-                with self.assertRaisesRegex((frappe.PermissionError, frappe.ValidationError), answer):
-                    join_meeting_as_guest(room.name, "Ada")
-            with self.assertRaisesRegex(frappe.PermissionError, "Reload the page"):
-                get_approved_guest_connection_details(room.name, "guest_waiting")
             self.assertFalse(route(room.name)["end_to_end_encrypted"])
             room.enable_e2ee()
             public = route(room.name)
-        self.assertEqual(public["backend"], "alternate")
         self.assertTrue(public["end_to_end_encrypted"])
         self.assertFalse(public["e2ee_pending"])
 
@@ -178,7 +151,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 }
             ),
         )
-        self.assertEqual(route(meeting_id), {"backend": "meet"})
+        self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
         frappe.db.set_value(
@@ -234,7 +207,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 patch("suite.meet.api.media.frappe.session", frappe._dict(user="banned@example.com")),
                 patch("suite.meet.doctype.meet_room.meet_room.MeetRoom.can_join", return_value=False),
             ):
-                self.assertEqual(route(meeting_id), media_route.MEET)
+                self.assertEqual(route(meeting_id), media_route.DENIED)
 
     def test_someone_who_waited_for_the_room_joins_the_call_started_meanwhile(self):
         meeting_id = create()
@@ -269,3 +242,37 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             joined = enter(meeting_id, uuid4().hex)
 
         self.assertEqual((joined["status"], joined["route"]["call"]), ("joined", call["id"]))
+
+    def test_a_guest_joins_by_name_and_comes_back_with_the_proof_until_guests_are_refused(self):
+        meeting_id = create()
+        call = {
+            "id": "b" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {},
+        }
+        frappe.db.set_value("Meet Room", meeting_id, {"allow_guest": 1, "media_call": json.dumps(call)})
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Guest")
+        with (
+            patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
+            patch("suite.meet.api.media.chat_history_for"),
+            patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
+        ):
+            joined = enter(meeting_id, uuid4().hex, guest_name="Ada")
+            proof = {key: joined[key] for key in ("guest_id", "guest_session_token")}
+            self.assertEqual(joined["status"], "joined")
+            self.assertEqual(enter(meeting_id, uuid4().hex, **proof)["guest_id"], proof["guest_id"])
+            for refused in ({}, {**proof, "guest_session_token": "forged"}):
+                with self.assertRaises(frappe.PermissionError):
+                    enter(meeting_id, uuid4().hex, **refused)
+            frappe.db.set_value("Meet Room", meeting_id, "allow_guest", 0)
+            frappe.db.commit()
+            with self.assertRaises(frappe.PermissionError):
+                enter(meeting_id, uuid4().hex, **proof)

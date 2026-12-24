@@ -11,9 +11,7 @@
             class="h-full w-full"
             :participant="previewParticipant"
             :is-local="true"
-            :is-video-enabled="
-              isCameraOn && (useStockAdmission || Boolean(mediaStream?.getVideoTracks().length))
-            "
+            :is-video-enabled="isCameraOn && Boolean(mediaStream?.getVideoTracks().length)"
             :is-audio-enabled="isMicOn"
             :audio-stream="mediaStream"
             :video-ref="previewVideoRef"
@@ -53,29 +51,20 @@
           <AvatarGroup
             v-if="
               !isGuest &&
-              (useStockAdmission || props.previewParticipants !== undefined) &&
+              props.previewParticipants !== undefined &&
               (!isCurrentUserPresent || otherParticipants.length)
             "
             :participants="otherParticipants"
-            :error="presenceError"
-            :loading="useStockAdmission && !hasFetchedParticipants"
             :max-displayed="2"
             :show-text="true"
             alignment="left"
           />
           <div
-            v-else-if="!isGuest && !useStockAdmission && props.previewParticipants === undefined"
+            v-else-if="!isGuest && props.previewParticipants === undefined"
             class="min-h-[4.5rem]"
           />
 
-          <div
-            v-if="terminalGuestSession"
-            class="mt-7 rounded-6 border border-outline-gray-2 bg-surface-gray-1 p-4"
-          >
-            <p class="text-sm text-ink-gray-7">{{ __('You can’t join this meeting.') }}</p>
-          </div>
-
-          <form v-else class="mt-7 space-y-3" @submit.prevent="handleJoin">
+          <form class="mt-7 space-y-3" @submit.prevent="handleJoin">
             <FormControl
               v-if="isGuest"
               ref="guestNameInputRef"
@@ -88,20 +77,16 @@
             />
 
             <Button
-              v-if="!presenceError"
               type="submit"
               variant="solid"
               size="lg"
-              :loading="isConnecting || joinGuestAPI.isPending"
               :disabled="isGuest && !guestName.trim()"
               class="w-full"
             >
               <template #prefix>
                 <span class="lucide-video h-5 w-5" aria-hidden="true" />
               </template>
-              {{
-                useStockAdmission && isCurrentUserPresent ? __('Switch here') : __('Join meeting')
-              }}
+              {{ __('Join meeting') }}
             </Button>
           </form>
         </div>
@@ -111,27 +96,16 @@
 </template>
 
 <script setup lang="ts">
-import { Button, FormControl, toast } from 'frappe-ui'
+import { Button, FormControl } from 'frappe-ui'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-import { api, useMutation } from '@/api'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import AvatarGroup from '../components/AvatarGroup.vue'
 import ParticipantTile from '../components/ParticipantTile.vue'
 import PreviewToolbar from '../components/PreviewToolbar.vue'
-import {
-  clearRetryableGuestSession,
-  readActiveGuestSession,
-  readGuestSession,
-  type StoredGuestSession,
-} from '../composables/useConnectionState'
-import { useMeetingPreviewPresence } from '../composables/useMeetingPreviewPresence'
-import type { PreviewParticipant } from '../media/route'
-import { normalizeJoinPayload, type JoinPayload } from '../types'
-import { refusalOr } from '../utils/error'
-import type { Participant } from '../utils/media/ParticipantManager'
+import type { Participant, ParticipantPreview } from '../types'
 import { getInitials } from '../utils/text'
 
 interface VideoElement {
@@ -140,52 +114,32 @@ interface VideoElement {
 
 const props = defineProps<{
   meetingId: string
-  admission?: 'suite' | 'page'
-  previewParticipants?: PreviewParticipant[]
+  previewParticipants?: ParticipantPreview[]
   meetingTitle?: string
   isCameraOn?: boolean
   isMicOn?: boolean
   mediaStream?: MediaStream | null
   cameraPermissionGranted?: boolean
   microphonePermissionGranted?: boolean
-  isConnecting?: boolean
-  userInitials?: string
-  userAvatar?: string
   currentUserName?: string
-  guestAuthToken?: string | null
-  isWaitingForApproval?: boolean
   setLocalVideoRef?: ((el: HTMLVideoElement | null) => void) | null
 }>()
 
 const emit = defineEmits<{
   'toggle-microphone': []
   'toggle-camera': []
-  'join-from-preview': [switchHere: boolean]
+  'join-from-preview': []
   'device-changed': [event: unknown]
   'request-guest-join': [guestName: string]
-  'guest-join-complete': [data: { guestName: string; joinResult: JoinPayload }]
 }>()
 
 const session = useSession()
-const useStockAdmission = props.admission !== 'page'
 const guestName = ref('')
-const terminalGuestSession = ref<StoredGuestSession | null>(null)
 
 onMounted(() => {
-  const guestSession = readGuestSession(props.meetingId)
-  const savedGuestName = guestSession?.guestName || props.currentUserName
-  if (savedGuestName && isGuest.value) {
-    guestName.value = savedGuestName
-  }
-  if (guestSession?.status === 'rejected' || guestSession?.status === 'expired') {
-    clearRetryableGuestSession(props.meetingId)
-  } else if (guestSession?.status === 'banned') {
-    terminalGuestSession.value = guestSession
-  }
+  if (props.currentUserName && isGuest.value) guestName.value = props.currentUserName
 })
 const guestNameInputRef = ref<VideoElement | null>(null)
-
-const joinGuestAPI = useMutation(api.meet.guests.join, { silent: true })
 
 const isGuest = computed(() => session.status.value !== 'authenticated')
 
@@ -193,13 +147,13 @@ const previewName = computed(() => {
   if (isGuest.value) {
     return guestName.value.trim() || __('You')
   }
-  return props.currentUserName || props.userInitials || __('You')
+  return props.currentUserName || __('You')
 })
 
 const previewParticipant = computed<Participant>(() => ({
   user_id: 'preview-local-user',
   user_name: previewName.value,
-  avatar: props.userAvatar || null,
+  avatar: null,
   initials: getInitials(previewName.value),
   audio_enabled: props.isMicOn,
   video_enabled: props.isCameraOn,
@@ -209,20 +163,13 @@ const previewVideoRef = (el: unknown) => {
   props.setLocalVideoRef?.(el instanceof HTMLVideoElement ? el : null)
 }
 
-const {
-  participants: sfuParticipants,
-  isCurrentUserPresent: sfuCurrentUserPresent,
-  error: presenceError,
-  hasFetchedParticipants,
-} = useMeetingPreviewPresence(props.meetingId, useStockAdmission)
-const participants = computed(() => props.previewParticipants ?? sfuParticipants.value)
-const isCurrentUserPresent = computed(() =>
-  useStockAdmission
-    ? sfuCurrentUserPresent.value
-    : otherParticipants.value.length < participants.value.length,
-)
 const otherParticipants = computed(() =>
-  participants.value.filter((participant) => participant.user_id !== session.user.value?.id),
+  (props.previewParticipants ?? []).filter(
+    (participant) => participant.user_id !== session.user.value?.id,
+  ),
+)
+const isCurrentUserPresent = computed(
+  () => otherParticipants.value.length < (props.previewParticipants ?? []).length,
 )
 
 watch(guestNameInputRef, (inputRef) => {
@@ -234,56 +181,8 @@ watch(guestNameInputRef, (inputRef) => {
   }
 })
 
-const handleJoin = async () => {
-  if (presenceError.value) {
-    return
-  }
-
-  if (joinGuestAPI.isPending || props.isConnecting) {
-    return
-  }
-
-  if (!useStockAdmission) {
-    if (isGuest.value) emit('request-guest-join', guestName.value.trim())
-    else emit('join-from-preview', false)
-    return
-  }
-
-  if (isGuest.value) {
-    const storedSession = readGuestSession(props.meetingId)
-    if (storedSession?.status === 'rejected' || storedSession?.status === 'expired') {
-      clearRetryableGuestSession(props.meetingId)
-    } else if (storedSession?.status === 'banned') {
-      terminalGuestSession.value = storedSession
-      toast.error(__('You can’t join this meeting'))
-      return
-    }
-    if (!guestName.value.trim()) {
-      return
-    }
-
-    try {
-      const result = await joinGuestAPI.run({
-        meeting_id: props.meetingId,
-        guest_name: guestName.value.trim(),
-        ...(readActiveGuestSession(props.meetingId) && {
-          guest_id: readActiveGuestSession(props.meetingId)!.guestId,
-          guest_session_token: readActiveGuestSession(props.meetingId)!.guestSessionToken,
-        }),
-      })
-
-      const joined = normalizeJoinPayload(result)
-      if (!joined) throw new TypeError('Invalid guest join response')
-      emit('guest-join-complete', {
-        guestName: guestName.value.trim(),
-        joinResult: joined,
-      })
-    } catch (error) {
-      console.error('Failed to join as guest:', error)
-      toast.error(refusalOr(error, __('Could not join the meeting as a guest')))
-    }
-  } else {
-    emit('join-from-preview', isCurrentUserPresent.value)
-  }
+const handleJoin = () => {
+  if (isGuest.value) emit('request-guest-join', guestName.value.trim())
+  else emit('join-from-preview')
 }
 </script>

@@ -14,7 +14,6 @@ const grid = {
   displayScreenShares: ref([]),
 }
 const participants = Object.fromEntries(rows.value.map((p) => [p.user_id, p]))
-let platform = true
 vi.mock('../composables/useLayout', () => ({
   useLayout: () => ({
     allParticipants: rows,
@@ -26,27 +25,15 @@ vi.mock('../composables/useLayout', () => ({
   }),
 }))
 vi.mock('../composables/useMeetingStage', () => ({
-  useMeetingStage: () =>
-    platform
-      ? {
-          grid,
-          participants: ref(participants),
-          video: {},
-          activeSpeakerIds: ref([]),
-          audioStream: () => null,
-          setVisibleParticipants: vi.fn(),
-        }
-      : null,
-}))
-vi.mock('../composables/useMeetingContext', () => ({
-  useMeetingContext: () => ({
-    gridLayout: grid,
-    participantStore: { participants, activeSpeakerIds: [] },
-    reactionStore: { reactions: {} },
-    currentUser: { currentUser: ref({}) },
+  useMeetingStage: () => ({
+    grid,
+    participants: ref(participants),
+    video: {},
+    activeSpeakerIds: ref([]),
+    audioStream: () => null,
+    setVisibleParticipants: vi.fn(),
   }),
 }))
-vi.mock('../composables/useTileAdaptiveStreaming', () => ({ useTileAdaptiveStreaming: () => null }))
 vi.mock('../composables/usePinnedTileAnimation', () => ({
   usePinnedTileAnimation: () => ({ pinnedTileStyles: ref({}) }),
 }))
@@ -61,28 +48,24 @@ vi.mock('./ParticipantTile.vue', () => ({
 }))
 vi.mock('./FloatingReactions.vue', () => ({ default: { render: () => null } }))
 
-it.each([true, false])(
-  'mounts only required tiles on platform and all legacy tiles (platform %s)',
-  async (enabled) => {
-    platform = enabled
-    rows.value[0].isVisible = true
-    const root = document.createElement('div')
-    const app = createApp(MeetingLayout, { showLocalTile: false })
-    app.mount(root)
-    try {
-      const tile = (id: string) => root.querySelector('[data-tile-id="participant-' + id + '"]')
-      expect(Boolean(tile('hidden'))).toBe(!enabled)
-      expect(tile('pinned')).toBeTruthy()
-      const visible = tile('visible')
-      expect(visible).toBeTruthy()
-      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: visible })
-      document.dispatchEvent(new Event('fullscreenchange'))
-      rows.value[0].isVisible = false
-      await nextTick()
-      expect(tile('visible')).toBe(visible)
-    } finally {
-      Reflect.deleteProperty(document, 'fullscreenElement')
-      app.unmount()
-    }
-  },
-)
+it('mounts only the tiles on screen, pinned or in fullscreen', async () => {
+  rows.value[0].isVisible = true
+  const root = document.createElement('div')
+  const app = createApp(MeetingLayout, { showLocalTile: false })
+  app.mount(root)
+  try {
+    const tile = (id: string) => root.querySelector('[data-tile-id="participant-' + id + '"]')
+    expect(tile('hidden')).toBeNull()
+    expect(tile('pinned')).toBeTruthy()
+    const visible = tile('visible')
+    expect(visible).toBeTruthy()
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: visible })
+    document.dispatchEvent(new Event('fullscreenchange'))
+    rows.value[0].isVisible = false
+    await nextTick()
+    expect(tile('visible')).toBe(visible)
+  } finally {
+    Reflect.deleteProperty(document, 'fullscreenElement')
+    app.unmount()
+  }
+})

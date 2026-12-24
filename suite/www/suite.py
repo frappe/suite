@@ -112,7 +112,6 @@ def get_boot():
     if frappe.get_system_settings("enable_telemetry"):
         sentry_dsn = os.getenv("SUITE_FRONTEND_SENTRY_DSN")
 
-    from suite.meet import media_route
     from suite.suite_core import inference
 
     if frappe.session.user == "Guest":
@@ -131,7 +130,6 @@ def get_boot():
     return frappe._dict(
         {
             "site_name": frappe.local.site,
-            "meet_media_routing": media_route.enabled(),
             "meet_summary_available": meet_summary_available,
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
             "sentry_dsn": sentry_dsn,

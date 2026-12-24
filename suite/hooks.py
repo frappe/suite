@@ -216,6 +216,9 @@ doc_events = {
             "suite.mail.email_suggestions.clear_directory_addresses",
         ],
     },
+    "Activity Log": {
+        "after_insert": ["suite.suite_core.ended_sessions.after_activity_logged"],
+    },
     "Suite Settings": {
         "validate": ["suite.mail.signup.validate_settings"],
         "on_update": ["suite.drive.framework.on_suite_settings_update"],
@@ -257,7 +260,7 @@ before_login = ["suite.composition.access.before_login"]
 
 scheduler_events = {
     "daily": [
-        "suite.meet.api.recording.cleanup_failed_recordings",
+        "suite.meet.api.recordings.delete_leftovers",
         "suite.drive.jobs.recompute_root_usage",
         "suite.drive.jobs.purge_trashed_nodes",
         "suite.drive.jobs.thin_versions",
@@ -294,10 +297,7 @@ scheduler_events = {
     "cron": {
         "* * * * *": [
             "suite.mail.reminders.run_due",
-            "suite.meet.api.recording.reconcile_pending_recordings",
             "suite.meet.content_share.end_lapsed",
-            "suite.meet.recording.ingest.reconcile_due_finalizations",
-            "suite.meet.api.transcription.maintenance",
             "suite.sheets.sync.copy_jobs.request_due_copies",
             "suite.sheets.sync.followups.take_owed_versions",
         ],
@@ -399,10 +399,6 @@ ALLOWED_PATHS = [
     "/api/method/frappe.website.doctype.web_form.web_form.accept",
     "/api/method/frappe.core.doctype.user.user.test_password_strength",
     "/api/method/frappe.core.doctype.user.user.update_password",
-    "/api/v2/method/suite.meet.api.recording.get_state",
-    "/api/v2/method/suite.meet.api.recording.get_preflight",
-    "/api/v2/method/suite.meet.api.recording.start",
-    "/api/v2/method/suite.meet.api.recording.stop",
     "/api/v2/method/suite.api.account.get_logged_in_user",
     "/api/v2/method/suite.calendar.api.get_calendar_events",
     "/dav",
@@ -418,8 +414,6 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/method/suite.mail.api.",
     "/api/method/mail.api.",
     "/api/method/suite.calendar.api.",
-    "/api/method/suite.meet.api.recording.recorder_",
-    "/api/method/suite.meet.api.transcription.",
     "/api/v2/method/suite.meet.api.meeting.",
     "/api/v2/method/suite.meet.api.schedule.",
     "/api/v2/method/suite.meet.api.test_helpers.",

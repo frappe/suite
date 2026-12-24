@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 
-import type { SharedStageState } from '../utils/sharedStage'
+import type { SharedStageState } from '../types'
 import { StageRanking } from './stageRanking'
 
 it('swaps one slot for a sustained speaker and moves no one else', () => {

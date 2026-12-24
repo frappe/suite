@@ -63,9 +63,12 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         logged.ensure_tables()
         frappe.db.commit()
 
+    ON_TODAYS_SYNC = True
+
     def setUp(self):
         super().setUp()
-        keep_new_sheets_on_todays_sync(self)
+        if self.ON_TODAYS_SYNC:
+            keep_new_sheets_on_todays_sync(self)
         require_converter(self)
         if log.mode(sheets_content.APP) != "on":
             sheets_content.turn_on()

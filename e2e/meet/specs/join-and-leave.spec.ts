@@ -1,5 +1,4 @@
 import { test, expect, joinFromPreview } from "../fixtures/test";
-import { isFlockBackend } from "../helpers/backend";
 
 test.describe("Joining and leaving", () => {
 	test("host can join a new meeting and leave it", async ({
@@ -36,7 +35,6 @@ test.describe("Joining and leaving", () => {
 		createMeeting,
 		createParticipant,
 	}) => {
-		test.skip(!isFlockBackend, "The old SFU reports presence itself");
 		const meetingId = await createMeeting();
 		const guest = await createParticipant();
 		const guestName = `Closer ${test.info().parallelIndex}`;
