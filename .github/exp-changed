@@ -1,1 +1,7 @@
-suite/meet/api/meeting.py
+frontend/src/apps/drive/files/features/side-panel/DocumentSidePanel.test.ts
+frontend/src/apps/drive/files/features/side-panel/DocumentSidePanel.vue
+frontend/src/apps/drive/files/features/side-panel/versions/VersionList.test.ts
+frontend/src/apps/drive/files/features/side-panel/versions/VersionList.vue
+frontend/src/apps/drive/files/features/side-panel/versions/VersionNameForm.vue
+frontend/src/apps/drive/files/features/side-panel/versions/useDocumentPanel.ts
+frontend/src/apps/writer/surface/writer-surface-versions.test.ts
