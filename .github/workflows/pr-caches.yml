@@ -1,6 +1,6 @@
 name: PR caches
 
-# What pull requests restore on GitHub's runners instead of making it. On our box, PR's own run for develop leaves the same.
+# What pull requests restore instead of making it, for GitHub's runners and for our box.
 on:
   push:
     branches: [ci/fast-pr-hosted]
@@ -47,7 +47,7 @@ jobs:
           key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}-${{ github.run_id }}
 
   sites:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }} (${{ matrix.runner }})
     needs: seed
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -66,18 +66,31 @@ jobs:
             runner: ubuntu-26.04-arm
             make: bash .github/scripts/ci/backend.sh
             for: backend
+          - name: Sites
+            runner: suite-e2e-drive
+            make: bash .github/scripts/ci/bench-up.sh
+          - name: Meet sites
+            runner: suite-e2e-drive
+            make: MEET_E2E_BACKEND=flock BROWSERS=firefox bash .github/scripts/ci/bench-up.sh
+            for: meet
+          - name: Backend site
+            runner: suite-e2e-drive
+            make: bash .github/scripts/ci/backend.sh
+            for: backend
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/cache/restore@v6
+      - if: matrix.runner != 'suite-e2e-drive'
+        uses: actions/cache/restore@v6
         with:
           path: ~/pilot
           key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
           fail-on-cache-miss: true
       - id: keys
         run: bash .github/scripts/ci/site-keys.sh ${{ matrix.for == 'meet' && 'meet' || '' }} >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
+      - if: matrix.runner != 'suite-e2e-drive'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - id: sites
@@ -117,9 +130,13 @@ jobs:
         run: ${{ matrix.make }}
 
   assets:
-    name: Frontend
-    runs-on: ubuntu-26.04-arm
+    name: Frontend (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04-arm, suite-e2e-drive]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -131,7 +148,7 @@ jobs:
         with:
           path: ~/.cache/assets
           key: ${{ steps.keys.outputs.assets }}
-      - if: steps.assets.outputs.cache-hit != 'true'
+      - if: steps.assets.outputs.cache-hit != 'true' && matrix.runner != 'suite-e2e-drive'
         uses: actions/setup-node@v7
         with:
           node-version: 24

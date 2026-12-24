@@ -8,8 +8,9 @@ changed() { grep -qx "$1=1" "$flags"; }
 shards() { local i; for ((i = 1; i <= $2; i++)); do echo "${1:+$1 }$i/$2"; done; }
 answer() { echo "$1=$(jq -Rsc 'split("\n") | map(select(. != ""))')" | tee -a "$GITHUB_OUTPUT"; }
 
-units=2 backend=4 unified=4 drive=4 meet=7
-if changed every_unit; then units=5; fi
+# The organisation runs some twenty jobs at once, so more shards than these wait for each other.
+units=2 backend=3 unified=4 drive=3 meet=7
+if changed every_unit; then units=3; fi
 if changed realtime || changed sfu || changed recorder; then echo servers=1 >> "$GITHUB_OUTPUT"; fi
 if changed mail; then echo mail=1 >> "$GITHUB_OUTPUT"; fi
 if changed frontend || changed every_unit; then shards "" "$units"; fi | answer unit
