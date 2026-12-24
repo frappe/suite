@@ -35,5 +35,5 @@ onMounted(feed)
 </script>
 
 <template>
-  <LaserTrail ref="trail" :scale="scale" color="var(--peer-solid, #ff0033)" />
+  <LaserTrail ref="trail" :scale="scale" color="var(--peer-solid, var(--ink-red-5))" />
 </template>
