@@ -350,7 +350,8 @@ function takeSocialVerification() {
   const challenge = params.get('verify')
   if (!challenge) return null
   window.history.replaceState(null, '', window.location.pathname + window.location.search)
-  const destination = sessionStorage.getItem(SOCIAL_DESTINATION)
+  const destination =
+    params.get('from') === 'social_login' ? sessionStorage.getItem(SOCIAL_DESTINATION) : null
   sessionStorage.removeItem(SOCIAL_DESTINATION)
   return { challenge, methods: (params.get('methods') ?? '').split(','), destination }
 }

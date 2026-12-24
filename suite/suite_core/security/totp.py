@@ -61,7 +61,7 @@ def begin_setup(user: str) -> TotpSetupChallenge:
 
 def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
     """Verify the first code from the pending TOTP secret and activate it."""
-    challenges.require_fresh_proof(user)
+    challenges.require_fresh_proof_to_change_methods(user)
     cleaned = _normalize_code(code)
     record = challenges.peek_challenge(challenge_id, purpose=TOTP_SETUP_PURPOSE, user=user)
     secret = str(record["payload"].get("secret") or "")
@@ -74,7 +74,6 @@ def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
 
     challenges.consume_challenge(challenge_id, purpose=TOTP_SETUP_PURPOSE, user=user)
 
-    frappe.db.get_value("User", user, "name", for_update=True)
     if not frappe.db.exists("Suite Security Factor", user):
         doc = frappe.get_doc({"doctype": "Suite Security Factor", "user": user})
         doc.insert(ignore_permissions=True)
@@ -149,18 +148,13 @@ def verify_code(user: str, code: str) -> bool:
 
 def remove_totp(user: str) -> None:
     """Remove the user's confirmed Suite TOTP authenticator."""
-    challenges.require_fresh_proof(user)
-    frappe.db.get_value("User", user, "name", for_update=True)
+    challenges.require_fresh_proof_to_change_methods(user)
     methods = policy.enrolled_methods(user, for_update=True)
     if not methods["totp"]:
         return
 
     remaining_after = methods["total"] - 1
-    if remaining_after <= 0 and (
-        policy.is_subject_to_policy(user)
-        or policy.requires_frappe_2fa(user)
-        or policy.is_admin_recovery_required(user)
-    ):
+    if remaining_after <= 0 and policy.must_keep_a_method(user):
         frappe.throw(
             _("Add another sign-in method before removing your authenticator app."), LastMethodRequired
         )

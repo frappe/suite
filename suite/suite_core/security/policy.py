@@ -146,6 +146,16 @@ def is_subject_to_policy(user: str, policy: PolicyMode | None = None) -> bool:
     return is_admin_user(user)
 
 
+def must_keep_a_method(user: str) -> bool:
+    """Whether this user may not go without a second factor, by Suite's policy, Frappe's 2FA or an
+    Admin's reset."""
+    return requires_second_factor(user) or is_admin_recovery_required(user)
+
+
+def requires_second_factor(user: str, policy: PolicyMode | None = None) -> bool:
+    return is_subject_to_policy(user, policy=policy) or requires_frappe_2fa(user)
+
+
 def requires_frappe_2fa(user: str) -> bool:
     """Whether a Frappe site or role 2FA setting covers this user. Administrator can be covered too."""
     if not user or user == "Guest":
@@ -174,11 +184,25 @@ def clear_frappe_legacy_2fa(user: str) -> None:
     clear_default(f"{user}_otplogin")
 
 
+def move_frappe_legacy_2fa(old: str, new: str) -> None:
+    """Carry Frappe's own authenticator over to a new user name: Frappe only forgets the old one."""
+    from frappe.twofactor import get_default, set_default
+
+    for name in ("_otpsecret", "_otplogin"):
+        if value := get_default(f"{old}{name}"):
+            set_default(f"{new}{name}", value)
+
+
+def lock_account(user: str) -> None:
+    """Hold off other changes to this user's sign-in methods until the request ends."""
+    frappe.db.get_value("User", user, "name", for_update=True)
+
+
 def enrolled_methods(user: str, *, for_update: bool = False) -> EnrolledMethods:
     """Return confirmed authentication methods for a user. Recovery codes do not count.
 
-    Pass `for_update` to decide on a removal: a plain read answers from the request's snapshot and
-    misses a method that a simultaneous request just removed.
+    Pass `for_update` to decide on a change: a plain read answers from the request's snapshot and
+    misses a method that a simultaneous request just added or removed.
     """
     if not user or user == "Guest":
         return {
@@ -304,9 +328,9 @@ def security_state(
         return "recovery_required"
     if enrolled:
         return "enrolled"
-    if not covered:
-        return "optional"
-    return "overdue" if overdue else "in_grace"
+    if overdue:
+        return "overdue"
+    return "in_grace" if covered else "optional"
 
 
 def webdav_password_blocked(user: str) -> bool:

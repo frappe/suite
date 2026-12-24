@@ -240,7 +240,8 @@ def begin_second_factor(user: str, *, event: str, redirect_to: str | None = None
     """Where to finish a sign-in that began outside the login page, at a provider or in an email.
 
     Someone without a method of their own gets the code Frappe's 2FA sends. The challenge travels in
-    the fragment, so it stays out of server logs and referrers.
+    the fragment, so it stays out of server logs and referrers. `from` tells the login page whether
+    `redirect_to` is known here: a provider does not say where the person was going.
     """
     _check_account_can_sign_in(user)
     payload: dict = {"redirect_to": policy.safe_redirect_path(redirect_to)}
@@ -251,7 +252,7 @@ def begin_second_factor(user: str, *, event: str, redirect_to: str | None = None
     challenge_id = challenges.create_challenge(purpose="mfa_login", user=user, payload=payload)
     notifications.record_event(event, user, "mfa_required")
     methods = ",".join(available)
-    return f"/login#verify={challenge_id}&methods={methods}"
+    return f"/login#verify={challenge_id}&from={event}&methods={methods}"
 
 
 def verify_mfa_code(challenge_id: str, code: str, method: MfaCodeMethod) -> LoginResult:
@@ -422,19 +423,16 @@ def begin_reauth_webauthn(
 
 def disable_mfa(user: str) -> None:
     """Turn off 2FA when policy allows, invalidating codes and signing out other sessions."""
-    challenges.require_fresh_proof(user)
-    frappe.db.get_value("User", user, "name", for_update=True)
-    if (
-        policy.is_subject_to_policy(user)
-        or policy.requires_frappe_2fa(user)
-        or policy.is_admin_recovery_required(user)
-    ):
+    challenges.require_fresh_proof_to_change_methods(user)
+    if policy.must_keep_a_method(user):
         frappe.throw(
             _("Your organization requires two-factor authentication. It cannot be turned off."),
             LastMethodRequired,
         )
 
-    for cred_name in frappe.get_all("Suite Security Credential", filters={"user": user}, pluck="name"):
+    for cred_name in frappe.db.get_values(
+        "Suite Security Credential", {"user": user}, "name", for_update=True, pluck=True
+    ):
         frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
 
     if frappe.db.exists("Suite Security Factor", user):
@@ -477,7 +475,7 @@ def account_security_status(user: str, *, origin: str | None = None) -> AccountS
     return {
         "enrolled": methods["total"] > 0,
         "policy": cfg["policy"],
-        "subject_to_policy": policy.is_subject_to_policy(user, policy=cfg["policy"]),
+        "subject_to_policy": policy.requires_second_factor(user, policy=cfg["policy"]),
         "state": policy.user_security_state(user, site_policy=cfg),
         "grace_deadline": deadline.isoformat() if deadline else None,
         "admin_recovery_required": policy.is_admin_recovery_required(user),

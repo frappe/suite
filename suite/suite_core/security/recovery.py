@@ -63,10 +63,11 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
     if len(cleaned_reason) < 5:
         frappe.throw(_("Record a brief reason for this recovery reset."), SecurityError)
 
+    policy.lock_account(cleaned_user)
     revoke_api_access(cleaned_user)
 
-    for cred_name in frappe.get_all(
-        "Suite Security Credential", filters={"user": cleaned_user}, pluck="name"
+    for cred_name in frappe.db.get_values(
+        "Suite Security Credential", {"user": cleaned_user}, "name", for_update=True, pluck=True
     ):
         frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
 
@@ -208,7 +209,9 @@ def delete_user_security_data(user: str) -> None:
 def before_user_rename(old: str, new: str, *, merge: bool) -> None:
     """Frappe is about to point both people's records at one user, who can have only one of these."""
     challenges.revoke_user_challenges(old)
-    if merge and frappe.db.exists("Suite Security Factor", new):
+    if not merge:
+        policy.move_frappe_legacy_2fa(old, new)
+    elif frappe.db.exists("Suite Security Factor", new):
         frappe.delete_doc(
             "Suite Security Factor", old, ignore_permissions=True, force=True, ignore_missing=True
         )

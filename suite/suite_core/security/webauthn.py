@@ -151,7 +151,7 @@ def finish_registration(
 
     Without a label the credential is named after its provider or browser.
     """
-    challenges.require_fresh_proof(user)
+    challenges.require_fresh_proof_to_change_methods(user)
     cleaned_label = (label or "").strip()
     if len(cleaned_label) > 120:
         frappe.throw(_("Name must be 120 characters or fewer."), SecurityError)
@@ -388,16 +388,11 @@ def rename_credential(user: str, credential_name: str, label: str) -> Credential
 
 
 def remove_credential(user: str, credential_name: str) -> None:
-    challenges.require_fresh_proof(user)
-    frappe.db.get_value("User", user, "name", for_update=True)
+    challenges.require_fresh_proof_to_change_methods(user)
     doc = _load_owned_credential(user, credential_name)
     methods = policy.enrolled_methods(user, for_update=True)
     remaining_after = methods["total"] - 1
-    if remaining_after <= 0 and (
-        policy.is_subject_to_policy(user)
-        or policy.requires_frappe_2fa(user)
-        or policy.is_admin_recovery_required(user)
-    ):
+    if remaining_after <= 0 and policy.must_keep_a_method(user):
         frappe.throw(
             _("Add another sign-in method before removing your last passkey or security key."),
             LastMethodRequired,

@@ -149,16 +149,22 @@ def require_site_not_suspended() -> None:
 
 def on_social_login(user: str, provider: str | None = None, claims: dict | None = None) -> None:
     """A provider vouches for the person, never for their second factor: who has one verifies it on
-    Suite's login page before a session exists."""
+    Suite's login page before a session exists.
+
+    Frappe rolls back a request that ends this way, and with it the record of the sign-in."""
     if security.is_enrolled(user):
-        raise HTTPException(response=redirect(security.begin_second_factor(user, event="social_login")))
+        location = security.begin_second_factor(user, event="social_login")
+        frappe.db.commit()
+        raise HTTPException(response=redirect(location))
     frappe.flags.suite_first_factor = "social_login"
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=get_login_with_email_link_ratelimit, seconds=60 * 60)
 def login_via_key(key: str) -> None:
-    """Frappe's emailed sign-in link, sent on to Suite's login page when a second factor is owed."""
+    """Frappe's emailed sign-in link, sent on to Suite's login page when a second factor is owed.
+
+    Frappe commits a GET request only when asked. The emailed code goes out on commit."""
     from frappe.www.login import login_via_key as sign_in
 
     user_key, redirect_key = f"one_time_login_key:{key}", f"one_time_login_redirect:{key}"
@@ -171,6 +177,7 @@ def login_via_key(key: str) -> None:
 
     asked_for = urlparse(frappe.cache.get_value(redirect_key) or "")
     frappe.cache.delete_value([user_key, redirect_key])
+    frappe.local.flags.commit = True
     frappe.local.response["type"] = "redirect"
     frappe.local.response["location"] = security.begin_second_factor(
         user, event="email_link", redirect_to=asked_for._replace(scheme="", netloc="").geturl()

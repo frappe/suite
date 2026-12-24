@@ -128,7 +128,7 @@ def revoke_user_challenges(user: str) -> None:
 
 def grant_fresh_proof(user: str, *, method: str, sid: str | None = None) -> None:
     """Record a short-lived step-up proof for the current session."""
-    session_hash = _session_hash(sid)
+    session_hash = _session_hash(user, sid)
     if not session_hash or user in ("", "Guest"):
         return
     frappe.cache.set_value(
@@ -138,10 +138,10 @@ def grant_fresh_proof(user: str, *, method: str, sid: str | None = None) -> None
     )
 
 
-def has_fresh_proof(user: str, *, sid: str | None = None) -> bool:
+def has_fresh_proof(user: str, *, sid: str | None = None, for_update: bool = False) -> bool:
     """Whether this session proved who it is. Once a user enrolls, one factor is not enough, so a
     proof another session got from the password alone stops counting."""
-    session_hash = _session_hash(sid)
+    session_hash = _session_hash(user, sid)
     if not session_hash or user in ("", "Guest"):
         return False
     raw = frappe.cache.get_value(_fresh_proof_key(user, session_hash), use_local_cache=False)
@@ -153,7 +153,9 @@ def has_fresh_proof(user: str, *, sid: str | None = None) -> bool:
         return False
     if data.get("site") != _site_name():
         return False
-    return data.get("method") not in _ONE_FACTOR_METHODS or not policy.is_enrolled(user)
+    if data.get("method") not in _ONE_FACTOR_METHODS:
+        return True
+    return policy.enrolled_methods(user, for_update=for_update)["total"] == 0
 
 
 def require_fresh_proof(user: str, *, sid: str | None = None) -> None:
@@ -161,19 +163,34 @@ def require_fresh_proof(user: str, *, sid: str | None = None) -> None:
         frappe.throw(_("Confirm your identity before changing security settings."), FreshProofRequired)
 
 
+def require_fresh_proof_to_change_methods(user: str) -> None:
+    """Allow one change of a user's sign-in methods at a time, each judged after the one before it.
+
+    Without this, two sessions with only the password could both count as the first to enroll. The
+    account stays locked until the request ends.
+    """
+    policy.lock_account(user)
+    if not has_fresh_proof(user, for_update=True):
+        frappe.throw(_("Confirm your identity before changing security settings."), FreshProofRequired)
+
+
 def clear_fresh_proof(user: str, *, sid: str | None = None, sid_hash: str | None = None) -> None:
     """Drop a session's step-up proof, by its raw sid or by its stored (hashed) id."""
-    session_hash = sid_hash or _session_hash(sid)
+    session_hash = sid_hash or _session_hash(user, sid)
     if session_hash:
         frappe.cache.delete_value(_fresh_proof_key(user, session_hash))
 
 
-def _session_hash(sid: str | None) -> str | None:
-    """Fresh proofs are keyed by the stored session id, so a revoke can clear them."""
+def _session_hash(user: str, sid: str | None) -> str | None:
+    """Fresh proofs are keyed by the stored session id, so a revoke can clear them.
+
+    A request signed with an API key or OAuth token has no session. Frappe puts the user's name
+    there, which every such request shares, so a proof from one would count for all of them.
+    """
     from frappe.sessions import hash_sid
 
     session_id = sid or getattr(frappe.session, "sid", None)
-    return hash_sid(session_id) if session_id else None
+    return hash_sid(session_id) if session_id and session_id not in (user, "Guest") else None
 
 
 def client_ip() -> str:

@@ -28,6 +28,7 @@ class AdminUserSecurityRow(TypedDict):
     enrolled_methods_count: int
     grace_deadline: str | None
     grace_days_used: int
+    covered_by_frappe_2fa: bool
 
 
 class AdminPolicyOverview(TypedDict):
@@ -114,8 +115,9 @@ def _members(cfg: policy.SiteSecurityPolicy) -> list[AdminUserSecurityRow]:
     rows: list[AdminUserSecurityRow] = []
     for user in users:
         factor = factors.get(user.name) or frappe._dict()
+        by_frappe = user.name in frappe_2fa
         has_authenticator = cint(factor.totp_confirmed) or (
-            user.name in frappe_2fa
+            by_frappe
             and frappe_authenticators.get(f"{user.name}_otpsecret")
             and frappe_authenticators.get(f"{user.name}_otplogin")
         )
@@ -123,7 +125,7 @@ def _members(cfg: policy.SiteSecurityPolicy) -> list[AdminUserSecurityRow]:
         is_admin = user.name in admins
         covered = cfg["policy"] == "Everyone" or (cfg["policy"] == "Admins only" and is_admin)
         started: datetime | None = factor.grace_started_at
-        deadline = _deadline(started, cfg["grace_days"], now)
+        deadline = now if by_frappe else _deadline(started, cfg["grace_days"], now)
         rows.append(
             {
                 "name": user.name,
@@ -135,11 +137,12 @@ def _members(cfg: policy.SiteSecurityPolicy) -> list[AdminUserSecurityRow]:
                     recovery_required=bool(cint(factor.admin_recovery_required)),
                     enrolled=methods > 0,
                     covered=covered,
-                    overdue=user.name in frappe_2fa or now >= deadline,
+                    overdue=by_frappe or (covered and now >= deadline),
                 ),
                 "enrolled_methods_count": methods,
-                "grace_deadline": deadline.isoformat() if covered and not methods else None,
+                "grace_deadline": deadline.isoformat() if (covered or by_frappe) and not methods else None,
                 "grace_days_used": max(0, (now - started).days) if started else 0,
+                "covered_by_frappe_2fa": by_frappe,
             }
         )
     return rows

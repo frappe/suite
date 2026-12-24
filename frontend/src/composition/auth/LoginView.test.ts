@@ -124,7 +124,7 @@ it('forgets where a social sign-in was going once it is given up', async () => {
   app?.unmount()
   document.body.innerHTML = ''
   sessionStorage.setItem('suite-login-destination', '/writer/for-someone-else')
-  window.location.hash = '#verify=pending&methods=totp'
+  window.location.hash = '#verify=pending&from=social_login&methods=totp'
   open()
   await nextTick()
   click('Back to sign in')
