@@ -83,8 +83,6 @@ import type {
   SecurityReauthWebauthnBeginOutput,
   SecurityRecoveryCodesRegenerateInput,
   SecurityRecoveryCodesRegenerateOutput,
-  SecurityRecoveryStartInput,
-  SecurityRecoveryStartOutput,
   SecurityStatusGetInput,
   SecurityStatusGetOutput,
   SecurityTotpBeginInput,
@@ -1231,10 +1229,7 @@ export const operationSecurityLoginPassword: Validators<
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
-            items: {
-              enum: ['passkey', 'security_key', 'totp', 'recovery_code', 'sent_code'],
-              type: 'string',
-            },
+            items: { enum: ['passkey', 'totp', 'recovery_code'], type: 'string' },
             title: 'Methods',
             type: 'array',
           },
@@ -1311,7 +1306,7 @@ export const operationSecurityLoginVerifyCode: Validators<
         properties: {
           challenge_id: { title: 'Challenge Id', type: 'string' },
           code: { title: 'Code', type: 'string' },
-          method: { enum: ['totp', 'recovery', 'sent_code'], title: 'Method', type: 'string' },
+          method: { enum: ['totp', 'recovery'], title: 'Method', type: 'string' },
         },
         required: ['challenge_id', 'code', 'method'],
         additionalProperties: false,
@@ -1333,10 +1328,7 @@ export const operationSecurityLoginVerifyCode: Validators<
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
-            items: {
-              enum: ['passkey', 'security_key', 'totp', 'recovery_code', 'sent_code'],
-              type: 'string',
-            },
+            items: { enum: ['passkey', 'totp', 'recovery_code'], type: 'string' },
             title: 'Methods',
             type: 'array',
           },
@@ -1438,10 +1430,7 @@ export const operationSecurityLoginWebauthnFinish: Validators<
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
-            items: {
-              enum: ['passkey', 'security_key', 'totp', 'recovery_code', 'sent_code'],
-              type: 'string',
-            },
+            items: { enum: ['passkey', 'totp', 'recovery_code'], type: 'string' },
             title: 'Methods',
             type: 'array',
           },
@@ -1472,41 +1461,6 @@ export const operationSecurityLoginWebauthnFinish: Validators<
   },
 }
 
-export const operationSecurityRecoveryStart: Validators<
-  SecurityRecoveryStartInput,
-  SecurityRecoveryStartOutput
-> = {
-  validateInput(value: unknown): asserts value is SecurityRecoveryStartInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          usr: { title: 'Usr', type: 'string' },
-          pwd: { title: 'Pwd', type: 'string' },
-          recovery_token: { title: 'Recovery Token', type: 'string' },
-        },
-        required: ['usr', 'pwd', 'recovery_token'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'security_recovery_start input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is SecurityRecoveryStartOutput {
-    assertSchema(
-      value,
-      {
-        properties: { redirect_to: { title: 'Redirect To', type: 'string' } },
-        required: ['redirect_to'],
-        title: 'RedirectOutput',
-        type: 'object',
-      },
-      'security_recovery_start output',
-    )
-  },
-}
-
 export const operationSecurityStatusGet: Validators<
   SecurityStatusGetInput,
   SecurityStatusGetOutput
@@ -1527,22 +1481,13 @@ export const operationSecurityStatusGet: Validators<
             properties: {
               name: { title: 'Name', type: 'string' },
               label: { title: 'Label', type: 'string' },
-              is_passkey: { title: 'Is Passkey', type: 'boolean' },
-              user_verified: { title: 'User Verified', type: 'boolean' },
               created_at: { title: 'Created At', type: 'string' },
               last_used_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Last Used At',
               },
             },
-            required: [
-              'name',
-              'label',
-              'is_passkey',
-              'user_verified',
-              'created_at',
-              'last_used_at',
-            ],
+            required: ['name', 'label', 'created_at', 'last_used_at'],
             title: 'CredentialSummary',
             type: 'object',
           },
@@ -1551,7 +1496,7 @@ export const operationSecurityStatusGet: Validators<
           enrolled: { title: 'Enrolled', type: 'boolean' },
           subject_to_policy: { title: 'Subject To Policy', type: 'boolean' },
           state: {
-            enum: ['recovery_required', 'enrolled', 'overdue', 'in_grace', 'optional'],
+            enum: ['enrolled', 'overdue', 'in_grace', 'optional'],
             title: 'State',
             type: 'string',
           },
@@ -1559,9 +1504,7 @@ export const operationSecurityStatusGet: Validators<
             anyOf: [{ type: 'string' }, { type: 'null' }],
             title: 'Grace Deadline',
           },
-          admin_recovery_required: { title: 'Admin Recovery Required', type: 'boolean' },
           totp_enabled: { title: 'Totp Enabled', type: 'boolean' },
-          frappe_totp_enabled: { title: 'Frappe Totp Enabled', type: 'boolean' },
           recovery_codes_remaining: { title: 'Recovery Codes Remaining', type: 'integer' },
           credentials: {
             items: { $ref: '#/$defs/CredentialSummary' },
@@ -1576,9 +1519,7 @@ export const operationSecurityStatusGet: Validators<
           'subject_to_policy',
           'state',
           'grace_deadline',
-          'admin_recovery_required',
           'totp_enabled',
-          'frappe_totp_enabled',
           'recovery_codes_remaining',
           'credentials',
           'passkey_supported',
@@ -1599,13 +1540,7 @@ export const operationSecurityReauthWebauthnBegin: Validators<
   validateInput(value: unknown): asserts value is SecurityReauthWebauthnBeginInput {
     assertSchema(
       value,
-      {
-        type: 'object',
-        properties: { after_password: { title: 'After Password', type: 'boolean' } },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
       'security_reauth_webauthn_begin input',
     )
   },
@@ -1674,13 +1609,7 @@ export const operationSecurityWebauthnRegisterBegin: Validators<
   validateInput(value: unknown): asserts value is SecurityWebauthnRegisterBeginInput {
     assertSchema(
       value,
-      {
-        type: 'object',
-        properties: { mode: { enum: ['passkey', 'security_key'], title: 'Mode', type: 'string' } },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
       'security_webauthn_register_begin input',
     )
   },
@@ -1730,22 +1659,13 @@ export const operationSecurityWebauthnRegisterFinish: Validators<
             properties: {
               name: { title: 'Name', type: 'string' },
               label: { title: 'Label', type: 'string' },
-              is_passkey: { title: 'Is Passkey', type: 'boolean' },
-              user_verified: { title: 'User Verified', type: 'boolean' },
               created_at: { title: 'Created At', type: 'string' },
               last_used_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Last Used At',
               },
             },
-            required: [
-              'name',
-              'label',
-              'is_passkey',
-              'user_verified',
-              'created_at',
-              'last_used_at',
-            ],
+            required: ['name', 'label', 'created_at', 'last_used_at'],
             title: 'CredentialSummary',
             type: 'object',
           },
@@ -1951,7 +1871,7 @@ export const operationSecurityAdminPolicyGet: Validators<
               is_admin: { title: 'Is Admin', type: 'boolean' },
               enabled: { title: 'Enabled', type: 'boolean' },
               state: {
-                enum: ['recovery_required', 'enrolled', 'overdue', 'in_grace', 'optional'],
+                enum: ['enrolled', 'overdue', 'in_grace', 'optional'],
                 title: 'State',
                 type: 'string',
               },
@@ -1961,7 +1881,6 @@ export const operationSecurityAdminPolicyGet: Validators<
                 title: 'Grace Deadline',
               },
               grace_days_used: { title: 'Grace Days Used', type: 'integer' },
-              covered_by_frappe_2fa: { title: 'Covered By Frappe 2Fa', type: 'boolean' },
             },
             required: [
               'name',
@@ -1973,7 +1892,6 @@ export const operationSecurityAdminPolicyGet: Validators<
               'enrolled_methods_count',
               'grace_deadline',
               'grace_days_used',
-              'covered_by_frappe_2fa',
             ],
             title: 'AdminUserSecurityRow',
             type: 'object',
@@ -2044,8 +1962,8 @@ export const operationSecurityAdminUserReset: Validators<
       value,
       {
         type: 'object',
-        properties: { reason: { title: 'Reason', type: 'string' }, user: { type: 'string' } },
-        required: ['reason', 'user'],
+        properties: { user: { type: 'string' } },
+        required: ['user'],
         additionalProperties: false,
         $defs: {},
       },
@@ -2056,13 +1974,9 @@ export const operationSecurityAdminUserReset: Validators<
     assertSchema(
       value,
       {
-        properties: {
-          user: { title: 'User', type: 'string' },
-          recovery_token: { title: 'Recovery Token', type: 'string' },
-          expires_at: { title: 'Expires At', type: 'string' },
-        },
-        required: ['user', 'recovery_token', 'expires_at'],
-        title: 'AdminResetResult',
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
         type: 'object',
       },
       'security_admin_user_reset output',

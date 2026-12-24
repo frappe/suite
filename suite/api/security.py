@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any, Literal, NotRequired, TypedDict
 
 import frappe
-from frappe import _
 
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.suite_core import security

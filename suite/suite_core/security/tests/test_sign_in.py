@@ -5,25 +5,21 @@ from unittest.mock import patch
 import frappe
 import pyotp
 from frappe.tests import IntegrationTestCase
-from frappe.twofactor import claim_totp_code, set_default
 from frappe.utils import add_days, add_to_date, get_url, now_datetime, set_request, today
-from frappe.utils.password import check_password, encrypt, update_password
+from frappe.utils.password import check_password, update_password
 from frappe.www.login import _generate_temporary_login_link
 from werkzeug.exceptions import HTTPException
 
-from suite.api.security import security_recovery_start
 from suite.composition import access
-from suite.composition.http import BadRequest
 from suite.suite_core import security
 from suite.suite_core.account_state import write as write_account_state
-from suite.suite_core.security import challenges, frappe_codes, policy, recovery_codes, totp
+from suite.suite_core.security import challenges, policy, recovery_codes, totp
 from suite.suite_core.security.errors import (
     ChallengeExpired,
     ChallengeInvalid,
     EnrollmentRequired,
     FreshProofRequired,
     RateLimited,
-    SecurityError,
 )
 from suite.suite_core.security.tests.software_key import SoftwareKey
 

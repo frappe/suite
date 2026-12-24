@@ -719,7 +719,7 @@ export type SecurityLoginPasswordOutput = {
   status: 'authenticated' | 'mfa_required' | 'password_expired'
   redirect_to: string | null
   challenge_id: string | null
-  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
+  methods: Array<'passkey' | 'totp' | 'recovery_code'>
   recovery_codes_remaining: number | null
   enrollment_required: boolean
   grace_deadline: string | null
@@ -787,14 +787,14 @@ const operationSecurityLoginEmailLink: MutationRef<
 export type SecurityLoginVerifyCodeInput = {
   challenge_id: string
   code: string
-  method: 'totp' | 'recovery' | 'sent_code'
+  method: 'totp' | 'recovery'
 }
 
 export type SecurityLoginVerifyCodeOutput = {
   status: 'authenticated' | 'mfa_required' | 'password_expired'
   redirect_to: string | null
   challenge_id: string | null
-  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
+  methods: Array<'passkey' | 'totp' | 'recovery_code'>
   recovery_codes_remaining: number | null
   enrollment_required: boolean
   grace_deadline: string | null
@@ -886,7 +886,7 @@ export type SecurityLoginWebauthnFinishOutput = {
   status: 'authenticated' | 'mfa_required' | 'password_expired'
   redirect_to: string | null
   challenge_id: string | null
-  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
+  methods: Array<'passkey' | 'totp' | 'recovery_code'>
   recovery_codes_remaining: number | null
   enrollment_required: boolean
   grace_deadline: string | null
@@ -926,49 +926,9 @@ const operationSecurityLoginWebauthnFinish: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSecurityLoginWebauthnFinish,
 }
 
-export type SecurityRecoveryStartInput = { usr: string; pwd: string; recovery_token: string }
-
-export type SecurityRecoveryStartOutput = { redirect_to: string }
-
-export type SecurityRecoveryStartError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'RateLimited'
-
-const operationSecurityRecoveryStart: MutationRef<
-  SecurityRecoveryStartInput,
-  SecurityRecoveryStartOutput,
-  SecurityRecoveryStartError
-> = {
-  id: 'security_recovery_start',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.startAdminRecovery',
-  method: 'POST',
-  path: 'security/recovery/start',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'RateLimited',
-  ],
-  loadValidators: async () => (await import('./validators')).operationSecurityRecoveryStart,
-}
-
 export type SecurityStatusGetOutputCredentialSummary = {
   name: string
   label: string
-  is_passkey: boolean
-  user_verified: boolean
   created_at: string
   last_used_at: string | null
 }
@@ -978,11 +938,9 @@ export type SecurityStatusGetInput = Record<string, never>
 export type SecurityStatusGetOutput = {
   enrolled: boolean
   subject_to_policy: boolean
-  state: 'recovery_required' | 'enrolled' | 'overdue' | 'in_grace' | 'optional'
+  state: 'enrolled' | 'overdue' | 'in_grace' | 'optional'
   grace_deadline: string | null
-  admin_recovery_required: boolean
   totp_enabled: boolean
-  frappe_totp_enabled: boolean
   recovery_codes_remaining: number
   credentials: Array<SecurityStatusGetOutputCredentialSummary>
   passkey_supported: boolean
@@ -1010,7 +968,7 @@ const operationSecurityStatusGet: QueryRef<
   loadValidators: async () => (await import('./validators')).operationSecurityStatusGet,
 }
 
-export type SecurityReauthWebauthnBeginInput = { after_password?: boolean }
+export type SecurityReauthWebauthnBeginInput = Record<string, never>
 
 export type SecurityReauthWebauthnBeginOutput = {
   challenge_id: string
@@ -1116,7 +1074,7 @@ const operationSecurityReauthVerify: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSecurityReauthVerify,
 }
 
-export type SecurityWebauthnRegisterBeginInput = { mode?: 'passkey' | 'security_key' }
+export type SecurityWebauthnRegisterBeginInput = Record<string, never>
 
 export type SecurityWebauthnRegisterBeginOutput = {
   challenge_id: string
@@ -1170,8 +1128,6 @@ const operationSecurityWebauthnRegisterBegin: MutationRef<
 export type SecurityWebauthnRegisterFinishOutputCredentialSummary = {
   name: string
   label: string
-  is_passkey: boolean
-  user_verified: boolean
   created_at: string
   last_used_at: string | null
 }
@@ -1488,11 +1444,10 @@ export type SecurityAdminPolicyGetOutputAdminUserSecurityRow = {
   full_name: string
   is_admin: boolean
   enabled: boolean
-  state: 'recovery_required' | 'enrolled' | 'overdue' | 'in_grace' | 'optional'
+  state: 'enrolled' | 'overdue' | 'in_grace' | 'optional'
   enrolled_methods_count: number
   grace_deadline: string | null
   grace_days_used: number
-  covered_by_frappe_2fa: boolean
 }
 
 export type SecurityAdminPolicyGetInput = Record<string, never>
@@ -1575,13 +1530,9 @@ const operationSecurityAdminPolicyPatch: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSecurityAdminPolicyPatch,
 }
 
-export type SecurityAdminUserResetInput = { reason: string; user: string }
+export type SecurityAdminUserResetInput = { user: string }
 
-export type SecurityAdminUserResetOutput = {
-  user: string
-  recovery_token: string
-  expires_at: string
-}
+export type SecurityAdminUserResetOutput = { ok: boolean }
 
 export type SecurityAdminUserResetError =
   | 'BadRequest'
@@ -2475,7 +2426,6 @@ export const api = {
     verifyMfaCode: operationSecurityLoginVerifyCode,
     beginWebAuthnLogin: operationSecurityLoginWebauthnBegin,
     finishWebAuthnLogin: operationSecurityLoginWebauthnFinish,
-    startAdminRecovery: operationSecurityRecoveryStart,
     getStatus: operationSecurityStatusGet,
     beginReauthWebAuthn: operationSecurityReauthWebauthnBegin,
     reauthVerify: operationSecurityReauthVerify,

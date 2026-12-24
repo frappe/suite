@@ -2288,10 +2288,8 @@
             "items": {
               "enum": [
                 "passkey",
-                "security_key",
                 "totp",
-                "recovery_code",
-                "sent_code"
+                "recovery_code"
               ],
               "type": "string"
             },
@@ -2428,8 +2426,7 @@
           "method": {
             "enum": [
               "totp",
-              "recovery",
-              "sent_code"
+              "recovery"
             ],
             "title": "Method",
             "type": "string"
@@ -2480,10 +2477,8 @@
             "items": {
               "enum": [
                 "passkey",
-                "security_key",
                 "totp",
-                "recovery_code",
-                "sent_code"
+                "recovery_code"
               ],
               "type": "string"
             },
@@ -2682,10 +2677,8 @@
             "items": {
               "enum": [
                 "passkey",
-                "security_key",
                 "totp",
-                "recovery_code",
-                "sent_code"
+                "recovery_code"
               ],
               "type": "string"
             },
@@ -2745,65 +2738,6 @@
       "bytes": false
     },
     {
-      "id": "security_recovery_start",
-      "kind": "mutation",
-      "publicName": "security.startAdminRecovery",
-      "page": null,
-      "envelope": "data",
-      "method": "POST",
-      "path": "security/recovery/start",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "usr": {
-            "title": "Usr",
-            "type": "string"
-          },
-          "pwd": {
-            "title": "Pwd",
-            "type": "string"
-          },
-          "recovery_token": {
-            "title": "Recovery Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "usr",
-          "pwd",
-          "recovery_token"
-        ],
-        "title": "StartAdminRecoveryInput",
-        "type": "object"
-      },
-      "output": {
-        "properties": {
-          "redirect_to": {
-            "title": "Redirect To",
-            "type": "string"
-          }
-        },
-        "required": [
-          "redirect_to"
-        ],
-        "title": "RedirectOutput",
-        "type": "object"
-      },
-      "errors": [
-        "BadRequest",
-        "AuthenticationError",
-        "SecurityError",
-        "ChallengeExpired",
-        "ChallengeInvalid",
-        "RateLimited"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
       "id": "security_status_get",
       "kind": "query",
       "publicName": "security.getStatus",
@@ -2826,14 +2760,6 @@
                 "title": "Label",
                 "type": "string"
               },
-              "is_passkey": {
-                "title": "Is Passkey",
-                "type": "boolean"
-              },
-              "user_verified": {
-                "title": "User Verified",
-                "type": "boolean"
-              },
               "created_at": {
                 "title": "Created At",
                 "type": "string"
@@ -2853,8 +2779,6 @@
             "required": [
               "name",
               "label",
-              "is_passkey",
-              "user_verified",
               "created_at",
               "last_used_at"
             ],
@@ -2873,7 +2797,6 @@
           },
           "state": {
             "enum": [
-              "recovery_required",
               "enrolled",
               "overdue",
               "in_grace",
@@ -2893,16 +2816,8 @@
             ],
             "title": "Grace Deadline"
           },
-          "admin_recovery_required": {
-            "title": "Admin Recovery Required",
-            "type": "boolean"
-          },
           "totp_enabled": {
             "title": "Totp Enabled",
-            "type": "boolean"
-          },
-          "frappe_totp_enabled": {
-            "title": "Frappe Totp Enabled",
             "type": "boolean"
           },
           "recovery_codes_remaining": {
@@ -2930,9 +2845,7 @@
           "subject_to_policy",
           "state",
           "grace_deadline",
-          "admin_recovery_required",
           "totp_enabled",
-          "frappe_totp_enabled",
           "recovery_codes_remaining",
           "credentials",
           "passkey_supported",
@@ -2958,13 +2871,8 @@
       "pathParams": [],
       "query": null,
       "body": {
-        "properties": {
-          "after_password": {
-            "title": "After Password",
-            "type": "boolean"
-          }
-        },
-        "title": "BeginReauthWebAuthnInput",
+        "properties": {},
+        "title": "Empty",
         "type": "object"
       },
       "output": {
@@ -3129,17 +3037,8 @@
       "pathParams": [],
       "query": null,
       "body": {
-        "properties": {
-          "mode": {
-            "enum": [
-              "passkey",
-              "security_key"
-            ],
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "title": "BeginRegisterWebAuthnInput",
+        "properties": {},
+        "title": "Empty",
         "type": "object"
       },
       "output": {
@@ -3220,14 +3119,6 @@
                 "title": "Label",
                 "type": "string"
               },
-              "is_passkey": {
-                "title": "Is Passkey",
-                "type": "boolean"
-              },
-              "user_verified": {
-                "title": "User Verified",
-                "type": "boolean"
-              },
               "created_at": {
                 "title": "Created At",
                 "type": "string"
@@ -3247,8 +3138,6 @@
             "required": [
               "name",
               "label",
-              "is_passkey",
-              "user_verified",
               "created_at",
               "last_used_at"
             ],
@@ -3642,7 +3531,6 @@
               },
               "state": {
                 "enum": [
-                  "recovery_required",
                   "enrolled",
                   "overdue",
                   "in_grace",
@@ -3669,10 +3557,6 @@
               "grace_days_used": {
                 "title": "Grace Days Used",
                 "type": "integer"
-              },
-              "covered_by_frappe_2fa": {
-                "title": "Covered By Frappe 2Fa",
-                "type": "boolean"
               }
             },
             "required": [
@@ -3684,8 +3568,7 @@
               "state",
               "enrolled_methods_count",
               "grace_deadline",
-              "grace_days_used",
-              "covered_by_frappe_2fa"
+              "grace_days_used"
             ],
             "title": "AdminUserSecurityRow",
             "type": "object"
@@ -3806,39 +3689,21 @@
       ],
       "query": null,
       "body": {
-        "properties": {
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason"
-        ],
-        "title": "AdminResetUserInput",
+        "properties": {},
+        "title": "Empty",
         "type": "object"
       },
       "output": {
         "properties": {
-          "user": {
-            "title": "User",
-            "type": "string"
-          },
-          "recovery_token": {
-            "title": "Recovery Token",
-            "type": "string"
-          },
-          "expires_at": {
-            "title": "Expires At",
-            "type": "string"
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
           }
         },
         "required": [
-          "user",
-          "recovery_token",
-          "expires_at"
+          "ok"
         ],
-        "title": "AdminResetResult",
+        "title": "OkOutput",
         "type": "object"
       },
       "errors": [
