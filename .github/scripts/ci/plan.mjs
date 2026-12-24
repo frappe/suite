@@ -26,7 +26,7 @@ const speeds = {
   builder: { unified: 1, drive: 1 },
   arm: { unified: 1, drive: 1, unit: 1, backend: 1, mail: 1 },
   x64: { unified: 0.75, drive: 0.75, meet: 0.75, servers: 1 },
-  box: { unified: 1.8, drive: 1.6, meet: 3, unit: 2, backend: 2.3, mail: 1.3 },
+  box: { unified: 1.8, drive: 1.6, meet: 2, unit: 2, backend: 2.3, mail: 1.3 },
 }
 const starts = {
   builder: { unified: 57, drive: 57 },
