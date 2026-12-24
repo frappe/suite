@@ -1,13 +1,11 @@
-"""Default names for new passkeys and security keys.
+"""Default names for new passkeys.
 
 People never name a credential up front. The name comes from the authenticator's
 AAGUID when it identifies a known passkey provider, then from the browser and OS
-that registered it, then from the credential kind.
+that registered it.
 """
 
 from __future__ import annotations
-
-from typing import Literal
 
 from frappe import _
 
@@ -46,17 +44,10 @@ _SYSTEMS = (
 )
 
 
-def default_label(*, aaguid: str, user_agent: str | None, mode: Literal["passkey", "security_key"]) -> str:
+def default_label(*, aaguid: str, user_agent: str | None) -> str:
     """Name a credential the way people recognise it in a list."""
     known = _KNOWN_AAGUIDS.get(aaguid.strip().lower())
-    if known:
-        return known
-    if mode == "passkey":
-        described = describe_user_agent(user_agent or "")
-        if described:
-            return described
-        return _("Passkey")
-    return _("Security key")
+    return known or describe_user_agent(user_agent or "") or _("Passkey")
 
 
 def describe_user_agent(user_agent: str) -> str:

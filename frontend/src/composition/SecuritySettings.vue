@@ -40,18 +40,17 @@
           <div class="mt-1.5 divide-y divide-outline-gray-1">
             <div ref="passkeysSection">
               <SettingsRow
-                :title="__('Passkeys and security keys')"
-                :description="__('Fingerprint, face, device PIN or a hardware key.')"
+                :title="__('Passkeys')"
+                :description="__('Fingerprint, face, device PIN or a security key with a PIN.')"
               >
-                <Dropdown v-if="canUsePasskey" :options="addKeyOptions" align="end">
-                  <Button
-                    icon-left="lucide-plus"
-                    icon-right="lucide-chevron-down"
-                    :label="__('Add')"
-                    :loading="registerBusy"
-                    :aria-label="__('Add a passkey or security key')"
-                  />
-                </Dropdown>
+                <Button
+                  v-if="canUsePasskey"
+                  icon-left="lucide-plus"
+                  :label="__('Add')"
+                  :loading="registerBusy"
+                  :aria-label="__('Add a passkey')"
+                  @click="addPasskey"
+                />
               </SettingsRow>
               <div v-if="status.data?.credentials.length" class="pb-2 pl-6">
                 <SettingsListRow
@@ -64,8 +63,7 @@
                 >
                   <span class="flex min-w-0 flex-1 items-center gap-3 py-1.5">
                     <span
-                      :class="cred.is_passkey ? 'lucide-fingerprint' : 'lucide-key-round'"
-                      class="size-4 shrink-0 text-ink-gray-5"
+                      class="lucide-fingerprint size-4 shrink-0 text-ink-gray-5"
                       aria-hidden="true"
                     />
                     <span class="truncate text-base text-ink-gray-8">{{ cred.label }}</span>
@@ -156,8 +154,7 @@
     <ReauthDialog
       v-model:open="reauthOpen"
       :enrolled="!!status.data?.enrolled"
-      :credentials="status.data?.credentials ?? []"
-      :passkey-origin-supported="status.data?.passkey_supported"
+      :has-passkey="!!status.data?.passkey_supported && !!status.data.credentials.length"
       @verified="onReauthVerified"
     />
 
@@ -172,7 +169,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { api, useMutation, useQuery } from '@/api'
 import RecoveryCodesDialog from '@/composition/auth/RecoveryCodesDialog.vue'
 import TotpEnrollment from '@/composition/auth/TotpEnrollment.vue'
-import { confirm, Dropdown, prompt, toast } from '@/platform/feedback'
+import { confirm, prompt, toast } from '@/platform/feedback'
 import { onSettingsSectionAsked } from '@/platform/settings'
 import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import SettingsSection from '@/platform/settings/SettingsSection.vue'
@@ -203,12 +200,9 @@ const canUsePasskey = computed(
   () => browserSupportsWebAuthn && status.data?.passkey_supported !== false,
 )
 
-const hasAuthenticator = computed(
-  () => status.data?.totp_enabled || status.data?.frappe_totp_enabled,
-)
+const hasAuthenticator = computed(() => status.data?.totp_enabled)
 const totpDescription = computed(() => {
   if (status.data?.totp_enabled) return __('Six-digit codes from your authenticator app.')
-  if (status.data?.frappe_totp_enabled) return __('Using your existing Frappe authenticator.')
   return __('Use six-digit codes from an app such as 1Password or Google Authenticator.')
 })
 const recoveryDescription = computed(() =>
@@ -234,19 +228,6 @@ onSettingsSectionAsked(
 const registerBusy = ref(false)
 const actionError = ref('')
 
-const addKeyOptions = [
-  {
-    label: __('Passkey'),
-    icon: 'lucide-fingerprint',
-    onClick: () => registerNewKey('passkey'),
-  },
-  {
-    label: __('Security key'),
-    icon: 'lucide-key-round',
-    onClick: () => registerNewKey('security_key'),
-  },
-]
-
 const totpChallenge = ref<{
   challenge_id: string
   secret: string
@@ -271,7 +252,7 @@ async function runProtected(action: () => Promise<void>) {
     }
     if (!isWebAuthnCancelled(error)) {
       const msg = isPasskeyUnavailable(error)
-        ? __('This device can’t save a passkey. Try your phone or a security key.')
+        ? __('This device can’t save a passkey. Try your phone or a security key with a PIN.')
         : error instanceof Error
           ? error.message
           : __('Could not complete security action')
@@ -303,12 +284,12 @@ function credentialOptions(cred: { name: string; label: string }) {
   ]
 }
 
-async function registerNewKey(mode: 'passkey' | 'security_key') {
+async function addPasskey() {
   if (registerBusy.value) return
   await runProtected(async () => {
     registerBusy.value = true
     try {
-      const start = await beginRegister.run({ mode })
+      const start = await beginRegister.run({})
       const credential = await createWebAuthnCredential(start.options)
       const result = await finishRegister.run({
         challenge_id: start.challenge_id,
@@ -415,7 +396,7 @@ async function turnOffMfa() {
   const confirmed = await confirm({
     title: __('Turn off two-factor authentication'),
     message: __(
-      'This removes all passkeys, security keys, authenticator setup, and recovery codes, and signs out all other sessions.',
+      'This removes all passkeys, authenticator setup, and recovery codes, and signs out all other sessions.',
     ),
     confirmLabel: __('Turn off'),
     destructive: true,

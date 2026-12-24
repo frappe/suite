@@ -71,7 +71,6 @@ export const mutationEffects = {
   security_login_verify_code: { invalidates: ['account_get'] },
   security_login_webauthn_begin: 'none',
   security_login_webauthn_finish: { invalidates: ['account_get'] },
-  security_recovery_start: { invalidates: ['account_get'] },
   security_reauth_webauthn_begin: 'none',
   security_reauth_verify: { invalidates: ['security_status_get'] },
   security_webauthn_register_begin: 'none',

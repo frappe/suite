@@ -28,9 +28,7 @@ _FRESH_PROOF_PREFIX = "suite:sec:reauth:"
 _RATE_PREFIX = "suite:sec:rl:"
 _USER_GENERATION_PREFIX = "suite:sec:ugen:"
 
-_ONE_FACTOR_METHODS = frozenset(
-    {"password", "social_login", "email_link", "sent_code", "admin_recovery", "reauth_password"}
-)
+_ONE_FACTOR_METHODS = frozenset({"password", "social_login", "email_link", "reauth_password"})
 
 _COUNT_ATTEMPT = """
 local count = redis.call('INCR', KEYS[1])

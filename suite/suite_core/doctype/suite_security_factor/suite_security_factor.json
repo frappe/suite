@@ -12,12 +12,7 @@
   "totp_last_used_at",
   "recovery_codes_json",
   "recovery_codes_generated_at",
-  "grace_started_at",
-  "admin_recovery_required",
-  "admin_recovery_token_hash",
-  "admin_recovery_expires_at",
-  "admin_recovery_reason",
-  "admin_recovery_by"
+  "grace_started_at"
  ],
  "fields": [
   {
@@ -69,33 +64,6 @@
    "fieldname": "grace_started_at",
    "fieldtype": "Datetime",
    "label": "Grace Started At"
-  },
-  {
-   "default": "0",
-   "fieldname": "admin_recovery_required",
-   "fieldtype": "Check",
-   "label": "Admin Recovery Required"
-  },
-  {
-   "fieldname": "admin_recovery_token_hash",
-   "fieldtype": "Data",
-   "label": "Admin Recovery Token Hash"
-  },
-  {
-   "fieldname": "admin_recovery_expires_at",
-   "fieldtype": "Datetime",
-   "label": "Admin Recovery Expires At"
-  },
-  {
-   "fieldname": "admin_recovery_reason",
-   "fieldtype": "Small Text",
-   "label": "Admin Recovery Reason"
-  },
-  {
-   "fieldname": "admin_recovery_by",
-   "fieldtype": "Link",
-   "label": "Admin Recovery By",
-   "options": "User"
   }
  ],
  "module": "Suite Core",

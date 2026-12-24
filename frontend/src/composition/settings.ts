@@ -46,7 +46,7 @@ const account = {
       keywords: () => __('2fa, mfa, passkey, security key, totp, authenticator, recovery'),
       body: () => import('@/composition/SecuritySettings.vue'),
       sections: [
-        { id: 'passkeys', label: () => __('Passkeys and security keys') },
+        { id: 'passkeys', label: () => __('Passkeys') },
         { id: 'two-factor', label: () => __('Two-factor authentication') },
       ],
     },

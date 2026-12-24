@@ -117,19 +117,15 @@
               size="md"
               variant="solid"
               icon-left="lucide-fingerprint"
-              :label="
-                mfaMethods.includes('passkey')
-                  ? __('Verify with passkey')
-                  : __('Verify with security key')
-              "
+              :label="__('Verify with passkey')"
               :loading="passkeyBusy"
               autofocus
               @click="verifyWithWebAuthn"
             />
             <form
-              v-else-if="activeMfaMode !== 'recovery'"
+              v-else-if="activeMfaMode === 'totp'"
               class="flex flex-col gap-4"
-              @submit.prevent="submitMfaCode(activeMfaMode)"
+              @submit.prevent="submitMfaCode('totp')"
             >
               <FormControl
                 v-model="code"
@@ -137,9 +133,7 @@
                 inputmode="numeric"
                 maxlength="6"
                 autocomplete="one-time-code"
-                :label="
-                  activeMfaMode === 'totp' ? __('Authenticator code') : __('Verification code')
-                "
+                :label="__('Authenticator code')"
                 variant="outline"
                 placeholder="000000"
                 autofocus
@@ -210,46 +204,6 @@
               :label="__('Email me a link')"
               :disabled="!email"
               :loading="emailLink.isPending"
-            />
-          </form>
-
-          <form
-            v-else-if="step === 'recovery'"
-            class="flex flex-col gap-4"
-            @submit.prevent="submitAdminRecovery"
-          >
-            <FormControl
-              v-model="email"
-              type="text"
-              autocomplete="username"
-              :label="loginLabel"
-              variant="outline"
-              autofocus
-            />
-            <FormControl
-              v-model="password"
-              type="password"
-              autocomplete="current-password"
-              :label="__('Password')"
-              variant="outline"
-            />
-            <FormControl
-              v-if="!recoveryFromLink"
-              v-model="recoveryToken"
-              type="text"
-              autocomplete="off"
-              :label="__('Recovery authorization')"
-              variant="outline"
-            />
-            <ErrorMessage :message="errorMessage" />
-            <Button
-              class="mt-2 w-full"
-              size="md"
-              type="submit"
-              variant="solid"
-              :label="__('Continue')"
-              :disabled="!email || !password || !recoveryToken"
-              :loading="adminRecoveryMutation.isPending"
             />
           </form>
         </div>
@@ -327,21 +281,6 @@ const emailLink = useMutation(api.suite.security.sendLoginLink, { silent: true }
 const verifyCode = useMutation(api.suite.security.verifyMfaCode, { silent: true })
 const beginWebAuthn = useMutation(api.suite.security.beginWebAuthnLogin, { silent: true })
 const finishWebAuthn = useMutation(api.suite.security.finishWebAuthnLogin, { silent: true })
-const adminRecoveryMutation = useMutation(api.suite.security.startAdminRecovery, { silent: true })
-
-function takeInitialRecoveryToken(): string {
-  if (typeof window !== 'undefined') {
-    const hash = window.location.hash
-    if (hash.startsWith('#recovery=')) {
-      const token = decodeURIComponent(hash.slice('#recovery='.length)).trim()
-      if (token) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search)
-        return token
-      }
-    }
-  }
-  return ''
-}
 
 const SOCIAL_DESTINATION = 'suite-login-destination'
 
@@ -356,30 +295,18 @@ function takeSocialVerification() {
   return { challenge, methods: (params.get('methods') ?? '').split(','), destination }
 }
 
-const initialRecoveryToken = takeInitialRecoveryToken()
 const socialVerification = ref(takeSocialVerification())
 const config = useQuery(api.suite.security.loginConfig, () => ({
   redirect_to: safeRedirectTarget(),
 }))
-type Step =
-  | 'primary'
-  | 'mfa'
-  | 'recovery'
-  | 'signed-in'
-  | 'password-expired'
-  | 'email-link'
-  | 'email-link-sent'
-const step = ref<Step>(
-  initialRecoveryToken ? 'recovery' : socialVerification.value ? 'mfa' : 'primary',
-)
+type Step = 'primary' | 'mfa' | 'signed-in' | 'password-expired' | 'email-link' | 'email-link-sent'
+const step = ref<Step>(socialVerification.value ? 'mfa' : 'primary')
 const email = ref('')
 const password = ref('')
 const code = ref('')
-const recoveryToken = ref(initialRecoveryToken)
-const recoveryFromLink = ref(Boolean(initialRecoveryToken))
 const challengeId = ref(socialVerification.value?.challenge ?? '')
 const mfaMethods = ref<string[]>(socialVerification.value?.methods ?? [])
-type MfaMode = 'webauthn' | 'totp' | 'recovery' | 'sent_code'
+type MfaMode = 'webauthn' | 'totp' | 'recovery'
 const chosenMfaMode = ref<MfaMode | null>(null)
 const errorMessage = ref('')
 const signedInNotice = ref('')
@@ -390,9 +317,6 @@ const browserSupportsWebAuthn = isWebAuthnSupported()
 const canUsePasskey = computed(
   () => browserSupportsWebAuthn && config.data?.passkey_supported !== false,
 )
-const hasWebAuthnMfa = computed(
-  () => mfaMethods.value.includes('passkey') || mfaMethods.value.includes('security_key'),
-)
 const passwordEnabled = computed(() => config.data?.password_login_enabled !== false)
 const loginLabel = computed(() => config.data?.login_label ?? __('Email'))
 const emailLinkEnabled = computed(() => config.data?.email_link_enabled === true)
@@ -402,10 +326,10 @@ const workspaceLogo = computed(() => config.data?.workspace_logo || null)
 
 const availableMfaModes = computed(() => {
   const modes: { value: MfaMode; label: string }[] = []
-  if (hasWebAuthnMfa.value && canUsePasskey.value) {
+  if (mfaMethods.value.includes('passkey') && canUsePasskey.value) {
     modes.push({
       value: 'webauthn',
-      label: mfaMethods.value.includes('passkey') ? __('Use a passkey') : __('Use a security key'),
+      label: __('Use a passkey'),
     })
   }
   if (mfaMethods.value.includes('totp')) {
@@ -413,9 +337,6 @@ const availableMfaModes = computed(() => {
       value: 'totp',
       label: __('Use authenticator app'),
     })
-  }
-  if (mfaMethods.value.includes('sent_code')) {
-    modes.push({ value: 'sent_code', label: __('Use the code we sent you') })
   }
   if (mfaMethods.value.includes('recovery_code')) {
     modes.push({
@@ -437,19 +358,11 @@ const copy = computed(() => {
   if (step.value === 'mfa') {
     const subtitle =
       activeMfaMode.value === 'webauthn'
-        ? __('Use your passkey or security key to finish signing in.')
+        ? __('Use your passkey to finish signing in.')
         : activeMfaMode.value === 'totp'
           ? __('Enter the six-digit code from your authenticator app.')
-          : activeMfaMode.value === 'sent_code'
-            ? __('Enter the six-digit code we sent you by email or text message.')
-            : __('Enter one of the recovery codes you saved.')
+          : __('Enter one of the recovery codes you saved.')
     return { title: __('Verify it’s you'), subtitle }
-  }
-  if (step.value === 'recovery') {
-    return {
-      title: __('Recover your account'),
-      subtitle: __('Use your password and the one-time recovery authorization from your Admin.'),
-    }
   }
   if (step.value === 'signed-in') {
     return { title: __('You’re signed in'), subtitle: signedInNotice.value }
@@ -629,21 +542,6 @@ async function submitMfaCode(method: Exclude<MfaMode, 'webauthn'>) {
   }
 }
 
-async function submitAdminRecovery() {
-  errorMessage.value = ''
-  try {
-    const result = await adminRecoveryMutation.run({
-      usr: email.value.trim(),
-      pwd: password.value,
-      recovery_token: recoveryToken.value.trim(),
-    })
-    finishSignIn(result.redirect_to)
-  } catch (error) {
-    errorMessage.value =
-      error instanceof Error ? error.message : __('Invalid or expired recovery authorization')
-  }
-}
-
 function switchMfaMode(mode: MfaMode) {
   chosenMfaMode.value = mode
   code.value = ''
@@ -656,8 +554,6 @@ function resetToPrimary() {
   challengeId.value = ''
   mfaMethods.value = []
   code.value = ''
-  recoveryToken.value = ''
-  recoveryFromLink.value = false
   errorMessage.value = ''
 }
 </script>

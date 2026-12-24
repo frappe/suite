@@ -220,48 +220,6 @@ class TestSecurityInvariants(unittest.TestCase):
             access.require_access("alice@example.com", method="suite.api.routes.security_totp_begin")
             access.require_access("alice@example.com", method="suite.api.routes.logout")
 
-    def test_reauth_refuses_touch_only_security_key_without_user_verification(self) -> None:
-        from suite.suite_core.security import webauthn
-
-        cid = challenges.create_challenge(
-            purpose="webauthn_reauth",
-            user="alice@example.com",
-            origin="https://suite.example.com",
-            payload={"challenge": "AAAA", "rp_id": "suite.example.com"},
-        )
-        touch_only_row = frappe._dict(
-            name="cred-1",
-            user="alice@example.com",
-            public_key="AAAA",
-            sign_count=0,
-            is_discoverable=0,
-            user_verified=0,
-        )
-        fake_db = MagicMock()
-        fake_db.get_value.return_value = touch_only_row
-        with patch.object(frappe, "db", fake_db):
-            with self.assertRaises(ChallengeInvalid):
-                webauthn.verify_authentication(
-                    challenge_id=cid,
-                    credential={"id": "cred-id-1"},
-                    purpose="reauth",
-                    expected_user="alice@example.com",
-                    origin="https://suite.example.com",
-                )
-
-    def test_unconfirmed_frappe_2fa_policy_forces_enrollment_overdue(self) -> None:
-        with (
-            patch("suite.suite_core.security.policy.is_admin_recovery_required", return_value=False),
-            patch(
-                "suite.suite_core.security.policy.get_site_policy",
-                return_value={"policy": "Optional", "grace_days": 0},
-            ),
-            patch("suite.suite_core.security.policy.is_subject_to_policy", return_value=False),
-            patch("suite.suite_core.security.policy.is_enrolled", return_value=False),
-            patch("suite.suite_core.security.policy.requires_frappe_2fa", return_value=True),
-        ):
-            self.assertTrue(policy.is_enrollment_overdue("alice@example.com"))
-
 
 @patch("suite.suite_core.security.credential_names._", lambda text: text)
 class TestCredentialDefaultNames(unittest.TestCase):
@@ -271,7 +229,6 @@ class TestCredentialDefaultNames(unittest.TestCase):
         name = default_label(
             aaguid="FBFC3007-154E-4ECC-8C0B-6E020557D7BD",
             user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36",
-            mode="passkey",
         )
         self.assertEqual(name, "iCloud Keychain")
 
@@ -284,17 +241,8 @@ class TestCredentialDefaultNames(unittest.TestCase):
                 "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
                 "(KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
             ),
-            mode="passkey",
         )
         self.assertEqual(name, "Chrome on Android")
-
-    def test_unknown_security_key_is_generic(self) -> None:
-        from suite.suite_core.security.credential_names import default_label
-
-        name = default_label(
-            aaguid="", user_agent="Mozilla/5.0 (Windows NT 10.0) Edg/131.0", mode="security_key"
-        )
-        self.assertEqual(name, "Security key")
 
 
 class TestChallengesOnSiteCache(IntegrationTestCase):

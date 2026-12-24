@@ -81,7 +81,7 @@ def notify_admin_reset(user: str) -> None:
         _("Your two-factor authentication was reset by an administrator"),
         _(
             "An administrator reset the two-factor authentication methods on your account. "
-            "All active sessions were signed out and re-enrollment is required."
+            "All active sessions were signed out. Sign in with your password to set it up again."
         ),
     )
 

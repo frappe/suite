@@ -14,7 +14,7 @@ from suite.suite_core.security.errors import SecurityError
 from suite.utils.user import is_suite_admin
 
 PolicyMode = Literal["Optional", "Admins only", "Everyone"]
-UserSecurityState = Literal["recovery_required", "enrolled", "overdue", "in_grace", "optional"]
+UserSecurityState = Literal["enrolled", "overdue", "in_grace", "optional"]
 
 VALID_POLICIES: tuple[PolicyMode, ...] = ("Optional", "Admins only", "Everyone")
 
@@ -30,9 +30,7 @@ class SiteSecurityPolicy(TypedDict):
 
 class EnrolledMethods(TypedDict):
     passkey: bool
-    security_key: bool
     totp: bool
-    frappe_totp: bool
     total: int
 
 
@@ -146,16 +144,6 @@ def is_subject_to_policy(user: str, policy: PolicyMode | None = None) -> bool:
     return is_admin_user(user)
 
 
-def must_keep_a_method(user: str) -> bool:
-    """Whether this user may not go without a second factor, by Suite's policy, Frappe's 2FA or an
-    Admin's reset."""
-    return requires_second_factor(user) or is_admin_recovery_required(user)
-
-
-def requires_second_factor(user: str, policy: PolicyMode | None = None) -> bool:
-    return is_subject_to_policy(user, policy=policy) or requires_frappe_2fa(user)
-
-
 def requires_frappe_2fa(user: str) -> bool:
     """Whether a Frappe site or role 2FA setting covers this user. Administrator can be covered too."""
     if not user or user == "Guest":
@@ -163,34 +151,6 @@ def requires_frappe_2fa(user: str) -> bool:
     from frappe.twofactor import two_factor_is_enabled
 
     return bool(two_factor_is_enabled(user=user))
-
-
-def has_frappe_legacy_2fa(user: str) -> bool:
-    """Whether the user has an existing confirmed Frappe built-in 2FA TOTP enrollment."""
-    if not user or user == "Guest":
-        return False
-    from frappe.twofactor import get_default, two_factor_is_enabled
-
-    if not two_factor_is_enabled(user=user):
-        return False
-    return bool(get_default(f"{user}_otpsecret") and get_default(f"{user}_otplogin"))
-
-
-def clear_frappe_legacy_2fa(user: str) -> None:
-    """Forget Frappe's own authenticator, which would count again once Suite's is removed."""
-    from frappe.twofactor import clear_default
-
-    clear_default(f"{user}_otpsecret")
-    clear_default(f"{user}_otplogin")
-
-
-def move_frappe_legacy_2fa(old: str, new: str) -> None:
-    """Carry Frappe's own authenticator over to a new user name: Frappe only forgets the old one."""
-    from frappe.twofactor import get_default, set_default
-
-    for name in ("_otpsecret", "_otplogin"):
-        if value := get_default(f"{old}{name}"):
-            set_default(f"{new}{name}", value)
 
 
 def lock_account(user: str) -> None:
@@ -204,48 +164,15 @@ def enrolled_methods(user: str, *, for_update: bool = False) -> EnrolledMethods:
     Pass `for_update` to decide on a change: a plain read answers from the request's snapshot and
     misses a method that a simultaneous request just added or removed.
     """
-    if not user or user == "Guest":
-        return {
-            "passkey": False,
-            "security_key": False,
-            "totp": False,
-            "frappe_totp": False,
-            "total": 0,
-        }
-
-    creds = frappe.db.get_values(
-        "Suite Security Credential",
-        {"user": user},
-        ["name", "is_discoverable", "user_verified"],
-        as_dict=True,
-        for_update=for_update,
+    passkeys = frappe.db.get_values(
+        "Suite Security Credential", {"user": user}, "name", for_update=for_update
     )
-    has_passkey = any(cint(c.is_discoverable) and cint(c.user_verified) for c in creds)
-    has_security_key = any(not (cint(c.is_discoverable) and cint(c.user_verified)) for c in creds)
-
-    totp_confirmed = bool(
-        cint(frappe.db.get_value("Suite Security Factor", user, "totp_confirmed", for_update=for_update))
-    )
-    frappe_totp = (not totp_confirmed) and has_frappe_legacy_2fa(user)
-
-    total = len(creds) + (1 if (totp_confirmed or frappe_totp) else 0)
-    return {
-        "passkey": has_passkey,
-        "security_key": has_security_key,
-        "totp": totp_confirmed or frappe_totp,
-        "frappe_totp": frappe_totp,
-        "total": total,
-    }
+    totp = cint(frappe.db.get_value("Suite Security Factor", user, "totp_confirmed", for_update=for_update))
+    return {"passkey": bool(passkeys), "totp": bool(totp), "total": len(passkeys) + (1 if totp else 0)}
 
 
 def is_enrolled(user: str) -> bool:
     return enrolled_methods(user)["total"] > 0
-
-
-def is_admin_recovery_required(user: str) -> bool:
-    if not user or user in ("Guest", "Administrator"):
-        return False
-    return bool(cint(frappe.db.get_value("Suite Security Factor", user, "admin_recovery_required")))
 
 
 def ensure_grace_started(user: str, *, policy: PolicyMode | None = None) -> datetime | None:
@@ -290,42 +217,20 @@ def grace_deadline(user: str, *, site_policy: SiteSecurityPolicy | None = None) 
 
 def is_enrollment_overdue(user: str, *, site_policy: SiteSecurityPolicy | None = None) -> bool:
     """Whether the user must enroll before accessing ordinary Suite apps, APIs, or WebDAV."""
-    if not user or user in ("Guest", "Administrator"):
-        return False
-    if is_admin_recovery_required(user):
-        return True
-    cfg = site_policy or get_site_policy()
-    subject = is_subject_to_policy(user, policy=cfg["policy"])
-    frappe_2fa = requires_frappe_2fa(user)
-    if not subject and not frappe_2fa:
-        return False
-    if is_enrolled(user):
-        return False
-    if frappe_2fa:
-        return True
-    if cfg["grace_days"] <= 0:
-        return True
-    started = frappe.db.get_value("Suite Security Factor", user, "grace_started_at")
-    if not started:
-        return False
-    return now_datetime() >= get_datetime(started) + timedelta(days=cfg["grace_days"])
+    deadline = grace_deadline(user, site_policy=site_policy)
+    return deadline is not None and now_datetime() >= deadline
 
 
 def user_security_state(user: str, *, site_policy: SiteSecurityPolicy | None = None) -> UserSecurityState:
     cfg = site_policy or get_site_policy()
     return security_state(
-        recovery_required=is_admin_recovery_required(user),
         enrolled=is_enrolled(user),
         covered=is_subject_to_policy(user, policy=cfg["policy"]),
         overdue=is_enrollment_overdue(user, site_policy=cfg),
     )
 
 
-def security_state(
-    *, recovery_required: bool, enrolled: bool, covered: bool, overdue: bool
-) -> UserSecurityState:
-    if recovery_required:
-        return "recovery_required"
+def security_state(*, enrolled: bool, covered: bool, overdue: bool) -> UserSecurityState:
     if enrolled:
         return "enrolled"
     if overdue:

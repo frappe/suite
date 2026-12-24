@@ -69,7 +69,7 @@ def update_password(
     if user and read(user).get("must_change_password"):
         return _replace_temporary_password(user, new_password, key, old_password)
 
-    if user and key and (security.is_enrolled(user) or security.is_admin_recovery_required(user)):
+    if user and key and security.is_enrolled(user):
         return _reset_password_without_login(user, new_password, key, logout_all_sessions)
 
     if not key and user and user != "Guest" and security.is_enrolled(user):
@@ -159,11 +159,7 @@ def _replace_temporary_password(
 
         end_temporary_password(user, allow_expired=bool(key))
     if frappe.session.user == "Guest":
-        if (
-            security.is_enrolled(user)
-            or security.is_admin_recovery_required(user)
-            or security.requires_frappe_2fa(user)
-        ):
+        if security.is_enrolled(user):
             return "/login"
         frappe.local.login_manager.login_as(user)
     return "/home"

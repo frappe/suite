@@ -28,7 +28,6 @@ class AdminUserSecurityRow(TypedDict):
     enrolled_methods_count: int
     grace_deadline: str | None
     grace_days_used: int
-    covered_by_frappe_2fa: bool
 
 
 class AdminPolicyOverview(TypedDict):
@@ -82,27 +81,19 @@ def _members(cfg: policy.SiteSecurityPolicy) -> list[AdminUserSecurityRow]:
         row.user: row
         for row in frappe.get_all(
             "Suite Security Factor",
-            fields=["user", "totp_confirmed", "grace_started_at", "admin_recovery_required"],
+            fields=["user", "totp_confirmed", "grace_started_at"],
         )
     }
-    frappe_2fa = _covered_by_frappe_2fa({user.name for user in users})
-    frappe_authenticators = frappe.defaults.get_defaults_for("__2fa") if frappe_2fa else {}
 
     now = now_datetime()
     rows: list[AdminUserSecurityRow] = []
     for user in users:
         factor = factors.get(user.name) or frappe._dict()
-        by_frappe = user.name in frappe_2fa
-        has_authenticator = cint(factor.totp_confirmed) or (
-            by_frappe
-            and frappe_authenticators.get(f"{user.name}_otpsecret")
-            and frappe_authenticators.get(f"{user.name}_otplogin")
-        )
-        methods = keys[user.name] + (1 if has_authenticator else 0)
+        methods = keys[user.name] + (1 if cint(factor.totp_confirmed) else 0)
         is_admin = user.name in admins
         covered = cfg["policy"] == "Everyone" or (cfg["policy"] == "Admins only" and is_admin)
         started: datetime | None = factor.grace_started_at
-        deadline = now if by_frappe else _deadline(started, cfg["grace_days"], now)
+        deadline = _deadline(started, cfg["grace_days"], now)
         rows.append(
             {
                 "name": user.name,
@@ -111,15 +102,13 @@ def _members(cfg: policy.SiteSecurityPolicy) -> list[AdminUserSecurityRow]:
                 "is_admin": is_admin,
                 "enabled": bool(cint(user.enabled)),
                 "state": policy.security_state(
-                    recovery_required=bool(cint(factor.admin_recovery_required)),
                     enrolled=methods > 0,
                     covered=covered,
-                    overdue=by_frappe or (covered and now >= deadline),
+                    overdue=covered and now >= deadline,
                 ),
                 "enrolled_methods_count": methods,
-                "grace_deadline": deadline.isoformat() if (covered or by_frappe) and not methods else None,
+                "grace_deadline": deadline.isoformat() if covered and not methods else None,
                 "grace_days_used": max(0, (now - started).days) if started else 0,
-                "covered_by_frappe_2fa": by_frappe,
             }
         )
     return rows
@@ -135,14 +124,3 @@ def _users_with_roles(roles: tuple[str, ...]) -> set[str]:
     return set(
         frappe.get_all("Has Role", filters={"parenttype": "User", "role": ["in", roles]}, pluck="parent")
     )
-
-
-def _covered_by_frappe_2fa(users: set[str]) -> set[str]:
-    """Whom Frappe's own 2FA covers, leaving out its exception for trusted networks: that is about
-    where a person signs in from, not about the person."""
-    if not cint(frappe.get_system_settings("enable_two_factor_auth")):
-        return set()
-    roles = tuple(frappe.get_all("Role", filters={"two_factor_auth": 1}, pluck="name"))
-    if "All" in roles:
-        return users
-    return _users_with_roles(roles) & users if roles else set()

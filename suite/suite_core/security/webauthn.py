@@ -1,4 +1,4 @@
-"""WebAuthn passkey and security key registration and authentication."""
+"""WebAuthn passkey registration and authentication."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from frappe import _
 from frappe.utils import cint, now_datetime
 from webauthn.helpers import base64url_to_bytes, bytes_to_base64url, options_to_json
 from webauthn.helpers.structs import (
-    AuthenticatorAttachment,
     AuthenticatorSelectionCriteria,
     PublicKeyCredentialDescriptor,
     ResidentKeyRequirement,
@@ -34,8 +33,7 @@ from suite.suite_core.security.errors import (
     SecurityError,
 )
 
-RegisterMode = Literal["passkey", "security_key"]
-AuthPurpose = Literal["login", "second_factor", "reauth", "reauth_second_factor"]
+AuthPurpose = Literal["login", "second_factor", "reauth"]
 
 ANONYMOUS_ATTEMPTS_PER_IP = 300
 
@@ -43,8 +41,6 @@ ANONYMOUS_ATTEMPTS_PER_IP = 300
 class CredentialSummary(TypedDict):
     name: str
     label: str
-    is_passkey: bool
-    user_verified: bool
     created_at: str
     last_used_at: str | None
 
@@ -66,8 +62,6 @@ def list_credentials(user: str) -> list[CredentialSummary]:
         fields=[
             "name",
             "label",
-            "is_discoverable",
-            "user_verified",
             "creation",
             "last_used_at",
         ],
@@ -76,13 +70,8 @@ def list_credentials(user: str) -> list[CredentialSummary]:
     return [_serialize_credential(row) for row in rows]
 
 
-def begin_registration(
-    user: str,
-    *,
-    mode: RegisterMode = "passkey",
-    origin: str | None = None,
-) -> BeginWebAuthnResult:
-    """Create WebAuthn registration options for adding a passkey or security key."""
+def begin_registration(user: str, *, origin: str | None = None) -> BeginWebAuthnResult:
+    """Create WebAuthn registration options for adding a passkey."""
     challenges.require_fresh_proof(user)
     cfg = policy.get_site_policy()
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
@@ -102,17 +91,10 @@ def begin_registration(
     )
     exclude = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(cid)) for cid in existing if cid]
 
-    if mode == "security_key":
-        selection = AuthenticatorSelectionCriteria(
-            authenticator_attachment=AuthenticatorAttachment.CROSS_PLATFORM,
-            resident_key=ResidentKeyRequirement.PREFERRED,
-            user_verification=UserVerificationRequirement.PREFERRED,
-        )
-    else:
-        selection = AuthenticatorSelectionCriteria(
-            resident_key=ResidentKeyRequirement.REQUIRED,
-            user_verification=UserVerificationRequirement.REQUIRED,
-        )
+    selection = AuthenticatorSelectionCriteria(
+        resident_key=ResidentKeyRequirement.REQUIRED,
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
 
     options = webauthn.generate_registration_options(
         rp_id=cfg["rp_id"],
@@ -130,7 +112,6 @@ def begin_registration(
         origin=resolved_origin,
         payload={
             "challenge": bytes_to_base64url(options.challenge),
-            "mode": mode,
             "rp_id": cfg["rp_id"],
         },
     )
@@ -155,7 +136,6 @@ def finish_registration(
         origin=resolved_origin,
     )
     payload = record["payload"]
-    mode = payload.get("mode", "passkey")
     rp_id = str(payload["rp_id"])
     expected_challenge = base64url_to_bytes(payload["challenge"])
 
@@ -165,7 +145,7 @@ def finish_registration(
             expected_challenge=expected_challenge,
             expected_rp_id=rp_id,
             expected_origin=resolved_origin,
-            require_user_verification=(mode == "passkey"),
+            require_user_verification=True,
         )
     except Exception:
         notifications.record_event("webauthn_register", user, "invalid")
@@ -174,7 +154,7 @@ def finish_registration(
     credential_id = bytes_to_base64url(verification.credential_id)
     credential_id_hash = _credential_id_hash(credential_id)
     if frappe.db.exists("Suite Security Credential", {"credential_id_hash": credential_id_hash}):
-        frappe.throw(_("This passkey or security key is already registered."), CredentialConflict)
+        frappe.throw(_("This passkey is already registered."), CredentialConflict)
 
     transports = []
     response_obj = credential.get("response") if isinstance(credential, dict) else None
@@ -185,10 +165,8 @@ def finish_registration(
     label = credential_names.default_label(
         aaguid=aaguid,
         user_agent=frappe.get_request_header("User-Agent"),
-        mode=mode,
     )
 
-    is_discoverable = mode == "passkey" or bool(verification.credential_backed_up)
     doc = frappe.get_doc(
         {
             "doctype": "Suite Security Credential",
@@ -200,24 +178,11 @@ def finish_registration(
             "sign_count": cint(verification.sign_count),
             "transports": json.dumps(transports),
             "aaguid": aaguid,
-            "is_discoverable": 1 if is_discoverable else 0,
-            "user_verified": 1 if verification.user_verified else 0,
             "backup_eligible": 1 if verification.credential_device_type == "multi_device" else 0,
             "backup_state": 1 if verification.credential_backed_up else 0,
         }
     )
     doc.insert(ignore_permissions=True)
-
-    if frappe.db.exists("Suite Security Factor", user):
-        frappe.db.set_value(
-            "Suite Security Factor",
-            user,
-            {
-                "admin_recovery_required": 0,
-                "admin_recovery_token_hash": "",
-                "admin_recovery_expires_at": None,
-            },
-        )
 
     challenges.grant_fresh_proof(user, method="method_added")
     codes = recovery_codes.ensure_generated(user)
@@ -251,30 +216,21 @@ def begin_authentication(
 
     allow_credentials: list[PublicKeyCredentialDescriptor] | None = None
     if user:
-        cred_filters: dict[str, Any] = {"user": user}
-        if purpose == "reauth":
-            cred_filters["user_verified"] = 1
         rows = frappe.get_all(
             "Suite Security Credential",
-            filters=cred_filters,
+            filters={"user": user},
             fields=["credential_id"],
         )
         if not rows:
-            frappe.throw(_("No passkeys or security keys are registered for this account."), SecurityError)
+            frappe.throw(_("No passkeys are registered for this account."), SecurityError)
         allow_credentials = [
             PublicKeyCredentialDescriptor(id=base64url_to_bytes(row.credential_id)) for row in rows
         ]
 
-    uv = (
-        UserVerificationRequirement.REQUIRED
-        if purpose in ("login", "reauth")
-        else UserVerificationRequirement.PREFERRED
-    )
-
     options = webauthn.generate_authentication_options(
         rp_id=cfg["rp_id"],
         allow_credentials=allow_credentials,
-        user_verification=uv,
+        user_verification=UserVerificationRequirement.REQUIRED,
     )
     options_dict = json.loads(options_to_json(options))
     challenge_id = challenges.create_challenge(
@@ -317,7 +273,7 @@ def verify_authentication(
     row = frappe.db.get_value(
         "Suite Security Credential",
         {"credential_id_hash": _credential_id_hash(raw_id)},
-        ["name", "user", "public_key", "sign_count", "is_discoverable", "user_verified"],
+        ["name", "user", "public_key", "sign_count"],
         as_dict=True,
         for_update=True,
     )
@@ -327,10 +283,6 @@ def verify_authentication(
     if challenged_user and row.user != challenged_user:
         frappe.throw(_("This passkey belongs to a different account."), ChallengeInvalid)
 
-    require_uv = purpose in ("login", "reauth")
-    if require_uv and not cint(row.user_verified):
-        frappe.throw(_("This security key requires a password first."), ChallengeInvalid)
-
     try:
         verification = webauthn.verify_authentication_response(
             credential=credential,
@@ -339,7 +291,7 @@ def verify_authentication(
             expected_origin=resolved_origin,
             credential_public_key=base64url_to_bytes(row.public_key),
             credential_current_sign_count=cint(row.sign_count),
-            require_user_verification=require_uv,
+            require_user_verification=True,
         )
     except Exception:
         notifications.record_event(f"webauthn_{purpose}", row.user, "invalid")
@@ -368,7 +320,7 @@ def _credential_id_hash(credential_id: str) -> str:
 def rename_credential(user: str, credential_name: str, label: str) -> CredentialSummary:
     cleaned = (label or "").strip()
     if not cleaned:
-        frappe.throw(_("Give this passkey or security key a name."), SecurityError)
+        frappe.throw(_("Give this passkey a name."), SecurityError)
     if len(cleaned) > 120:
         frappe.throw(_("Name must be 120 characters or fewer."), SecurityError)
     doc = _load_owned_credential(user, credential_name)
@@ -382,9 +334,9 @@ def remove_credential(user: str, credential_name: str) -> None:
     doc = _load_owned_credential(user, credential_name)
     methods = policy.enrolled_methods(user, for_update=True)
     remaining_after = methods["total"] - 1
-    if remaining_after <= 0 and policy.must_keep_a_method(user):
+    if remaining_after <= 0 and policy.is_subject_to_policy(user):
         frappe.throw(
-            _("Add another sign-in method before removing your last passkey or security key."),
+            _("Add another sign-in method before removing your last passkey."),
             LastMethodRequired,
         )
 
@@ -398,6 +350,14 @@ def remove_credential(user: str, credential_name: str) -> None:
     notifications.notify_method_removed(user, label)
 
 
+def clear(user: str) -> None:
+    """Forget every passkey of the user."""
+    for name in frappe.db.get_values(
+        "Suite Security Credential", {"user": user}, "name", for_update=True, pluck=True
+    ):
+        frappe.delete_doc("Suite Security Credential", name, ignore_permissions=True, force=True)
+
+
 def _load_owned_credential(user: str, credential_name: str):
     if not frappe.db.exists("Suite Security Credential", credential_name):
         raise frappe.DoesNotExistError(_("Passkey not found."))
@@ -408,13 +368,9 @@ def _load_owned_credential(user: str, credential_name: str):
 
 
 def _serialize_credential(row: Any) -> CredentialSummary:
-    is_discoverable = bool(cint(row.is_discoverable))
-    user_verified = bool(cint(row.user_verified))
     return {
         "name": str(row.name),
         "label": str(row.label),
-        "is_passkey": is_discoverable and user_verified,
-        "user_verified": user_verified,
         "created_at": str(row.creation),
         "last_used_at": str(row.get("last_used_at")) if row.get("last_used_at") else None,
     }

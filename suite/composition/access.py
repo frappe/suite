@@ -164,13 +164,12 @@ def on_social_login(user: str, provider: str | None = None, claims: dict | None 
 def login_via_key(key: str) -> None:
     """Frappe's emailed sign-in link, sent on to Suite's login page when a second factor is owed.
 
-    Frappe commits a GET request only when asked. The emailed code goes out on commit."""
+    Frappe commits a GET request only when asked."""
     from frappe.www.login import login_via_key as sign_in
 
     user_key, redirect_key = f"one_time_login_key:{key}", f"one_time_login_redirect:{key}"
     user = frappe.cache.get_value(user_key)
-    owes_second_factor = user and (security.is_enrolled(user) or security.requires_frappe_2fa(user))
-    if not owes_second_factor or security.is_admin_recovery_required(user):
+    if not user or not security.is_enrolled(user):
         frappe.flags.suite_first_factor = "email_link"
         sign_in(key)
         return
@@ -193,26 +192,12 @@ def on_session_creation(login_manager) -> None:
 def _require_second_factor(user: str) -> None:
     if getattr(frappe.flags, "suite_mfa_verified", False):
         return
-    if security.is_admin_recovery_required(user):
-        frappe.throw(
-            _("An administrator reset your sign-in methods. Use the recovery link they gave you."),
-            frappe.AuthenticationError,
-        )
-    if not security.is_enrolled(user) or _verified_by_frappe(user):
+    if not security.is_enrolled(user):
         return
     frappe.throw(
         _("Two-factor authentication is required. Sign in through the Suite login page."),
         frappe.AuthenticationError,
     )
-
-
-def _verified_by_frappe(user: str) -> bool:
-    """Frappe checks the code of its own authenticator in its login request, and nowhere else."""
-    request = getattr(frappe.local, "request", None)
-    if not request or request.path != "/api/method/login":
-        return False
-    methods = security.enrolled_methods(user)
-    return methods["frappe_totp"] and methods["total"] == 1
 
 
 def on_login(login_manager) -> None:

@@ -36,7 +36,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function open(credentials: { user_verified: boolean }[]) {
+async function open(hasPasskey: boolean) {
   const verified = vi.fn()
   const root = document.createElement('div')
   document.body.append(root)
@@ -46,8 +46,7 @@ async function open(credentials: { user_verified: boolean }[]) {
       h(ReauthDialog, {
         open: isOpen.value,
         enrolled: true,
-        credentials,
-        passkeyOriginSupported: true,
+        hasPasskey,
         onVerified: verified,
       }),
   }).use(translationPlugin)
@@ -63,28 +62,39 @@ function button(label: string) {
   )
 }
 
-it('confirms with the password and a key that only takes a touch', async () => {
-  const verified = await open([{ user_verified: false }])
+it('confirms with the password and a recovery code', async () => {
+  const verified = await open(false)
   expect(button('Verify with passkey')).toBeUndefined()
+  button('Use a recovery code instead')!.click()
+  await nextTick()
 
-  const password = document.querySelector<HTMLInputElement>('input[type="password"]')!
-  password.value = 'one-secret'
-  password.dispatchEvent(new Event('input', { bubbles: true }))
+  const [password, code] = document.querySelectorAll('input')
+  for (const [input, value] of [
+    [password, 'one-secret'],
+    [code, 'ABCD-EFGH'],
+  ] as const) {
+    input!.value = value
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
+  }
   await nextTick()
   button('Confirm')!.click()
 
   await vi.waitFor(() => expect(verified).toHaveBeenCalled())
-  expect(server.beginReauthWebAuthn).toHaveBeenCalledExactlyOnceWith({ after_password: true })
   expect(server.reauthVerify).toHaveBeenCalledExactlyOnceWith({
     method: 'password',
     password: 'one-secret',
-    challenge_id: 'challenge',
-    credential: { id: 'touched' },
+    recovery_code: 'ABCD-EFGH',
   })
 })
 
-it('offers a passkey alone to someone who has one', async () => {
-  await open([{ user_verified: true }])
-  expect(button('Verify with passkey')).toBeDefined()
-  expect(button('Use a security key instead')).toBeUndefined()
+it('confirms with a passkey alone for someone who has one', async () => {
+  const verified = await open(true)
+  button('Verify with passkey')!.click()
+
+  await vi.waitFor(() => expect(verified).toHaveBeenCalled())
+  expect(server.reauthVerify).toHaveBeenCalledExactlyOnceWith({
+    method: 'webauthn',
+    challenge_id: 'challenge',
+    credential: { id: 'touched' },
+  })
 })

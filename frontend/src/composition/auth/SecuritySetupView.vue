@@ -11,15 +11,11 @@
           <h1 class="text-3xl-semibold text-ink-gray-9">{{ __('Secure your account') }}</h1>
           <p class="text-p-base text-ink-gray-6">
             {{
-              status.data?.admin_recovery_required
+              method === 'passkey'
                 ? __(
-                    'Your Admin reset two-factor authentication. Add a new sign-in method to continue.',
+                    'Your workspace requires two-factor authentication. Add a passkey to sign in with your fingerprint, face or device PIN.',
                   )
-                : method === 'passkey'
-                  ? __(
-                      'Your workspace requires two-factor authentication. Add a passkey to sign in with your fingerprint, face or device PIN.',
-                    )
-                  : __('Scan the code with your authenticator app, then enter the code it shows.')
+                : __('Scan the code with your authenticator app, then enter the code it shows.')
             }}
           </p>
         </div>
@@ -47,7 +43,7 @@
           <p v-if="passkeyCancelled" class="text-center text-p-sm text-ink-gray-6">
             {{
               __(
-                'No passkey on this device? Use your phone or a security key, or an authenticator app.',
+                'No passkey on this device? Use your phone, a security key with a PIN, or an authenticator app.',
               )
             }}
           </p>
@@ -107,13 +103,7 @@
       </div>
     </div>
 
-    <ReauthDialog
-      v-model:open="reauthOpen"
-      :enrolled="false"
-      :credentials="[]"
-      :passkey-origin-supported="status.data?.passkey_supported"
-      @verified="onReauthVerified"
-    />
+    <ReauthDialog v-model:open="reauthOpen" :enrolled="false" @verified="onReauthVerified" />
 
     <RecoveryCodesDialog
       v-model:open="codesOpen"
@@ -200,7 +190,7 @@ async function enrollPasskey() {
   await runWithFreshProof(async () => {
     passkeyBusy.value = true
     try {
-      const start = await beginRegister.run({ mode: 'passkey' })
+      const start = await beginRegister.run({})
       const credential = await createWebAuthnCredential(start.options)
       const result = await finishRegister.run({
         challenge_id: start.challenge_id,

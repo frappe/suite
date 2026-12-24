@@ -61,7 +61,6 @@ from suite.api.security import (
     security_reauth_verify,
     security_reauth_webauthn_begin,
     security_recovery_codes_regenerate,
-    security_recovery_start,
     security_status_get,
     security_totp_begin,
     security_totp_confirm,

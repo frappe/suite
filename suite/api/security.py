@@ -56,20 +56,6 @@ class FinishWebAuthnLoginInput(TypedDict):
     redirect_to: NotRequired[str | None]
 
 
-class StartAdminRecoveryInput(TypedDict):
-    usr: str
-    pwd: str
-    recovery_token: str
-
-
-class RedirectOutput(TypedDict):
-    redirect_to: str
-
-
-class BeginReauthWebAuthnInput(TypedDict):
-    after_password: NotRequired[bool]
-
-
 class ReauthVerifyInput(TypedDict):
     method: Literal["password", "webauthn"]
     password: NotRequired[str | None]
@@ -77,10 +63,6 @@ class ReauthVerifyInput(TypedDict):
     recovery_code: NotRequired[str | None]
     challenge_id: NotRequired[str | None]
     credential: NotRequired[dict[str, Any] | None]
-
-
-class BeginRegisterWebAuthnInput(TypedDict):
-    mode: NotRequired[Literal["passkey", "security_key"]]
 
 
 class FinishRegisterWebAuthnInput(TypedDict):
@@ -113,10 +95,6 @@ class OkOutput(TypedDict):
 class UpdatePolicyInput(TypedDict):
     policy: Literal["Optional", "Admins only", "Everyone"]
     grace_days: int
-
-
-class AdminResetUserInput(TypedDict):
-    reason: str
 
 
 _AUTH_ERRORS = (
@@ -188,23 +166,14 @@ def security_login_webauthn_finish(
     return security.finish_passkey_login(challenge_id, credential, redirect_to=redirect_to)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
-def security_recovery_start(usr: str, pwd: str, recovery_token: str) -> RedirectOutput:
-    if "recovery_token" in frappe.request.args:
-        frappe.throw(
-            _("Send the recovery authorization in the request body, not in the address."), BadRequest
-        )
-    return {"redirect_to": security.start_admin_recovery(usr, pwd, recovery_token)}
-
-
 @frappe.whitelist(methods=["GET"])
 def security_status_get() -> security.AccountSecurityStatus:
     return security.account_security_status(frappe.session.user)
 
 
 @frappe.whitelist(methods=["POST"])
-def security_reauth_webauthn_begin(after_password: bool = False) -> security.BeginWebAuthnResult:
-    return security.begin_reauth_webauthn(frappe.session.user, after_password=after_password)
+def security_reauth_webauthn_begin() -> security.BeginWebAuthnResult:
+    return security.begin_reauth_webauthn(frappe.session.user)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -229,10 +198,8 @@ def security_reauth_verify(
 
 
 @frappe.whitelist(methods=["POST"])
-def security_webauthn_register_begin(
-    mode: Literal["passkey", "security_key"] = "passkey",
-) -> security.BeginWebAuthnResult:
-    return security.begin_webauthn_registration(frappe.session.user, mode=mode)
+def security_webauthn_register_begin() -> security.BeginWebAuthnResult:
+    return security.begin_webauthn_registration(frappe.session.user)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -299,8 +266,9 @@ def security_admin_policy_patch(
 
 
 @frappe.whitelist(methods=["POST"])
-def security_admin_user_reset(user: str, reason: str) -> security.AdminResetResult:
-    return security.admin_reset_user(frappe.session.user, user, reason)
+def security_admin_user_reset(user: str) -> OkOutput:
+    security.admin_reset_user(frappe.session.user, user)
+    return {"ok": True}
 
 
 ROUTES = (
@@ -370,17 +338,6 @@ ROUTES = (
         public_name="security.finishWebAuthnLogin",
     ),
     Route(
-        "POST",
-        "security/recovery/start",
-        "security_recovery_start",
-        allow_guest=True,
-        body=StartAdminRecoveryInput,
-        output=RedirectOutput,
-        errors=_AUTH_ERRORS,
-        kind="mutation",
-        public_name="security.startAdminRecovery",
-    ),
-    Route(
         "GET",
         "security/status",
         "security_status_get",
@@ -392,7 +349,7 @@ ROUTES = (
         "POST",
         "security/reauth/webauthn/begin",
         "security_reauth_webauthn_begin",
-        body=BeginReauthWebAuthnInput,
+        body=Empty,
         output=security.BeginWebAuthnResult,
         errors=_MANAGE_ERRORS,
         kind="mutation",
@@ -412,7 +369,7 @@ ROUTES = (
         "POST",
         "security/webauthn/register/begin",
         "security_webauthn_register_begin",
-        body=BeginRegisterWebAuthnInput,
+        body=Empty,
         output=security.BeginWebAuthnResult,
         errors=_MANAGE_ERRORS,
         kind="mutation",
@@ -501,8 +458,8 @@ ROUTES = (
         "POST",
         "security/admin/users/{user:path}/reset",
         "security_admin_user_reset",
-        body=AdminResetUserInput,
-        output=security.AdminResetResult,
+        body=Empty,
+        output=OkOutput,
         errors=_MANAGE_ERRORS,
         kind="mutation",
         public_name="security.adminResetUser",

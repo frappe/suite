@@ -100,8 +100,7 @@ defineExpose({
   <ReauthDialog
     v-model:open="reauthOpen"
     enrolled
-    :credentials="security.data?.credentials ?? []"
-    :passkey-origin-supported="security.data?.passkey_supported"
+    :has-passkey="!!security.data?.passkey_supported && !!security.data.credentials.length"
     @verified="submit"
   />
 </template>

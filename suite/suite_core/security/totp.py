@@ -20,7 +20,6 @@ from suite.suite_core.security.errors import LastMethodRequired, SecurityError
 TOTP_PERIOD_SECONDS = 30
 TOTP_VALID_WINDOW = 1
 TOTP_SETUP_PURPOSE = "totp_setup"
-_LEGACY_REPLAY_PREFIX = "suite:sec:legacy_totp:"
 
 
 class TotpSetupChallenge(TypedDict):
@@ -85,13 +84,8 @@ def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
             "totp_confirmed_at": now_datetime(),
             "totp_last_used_step": matched_step,
             "totp_last_used_at": now_datetime(),
-            "admin_recovery_required": 0,
-            "admin_recovery_token_hash": "",
-            "admin_recovery_expires_at": None,
         },
     )
-
-    policy.clear_frappe_legacy_2fa(user)
 
     challenges.grant_fresh_proof(user, method="method_added")
     codes = recovery_codes.ensure_generated(user)
@@ -138,9 +132,6 @@ def verify_code(user: str, code: str) -> bool:
         )
         return True
 
-    if policy.has_frappe_legacy_2fa(user):
-        return _verify_frappe_legacy_totp(user, cleaned)
-
     return False
 
 
@@ -152,7 +143,7 @@ def remove_totp(user: str) -> None:
         return
 
     remaining_after = methods["total"] - 1
-    if remaining_after <= 0 and policy.must_keep_a_method(user):
+    if remaining_after <= 0 and policy.is_subject_to_policy(user):
         frappe.throw(
             _("Add another sign-in method before removing your authenticator app."), LastMethodRequired
         )
@@ -167,7 +158,6 @@ def remove_totp(user: str) -> None:
 
 
 def clear(user: str) -> None:
-    """Forget the user's authenticator, Suite's and Frappe's own alike."""
     if frappe.db.exists("Suite Security Factor", user):
         set_encrypted_password("Suite Security Factor", user, "", fieldname="totp_secret")
         frappe.db.set_value(
@@ -175,27 +165,6 @@ def clear(user: str) -> None:
             user,
             {"totp_confirmed": 0, "totp_confirmed_at": None, "totp_last_used_step": 0},
         )
-    policy.clear_frappe_legacy_2fa(user)
-
-
-def _verify_frappe_legacy_totp(user: str, cleaned: str) -> bool:
-    """Claims the code for Suite, which accepts it for longer, and for Frappe's own login endpoint."""
-    from frappe.twofactor import claim_totp_code, get_default
-    from frappe.utils.password import decrypt
-
-    encrypted = get_default(f"{user}_otpsecret")
-    if not encrypted:
-        return False
-    secret = decrypt(encrypted, key=f"{user}.otpsecret")
-    matched_step = _match_totp_step(secret, cleaned)
-    if matched_step is None:
-        return False
-    return _claim_legacy_replay_step(user, matched_step) and claim_totp_code(user, cleaned)
-
-
-def _claim_legacy_replay_step(user: str, step: int) -> bool:
-    replay_key = frappe.cache.make_key(f"{_LEGACY_REPLAY_PREFIX}{user}:{step}")
-    return bool(frappe.cache.set(replay_key, b"1", nx=True, ex=TOTP_PERIOD_SECONDS * 3))
 
 
 def _match_totp_step(secret: str, code: str, *, now_ts: float | None = None) -> int | None:

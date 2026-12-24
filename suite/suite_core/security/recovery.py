@@ -1,182 +1,56 @@
-"""Audited administrator recovery reset and out-of-band recovery flow."""
+"""An Admin's reset of someone's sign-in methods, and what happens to them as users come and go."""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-import secrets
-from datetime import timedelta
-from typing import NoReturn, TypedDict
-
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, now_datetime
 
 from suite.suite_core.administration import require_admin, revoke_api_access
 from suite.suite_core.security import (
     challenges,
     notifications,
-    passwords,
     policy,
     recovery_codes,
     sessions,
     totp,
+    webauthn,
 )
 from suite.suite_core.security.errors import SecurityError
 from suite.utils.user import is_outranked_by
 
-ADMIN_RECOVERY_TTL_HOURS = 24
 
+def admin_reset_user(actor: str, target_user: str) -> None:
+    """Remove a locked-out user's sign-in methods. Their password signs them in to set up new ones.
 
-class AdminResetResult(TypedDict):
-    user: str
-    recovery_token: str
-    expires_at: str
-
-
-def _hash_token(token: str) -> str:
-    return hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
-
-
-def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetResult:
-    """Reset a locked user's factors with Admin fresh proof, reason, and single-use token.
-
-    Sessions go last: deleting one commits, and by then the account must already be restricted.
+    Sessions go last: deleting one commits, and by then nothing else may still be open.
     """
     require_admin()
     challenges.require_fresh_proof(actor)
 
-    cleaned_user = frappe.db.get_value("User", {"name": (target_user or "").strip()}, "name")
-    cleaned_reason = (reason or "").strip()
-    if not cleaned_user:
+    user = frappe.db.get_value("User", {"name": (target_user or "").strip()}, "name")
+    if not user:
         raise frappe.DoesNotExistError(_("User not found."))
-    if cleaned_user == actor:
+    if user == actor:
         frappe.throw(
             _("Ask another administrator to reset your own two-factor authentication."), SecurityError
         )
-    if cleaned_user in ("Guest", "Administrator"):
+    if user in ("Guest", "Administrator"):
         frappe.throw(_("This account cannot be reset here."), SecurityError)
-    if is_outranked_by(actor, cleaned_user):
+    if is_outranked_by(actor, user):
         frappe.throw(
             _("A business Admin cannot reset a technical manager's sign-in methods."), frappe.PermissionError
         )
-    if len(cleaned_reason) < 5:
-        frappe.throw(_("Record a brief reason for this recovery reset."), SecurityError)
 
-    policy.lock_account(cleaned_user)
-    revoke_api_access(cleaned_user)
+    policy.lock_account(user)
+    revoke_api_access(user)
+    webauthn.clear(user)
+    recovery_codes.clear_codes(user)
+    totp.clear(user)
+    challenges.revoke_user_challenges(user)
+    sessions.revoke_all_sessions(user)
 
-    for cred_name in frappe.db.get_values(
-        "Suite Security Credential", {"user": cleaned_user}, "name", for_update=True, pluck=True
-    ):
-        frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
-
-    recovery_codes.clear_codes(cleaned_user)
-    totp.clear(cleaned_user)
-
-    token = secrets.token_urlsafe(24)
-    expires_at = now_datetime() + timedelta(hours=ADMIN_RECOVERY_TTL_HOURS)
-
-    if not frappe.db.exists("Suite Security Factor", cleaned_user):
-        doc = frappe.get_doc({"doctype": "Suite Security Factor", "user": cleaned_user})
-        doc.insert(ignore_permissions=True)
-
-    frappe.db.set_value(
-        "Suite Security Factor",
-        cleaned_user,
-        {
-            "admin_recovery_required": 1,
-            "admin_recovery_token_hash": _hash_token(token),
-            "admin_recovery_expires_at": expires_at,
-            "admin_recovery_reason": cleaned_reason,
-            "admin_recovery_by": actor,
-        },
-    )
-
-    challenges.revoke_user_challenges(cleaned_user)
-    sessions.revoke_all_sessions(cleaned_user)
-
-    notifications.record_event("admin_recovery_reset", cleaned_user, "ok")
-    notifications.notify_admin_reset(cleaned_user)
-    return {
-        "user": cleaned_user,
-        "recovery_token": token,
-        "expires_at": expires_at.isoformat(),
-    }
-
-
-def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> str:
-    """Sign in with the password and an Admin's single-use token; returns where to set up a method.
-
-    A wrong password, a wrong token and an account that is not being recovered all look the same, so
-    this cannot be used to test passwords. Only the right token learns why it does not work.
-    """
-    from suite.composition.access import require_site_not_suspended, resolve_login_user
-    from suite.suite_core.account_state import require_temporary_valid
-
-    client_ip = challenges.client_ip()
-    challenges.count_attempt("login_ip", client_ip, limit=30)
-    identifier = (usr or "").strip()
-    if not identifier or not pwd or not (recovery_token or "").strip():
-        _refuse_recovery(identifier, "incomplete")
-
-    resolved = resolve_login_user(identifier)
-    attempts = resolved or identifier
-    challenges.count_attempt("admin_recovery", attempts)
-    try:
-        canonical, _is_local = passwords.verify_sign_in(resolved, identifier, pwd)
-    except frappe.AuthenticationError:
-        _refuse_recovery(attempts, "bad_password")
-
-    row = frappe.db.get_value(
-        "Suite Security Factor",
-        canonical,
-        ["admin_recovery_required", "admin_recovery_token_hash", "admin_recovery_expires_at"],
-        as_dict=True,
-        for_update=True,
-    )
-    if (
-        not row
-        or not cint(row.admin_recovery_required)
-        or not row.admin_recovery_token_hash
-        or not row.admin_recovery_expires_at
-    ):
-        _refuse_recovery(canonical, "not_authorized")
-    if not hmac.compare_digest(_hash_token(recovery_token), str(row.admin_recovery_token_hash)):
-        _refuse_recovery(canonical, "bad_token")
-
-    challenges.forgive_attempt("login_ip", client_ip)
-    if now_datetime() >= get_datetime(row.admin_recovery_expires_at):
-        notifications.record_event("admin_recovery_start", canonical, "expired")
-        frappe.throw(
-            _("This recovery authorization has expired. Ask an administrator for a new one."),
-            frappe.AuthenticationError,
-        )
-    if not cint(frappe.db.get_value("User", canonical, "enabled")):
-        frappe.throw(_("This account is disabled."), frappe.AuthenticationError)
-    require_site_not_suspended()
-    require_temporary_valid(canonical)
-
-    frappe.db.set_value("Suite Security Factor", canonical, "admin_recovery_token_hash", "")
-
-    challenges.clear_rate_limit("admin_recovery", attempts)
-    frappe.flags.suite_mfa_verified = True
-    try:
-        frappe.local.login_manager.login_as(canonical)
-    finally:
-        frappe.flags.suite_mfa_verified = False
-
-    challenges.grant_fresh_proof(canonical, method="admin_recovery")
-    notifications.record_event("admin_recovery_start", canonical, "ok")
-    return "/suite/security-setup"
-
-
-def _refuse_recovery(user: str, reason: str) -> NoReturn:
-    notifications.record_event("admin_recovery_start", user, reason)
-    frappe.throw(
-        _("These recovery details are not right. Check your password and recovery link."),
-        frappe.AuthenticationError,
-    )
+    notifications.record_event("admin_reset", user, "ok")
+    notifications.notify_admin_reset(user)
 
 
 def delete_user_security_data(user: str) -> None:
@@ -185,19 +59,15 @@ def delete_user_security_data(user: str) -> None:
         return
     sessions.revoke_all_sessions(user)
     challenges.revoke_user_challenges(user)
-    for cred_name in frappe.get_all("Suite Security Credential", filters={"user": user}, pluck="name"):
-        frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
+    webauthn.clear(user)
     if frappe.db.exists("Suite Security Factor", user):
         frappe.delete_doc("Suite Security Factor", user, ignore_permissions=True, force=True)
-    policy.clear_frappe_legacy_2fa(user)
 
 
 def before_user_rename(old: str, new: str, *, merge: bool) -> None:
     """Frappe is about to point both people's records at one user, who can have only one of these."""
     challenges.revoke_user_challenges(old)
-    if not merge:
-        policy.move_frappe_legacy_2fa(old, new)
-    elif frappe.db.exists("Suite Security Factor", new):
+    if merge and frappe.db.exists("Suite Security Factor", new):
         frappe.delete_doc(
             "Suite Security Factor", old, ignore_permissions=True, force=True, ignore_missing=True
         )

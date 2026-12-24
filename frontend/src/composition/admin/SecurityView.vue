@@ -209,85 +209,10 @@
       </section>
     </div>
 
-    <Dialog
-      v-model:open="resetDialogOpen"
-      :title="resetResult ? __('Recovery link') : __('Reset two-factor authentication')"
-      :icon="resetResult ? 'lucide-key-round' : 'lucide-shield-alert'"
-      :theme="resetResult ? undefined : 'red'"
-      :dismissible="!resetUser.isPending"
-    >
-      <form v-if="!resetResult" class="flex flex-col gap-4" @submit.prevent="submitReset">
-        <p class="text-p-base text-ink-gray-7">
-          {{
-            __(
-              'Verify {0}’s identity outside their locked account before continuing. This signs them out everywhere and removes their passkeys, authenticator and recovery codes.',
-              [resetTarget?.full_name ?? ''],
-            )
-          }}
-        </p>
-        <FormControl
-          v-model="resetReason"
-          type="textarea"
-          :label="__('Reason for reset')"
-          :description="__('Recorded in the audit log.')"
-          :placeholder="__('Verified on a video call after a lost phone')"
-          variant="outline"
-          autofocus
-        />
-        <ErrorMessage :message="resetError" />
-      </form>
-
-      <div v-else class="flex flex-col gap-4">
-        <p class="text-p-base text-ink-gray-7">
-          {{
-            __(
-              'Send this single-use recovery link to {0} through the channel you verified. It won’t be shown again.',
-              [resetTarget?.full_name ?? ''],
-            )
-          }}
-        </p>
-        <div class="flex items-center gap-1 rounded-6 bg-surface-gray-2 py-1 pl-3 pr-1">
-          <code class="min-w-0 flex-1 select-all break-all font-mono text-sm text-ink-gray-8">{{
-            recoveryLink
-          }}</code>
-          <Button
-            variant="ghost"
-            icon="lucide-copy"
-            :label="__('Copy recovery link')"
-            @click="copyResetLink"
-          />
-        </div>
-        <p class="text-p-sm text-ink-gray-5">
-          {{ __('Expires {0}', [formatFullDate(resetResult.expires_at)]) }}
-        </p>
-      </div>
-      <template #actions>
-        <div class="flex justify-end gap-2">
-          <template v-if="!resetResult">
-            <Button
-              :label="__('Cancel')"
-              :disabled="resetUser.isPending"
-              @click="resetDialogOpen = false"
-            />
-            <Button
-              :label="__('Reset')"
-              variant="solid"
-              theme="red"
-              :disabled="resetReason.trim().length < 5"
-              :loading="resetUser.isPending"
-              @click="submitReset"
-            />
-          </template>
-          <Button v-else :label="__('Done')" variant="solid" @click="resetDialogOpen = false" />
-        </div>
-      </template>
-    </Dialog>
-
     <ReauthDialog
       v-model:open="reauthOpen"
       :enrolled="!!myStatus.data?.enrolled"
-      :credentials="myStatus.data?.credentials ?? []"
-      :passkey-origin-supported="myStatus.data?.passkey_supported"
+      :has-passkey="!!myStatus.data?.passkey_supported && !!myStatus.data.credentials.length"
       @verified="onReauthVerified"
     />
   </DashboardLayout>
@@ -299,9 +224,7 @@ import {
   Avatar,
   Badge,
   Button,
-  Dialog,
   ErrorMessage,
-  FormControl,
   Select,
   SettingsRow,
   Skeleton,
@@ -312,7 +235,7 @@ import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import { DashboardLayout, DashboardRowsSkeleton } from '@/platform/dashboard'
-import { Dropdown, toast } from '@/platform/feedback'
+import { confirm, Dropdown, toast } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -336,12 +259,6 @@ const selectedPolicy = ref<PolicyOption>('Optional')
 const selectedGraceDays = ref('0')
 const policyError = ref('')
 const memberFilter = ref<MemberFilter>('all')
-
-const resetDialogOpen = ref(false)
-const resetTarget = ref<{ name: string; full_name: string } | null>(null)
-const resetReason = ref('')
-const resetError = ref('')
-const resetResult = ref<{ recovery_token: string; expires_at: string } | null>(null)
 
 const reauthOpen = ref(false)
 const pendingAction = ref<(() => Promise<void>) | null>(null)
@@ -412,7 +329,7 @@ const enrolledCount = computed(
   () => overview.data?.users.filter((member) => member.state === 'enrolled').length ?? 0,
 )
 
-const PENDING_STATES = ['in_grace', 'overdue', 'recovery_required']
+const PENDING_STATES = ['in_grace', 'overdue']
 const pendingCount = computed(
   () => overview.data?.users.filter((member) => PENDING_STATES.includes(member.state)).length ?? 0,
 )
@@ -449,7 +366,7 @@ function memberActions(member: { name: string; full_name: string }) {
       label: __('Reset two-factor'),
       icon: 'lucide-rotate-ccw',
       theme: 'red' as const,
-      onClick: () => openResetDialog(member),
+      onClick: () => confirmReset(member),
     },
   ]
 }
@@ -480,29 +397,30 @@ async function savePolicy() {
   }
 }
 
-function openResetDialog(member: { name: string; full_name: string }) {
-  resetTarget.value = member
-  resetReason.value = ''
-  resetError.value = ''
-  resetResult.value = null
-  resetDialogOpen.value = true
+async function confirmReset(member: { name: string; full_name: string }) {
+  const confirmed = await confirm({
+    title: __('Reset two-factor authentication'),
+    message: __(
+      'Check that you’re really talking to {0} first. This signs them out everywhere and removes their passkeys, authenticator and recovery codes. Their password will be enough to sign in until they set it up again.',
+      [member.full_name],
+    ),
+    confirmLabel: __('Reset'),
+    destructive: true,
+  })
+  if (confirmed) await resetMember(member.name)
 }
 
-async function submitReset() {
-  if (!resetTarget.value || resetReason.value.trim().length < 5 || resetUser.isPending) return
-  const targetName = resetTarget.value.name
-  const reason = resetReason.value.trim()
-  resetError.value = ''
+async function resetMember(user: string) {
   try {
-    resetResult.value = await resetUser.run({ user: targetName, reason })
+    await resetUser.run({ user })
     toast.success(__('Two-factor authentication reset'))
   } catch (error) {
     if (needsReauth(error)) {
-      pendingAction.value = submitReset
+      pendingAction.value = () => resetMember(user)
       reauthOpen.value = true
       return
     }
-    resetError.value = error instanceof Error ? error.message : __('Could not reset account')
+    toast.error(error instanceof Error ? error.message : __('Could not reset account'))
   }
 }
 
@@ -512,39 +430,23 @@ async function onReauthVerified() {
   if (action) await action()
 }
 
-const recoveryLink = computed(() => {
-  if (!resetResult.value) return ''
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  return `${origin}/login#recovery=${encodeURIComponent(resetResult.value.recovery_token)}`
-})
-
-async function copyResetLink() {
-  if (!recoveryLink.value || typeof navigator === 'undefined' || !navigator.clipboard) return
-  await navigator.clipboard.writeText(recoveryLink.value)
-  toast.success(__('Recovery link copied'))
-}
-
 function stateLabel(state: string): string {
   switch (state) {
     case 'enrolled':
       return __('Enrolled')
     case 'overdue':
       return __('Due at next sign-in')
-    case 'recovery_required':
-      return __('Recovery required')
     default:
       return __('Optional')
   }
 }
 
-function stateTheme(state: string): 'green' | 'amber' | 'red' | 'gray' {
+function stateTheme(state: string): 'green' | 'amber' | 'gray' {
   switch (state) {
     case 'enrolled':
       return 'green'
     case 'overdue':
       return 'amber'
-    case 'recovery_required':
-      return 'red'
     default:
       return 'gray'
   }

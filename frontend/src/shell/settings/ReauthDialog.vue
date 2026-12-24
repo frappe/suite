@@ -5,7 +5,7 @@
         {{ __('Verify your identity before changing account security.') }}
       </p>
 
-      <template v-if="hasPasskeys && passkeySupported">
+      <template v-if="hasPasskey && isWebAuthnSupported()">
         <Button
           class="w-full"
           variant="solid"
@@ -50,19 +50,18 @@
           autocomplete="off"
           variant="outline"
         />
-        <p v-if="enrolled && factor === 'security_key'" class="text-p-sm text-ink-gray-6">
-          {{ __('You’ll touch your security key after you confirm.') }}
-        </p>
-        <div v-if="enrolled" class="flex flex-wrap gap-1">
-          <Button
-            v-for="option in otherFactors"
-            :key="option.value"
-            variant="ghost"
-            size="sm"
-            :label="option.label"
-            @click="factor = option.value"
-          />
-        </div>
+        <Button
+          v-if="enrolled"
+          class="self-start"
+          variant="ghost"
+          size="sm"
+          :label="
+            factor === 'totp'
+              ? __('Use a recovery code instead')
+              : __('Use an authenticator code instead')
+          "
+          @click="factor = factor === 'totp' ? 'recovery' : 'totp'"
+        />
         <ErrorMessage :message="localError" />
       </form>
     </div>
@@ -84,7 +83,7 @@
 
 <script setup lang="ts">
 import { Button, Dialog, ErrorMessage, FormControl } from 'frappe-ui'
-import { computed, ref, useId, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
 import { translate as __ } from '@/platform/translation'
@@ -93,8 +92,7 @@ import { getWebAuthnAssertion, isWebAuthnCancelled, isWebAuthnSupported } from '
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{
   enrolled: boolean
-  credentials: readonly { user_verified: boolean }[]
-  passkeyOriginSupported?: boolean
+  hasPasskey?: boolean
 }>()
 const emit = defineEmits<{ verified: [] }>()
 
@@ -106,25 +104,7 @@ const localError = ref('')
 const passkeyBusy = ref(false)
 const passwordBusy = ref(false)
 
-const passkeySupported = computed(() => isWebAuthnSupported() && props.passkeyOriginSupported)
-
-const hasPasskeys = computed(() => props.credentials.some((key) => key.user_verified))
-const hasTouchOnlyKeys = computed(
-  () => passkeySupported.value && props.credentials.some((key) => !key.user_verified),
-)
-
-type Factor = 'totp' | 'recovery' | 'security_key'
-const factor = ref<Factor>('totp')
-const otherFactors = computed(() => {
-  const options: { value: Factor; label: string }[] = [
-    { value: 'totp', label: __('Use an authenticator code instead') },
-    { value: 'recovery', label: __('Use a recovery code instead') },
-  ]
-  if (hasTouchOnlyKeys.value) {
-    options.unshift({ value: 'security_key', label: __('Use a security key instead') })
-  }
-  return options.filter((option) => option.value !== factor.value)
-})
+const factor = ref<'totp' | 'recovery'>('totp')
 
 const beginWebAuthn = useMutation(api.suite.security.beginReauthWebAuthn, { silent: true })
 const reauthMutation = useMutation(api.suite.security.reauthVerify, { silent: true })
@@ -134,7 +114,7 @@ watch(open, (isOpen) => {
     password.value = ''
     totpCode.value = ''
     recoveryCode.value = ''
-    factor.value = hasTouchOnlyKeys.value ? 'security_key' : 'totp'
+    factor.value = 'totp'
     localError.value = ''
   }
 })
@@ -167,26 +147,20 @@ async function verifyWithPassword() {
   localError.value = ''
   passwordBusy.value = true
   try {
-    const factorProof = props.enrolled ? await secondFactor() : undefined
-    await reauthMutation.run({ method: 'password', password: password.value, ...factorProof })
+    await reauthMutation.run({
+      method: 'password',
+      password: password.value,
+      ...(props.enrolled &&
+        (factor.value === 'totp'
+          ? { totp_code: totpCode.value }
+          : { recovery_code: recoveryCode.value })),
+    })
     open.value = false
     emit('verified')
   } catch (error) {
-    if (!isWebAuthnCancelled(error)) {
-      localError.value = error instanceof Error ? error.message : __('Could not verify it’s you')
-    }
+    localError.value = error instanceof Error ? error.message : __('Could not verify it’s you')
   } finally {
     passwordBusy.value = false
-  }
-}
-
-async function secondFactor() {
-  if (factor.value === 'totp') return { totp_code: totpCode.value }
-  if (factor.value === 'recovery') return { recovery_code: recoveryCode.value }
-  const start = await beginWebAuthn.run({ after_password: true })
-  return {
-    challenge_id: start.challenge_id,
-    credential: await getWebAuthnAssertion(start.options),
   }
 }
 </script>
