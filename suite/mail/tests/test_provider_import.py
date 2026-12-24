@@ -5,6 +5,7 @@ mail, is a stand-in that answers as the real one does."""
 
 import hashlib
 import io
+import itertools
 import os
 import shutil
 import subprocess
@@ -29,6 +30,26 @@ OTHER = "provider-import-other@example.test"
 SUITE_LOGIN = "owner@mail.example.test"
 SUITE_PASSWORD = "suite-app-password"
 PROGRAM = b"#!/bin/sh\nexit 0\n"
+STAND_IN = """#!/bin/sh
+printf '%s\\n' "$@" > "$0.command"
+printf '%s\\n' "$VANDELAY_PASSWORD" > "$0.password"
+cat "$0.logged" >&2
+cat "$0.printed"
+{then}
+"""
+READ_LOG = """IMAP UID SEARCH ALL -> OK UID SEARCH completed. (15 ms)
+Folder "INBOX": 1,004 new, 0 vanished, 0 present
+IMAP UID FETCH 1:* (UID) -> OK UID FETCH completed. (2 ms)
+IMAP UID FETCH 101:356,400 (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]) -> OK UID FETCH completed. (103 ms)
+IMAP UID FETCH 500:509 (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]) -> NO UID FETCH failed. (9 ms)
+warning: one message was answered without its content
+"""
+WRITE_LOG = """Exporting emails
+JMAP POST https://mail.example.test/jmap/ -> 200 (6 ms)
+JMAP POST https://mail.example.test/jmap/upload/a1/ -> 200 (4 ms)
+JMAP POST https://mail.example.test/jmap/upload/a1/ -> 429 (4 ms)
+JMAP POST https://mail.example.test/jmap/upload/a1/ -> 200 (5 ms)
+"""
 EXPORTED = """
 Exported from /srv/archive.sqlite
 
@@ -42,9 +63,13 @@ Exported from /srv/archive.sqlite
 def finished(status: int = 0, *, created: int = 4, matched: int = 1, failed: int = 0) -> vandelay.Run:
     counts = {
         "Mailboxes": {"Created": 2, "Matched": 5, "Failed": 0},
-        "Emails": {"Created": created, "Matched": matched, "Failed": failed},
+        "Emails": {"Created": created, "Fetched": created, "Matched": matched, "Failed": failed},
     }
     return vandelay.Run(status, counts if status in (0, 5) else {}, "printed by vandelay")
+
+
+def counted(*, new: int = 4, present: int = 0) -> vandelay.Run:
+    return vandelay.Run(0, {"Emails": {"New": new, "Vanished": 0, "Present": present}}, "")
 
 
 class TestProviderImport(IntegrationTestCase):
@@ -66,6 +91,7 @@ class TestProviderImport(IntegrationTestCase):
         ).db_insert()
         self.addCleanup(self.remove_what_was_made)
 
+        self.count = self.patch(vandelay, "count", return_value=counted())
         self.read = self.patch(vandelay, "read", side_effect=self.keep_an_archive)
         self.write = self.patch(vandelay, "write", return_value=finished())
         self.enqueue = self.patch(transfer, "enqueue")
@@ -95,7 +121,7 @@ class TestProviderImport(IntegrationTestCase):
         frappe.db.delete("__Auth", {"doctype": "User Settings", "name": self.settings})
         frappe.db.commit()
 
-    def keep_an_archive(self, source, password, archive, *, timeout) -> vandelay.Run:
+    def keep_an_archive(self, source, password, archive, *, timeout, watch) -> vandelay.Run:
         with open(archive, "w") as file:
             file.write("archive")
         return finished()
@@ -131,9 +157,44 @@ class TestProviderImport(IntegrationTestCase):
         self.assertIsNone(doc.get_password("password", raise_exception=False))
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
 
+    def test_a_running_import_says_how_far_it_is_and_when_its_step_should_end(self) -> None:
+        name = self.start()
+        seen = {}
+
+        def read_two_of_four(source, password, archive, *, timeout, watch) -> vandelay.Run:
+            watch(2)
+            seen["reading"] = self.row(name)
+            return finished(created=4)
+
+        def write_three_of_five(target, password, archive, *, timeout, watch) -> vandelay.Run:
+            seen["read"] = self.row(name)
+            watch(3)
+            seen["copying"] = self.row(name)
+            return finished(created=5, matched=0)
+
+        self.count.return_value = counted(new=4, present=1)
+        self.read.side_effect = read_two_of_four
+        self.write.side_effect = write_three_of_five
+        self.patch(transfer, "time", monotonic=mock.Mock(side_effect=itertools.count(0, 30).__next__))
+        provider_import.run(name)
+
+        def progress(row: dict) -> tuple:
+            return row["stage"], row["messages_found"], row["messages_read"], row["messages_written"]
+
+        self.assertEqual(progress(seen["reading"]), ("Reading", 5, 3, 0))
+        self.assertEqual(seen["reading"]["progress"], 30)
+        self.assertIn(seen["reading"]["seconds_left"], (29, 30))
+        self.assertEqual(progress(seen["read"]), ("Copying", 5, 5, 0))
+        self.assertEqual((seen["read"]["progress"], seen["read"]["seconds_left"]), (50, None))
+        self.assertEqual(progress(seen["copying"]), ("Copying", 5, 5, 3))
+        self.assertEqual(seen["copying"]["progress"], 80)
+        self.assertIn(seen["copying"]["seconds_left"], (19, 20))
+        done = self.row(name)
+        self.assertEqual(progress(done), ("", 5, 5, 5))
+        self.assertEqual((done["status"], done["progress"], done["seconds_left"]), ("Completed", 100, None))
+
     def test_a_refused_sign_in_fails_and_resumes_with_a_new_password(self) -> None:
-        self.read.side_effect = None
-        self.read.return_value = finished(vandelay.ExitStatus.CONNECTION)
+        self.count.return_value = finished(vandelay.ExitStatus.CONNECTION)
         name = self.start()
         provider_import.run(name)
 
@@ -141,7 +202,8 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual((row["status"], row["failure"]), ("Failed", "Provider Refused"))
         self.write.assert_not_called()
 
-        self.read.return_value = finished()
+        self.read.assert_not_called()
+        self.count.return_value = counted()
         provider_import.resume(user=OWNER, name=name, password="second-app-password")
         self.assertEqual(self.row(name)["status"], "Queued")
         provider_import.run(name)
@@ -330,35 +392,68 @@ class TestVandelay(UnitTestCase):
         self.assertEqual(counts["Mailboxes"]["Created"], 2)
 
     def test_the_password_travels_in_the_environment_not_the_command(self) -> None:
-        printed = subprocess.CompletedProcess([], 0, stdout=EXPORTED, stderr="")
+        program = self.stand_in(printed=EXPORTED)
         source = sources.Source("imap.example.com", 993, "me@example.com")
-        with (
-            mock.patch.object(vandelay, "get_binary", return_value="/usr/local/bin/vandelay"),
-            mock.patch.object(vandelay.subprocess, "run", return_value=printed) as run,
-        ):
-            vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=60)
 
-        command = run.call_args.args[0]
+        vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=60)
+
+        with open(f"{program}.command") as file:
+            command = file.read().splitlines()
         self.assertEqual(
-            command[:5],
-            [
-                "/usr/local/bin/vandelay",
-                "import",
-                "imap",
-                "--url=imaps://imap.example.com:993",
-                "--auth-basic=me@example.com",
-            ],
+            command[:4],
+            ["import", "imap", "--url=imaps://imap.example.com:993", "--auth-basic=me@example.com"],
         )
         self.assertEqual(command[-1], "/srv/archive.sqlite")
-        self.assertNotIn("app-password", " ".join(command))
-        self.assertEqual(run.call_args.kwargs["env"]["VANDELAY_PASSWORD"], "app-password")
+        self.assertNotIn("app-password", command)
+        with open(f"{program}.password") as file:
+            self.assertEqual(file.read().strip(), "app-password")
 
     def test_a_run_that_prints_no_counts_is_not_taken_for_a_success(self) -> None:
-        silent = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        self.stand_in(printed="")
         target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
-        with (
-            mock.patch.object(vandelay, "get_binary", return_value="/usr/local/bin/vandelay"),
-            mock.patch.object(vandelay.subprocess, "run", return_value=silent),
-            self.assertRaises(vandelay.SummaryMissingError),
-        ):
+
+        with self.assertRaises(vandelay.SummaryMissingError):
             vandelay.write(target, "app-password", "/srv/archive.sqlite", timeout=60)
+
+    def test_a_step_is_followed_by_the_messages_its_log_reports_done(self) -> None:
+        source = sources.Source("imap.example.com", 993, "me@example.com")
+        target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
+        heard = {"read": [], "written": []}
+
+        self.stand_in(printed=EXPORTED, logged=READ_LOG)
+        read = vandelay.read(
+            source, "app-password", "/srv/archive.sqlite", timeout=60, watch=heard["read"].append
+        )
+        self.stand_in(printed=EXPORTED, logged=WRITE_LOG)
+        vandelay.write(
+            target, "app-password", "/srv/archive.sqlite", timeout=60, watch=heard["written"].append
+        )
+
+        self.assertEqual(heard, {"read": [257], "written": [2]})
+        self.assertIn('Folder "INBOX": 1,004 new', read.output)
+        self.assertIn("warning: one message was answered without its content", read.output)
+        self.assertNotIn("UID FETCH", read.output)
+
+    def test_a_step_that_outlasts_its_time_is_stopped(self) -> None:
+        self.stand_in(printed=EXPORTED, then="exec sleep 30")
+        source = sources.Source("imap.example.com", 993, "me@example.com")
+
+        with self.assertRaises(subprocess.TimeoutExpired):
+            vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=0.2)
+
+    def stand_in(self, *, printed: str, logged: str = "", then: str = "exit 0") -> str:
+        """A program in Vandelay's place: it notes how it was run, then logs and prints as told."""
+
+        directory = tempfile.mkdtemp(prefix="vandelay-stand-in-")
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        program = os.path.join(directory, "vandelay")
+        for suffix, text in ((".printed", printed), (".logged", logged)):
+            with open(program + suffix, "w") as file:
+                file.write(text)
+        with open(program, "w") as file:
+            file.write(STAND_IN.format(then=then))
+        os.chmod(program, 0o755)
+        patcher = mock.patch.object(vandelay, "get_binary", return_value=program)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return program

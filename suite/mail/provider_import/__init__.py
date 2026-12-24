@@ -10,6 +10,9 @@ resumed, never started over.
   this machine,
   the account already has an import under way, or the source is malformed; ``frappe.PermissionError``
   when the account or the import is not the person's own. Neither commits.
+- A row under way says how far it is: ``progress`` out of a hundred over the whole import, the
+  messages found, read and written, and ``seconds_left`` for the step it is in, which is None
+  until that step has a pace to go by.
 - The provider password is kept encrypted until the import completes or its row is deleted, and
   is dropped with the archive a week after a failure nobody resumed.
 - ``run`` and ``expire`` are job entry points: they commit as they go.
@@ -20,6 +23,7 @@ from typing import TypedDict
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import now_datetime, time_diff_in_seconds
 
 from suite.mail.provider_import.sources import PROVIDERS, Provider
 
@@ -51,6 +55,11 @@ FIELDS = (
     "messages_copied",
     "messages_skipped",
     "messages_failed",
+    "progress",
+    "messages_found",
+    "messages_read",
+    "messages_written",
+    "estimated_end",
     "creation",
     "completed_at",
 )
@@ -68,6 +77,11 @@ class ProviderImport(TypedDict):
     messages_copied: int
     messages_skipped: int
     messages_failed: int
+    progress: int
+    messages_found: int
+    messages_read: int
+    messages_written: int
+    seconds_left: int | None
     creation: str
     completed_at: str | None
 
@@ -202,6 +216,7 @@ def _own(user: str, name: str) -> Document:
 
 def _shape(row: Document | frappe._dict) -> ProviderImport:
     completed_at = row.get("completed_at")
+    estimated_end = row.get("estimated_end")
     return ProviderImport(
         name=row.get("name"),
         account=row.get("account"),
@@ -214,6 +229,13 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         messages_copied=row.get("messages_copied") or 0,
         messages_skipped=row.get("messages_skipped") or 0,
         messages_failed=row.get("messages_failed") or 0,
+        progress=int(row.get("progress") or 0),
+        messages_found=row.get("messages_found") or 0,
+        messages_read=row.get("messages_read") or 0,
+        messages_written=row.get("messages_written") or 0,
+        seconds_left=max(int(time_diff_in_seconds(estimated_end, now_datetime())), 0)
+        if estimated_end
+        else None,
         creation=str(row.get("creation")),
         completed_at=str(completed_at) if completed_at else None,
     )

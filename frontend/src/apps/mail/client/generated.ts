@@ -4969,6 +4969,11 @@ export type GetProviderImportsOutputProviderImport = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
   creation: string
   completed_at: string | null
 }
@@ -5023,6 +5028,11 @@ export type StartProviderImportOutput = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
   creation: string
   completed_at: string | null
 }
@@ -5063,6 +5073,11 @@ export type ResumeProviderImportOutput = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
   creation: string
   completed_at: string | null
 }

@@ -13199,6 +13199,33 @@
                 "title": "Messages Failed",
                 "type": "integer"
               },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "messages_found": {
+                "title": "Messages Found",
+                "type": "integer"
+              },
+              "messages_read": {
+                "title": "Messages Read",
+                "type": "integer"
+              },
+              "messages_written": {
+                "title": "Messages Written",
+                "type": "integer"
+              },
+              "seconds_left": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Seconds Left"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -13227,6 +13254,11 @@
               "messages_copied",
               "messages_skipped",
               "messages_failed",
+              "progress",
+              "messages_found",
+              "messages_read",
+              "messages_written",
+              "seconds_left",
               "creation",
               "completed_at"
             ],
@@ -13382,6 +13414,33 @@
             "title": "Messages Failed",
             "type": "integer"
           },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages_written": {
+            "title": "Messages Written",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13410,6 +13469,11 @@
           "messages_copied",
           "messages_skipped",
           "messages_failed",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages_written",
+          "seconds_left",
           "creation",
           "completed_at"
         ],
@@ -13512,6 +13576,33 @@
             "title": "Messages Failed",
             "type": "integer"
           },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages_written": {
+            "title": "Messages Written",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13540,6 +13631,11 @@
           "messages_copied",
           "messages_skipped",
           "messages_failed",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages_written",
+          "seconds_left",
           "creation",
           "completed_at"
         ],

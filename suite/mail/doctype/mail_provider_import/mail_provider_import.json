@@ -17,9 +17,14 @@
   "status",
   "stage",
   "failure",
+  "progress",
+  "estimated_end",
   "column_break_times",
   "started_at",
   "completed_at",
+  "messages_found",
+  "messages_read",
+  "messages_written",
   "section_break_counts",
   "folders_created",
   "messages_copied",
@@ -128,6 +133,23 @@
    "read_only": 1
   },
   {
+   "fieldname": "progress",
+   "fieldtype": "Percent",
+   "label": "Progress",
+   "no_copy": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "Every message is read once and written once."
+  },
+  {
+   "fieldname": "estimated_end",
+   "fieldtype": "Datetime",
+   "label": "Current Step Should End At",
+   "no_copy": 1,
+   "read_only": 1,
+   "description": "At the pace the step has kept so far."
+  },
+  {
    "fieldname": "column_break_times",
    "fieldtype": "Column Break"
   },
@@ -144,6 +166,30 @@
    "label": "Completed At",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "messages_found",
+   "fieldtype": "Int",
+   "label": "Messages Found",
+   "no_copy": 1,
+   "read_only": 1,
+   "non_negative": 1
+  },
+  {
+   "fieldname": "messages_read",
+   "fieldtype": "Int",
+   "label": "Messages Read",
+   "no_copy": 1,
+   "read_only": 1,
+   "non_negative": 1
+  },
+  {
+   "fieldname": "messages_written",
+   "fieldtype": "Int",
+   "label": "Messages Written",
+   "no_copy": 1,
+   "read_only": 1,
+   "non_negative": 1
   },
   {
    "fieldname": "section_break_counts",
@@ -202,7 +248,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 12:00:00.000000",
+ "modified": "2026-12-24 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Provider Import",

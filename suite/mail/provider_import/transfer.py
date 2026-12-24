@@ -4,7 +4,9 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 import frappe
@@ -21,6 +23,8 @@ TIMEOUT = 6 * 60 * 60
 JOB_GRACE = 5 * 60
 ARCHIVE_KEPT_DAYS = 7
 ACTIVE = ("Queued", "In Progress")
+ENDED = (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL)
+ALMOST_DONE = 99
 
 Failure = Literal["Provider Refused", "Incomplete", "Timed Out", "Unexpected"]
 
@@ -53,7 +57,9 @@ def run(name: str) -> None:
     doc = frappe.get_doc(DOCTYPE, name)
     if doc.status != "Queued":
         return
-    record(doc, status="In Progress", stage="Reading", started_at=now_datetime(), failure="")
+    record(
+        doc, status="In Progress", stage="Reading", started_at=now_datetime(), failure="", estimated_end=None
+    )
     try:
         outcome = transfer(doc, time.monotonic() + TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -65,17 +71,14 @@ def run(name: str) -> None:
 
 
 def transfer(doc: Document, deadline: float) -> Outcome:
-    archive = os.path.join(get_directory(doc.name, create=True), "archive.sqlite")
-    source = Source(doc.host, doc.port, doc.email_address)
-    password = doc.get_password("password")
-    read = vandelay.read(source, password, archive, timeout=deadline - time.monotonic())
-    if read.status not in (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL):
+    path = os.path.join(get_directory(doc.name, create=True), "archive.sqlite")
+    read = read_from_provider(doc, path, deadline)
+    if read.status not in ENDED:
         refused = read.status == vandelay.ExitStatus.CONNECTION
         return Outcome(failure="Provider Refused" if refused else "Unexpected", log=read.output)
 
-    record(doc, stage="Copying")
-    written = write_into_account(doc, archive, deadline)
-    if written.status not in (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL):
+    written = write_into_account(doc, path, deadline)
+    if written.status not in ENDED:
         return Outcome(failure="Unexpected", log=written.output)
     partial = vandelay.ExitStatus.PARTIAL in (read.status, written.status)
     return Outcome(
@@ -88,7 +91,34 @@ def transfer(doc: Document, deadline: float) -> Outcome:
     )
 
 
-def write_into_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
+def read_from_provider(doc: Document, path: str, deadline: float) -> vandelay.Run:
+    """Counts the messages at the provider, then reads them into the archive.
+
+    The count is what the progress of the whole import is measured against. A count the provider
+    refuses is returned as it is: the read would be refused the same way.
+    """
+
+    source = Source(doc.host, doc.port, doc.email_address)
+    password = doc.get_password("password")
+    counted = vandelay.count(source, password, path, timeout=deadline - time.monotonic())
+    if counted.status not in ENDED:
+        return counted
+    held = counted.count("Emails", "Present")
+    note(doc, messages_found=held + counted.count("Emails", "New"), messages_read=held)
+    read = vandelay.read(
+        source,
+        password,
+        path,
+        timeout=deadline - time.monotonic(),
+        watch=follow(doc, "messages_read"),
+    )
+    if read.status in ENDED:
+        held += read.count("Emails", "Fetched")
+        note(doc, messages_found=held, messages_read=held, estimated_end=None)
+    return read
+
+
+def write_into_account(doc: Document, path: str, deadline: float) -> vandelay.Run:
     """Writes the archive into the account with new-mail notices held back, then has Suite read
     the account afresh: the mail arrived around Suite's own cache."""
 
@@ -103,15 +133,58 @@ def write_into_account(doc: Document, archive: str, deadline: float) -> vandelay
     settings = frappe.get_doc("User Settings", {"user": doc.user})
     url, verify_ssl = get_config(("server_url", "verify_ssl"))
     target = vandelay.Target(url, settings.username, doc.account, bool(verify_ssl))
+    record(doc, stage="Copying")
     freeze_jmap_push_notifications(doc.user)
     try:
-        return vandelay.write(
-            target, settings.get_password("app_password"), archive, timeout=deadline - time.monotonic()
+        written = vandelay.write(
+            target,
+            settings.get_password("app_password"),
+            path,
+            timeout=deadline - time.monotonic(),
+            watch=follow(doc, "messages_written"),
         )
     finally:
         unfreeze_jmap_push_notifications(doc.user)
         invalidate_jmap_mailboxes_cache(doc.account)
         clear_sync_state(doc.account, type="email")
+    if written.status == vandelay.ExitStatus.OK:
+        note(doc, messages_written=doc.messages_found)
+    return written
+
+
+def follow(doc: Document, moving: str) -> Callable[[int], None]:
+    """What a running step calls with the messages it has moved, to record how far the import is.
+
+    ``moving`` is the count the step adds to: an import that is resumed carries on from what its
+    earlier run recorded. The time left is for the step alone, at the pace it has kept so far:
+    how fast the next step goes is not known until it starts.
+    """
+
+    started = time.monotonic()
+    first = doc.get(moving) or 0
+
+    def watch(moved: int) -> None:
+        done = min(first + moved, doc.messages_found)
+        left = (doc.messages_found - done) * (time.monotonic() - started) / moved
+        ends_at = add_to_date(now_datetime(), seconds=round(left)) if left else None
+        note(doc, **{moving: done}, estimated_end=ends_at)
+
+    return watch
+
+
+def note(doc: Document, **values: int | datetime | None) -> None:
+    """Records ``values`` with how far they put the import.
+
+    Every message is read once and written once, so the whole import is twice the messages found.
+    Only an import that completed is at a hundred percent.
+    """
+
+    found, read, written = (
+        values.get(count, doc.get(count)) or 0
+        for count in ("messages_found", "messages_read", "messages_written")
+    )
+    progress = min(50 * (read + written) // found, ALMOST_DONE) if found else 0
+    record(doc, progress=progress, **values)
 
 
 def finish(doc: Document, outcome: Outcome) -> None:
@@ -122,6 +195,8 @@ def finish(doc: Document, outcome: Outcome) -> None:
         status="Failed" if outcome.failure else "Completed",
         stage="",
         completed_at=now_datetime(),
+        estimated_end=None,
+        progress=doc.progress if outcome.failure else 100,
         failure=outcome.failure or "",
         folders_created=outcome.folders_created,
         messages_copied=outcome.messages_copied,
@@ -132,10 +207,10 @@ def finish(doc: Document, outcome: Outcome) -> None:
 
 
 def record(doc: Document, **values: object) -> None:
-    """Saves ``values`` at once and tells the person's open windows, so a long import shows where
-    it is while it runs."""
+    """Saves ``values`` at once and tells every open window, so a long import shows where it is
+    while it runs."""
 
-    doc.db_set(values, commit=True)
+    doc.db_set(values, notify=True, commit=True)
     frappe.publish_realtime(EVENT, {"name": doc.name, "status": doc.status}, user=doc.user)
 
 
