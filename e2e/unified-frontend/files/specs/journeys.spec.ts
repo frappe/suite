@@ -179,7 +179,9 @@ test("a share link still opens after logout while private folders require sign-i
 		await expect(page.getByText(inside.title, { exact: true })).toBeVisible();
 		await expect(page.getByTestId("guest-frame")).toHaveCount(0);
 		await page.getByRole("button", { name: "Account", exact: true }).click();
+		const reloaded = page.waitForEvent("load");
 		await page.getByRole("menuitem", { name: "Log out", exact: true }).click();
+		await reloaded;
 		await expect
 			.poll(async () => (await context.cookies()).find((cookie) => cookie.name === "user_id")?.value)
 			.toBe("Guest");

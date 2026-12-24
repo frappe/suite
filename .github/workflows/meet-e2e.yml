@@ -133,6 +133,16 @@ jobs:
           path: flock
           persist-credentials: false
 
+      - name: Restore Flock caches
+        id: flock-cache
+        background: true
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            flock/.dev/ci-control
+            flock/node_modules
+          key: meet-flock-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flock/yarn.lock', 'flock/scripts/ci-control-setup.sh', 'flock/scripts/control-requirements.lock') }}
+
       - name: Setup Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -149,6 +159,11 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
+
+      - name: Setup uv for Flock
+        uses: astral-sh/setup-uv@61cb8a9741eeb8a550a1b8544337180c0fc8476b # v7.2.0
+        with:
+          enable-cache: false
 
       - name: Add to Hosts
         run: echo "127.0.0.1 meet.localhost" | sudo tee -a /etc/hosts
@@ -190,6 +205,9 @@ jobs:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
               path: /home/runner/.cache/e2e-sites/meet.localhost
 
+      - name: Wait for the Flock caches
+        wait: flock-cache
+
       - parallel:
           - name: Ensure E2E frontend assets
             env:
@@ -204,6 +222,19 @@ jobs:
               POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
               ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && '1' || '0' }}
             run: bash .github/scripts/e2e-configure-site.sh
+
+          - name: Setup Flock for E2E
+            working-directory: ${{ github.workspace }}/flock
+            env:
+              MEDIASOUP_WORKER_BIN: ${{ github.workspace }}/flock/node_modules/mediasoup/worker/out/Release/mediasoup-worker
+              ONNXRUNTIME_NODE_INSTALL: skip
+            run: |
+              bash scripts/ci-control-setup.sh
+              if [[ "${{ steps.flock-cache.outputs.cache-hit }}" != "true" || ! -x "$MEDIASOUP_WORKER_BIN" || ! -d node_modules/.bin ]]; then
+                yarn install --frozen-lockfile --non-interactive --check-files --ignore-engines
+                ./scripts/fetch-mediasoup.sh
+              fi
+              yarn --ignore-engines build
 
       - parallel:
           - name: Save built frontend assets cache
@@ -230,12 +261,14 @@ jobs:
 
       - name: Restore Playwright Firefox cache
         id: firefox-cache
+        if: github.event_name != 'pull_request'
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: meet-playwright-firefox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/yarn.lock') }}
 
       - name: Install Playwright Firefox
+        if: github.event_name != 'pull_request'
         working-directory: ${{ github.workspace }}/e2e
         run: |
           if [[ "${{ steps.firefox-cache.outputs.cache-hit }}" != "true" ]] || ! compgen -G "${HOME}/.cache/ms-playwright/firefox-*" >/dev/null; then
@@ -254,33 +287,6 @@ jobs:
         if: runner.environment == 'github-hosted'
         working-directory: ${{ github.workspace }}/e2e
         run: yarn playwright install-deps chromium
-
-      - name: Restore Flock caches
-        id: flock-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            flock/.dev/ci-control
-            flock/node_modules
-          key: meet-flock-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flock/yarn.lock', 'flock/scripts/ci-control-setup.sh', 'flock/scripts/control-requirements.lock') }}
-
-      - name: Setup uv for Flock
-        uses: astral-sh/setup-uv@61cb8a9741eeb8a550a1b8544337180c0fc8476b # v7.2.0
-        with:
-          enable-cache: false
-
-      - name: Setup Flock for E2E
-        working-directory: ${{ github.workspace }}/flock
-        env:
-          MEDIASOUP_WORKER_BIN: ${{ github.workspace }}/flock/node_modules/mediasoup/worker/out/Release/mediasoup-worker
-          ONNXRUNTIME_NODE_INSTALL: skip
-        run: |
-          bash scripts/ci-control-setup.sh
-          if [[ "${{ steps.flock-cache.outputs.cache-hit }}" != "true" || ! -x "$MEDIASOUP_WORKER_BIN" || ! -d node_modules/.bin ]]; then
-            yarn install --frozen-lockfile --non-interactive --check-files --ignore-engines
-            ./scripts/fetch-mediasoup.sh
-          fi
-          yarn --ignore-engines build
 
       - name: Save Flock caches
         if: steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
@@ -324,7 +330,7 @@ jobs:
 
       - name: Run E2E Tests
         working-directory: ${{ github.workspace }}/e2e
-        run: yarn test:meet
+        run: yarn test:meet ${{ github.event_name == 'pull_request' && '--project=chromium' || '' }}
         env:
           BASE_URL: http://meet.localhost:8000
           FLOCK_URL: http://127.0.0.1:7880
@@ -345,6 +351,7 @@ jobs:
             e2e/meet/test-results/
             e2e/meet/results.xml
             ${{ runner.temp }}/pilot.log
+            ${{ runner.temp }}/web.log
             ${{ runner.temp }}/flock-gateway.log
           compression-level: 1
           retention-days: 14
