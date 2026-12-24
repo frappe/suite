@@ -13,7 +13,7 @@ Written December 2026. The decision was carried out:
 
 - **Sheets runs on server sync.** The server saves the changes in one order. Every browser opens a sheet from a saved copy and the changes after it, with IronCalc in a Web Worker. The code is in `suite/sheets/sync/` and `frontend/src/apps/sheets/sync/`.
 - **The browser has no Yjs editor.** Since [#2017](https://github.com/frappe/suite/pull/2017) the editor does not open an old sheet and does not read a Yjs document. A sheet that has not moved shows a notice. The user can download it as .xlsx and import it again.
-- **Old Yjs data and the code that reads it are kept on purpose,** as a fallback. `frontend/src/apps/sheets/collab/` holds the readers. They read an old Yjs sheet so that a job can move it to server sync. The old tables stay in the database. A later change may remove them, after a backup. A version saved before the move is not shown in the browser: its preview asks the user to make a copy, and the server converts that version for the copy.
+- **Old Yjs data and the code that reads it are kept on purpose,** as a fallback. `frontend/src/apps/sheets/collab/` holds the readers. They read an old Yjs sheet so that a job can move it to server sync. The old tables stay in the database. They are kept so that Sheets can fall back to them. A later change may remove them, after a backup. A version saved before the move is not shown in the browser: its preview asks the user to make a copy, and the server converts that version for the copy.
 - **Writer and Slides stay on Yjs.** Nothing here touches the shared content layer.
 
 The steps in [The work, in order](#the-work-in-order) have a note on each.
@@ -181,7 +181,7 @@ Each step has its status in December 2026.
 5. The browser: apply and send changes, undo, cut, paste, sort, offline. **Done:** `frontend/src/apps/sheets/sync/`.
 6. A hand test, and the test with several people on a big sheet. These are tests, so the code does not show them.
 7. Move existing sheets in small groups, smallest first. A sheet with any difference stays where it is. **Runs as a job:** after an update, a site queues the convert of its other sheets. A sheet that cannot move stays unmoved.
-8. Remove Yjs from Sheets. **In two parts.** The browser part is done (#2017). The server part, which removes the writers of the old storage, is in progress. The readers of old data stay, as the section "Where things stand" says.
+8. Remove Yjs from Sheets. **In two parts.** The browser part is done (#2017). The server part ([#2058](https://github.com/frappe/suite/pull/2058)) stopped every writer of the old storage: a new sheet, an import and a copy start on server sync only, and the setting `sheets_new_sync` is gone. The old data, the convert job and the readers stay on purpose, as the section "Where things stand" says. Deleting the old data is parked.
 
 ## Hard to reverse
 
