@@ -414,8 +414,7 @@ const enrolledCount = computed(
 
 const PENDING_STATES = ['in_grace', 'overdue', 'recovery_required']
 const pendingCount = computed(
-  () =>
-    overview.data?.users.filter((member) => PENDING_STATES.includes(member.state)).length ?? 0,
+  () => overview.data?.users.filter((member) => PENDING_STATES.includes(member.state)).length ?? 0,
 )
 
 const filterOptions = computed<readonly { value: MemberFilter; label: string; count: number }[]>(

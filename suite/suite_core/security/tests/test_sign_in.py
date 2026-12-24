@@ -75,7 +75,10 @@ class TestSignIn(IntegrationTestCase):
 
     def _enroll_key(self, key: SoftwareKey, *, user: str | None = None, mode: str = "passkey") -> None:
         user = user or self.user
-        with patch.object(challenges, "has_fresh_proof", return_value=True):
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=True),
+            patch("frappe.get_request_header", return_value=""),
+        ):
             setup = security.begin_webauthn_registration(user, mode=mode, origin=key.origin)
             security.finish_webauthn_registration(
                 user,

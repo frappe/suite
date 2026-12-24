@@ -70,6 +70,7 @@ function decodeDescriptor(entry: JsonDescriptor): PublicKeyCredentialDescriptor 
 export async function createWebAuthnCredential(
   rawOptions: unknown,
 ): Promise<Record<string, unknown>> {
+  // SAFETY: Suite's own server builds these with py_webauthn, which follows the WebAuthn JSON format.
   const options = rawOptions as JsonCreationOptions
   const publicKey: PublicKeyCredentialCreationOptions = {
     ...options,
@@ -103,9 +104,8 @@ export async function createWebAuthnCredential(
   }
 }
 
-export async function getWebAuthnAssertion(
-  rawOptions: unknown,
-): Promise<Record<string, unknown>> {
+export async function getWebAuthnAssertion(rawOptions: unknown): Promise<Record<string, unknown>> {
+  // SAFETY: Suite's own server builds these with py_webauthn, which follows the WebAuthn JSON format.
   const options = rawOptions as JsonRequestOptions
   const publicKey: PublicKeyCredentialRequestOptions = {
     ...options,

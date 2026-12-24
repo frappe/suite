@@ -688,7 +688,6 @@ export type SecurityLoginConfigGetOutput = {
   login_label: string
   email_link_enabled: boolean
   passkey_supported: boolean
-  rp_id: string
   trusted_sign_in_url: string
   social_providers: Array<SecurityLoginConfigGetOutputSocialLoginProvider>
 }
@@ -972,25 +971,21 @@ export type SecurityStatusGetOutputCredentialSummary = {
   user_verified: boolean
   created_at: string
   last_used_at: string | null
-  transports: Array<string>
 }
 
 export type SecurityStatusGetInput = Record<string, never>
 
 export type SecurityStatusGetOutput = {
   enrolled: boolean
-  policy: 'Optional' | 'Admins only' | 'Everyone'
   subject_to_policy: boolean
   state: 'recovery_required' | 'enrolled' | 'overdue' | 'in_grace' | 'optional'
   grace_deadline: string | null
   admin_recovery_required: boolean
-  has_fresh_proof: boolean
   totp_enabled: boolean
   frappe_totp_enabled: boolean
   recovery_codes_remaining: number
   credentials: Array<SecurityStatusGetOutputCredentialSummary>
   passkey_supported: boolean
-  rp_id: string
   trusted_sign_in_url: string
 }
 
@@ -1179,13 +1174,11 @@ export type SecurityWebauthnRegisterFinishOutputCredentialSummary = {
   user_verified: boolean
   created_at: string
   last_used_at: string | null
-  transports: Array<string>
 }
 
 export type SecurityWebauthnRegisterFinishInput = {
   challenge_id: string
   credential: { [key: string]: unknown }
-  label?: string
 }
 
 export type SecurityWebauthnRegisterFinishOutput = {
@@ -1342,7 +1335,6 @@ export type SecurityTotpBeginInput = Record<string, never>
 export type SecurityTotpBeginOutput = {
   challenge_id: string
   secret: string
-  otpauth_uri: string
   qr_svg_data_uri: string
 }
 
@@ -1508,10 +1500,6 @@ export type SecurityAdminPolicyGetInput = Record<string, never>
 export type SecurityAdminPolicyGetOutput = {
   policy: 'Optional' | 'Admins only' | 'Everyone'
   grace_days: number
-  rp_id: string
-  allowed_origins: Array<string>
-  trusted_sign_in_url: string
-  actor_can_enforce: boolean
   users: Array<SecurityAdminPolicyGetOutputAdminUserSecurityRow>
 }
 
@@ -1539,8 +1527,6 @@ const operationSecurityAdminPolicyGet: QueryRef<
 export type SecurityAdminPolicyPatchInput = {
   policy: 'Optional' | 'Admins only' | 'Everyone'
   grace_days: number
-  rp_id?: string | null
-  allowed_origins?: Array<string> | null
 }
 
 export type SecurityAdminPolicyPatchOutput = { ok: boolean }
@@ -1750,7 +1736,6 @@ export type AccountGetOutputAccount = {
   is_mail_directory_configured: boolean
   must_change_password: boolean
   security_enrollment_required: boolean
-  security_grace_deadline: string | null
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
@@ -1804,7 +1789,6 @@ export type AccountPatchOutput = {
   is_mail_directory_configured: boolean
   must_change_password: boolean
   security_enrollment_required: boolean
-  security_grace_deadline: string | null
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean

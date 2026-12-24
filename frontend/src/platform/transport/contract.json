@@ -2181,10 +2181,6 @@
             "title": "Passkey Supported",
             "type": "boolean"
           },
-          "rp_id": {
-            "title": "Rp Id",
-            "type": "string"
-          },
           "trusted_sign_in_url": {
             "title": "Trusted Sign In Url",
             "type": "string"
@@ -2204,7 +2200,6 @@
           "login_label",
           "email_link_enabled",
           "passkey_supported",
-          "rp_id",
           "trusted_sign_in_url",
           "social_providers"
         ],
@@ -2853,13 +2848,6 @@
                   }
                 ],
                 "title": "Last Used At"
-              },
-              "transports": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Transports",
-                "type": "array"
               }
             },
             "required": [
@@ -2868,8 +2856,7 @@
               "is_passkey",
               "user_verified",
               "created_at",
-              "last_used_at",
-              "transports"
+              "last_used_at"
             ],
             "title": "CredentialSummary",
             "type": "object"
@@ -2879,15 +2866,6 @@
           "enrolled": {
             "title": "Enrolled",
             "type": "boolean"
-          },
-          "policy": {
-            "enum": [
-              "Optional",
-              "Admins only",
-              "Everyone"
-            ],
-            "title": "Policy",
-            "type": "string"
           },
           "subject_to_policy": {
             "title": "Subject To Policy",
@@ -2919,10 +2897,6 @@
             "title": "Admin Recovery Required",
             "type": "boolean"
           },
-          "has_fresh_proof": {
-            "title": "Has Fresh Proof",
-            "type": "boolean"
-          },
           "totp_enabled": {
             "title": "Totp Enabled",
             "type": "boolean"
@@ -2946,10 +2920,6 @@
             "title": "Passkey Supported",
             "type": "boolean"
           },
-          "rp_id": {
-            "title": "Rp Id",
-            "type": "string"
-          },
           "trusted_sign_in_url": {
             "title": "Trusted Sign In Url",
             "type": "string"
@@ -2957,18 +2927,15 @@
         },
         "required": [
           "enrolled",
-          "policy",
           "subject_to_policy",
           "state",
           "grace_deadline",
           "admin_recovery_required",
-          "has_fresh_proof",
           "totp_enabled",
           "frappe_totp_enabled",
           "recovery_codes_remaining",
           "credentials",
           "passkey_supported",
-          "rp_id",
           "trusted_sign_in_url"
         ],
         "title": "AccountSecurityStatus",
@@ -3232,10 +3199,6 @@
             "additionalProperties": true,
             "title": "Credential",
             "type": "object"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
           }
         },
         "required": [
@@ -3279,13 +3242,6 @@
                   }
                 ],
                 "title": "Last Used At"
-              },
-              "transports": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Transports",
-                "type": "array"
               }
             },
             "required": [
@@ -3294,8 +3250,7 @@
               "is_passkey",
               "user_verified",
               "created_at",
-              "last_used_at",
-              "transports"
+              "last_used_at"
             ],
             "title": "CredentialSummary",
             "type": "object"
@@ -3496,10 +3451,6 @@
             "title": "Secret",
             "type": "string"
           },
-          "otpauth_uri": {
-            "title": "Otpauth Uri",
-            "type": "string"
-          },
           "qr_svg_data_uri": {
             "title": "Qr Svg Data Uri",
             "type": "string"
@@ -3508,7 +3459,6 @@
         "required": [
           "challenge_id",
           "secret",
-          "otpauth_uri",
           "qr_svg_data_uri"
         ],
         "title": "TotpSetupChallenge",
@@ -3755,25 +3705,6 @@
             "title": "Grace Days",
             "type": "integer"
           },
-          "rp_id": {
-            "title": "Rp Id",
-            "type": "string"
-          },
-          "allowed_origins": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Allowed Origins",
-            "type": "array"
-          },
-          "trusted_sign_in_url": {
-            "title": "Trusted Sign In Url",
-            "type": "string"
-          },
-          "actor_can_enforce": {
-            "title": "Actor Can Enforce",
-            "type": "boolean"
-          },
           "users": {
             "items": {
               "$ref": "#/$defs/AdminUserSecurityRow"
@@ -3785,10 +3716,6 @@
         "required": [
           "policy",
           "grace_days",
-          "rp_id",
-          "allowed_origins",
-          "trusted_sign_in_url",
-          "actor_can_enforce",
           "users"
         ],
         "title": "AdminPolicyOverview",
@@ -3826,31 +3753,6 @@
           "grace_days": {
             "title": "Grace Days",
             "type": "integer"
-          },
-          "rp_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rp Id"
-          },
-          "allowed_origins": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allowed Origins"
           }
         },
         "required": [
@@ -4318,17 +4220,6 @@
                 "title": "Security Enrollment Required",
                 "type": "boolean"
               },
-              "security_grace_deadline": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Security Grace Deadline"
-              },
               "setup_required": {
                 "title": "Setup Required",
                 "type": "boolean"
@@ -4358,7 +4249,6 @@
               "is_mail_directory_configured",
               "must_change_password",
               "security_enrollment_required",
-              "security_grace_deadline",
               "setup_required",
               "needs_welcome",
               "get_started_hidden",
@@ -4515,17 +4405,6 @@
             "title": "Security Enrollment Required",
             "type": "boolean"
           },
-          "security_grace_deadline": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Security Grace Deadline"
-          },
           "setup_required": {
             "title": "Setup Required",
             "type": "boolean"
@@ -4555,7 +4434,6 @@
           "is_mail_directory_configured",
           "must_change_password",
           "security_enrollment_required",
-          "security_grace_deadline",
           "setup_required",
           "needs_welcome",
           "get_started_hidden",
