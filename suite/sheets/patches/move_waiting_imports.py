@@ -25,7 +25,9 @@ SAVEPOINT = "sheets_move_import"
 
 
 def execute() -> None:
-    """Make the table, then copy each waiting workbook and each import's notes; a row that fails is logged and left."""
+    """Make the table, then copy each waiting workbook and each import's notes; a row that fails is logged and left.
+    A deadlock rolls back the whole transaction, so it fails the patch, and the next migrate copies what is still
+    missing."""
     ensure_tables()
     for node, stored, started in kept_before():
         frappe.db.savepoint(SAVEPOINT)
@@ -40,6 +42,8 @@ def execute() -> None:
                 keep(node, {"workbook": Unhex(gzip.compress(body.encode(), compresslevel=1).hex())})
         except Exception as error:
             drive.rollback_savepoint(SAVEPOINT, error)
+            if isinstance(error, frappe.QueryDeadlockError):
+                raise
             frappe.log_error(title=FAILED, message=node)
 
 

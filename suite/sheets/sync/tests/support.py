@@ -232,10 +232,12 @@ def back_on_the_new_sync(case: TestCase) -> None:
     sync, as they do on a site."""
     case.enterContext(patch.object(sheets_drive, "SPEC", NEW_SYNC_SPEC))
     drop_drive_registry()
+    case.addCleanup(drop_drive_registry)
 
 
 def drop_drive_registry() -> None:
     """Drop the content registry Drive caches on `frappe.local` for the request, so the next Drive call reads
-    `sheets_drive.SPEC` again."""
+    `sheets_drive.SPEC` again. `DRIVE_REGISTRY` is the name `suite/drive/_core/content.py` keeps it under
+    (`REGISTRY_CACHE_ATTR`); Sheets may not import that module."""
     if hasattr(frappe.local, DRIVE_REGISTRY):
         delattr(frappe.local, DRIVE_REGISTRY)

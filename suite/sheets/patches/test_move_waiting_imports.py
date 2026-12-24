@@ -1,5 +1,6 @@
 import json
 import uuid
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -85,3 +86,13 @@ class TestMoveWaitingImports(IntegrationTestCase):
         self.assertEqual(imports.waited_workbook(waiting), WORKBOOK)
         logged = {"method": move_waiting_imports.FAILED, "error": ["like", f"%{odd}%"]}
         self.assertEqual(connection_for("Error Log").count("Error Log", logged), 1)
+
+    def test_a_deadlock_fails_the_patch_so_the_next_migrate_runs_it_again(self):
+        waiting = self.sheet(encode_sheets_data(WORKBOOK))
+
+        with patch.object(move_waiting_imports, "keep", side_effect=frappe.QueryDeadlockError("deadlock")):
+            with self.assertRaises(frappe.QueryDeadlockError):
+                move_waiting_imports.execute()
+
+        logged = {"method": move_waiting_imports.FAILED, "error": ["like", f"%{waiting}%"]}
+        self.assertEqual(connection_for("Error Log").count("Error Log", logged), 0)
