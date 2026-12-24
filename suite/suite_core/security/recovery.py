@@ -45,7 +45,7 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
     require_admin()
     challenges.require_fresh_proof(actor)
 
-    cleaned_user = frappe.db.get_value("User", (target_user or "").strip(), "name")
+    cleaned_user = frappe.db.get_value("User", {"name": (target_user or "").strip()}, "name")
     cleaned_reason = (reason or "").strip()
     if not cleaned_user:
         raise frappe.DoesNotExistError(_("User not found."))
