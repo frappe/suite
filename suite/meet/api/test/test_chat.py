@@ -433,6 +433,23 @@ class TestAlternateCallChat(AlternateCallTestCase):
         self.assertFalse(frappe.cache.exists(History(self.call_id).state))
         self.assertIsNone(media_route.load(room))
 
+    def test_turning_on_encryption_ends_the_running_call_once(self):
+        frappe.set_user(self.host)
+        room = frappe.get_doc("Meet Room", self.room)
+        with (
+            patch.object(frappe.db, "commit"),
+            patch.object(type(room), "recording_policy_lock"),
+            patch("suite.meet.media_route.end_call") as end,
+        ):
+            room.enable_e2ee()
+            self.assertEqual(
+                media.status(self.room, self.call_id, self.host_connection),
+                {"status": "ended", "next_call_encrypted": True},
+            )
+            media_route.save(room, {**self.call, "encrypted": True})
+            room.enable_e2ee()
+            end.assert_called_once()
+
     def test_a_closed_page_frees_its_place_and_an_open_page_takes_it_back(self):
         guest = self.make_guest()["guest_id"]
 
