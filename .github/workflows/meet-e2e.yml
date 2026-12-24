@@ -318,6 +318,7 @@ jobs:
           FLOCK_URL: http://127.0.0.1:7880
           MEET_E2E_BACKEND: ${{ matrix.backend }}
           CI: true
+          PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME: 1
           SFU_E2E_DISCONNECT_TEST: ${{ matrix.backend == 'sfu' && 'true' || 'false' }}
           SFU_E2E_DISCONNECT_WAIT_MS: 7000
 

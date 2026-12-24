@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# site-keys.sh [meet]: cache keys of the installed sites, everything an install reads, and of the built frontend, all but what no build reads.
+# site-keys.sh [meet]: cache keys of the installed sites, everything an install reads, and of what the backend tests start from.
 set -euo pipefail
 frappe="$(git -C "$HOME/pilot/benches/frappe-bench/apps/frappe" rev-parse --short=12 HEAD 2> /dev/null || true)"
 scripts="$(git ls-files -s .github/scripts/ci/bench-lib.sh | sha256sum | cut -c1-8)"
@@ -16,5 +16,3 @@ echo "sites=bench-sites-v1-${1:-suite}-$(uname -m)-$frappe-$scripts-$suite"
 echo "sqlite_site=sqlite-site-v2-$frappe-$suite"
 echo "bundles=bundles-v1-$(git ls-files -s frontend package.json pnpm-lock.yaml pnpm-workspace.yaml 'vite*.config.ts' 'tsconfig*.json' \
   scripts 'suite/*/content/converter-version.json' ':(exclude,glob)frontend/**/*.test.*' | sha256sum | cut -c1-16)"
-echo "assets=assets-v2-$({ git ls-files -s .github/scripts/ci/build.sh; git ls-files -s . ':(exclude).github' ':(exclude)e2e' ':(exclude)specs' \
-  ':(exclude)wayfinder' ':(exclude)realtime' ':(exclude,glob)**/*.py' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.test.*'; } | sha256sum | cut -c1-16)"

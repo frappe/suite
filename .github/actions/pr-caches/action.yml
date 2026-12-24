@@ -1,0 +1,108 @@
+name: Caches for pull requests
+description: Make what pull requests restore, on the kind of runner that will restore it. Nightly jobs end with this, so it takes no runner of its own. It clears the workspace.
+inputs:
+  meet:
+    description: 1 to keep a bench with Meet's sites too
+    default: ""
+  backend:
+    description: 1 to keep what the backend tests start from
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: git clean -ffdxq
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+    # Our own runners' image has a bench.
+    - uses: actions/cache/restore@v6
+      if: runner.environment != 'self-hosted'
+      with:
+        path: ~/pilot
+        key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
+    # A new one every Sunday takes in a week of Frappe.
+    - id: seed
+      if: runner.environment != 'self-hosted'
+      shell: bash
+      run: |
+        [[ ! -d ~/pilot || "$(date +%u)" == 7 ]] || exit 0
+        rm -rf ~/pilot
+        bash .github/scripts/ci/seed.sh
+        echo made=1 >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/save@v6
+      if: steps.seed.outputs.made
+      with:
+        path: ~/pilot
+        key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}-${{ github.run_id }}
+    - id: keys
+      shell: bash
+      run: |
+        bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+        bash .github/scripts/ci/site-keys.sh meet | sed -n 's/^sites=/meet_sites=/p' >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/mariadb
+        key: ${{ steps.keys.outputs.mariadb }}
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/frappe-site
+        key: ${{ steps.keys.outputs.frappe_site }}
+    - uses: actions/cache@v6
+      if: inputs.meet
+      with:
+        path: ~/flock
+        key: ${{ steps.keys.outputs.flock }}
+    - id: sites
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/bench-sites
+        key: ${{ steps.keys.outputs.sites }}
+        lookup-only: true
+    - id: meet_sites
+      if: inputs.meet
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/bench-sites
+        key: ${{ steps.keys.outputs.meet_sites }}
+        lookup-only: true
+    - id: made
+      if: steps.sites.outputs.cache-hit != 'true' || inputs.meet && steps.meet_sites.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        bash .github/scripts/ci/bench-up.sh
+        echo sites=1 >> "$GITHUB_OUTPUT"
+      env:
+        MEET_E2E_BACKEND: ${{ inputs.meet && 'flock' || '' }}
+        SITE_CONFIG: '{"allow_tests":true,"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.localhost","suite_cloud_secret":"e2e"}'
+        KEEP_SUITE_SITE: "1"
+    - uses: actions/cache/save@v6
+      if: steps.made.outputs.sites && inputs.meet
+      with:
+        path: ~/.cache/bench-sites
+        key: ${{ steps.keys.outputs.meet_sites }}
+    # Making Meet's sites passes through the state that the other suites start from.
+    - if: steps.made.outputs.sites && inputs.meet
+      shell: bash
+      run: rm -rf ~/.cache/bench-sites && mv ~/.cache/bench-sites-suite ~/.cache/bench-sites
+    - uses: actions/cache/save@v6
+      if: steps.made.outputs.sites
+      with:
+        path: ~/.cache/bench-sites
+        key: ${{ steps.keys.outputs.sites }}
+    - id: sqlite_site
+      if: inputs.backend
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/suite-sqlite-site
+        key: ${{ steps.keys.outputs.sqlite_site }}
+    - id: bundles
+      if: inputs.backend
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/suite-bundles
+        key: ${{ steps.keys.outputs.bundles }}
+    - if: inputs.backend && !(steps.sqlite_site.outputs.cache-hit == 'true' && steps.bundles.outputs.cache-hit == 'true')
+      shell: bash
+      run: bash .github/scripts/ci/backend.sh

@@ -201,6 +201,7 @@ jobs:
         env:
           BASE_URL: http://drive-writer.test:8000
           CI: true
+          PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME: 1
           E2E_TIME_BUDGETS: ${{ runner.environment == 'self-hosted' && '1' || '' }}
 
       - name: Check scheduled job execution

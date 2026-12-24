@@ -92,13 +92,8 @@ shard() {
 
 # In the bench's copy of Suite, which then has it in place.
 build() {
-  local built="$HOME/.cache/assets" name
   cd "$bench/apps/suite"
-  if [[ -f "$built/assets.tar.gz" ]]; then
-    for name in assets noise; do tar -xzf "$built/$name.tar.gz"; done
-  else
-    bash "$here/install-node-modules.sh"
-  fi
+  bash "$here/install-node-modules.sh"
   bash "$here/share-build.sh"
 }
 

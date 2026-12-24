@@ -15,8 +15,9 @@ concurrency:
 jobs:
   linter:
     name: Frappe Linter
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The image that pull requests run on, for the caches it makes for them at its end.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -33,10 +34,17 @@ jobs:
           pip install semgrep
           semgrep scan --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness .
 
+      - name: Make the benches for pull requests
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/pr-caches
+        with:
+          meet: "1"
+
   python-checks:
     name: Ruff Format and Vulnerable Dependency Check
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # As above.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v4
@@ -74,10 +82,19 @@ jobs:
           # Remove the ignore once 13.1.0 is on PyPI.
           pip-audit --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .
 
+      - name: Make the benches for pull requests
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/pr-caches
+        with:
+          backend: "1"
+
   javascript-health:
     name: JavaScript Health Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
 
     steps:
       - uses: actions/checkout@v4
@@ -138,3 +155,33 @@ jobs:
           path: test-results/dependency-audit.txt
           if-no-files-found: warn
           retention-days: 30
+
+      # What the checks of a fork's pull request start from, and how long each test takes. The checks themselves report elsewhere.
+      - name: Fill the caches of the checks for pull requests
+        if: ${{ !cancelled() }}
+        run: |
+          node scripts/typecheck.mjs || true
+          node scripts/lint.mjs || true
+          pnpm check:untranslated || true
+          pnpm format:check || true
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() }}
+        with:
+          path: .cache
+          key: checks-${{ github.run_id }}
+      - uses: actions/cache/restore@v6
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/test-timings
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+      - name: Collect how long each test takes
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/ci/collect-timings.sh ~/.cache/test-timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/test-timings
+          key: test-timings-${{ github.run_id }}

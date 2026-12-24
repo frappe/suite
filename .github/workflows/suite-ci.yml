@@ -347,6 +347,7 @@ jobs:
                 --timings-path "$RUNNER_TEMP/suite-test-timings.json" \
                 --write-timings "$RUNNER_TEMP/suite-test-timings.json" \
                 --junit-xml-output "$GITHUB_WORKSPACE/test-results/backend/junit.xml" || status=$?
+              cp "$RUNNER_TEMP/suite-test-timings.json" "$GITHUB_WORKSPACE/test-results/backend/timings.json" || true
               if [[ -f sites/coverage.xml ]]; then
                 cp sites/coverage.xml "$GITHUB_WORKSPACE/test-results/backend/coverage.xml"
               fi
@@ -736,7 +737,7 @@ jobs:
     if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-24.04-arm' }}
     name: Frontend
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Clone
@@ -871,6 +872,41 @@ jobs:
               path: frontend/test-results/coverage/cobertura-coverage.xml
               if-no-files-found: warn
               retention-days: 7
+
+      # What pull requests on our box restore. The action clears the workspace, so it comes last.
+      - name: Save the caches of the checks for pull requests
+        if: ${{ !cancelled() && runner.environment == 'self-hosted' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .cache
+          key: checks-${{ github.run_id }}
+
+      - name: Make the benches for pull requests
+        if: ${{ !cancelled() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/pr-caches
+        with:
+          meet: "1"
+          backend: "1"
+
+      - name: Clone as pull requests do
+        if: ${{ !cancelled() && runner.environment == 'self-hosted' }}
+        uses: actions/checkout@v7
+        with:
+          path: pr-clone
+          filter: blob:none
+          persist-credentials: false
+
+      # The index lists files that the next job's checkout has yet to write.
+      - name: Keep the clone's objects only
+        if: ${{ !cancelled() && runner.environment == 'self-hosted' }}
+        run: rm -rf .git && mv pr-clone/.git .git && rm -f .git/index
+
+      - name: Save the clone for pull requests
+        if: ${{ !cancelled() && runner.environment == 'self-hosted' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .git
+          key: git-v1-${{ github.sha }}
 
   unified-e2e:
     if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
@@ -1017,6 +1053,16 @@ jobs:
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
           BENCH_SITE: unified.test
           CI: true
+          PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME: 1
+
+      - name: Upload JUnit results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unified-e2e-junit
+          path: e2e/unified-frontend/results.xml
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload test results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

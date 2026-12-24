@@ -13,7 +13,8 @@ config='{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://s
 export BROWSERS=chromium-shell ASSETS="${ASSETS-assets}"
 if [[ "$suite" == meet ]]; then
   ASSETS="${ASSETS:+$ASSETS noise}"
-  export BROWSERS=firefox MEET_E2E_BACKEND=flock E2E_CHEAP_VIDEO=1 FLOCK_URL=http://127.0.0.1:7880 SFU_URL=http://localhost:3000
+  # Chrome comes with the runners' images. Firefox's calls run on develop and every night.
+  export BROWSERS= MEET_E2E_BACKEND=flock E2E_CHEAP_VIDEO=1 FLOCK_URL=http://127.0.0.1:7880 SFU_URL=http://localhost:3000
   config="$(jq -c '. + {sfu_secret: "e2e-test-secret-key-12345", sfu_server_url: "http://localhost", sfu_server_port: "3000",
     suite_cloud_url: "https://e2e.suite.local", suite_cloud_tenant: "suite.localhost", suite_cloud_secret: "e2e"}' <<< "$config")"
 fi

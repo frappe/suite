@@ -33,7 +33,12 @@ flock_app() {
   printf 'frappe\nsuite\nflock_control\n' > sites/apps.txt
 }
 
+# KEEP_SUITE_SITE=1 leaves what the other suites start from in $snapshot-suite as well.
 create_more_sites() {
+  if [[ -n "${KEEP_SUITE_SITE:-}" ]]; then
+    save_snapshot "$site"
+    rm -rf "$snapshot-suite"; mv "$snapshot" "$snapshot-suite"
+  fi
   frappe_site control.localhost
   pilot frappe --site control.localhost install-app flock_control
   mkdir -p "$FLOCK_DATA_DIR"
@@ -61,15 +66,6 @@ flock_gateway() {
     --kwargs "$(jq -c '{flock_url: "http://127.0.0.1:7880", flock_project: .id, flock_secret: .secret}' "$FLOCK_DATA_DIR/backend-alpha.json")"
 }
 
-firefox_libraries() {
-  local firefox
-  firefox="$(dirname "$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -name libxul.so | head -1)")"
-  LD_LIBRARY_PATH="$firefox" ldd "$firefox/libxul.so" | grep "not found" || return 0
-  cd "$GITHUB_WORKSPACE/e2e"
-  yarn -s playwright install-deps firefox
-}
-
-task firefox_libraries browsers
 task flock_build
 task flock_app flock_build suite
 site_needs+=(flock_app)

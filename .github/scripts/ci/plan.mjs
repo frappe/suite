@@ -15,7 +15,7 @@ const e2e = ['unified', 'drive', 'meet']
 const secondsOnArm = {
   ...(changed.unified && { unified: changed.files ? 230 : 60 }),
   ...(changed.drive && { drive: 165 }),
-  ...(changed.meet && { meet: 285 }),
+  ...(changed.meet && { meet: 120 }),
   ...((changed.frontend || changed.every_unit) && { unit: 100 }),
   ...(changed.backend && { backend: 200 }),
   ...(changed.mail && { mail: 60 }),
@@ -82,7 +82,7 @@ const describe = (slots, chosen, builds) =>
       shard: e2e.includes(role)
         ? `${number}/${kinds.map((kind) => `${speeds[kind][role]}@${(starts[kind][role] - first) * testsAtOnce}`).join(',')}`
         : `${number}/${sharing.length}`,
-      projects: role === 'unified' && !changed.files ? 'shell home' : '',
+      projects: role === 'meet' ? 'chromium' : role === 'unified' && !changed.files ? 'shell home' : '',
       build: builds && index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
       ...(role === 'unit' && { every_unit: flag('every_unit') }),
       ...(role === 'servers' && { realtime: flag('realtime'), sfu: flag('sfu'), recorder: flag('recorder') }),
