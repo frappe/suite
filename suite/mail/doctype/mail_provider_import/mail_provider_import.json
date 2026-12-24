@@ -4,64 +4,218 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "user",
-  "account",
-  "column_break_source",
-  "provider",
-  "email_address",
-  "host",
-  "port",
-  "password",
-  "section_break_progress",
+  "section_status",
   "status",
   "stage",
   "failure",
+  "column_progress",
   "progress",
   "estimated_end",
-  "column_break_times",
+  "column_times",
   "started_at",
   "completed_at",
+  "section_messages",
   "messages_found",
+  "column_read",
   "messages_read",
+  "column_written",
   "messages_written",
-  "section_break_counts",
+  "section_result",
   "folders_created",
+  "column_copied",
   "messages_copied",
-  "column_break_counts",
+  "column_skipped",
   "messages_skipped",
+  "column_failed",
   "messages_failed",
-  "section_break_log",
+  "section_source",
+  "provider",
+  "email_address",
+  "column_server",
+  "host",
+  "port",
+  "password",
+  "section_target",
+  "user",
+  "column_account",
+  "account",
+  "section_log",
   "log"
  ],
  "fields": [
   {
-   "fieldname": "user",
-   "fieldtype": "Link",
-   "in_standard_filter": 1,
-   "label": "User",
-   "options": "User",
-   "read_only": 1,
-   "reqd": 1,
-   "search_index": 1
+   "fieldname": "section_status",
+   "fieldtype": "Section Break"
   },
   {
-   "fieldname": "account",
-   "fieldtype": "Link",
+   "default": "Queued",
+   "fieldname": "status",
+   "fieldtype": "Select",
    "in_list_view": 1,
-   "label": "Account",
-   "options": "JMAP Account",
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Queued\nIn Progress\nCompleted\nFailed",
    "read_only": 1,
    "reqd": 1,
    "search_index": 1
   },
   {
-   "fieldname": "column_break_source",
+   "depends_on": "eval:doc.stage",
+   "fieldname": "stage",
+   "fieldtype": "Select",
+   "label": "Stage",
+   "no_copy": 1,
+   "options": "\nReading\nCopying",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.failure",
+   "fieldname": "failure",
+   "fieldtype": "Select",
+   "label": "Failure",
+   "no_copy": 1,
+   "options": "\nProvider Refused\nIncomplete\nTimed Out\nUnexpected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_progress",
    "fieldtype": "Column Break"
+  },
+  {
+   "description": "Every message is read once and written once.",
+   "fieldname": "progress",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Progress",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.estimated_end",
+   "description": "At the pace the step has kept so far.",
+   "fieldname": "estimated_end",
+   "fieldtype": "Datetime",
+   "label": "Step Should End At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_times",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "started_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Started At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.completed_at",
+   "fieldname": "completed_at",
+   "fieldtype": "Datetime",
+   "label": "Completed At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_messages",
+   "fieldtype": "Section Break",
+   "label": "Messages"
+  },
+  {
+   "fieldname": "messages_found",
+   "fieldtype": "Int",
+   "label": "Messages Found",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_read",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "messages_read",
+   "fieldtype": "Int",
+   "label": "Messages Read",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_written",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "messages_written",
+   "fieldtype": "Int",
+   "label": "Messages Written",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:[\"Completed\", \"Failed\"].includes(doc.status)",
+   "fieldname": "section_result",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "fieldname": "folders_created",
+   "fieldtype": "Int",
+   "label": "Folders Created",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_copied",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "messages_copied",
+   "fieldtype": "Int",
+   "label": "Messages Copied",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_skipped",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Messages that were already in the account.",
+   "fieldname": "messages_skipped",
+   "fieldtype": "Int",
+   "label": "Messages Skipped",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_failed",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "messages_failed",
+   "fieldtype": "Int",
+   "label": "Messages Failed",
+   "no_copy": 1,
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_source",
+   "fieldtype": "Section Break",
+   "label": "From"
   },
   {
    "fieldname": "provider",
    "fieldtype": "Select",
-   "in_list_view": 1,
    "label": "Provider",
    "options": "Gmail\niCloud\nYahoo\nOther",
    "read_only": 1,
@@ -74,6 +228,10 @@
    "label": "Email Address",
    "read_only": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "column_server",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "host",
@@ -94,146 +252,45 @@
    "description": "The app password of the account at the provider. Dropped once the import completes.",
    "fieldname": "password",
    "fieldtype": "Password",
+   "hidden": 1,
    "label": "Password",
    "no_copy": 1,
    "read_only": 1
   },
   {
-   "fieldname": "section_break_progress",
-   "fieldtype": "Section Break"
+   "fieldname": "section_target",
+   "fieldtype": "Section Break",
+   "label": "Into"
   },
   {
-   "default": "Queued",
-   "fieldname": "status",
-   "fieldtype": "Select",
-   "in_list_view": 1,
+   "fieldname": "user",
+   "fieldtype": "Link",
    "in_standard_filter": 1,
-   "label": "Status",
-   "no_copy": 1,
-   "options": "Queued\nIn Progress\nCompleted\nFailed",
+   "label": "User",
+   "options": "User",
    "read_only": 1,
    "reqd": 1,
    "search_index": 1
   },
   {
-   "fieldname": "stage",
-   "fieldtype": "Select",
-   "label": "Stage",
-   "no_copy": 1,
-   "options": "\nReading\nCopying",
-   "read_only": 1
+   "fieldname": "column_account",
+   "fieldtype": "Column Break"
   },
   {
-   "fieldname": "failure",
-   "fieldtype": "Select",
-   "label": "Failure",
-   "no_copy": 1,
-   "options": "\nProvider Refused\nIncomplete\nTimed Out\nUnexpected",
-   "read_only": 1
-  },
-  {
-   "fieldname": "progress",
-   "fieldtype": "Percent",
-   "label": "Progress",
-   "no_copy": 1,
-   "read_only": 1,
+   "fieldname": "account",
+   "fieldtype": "Link",
    "in_list_view": 1,
-   "description": "Every message is read once and written once."
-  },
-  {
-   "fieldname": "estimated_end",
-   "fieldtype": "Datetime",
-   "label": "Current Step Should End At",
-   "no_copy": 1,
+   "label": "Account",
+   "options": "JMAP Account",
    "read_only": 1,
-   "description": "At the pace the step has kept so far."
+   "reqd": 1,
+   "search_index": 1
   },
   {
-   "fieldname": "column_break_times",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "started_at",
-   "fieldtype": "Datetime",
-   "label": "Started At",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "completed_at",
-   "fieldtype": "Datetime",
-   "label": "Completed At",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "messages_found",
-   "fieldtype": "Int",
-   "label": "Messages Found",
-   "no_copy": 1,
-   "read_only": 1,
-   "non_negative": 1
-  },
-  {
-   "fieldname": "messages_read",
-   "fieldtype": "Int",
-   "label": "Messages Read",
-   "no_copy": 1,
-   "read_only": 1,
-   "non_negative": 1
-  },
-  {
-   "fieldname": "messages_written",
-   "fieldtype": "Int",
-   "label": "Messages Written",
-   "no_copy": 1,
-   "read_only": 1,
-   "non_negative": 1
-  },
-  {
-   "fieldname": "section_break_counts",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "folders_created",
-   "fieldtype": "Int",
-   "label": "Folders Created",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "messages_copied",
-   "fieldtype": "Int",
-   "label": "Messages Copied",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_counts",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "Messages that were already in the account.",
-   "fieldname": "messages_skipped",
-   "fieldtype": "Int",
-   "label": "Messages Skipped",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "messages_failed",
-   "fieldtype": "Int",
-   "label": "Messages Failed",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "section_break_log",
-   "fieldtype": "Section Break"
+   "depends_on": "eval:doc.log",
+   "fieldname": "section_log",
+   "fieldtype": "Section Break",
+   "label": "Log"
   },
   {
    "description": "The end of what Vandelay printed when the import did not complete.",
@@ -247,7 +304,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 16:00:00.000000",
+ "modified": "2026-12-24 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Provider Import",
@@ -263,5 +320,6 @@
  "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "title_field": "email_address"
 }
