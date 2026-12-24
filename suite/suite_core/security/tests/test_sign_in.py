@@ -418,7 +418,7 @@ class TestSignIn(IntegrationTestCase):
             manager.login_as.assert_not_called()
 
             started = security.start_admin_recovery(USER, PASSWORD, token)
-            self.assertEqual(started["redirect_to"], "/suite/security-setup")
+            self.assertEqual(started, "/suite/security-setup")
             manager.login_as.assert_called_once_with(self.user)
             self.assertTrue(security.is_enrollment_overdue(self.user))
 
