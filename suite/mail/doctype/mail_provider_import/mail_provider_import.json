@@ -216,7 +216,6 @@
    "role": "System Manager"
   }
  ],
- "read_only": 1,
  "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
