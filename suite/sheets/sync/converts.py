@@ -23,12 +23,11 @@ from suite.content import snapshot as content_snapshot
 from suite.content.snapshot import fallback_rev
 from suite.content.tables import table
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, fast_copies, imports, starts
+from suite.sheets.sync import copies, fast_copies, imports, rows, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
 from suite.sheets.sync.old_log import mark_moved
 from suite.sheets.sync.systems import system_of
-from suite.sheets.sync.tables import DOC_TABLE
 
 TIMEOUT = 6 * 60 * 60
 JOB_ID = "suite-sheets-convert-all"
@@ -112,15 +111,11 @@ def left_behind() -> list[str]:
     """Answer, in one query, every sheet with no live row on the new sync, oldest first; none where its tables are
     missing."""
     sheet = DocType("Sheet")
-    doc = Table(DOC_TABLE)
     query = (
-        frappe.qb.from_(sheet)
-        .left_join(doc)
-        .on((doc.node == sheet.node) & (doc.state == "live"))
+        rows.without_live_doc(frappe.qb.from_(sheet), sheet.node)
         .select(sheet.node)
         .where(sheet.node.isnotnull())
         .where(sheet.node != "")
-        .where(doc.id.isnull())
         .orderby(sheet.creation)
     )
     try:

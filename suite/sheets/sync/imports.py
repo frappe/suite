@@ -20,7 +20,7 @@ from suite.sheets.doctype.sheet.storage import MAX_SHEETS_DATA_BYTES
 from suite.sheets.sync import fast_copies, places, rows, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
-from suite.sheets.sync.tables import DOC_TABLE, IMPORT_TABLE
+from suite.sheets.sync.tables import IMPORT_TABLE
 
 START = "suite.sheets.sync.imports.start_imported"
 FAILED_KEY = "sheets_import_failed:{}"
@@ -123,17 +123,11 @@ def queue_interrupted() -> None:
 
 def waiting_nodes() -> list[str]:
     """Answer the sheets that wait for their cells, as `is_waiting` says, which still have their row."""
-    staged, synced, sheet = Table(IMPORT_TABLE), Table(DOC_TABLE), frappe.qb.DocType("Sheet")
-    query = (
-        frappe.qb.from_(staged)
-        .join(sheet)
-        .on(sheet.node == staged.node)
-        .left_join(synced)
-        .on((synced.node == staged.node) & (synced.state == "live"))
-        .select(staged.node)
-        .where(staged.workbook.isnotnull())
-        .where(synced.id.isnull())
+    staged, sheet = Table(IMPORT_TABLE), frappe.qb.DocType("Sheet")
+    query = rows.without_live_doc(
+        frappe.qb.from_(staged).join(sheet).on(sheet.node == staged.node), staged.node
     )
+    query = query.select(staged.node).where(staged.workbook.isnotnull())
     try:
         return query.run(pluck=True)
     except Exception as error:
