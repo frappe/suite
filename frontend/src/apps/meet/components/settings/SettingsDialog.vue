@@ -24,7 +24,6 @@
         <MeetingAccessSettingsTab
           v-if="open && activeTab === CONTROLS_TAB && meetingId"
           :meeting-id="meetingId"
-          :enable-encryption-for-next-call="enableEncryptionForNextCall"
         />
       </SettingsPanel>
       <SettingsPanel v-for="tab in tabs" :key="tab.id" :value="tab.id">
@@ -68,7 +67,6 @@ const props = defineProps<{
   meetingId?: string
   isPreview?: boolean
   devicesOnly?: boolean
-  enableEncryptionForNextCall?: boolean
 }>()
 
 type DeviceChange = { type: string; deviceId: string }
@@ -81,13 +79,8 @@ const open = defineModel<boolean>('open', { default: false })
 const activeTab = ref<string>('meet.devices')
 
 const isHost = inject('isCurrentUserHost', ref(false))
-const isCohost = inject('isCurrentUserCohost', ref(false))
 const canManageMeeting = computed(
-  () =>
-    !props.devicesOnly &&
-    !props.isPreview &&
-    Boolean(props.meetingId) &&
-    (isHost.value || isCohost.value),
+  () => !props.devicesOnly && !props.isPreview && Boolean(props.meetingId) && isHost.value,
 )
 
 const tabs = computed(() =>

@@ -11,8 +11,6 @@
         "realtime/handlers.js",
         "suite/public/js/ff_integration.bundle.js",
         "suite/public/js/file.js",
-        "frontend/recorder/main.ts",
-        "frontend/recorder/frappeUi.ts",
         "frontend/src/apps/mail/sw.ts",
         "frontend/src/apps/writer/collab/checker-entry.ts",
         "frontend/src/apps/sheets/collab/checker-entry.ts",
@@ -28,7 +26,6 @@
         "suite/public/js/**/*.{js,ts,vue}",
         "suite/meet/type-policy/**/*.mjs",
         "frontend/src/**/*.{js,ts,tsx,vue}",
-        "frontend/recorder/**/*.{js,ts,tsx,vue}",
         "scripts/**/*.{js,mjs,cjs,ts}",
         "*.{js,mjs,cjs,ts}"
       ],
@@ -41,13 +38,6 @@
         "drive-backed-apps/global-setup.ts",
         "drive-backed-apps/global-teardown.ts",
         "meet/global-setup.ts",
-        "meet/captions/global-setup.ts",
-        "meet/load/client.ts",
-        "meet/load/*.test.mjs",
-        "meet/network/run.mjs",
-        "meet/network/*.test.mjs",
-        "meet/network/compare.mjs",
-        "meet/network/frappeUi.ts",
         "unified-frontend/global-setup.ts",
         "ui-states/**/*.ts"
       ],
@@ -64,15 +54,6 @@
         ]
       },
       "ignoreBinaries": ["mariadb", "mariadb-dump"]
-    },
-    "suite/meet/sfu-server": {
-      "entry": ["src/server/RecordingGrantPersistenceFile.ts"],
-      "project": ["src/**/*.ts", "scripts/**/*.js"],
-      "ignoreBinaries": ["ffmpeg"]
-    },
-    "suite/meet/recorder-server": {
-      "entry": ["src/integration/*.integration.ts"],
-      "project": ["src/**/*.ts"]
     }
   }
 }

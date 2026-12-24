@@ -13,7 +13,7 @@ from frappe.utils import get_system_timezone
 from suite.composition.http import BadRequest, Route
 from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 from suite.meet import content_share, links
-from suite.meet.api import activity, chat, keys, media, meeting, recording, recordings, schedule
+from suite.meet.api import activity, chat, keys, media, meeting, recordings, schedule
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http import shapes
 
@@ -127,17 +127,6 @@ class KeyChangesQuery(ChatConnection):
     after: int
 
 
-class GuestRoomRef(RoomRef):
-    guest_id: str
-    guest_session_token: str
-
-
-class GuestJoin(RoomRef):
-    guest_name: str
-    guest_id: NotRequired[str]
-    guest_session_token: NotRequired[str]
-
-
 class ContentShareStart(RoomRef):
     node: str
     role: Literal["view", "edit"]
@@ -162,21 +151,6 @@ class ContentShareRef(RoomRef):
 class ContentShareCurrent(RoomRef):
     guest_id: NotRequired[str]
     guest_session_token: NotRequired[str]
-
-
-class RecordingSelection(RoomRef):
-    video_enabled: NotRequired[bool]
-    transcription_enabled: NotRequired[bool]
-    language: NotRequired[Literal["en"]]
-
-
-class RecordingStart(RecordingSelection):
-    request_id: str
-
-
-class E2EEDevice(TypedDict):
-    device_id: str
-    ed25519_public_key: str
 
 
 class CalendarMeeting(TypedDict):
@@ -270,127 +244,6 @@ ROUTES: tuple[Route, ...] = (
         public_name="rooms.preview",
     ),
     Route(
-        "GET",
-        "rooms/access",
-        "room_access",
-        allow_guest=True,
-        query=RoomRef,
-        output=shapes.Access,
-        kind="query",
-        public_name="rooms.access",
-    ),
-    Route(
-        "POST",
-        "rooms/connections",
-        "room_connection",
-        body=RoomRef,
-        output=dict,
-        kind="mutation",
-        public_name="rooms.connect",
-    ),
-    Route(
-        "GET",
-        "rooms/presence-tokens",
-        "room_presence_token",
-        query=RoomRef,
-        output=shapes.PresenceToken,
-        kind="query",
-        public_name="rooms.presenceToken",
-    ),
-    Route(
-        "POST",
-        "rooms/joins",
-        "room_join",
-        body=RoomRef,
-        output=dict,
-        kind="mutation",
-        public_name="rooms.join",
-    ),
-    Route(
-        "POST",
-        "rooms/guest-joins",
-        "guest_room_join",
-        allow_guest=True,
-        body=GuestJoin,
-        output=dict,
-        kind="mutation",
-        public_name="guests.join",
-    ),
-    Route(
-        "POST",
-        "rooms/guest-connections",
-        "guest_room_connection",
-        allow_guest=True,
-        body=GuestRoomRef,
-        output=dict,
-        kind="mutation",
-        public_name="guests.connect",
-    ),
-    Route(
-        "POST",
-        "rooms/guest-tokens",
-        "guest_room_token",
-        allow_guest=True,
-        body=GuestRoomRef,
-        output=dict,
-        kind="mutation",
-        public_name="guests.refreshToken",
-    ),
-    Route(
-        "POST",
-        "rooms/tokens",
-        "room_token",
-        body=RoomRef,
-        output=dict,
-        kind="mutation",
-        public_name="rooms.refreshToken",
-    ),
-    Route(
-        "POST",
-        "e2ee-devices",
-        "e2ee_device",
-        body=E2EEDevice,
-        output=dict,
-        kind="mutation",
-        public_name="devices.register",
-    ),
-    Route(
-        "GET",
-        "recordings/state",
-        "recording_state",
-        query=RoomRef,
-        output=shapes.RecordingState | None,
-        kind="query",
-        public_name="recordings.get",
-    ),
-    Route(
-        "GET",
-        "recordings/preflight",
-        "recording_preflight",
-        query=RecordingSelection,
-        output=shapes.RecordingPreflight,
-        kind="query",
-        public_name="recordings.preflight",
-    ),
-    Route(
-        "POST",
-        "recordings/starts",
-        "recording_start",
-        body=RecordingStart,
-        output=shapes.RecordingCommand | shapes.RejectedRecording,
-        kind="mutation",
-        public_name="recordings.start",
-    ),
-    Route(
-        "POST",
-        "recordings/stops",
-        "recording_stop",
-        body=RoomRef,
-        output=shapes.RecordingCommand | None,
-        kind="mutation",
-        public_name="recordings.stop",
-    ),
-    Route(
         "POST",
         "calendar-meetings",
         "calendar_meeting",
@@ -427,19 +280,6 @@ def room_preview(meeting_id: str) -> shapes.Preview:
         return {"title": ""}
 
 
-room_access = meeting.check_meeting_access
-room_connection = meeting.get_sfu_connection_details
-room_presence_token = meeting.get_sfu_presence_preview_token
-room_join = meeting.join_meeting
-guest_room_join = meeting.join_meeting_as_guest
-guest_room_connection = meeting.get_approved_guest_connection_details
-guest_room_token = meeting.refresh_guest_sfu_token
-room_token = meeting.refresh_sfu_token
-e2ee_device = meeting.register_e2ee_device
-recording_state = recording.get_state
-recording_preflight = recording.get_preflight
-recording_start = recording.start
-recording_stop = recording.stop
 calendar_meeting = schedule.create_scheduled_meeting
 room_link = schedule.create_meet_link
 recording_list = recordings.get_recordings

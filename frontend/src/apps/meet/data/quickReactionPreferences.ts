@@ -1,7 +1,7 @@
 import { useStorage } from '@vueuse/core'
 import { readonly } from 'vue'
 
-import { isChatReaction, QUICK_CHAT_REACTIONS } from '../../../../../suite/meet/types/chatReactions'
+import { isChatReaction, QUICK_CHAT_REACTIONS } from '../utils/chatReactions'
 
 const defaults = QUICK_CHAT_REACTIONS.slice(0, 4)
 const preferences = useStorage<string[]>('meet.quickReactions', defaults.slice(), undefined, {
