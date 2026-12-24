@@ -152,7 +152,11 @@ def _replace_temporary_password(
     if frappe.session.user == "Guest":
         from suite.suite_core import security
 
-        if security.is_enrolled(user) or security.is_admin_recovery_required(user):
+        if (
+            security.is_enrolled(user)
+            or security.is_admin_recovery_required(user)
+            or security.requires_frappe_2fa(user)
+        ):
             return "/login"
         frappe.local.login_manager.login_as(user)
     return "/home"

@@ -286,7 +286,7 @@
     <ReauthDialog
       v-model:open="reauthOpen"
       :enrolled="!!myStatus.data?.enrolled"
-      :has-passkeys="(myStatus.data?.credentials.length ?? 0) > 0"
+      :credentials="myStatus.data?.credentials ?? []"
       :passkey-origin-supported="myStatus.data?.passkey_supported"
       @verified="onReauthVerified"
     />
@@ -459,6 +459,10 @@ function canResetMember(user: string): boolean {
   return user !== session.user.value?.id
 }
 
+function needsReauth(error: unknown) {
+  return error instanceof TransportError && error.type === 'FreshProofRequired'
+}
+
 async function savePolicy() {
   policyError.value = ''
   try {
@@ -468,6 +472,11 @@ async function savePolicy() {
     })
     toast.success(__('Security policy updated'))
   } catch (error) {
+    if (needsReauth(error)) {
+      pendingAction.value = savePolicy
+      reauthOpen.value = true
+      return
+    }
     policyError.value = error instanceof Error ? error.message : __('Could not save policy')
   }
 }
@@ -489,7 +498,7 @@ async function submitReset() {
     resetResult.value = await resetUser.run({ user: targetName, reason })
     toast.success(__('Two-factor authentication reset'))
   } catch (error) {
-    if (error instanceof TransportError && error.type === 'FreshProofRequired') {
+    if (needsReauth(error)) {
       pendingAction.value = submitReset
       reauthOpen.value = true
       return

@@ -54,7 +54,7 @@
             >
               <FormControl
                 v-model="email"
-                type="email"
+                type="text"
                 name="username"
                 autocomplete="username webauthn"
                 :label="__('Email')"
@@ -179,19 +179,23 @@
           </template>
 
           <Button
-            v-else-if="step === 'code-used'"
+            v-else-if="step === 'signed-in'"
             class="w-full"
             size="md"
             variant="solid"
             :label="__('Continue')"
             autofocus
-            @click="finishSignIn(destinationAfterCode)"
+            @click="finishSignIn(destinationAfterNotice)"
           />
 
-          <form v-else class="flex flex-col gap-4" @submit.prevent="submitAdminRecovery">
+          <form
+            v-else-if="step === 'recovery'"
+            class="flex flex-col gap-4"
+            @submit.prevent="submitAdminRecovery"
+          >
             <FormControl
               v-model="email"
-              type="email"
+              type="text"
               autocomplete="username"
               :label="__('Email')"
               variant="outline"
@@ -226,7 +230,7 @@
         </div>
 
         <nav
-          v-if="step !== 'code-used' && (step !== 'primary' || passwordEnabled)"
+          v-if="step !== 'signed-in' && (step !== 'primary' || passwordEnabled)"
           class="enter mt-6 flex flex-wrap items-center justify-center gap-x-1"
           style="--delay: 0.22s"
           :aria-label="step === 'mfa' ? __('Other ways to verify') : __('Other sign-in options')"
@@ -321,7 +325,7 @@ const socialVerification = takeSocialVerification()
 const config = useQuery(api.suite.security.loginConfig, () => ({
   redirect_to: safeRedirectTarget(),
 }))
-const step = ref<'primary' | 'mfa' | 'recovery' | 'code-used'>(
+const step = ref<'primary' | 'mfa' | 'recovery' | 'signed-in' | 'password-expired'>(
   initialRecoveryToken ? 'recovery' : socialVerification ? 'mfa' : 'primary',
 )
 const email = ref('')
@@ -334,8 +338,8 @@ const mfaMethods = ref<string[]>(socialVerification?.methods ?? [])
 type MfaMode = 'webauthn' | 'totp' | 'recovery' | 'sent_code'
 const chosenMfaMode = ref<MfaMode | null>(null)
 const errorMessage = ref('')
-const codesRemaining = ref(0)
-const destinationAfterCode = ref<string | null>(null)
+const signedInNotice = ref('')
+const destinationAfterNotice = ref<string | null>(null)
 const passkeyBusy = ref(false)
 
 const browserSupportsWebAuthn = isWebAuthnSupported()
@@ -401,13 +405,13 @@ const copy = computed(() => {
       subtitle: __('Use your password and the one-time recovery authorization from your Admin.'),
     }
   }
-  if (step.value === 'code-used') {
+  if (step.value === 'signed-in') {
+    return { title: __('You’re signed in'), subtitle: signedInNotice.value }
+  }
+  if (step.value === 'password-expired') {
     return {
-      title: __('You’re signed in'),
-      subtitle: __(
-        'Recovery codes left: {0}. If you lost a sign-in method, replace it in Settings → Security.',
-        [codesRemaining.value],
-      ),
+      title: __('Your password has expired'),
+      subtitle: __('We emailed you a link to choose a new one. Then sign in again.'),
     }
   }
   return {
@@ -432,6 +436,12 @@ function safeRedirectTarget(): string {
 
 function finishSignIn(destination: string | null | undefined) {
   window.location.assign(socialVerification ? safeRedirectTarget() : signInDestination(destination))
+}
+
+function showSignedInNotice(notice: string, destination: string | null) {
+  signedInNotice.value = notice
+  destinationAfterNotice.value = destination
+  step.value = 'signed-in'
 }
 
 async function signInWithPasskey() {
@@ -474,6 +484,21 @@ async function submitPassword() {
       step.value = 'mfa'
       return
     }
+    if (result.status === 'password_expired') {
+      password.value = ''
+      step.value = 'password-expired'
+      return
+    }
+    if (result.grace_deadline && !result.enrollment_required) {
+      showSignedInNotice(
+        __(
+          'Your organization requires two-factor authentication by {0}. Set it up in Settings → Security.',
+          [new Date(result.grace_deadline).toLocaleDateString(undefined, { dateStyle: 'medium' })],
+        ),
+        result.redirect_to,
+      )
+      return
+    }
     finishSignIn(result.redirect_to)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : __('Incorrect email or password')
@@ -511,9 +536,13 @@ async function submitMfaCode(method: Exclude<MfaMode, 'webauthn'>) {
       method,
     })
     if (method === 'recovery') {
-      codesRemaining.value = result.recovery_codes_remaining ?? 0
-      destinationAfterCode.value = result.redirect_to
-      step.value = 'code-used'
+      showSignedInNotice(
+        __(
+          'Recovery codes left: {0}. If you lost a sign-in method, replace it in Settings → Security.',
+          [result.recovery_codes_remaining ?? 0],
+        ),
+        result.redirect_to,
+      )
       return
     }
     finishSignIn(result.redirect_to)

@@ -1219,7 +1219,11 @@ export const operationSecurityLoginPassword: Validators<
       value,
       {
         properties: {
-          status: { enum: ['authenticated', 'mfa_required'], title: 'Status', type: 'string' },
+          status: {
+            enum: ['authenticated', 'mfa_required', 'password_expired'],
+            title: 'Status',
+            type: 'string',
+          },
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
@@ -1283,7 +1287,11 @@ export const operationSecurityLoginVerifyCode: Validators<
       value,
       {
         properties: {
-          status: { enum: ['authenticated', 'mfa_required'], title: 'Status', type: 'string' },
+          status: {
+            enum: ['authenticated', 'mfa_required', 'password_expired'],
+            title: 'Status',
+            type: 'string',
+          },
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
@@ -1384,7 +1392,11 @@ export const operationSecurityLoginWebauthnFinish: Validators<
       value,
       {
         properties: {
-          status: { enum: ['authenticated', 'mfa_required'], title: 'Status', type: 'string' },
+          status: {
+            enum: ['authenticated', 'mfa_required', 'password_expired'],
+            title: 'Status',
+            type: 'string',
+          },
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
@@ -1561,7 +1573,13 @@ export const operationSecurityReauthWebauthnBegin: Validators<
   validateInput(value: unknown): asserts value is SecurityReauthWebauthnBeginInput {
     assertSchema(
       value,
-      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      {
+        type: 'object',
+        properties: { after_password: { title: 'After Password', type: 'boolean' } },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
       'security_reauth_webauthn_begin input',
     )
   },

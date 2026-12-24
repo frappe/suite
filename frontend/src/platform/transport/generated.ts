@@ -715,7 +715,7 @@ const operationSecurityLoginConfigGet: QueryRef<
 export type SecurityLoginPasswordInput = { usr: string; pwd: string; redirect_to?: string | null }
 
 export type SecurityLoginPasswordOutput = {
-  status: 'authenticated' | 'mfa_required'
+  status: 'authenticated' | 'mfa_required' | 'password_expired'
   redirect_to: string | null
   challenge_id: string | null
   methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
@@ -765,7 +765,7 @@ export type SecurityLoginVerifyCodeInput = {
 }
 
 export type SecurityLoginVerifyCodeOutput = {
-  status: 'authenticated' | 'mfa_required'
+  status: 'authenticated' | 'mfa_required' | 'password_expired'
   redirect_to: string | null
   challenge_id: string | null
   methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
@@ -857,7 +857,7 @@ export type SecurityLoginWebauthnFinishInput = {
 }
 
 export type SecurityLoginWebauthnFinishOutput = {
-  status: 'authenticated' | 'mfa_required'
+  status: 'authenticated' | 'mfa_required' | 'password_expired'
   redirect_to: string | null
   challenge_id: string | null
   methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
@@ -988,7 +988,7 @@ const operationSecurityStatusGet: QueryRef<
   loadValidators: async () => (await import('./validators')).operationSecurityStatusGet,
 }
 
-export type SecurityReauthWebauthnBeginInput = Record<string, never>
+export type SecurityReauthWebauthnBeginInput = { after_password?: boolean }
 
 export type SecurityReauthWebauthnBeginOutput = {
   challenge_id: string

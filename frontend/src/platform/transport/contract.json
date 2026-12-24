@@ -2251,7 +2251,8 @@
           "status": {
             "enum": [
               "authenticated",
-              "mfa_required"
+              "mfa_required",
+              "password_expired"
             ],
             "title": "Status",
             "type": "string"
@@ -2387,7 +2388,8 @@
           "status": {
             "enum": [
               "authenticated",
-              "mfa_required"
+              "mfa_required",
+              "password_expired"
             ],
             "title": "Status",
             "type": "string"
@@ -2588,7 +2590,8 @@
           "status": {
             "enum": [
               "authenticated",
-              "mfa_required"
+              "mfa_required",
+              "password_expired"
             ],
             "title": "Status",
             "type": "string"
@@ -2923,8 +2926,13 @@
       "pathParams": [],
       "query": null,
       "body": {
-        "properties": {},
-        "title": "Empty",
+        "properties": {
+          "after_password": {
+            "title": "After Password",
+            "type": "boolean"
+          }
+        },
+        "title": "BeginReauthWebAuthnInput",
         "type": "object"
       },
       "output": {

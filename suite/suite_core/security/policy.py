@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Literal, TypedDict
-from urllib.parse import urlparse
+from urllib.parse import ParseResult, urlparse
 
 import frappe
 from frappe import _
@@ -45,7 +45,7 @@ def get_site_policy() -> SiteSecurityPolicy:
     site_url = get_url(allow_header_override=False)
     parsed = urlparse(site_url)
     default_host = (parsed.hostname or getattr(frappe.local, "site", "") or "localhost").lower()
-    default_origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
+    default_origin = _browser_origin(parsed)
 
     configured_rp_id = (frappe.db.get_single_value("Suite Settings", "webauthn_rp_id") or "").strip().lower()
     rp_id = configured_rp_id or default_host
@@ -67,6 +67,20 @@ def get_site_policy() -> SiteSecurityPolicy:
         "allowed_origins": allowed_origins,
         "trusted_sign_in_url": trusted_sign_in_url,
     }
+
+
+def _browser_origin(site: ParseResult) -> str:
+    """The origin a browser would report for the site.
+
+    Passkeys need HTTPS everywhere but localhost, and a site behind a TLS proxy can know itself by a
+    plain `http://` address, so that address stands for the HTTPS one.
+    """
+    if not site.hostname:
+        return ""
+    is_local = site.hostname == "localhost" or site.hostname.endswith(".localhost")
+    if site.scheme == "https" or is_local:
+        return f"{site.scheme}://{site.netloc}"
+    return f"https://{site.hostname}"
 
 
 def origin_is_trusted(origin: str | None, policy: SiteSecurityPolicy | None = None) -> bool:
@@ -136,26 +150,20 @@ def requires_frappe_2fa(user: str) -> bool:
     """Whether a Frappe site or role 2FA setting covers this user."""
     if not user or user in ("Guest", "Administrator"):
         return False
-    try:
-        from frappe.twofactor import two_factor_is_enabled
+    from frappe.twofactor import two_factor_is_enabled
 
-        return bool(two_factor_is_enabled(user=user))
-    except Exception:
-        return False
+    return bool(two_factor_is_enabled(user=user))
 
 
 def has_frappe_legacy_2fa(user: str) -> bool:
     """Whether the user has an existing confirmed Frappe built-in 2FA TOTP enrollment."""
     if not user or user == "Guest":
         return False
-    try:
-        from frappe.twofactor import get_default, two_factor_is_enabled
+    from frappe.twofactor import get_default, two_factor_is_enabled
 
-        if not two_factor_is_enabled(user=user):
-            return False
-        return bool(get_default(f"{user}_otpsecret") and get_default(f"{user}_otplogin"))
-    except Exception:
+    if not two_factor_is_enabled(user=user):
         return False
+    return bool(get_default(f"{user}_otpsecret") and get_default(f"{user}_otplogin"))
 
 
 def enrolled_methods(user: str, *, for_update: bool = False) -> EnrolledMethods:

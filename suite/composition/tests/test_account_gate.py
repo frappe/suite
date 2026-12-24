@@ -13,6 +13,7 @@ from suite import mail
 from suite.composition import access
 from suite.composition.access import AccountSetupRequired, PasswordChangeRequired, require_access
 from suite.mail import health
+from suite.mail.events import update_password as replace_password
 from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudClient
 from suite.mail.tests.test_suite_cloud_client import _frappe_error
@@ -201,6 +202,21 @@ class TestUnreachableSuiteCloud(IntegrationTestCase):
 
         with self.assertRaisesRegex(frappe.AuthenticationError, "expired"):
             self.log_in()
+
+    def test_replacing_a_temporary_password_does_not_skip_the_code_frappe_sends(self):
+        for frappe_2fa, landing in ((True, "/login"), (False, "/home")):
+            frappe.set_user("Guest")
+            write_account_state(
+                self.user, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=1)
+            )
+            key = frappe.get_doc("User", self.user)._reset_password().split("key=")[1]
+            with (
+                self.subTest(frappe_2fa=frappe_2fa),
+                patch("suite.suite_core.security.requires_frappe_2fa", return_value=frappe_2fa),
+            ):
+                result = replace_password(new_password=f"harbor-Sunrise-7{frappe_2fa}", key=key)
+                self.assertEqual(result, landing)
+                self.assertEqual(frappe.session.user, "Guest" if frappe_2fa else self.user)
 
     def test_disabling_a_user_fails_rather_than_leaving_the_mailbox_unlocked(self):
         frappe.set_user("Administrator")

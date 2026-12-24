@@ -179,6 +179,11 @@ def _session_hash(sid: str | None) -> str | None:
     return hash_sid(session_id) if session_id else None
 
 
+def client_ip() -> str:
+    """Who to count anonymous attempts against."""
+    return str(getattr(frappe.local, "request_ip", "") or "local")
+
+
 def count_attempt(
     bucket: str,
     identifier: str,

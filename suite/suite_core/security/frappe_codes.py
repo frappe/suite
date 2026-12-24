@@ -20,7 +20,8 @@ def send(user: str) -> int:
     The counter is random, so that each sign-in gets a code that works for no other.
     """
     counter = secrets.randbelow(_COUNTERS)
-    if not get_verification_obj(user, counter, get_otpsecret_for_(user)).get("token_delivery"):
+    delivery = get_verification_obj(user, counter, get_otpsecret_for_(user)) or {}
+    if not delivery.get("token_delivery"):
         frappe.throw(
             _("Could not send your verification code. Ask your administrator for help."),
             frappe.AuthenticationError,

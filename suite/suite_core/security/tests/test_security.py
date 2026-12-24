@@ -85,6 +85,21 @@ class TestSecurityInvariants(unittest.TestCase):
         self.assertFalse(policy.origin_is_trusted("https://alpha.suite.example.evil.com", cfg))
         self.assertFalse(policy.origin_is_trusted("http://alpha.suite.example", cfg))
 
+    def test_passkeys_expect_https_when_the_site_knows_itself_by_a_plain_address(self) -> None:
+        origins = {
+            "http://team.example.com": "https://team.example.com",
+            "http://team.example.com:8000": "https://team.example.com",
+            "https://team.example.com:8443": "https://team.example.com:8443",
+            "http://suite.localhost:8000": "http://suite.localhost:8000",
+        }
+        for site_url, origin in origins.items():
+            with (
+                self.subTest(site_url=site_url),
+                patch.object(policy, "get_url", return_value=site_url),
+                patch.object(frappe, "db", MagicMock(**{"get_single_value.return_value": None})),
+            ):
+                self.assertEqual(policy.get_site_policy()["allowed_origins"], [origin])
+
     def test_challenges_are_single_use_and_bound_to_site_user_and_origin(self) -> None:
         cid = challenges.create_challenge(
             purpose="mfa_login",

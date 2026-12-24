@@ -35,7 +35,9 @@ from suite.suite_core.security.errors import (
 )
 
 RegisterMode = Literal["passkey", "security_key"]
-AuthPurpose = Literal["login", "second_factor", "reauth"]
+AuthPurpose = Literal["login", "second_factor", "reauth", "reauth_second_factor"]
+
+ANONYMOUS_ATTEMPTS_PER_IP = 300
 
 
 class CredentialSummary(TypedDict):
@@ -179,7 +181,8 @@ def finish_registration(
         frappe.throw(_("Could not verify this passkey. Try again."), ChallengeInvalid)
 
     credential_id = bytes_to_base64url(verification.credential_id)
-    if frappe.db.exists("Suite Security Credential", {"credential_id": credential_id}):
+    credential_id_hash = _credential_id_hash(credential_id)
+    if frappe.db.exists("Suite Security Credential", {"credential_id_hash": credential_id_hash}):
         frappe.throw(_("This passkey or security key is already registered."), CredentialConflict)
 
     transports = []
@@ -202,6 +205,7 @@ def finish_registration(
             "user": user,
             "label": cleaned_label,
             "credential_id": credential_id,
+            "credential_id_hash": credential_id_hash,
             "public_key": bytes_to_base64url(verification.credential_public_key),
             "sign_count": cint(verification.sign_count),
             "transports": json.dumps(transports),
@@ -243,6 +247,8 @@ def begin_authentication(
     mfa_challenge_id: str | None = None,
 ) -> BeginWebAuthnResult:
     """Create WebAuthn authentication options for passwordless login, 2FA, or reauth."""
+    if purpose in ("login", "second_factor"):
+        challenges.count_attempt("webauthn_ip", challenges.client_ip(), limit=ANONYMOUS_ATTEMPTS_PER_IP)
     cfg = policy.get_site_policy()
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
     if not policy.origin_is_trusted(resolved_origin, cfg):
@@ -303,6 +309,9 @@ def verify_authentication(
     origin: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Verify a WebAuthn assertion, update sign_count and last_used_at, and return (user, payload)."""
+    anonymous = purpose in ("login", "second_factor")
+    if anonymous:
+        challenges.count_attempt("webauthn_ip", challenges.client_ip(), limit=ANONYMOUS_ATTEMPTS_PER_IP)
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
     record = challenges.consume_challenge(
         challenge_id,
@@ -317,14 +326,15 @@ def verify_authentication(
 
     row = frappe.db.get_value(
         "Suite Security Credential",
-        {"credential_id": raw_id},
+        {"credential_id_hash": _credential_id_hash(raw_id)},
         ["name", "user", "public_key", "sign_count", "is_discoverable", "user_verified"],
         as_dict=True,
         for_update=True,
     )
     if not row:
         frappe.throw(_("This passkey is not recognized."), ChallengeInvalid)
-    if expected_user and row.user != expected_user:
+    challenged_user = expected_user or record.get("user")
+    if challenged_user and row.user != challenged_user:
         frappe.throw(_("This passkey belongs to a different account."), ChallengeInvalid)
 
     require_uv = purpose in ("login", "reauth")
@@ -353,8 +363,16 @@ def verify_authentication(
             "last_used_at": now_datetime(),
         },
     )
+    if anonymous:
+        challenges.forgive_attempt("webauthn_ip", challenges.client_ip())
+        challenges.forgive_attempt("webauthn_ip", challenges.client_ip())
     notifications.record_event(f"webauthn_{purpose}", row.user, "ok")
     return row.user, payload
+
+
+def _credential_id_hash(credential_id: str) -> str:
+    """A security key's ID can be far longer than an indexed column, so its hash is what is unique."""
+    return hashlib.sha256(credential_id.rstrip("=").encode()).hexdigest()
 
 
 def rename_credential(user: str, credential_name: str, label: str) -> CredentialSummary:

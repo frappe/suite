@@ -6,7 +6,7 @@ from typing import Literal, TypedDict
 
 import frappe
 from frappe import _
-from frappe.auth import validate_ip_address
+from frappe.auth import LoginManager, validate_ip_address
 from frappe.utils import cint
 from frappe.utils.password import check_password
 
@@ -45,7 +45,7 @@ class LoginConfig(TypedDict):
 
 
 class LoginResult(TypedDict):
-    status: Literal["authenticated", "mfa_required"]
+    status: Literal["authenticated", "mfa_required", "password_expired"]
     redirect_to: str | None
     challenge_id: str | None
     methods: list[MfaMethod]
@@ -145,30 +145,38 @@ def login_config(origin: str | None = None, redirect_to: str | None = None) -> L
 
 
 def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginResult:
-    """Verify email/password; create session only when no second factor is enrolled."""
+    """Verify a password; create a session only when nothing else is owed.
+
+    `usr` is whatever Frappe's own login accepts: an email address, "Administrator", or a username or
+    mobile number where the site allows those.
+    """
     if cint(frappe.get_system_settings("disable_user_pass_login")):
         frappe.throw(_("Login with username and password is not allowed."), frappe.AuthenticationError)
 
-    identifier = (usr or "").strip().lower()
-    client_ip = str(getattr(frappe.local, "request_ip", "") or "local")
+    identifier = (usr or "").strip()
+    client_ip = challenges.client_ip()
     challenges.count_attempt("login_ip", client_ip, limit=30)
     if not identifier or not pwd:
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
-    challenges.count_attempt("login", identifier)
 
     user = _resolve_login_user(identifier)
+    attempts = user or identifier
+    challenges.count_attempt("login", attempts)
     try:
-        canonical = check_password(user, pwd, delete_tracker_cache=False)
+        canonical = check_password(user or "", pwd, delete_tracker_cache=False)
     except frappe.AuthenticationError:
-        notifications.record_event("password_login", identifier, "failed")
+        notifications.record_event("password_login", attempts, "failed")
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
 
     challenges.forgive_attempt("login_ip", client_ip)
     _check_account_can_sign_in(canonical)
     safe_dest = policy.safe_redirect_path(redirect_to)
 
+    if _password_expired(canonical) and not policy.is_admin_recovery_required(canonical):
+        return _send_password_reset(canonical)
+
     if policy.is_enrolled(canonical):
-        challenges.forgive_attempt("login", identifier)
+        challenges.forgive_attempt("login", attempts)
         methods = _available_second_factors(canonical)
         mfa_challenge_id = challenges.create_challenge(
             purpose="mfa_login",
@@ -194,7 +202,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
         notifications.record_event("password_login", canonical, "mfa_required")
         return _second_factor_needed(challenge_id, ["sent_code"])
 
-    challenges.clear_rate_limit("login", identifier)
+    challenges.clear_rate_limit("login", attempts)
     policy.ensure_grace_started(canonical)
     _complete_frappe_login(canonical)
     challenges.grant_fresh_proof(canonical, method="password")
@@ -202,12 +210,37 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
     return _authenticated_result(canonical, safe_dest)
 
 
+def _password_expired(user: str) -> bool:
+    """Whether the site makes this user replace their password now, by Frappe's own rule."""
+    return bool(LoginManager.force_user_to_reset_password(frappe._dict(user=user)))
+
+
+def _send_password_reset(user: str) -> LoginResult:
+    """Email the reset link Frappe's own login sends for an expired password, without signing in.
+
+    This comes before the second factor, so that no recovery code is spent on a sign-in that cannot
+    finish. The link goes to the account's own address and does not sign an enrolled user in.
+    """
+    frappe.get_doc("User", user)._reset_password(send_email=True, password_expired=True)
+    notifications.record_event("password_login", user, "password_expired")
+    return _not_signed_in("password_expired")
+
+
 def _second_factor_needed(challenge_id: str, methods: list[MfaMethod]) -> LoginResult:
+    return _not_signed_in("mfa_required", challenge_id=challenge_id, methods=methods)
+
+
+def _not_signed_in(
+    status: Literal["mfa_required", "password_expired"],
+    *,
+    challenge_id: str | None = None,
+    methods: list[MfaMethod] | None = None,
+) -> LoginResult:
     return {
-        "status": "mfa_required",
+        "status": status,
         "redirect_to": None,
         "challenge_id": challenge_id,
-        "methods": methods,
+        "methods": methods or [],
         "recovery_codes_remaining": None,
         "enrollment_required": False,
         "grace_deadline": None,
@@ -336,7 +369,11 @@ def reauth_verify(
     credential: dict | None = None,
     origin: str | None = None,
 ) -> None:
-    """Grant fresh step-up proof via WebAuthn (UV required) or password (+ factor if enrolled)."""
+    """Grant fresh step-up proof from a passkey alone, or a password plus a factor once enrolled.
+
+    With `method="password"`, `credential` answers `begin_reauth_webauthn(after_password=True)`: a
+    key that cannot verify its holder counts beside the password, never alone.
+    """
     if method == "webauthn":
         webauthn.verify_authentication(
             challenge_id=challenge_id or "",
@@ -362,17 +399,30 @@ def reauth_verify(
         elif recovery_code:
             remaining = recovery_codes.consume(user, recovery_code)
             notifications.notify_recovery_code_used(user, remaining)
+        elif credential:
+            webauthn.verify_authentication(
+                challenge_id=challenge_id or "",
+                credential=credential,
+                purpose="reauth_second_factor",
+                expected_user=user,
+                origin=origin,
+            )
         else:
             frappe.throw(
-                _("Verify with your passkey, authenticator code, or a recovery code."), SecurityError
+                _("Verify with your passkey, security key, authenticator code, or a recovery code."),
+                SecurityError,
             )
 
     challenges.clear_rate_limit("reauth", user)
     challenges.grant_fresh_proof(user, method="reauth_two_factor" if enrolled else "reauth_password")
 
 
-def begin_reauth_webauthn(user: str, *, origin: str | None = None) -> webauthn.BeginWebAuthnResult:
-    return webauthn.begin_authentication(user=user, purpose="reauth", origin=origin)
+def begin_reauth_webauthn(
+    user: str, *, after_password: bool = False, origin: str | None = None
+) -> webauthn.BeginWebAuthnResult:
+    """Begin a step-up check with a passkey alone, or with any registered key beside the password."""
+    purpose = "reauth_second_factor" if after_password else "reauth"
+    return webauthn.begin_authentication(user=user, purpose=purpose, origin=origin)
 
 
 def disable_mfa(user: str) -> None:
@@ -451,7 +501,7 @@ def admin_policy_overview(actor: str) -> AdminPolicyOverview:
     cfg = policy.get_site_policy()
     raw_users = frappe.get_all(
         "User",
-        filters={"name": ["not in", ["Guest", "Administrator"]], "user_type": "System User"},
+        filters={"name": ["not in", ["Guest", "Administrator"]]},
         fields=["name", "email", "full_name", "enabled"],
         order_by="full_name asc",
     )
@@ -505,6 +555,7 @@ def admin_update_policy(
     allowed_origins: list[str] | None = None,
 ) -> None:
     require_admin()
+    challenges.require_fresh_proof(actor)
     validated_policy, validated_days, cleaned_rp, cleaned_origins = policy.validate_policy_update(
         actor=actor,
         policy=mfa_policy,
@@ -533,7 +584,7 @@ def admin_update_policy(
     notifications.record_event("policy_updated", None, f"{validated_policy}:{validated_days}")
 
 
-def _resolve_login_user(identifier: str) -> str:
+def _resolve_login_user(identifier: str) -> str | None:
     from suite.composition.access import resolve_login_user
 
     return resolve_login_user(identifier)
@@ -545,8 +596,9 @@ def _check_account_can_sign_in(user: str) -> None:
 
     if not cint(frappe.db.get_value("User", user, "enabled")):
         frappe.throw(_("User disabled or missing."), frappe.AuthenticationError)
-    require_site_not_suspended()
-    require_temporary_valid(user)
+    if user != "Administrator":
+        require_site_not_suspended()
+        require_temporary_valid(user)
     validate_ip_address(user)
 
 

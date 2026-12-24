@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import timedelta
-from typing import TypedDict
+from typing import NoReturn, TypedDict
 
 import frappe
 from frappe import _
@@ -37,7 +37,10 @@ def _hash_token(token: str) -> str:
 
 
 def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetResult:
-    """Reset a locked user's factors with Admin fresh proof, reason, and single-use token."""
+    """Reset a locked user's factors with Admin fresh proof, reason, and single-use token.
+
+    Sessions go last: deleting one commits, and by then the account must already be restricted.
+    """
     require_admin()
     challenges.require_fresh_proof(actor)
 
@@ -58,9 +61,7 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
     if len(cleaned_reason) < 5:
         frappe.throw(_("Record a brief reason for this recovery reset."), SecurityError)
 
-    sessions.revoke_all_sessions(cleaned_user)
     revoke_api_access(cleaned_user)
-    challenges.revoke_user_challenges(cleaned_user)
 
     for cred_name in frappe.get_all(
         "Suite Security Credential", filters={"user": cleaned_user}, pluck="name"
@@ -93,6 +94,9 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         },
     )
 
+    challenges.revoke_user_challenges(cleaned_user)
+    sessions.revoke_all_sessions(cleaned_user)
+
     notifications.record_event("admin_recovery_reset", cleaned_user, "ok")
     notifications.notify_admin_reset(cleaned_user)
     return {
@@ -103,27 +107,27 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
 
 
 def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
-    """Authenticate a user with password + single-use Admin recovery token into restricted setup."""
+    """Authenticate a user with password + single-use Admin recovery token into restricted setup.
+
+    A wrong password, a wrong token and an account that is not being recovered all look the same, so
+    this cannot be used to test passwords. Only the right token learns why it does not work.
+    """
     from suite.composition.access import require_site_not_suspended, resolve_login_user
     from suite.suite_core.account_state import require_temporary_valid
 
-    identifier = (usr or "").strip().lower()
-    challenges.count_attempt("admin_recovery", identifier or "anonymous")
-
+    client_ip = challenges.client_ip()
+    challenges.count_attempt("login_ip", client_ip, limit=30)
+    identifier = (usr or "").strip()
     if not identifier or not pwd or not (recovery_token or "").strip():
-        frappe.throw(_("Invalid recovery credentials."), frappe.AuthenticationError)
+        _refuse_recovery(identifier, "incomplete")
 
     resolved = resolve_login_user(identifier)
+    attempts = resolved or identifier
+    challenges.count_attempt("admin_recovery", attempts)
     try:
-        canonical = check_password(resolved, pwd, delete_tracker_cache=False)
+        canonical = check_password(resolved or "", pwd, delete_tracker_cache=False)
     except frappe.AuthenticationError:
-        notifications.record_event("admin_recovery_start", resolved, "bad_password")
-        frappe.throw(_("Invalid recovery credentials."), frappe.AuthenticationError)
-
-    if not cint(frappe.db.get_value("User", canonical, "enabled")):
-        frappe.throw(_("This account is disabled."), frappe.AuthenticationError)
-    require_site_not_suspended()
-    require_temporary_valid(canonical)
+        _refuse_recovery(attempts, "bad_password")
 
     row = frappe.db.get_value(
         "Suite Security Factor",
@@ -138,19 +142,21 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
         or not row.admin_recovery_token_hash
         or not row.admin_recovery_expires_at
     ):
-        frappe.throw(_("Invalid or expired recovery authorization."), frappe.AuthenticationError)
+        _refuse_recovery(canonical, "not_authorized")
+    if not hmac.compare_digest(_hash_token(recovery_token), str(row.admin_recovery_token_hash)):
+        _refuse_recovery(canonical, "bad_token")
 
+    challenges.forgive_attempt("login_ip", client_ip)
     if now_datetime() >= get_datetime(row.admin_recovery_expires_at):
         notifications.record_event("admin_recovery_start", canonical, "expired")
         frappe.throw(
             _("This recovery authorization has expired. Ask an administrator for a new one."),
             frappe.AuthenticationError,
         )
-
-    presented_hash = _hash_token(recovery_token)
-    if not hmac.compare_digest(presented_hash, str(row.admin_recovery_token_hash)):
-        notifications.record_event("admin_recovery_start", canonical, "bad_token")
-        frappe.throw(_("Invalid or expired recovery authorization."), frappe.AuthenticationError)
+    if not cint(frappe.db.get_value("User", canonical, "enabled")):
+        frappe.throw(_("This account is disabled."), frappe.AuthenticationError)
+    require_site_not_suspended()
+    require_temporary_valid(canonical)
 
     frappe.db.set_value(
         "Suite Security Factor",
@@ -158,7 +164,7 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
         {"admin_recovery_token_hash": ""},
     )
 
-    challenges.clear_rate_limit("admin_recovery", identifier)
+    challenges.clear_rate_limit("admin_recovery", attempts)
     frappe.flags.suite_mfa_verified = True
     try:
         frappe.local.login_manager.login_as(canonical)
@@ -174,6 +180,14 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
         "grace_deadline": None,
         "recovery_codes_remaining": 0,
     }
+
+
+def _refuse_recovery(user: str, reason: str) -> NoReturn:
+    notifications.record_event("admin_recovery_start", user, reason)
+    frappe.throw(
+        _("These recovery details are not right. Check your password and recovery link."),
+        frappe.AuthenticationError,
+    )
 
 
 def delete_user_security_data(user: str) -> None:

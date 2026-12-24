@@ -38,6 +38,7 @@ _ENROLLMENT_METHODS = frozenset(
         "logout",
         "frappe.translate.get_boot_translations",
         "suite.api.routes.account_get",
+        "suite.api.routes.account_patch",
         "suite.api.routes.workspace_get",
         "suite.api.routes.errors_post",
         "suite.api.routes.logout",
@@ -120,14 +121,17 @@ def authenticated_request() -> None:
         raise HTTPException(response=redirect("/suite/security-setup"))
 
 
-def resolve_login_user(identifier: str) -> str:
-    from frappe.utils import get_user_by_email
+def resolve_login_user(identifier: str) -> str | None:
+    """Who a sign-in name belongs to: a business address first, then whoever Frappe's login would
+    find under the site's own settings."""
+    from frappe.core.doctype.user.user import User
 
     if mail.is_directory_configured():
         holder = mail.resolve_business_user(identifier)
         if holder:
             return holder
-    return get_user_by_email(identifier) or identifier
+    found = User.find_by_credentials(identifier, "", validate_password=False)
+    return found.name if found else None
 
 
 def require_site_not_suspended() -> None:

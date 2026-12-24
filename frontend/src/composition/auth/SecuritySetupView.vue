@@ -110,7 +110,7 @@
     <ReauthDialog
       v-model:open="reauthOpen"
       :enrolled="false"
-      :has-passkeys="false"
+      :credentials="[]"
       :passkey-origin-supported="status.data?.passkey_supported"
       @verified="onReauthVerified"
     />

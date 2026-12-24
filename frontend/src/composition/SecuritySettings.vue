@@ -156,7 +156,7 @@
     <ReauthDialog
       v-model:open="reauthOpen"
       :enrolled="!!status.data?.enrolled"
-      :has-passkeys="(status.data?.credentials.length ?? 0) > 0"
+      :credentials="status.data?.credentials ?? []"
       :passkey-origin-supported="status.data?.passkey_supported"
       @verified="onReauthVerified"
     />

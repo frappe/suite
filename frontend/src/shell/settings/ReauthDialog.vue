@@ -12,7 +12,7 @@
           size="md"
           icon-left="lucide-fingerprint"
           :label="__('Verify with passkey')"
-          :loading="webauthnBusy"
+          :loading="passkeyBusy"
           @click="verifyWithPasskey"
         />
         <div class="flex items-center gap-3 text-sm text-ink-gray-5" role="separator">
@@ -32,7 +32,7 @@
           autofocus
         />
         <FormControl
-          v-if="enrolled && !useRecoveryCode"
+          v-if="enrolled && factor === 'totp'"
           v-model="totpCode"
           type="text"
           inputmode="numeric"
@@ -43,26 +43,27 @@
           placeholder="000000"
         />
         <FormControl
-          v-if="enrolled && useRecoveryCode"
+          v-if="enrolled && factor === 'recovery'"
           v-model="recoveryCode"
           type="text"
           :label="__('Recovery code')"
           autocomplete="off"
           variant="outline"
         />
-        <Button
-          v-if="enrolled"
-          class="self-start"
-          variant="ghost"
-          size="sm"
-          :label="
-            useRecoveryCode
-              ? __('Use an authenticator code instead')
-              : __('Use a recovery code instead')
-          "
-          @click="useRecoveryCode = !useRecoveryCode"
-        />
-        <ErrorMessage :message="errorMessage" />
+        <p v-if="enrolled && factor === 'security_key'" class="text-p-sm text-ink-gray-6">
+          {{ __('You’ll touch your security key after you confirm.') }}
+        </p>
+        <div v-if="enrolled" class="flex flex-wrap gap-1">
+          <Button
+            v-for="option in otherFactors"
+            :key="option.value"
+            variant="ghost"
+            size="sm"
+            :label="option.label"
+            @click="factor = option.value"
+          />
+        </div>
+        <ErrorMessage :message="localError" />
       </form>
     </div>
     <template #actions>
@@ -74,8 +75,7 @@
           :label="__('Confirm')"
           variant="solid"
           :disabled="!password"
-          :loading="reauthMutation.isPending"
-          @click="verifyWithPassword"
+          :loading="passwordBusy"
         />
       </div>
     </template>
@@ -93,7 +93,7 @@ import { getWebAuthnAssertion, isWebAuthnCancelled, isWebAuthnSupported } from '
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{
   enrolled: boolean
-  hasPasskeys: boolean
+  credentials: readonly { user_verified: boolean }[]
   passkeyOriginSupported?: boolean
 }>()
 const emit = defineEmits<{ verified: [] }>()
@@ -102,36 +102,46 @@ const formId = `reauth-${useId()}`
 const password = ref('')
 const totpCode = ref('')
 const recoveryCode = ref('')
-const useRecoveryCode = ref(false)
 const localError = ref('')
-const webauthnBusy = ref(false)
+const passkeyBusy = ref(false)
+const passwordBusy = ref(false)
 
-const passkeySupported = computed(
-  () => isWebAuthnSupported() && (props.passkeyOriginSupported ?? true),
+const passkeySupported = computed(() => isWebAuthnSupported() && props.passkeyOriginSupported)
+
+const hasPasskeys = computed(() => props.credentials.some((key) => key.user_verified))
+const hasTouchOnlyKeys = computed(
+  () => passkeySupported.value && props.credentials.some((key) => !key.user_verified),
 )
+
+type Factor = 'totp' | 'recovery' | 'security_key'
+const factor = ref<Factor>('totp')
+const otherFactors = computed(() => {
+  const options: { value: Factor; label: string }[] = [
+    { value: 'totp', label: __('Use an authenticator code instead') },
+    { value: 'recovery', label: __('Use a recovery code instead') },
+  ]
+  if (hasTouchOnlyKeys.value) {
+    options.unshift({ value: 'security_key', label: __('Use a security key instead') })
+  }
+  return options.filter((option) => option.value !== factor.value)
+})
 
 const beginWebAuthn = useMutation(api.suite.security.beginReauthWebAuthn, { silent: true })
 const reauthMutation = useMutation(api.suite.security.reauthVerify, { silent: true })
-
-const errorMessage = computed(() => {
-  if (localError.value) return localError.value
-  const err: unknown = reauthMutation.error
-  return err instanceof Error ? err.message : ''
-})
 
 watch(open, (isOpen) => {
   if (isOpen) {
     password.value = ''
     totpCode.value = ''
     recoveryCode.value = ''
-    useRecoveryCode.value = false
+    factor.value = hasTouchOnlyKeys.value ? 'security_key' : 'totp'
     localError.value = ''
   }
 })
 
 async function verifyWithPasskey() {
   localError.value = ''
-  webauthnBusy.value = true
+  passkeyBusy.value = true
   try {
     const start = await beginWebAuthn.run({})
     const assertion = await getWebAuthnAssertion(start.options)
@@ -148,24 +158,35 @@ async function verifyWithPasskey() {
         error instanceof Error ? error.message : __('Could not verify your passkey')
     }
   } finally {
-    webauthnBusy.value = false
+    passkeyBusy.value = false
   }
 }
 
 async function verifyWithPassword() {
-  if (!password.value || reauthMutation.isPending) return
+  if (!password.value || passwordBusy.value) return
   localError.value = ''
+  passwordBusy.value = true
   try {
-    await reauthMutation.run({
-      method: 'password',
-      password: password.value,
-      totp_code: props.enrolled && !useRecoveryCode.value ? totpCode.value : undefined,
-      recovery_code: props.enrolled && useRecoveryCode.value ? recoveryCode.value : undefined,
-    })
-  } catch {
-    return
+    const factorProof = props.enrolled ? await secondFactor() : undefined
+    await reauthMutation.run({ method: 'password', password: password.value, ...factorProof })
+    open.value = false
+    emit('verified')
+  } catch (error) {
+    if (!isWebAuthnCancelled(error)) {
+      localError.value = error instanceof Error ? error.message : __('Could not verify it’s you')
+    }
+  } finally {
+    passwordBusy.value = false
   }
-  open.value = false
-  emit('verified')
+}
+
+async function secondFactor() {
+  if (factor.value === 'totp') return { totp_code: totpCode.value }
+  if (factor.value === 'recovery') return { recovery_code: recoveryCode.value }
+  const start = await beginWebAuthn.run({ after_password: true })
+  return {
+    challenge_id: start.challenge_id,
+    credential: await getWebAuthnAssertion(start.options),
+  }
 }
 </script>

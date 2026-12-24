@@ -30,8 +30,12 @@ local destination. Never redirect to an external address supplied during sign-in
 - Canceling a prompt, using an unsupported browser or losing a device leaves the other
   eligible methods available. Never downgrade an enrolled account to password alone.
   Before proof of identity, errors must not disclose accounts or enrolled methods.
-- Every new sign-in requires the applicable checks. No remembered-device exemption,
-  SMS codes or email codes. Existing valid sessions can resume.
+- Accept whatever name Frappe's own login accepts: an email address, `Administrator`, or a
+  username or mobile number where the site allows those.
+- When the site's rule says a password has expired, a password sign-in emails Frappe's reset
+  link and goes no further. This comes before the second factor, so no recovery code is spent.
+- Every new sign-in requires the applicable checks. No remembered-device exemption, and no
+  SMS or email codes beyond those a site's own Frappe 2FA sends. Existing valid sessions can resume.
 - Passkeys work only for the site's configured WebAuthn relying party and trusted
   origins. Isolate sites even on sibling domains. On a custom domain where an existing
   passkey cannot work, offer the site's trusted sign-in address and other eligible
@@ -51,6 +55,7 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
 - Require fresh proof before adding, replacing or removing a method, changing a password,
   generating codes or turning off 2FA. For enrolled users require a verified passkey
   or password plus an existing factor. A signed-in browser alone is insufficient.
+  A touch-only security key counts beside the password, never alone.
   For first enrollment, require fresh primary authentication. Proof from the password alone
   stops counting in every session once the person enrolls.
 - Count only confirmed methods. Canceling setup leaves the prior state intact.
@@ -68,6 +73,7 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
 
 Default to **Optional**. An Admin can require enrollment for **Admins only** or
 **Everyone**. Show the affected people and effective deadline before saving.
+Require fresh proof before saving a policy, as for a member reset.
 Allow a grace period in days, including zero for immediate enforcement.
 
 - Grace starts when a person first becomes subject to the requirement, including on
@@ -113,6 +119,9 @@ Frappe remains the session authority. Apply the same decision to Suite and Frapp
 login pages, direct login requests, Mail, social sign-in callbacks and any path that
 creates a user session. An external sign-in alone cannot waive Suite verification:
 someone with a second factor verifies it on Suite's login page after the provider.
+Someone without one signs in as stock Frappe allows: Frappe's own 2FA setting covers passwords
+only, so no Frappe code is asked after a provider sign-in. They must still enroll before
+entering any app.
 Preserve stricter existing site controls and existing Frappe 2FA enrollments during
 rollout. Where Frappe's own 2FA covers someone with no method yet, their password alone
 must not sign them in: ask for the code Frappe sends them, then enroll them. Never silently replace a configured factor or require duplicate verification
@@ -121,7 +130,12 @@ of the same factor.
 - Before verification, deny ordinary app, API and realtime access. Recheck account
   status and policy at completion. Reject expired, replayed, wrong-site or wrong-account
   challenges, including simultaneous attempts. Rate-limit sign-in, verification and
-  recovery attempts. Encrypt TOTP secrets and store only hashes of recovery codes.
+  recovery attempts. A refused recovery must not tell whether the password was right. Encrypt TOTP secrets and store only hashes of recovery codes.
+- Known limits. An authenticator enrolled in Frappe's 2FA keeps a separate record of used codes
+  on Frappe's login endpoint and on Suite's, so one code can work once on each within its
+  validity window. A social sign-in waiting for its second factor is not tied to the browser
+  that started it. The deadline is shown after a password sign-in and in settings, not after a
+  provider sign-in.
 - WebDAV must reject account passwords whenever a second factor is required or
   enrollment is overdue, including cached passwords. Preserve separately authorized
   WebDAV API credentials and Mail app passwords under their existing controls.

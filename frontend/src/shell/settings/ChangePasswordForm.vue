@@ -52,7 +52,7 @@
   <ReauthDialog
     v-model:open="reauthOpen"
     enrolled
-    :has-passkeys="(security.data?.credentials.length ?? 0) > 0"
+    :credentials="security.data?.credentials ?? []"
     :passkey-origin-supported="security.data?.passkey_supported"
     @verified="changePassword"
   />

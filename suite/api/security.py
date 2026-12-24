@@ -60,6 +60,10 @@ class RedirectOutput(TypedDict):
     redirect_to: str
 
 
+class BeginReauthWebAuthnInput(TypedDict):
+    after_password: NotRequired[bool]
+
+
 class ReauthVerifyInput(TypedDict):
     method: Literal["password", "webauthn"]
     password: NotRequired[str | None]
@@ -184,8 +188,8 @@ def security_status_get() -> security.AccountSecurityStatus:
 
 
 @frappe.whitelist(methods=["POST"])
-def security_reauth_webauthn_begin() -> security.BeginWebAuthnResult:
-    return security.begin_reauth_webauthn(frappe.session.user)
+def security_reauth_webauthn_begin(after_password: bool = False) -> security.BeginWebAuthnResult:
+    return security.begin_reauth_webauthn(frappe.session.user, after_password=after_password)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -366,7 +370,7 @@ ROUTES = (
         "POST",
         "security/reauth/webauthn/begin",
         "security_reauth_webauthn_begin",
-        body=Empty,
+        body=BeginReauthWebAuthnInput,
         output=security.BeginWebAuthnResult,
         errors=_MANAGE_ERRORS,
         kind="mutation",
