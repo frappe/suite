@@ -10,7 +10,7 @@ work="$(mktemp -d)"
 newest() {
   local id
   id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$1&per_page=100" \
-    --jq "[.artifacts[] | select(.workflow_run.head_branch == \"${TIMINGS_BRANCH:-develop}\" and (.expired | not))] | max_by(.created_at) | .id // empty")"
+    --jq "[.artifacts[] | select(.workflow_run.head_branch == \"${TIMINGS_BRANCH:-ci/fast-pr-hosted}\" and (.expired | not))] | max_by(.created_at) | .id // empty")"
   [[ -n "$id" ]] || { echo "No $1"; return 0; }
   gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$1.zip"
   unzip -q "$work/$1.zip" -d "$work/$1"

@@ -39,7 +39,8 @@ on:
       - "suite/**"
       - "tools/oxlint/**"
       - "tsconfig*.json"
-  workflow_dispatch:
+  push:
+    branches: [ci/fast-pr-hosted]
 
 permissions:
   contents: read
@@ -53,14 +54,14 @@ concurrency:
 # if it changes Drive and two if it changes Meet.
 env:
   BASE_SHA: ${{ github.event.pull_request.base.sha }}
-  HOSTED: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '1' || '' }}
+  HOSTED: ${{ (github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]') || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '1' || '' }}
 
 jobs:
   # A branch of this repository has the same slots whatever it changes, each of which finds its own work, so nothing waits
   # for this. A fork has a slot for each thing it needs.
   plan:
     name: Plan
-    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
+    if: ${{ (github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]') || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
@@ -90,7 +91,7 @@ jobs:
 
   checks:
     name: Checks
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
+    runs-on: ${{ (github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]') || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
       - &git
@@ -169,7 +170,7 @@ jobs:
         # plan.mjs knows a branch's slots by their order. It gives each one kind of test, so that the last to end ends soonest,
         # from the seconds each kind takes on an ARM runner, the speed of the other runners against that, and when they start.
         slot: >-
-          ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON(needs.plan.outputs.tests) || fromJSON('[
+          ${{ (github.ref_name == 'ci/fast-pr-hosted' && !contains(github.event.head_commit.message, '[box]') || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON(needs.plan.outputs.tests) || fromJSON('[
             {"name":"Tests 1","runner":"ubuntu-26.04-arm"},
             {"name":"Tests 2","runner":"ubuntu-26.04"},
             {"name":"Tests 3","runner":"ubuntu-26.04"},

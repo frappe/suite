@@ -138,3 +138,5 @@ export function useDocumentPanel(session: PanelSession) {
       renameVersion(session, lists, version, label),
   }
 }
+
+export const ciExperiment = 1798106209
