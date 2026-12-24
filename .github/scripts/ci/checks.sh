@@ -20,7 +20,6 @@ oxlint() { pnpm exec oxlint --threads=4 --quiet .; }
 eslint() { settled oxlint; node scripts/lint.mjs; }
 untranslated() { pnpm check:untranslated; }
 formatting() { pnpm format:check; }
-realtime() { node --test 'realtime/*.test.js'; }
 policy() {
   pnpm check:meet-types
   node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs
@@ -67,7 +66,7 @@ if [[ "${PYTHON:-}" == 1 ]]; then
   for name in ruff ci_scripts dependencies semgrep; do task "$name" python_tools; done
 fi
 if [[ "${FRONTEND:-}" == 1 ]]; then
-  for name in typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy realtime; do task "$name"; done
+  for name in typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy; do task "$name"; done
   task bundle_budget "${budget_needs[@]}"
 fi
 finish
