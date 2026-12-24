@@ -6,3 +6,5 @@ frontend/src/apps/meet/components/settings/SettingsDialog.vue
 suite/meet/api/media.py
 suite/meet/api/test/test_chat.py
 suite/meet/doctype/meet_room/meet_room.py
+frontend/src/apps/meet/media/useConnection.ts
+frontend/src/apps/meet/media/useConnection.test.ts
