@@ -286,10 +286,11 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   scope.stop()
 })
 
-it('switches to encryption when the call it enters turns out to be encrypted', async () => {
+it('joins the encrypted call that replaced the one it saw before joining', async () => {
   vi.stubGlobal('RTCRtpScriptTransform', class {})
   const { connection, stop } = await fixture(() => Promise.reject(new Error('stop here')), {
     ...route,
+    call: 'restarted-call',
     end_to_end_encrypted: true,
   })
   try {

@@ -333,7 +333,7 @@ export function usePlatformConnection(
     await safeLeaveClient()
     if (disposed || activation !== epoch) return
     if (status?.next_call_encrypted && !route.value.end_to_end_encrypted) {
-      route.value = { ...route.value, call: null, end_to_end_encrypted: true }
+      route.value = { ...route.value, end_to_end_encrypted: true }
       if (wasJoined) onRestart(joinedTracks)
       state.value = 'preview'
       return enter({ retries: RESTART_RETRIES })
@@ -366,6 +366,7 @@ export function usePlatformConnection(
     try {
       await routeLoaded
       if (disposed || activation !== epoch) return
+      if (previous !== 'waiting') route.value = { ...route.value, call: null }
       let connect = await prepareClient(activation)
       if (!connect) return
       const entering = callParams()
