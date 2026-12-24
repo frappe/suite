@@ -505,6 +505,44 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     })
   }
 
+  it('imports the formulas of a LibreOffice .ods that point at other tabs', async () => {
+    const number = (v: number) =>
+      `<table:table-cell office:value-type="float" office:value="${v}"><text:p>${v}</text:p></table:table-cell>`
+    const formula = (f: string, v: number) =>
+      `<table:table-cell table:formula="${f}" office:value-type="float" office:value="${v}"><text:p>${v}</text:p></table:table-cell>`
+    const row = (...cells: string[]) => `<table:table-row>${cells.join('')}</table:table-row>`
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/vnd.oasis.opendocument.spreadsheet', { compression: 'STORE' })
+    zip.file(
+      'META-INF/manifest.xml',
+      `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>`,
+    )
+    zip.file(
+      'content.xml',
+      `<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:spreadsheet>` +
+        `<table:table table:name="Calculation">${row(
+          formula('of:=[$Data.A1]', 10),
+          formula('of:=([.A1]-[.$C$1])/[$&apos;90&apos;&apos;s Data&apos;.$A$1]', 4),
+          number(2),
+          formula('of:=[$&apos;P&amp;L&apos;.A1]*2', 6),
+        )}${row(formula('of:=SUM([$Data.A1:.A2];1)', 31))}</table:table>` +
+        `<table:table table:name="Data">${row(number(10))}${row(number(20))}</table:table>` +
+        `<table:table table:name="90&apos;s Data">${row(number(2))}</table:table>` +
+        `<table:table table:name="P&amp;L">${row(number(3))}</table:table>` +
+        `</office:spreadsheet></office:body></office:document-content>`,
+    )
+    const back = editor({})
+    await back.importXLSX(file(await zip.generateAsync({ type: 'uint8array' }), 'book.ods'))
+    expect(back.writes.Calculation).toMatchObject({
+      A1: '=Data!A1',
+      B1: "=(A1-$C$1)/'90''s Data'!$A$1",
+      D1: "='P&L'!A1*2",
+      A2: '=SUM(Data!A1:A2,1)',
+    })
+    expect(back.writes["90's Data"]).toMatchObject({ A1: '2' })
+    expect(back.writes['P&L']).toMatchObject({ A1: '3' })
+  })
+
   it("keeps hand-set row heights, lets Excel's auto-fitted ones refit, and no 5 px columns", async () => {
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('Sales')

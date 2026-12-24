@@ -32,6 +32,7 @@ import {
 } from '../../engine/xlsx-style.js'
 import { cellId } from '../../utils/cells.js'
 import { ironcalcSheetName, MAX_NAME } from '../../utils/legacy-sheet'
+import { excelFormula, odsSheetName } from '../../utils/ods-formula'
 import { holdingPage, withProgress } from './feedback'
 import { DEFAULT_LOCATION, pastes, replaces } from './importLocation'
 import { indexRuns, isPrintable, printedGrid, printHtml } from './printView'
@@ -80,10 +81,27 @@ async function _excel() {
   return mod.default ?? mod
 }
 
-async function _toXlsx(buf) {
+async function _toXlsx(buf, name) {
   const { read, write } = await import('xlsx')
   const wb = read(buf, { type: 'array', cellFormula: true, cellNF: true })
+  if (/\.ods$/i.test(name)) _odsToExcel(wb)
   return write(wb, { type: 'array', bookType: 'xlsx' })
+}
+
+function _odsToExcel(wb) {
+  for (const sheet of Object.values(wb.Sheets))
+    for (const [key, cell] of Object.entries(sheet))
+      if (key[0] !== '!' && typeof cell?.f === 'string') cell.f = excelFormula(cell.f)
+  wb.SheetNames = wb.SheetNames.map((from) => {
+    const to = odsSheetName(from)
+    if (to !== from) {
+      wb.Sheets[to] = wb.Sheets[from]
+      delete wb.Sheets[from]
+    }
+    return to
+  })
+  for (const [i, sheet] of (wb.Workbook?.Sheets ?? []).entries())
+    if (sheet) sheet.name = wb.SheetNames[i]
 }
 
 async function _customHeights(zip) {
@@ -414,7 +432,7 @@ export function useExportImport({
   async function _readWorkbook(file, name) {
     const ExcelJS = await _excel()
     let buf = await file.arrayBuffer()
-    if (!/\.xls[xm]$/i.test(name)) buf = await _toXlsx(buf)
+    if (!/\.xls[xm]$/i.test(name)) buf = await _toXlsx(buf, name)
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(buf)
     if (!wb.worksheets.length) throw new Error(__('The file has no sheets'))
