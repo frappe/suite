@@ -183,7 +183,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # plan.mjs knows the slots of a branch of this repository by their order.
+        # plan.mjs knows a branch's slots by their order. It gives each one suite, so that the slowest suite takes least, from
+        # the seconds the suites take on an ARM runner and the speed of the other runners against that.
         slot: >-
           ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON(needs.plan.outputs.tests) || fromJSON('[
             {"name":"E2E 1","runner":"ubuntu-26.04-arm"},

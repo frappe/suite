@@ -48,7 +48,6 @@ const collect = (suite) => {
   return tests
 }
 
-// A shard is "<number>/<speed of the first>,<speed of the second>,...".
 const pick = (suite, shard, timingsFile) => {
   const [index, speeds] = shard.split('/')
   const timings = read(timingsFile)

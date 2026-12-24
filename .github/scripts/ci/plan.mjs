@@ -1,6 +1,3 @@
-// Share a change's work out over as many runners as its checks had when each was a workflow of its own.
-//   plan.mjs slot <index>   what a branch of this repository runs on the slot of that index in pr.yml
-//   plan.mjs fork           the slots of a fork's change, all on GitHub's runners, and what each runs
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,8 +13,7 @@ const servers = changed.realtime || changed.sfu || changed.recorder
 
 const serverFlags = Object.fromEntries(['realtime', 'sfu', 'recorder'].map((server) => [server, changed[server] ? '1' : '']))
 
-// Seconds of testing on one of GitHub's ARM runners, and how much faster each kind of runner is than that.
-const work = {
+const secondsOnArm = {
   ...(changed.unified && { unified: changed.files ? 230 : 60 }),
   ...(changed.drive && { drive: 165 }),
   ...(changed.meet && { meet: 285 }),
@@ -27,9 +23,8 @@ const x64 = { unified: 0.75, drive: 0.75, meet: 0.75 }
 const box = { unified: 1.3, drive: 1.3, meet: 1.3 }
 const hosted = { ...arm, meet: x64.meet }
 
-// Give every slot one suite, so that the suite that takes longest takes least.
 const share = (slots) => {
-  const suites = Object.keys(work)
+  const suites = Object.keys(secondsOnArm)
   let best = { seconds: Infinity, chosen: [] }
   const visit = (chosen) => {
     if (chosen.length < slots.length) {
@@ -38,7 +33,7 @@ const share = (slots) => {
     }
     const speed = Object.fromEntries(suites.map((suite) => [suite, 0]))
     chosen.forEach((suite, index) => (speed[suite] += slots[index][suite]))
-    const seconds = Math.max(...suites.map((suite) => work[suite] / speed[suite]))
+    const seconds = Math.max(...suites.map((suite) => secondsOnArm[suite] / speed[suite]))
     if (seconds < best.seconds) best = { seconds, chosen }
   }
   if (suites.length) visit([])
@@ -85,10 +80,10 @@ const fork = () => {
       : []),
   ]
   const unit = changed.frontend || changed.every_unit
-  // This job and the one that builds are two more.
-  const most = 8 + (changed.drive ? 1 : 0) + (changed.meet ? 2 : 0) - 2 - (unit ? 1 : 0) - jobs.length
+  const planAndFrontend = 2
+  const most = 8 + (changed.drive ? 1 : 0) + (changed.meet ? 2 : 0) - planAndFrontend - (unit ? 1 : 0) - jobs.length
   let shared = { roles: [] }
-  for (let count = Object.keys(work).length; count > 0 && count <= most; count++) {
+  for (let count = Object.keys(secondsOnArm).length; count > 0 && count <= most; count++) {
     shared = share(Array(count).fill(hosted))
     if (shared.seconds < 60) break
   }
