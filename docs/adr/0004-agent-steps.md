@@ -7,6 +7,8 @@ date: 2026-12-17
 
 Code read at develop `d8bfee8cae`.
 
+Status of the work, December 2026: shipped. The "Context" section below, and each "Today" in it, describe the code at the commit above, before the work. The agent guide and the steps pages in `skills/suite-sheets/` describe what shipped: agent writes and reads in [#1899](https://github.com/frappe/suite/pull/1899), the steps call in [#1943](https://github.com/frappe/suite/pull/1943) and [#1965](https://github.com/frappe/suite/pull/1965), undo in [#1953](https://github.com/frappe/suite/pull/1953), and the .xlsx download in [#1898](https://github.com/frappe/suite/pull/1898) and [#1920](https://github.com/frappe/suite/pull/1920).
+
 Agents prefer a local .xlsx and openpyxl to Sheets, because the Sheets agent API can only type values. We give agents every edit a person can make, as a list of steps that goes into the same change log a browser tab writes. We do not let a file replace a spreadsheet's contents. We add an openpyxl-style Python helper and a layered guide, so that an agent can use what it already knows and learn the rest when it needs it.
 
 ## Context

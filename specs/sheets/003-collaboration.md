@@ -1,12 +1,16 @@
 # Sheets: editing together
 
-Status: superseded. Sheets collaborates through its own sync: see `frontend/src/apps/sheets/sync/editor/` and `SheetEditor/useCollabRoom.ts`. The Hocuspocus server this spec builds on, and the realtime relay files it names (`collab/frappe-provider.js`, `collab/awareness.js`), have been removed.
+Status: superseded by [ADR 0002](../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0005](../../docs/adr/0005-design-server-sync.md). Read those for how people edit together today. The sections below "Historical design" are the designs from before that: a command sequencer that was never built, and Yjs, which Sheets no longer uses. They do not describe the code.
 
-## Current document identity
+## How editing together works today
 
-The live Yjs document stores what people typed. IronCalc calculates displayed results locally. A cell is keyed by stable sheet, row, and column IDs so inserting a row above it leaves the cell's identity intact.
-
-When concurrent editors extend the same used range from a shared boundary, they choose the same tail IDs. Readers use the first occurrence of a duplicate ID. Each axis also retains its highest allocated tail number so a deletion cannot cause a later edit to reuse an ID.
+- **The server puts every change in one order.** A change is one user action. The server gives it the next rev and sends it to everyone who has the sheet open. Every browser applies the changes in rev order with the same IronCalc build (`APPLY_VERSION` in `suite/sheets/sync/upgrades.py` and `frontend/src/apps/sheets/sync/version.ts`).
+- **The server never calculates.** It checks ids and labels. When a change would land in the wrong place, it sends the change back, and the browser adjusts it and sends it again (ADR 0005, "What the server checks" and "After a refusal"). Code: `suite/sheets/sync/saves.py`, `suite/sheets/sync/changes.py`, `frontend/src/apps/sheets/sync/session/`.
+- **A cell, a row, a column and a tab have permanent ids,** `<browser number>.<counter>`. Inserting a row above a cell leaves the cell's identity intact (ADR 0005, "Ids").
+- **When two people edit the same cell at once,** the later edit is skipped and its author gets a notice. Formats and sizes always apply, and the last one stays.
+- **Live updates and presence** use the content layer's rooms and socket code (`frontend/src/apps/sheets/sync/editor/presence.ts`, `sync/session/`). Access is Drive's.
+- **Undo** is a change too, per person and per tab.
+- **Offline,** typing works and the changes are sent when the connection returns.
 
 ## Historical design
 
@@ -14,9 +18,9 @@ Scope: what happens when several people edit the same sheet at once: how their c
 
 The design follows [ADR 0001](../../docs/adr/0001-sheets-ironcalc-calculation-core.md): every client applies the same commands in the same order.
 
-Code: `frontend/src/apps/sheets/collab/` (the client side), `frontend/src/apps/sheets/collab/awareness.js` (presence).
+Code, as it was: the client side was in `frontend/src/apps/sheets/collab/` and the presence code in `collab/awareness.js`. That presence file has been removed. What is left in `collab/` reads old Yjs sheets.
 
-## Today (on `forge/drive-layer`)
+## Then (on `forge/drive-layer`)
 
 There is no collab server. Presence and cursors go through the Frappe realtime relay (`collab/frappe-provider.js`, `collab/awareness.js`). Cell edits do not reach other people: the Yjs cell binding patches an engine `setCell`, which IronCalc does not have, so only presence and cursors run.
 

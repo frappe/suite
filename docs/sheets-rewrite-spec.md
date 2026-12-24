@@ -1,8 +1,24 @@
 # Sheets frontend rewrite: implementation spec
 
-Status: draft for branch `sheets/ironcalc-core`.
+Status: superseded. This is the plan for the September 2026 rewrite of the Sheets frontend, written for the branch `sheets/ironcalc-core`. It is kept as history. Read the current specs and ADRs instead:
+
+- [Calculation core](../specs/sheets/001-calculation-core.md) and [the grid](../specs/sheets/004-canvas.md) describe what sections 1 and 2 built.
+- [ADR 0002](adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0005](adr/0005-design-server-sync.md), replace sections 3, 4 and 5.
+
 Decision record: `docs/adr/0001-sheets-ironcalc-calculation-core.md`.
 Glossary: `frontend/src/apps/sheets/CONTEXT.md`.
+
+| Section | State in December 2026 |
+|---|---|
+| 1. Worker host | Built: `core/worker.ts`, `core/client.ts`, `core/display-cache.ts`. The worker has more requests than listed here, and no `undo` or `redo` request: see spec 001 |
+| 2. Canvas rewrite | Built: `canvas/`, `core/view-model.ts`. See spec 004 |
+| 3. Undo: inverse commands | Replaced. Undo is a change, per person and per tab (ADR 0005, "What every browser does with a change") |
+| 4. Collab and sequencing | Never built. The sequencer and `collab-server/` do not exist. Sheets used Yjs for a time, then moved to server sync (ADR 0002) |
+| 5. Persistence | Replaced by saved copies and changes with revs (ADR 0005). `Sheet Op Log`, `Sheet Seq` and `Sheet Collab State` are gone |
+| 6. Feature layers | Built: `engine/` (pivot, charts, validation, conditional formats, comments and the rest) |
+| 7 to 9. Phasing, risks, test strategy | History |
+
+Two decisions below no longer hold. "No document migration" (decision 2): old Yjs sheets are moved to server sync by a job, and the readers of old data are kept. "Dead storage is deleted, not retired" (decision 3): the old Yjs data is kept for now, as a fallback.
 
 All frontend paths below are relative to `frontend/src/apps/sheets/`.
 All backend paths are relative to `suite/sheets/`.

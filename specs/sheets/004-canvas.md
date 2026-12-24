@@ -1,6 +1,6 @@
 # Sheets: the grid
 
-Status: proposed
+Status: accepted
 
 Scope: how the grid is built and how it responds to mouse and keyboard. The target for every interaction is Google Sheets' behaviour. Values come from the calculation core in [001](001-calculation-core.md).
 
@@ -22,6 +22,8 @@ The grid is one `<canvas>`. Only visible cells are drawn. A real `<textarea>` is
 | `grid-actions.ts` | Moves shared by the input modules: move, scroll into view, repaint, tell the host |
 | `input/mouse.ts`, `input/keyboard.ts` | Pointer and keys on the grid |
 | `input/touch-scroll.ts` | Swipes on a touch screen |
+| `input/wheel-step.ts` | Mouse wheel: a notch of a wheel moves whole rows, a smooth trackpad stream scrolls freely |
+| `input/text-sink.ts` | A hidden one-pixel text area that takes the keys and input-method text typed on a selected cell |
 | `input/editor.ts` | The in-cell editor: open, commit, cancel |
 | `input/range-picker.ts` | Cell references while a formula is typed |
 | `input/autocomplete.ts` | Function suggestions while a formula is typed |
@@ -31,7 +33,7 @@ The grid is one `<canvas>`. Only visible cells are drawn. A real `<textarea>` is
 
 Rules:
 - The grid reads cells only through the `CellProvider` and asks the editor for everything else through `GridHost` (`types.ts`).
-- Every module is strict TypeScript and under 400 lines, with a test next to it.
+- Every module is strict TypeScript (`tsconfig.sheets.json` checks `canvas/`).
 
 ## Behaviour
 

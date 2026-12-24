@@ -6,7 +6,11 @@ status: accepted
 
 Decision and context: [`0002-server-sync-ironcalc-on-server.md`](0002-server-sync-ironcalc-on-server.md). The calculation engine was chosen in [ADR 0001](0001-sheets-ironcalc-calculation-core.md).
 
+This file was `0002-design-server-sync.md`. It has the number 0005 so that each ADR number is used once. It is the design of ADR 0002, not a second decision.
+
 Results marked A1 to A12 come from the [appendix](#appendix-measurements). Limits, targets and settings are choices, not results. Paths are relative to the suite repo.
+
+**State of the design.** Sheets runs on this design. The browser has no Yjs editor any more: it opens a sheet only from a saved copy and the changes after it. The measurements in the appendix were taken on the Yjs system. In the appendix, "today" means that system as it was when the measurement was made. The parts that describe how a sheet moved from the old system to this one, and the way back, are marked "Moving to server sync" below.
 
 ## Where the code lives
 
@@ -163,7 +167,7 @@ Under `/api/suite/sheets/`:
 | `POST {node}/sync/session` | Get a browser number |
 | `GET {node}/sync/copy/{rev}/{file}` | Download a copy's file, with the same access check |
 
-Live updates use the same rooms and socket code as today, with their own event name.
+Live updates use the content layer's rooms and socket code, with their own event name.
 
 ## The saved copy
 
