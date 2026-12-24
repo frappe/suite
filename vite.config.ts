@@ -61,7 +61,7 @@ const defaultSite = commonSiteConfig.default_site || 'localhost'
 const suiteBuild = String(Date.now())
 const mergeChunksBelow = Number(process.env.SUITE_MERGE_CHUNKS_BELOW_KB ?? 0)
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(async ({ mode }) => ({
   root: path.resolve(__dirname, 'frontend'),
   define: {
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
@@ -101,6 +101,9 @@ export default defineConfig(({ mode }) => ({
       },
     },
     emitSlidesServiceWorker(),
+    ...(process.env.IMPACT_BUILD
+      ? [(await import('./.github/scripts/ci/impact/vite-plugin.mjs')).default()]
+      : []),
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src/apps/mail',

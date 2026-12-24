@@ -1,0 +1,85 @@
+name: Exp probe
+on:
+  push:
+    branches: ["exp/probe-**"]
+permissions:
+  contents: read
+jobs:
+  types:
+    runs-on: suite-e2e-drive
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/ci/install-node-modules.sh
+      - name: vue-tsc, cold then incremental
+        run: |
+          t() { local s=$EPOCHREALTIME; "${@:2}" > "/tmp/$1.log" 2>&1 || true; echo "PROBE $1 $(awk -v a=$s -v b=$EPOCHREALTIME 'BEGIN{printf "%.1f",b-a}')"; }
+          export NODE_OPTIONS=--max-old-space-size=6144
+          jq '.compilerOptions += {incremental:true, tsBuildInfoFile:"/tmp/tc.tsbuildinfo"}' tsconfig.typecheck.json > tsconfig.inc.json
+          tsc=(pnpm exec vue-tsc -p tsconfig.inc.json --pretty false --extendedDiagnostics)
+          t cold "${tsc[@]}"
+          t nochange "${tsc[@]}"
+          echo 'export const probeLeaf = 1' >> frontend/src/apps/meet/data/backgroundEffects.ts
+          t leaf "${tsc[@]}"
+          shared="$(git grep -lE '^export (function|const)' -- 'frontend/src/platform/transport/*.ts' | grep -v test | head -1)"; echo "$shared"
+          echo 'export const probeShared = 1' >> "$shared"
+          t shared "${tsc[@]}"
+          ls -la /tmp/tc.tsbuildinfo; tail -32 /tmp/cold.log; tail -32 /tmp/leaf.log
+      - name: other checks, alone
+        run: |
+          t() { local s=$EPOCHREALTIME; "${@:2}" > "/tmp/$1.log" 2>&1 || true; echo "PROBE $1 $(awk -v a=$s -v b=$EPOCHREALTIME 'BEGIN{printf "%.1f",b-a}')"; }
+          git checkout -q -- frontend
+          t oxlint pnpm exec oxlint --quiet .
+          for pass in cold warm; do
+            t eslint-$pass node scripts/lint.mjs
+            t prettier-$pass pnpm format:check
+            t untranslated-$pass pnpm check:untranslated
+          done
+          t sheets pnpm typecheck:sheets
+          t meettypes pnpm check:meet-types
+          t antislop pnpm test:anti-slop
+          t contract pnpm check:contract
+          t boundaries pnpm check:import-boundaries
+          t coverage pnpm test:coverage-reporting
+          t comments pnpm check:comments
+  build:
+    strategy:
+      matrix: { os: [ubuntu-26.04-arm, ubuntu-26.04, suite-e2e-drive] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: build
+        run: |
+          t() { local s=$EPOCHREALTIME; "${@:2}" > "/tmp/$1.log" 2>&1 || { echo FAILED; tail -20 /tmp/$1.log; }; echo "PROBE $1 $(awk -v a=$s -v b=$EPOCHREALTIME 'BEGIN{printf "%.1f",b-a}')"; }
+          nproc
+          t install bash .github/scripts/ci/install-node-modules.sh
+          export SUITE_SOURCEMAP=0 SUITE_MERGE_CHUNKS_BELOW_KB=150
+          t mainonly pnpm exec vite build
+          t all pnpm build
+          t content pnpm build:content
+          tail -5 /tmp/mainonly.log
+          t pack-modules bash -c 'tar -cf - node_modules frontend/packages/*/node_modules 2>/dev/null | zstd -T0 -3 -q -o /tmp/nm.tar.zst'
+          ls -la /tmp/nm.tar.zst; du -sh node_modules
+          mkdir /tmp/x; t unpack-modules bash -c 'zstd -dc /tmp/nm.tar.zst | tar -C /tmp/x -xf -'
+  unit:
+    runs-on: suite-e2e-drive
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/ci/install-node-modules.sh
+      - name: vitest
+        run: |
+          mkdir -p ../../sites; printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > ../../sites/common_site_config.json
+          export VITEST_MAX_WORKERS=10
+          for pass in cold warm; do
+            s=$EPOCHREALTIME
+            pnpm exec vitest run --project unified --project unified-native --project legacy --project legacy-native --project legacy-node --reporter=dot --reporter=json --outputFile.json=/tmp/unit-$pass.json --experimental.fsModuleCache --experimental.fsModuleCachePath=/tmp/vmc > /tmp/unit-$pass.log 2>&1 || true
+            echo "PROBE unit-$pass $(awk -v a=$s -v b=$EPOCHREALTIME 'BEGIN{printf "%.1f",b-a}')"; tail -6 /tmp/unit-$pass.log
+          done
+          du -sh /tmp/vmc || true
+          jq -r '[.testResults[]|[((.endTime-.startTime)/1000),(.name|split("/suite/")|last)]]|sort_by(-.[0])|.[0:25][]|@tsv' /tmp/unit-warm.json
+          s=$EPOCHREALTIME
+          pnpm exec vitest related --run --project unified --project unified-native --project legacy --project legacy-native --project legacy-node --reporter=dot --experimental.fsModuleCache --experimental.fsModuleCachePath=/tmp/vmc "$PWD/frontend/src/apps/meet/data/backgroundEffects.ts" > /tmp/rel.log 2>&1 || true
+          echo "PROBE unit-related-leaf $(awk -v a=$s -v b=$EPOCHREALTIME 'BEGIN{printf "%.1f",b-a}')"; tail -6 /tmp/rel.log
