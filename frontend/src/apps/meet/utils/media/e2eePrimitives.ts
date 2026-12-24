@@ -57,3 +57,16 @@ export async function sessionFingerprintOf(
   const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0').toUpperCase())
   return hex.join('').replace(/.{4}(?=.)/g, '$& ')
 }
+
+export async function exportEd25519PublicKey(key: CryptoKey): Promise<string> {
+  const raw = await crypto.subtle.exportKey('raw', key)
+  return bufferToBase64(raw)
+}
+
+export async function importEd25519PublicKey(b64: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', bytesFromBase64(b64), { name: 'Ed25519' }, true, ['verify'])
+}
+
+export async function ed25519KeyPair(): Promise<CryptoKeyPair> {
+  return crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])
+}

@@ -23,19 +23,6 @@ def add_rate_limits() -> None:
     rate_limits = [
         {"method_path": "suite.meet.api.meeting.create", "limit": 10, "seconds": 60 * 60},
         {"method_path": "suite.meet.api.meeting.get_public_meeting_preview", "limit": 10, "seconds": 60},
-        {"method_path": "suite.meet.api.meeting.join_meeting_as_guest", "limit": 10, "seconds": 60 * 60},
-        {
-            "method_path": "suite.meet.api.meeting.get_approved_guest_connection_details",
-            "limit": 10,
-            "seconds": 60 * 60,
-        },
-        {"method_path": "suite.meet.api.meeting.check_meeting_access", "limit": 10, "seconds": 5 * 60},
-        {"method_path": "suite.meet.api.meeting.join_meeting", "limit": 60, "seconds": 60},
-        {
-            "method_path": "suite.meet.api.meeting.refresh_guest_sfu_token",
-            "limit": 30,
-            "seconds": 60,
-        },
         {"method_path": f"{room_method}.approve_join_request", "limit": 60, "seconds": 60},
         {"method_path": f"{room_method}.approve_all_join_requests", "limit": 10, "seconds": 60},
         {"method_path": f"{room_method}.reject_join_request", "limit": 60, "seconds": 60},
