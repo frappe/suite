@@ -1,15 +1,10 @@
 # Use one active Participant Connection per participant
 
-An authenticated participant has at most one active Participant Connection in a Meet Room. The client supplies a stable connection ID for signaling reconnects; the authenticated socket identity remains authoritative. A different device must confirm takeover using an opaque conflict ID tied to the current ownership generation.
+An authenticated participant has at most one active Participant Connection in a Meet Room. Suite holds the connection ID each participant's call runs on. A different device must confirm takeover before Suite moves the call to it.
 
 ## Consequences
 
-- A signaling reconnect with the same connection ID replaces the stale socket automatically.
-- A different connection first receives a structured conflict and cannot disrupt the incumbent.
-- Confirmed takeover atomically changes ownership, notifies and disconnects the exact old socket, and does not create participant-left/joined presence churn.
-- Ownership generations guard cleanup so stale sockets and stale confirmations cannot release or successively evict newer owners.
-- Mediasoup peer IDs remain socket-specific; recorder and presence-preview connections are outside this ownership rule.
-
-An admitted join bundles the SFU token and endpoint data so the client can connect without a second site request. A lobby-only response carries no media token.
-
-Rejoin replaces the old server transports. The client buffers producer events while the replacement media side is being prepared, then reconciles its snapshot with those events. Late media scores from a former socket owner cannot update the new connection.
+- A reconnect with the same connection ID keeps its place in the call.
+- A different connection first receives a conflict and cannot disrupt the incumbent.
+- Confirmed takeover changes ownership under the Meet Room lock and disconnects the old connection. A
+  stale confirmation cannot evict a newer owner.

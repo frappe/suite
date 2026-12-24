@@ -6,7 +6,6 @@
  "engine": "InnoDB",
  "field_order": [
   "section_break_mm5y",
-  "codec_strategy",
   "allow_guest",
   "enable_recording",
   "flock_section",
@@ -23,14 +22,6 @@
    "fieldtype": "Section Break"
   },
   {
-   "default": "svc",
-   "description": "Determines whether meetings try VP9 SVC first or stick to VP8 simulcast.",
-   "fieldname": "codec_strategy",
-   "fieldtype": "Select",
-   "label": "Codec Strategy",
-   "options": "svc\nsimulcast"
-  },
-  {
    "default": "1",
    "description": "Allow guest users to join meetings without authentication",
    "fieldname": "allow_guest",
@@ -39,7 +30,7 @@
   },
   {
    "default": "0",
-   "description": "Allow eligible rooms to start new recording sessions when a recorder service is configured.",
+   "description": "Allow hosts to record calls in eligible rooms.",
    "fieldname": "enable_recording",
    "fieldtype": "Check",
    "label": "Enable Recording"
@@ -93,7 +84,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 12:00:00.000000",
+ "modified": "2026-12-23 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Meet",
  "name": "Meet Settings",

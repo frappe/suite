@@ -114,7 +114,6 @@ jobs:
             !/wayfinder/
             !/suite/locale/main.pot
             !/suite/mail/docs/
-            !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend python backend
@@ -154,7 +153,7 @@ jobs:
       - name: Report unused code
         if: ${{ !cancelled() && steps.changed.outputs.frontend == '1' }}
         run: |
-          for workspace in root e2e sfu-server; do
+          for workspace in root e2e; do
             pnpm knip:$workspace || [[ $? == 1 ]]
           done
 
@@ -192,13 +191,11 @@ jobs:
           sparse-checkout: |
             /*
             !/frontend/
-            /frontend/recorder/
             /frontend/src/apps/drive/client/
             /frontend/src/platform/transport/
             !/wayfinder/
             !/suite/locale/main.pot
             !/suite/mail/docs/
-            !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - *node
       - id: slot
@@ -227,8 +224,6 @@ jobs:
           retention-days: 1
       - if: contains(fromJSON('["backend", "unit"]'), steps.slot.outputs.role) || steps.slot.outputs.build == '1'
         run: git sparse-checkout add --skip-checks /frontend/
-      - if: steps.slot.outputs.role == 'servers'
-        run: git sparse-checkout disable
       - uses: actions/cache/restore@v6
         if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), steps.slot.outputs.role)
         with:
@@ -292,13 +287,6 @@ jobs:
       - name: Mail and calendar tests
         if: steps.slot.outputs.role == 'mail'
         run: bash .github/scripts/ci/mail.sh
-      - name: Node servers' tests
-        if: steps.slot.outputs.role == 'servers'
-        run: bash .github/scripts/ci/servers.sh
-        env:
-          REALTIME: ${{ steps.slot.outputs.realtime }}
-          SFU: ${{ steps.slot.outputs.sfu }}
-          RECORDER: ${{ steps.slot.outputs.recorder }}
       - name: Bench for the backend tests
         if: steps.slot.outputs.role == 'backend'
         run: bash .github/scripts/ci/backend.sh

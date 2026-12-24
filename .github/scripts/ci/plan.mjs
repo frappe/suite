@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const areas = ['frontend', 'every_unit', 'backend', 'mail', 'unified', 'files', 'drive', 'meet', 'realtime', 'sfu', 'recorder']
+const areas = ['frontend', 'every_unit', 'backend', 'mail', 'unified', 'files', 'drive', 'meet']
 const flags = join(mkdtempSync(join(tmpdir(), 'plan-')), 'flags')
 execFileSync('bash', [join(import.meta.dirname, 'changed.sh'), ...areas], { env: { ...process.env, GITHUB_OUTPUT: flags } })
 const changed = Object.fromEntries(
@@ -19,22 +19,21 @@ const secondsOnArm = {
   ...((changed.frontend || changed.every_unit) && { unit: 100 }),
   ...(changed.backend && { backend: 200 }),
   ...(changed.mail && { mail: 60 }),
-  ...((changed.realtime || changed.sfu || changed.recorder) && { servers: 100 }),
 }
-const most = { unit: 2, mail: 1, servers: 1 }
+const most = { unit: 2, mail: 1 }
 const speeds = {
   builder: { unified: 1, drive: 1 },
   arm: { unified: 1, drive: 1, unit: 1, backend: 1, mail: 1 },
-  x64: { unified: 0.75, drive: 0.75, meet: 0.75, servers: 1 },
+  x64: { unified: 0.75, drive: 0.75, meet: 0.75 },
   box: { unified: 1.8, drive: 1.6, meet: 2, unit: 2, backend: 3.2, mail: 1.3 },
 }
 const starts = {
   builder: { unified: 57, drive: 57 },
   arm: { unified: 52, drive: 52, unit: 22, backend: 45, mail: 30 },
-  x64: { unified: 52, drive: 52, meet: 52, servers: 15 },
+  x64: { unified: 52, drive: 52, meet: 52 },
   box: { unified: 62, drive: 62, meet: 62, unit: 38, backend: 55, mail: 40 },
 }
-const kindFor = (role) => (role === 'meet' || role === 'servers' ? 'x64' : 'arm')
+const kindFor = (role) => (role === 'meet' ? 'x64' : 'arm')
 
 const finish = (role, kinds) => {
   if (e2e.includes(role)) {
@@ -85,7 +84,6 @@ const describe = (slots, chosen, builds) =>
       projects: role === 'meet' ? 'chromium' : role === 'unified' && !changed.files ? 'shell home' : '',
       build: builds && index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
       ...(role === 'unit' && { every_unit: flag('every_unit') }),
-      ...(role === 'servers' && { realtime: flag('realtime'), sfu: flag('sfu'), recorder: flag('recorder') }),
     }
   })
 
@@ -109,7 +107,6 @@ const names = {
   unit: 'Frontend tests',
   backend: 'Backend',
   mail: 'Mail and Calendar',
-  servers: 'Node servers',
 }
 
 const fork = () => {

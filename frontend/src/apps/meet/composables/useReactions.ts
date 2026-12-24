@@ -1,5 +1,5 @@
 import { isUnknownRecord } from '../types'
-import type { SFUClient } from '../utils/SFUClient'
+import type { ChatTransport } from './useChat'
 import type { CurrentUser } from './useCurrentUser'
 import type { ReactionStore } from './useReactionStore'
 
@@ -12,12 +12,12 @@ interface ReactionsAPI {
 export function useReactions(deps: {
   reactionStore: ReactionStore
   currentUser: Pick<CurrentUser, 'currentUser'>
-  sfuClient: Pick<SFUClient, 'on' | 'isConnected' | 'sendReaction'>
+  transport: Pick<ChatTransport, 'on' | 'isConnected'> & { sendReaction(emoji: string): void }
 }): ReactionsAPI {
-  const { reactionStore, currentUser, sfuClient } = deps
+  const { reactionStore, currentUser, transport } = deps
 
   const setupReactionEvents = () => {
-    sfuClient.on('reaction:message', (value: unknown) => {
+    transport.on('reaction:message', (value: unknown) => {
       if (!isUnknownRecord(value) || typeof value.fromUser !== 'string') return
       const userId = value.fromUser
       const emoji =
@@ -42,8 +42,8 @@ export function useReactions(deps: {
         reactionStore.showReactionForUser(userId, reactionType, 5000)
       }
 
-      if (sfuClient.isConnected()) {
-        sfuClient.sendReaction(reactionType)
+      if (transport.isConnected()) {
+        transport.sendReaction(reactionType)
       }
     } catch (error) {
       console.error('Failed to send reaction message:', error)

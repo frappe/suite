@@ -19,6 +19,7 @@ from suite.suite_core.storage import (
     validate_cap,
 )
 from suite.tests.utils import ensure_user
+from suite.utils.user import generate_user_keys
 
 GB = 1_000_000_000
 
@@ -184,6 +185,23 @@ class TestAdministrationAccess(IntegrationTestCase):
     def test_an_admin_cannot_disable_their_own_account(self):
         with self.set_user(self.admin):
             self.assertRaises(frappe.ValidationError, guard_user_change, self.admin, enabled=False)
+
+    def test_a_business_admin_cannot_change_a_technical_manager(self):
+        with self.set_user(self.admin):
+            for change in ({"enabled": False}, {"is_admin": True}, {"full_name": "Renamed"}):
+                with self.subTest(change=change):
+                    self.assertRaises(frappe.PermissionError, update_user, self.technical, **change)
+        self.assertTrue(frappe.db.get_value("User", self.technical, "enabled"))
+
+        with self.set_user("Administrator"):
+            update_user(self.technical, full_name="Renamed Manager")
+        self.assertEqual(frappe.db.get_value("User", self.technical, "full_name"), "Renamed Manager")
+
+    def test_a_system_manager_cannot_take_administrators_api_keys(self):
+        with self.set_user(self.technical):
+            for target in ("Administrator", "administrator", "Administrator "):
+                self.assertRaises(frappe.PermissionError, generate_user_keys, target)
+            self.assertTrue(generate_user_keys(self.normal)["api_secret"])
 
     def test_the_last_active_business_admin_cannot_be_demoted(self):
         frappe.db.delete("Has Role", {"role": "Suite Admin", "parent": ["!=", self.admin]})

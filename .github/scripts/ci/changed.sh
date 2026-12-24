@@ -12,16 +12,13 @@ pattern() {
     # A change outside the module graph can reach any test: configuration, packages, fixtures, files that tests read.
     every_unit) echo "frontend/src/test/|package\.json|pnpm-|[^/]+\.(ts|js|json)$|$pipeline|(frontend|suite)/(?!.*\.(vue|ts|js|mjs|md|py|html)$)(?!.*/(doctype|workspace|report|locale)/)" ;;
     python) echo '.*\.(py|html|css|[cm]?[jt]s|vue)$|pyproject\.toml|\.coveragerc' ;;
-    backend) echo 'suite/(?!meet/(sfu-server|recorder-server|types)/)|skills/|pyproject\.toml|\.coveragerc' ;;
+    backend) echo 'suite/|skills/|pyproject\.toml|\.coveragerc' ;;
     mail) echo 'suite/(mail|calendar|suite_core)/|pyproject\.toml' ;;
-    unified) echo "$app_shell|frontend/|suite/(?!meet/(sfu-server|recorder-server|types)/)|e2e/unified-frontend/" ;;
+    unified) echo "$app_shell|frontend/|suite/|e2e/unified-frontend/" ;;
     # Of the unified suite, the specs of Drive's files, which nothing that belongs to calls or mail alone can reach.
-    files) echo "$app_shell|frontend/(?!src/apps/(meet|mail|calendar)/|src/shims/|recorder/)|suite/(?!meet/|mail/|calendar/|public/meet/)|e2e/unified-frontend/" ;;
+    files) echo "$app_shell|frontend/(?!src/apps/(meet|mail|calendar)/|src/shims/)|suite/(?!meet/|mail/|calendar/|public/meet/)|e2e/unified-frontend/" ;;
     drive) echo "$app_shell|frontend/(packages|src/apps/(drive|writer|sheets|slides|draw))/|suite/(content|drive|writer|slides|sheets|draw|public/(drive|slides))/|e2e/drive-backed-apps/" ;;
     meet) echo "$app_shell|frontend/src/(apps/(meet|calendar)|shims)/|suite/(meet|calendar|public/meet)/|realtime/|e2e/meet/" ;;
-    realtime) echo 'realtime/' ;;
-    sfu) echo 'suite/meet/(sfu-server/|types/|recording/contracts/v1\.json$|speech-vocabulary\.json$)' ;;
-    recorder) echo 'suite/meet/(recorder-server/|types/|recording/contracts/)|frontend/recorder/|vite\.recorder\.config\.ts$' ;;
     *) echo "Unknown area $1" >&2; exit 2 ;;
   esac
 }

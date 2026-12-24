@@ -5,7 +5,6 @@ export default {
   presets: [frappeUIPreset],
   content: [
     './frontend/index.html',
-    './frontend/recorder/**/*.{vue,js,ts,jsx,tsx}',
     './frontend/src/**/*.{vue,js,ts,jsx,tsx}',
     '!./frontend/src/**/*.test.{js,ts,jsx,tsx}',
     '!./frontend/src/**/*.spec.{js,ts,jsx,tsx}',

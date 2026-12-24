@@ -60,6 +60,12 @@ def load_doc(doc_id: str) -> frappe._dict | None:
     return rows[0] if rows else None
 
 
+def without_live_doc(query, node):
+    """Keep the rows of `query` whose sheet, `node`, has no live control row on the new sync."""
+    doc = Table(DOC_TABLE)
+    return query.left_join(doc).on((doc.node == node) & (doc.state == "live")).where(doc.id.isnull())
+
+
 def find_doc(node: str) -> frappe._dict | None:
     """Load the control row of a sheet on the new sync; None for any other, and where the tables are missing."""
     doc = Table(DOC_TABLE)

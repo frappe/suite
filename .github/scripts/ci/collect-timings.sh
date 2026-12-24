@@ -25,7 +25,7 @@ while read -r suite artifact; do
 done <<'SUITES'
 unified-frontend unified-e2e-junit
 drive-backed-apps drive-backed-apps-junit
-meet meet-junit-flock
+meet meet-junit
 SUITES
 newest suite-backend-evidence
 timings="$(find "$work/suite-backend-evidence" -name timings.json 2> /dev/null | head -1 || true)"

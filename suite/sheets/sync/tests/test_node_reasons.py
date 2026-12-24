@@ -35,3 +35,28 @@ class TestReasonIn(UnitTestCase):
             self.assertRaisesRegex(node.NodeFailed, f"^exit 1: {node.NO_OUTPUT}$"),
         ):
             node.ask({"yjs": True}, [])
+
+
+class TestImportMemory(UnitTestCase):
+    def command_for(self, header):
+        done = subprocess.CompletedProcess(
+            [], 0, stdout=f'{{"apply": {node.upgrades.APPLY_VERSION}}}'.encode()
+        )
+        with (
+            patch.object(node.checker, "usable_node", return_value="node"),
+            patch.object(node, "CONVERTER_BUILD", Path(__file__)),
+            patch.object(node.checker.subprocess, "run", return_value=done) as run,
+        ):
+            node.ask(header, [])
+        return run.call_args.args[0]
+
+    def test_an_import_runs_the_converter_with_the_flags_that_keep_its_peak_low(self):
+        command = self.command_for({"workbook": True})
+        for flag in ("--liftoff-only", "--max-semi-space-size=8", "--single-threaded-gc"):
+            self.assertIn(flag, command)
+        self.assertLess(
+            command.index("--max-semi-space-size=8"), command.index(str(Path(__file__).resolve()))
+        )
+
+    def test_other_converter_jobs_keep_the_default_compiler(self):
+        self.assertNotIn("--liftoff-only", self.command_for({"copy": {}}))

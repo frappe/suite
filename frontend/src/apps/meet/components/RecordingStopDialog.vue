@@ -37,8 +37,7 @@ import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import type { RecordingState } from '../composables/useRecording'
-import { captureLabel } from '../utils/capturePresentation'
+import { captureLabel, type RecordingState } from '../utils/capturePresentation'
 
 const props = withDefaults(
   defineProps<{ modelValue?: boolean; loading?: boolean; recording?: RecordingState | null }>(),

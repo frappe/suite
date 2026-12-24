@@ -64,7 +64,7 @@ from suite.sheets import drive as sheets
 from suite.sheets import xlsx_style
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
-from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
+from suite.sheets.sync.tests.support import back_on_the_new_sync, keep_new_sheets_on_todays_sync
 from suite.sheets.tests.old_tables import drop_old_tables, make_old_tables, point_old_rows_at
 from suite.sheets.time_zone import user_time_zone
 from suite.tests.utils import delete_error_logs, ensure_user
@@ -1178,6 +1178,9 @@ class TestSheetsInDrive(IntegrationTestCase):
         return frappe.db.get_value("Drive Node", node, "content_docname")
 
     def _body(self, node: str) -> str:
+        if imports.is_waiting(node):
+            return imports.waited_workbook(node) or ""
+
         return decode_sheets_data(frappe.db.get_value(DOCTYPE, self._docname(node), "sheets_data"))
 
     def _write_body(self, node: str, body: dict) -> None:
@@ -1234,12 +1237,17 @@ class TestSheetsInDrive(IntegrationTestCase):
             sheet.save(ignore_permissions=True)
 
     def test_a_copy_carries_the_body(self):
-        node = self._sheet(title="Source")
-        self._write_body(node, {"sheet": {"v": 2, "current": "Data", "sheets": {}}})
+        back_on_the_new_sync(self)
+        node = drive.import_document(
+            self.root.node, "Source", content_doctype=DOCTYPE, from_node=self._xlsx_node(simple_workbook())
+        )
         copy = drive.copy(node, self.root.node, title="Copy")
-        self.assertEqual(json.loads(self._body(copy))["sheet"]["current"], "Data")
+        self.assertEqual(
+            json.loads(self._body(copy))["sheet"]["sheets"]["Data"]["rows"]["0"], ["Name", "Amount"]
+        )
 
     def test_a_copy_has_a_title_only_on_its_node(self):
+        back_on_the_new_sync(self)
         node = self._sheet(title="Source")
         copy = drive.copy(node, self.root.node, title="Copy")
         self.assertEqual(frappe.db.get_value("Drive Node", copy, "title"), "Copy")
@@ -1261,12 +1269,17 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertEqual(rows["0"], ["Name", "Amount"])
         self.assertEqual(frappe.db.get_value("Drive Node", source, source_fields, as_dict=True), before)
 
-    def test_an_import_waits_for_the_new_sync_where_new_sheets_start_on_it(self):
+    def test_an_import_waits_for_the_new_sync_in_its_own_table(self):
+        back_on_the_new_sync(self)
         source = self._xlsx_node(simple_workbook())
-        with mock.patch.dict(frappe.local.conf, sheets_new_sync="new"):
-            node = drive.import_document(self.root.node, "Waits", content_doctype=DOCTYPE, from_node=source)
+        node = drive.import_document(self.root.node, "Waits", content_doctype=DOCTYPE, from_node=source)
 
         self.assertTrue(imports.is_waiting(node))
+        self.assertIsNone(frappe.db.get_value(DOCTYPE, {"node": node}, "sheets_data"))
+        self.assertEqual(
+            json.loads(imports.waited_workbook(node))["sheet"]["sheets"]["Data"]["rows"]["0"],
+            ["Name", "Amount"],
+        )
 
     def test_a_caller_who_cannot_read_the_file_cannot_import_it(self):
         source = self._xlsx_node(simple_workbook())
