@@ -150,15 +150,20 @@ def require_credential_authority(user: str) -> str:
         frappe.throw(_("Recovery identities cannot receive temporary passwords"), frappe.PermissionError)
     if user == caller:
         frappe.throw(_("Change your own password from account settings"), frappe.PermissionError)
-    if (
-        "System Manager" in frappe.get_roles(user)
-        and caller != "Administrator"
-        and "System Manager" not in frappe.get_roles(caller)
-    ):
+    if outranks(user, caller):
         frappe.throw(
             _("A business Admin cannot replace a technical manager's credentials"), frappe.PermissionError
         )
     return caller
+
+
+def outranks(user: str, caller: str) -> bool:
+    """Whether the user is a technical manager and the caller only a business Admin."""
+    return (
+        "System Manager" in frappe.get_roles(user)
+        and caller != "Administrator"
+        and "System Manager" not in frappe.get_roles(caller)
+    )
 
 
 def revoke_api_access(user: str) -> None:

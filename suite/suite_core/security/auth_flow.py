@@ -151,11 +151,10 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
 
     identifier = (usr or "").strip().lower()
     client_ip = str(getattr(frappe.local, "request_ip", "") or "local")
-    challenges.count_attempt("login", identifier or client_ip)
     challenges.count_attempt("login_ip", client_ip, limit=30)
-
     if not identifier or not pwd:
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
+    challenges.count_attempt("login", identifier)
 
     user = _resolve_login_user(identifier)
     try:
@@ -190,7 +189,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
         challenge_id = challenges.create_challenge(
             purpose="mfa_login",
             user=canonical,
-            payload={"redirect_to": safe_dest, "sent_token": frappe_codes.send(canonical)},
+            payload={"redirect_to": safe_dest, "sent_counter": frappe_codes.send(canonical)},
         )
         notifications.record_event("password_login", canonical, "mfa_required")
         return _second_factor_needed(challenge_id, ["sent_code"])
@@ -243,7 +242,7 @@ def verify_mfa_code(challenge_id: str, code: str, method: MfaCodeMethod) -> Logi
         except frappe.AuthenticationError:
             notifications.record_event(event, user, "failed")
             raise
-    elif not _code_matches(user, code, method, record["payload"].get("sent_token")):
+    elif not _code_matches(user, code, method, record["payload"].get("sent_counter")):
         notifications.record_event(event, user, "failed")
         frappe.throw(_("Invalid verification code."), frappe.AuthenticationError)
 
@@ -260,11 +259,15 @@ def verify_mfa_code(challenge_id: str, code: str, method: MfaCodeMethod) -> Logi
     return result
 
 
-def _code_matches(user: str, code: str, method: MfaCodeMethod, sent_token: int | None) -> bool:
+def _code_matches(user: str, code: str, method: MfaCodeMethod, sent_counter: int | None) -> bool:
     """A user who enrolled after the code was sent owes their own factor instead."""
     if method == "totp":
         return totp.verify_code(user, code)
-    return bool(sent_token) and not policy.is_enrolled(user) and frappe_codes.matches(user, code, sent_token)
+    return (
+        sent_counter is not None
+        and not policy.is_enrolled(user)
+        and frappe_codes.matches(user, code, sent_counter)
+    )
 
 
 def begin_mfa_webauthn(challenge_id: str, *, origin: str | None = None) -> webauthn.BeginWebAuthnResult:

@@ -42,7 +42,7 @@ def get_site_policy() -> SiteSecurityPolicy:
     policy: PolicyMode = raw_policy if raw_policy in VALID_POLICIES else "Optional"
     grace_days = max(0, cint(frappe.db.get_single_value("Suite Settings", "mfa_grace_days")))
 
-    site_url = get_url()
+    site_url = get_url(allow_header_override=False)
     parsed = urlparse(site_url)
     default_host = (parsed.hostname or getattr(frappe.local, "site", "") or "localhost").lower()
     default_origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""

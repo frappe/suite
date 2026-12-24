@@ -301,13 +301,6 @@ function takeInitialRecoveryToken(): string {
       }
     }
   }
-  const queryToken = route.query.recovery
-  if (typeof queryToken === 'string' && queryToken.trim()) {
-    if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', window.location.pathname)
-    }
-    return queryToken.trim()
-  }
   return ''
 }
 

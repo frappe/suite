@@ -204,12 +204,13 @@ class TestSignIn(IntegrationTestCase):
                         access.authenticated_request()
                     location = moved.exception.get_response().headers["Location"]
                     self.assertEqual(location, "/suite/security-setup")
-            set_request(method="GET", path="/suite/security-setup")
-            access.authenticated_request()
+            for path in ("/suite/security-setup", "/login", "/join/request-key"):
+                set_request(method="GET", path=path)
+                access.authenticated_request()
 
     def test_an_enrolled_user_changes_their_password_after_proving_who_they_are(self) -> None:
-        from suite.mail import events
-
+        method = "frappe.core.doctype.user.user.update_password"
+        update_password = frappe.get_attr(frappe.get_hooks("override_whitelisted_methods")[method][-1])
         self._enroll_authenticator()
         self.addCleanup(frappe.set_user, frappe.session.user)
         frappe.set_user(self.user)
@@ -222,10 +223,36 @@ class TestSignIn(IntegrationTestCase):
         with patch.object(frappe.local, "login_manager", manager, create=True):
             challenges.clear_fresh_proof(self.user)
             with self.assertRaises(security.FreshProofRequired):
-                events.update_password(**change)
+                update_password(**change)
             challenges.grant_fresh_proof(self.user, method="totp")
-            events.update_password(**change)
+            update_password(**change)
 
         self.assertEqual(check_password(self.user, "harbor-Sunrise-77"), self.user)
         with self.assertRaises(frappe.AuthenticationError):
             access.on_login(frappe._dict(user=self.user))
+
+    def test_guessing_from_one_address_cannot_lock_everyone_out(self) -> None:
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        frappe.local.request_ip = "203.0.113.9"
+        self.addCleanup(challenges.clear_rate_limit, "login_ip", "203.0.113.9")
+        self.addCleanup(challenges.clear_rate_limit, "login_ip", "203.0.113.10")
+        for guess in range(30):
+            with self.assertRaises(frappe.AuthenticationError):
+                security.password_login(f"nobody-{guess}@example.com", "")
+        for _guess in range(challenges.RATE_LIMIT_MAX_ATTEMPTS):
+            with self.assertRaises(RateLimited):
+                security.password_login(USER, "a guess")
+
+        frappe.local.request_ip = "203.0.113.10"
+        with patch("suite.suite_core.security.auth_flow._complete_frappe_login"):
+            self.assertEqual(security.password_login(USER, PASSWORD)["status"], "authenticated")
+
+    def test_a_business_admin_cannot_reset_a_technical_manager(self) -> None:
+        roles = {self.user: ["System Manager"], "business@example.com": ["Suite Admin"]}
+        with (
+            patch.object(challenges, "require_fresh_proof"),
+            patch("suite.suite_core.security.recovery.require_admin"),
+            patch("suite.suite_core.administration.frappe.get_roles", side_effect=roles.get),
+            self.assertRaises(frappe.PermissionError),
+        ):
+            security.admin_reset_user("business@example.com", self.user, "Lost their phone")

@@ -13,7 +13,7 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 from frappe.utils.password import check_password, set_encrypted_password
 
-from suite.suite_core.administration import require_admin, revoke_api_access
+from suite.suite_core.administration import outranks, require_admin, revoke_api_access
 from suite.suite_core.security import (
     challenges,
     notifications,
@@ -51,6 +51,10 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         )
     if cleaned_user in ("Guest", "Administrator"):
         frappe.throw(_("This account cannot be reset here."), SecurityError)
+    if outranks(cleaned_user, actor):
+        frappe.throw(
+            _("A business Admin cannot reset a technical manager's sign-in methods."), frappe.PermissionError
+        )
     if len(cleaned_reason) < 5:
         frappe.throw(_("Record a brief reason for this recovery reset."), SecurityError)
 
