@@ -4,7 +4,7 @@ import { appUrl, expect, joinFromPreview, joinHostAndGuest, test as base } from 
 import { meetHostName } from "../helpers/auth";
 import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
-import { clearMeetingRateLimits } from "../helpers/meeting";
+import { clearMeetingRateLimits, createMeetingViaApi } from "../helpers/meeting";
 import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 const test = base.extend({
@@ -117,6 +117,30 @@ test.describe("E2EE", () => {
 		({ browserName }) => browserName === "firefox" && !isFlockBackend,
 		"E2EE on the legacy SFU runs in Chromium",
 	);
+	test("turning on encryption restarts a running call for everyone", async ({
+		hostPage,
+		createParticipant,
+	}) => {
+		test.skip(!isFlockBackend, "The old SFU encrypts a running call in place");
+		await clearMeetingRateLimits(hostPage.request);
+		const meetingId = await createMeetingViaApi(hostPage.request);
+		const guest = await createParticipant();
+		await joinHostAndGuest(hostPage, guest, meetingId, "Guest Restart");
+		const guestTile = hostPage.locator("[data-testid^='participant-tile-']", { hasText: "Guest Restart" });
+		await guest.page.getByRole("button", { name: /Toggle audio/ }).click();
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+
+		await openMeetingAccessSettings(hostPage);
+		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
+		await hostPage.getByRole("button", { name: "Restart call" }).click();
+		await expect(hostPage.getByText("Restarting the call with end-to-end encryption")).toBeVisible();
+		await hostPage.getByRole("dialog", { name: "Settings" }).press("Escape");
+
+		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+		expect(await readFingerprint(guest.page)).toBe(await readFingerprint(hostPage));
+	});
+
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
 		const meetingId = await createMeeting();
 		const guestName = "Guest E2EE";
