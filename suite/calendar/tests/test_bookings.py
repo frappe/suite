@@ -11,6 +11,7 @@ the host's busy time, as the mail server would.
 
 import email
 from datetime import UTC, datetime
+from email.header import decode_header, make_header
 from unittest.mock import patch
 
 import frappe
@@ -266,6 +267,42 @@ class TestBookings(IntegrationTestCase):
             ],
         )
         self.assertEqual([args for args, kwargs in self.mailed], [(record.name, "booked")])
+
+    def test_a_pages_event_title_fills_in_the_answers_and_drops_what_has_no_value(self):
+        slug = self.make_page(questions=[{"label": "Company Name", "kind": "Short text"}])
+        company = self.question(slug)
+        cases = [
+            ("{Company Name}: {page} with {name}", "VVKI", "VVKI: Intro call with Ada Lovelace"),
+            ("{Company Name}: {page} with {name}", "", "Intro call with Ada Lovelace"),
+            ("{page} with {name} ({Referral})", "VVKI", "Intro call with Ada Lovelace"),
+            ("{Referral} - {company  name} | {email}", "VVKI", "VVKI | ada-3@booker.example"),
+            ("{page}: {Company Name} with {name}", "", "Intro call with Ada Lovelace"),
+            ("{Referral}", "VVKI", "Intro call with Ada Lovelace"),
+        ]
+        for hour, (template, answer, title) in enumerate(cases, start=9):
+            with self.subTest(template, answer=answer):
+                frappe.db.set_value("Booking Page", {"slug": slug}, "event_title", template)
+                address = f"ada-{hour - 9}@booker.example"
+                self.book(utc(1, hour), slug=slug, address=address, answers={company: answer})
+                self.assertEqual(self.calendar.events[self.booking(address).event_id]["title"], title)
+
+        frappe.db.set_value("Booking Page", {"slug": slug}, "event_title", cases[0][0])
+        record = self.booking("ada-0@booker.example")
+        for kind, subject in (("booked", "New booking"), ("cancelled", "Cancelled")):
+            with self.subTest(kind):
+                sent = []
+                with (
+                    patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)),
+                    patch.object(mails, "log_error", side_effect=_reraise),
+                ):
+                    mails.send(record.name, kind)
+                to_host = next(m for m in sent if m["to"] == HOST_EMAIL)
+                to_booker = next(m for m in sent if m["to"] == record.booker_email)
+                self.assertEqual(
+                    _subject_of(to_host["raw_message"]), f"{subject}: VVKI: Intro call with Ada Lovelace"
+                )
+                self.assertNotIn("VVKI", _subject_of(to_booker["raw_message"]))
+                self.assertNotIn("VVKI", _text_of(to_booker["raw_message"]))
 
     def test_a_slot_already_booked_is_refused_to_the_next_booker(self):
         self.make_page()
@@ -541,6 +578,10 @@ class TestBookings(IntegrationTestCase):
 
 def _reraise(*args, **kwargs):
     raise
+
+
+def _subject_of(raw: str) -> str:
+    return str(make_header(decode_header(email.message_from_string(raw)["Subject"])))
 
 
 def _text_of(raw: str) -> str:
