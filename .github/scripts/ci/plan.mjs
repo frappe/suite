@@ -18,9 +18,10 @@ const secondsOnArm = {
   ...(changed.drive && { drive: 165 }),
   ...(changed.meet && { meet: 285 }),
 }
-const arm = { unified: 1, drive: 1 }
-const x64 = { unified: 0.75, drive: 0.75, meet: 0.75 }
-const box = { unified: 1.3, drive: 1.3, meet: 1.3 }
+const testsAtOnce = 2.5
+const arm = { start: 0, unified: 1, drive: 1 }
+const x64 = { start: 0, unified: 0.75, drive: 0.75, meet: 0.75 }
+const box = { start: 17, unified: 1.2, drive: 1.2, meet: 1.2 }
 const hosted = { ...arm, meet: x64.meet }
 
 const share = (slots) => {
@@ -31,9 +32,13 @@ const share = (slots) => {
       for (const suite of suites) if (slots[chosen.length][suite]) visit([...chosen, suite])
       return
     }
-    const speed = Object.fromEntries(suites.map((suite) => [suite, 0]))
-    chosen.forEach((suite, index) => (speed[suite] += slots[index][suite]))
-    const seconds = Math.max(...suites.map((suite) => secondsOnArm[suite] / speed[suite]))
+    const seconds = Math.max(
+      ...suites.map((suite) => {
+        const runners = slots.filter((_, index) => chosen[index] === suite)
+        const speed = runners.reduce((sum, runner) => sum + runner[suite], 0)
+        return (secondsOnArm[suite] + runners.reduce((sum, runner) => sum + runner[suite] * runner.start, 0)) / speed
+      }),
+    )
     if (seconds < best.seconds) best = { seconds, chosen }
   }
   if (suites.length) visit([])
@@ -43,7 +48,7 @@ const share = (slots) => {
       role: 'e2e',
       suite,
       projects: suite === 'unified' && !changed.files ? 'shell home' : '',
-      shard: `${sharing.indexOf(index) + 1}/${sharing.map((other) => slots[other][suite]).join(',')}`,
+      shard: `${sharing.indexOf(index) + 1}/${sharing.map((other) => `${slots[other][suite]}@${slots[other].start * testsAtOnce}`).join(',')}`,
     }
   })
   return { seconds: best.seconds, roles }
@@ -68,7 +73,8 @@ const slot = (index) => {
   ]
   if (slots[index].role) return output({ role: slots[index].role, shard: '1/1', ...serverFlags })
   const free = slots.filter(({ role }) => !role)
-  output(share(free.map(({ speed }) => speed)).roles[free.indexOf(slots[index])] ?? {})
+  const role = share(free.map(({ speed }) => speed)).roles[free.indexOf(slots[index])]
+  output({ ...role, build: role && index === 0 ? '1' : '' })
 }
 
 const fork = () => {
@@ -87,12 +93,14 @@ const fork = () => {
     shared = share(Array(count).fill(hosted))
     if (shared.seconds < 60) break
   }
-  for (const role of shared.roles)
+  shared.roles.forEach((role, index) =>
     jobs.push({
       name: `E2E ${role.suite} ${role.shard.split('/')[0]}/${role.shard.split(',').length}`,
       runner: role.suite === 'meet' ? 'ubuntu-26.04' : 'ubuntu-26.04-arm',
       ...role,
-    })
+      build: index === 0 ? '1' : '',
+    }),
+  )
   output({ unit: unit ? '1' : '', tests: jobs })
 }
 

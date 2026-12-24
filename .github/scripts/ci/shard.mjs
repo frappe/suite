@@ -53,12 +53,15 @@ const pick = (suite, shard, timingsFile) => {
   const timings = read(timingsFile)
   const known = Object.values(timings).sort((a, b) => a - b)
   const typical = known[known.length >> 1] ?? 1
-  const shards = speeds.split(',').map((speed) => ({ seconds: 0, speed: Number(speed), tests: [] }))
+  const shards = speeds.split(',').map((runner) => {
+    const [speed, start] = runner.split('@').map(Number)
+    return { seconds: 0, speed, start, tests: [] }
+  })
   const ordered = [...collect(suite)]
     .map(([test, key]) => ({ test, seconds: timings[key] ?? typical }))
     .sort((a, b) => b.seconds - a.seconds || (a.test < b.test ? -1 : 1))
   for (const { test, seconds } of ordered) {
-    const after = (candidate) => (candidate.seconds + seconds) / candidate.speed
+    const after = (candidate) => candidate.start + (candidate.seconds + seconds) / candidate.speed
     const lightest = shards.reduce((least, candidate) => (after(candidate) < after(least) ? candidate : least))
     lightest.seconds += seconds
     lightest.tests.push(test)

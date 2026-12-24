@@ -57,9 +57,8 @@ jobs:
           path: ~/.cache/e2e-timings/
           retention-days: 1
 
-  # The E2E tests set up while this builds, and take the result as soon as it is there.
-  frontend:
-    name: Frontend
+  checks:
+    name: Checks
     runs-on: ${{ (github.event.schedule == '23 1 * * *' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04-arm' || 'suite-e2e-drive' }}
     timeout-minutes: 10
     steps:
@@ -86,60 +85,24 @@ jobs:
             !/suite/meet/sfu-server/assets/
             !/suite/public/drive/fonts/
       - id: changed
-        run: |
-          bash .github/scripts/ci/changed.sh frontend python
-          bash .github/scripts/ci/changed.sh unified drive meet > "$RUNNER_TEMP/e2e"
-          if grep -q '=1$' "$RUNNER_TEMP/e2e"; then echo e2e=1 >> "$GITHUB_OUTPUT"; fi
-          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/ci/changed.sh frontend python
       - &node
         name: Node 24
         if: env.HOSTED
         run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - parallel:
-          - run: bash .github/scripts/ci/install-node-modules.sh
-          - id: built
-            if: steps.changed.outputs.e2e == '1'
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/.cache/assets
-              key: ${{ steps.changed.outputs.assets }}
+          - if: steps.changed.outputs.frontend == '1'
+            run: bash .github/scripts/ci/install-node-modules.sh
           - uses: actions/cache/restore@v6
             with:
               path: .cache
               key: checks-${{ runner.arch }}-${{ github.sha }}
               restore-keys: checks-${{ runner.arch }}-
-      - name: Build
-        if: steps.changed.outputs.e2e == '1' && steps.built.outputs.cache-hit != 'true'
-        run: bash .github/scripts/ci/build.sh ~/.cache/assets
+      - name: Check
+        run: bash .github/scripts/ci/checks.sh
         env:
-          SUITE_MERGE_CHUNKS_BELOW_KB: 150
-      - parallel:
-          - uses: actions/upload-artifact@v7
-            if: steps.changed.outputs.e2e == '1'
-            with:
-              name: assets
-              path: ~/.cache/assets/assets.tar.gz
-              compression-level: 0
-              retention-days: 1
-          - uses: actions/upload-artifact@v7
-            if: steps.changed.outputs.meet == '1'
-            with:
-              name: noise
-              path: ~/.cache/assets/noise.tar.gz
-              compression-level: 0
-              retention-days: 1
-          - name: Check
-            run: bash .github/scripts/ci/checks.sh
-            env:
-              FRONTEND: ${{ steps.changed.outputs.frontend }}
-              PYTHON: ${{ steps.changed.outputs.python }}
-              # The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
-              BUDGET: ${{ steps.changed.outputs.frontend == '1' && steps.built.outputs.cache-hit != 'true' && '1' || '' }}
-      - uses: actions/cache/save@v6
-        if: ${{ github.event_name != 'pull_request' && steps.changed.outputs.e2e == '1' && steps.built.outputs.cache-hit != 'true' }}
-        with:
-          path: ~/.cache/assets
-          key: ${{ steps.changed.outputs.assets }}
+          FRONTEND: ${{ steps.changed.outputs.frontend }}
+          PYTHON: ${{ steps.changed.outputs.python }}
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         with:
@@ -239,7 +202,7 @@ jobs:
           name: timings
           path: ~/.cache/e2e-timings/
           retention-days: 1
-      - if: contains(fromJSON('["backend", "servers"]'), steps.slot.outputs.role)
+      - if: contains(fromJSON('["backend", "servers"]'), steps.slot.outputs.role) || steps.slot.outputs.build == '1'
         run: git sparse-checkout disable
       - uses: actions/cache/restore@v6
         if: env.HOSTED && contains(fromJSON('["e2e", "mail", "backend"]'), steps.slot.outputs.role)
@@ -269,6 +232,12 @@ jobs:
             with:
               path: ~/.cache/bench-sites
               key: ${{ steps.keys.outputs.sites }}
+          - id: built
+            uses: actions/cache/restore@v6
+            if: steps.slot.outputs.build == '1'
+            with:
+              path: ~/.cache/assets
+              key: ${{ steps.keys.outputs.assets }}
           - uses: actions/cache@v6
             if: steps.slot.outputs.suite == 'meet'
             with:
@@ -295,6 +264,13 @@ jobs:
         run: bash .github/scripts/ci/e2e.sh ${{ steps.slot.outputs.suite }} ${{ steps.slot.outputs.shard }}
         env:
           E2E_PROJECTS: ${{ steps.slot.outputs.projects }}
+          BUILD: ${{ steps.slot.outputs.build }}
+          SUITE_MERGE_CHUNKS_BELOW_KB: 150
+      - uses: actions/cache/save@v6
+        if: ${{ github.event_name != 'pull_request' && steps.slot.outputs.build == '1' && steps.built.outputs.cache-hit != 'true' && !cancelled() }}
+        with:
+          path: ~/.cache/assets
+          key: ${{ steps.keys.outputs.assets }}
       - name: Mail and calendar tests
         if: steps.slot.outputs.role == 'mail'
         run: bash .github/scripts/ci/mail.sh

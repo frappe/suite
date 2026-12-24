@@ -1,9 +1,13 @@
-"""Wait for an artifact that another job of this run is still producing, and unpack it: artifact.py <name> <directory>
+"""Pass files between the jobs of a run while they run.
+
+artifact.py get <name> <directory>  waits for an artifact that another job is still producing, and unpacks it
+artifact.py put <name> <file>       leaves one for the others
 
 It comes over several connections, as one is slow between our runners and GitHub's storage.
 """
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -13,6 +17,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 PARTS = 8
 WAIT = 180
@@ -70,8 +75,23 @@ def fetch(url: str) -> bytes:
         )
 
 
-def main() -> None:
-    name, directory = sys.argv[1:]
+def put(name: str, file: Path) -> None:
+    """Upload `file` as an artifact."""
+    ids = run_ids(os.environ["RESULTS_TOKEN"])
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.write(file, file.name)
+    data = packed.getvalue()
+    url = call("CreateArtifact", {**ids, "name": name, "version": 4})["signed_upload_url"]
+    request = urllib.request.Request(url, data, {"x-ms-blob-type": "BlockBlob"}, method="PUT")
+    with urllib.request.urlopen(request, timeout=60):
+        pass
+    digest = f"sha256:{hashlib.sha256(data).hexdigest()}"
+    call("FinalizeArtifact", {**ids, "name": name, "size": str(len(data)), "hash": digest})
+
+
+def get(name: str, directory: str) -> None:
+    """Unpack an artifact into `directory` once it exists."""
     started = time.monotonic()
     url = wait_for(name)
     print(f"{name} ready after {time.monotonic() - started:.1f}s")
@@ -80,4 +100,8 @@ def main() -> None:
     print(f"{name} downloaded, {len(data) >> 20} MB, after {time.monotonic() - started:.1f}s")
 
 
-main()
+command, name, path = sys.argv[1:]
+if command == "put":
+    put(name, Path(path))
+else:
+    get(name, path)

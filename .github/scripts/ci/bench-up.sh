@@ -2,6 +2,7 @@
 # Bring up this commit's bench with one site at http://suite.localhost:8000, everything in parallel.
 #   SITE_CONFIG     JSON merged into the site's config
 #   ASSETS          artifacts of the built frontend to unpack; "" for none
+#   BUILD           1 to build the frontend here, for the run's other jobs too
 #   BROWSERS        Playwright browsers to install
 #   WEB_WORKERS     gunicorn processes
 #   E2E_SHARD       "<suite directory> <number>/<speed of the first shard>,<speed of the second>..." to list the tests of in $RUNNER_TEMP/shard
@@ -84,15 +85,30 @@ browsers() {
 shard() {
   local suite shard
   read -r suite shard <<< "$E2E_SHARD"
-  python3 "$here/artifact.py" timings "$RUNNER_TEMP/timings"
+  python3 "$here/artifact.py" get timings "$RUNNER_TEMP/timings"
   cd "$GITHUB_WORKSPACE/e2e"
   node "$here/shard.mjs" pick "$suite" "$shard" "$RUNNER_TEMP/timings/$suite.json" > "$RUNNER_TEMP/shard"
 }
 
+# In the bench's copy of Suite, which then has it in place.
+build() {
+  local built="$HOME/.cache/assets" name
+  cd "$bench/apps/suite"
+  if [[ -f "$built/assets.tar.gz" ]]; then
+    for name in assets noise; do tar -xzf "$built/$name.tar.gz"; done
+  else
+    bash "$here/install-node-modules.sh"
+    bash "$here/build.sh" "$built"
+  fi
+  for name in assets noise; do python3 "$here/artifact.py" put "$name" "$built/$name.tar.gz" & done
+  wait
+}
+
 assets() {
+  [[ "${BUILD:-}" != 1 ]] || return 0
   local name
   for name in ${ASSETS:-}; do
-    python3 "$here/artifact.py" "$name" "$RUNNER_TEMP/$name"
+    python3 "$here/artifact.py" get "$name" "$RUNNER_TEMP/$name"
     tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/$name/$name.tar.gz"
   done | tee "$RUNNER_TEMP/assets.log"
 }
@@ -130,7 +146,10 @@ task sites "${site_needs[@]}"
 task processes "${process_needs[@]}"
 task web processes sites
 if [[ -n "${ASSETS:-}" ]]; then
-  task assets suite
+  if [[ "${BUILD:-}" == 1 ]]; then
+    task build suite
+    task assets build
+  else task assets suite; fi
   task warm web assets
 fi
 finish

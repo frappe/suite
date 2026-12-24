@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Run every static check beside each other.
 #   FRONTEND, PYTHON  1 to run that half of the checks
-#   BUDGET            1 to build the frontend as production does and weigh it
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
@@ -28,6 +27,7 @@ policy() {
   pnpm test:coverage-reporting
   pnpm check:comments
 }
+# The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
 bundle_budget() {
   SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
   pnpm check:bundle-budget --built
@@ -55,7 +55,6 @@ if [[ "${PYTHON:-}" == 1 ]]; then
   for name in ruff ci_scripts dependencies semgrep; do task "$name" python_tools; done
 fi
 if [[ "${FRONTEND:-}" == 1 ]]; then
-  for name in typecheck typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy; do task "$name"; done
+  for name in typecheck typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy bundle_budget; do task "$name"; done
 fi
-[[ "${BUDGET:-}" != 1 ]] || task bundle_budget
 finish
