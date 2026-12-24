@@ -25,9 +25,11 @@ const merge = (previousFile, ...files) => {
   return seconds
 }
 
+const projects = (process.env.E2E_PROJECTS ?? '').split(' ').filter(Boolean).map((project) => `--project=${project}`)
+
 const collect = (suite) => {
   const listed = JSON.parse(
-    execFileSync('node_modules/.bin/playwright', ['test', '-c', `${suite}/playwright.config.ts`, '--list', '--reporter=json'], {
+    execFileSync('node_modules/.bin/playwright', ['test', '-c', `${suite}/playwright.config.ts`, '--list', '--reporter=json', ...projects], {
       encoding: 'utf8',
       maxBuffer: 1 << 28,
     }),
@@ -46,17 +48,19 @@ const collect = (suite) => {
   return tests
 }
 
+// A shard is "<number>/<speed of the first>,<speed of the second>,...".
 const pick = (suite, shard, timingsFile) => {
-  const [index, count] = shard.split('/').map(Number)
+  const [index, speeds] = shard.split('/')
   const timings = read(timingsFile)
   const known = Object.values(timings).sort((a, b) => a - b)
   const typical = known[known.length >> 1] ?? 1
-  const shards = Array.from({ length: count }, () => ({ seconds: 0, tests: [] }))
+  const shards = speeds.split(',').map((speed) => ({ seconds: 0, speed: Number(speed), tests: [] }))
   const ordered = [...collect(suite)]
     .map(([test, key]) => ({ test, seconds: timings[key] ?? typical }))
     .sort((a, b) => b.seconds - a.seconds || (a.test < b.test ? -1 : 1))
   for (const { test, seconds } of ordered) {
-    const lightest = shards.reduce((least, candidate) => (candidate.seconds < least.seconds ? candidate : least))
+    const after = (candidate) => (candidate.seconds + seconds) / candidate.speed
+    const lightest = shards.reduce((least, candidate) => (after(candidate) < after(least) ? candidate : least))
     lightest.seconds += seconds
     lightest.tests.push(test)
   }

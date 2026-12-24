@@ -201,6 +201,7 @@ jobs:
         env:
           BASE_URL: http://drive-writer.test:8000
           CI: true
+          E2E_TIME_BUDGETS: ${{ runner.environment == 'self-hosted' && '1' || '' }}
 
       - name: Check scheduled job execution
         if: always() && github.event_name == 'schedule' && steps.start-frappe.outcome == 'success'

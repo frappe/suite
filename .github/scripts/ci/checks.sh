@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run every static check beside each other.
 #   FRONTEND, PYTHON  1 to run that half of the checks
+#   BUDGET            1 to build the frontend as production does and weigh it
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
@@ -27,6 +28,10 @@ policy() {
   pnpm test:coverage-reporting
   pnpm check:comments
 }
+bundle_budget() {
+  SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
+  pnpm check:bundle-budget --built
+}
 python_tools() {
   command -v uv > /dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh > /dev/null; PATH="$HOME/.local/bin:$PATH"; }
   uv venv --quiet --python 3.14 "$tools"
@@ -52,4 +57,5 @@ fi
 if [[ "${FRONTEND:-}" == 1 ]]; then
   for name in typecheck typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy; do task "$name"; done
 fi
+[[ "${BUDGET:-}" != 1 ]] || task bundle_budget
 finish

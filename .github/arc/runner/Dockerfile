@@ -17,11 +17,6 @@ RUN yarn config set yarn-offline-mirror /var/cache/yarn-mirror \
     && yarn --cwd sfu install --frozen-lockfile --ignore-scripts --non-interactive --production=false \
     && rm -rf e2e/node_modules sfu/node_modules /tmp/yarn-cache
 
-FROM mariadb:10.6 AS mariadb
-
-COPY .github/scripts/ci/bench-lib.sh /tmp/
-RUN bash -c 'source /tmp/bench-lib.sh && unpack_mariadb /mariadb'
-
 FROM ghcr.io/actions/actions-runner:2.338.2
 
 USER root
@@ -37,7 +32,6 @@ RUN apt-get update \
         ca-certificates \
         cron \
         curl \
-        docker-compose-v2 \
         fonts-liberation \
         git \
         gnupg \
@@ -58,7 +52,6 @@ RUN apt-get update \
         unzip \
         xvfb \
         zip \
-        zstd \
     && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
         | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
     && printf '%s\n' \
@@ -134,11 +127,3 @@ RUN pilot new frappe-bench --frappe-branch develop --database sqlite \
     && uv pip install --quiet --python /home/runner/pilot/benches/frappe-bench/env/bin/python -r /tmp/suite-cache/dependencies.txt \
     && uv cache prune --ci \
     && rm -rf /tmp/suite-cache /var/cache/yarn/* /home/runner/.cache/puccinialin /home/runner/pilot/benches/frappe-bench/logs/*
-
-COPY --from=mariadb --chown=runner:runner /mariadb/ /home/runner/pilot/.ci/mariadb/
-COPY --chown=runner:runner package.json pnpm-lock.yaml pnpm-workspace.yaml /tmp/pnpm/
-RUN cd /tmp/pnpm \
-    && npm install --global --force --silent "pnpm@$(jq -r .devEngines.packageManager.version package.json)" \
-    && pnpm config set --global store-dir /home/runner/.pnpm-store \
-    && pnpm fetch \
-    && rm -rf /tmp/pnpm

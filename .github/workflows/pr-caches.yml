@@ -58,9 +58,16 @@ jobs:
           - name: Sites
             runner: ubuntu-26.04-arm
             make: bash .github/scripts/ci/bench-up.sh
+          - name: Sites
+            runner: ubuntu-26.04
+            make: bash .github/scripts/ci/bench-up.sh
+          - name: Meet sites
+            runner: suite-e2e-drive
+            make: &meet MEET_E2E_BACKEND=flock BROWSERS=firefox SITE_CONFIG='{"allow_tests":true}' bash .github/scripts/ci/bench-up.sh
+            for: meet
           - name: Meet sites
             runner: ubuntu-26.04
-            make: MEET_E2E_BACKEND=flock BROWSERS=firefox SITE_CONFIG='{"allow_tests":true}' bash .github/scripts/ci/bench-up.sh
+            make: *meet
             for: meet
           - name: Backend site
             runner: ubuntu-26.04-arm

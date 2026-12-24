@@ -52,9 +52,9 @@ e2e="$HOME/pilot/.ci/e2e"; mkdir -p "$e2e"
 cp "$GITHUB_WORKSPACE"/e2e/{package.json,yarn.lock} "$e2e/"
 export PLAYWRIGHT_BROWSERS_PATH="$HOME/pilot/.ci/browsers"
 (cd "$e2e" && yarn install --frozen-lockfile --non-interactive)
-# Only Meet's jobs run on x86, and they use Firefox and the Chrome of GitHub's image.
-if [[ "$(uname -m)" == x86_64 ]]; then (cd "$e2e" && yarn -s playwright install firefox)
-else (cd "$e2e" && yarn -s playwright install chromium --only-shell); fi
+(cd "$e2e" && yarn -s playwright install chromium --only-shell)
+# Calls need Firefox and the Chrome of GitHub's x86 image.
+if [[ "$(uname -m)" == x86_64 ]]; then (cd "$e2e" && yarn -s playwright install firefox); fi
 rm -rf "$HOME/.cache/yarn"
 cp "$(command -v uv)" "$HOME/pilot/.ci/bin/"
 comm -13 /tmp/packages-before /tmp/packages-after | xargs -r dpkg -L | sort -u | grep -vE '^/usr/share/(doc|man|locale)|^/\.$' \

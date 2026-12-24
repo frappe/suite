@@ -15,6 +15,8 @@ pattern() {
     backend) echo 'suite/(?!meet/(sfu-server|recorder-server|types)/)|skills/|pyproject\.toml|\.coveragerc' ;;
     mail) echo 'suite/(mail|calendar|suite_core)/|pyproject\.toml' ;;
     unified) echo "$app_shell|frontend/|suite/(?!meet/(sfu-server|recorder-server|types)/)|e2e/unified-frontend/" ;;
+    # Of the unified suite, the specs of Drive's files, which nothing that belongs to calls or mail alone can reach.
+    files) echo "$app_shell|frontend/(?!src/apps/(meet|mail|calendar)/|src/shims/|recorder/)|suite/(?!meet/|mail/|calendar/|public/meet/)|e2e/unified-frontend/" ;;
     drive) echo "$app_shell|frontend/(packages|src/apps/(drive|writer|sheets|slides|draw))/|suite/(content|drive|writer|slides|sheets|draw|public/(drive|slides))/|e2e/drive-backed-apps/" ;;
     meet) echo "$app_shell|frontend/src/(apps/(meet|calendar)|shims)/|suite/(meet|calendar|public/meet)/|realtime/|e2e/meet/" ;;
     realtime) echo 'realtime/' ;;

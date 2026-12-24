@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the tests of the Node servers a change touches: servers.sh, after changed.sh. REALTIME, SFU, RECORDER=1 for each.
+# Run the tests of the Node servers a change touches: REALTIME, SFU, RECORDER=1 for each.
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"

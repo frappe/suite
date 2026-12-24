@@ -14,15 +14,3 @@ suite/meet/*
 suite/meet/sfu-server/*
 !suite/meet/sfu-server/package.json
 !suite/meet/sfu-server/yarn.lock
-
-!package.json
-!pnpm-lock.yaml
-!pnpm-workspace.yaml
-
-!.github/
-.github/*
-!.github/scripts/
-.github/scripts/*
-!.github/scripts/ci/
-.github/scripts/ci/*
-!.github/scripts/ci/bench-lib.sh

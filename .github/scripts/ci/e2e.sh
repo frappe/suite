@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Bring up a bench and run one E2E suite against it: e2e.sh unified|drive|meet [shard]
+# Bring up a bench and run one E2E suite against it: e2e.sh unified|drive|meet <shard>
 set -euo pipefail
 suite=$1
 declare -A directories=([unified]=unified-frontend [drive]=drive-backed-apps [meet]=meet)
 directory="${directories[$suite]}"
-export E2E_SHARD="$directory ${2:-1/1}"
+export E2E_SHARD="$directory $2"
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/bench-lib.sh"
 origin=http://suite.localhost:8000

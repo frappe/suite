@@ -25,9 +25,9 @@ yjs() {
 
 install_and_contracts() { install; contracts; }
 
-# The shards of the tests share these out: backend-checks.sh <index> <count>
+# The shards of the tests share these out: backend-checks.sh <number>/<count>
 checks=(install_and_contracts mypy yjs)
 for i in "${!checks[@]}"; do
-  if ((i % $2 == $1)); then task "${checks[i]}"; fi
+  if ((i % ${1#*/} == ${1%/*} - 1)); then task "${checks[i]}"; fi
 done
 finish
