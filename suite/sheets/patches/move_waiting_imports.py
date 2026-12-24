@@ -11,6 +11,7 @@ from frappe.query_builder import Table
 from frappe.query_builder.functions import Length
 from frappe.utils import now_datetime
 
+from suite import drive
 from suite.content.db import Unhex, insert_into
 from suite.content.tables import table
 from suite.sheets.content import APP
@@ -37,8 +38,8 @@ def execute() -> None:
             else:
                 json.loads(body)
                 keep(node, {"workbook": Unhex(gzip.compress(body.encode(), compresslevel=1).hex())})
-        except Exception:
-            frappe.db.rollback(save_point=SAVEPOINT)
+        except Exception as error:
+            drive.rollback_savepoint(SAVEPOINT, error)
             frappe.log_error(title=FAILED, message=node)
 
 

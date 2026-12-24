@@ -16,7 +16,6 @@ from frappe.utils import add_to_date, get_test_client, now_datetime
 from suite.content import log, tables
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_seed
-from suite.drive._core.content import clear_registry_cache
 from suite.sheets import drive as sheets_drive
 from suite.sheets.content import APP
 from suite.sheets.sync import copies, reads, rows, saves, starts
@@ -26,6 +25,8 @@ from suite.sheets.sync.tables import DOC_TABLE
 from suite.sheets.sync.upgrades import APPLY_VERSION
 from suite.tests.utils import session_for
 
+NEW_SYNC_SPEC = sheets_drive.SPEC
+DRIVE_REGISTRY = "drive_content_registry"
 MAIN = {"id": "0.1", "name": "Sheet1", "alive": 1, "rows": [[0, 1, 500_000, 1]], "cols": [[0, 1, 8192, 1]]}
 
 
@@ -222,5 +223,19 @@ def keep_new_sheets_on_todays_sync(case: TestCase) -> None:
         sheets_drive.SPEC, create_empty=old_way.create_empty, import_from_file=old_way.import_from_file
     )
     case.enterContext(patch.object(sheets_drive, "SPEC", spec))
-    clear_registry_cache()
-    case.addCleanup(clear_registry_cache)
+    drop_drive_registry()
+    case.addCleanup(drop_drive_registry)
+
+
+def back_on_the_new_sync(case: TestCase) -> None:
+    """Undo `keep_new_sheets_on_todays_sync` for the rest of the test: new sheets, imports and copies start on the new
+    sync, as they do on a site."""
+    case.enterContext(patch.object(sheets_drive, "SPEC", NEW_SYNC_SPEC))
+    drop_drive_registry()
+
+
+def drop_drive_registry() -> None:
+    """Drop the content registry Drive caches on `frappe.local` for the request, so the next Drive call reads
+    `sheets_drive.SPEC` again."""
+    if hasattr(frappe.local, DRIVE_REGISTRY):
+        delattr(frappe.local, DRIVE_REGISTRY)
