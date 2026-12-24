@@ -7,6 +7,8 @@ import { isFormula } from '../refs'
 import type { SharedWorkbook } from '../workbook'
 import type { Place, UsedCells } from './usedCells'
 
+const NUMBER_START = /^[-+.]?\d/
+
 type CellNow = NonNullable<ReturnType<SharedWorkbook['cellAt']>>
 
 export interface ReadSource {
@@ -44,7 +46,12 @@ export function readsOf(source: () => ReadSource): Workbook {
 
   function inputAt(tab: Tab, row: number, col: number): string {
     const content = cellIn(tab, row, col)?.content ?? ''
-    if (content.length < 15 && !isFormula(content)) return content
+    if (content.length < 15 && !isFormula(content)) {
+      if (!NUMBER_START.test(content)) return content
+      const [r, c] = [tab.rows.at(row), tab.cols.at(col)]
+      const typed = r && c ? source().workbook.typedText(tab.id, r, c) : undefined
+      return typed === undefined ? content : exactInput(content, typed)
+    }
     const [r, c] = [tab.rows.at(row), tab.cols.at(col)]
     const text = r && c ? source().workbook.cellText(tab.id, r, c) : null
     return text && isFormula(text) ? text : exactInput(content, text ?? undefined)
@@ -73,11 +80,16 @@ export function readsOf(source: () => ReadSource): Workbook {
     }
   }
 
-  function found(name: string, isWanted: (input: string) => boolean, limit: number): FoundCell[] {
+  function found(
+    name: string,
+    isWanted: (input: string) => boolean,
+    limit: number,
+    shown: (input: string) => string = (input) => input,
+  ): FoundCell[] {
     const tab = tabOf(name)
     const out: FoundCell[] = []
     for (const [row, col] of tab ? filled(tab) : []) {
-      const input = tab ? inputAt(tab, row, col) : ''
+      const input = tab ? shown(inputAt(tab, row, col)) : ''
       if (isWanted(input)) out.push({ row: row + 1, col: col + 1, input })
       if (out.length >= limit) break
     }
@@ -109,9 +121,11 @@ export function readsOf(source: () => ReadSource): Workbook {
     getFrozen: () => ({ rows: 0, cols: 0 }),
     getColumnWidth: () => 0,
     getRowHeight: () => 0,
-    findInputs(name, query, limit) {
+    findInputs(name, query, limit, shown) {
       const wanted = query.toLowerCase()
-      return wanted ? found(name, (input) => input.toLowerCase().includes(wanted), limit) : []
+      return wanted
+        ? found(name, (input) => input.toLowerCase().includes(wanted), limit, shown)
+        : []
     },
     formulaCells(name) {
       const tab = tabOf(name)

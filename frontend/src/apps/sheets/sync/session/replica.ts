@@ -118,6 +118,8 @@ const NOTHING: Made = { state: 'nothing' }
 
 export const actionOf = ({ from, seq }: Pick<Unsent, 'from' | 'seq'>) => `${from.sid}:${seq}`
 
+const isDateOrder = (step: FormStep) =>
+  step.op === 'put' && step.sheet === null && step.type === 'dateOrder'
 const waits = (unsent: Unsent) => unsent.form.some(waitsForServer)
 const changesValues = ({ op }: Step) => op !== 'format' && op !== 'size' && op !== 'put'
 const goesAlone = ({ form }: Unsent) =>
@@ -314,7 +316,7 @@ export class Replica {
   ): void {
     const alive = parts.filter((part) => this.unsent.includes(part))
     const [first] = alive
-    if (!first) return
+    if (!first || alive.every((part) => part.form.every(isDateOrder))) return
     if (first.kind === 'edit') this.undone = []
     const stack = first.kind === 'undo' ? this.undone : this.done
     stack.push({ parts: alive, form: [], rev: 0, memo: first.memo, moves })
