@@ -86,6 +86,8 @@ Allow a grace period in days, including zero for immediate enforcement. Time alr
   Signing in again does not restart it. Enrolled people always verify, even in grace.
 - Someone covered by Frappe's own 2FA must enroll even where Suite's policy is Optional, and
   gets no grace period. Show them as required and overdue, and do not offer to turn 2FA off.
+  `Administrator` is the exception: neither rule forces it to enroll, so one account can always
+  get in to repair the site. It still needs the code Frappe's 2FA asks for.
 - At the deadline, existing sessions also lose ordinary access until enrollment.
   Allow only the required setup, recovery and sign-out actions, and send every other page
   to setup. Preserve invitation,
