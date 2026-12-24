@@ -582,6 +582,7 @@ class MeetRoom(Document):
             frappe.throw(_("Only hosts and co-hosts can convert meetings to E2EE"), frappe.PermissionError)
 
         self.recording_policy_lock()
+        self.flags.for_update = True
         self.reload()
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can convert meetings to E2EE"), frappe.PermissionError)

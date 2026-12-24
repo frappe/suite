@@ -277,7 +277,7 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   const scope = effectScope()
   const encrypted = { ...route, end_to_end_encrypted: true }
   const connection = scope.run(() =>
-    usePlatformConnection('test-room', Promise.resolve(encrypted), vi.fn()),
+    usePlatformConnection('test-room', Promise.resolve(encrypted), vi.fn(), vi.fn()),
   )!
   await connection.enter()
   expect(connection.state.value).toBe('preview')
@@ -308,6 +308,7 @@ it.each([
   { next_call_encrypted: true, state: 'waiting' },
   { next_call_encrypted: false, state: 'closed' },
 ])('$state after a call ends: $next_call_encrypted', async ({ state, ...ended }) => {
+  vi.stubGlobal('RTCRtpScriptTransform', class {})
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { connection, emit, onRestart, stop } = await fixture()
   try {
@@ -317,7 +318,7 @@ it.each([
     mocks.mutation
       .mockResolvedValueOnce({ status: 'ended', ...ended })
       .mockResolvedValueOnce({ status: 'route_changed' })
-      .mockResolvedValue({ status: 'waiting', route })
+      .mockResolvedValue({ status: 'waiting', route: { ...route, end_to_end_encrypted: true } })
     const error = Object.assign(new Error('ended'), { code: 'session_ended' })
     emit({ localTracks: {}, state: 'closed', error })
     await vi.advanceTimersByTimeAsync(1500)
@@ -326,6 +327,7 @@ it.each([
     expect(onRestart.mock.calls).toEqual(ended.next_call_encrypted ? [[localTracks]] : [])
   } finally {
     stop()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   }
 })

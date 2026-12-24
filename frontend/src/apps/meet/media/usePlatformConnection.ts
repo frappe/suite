@@ -327,13 +327,14 @@ export function usePlatformConnection(
   async function finishEndedCall(status?: CallStatus) {
     clearTimeout(poll)
     const activation = ++epoch
+    const wasJoined = state.value === 'joined'
     state.value = 'connecting'
     status ??= await api<CallStatus>('status').catch(() => undefined)
     await safeLeaveClient()
     if (disposed || activation !== epoch) return
     if (status?.next_call_encrypted && !route.value.end_to_end_encrypted) {
-      route.value = { ...route.value, call: null }
-      onRestart(joinedTracks)
+      route.value = { ...route.value, call: null, end_to_end_encrypted: true }
+      if (wasJoined) onRestart(joinedTracks)
       state.value = 'preview'
       return enter({ retries: RESTART_RETRIES })
     }
