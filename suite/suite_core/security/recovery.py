@@ -11,7 +11,6 @@ from typing import NoReturn, TypedDict
 import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
-from frappe.utils.password import set_encrypted_password
 
 from suite.suite_core.administration import require_admin, revoke_api_access
 from suite.suite_core.security import (
@@ -21,6 +20,7 @@ from suite.suite_core.security import (
     policy,
     recovery_codes,
     sessions,
+    totp,
 )
 from suite.suite_core.security.errors import SecurityError
 from suite.utils.user import is_outranked_by
@@ -72,7 +72,7 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
 
     recovery_codes.clear_codes(cleaned_user)
-    policy.clear_frappe_legacy_2fa(cleaned_user)
+    totp.clear(cleaned_user)
 
     token = secrets.token_urlsafe(24)
     expires_at = now_datetime() + timedelta(hours=ADMIN_RECOVERY_TTL_HOURS)
@@ -81,14 +81,10 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         doc = frappe.get_doc({"doctype": "Suite Security Factor", "user": cleaned_user})
         doc.insert(ignore_permissions=True)
 
-    set_encrypted_password("Suite Security Factor", cleaned_user, "", fieldname="totp_secret")
     frappe.db.set_value(
         "Suite Security Factor",
         cleaned_user,
         {
-            "totp_confirmed": 0,
-            "totp_confirmed_at": None,
-            "totp_last_used_step": 0,
             "admin_recovery_required": 1,
             "admin_recovery_token_hash": _hash_token(token),
             "admin_recovery_expires_at": expires_at,
@@ -109,8 +105,8 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
     }
 
 
-def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
-    """Authenticate a user with password + single-use Admin recovery token into restricted setup.
+def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> str:
+    """Sign in with the password and an Admin's single-use token; returns where to set up a method.
 
     A wrong password, a wrong token and an account that is not being recovered all look the same, so
     this cannot be used to test passwords. Only the right token learns why it does not work.
@@ -161,11 +157,7 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
     require_site_not_suspended()
     require_temporary_valid(canonical)
 
-    frappe.db.set_value(
-        "Suite Security Factor",
-        canonical,
-        {"admin_recovery_token_hash": ""},
-    )
+    frappe.db.set_value("Suite Security Factor", canonical, "admin_recovery_token_hash", "")
 
     challenges.clear_rate_limit("admin_recovery", attempts)
     frappe.flags.suite_mfa_verified = True
@@ -176,13 +168,7 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
 
     challenges.grant_fresh_proof(canonical, method="admin_recovery")
     notifications.record_event("admin_recovery_start", canonical, "ok")
-    return {
-        "status": "authenticated",
-        "redirect_to": "/suite/security-setup",
-        "enrollment_required": True,
-        "grace_deadline": None,
-        "recovery_codes_remaining": 0,
-    }
+    return "/suite/security-setup"
 
 
 def _refuse_recovery(user: str, reason: str) -> NoReturn:

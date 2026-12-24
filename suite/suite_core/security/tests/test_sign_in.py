@@ -81,7 +81,6 @@ class TestSignIn(IntegrationTestCase):
                 user,
                 challenge_id=setup["challenge_id"],
                 credential=key.register(setup["options"]),
-                label="Test key",
                 origin=key.origin,
             )
 
@@ -471,7 +470,7 @@ class TestSignIn(IntegrationTestCase):
             challenges.clear_fresh_proof("Administrator")
             with self.assertRaises(FreshProofRequired):
                 security.admin_update_policy("Administrator", mfa_policy="Everyone", grace_days=7)
-            overview = security.admin_policy_overview("Administrator")
+            overview = security.admin_policy_overview()
         self.assertIn(self.user, [row["name"] for row in overview["users"]])
 
     def test_a_broken_frappe_2fa_check_does_not_let_a_password_through(self) -> None:
@@ -746,18 +745,9 @@ class TestSignIn(IntegrationTestCase):
         with self.assertRaises(frappe.AuthenticationError):
             security.reauth_verify(self.user, method="password", password=PASSWORD)
 
-    def test_a_passkey_origin_must_belong_to_the_site(self) -> None:
-        with self.assertRaisesRegex(SecurityError, "does not match"):
-            policy.validate_policy_update(
-                actor="Administrator",
-                policy="Optional",
-                grace_days=0,
-                allowed_origins=["https://elsewhere.example.org"],
-            )
-
     def _overview(self) -> dict[str, dict]:
         with patch("suite.suite_core.security.members.require_admin"):
-            return {row["name"]: row for row in security.admin_policy_overview("Administrator")["users"]}
+            return {row["name"]: row for row in security.admin_policy_overview()["users"]}
 
     def test_the_admin_overview_agrees_with_what_each_member_meets(self) -> None:
         frappe.db.set_single_value("Suite Settings", {"mfa_policy": "Everyone", "mfa_grace_days": 7})

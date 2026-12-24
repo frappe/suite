@@ -40,7 +40,6 @@ class LoginConfig(TypedDict):
     login_label: str
     email_link_enabled: bool
     passkey_supported: bool
-    rp_id: str
     trusted_sign_in_url: str
     social_providers: list[SocialLoginProvider]
 
@@ -57,18 +56,15 @@ class LoginResult(TypedDict):
 
 class AccountSecurityStatus(TypedDict):
     enrolled: bool
-    policy: policy.PolicyMode
     subject_to_policy: bool
     state: policy.UserSecurityState
     grace_deadline: str | None
     admin_recovery_required: bool
-    has_fresh_proof: bool
     totp_enabled: bool
     frappe_totp_enabled: bool
     recovery_codes_remaining: int
     credentials: list[webauthn.CredentialSummary]
     passkey_supported: bool
-    rp_id: str
     trusted_sign_in_url: str
 
 
@@ -118,7 +114,6 @@ def login_config(origin: str | None = None, redirect_to: str | None = None) -> L
         "login_label": _login_label(),
         "email_link_enabled": bool(cint(frappe.get_system_settings("login_with_email_link"))),
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
-        "rp_id": cfg["rp_id"],
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
         "social_providers": _configured_social_providers(redirect_to=redirect_to),
     }
@@ -436,20 +431,7 @@ def disable_mfa(user: str) -> None:
     ):
         frappe.delete_doc("Suite Security Credential", cred_name, ignore_permissions=True, force=True)
 
-    if frappe.db.exists("Suite Security Factor", user):
-        from frappe.utils.password import set_encrypted_password
-
-        set_encrypted_password("Suite Security Factor", user, "", fieldname="totp_secret")
-        frappe.db.set_value(
-            "Suite Security Factor",
-            user,
-            {
-                "totp_confirmed": 0,
-                "totp_confirmed_at": None,
-                "totp_last_used_step": 0,
-            },
-        )
-    policy.clear_frappe_legacy_2fa(user)
+    totp.clear(user)
     recovery_codes.clear_codes(user)
     sessions.revoke_other_sessions(user)
     notifications.record_event("mfa_disabled", user, "ok")
@@ -475,18 +457,15 @@ def account_security_status(user: str, *, origin: str | None = None) -> AccountS
     deadline = policy.grace_deadline(user, site_policy=cfg)
     return {
         "enrolled": methods["total"] > 0,
-        "policy": cfg["policy"],
         "subject_to_policy": policy.requires_second_factor(user, policy=cfg["policy"]),
         "state": policy.user_security_state(user, site_policy=cfg),
         "grace_deadline": deadline.isoformat() if deadline else None,
         "admin_recovery_required": policy.is_admin_recovery_required(user),
-        "has_fresh_proof": challenges.has_fresh_proof(user),
         "totp_enabled": methods["totp"] and not methods["frappe_totp"],
         "frappe_totp_enabled": methods["frappe_totp"],
         "recovery_codes_remaining": recovery_codes.remaining_count(user),
         "credentials": webauthn.list_credentials(user),
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
-        "rp_id": cfg["rp_id"],
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
     }
 

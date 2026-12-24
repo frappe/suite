@@ -412,14 +412,10 @@ const enrolledCount = computed(
   () => overview.data?.users.filter((member) => member.state === 'enrolled').length ?? 0,
 )
 
+const PENDING_STATES = ['in_grace', 'overdue', 'recovery_required']
 const pendingCount = computed(
   () =>
-    overview.data?.users.filter(
-      (member) =>
-        member.state === 'in_grace' ||
-        member.state === 'overdue' ||
-        member.state === 'recovery_required',
-    ).length ?? 0,
+    overview.data?.users.filter((member) => PENDING_STATES.includes(member.state)).length ?? 0,
 )
 
 const filterOptions = computed<readonly { value: MemberFilter; label: string; count: number }[]>(
@@ -436,12 +432,7 @@ const filteredMembers = computed(() => {
     return users.filter((member) => member.state === 'enrolled')
   }
   if (memberFilter.value === 'pending') {
-    return users.filter(
-      (member) =>
-        member.state === 'in_grace' ||
-        member.state === 'overdue' ||
-        member.state === 'recovery_required',
-    )
+    return users.filter((member) => PENDING_STATES.includes(member.state))
   }
   return users
 })

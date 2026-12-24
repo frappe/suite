@@ -116,11 +116,6 @@ def consume_challenge(
     return _validate_challenge_raw(raw, purpose=purpose, user=user, origin=origin)
 
 
-def delete_challenge(challenge_id: str) -> None:
-    if challenge_id:
-        frappe.cache.delete_value(_challenge_key(challenge_id))
-
-
 def revoke_user_challenges(user: str) -> None:
     """Invalidate every pending challenge of a user, however many there are."""
     frappe.cache.set_value(_user_generation_key(user), secrets.token_hex(8))
@@ -174,9 +169,8 @@ def require_fresh_proof_to_change_methods(user: str) -> None:
         frappe.throw(_("Confirm your identity before changing security settings."), FreshProofRequired)
 
 
-def clear_fresh_proof(user: str, *, sid: str | None = None, sid_hash: str | None = None) -> None:
-    """Drop a session's step-up proof, by its raw sid or by its stored (hashed) id."""
-    session_hash = sid_hash or _session_hash(user, sid)
+def clear_fresh_proof(user: str, *, sid: str | None = None) -> None:
+    session_hash = _session_hash(user, sid)
     if session_hash:
         frappe.cache.delete_value(_fresh_proof_key(user, session_hash))
 
@@ -234,13 +228,7 @@ def _atomic_pop(key: str) -> Any:
 
     Frappe's cache pickles values, so the raw GETDEL result is unpickled here.
     """
-    cache = frappe.cache
-    getdel = getattr(cache, "getdel", None)
-    if not callable(getdel):
-        raw = cache.get_value(key, use_local_cache=False)
-        cache.delete_value(key)
-        return raw
-    raw = getdel(cache.make_key(key))
+    raw = frappe.cache.getdel(frappe.cache.make_key(key))
     return None if raw is None else pickle.loads(raw)
 
 

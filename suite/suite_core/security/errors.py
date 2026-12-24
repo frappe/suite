@@ -33,13 +33,5 @@ class EnrollmentRequired(frappe.PermissionError):
     http_status_code = 403
 
 
-class MfaVerificationRequired(frappe.PermissionError):
-    http_status_code = 403
-
-
-class RecoveryRequired(frappe.PermissionError):
-    http_status_code = 403
-
-
 class RateLimited(SecurityError):
     http_status_code = 429

@@ -340,14 +340,7 @@ def webdav_password_blocked(user: str) -> bool:
     return is_enrolled(user) or is_enrollment_overdue(user)
 
 
-def validate_policy_update(
-    *,
-    actor: str,
-    policy: str,
-    grace_days: int,
-    rp_id: str | None = None,
-    allowed_origins: list[str] | None = None,
-) -> tuple[PolicyMode, int, str, list[str]]:
+def validate_policy_update(*, actor: str, policy: str, grace_days: int) -> None:
     """Validate Admin policy inputs and enforce the self-lockout guard."""
     if policy not in VALID_POLICIES:
         frappe.throw(_("Choose Optional, Admins only, or Everyone."), SecurityError)
@@ -365,21 +358,3 @@ def validate_policy_update(
                 ),
                 SecurityError,
             )
-
-    cleaned_rp = (rp_id or "").strip().lower()
-    effective_rp = cleaned_rp or get_site_policy()["rp_id"]
-    cleaned_origins = [
-        o.strip().rstrip("/") for o in (allowed_origins or []) if isinstance(o, str) and o.strip()
-    ]
-    for origin in cleaned_origins:
-        parsed = urlparse(origin)
-        if parsed.scheme not in ("https", "http") or not parsed.netloc:
-            frappe.throw(_("Allowed origin '{0}' must be a valid URL.").format(origin), SecurityError)
-        host = (parsed.hostname or "").lower()
-        if host != effective_rp and not host.endswith(f".{effective_rp}"):
-            frappe.throw(
-                _("Allowed origin '{0}' does not match relying party ID '{1}'.").format(origin, effective_rp),
-                SecurityError,
-            )
-
-    return policy, grace_days, cleaned_rp, cleaned_origins

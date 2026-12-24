@@ -47,7 +47,6 @@ class CredentialSummary(TypedDict):
     user_verified: bool
     created_at: str
     last_used_at: str | None
-    transports: list[str]
 
 
 class BeginWebAuthnResult(TypedDict):
@@ -71,7 +70,6 @@ def list_credentials(user: str) -> list[CredentialSummary]:
             "user_verified",
             "creation",
             "last_used_at",
-            "transports",
         ],
         order_by="creation asc",
     )
@@ -144,18 +142,11 @@ def finish_registration(
     *,
     challenge_id: str,
     credential: dict[str, Any],
-    label: str | None = None,
     origin: str | None = None,
 ) -> FinishRegisterResult:
-    """Verify a WebAuthn registration response and store the credential.
-
-    Without a label the credential is named after its provider or browser.
-    """
+    """Verify a WebAuthn registration response and store the credential, named after its provider
+    or browser."""
     challenges.require_fresh_proof_to_change_methods(user)
-    cleaned_label = (label or "").strip()
-    if len(cleaned_label) > 120:
-        frappe.throw(_("Name must be 120 characters or fewer."), SecurityError)
-
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
     record = challenges.consume_challenge(
         challenge_id,
@@ -191,19 +182,18 @@ def finish_registration(
         transports = [str(t) for t in response_obj["transports"] if isinstance(t, str)]
 
     aaguid = str(verification.aaguid or "")
-    if not cleaned_label:
-        cleaned_label = credential_names.default_label(
-            aaguid=aaguid,
-            user_agent=frappe.get_request_header("User-Agent"),
-            mode=mode,
-        )
+    label = credential_names.default_label(
+        aaguid=aaguid,
+        user_agent=frappe.get_request_header("User-Agent"),
+        mode=mode,
+    )
 
     is_discoverable = mode == "passkey" or bool(verification.credential_backed_up)
     doc = frappe.get_doc(
         {
             "doctype": "Suite Security Credential",
             "user": user,
-            "label": cleaned_label,
+            "label": label,
             "credential_id": credential_id,
             "credential_id_hash": credential_id_hash,
             "public_key": bytes_to_base64url(verification.credential_public_key),
@@ -232,7 +222,7 @@ def finish_registration(
     challenges.grant_fresh_proof(user, method="method_added")
     codes = recovery_codes.ensure_generated(user)
     notifications.record_event("webauthn_register", user, "ok")
-    notifications.notify_method_added(user, cleaned_label)
+    notifications.notify_method_added(user, label)
     return {
         "credential": _serialize_credential(doc),
         "recovery_codes": codes,
@@ -418,27 +408,13 @@ def _load_owned_credential(user: str, credential_name: str):
 
 
 def _serialize_credential(row: Any) -> CredentialSummary:
-    raw_transports = getattr(row, "transports", None) or (
-        row.get("transports") if isinstance(row, dict) else None
-    )
-    transports: list[str] = []
-    if isinstance(raw_transports, str) and raw_transports:
-        try:
-            parsed = json.loads(raw_transports)
-            if isinstance(parsed, list):
-                transports = [str(item) for item in parsed]
-        except ValueError:
-            pass
     is_discoverable = bool(cint(row.is_discoverable))
     user_verified = bool(cint(row.user_verified))
-    created = getattr(row, "creation", None)
-    last_used = getattr(row, "last_used_at", None)
     return {
         "name": str(row.name),
         "label": str(row.label),
         "is_passkey": is_discoverable and user_verified,
         "user_verified": user_verified,
-        "created_at": str(created) if created else "",
-        "last_used_at": str(last_used) if last_used else None,
-        "transports": transports,
+        "created_at": str(row.creation),
+        "last_used_at": str(row.get("last_used_at")) if row.get("last_used_at") else None,
     }

@@ -41,114 +41,41 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
+interface JsonDescriptor {
+  type: 'public-key'
+  id: string
 }
 
-function isTransport(value: unknown): value is AuthenticatorTransport {
-  return (
-    value === 'ble' ||
-    value === 'hybrid' ||
-    value === 'internal' ||
-    value === 'nfc' ||
-    value === 'usb'
-  )
+interface JsonCreationOptions extends Omit<
+  PublicKeyCredentialCreationOptions,
+  'challenge' | 'user' | 'excludeCredentials'
+> {
+  challenge: string
+  user: { id: string; name: string; displayName: string }
+  excludeCredentials?: JsonDescriptor[]
 }
 
-function parseAttestation(value: unknown): AttestationConveyancePreference {
-  if (value === 'direct' || value === 'enterprise' || value === 'indirect' || value === 'none') {
-    return value
-  }
-  return 'none'
+interface JsonRequestOptions extends Omit<
+  PublicKeyCredentialRequestOptions,
+  'challenge' | 'allowCredentials'
+> {
+  challenge: string
+  allowCredentials?: JsonDescriptor[]
 }
 
-function parseUserVerification(value: unknown): UserVerificationRequirement {
-  if (value === 'discouraged' || value === 'preferred' || value === 'required') {
-    return value
-  }
-  return 'preferred'
-}
-
-function parseResidentKey(value: unknown): ResidentKeyRequirement | undefined {
-  if (value === 'discouraged' || value === 'preferred' || value === 'required') {
-    return value
-  }
-  return undefined
-}
-
-function parseAttachment(value: unknown): AuthenticatorAttachment | undefined {
-  if (value === 'cross-platform' || value === 'platform') {
-    return value
-  }
-  return undefined
-}
-
-function parseSelection(value: unknown): AuthenticatorSelectionCriteria | undefined {
-  if (!isRecord(value)) return undefined
-  return {
-    authenticatorAttachment: parseAttachment(value.authenticatorAttachment),
-    residentKey: parseResidentKey(value.residentKey),
-    requireResidentKey:
-      typeof value.requireResidentKey === 'boolean' ? value.requireResidentKey : undefined,
-    userVerification:
-      typeof value.userVerification === 'string'
-        ? parseUserVerification(value.userVerification)
-        : undefined,
-  }
-}
-
-function parsePubKeyCredParams(value: unknown): PublicKeyCredentialParameters[] {
-  if (!Array.isArray(value)) {
-    return [
-      { type: 'public-key', alg: -7 },
-      { type: 'public-key', alg: -257 },
-    ]
-  }
-  const params: PublicKeyCredentialParameters[] = []
-  for (const item of value) {
-    if (isRecord(item) && item.type === 'public-key' && typeof item.alg === 'number') {
-      params.push({ type: 'public-key', alg: item.alg })
-    }
-  }
-  return params.length > 0
-    ? params
-    : [
-        { type: 'public-key', alg: -7 },
-        { type: 'public-key', alg: -257 },
-      ]
-}
-
-function parseDescriptorList(raw: unknown): PublicKeyCredentialDescriptor[] | undefined {
-  if (!Array.isArray(raw)) return undefined
-  return raw.filter(isRecord).map((entry) => ({
-    type: 'public-key' as const,
-    id: base64UrlToUint8Array(String(entry.id ?? '')),
-    transports: Array.isArray(entry.transports) ? entry.transports.filter(isTransport) : undefined,
-  }))
+function decodeDescriptor(entry: JsonDescriptor): PublicKeyCredentialDescriptor {
+  return { ...entry, id: base64UrlToUint8Array(entry.id) }
 }
 
 export async function createWebAuthnCredential(
-  rawOptions: Record<string, unknown>,
+  rawOptions: unknown,
 ): Promise<Record<string, unknown>> {
-  const userObj = isRecord(rawOptions.user) ? rawOptions.user : {}
-  const rpObj = isRecord(rawOptions.rp) ? rawOptions.rp : {}
-
+  const options = rawOptions as JsonCreationOptions
   const publicKey: PublicKeyCredentialCreationOptions = {
-    challenge: base64UrlToUint8Array(String(rawOptions.challenge ?? '')),
-    rp: {
-      id: typeof rpObj.id === 'string' ? rpObj.id : undefined,
-      name: String(rpObj.name ?? 'Frappe Suite'),
-    },
-    user: {
-      id: base64UrlToUint8Array(String(userObj.id ?? '')),
-      name: String(userObj.name ?? ''),
-      displayName: String(userObj.displayName ?? ''),
-    },
-    pubKeyCredParams: parsePubKeyCredParams(rawOptions.pubKeyCredParams),
-    timeout: typeof rawOptions.timeout === 'number' ? rawOptions.timeout : 60000,
-    excludeCredentials: parseDescriptorList(rawOptions.excludeCredentials),
-    authenticatorSelection: parseSelection(rawOptions.authenticatorSelection),
-    attestation: parseAttestation(rawOptions.attestation),
+    ...options,
+    challenge: base64UrlToUint8Array(options.challenge),
+    user: { ...options.user, id: base64UrlToUint8Array(options.user.id) },
+    excludeCredentials: options.excludeCredentials?.map(decodeDescriptor),
   }
 
   const credential = await navigator.credentials.create({ publicKey })
@@ -177,14 +104,13 @@ export async function createWebAuthnCredential(
 }
 
 export async function getWebAuthnAssertion(
-  rawOptions: Record<string, unknown>,
+  rawOptions: unknown,
 ): Promise<Record<string, unknown>> {
+  const options = rawOptions as JsonRequestOptions
   const publicKey: PublicKeyCredentialRequestOptions = {
-    challenge: base64UrlToUint8Array(String(rawOptions.challenge ?? '')),
-    rpId: typeof rawOptions.rpId === 'string' ? rawOptions.rpId : undefined,
-    timeout: typeof rawOptions.timeout === 'number' ? rawOptions.timeout : 60000,
-    allowCredentials: parseDescriptorList(rawOptions.allowCredentials),
-    userVerification: parseUserVerification(rawOptions.userVerification),
+    ...options,
+    challenge: base64UrlToUint8Array(options.challenge),
+    allowCredentials: options.allowCredentials?.map(decodeDescriptor),
   }
 
   const credential = await navigator.credentials.get({ publicKey })

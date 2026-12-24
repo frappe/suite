@@ -86,7 +86,6 @@ class BeginRegisterWebAuthnInput(TypedDict):
 class FinishRegisterWebAuthnInput(TypedDict):
     challenge_id: str
     credential: dict[str, Any]
-    label: NotRequired[str]
 
 
 class RenameCredentialInput(TypedDict):
@@ -114,8 +113,6 @@ class OkOutput(TypedDict):
 class UpdatePolicyInput(TypedDict):
     policy: Literal["Optional", "Admins only", "Everyone"]
     grace_days: int
-    rp_id: NotRequired[str | None]
-    allowed_origins: NotRequired[list[str] | None]
 
 
 class AdminResetUserInput(TypedDict):
@@ -197,8 +194,7 @@ def security_recovery_start(usr: str, pwd: str, recovery_token: str) -> Redirect
         frappe.throw(
             _("Send the recovery authorization in the request body, not in the address."), BadRequest
         )
-    result = security.start_admin_recovery(usr, pwd, recovery_token)
-    return {"redirect_to": result["redirect_to"]}
+    return {"redirect_to": security.start_admin_recovery(usr, pwd, recovery_token)}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -241,10 +237,10 @@ def security_webauthn_register_begin(
 
 @frappe.whitelist(methods=["POST"])
 def security_webauthn_register_finish(
-    challenge_id: str, credential: dict[str, Any], label: str | None = None
+    challenge_id: str, credential: dict[str, Any]
 ) -> security.FinishRegisterResult:
     return security.finish_webauthn_registration(
-        frappe.session.user, challenge_id=challenge_id, credential=credential, label=label
+        frappe.session.user, challenge_id=challenge_id, credential=credential
     )
 
 
@@ -286,22 +282,18 @@ def security_recovery_codes_regenerate() -> RecoveryCodesOutput:
 
 @frappe.whitelist(methods=["GET"])
 def security_admin_policy_get() -> security.AdminPolicyOverview:
-    return security.admin_policy_overview(frappe.session.user)
+    return security.admin_policy_overview()
 
 
 @frappe.whitelist(methods=["PATCH"])
 def security_admin_policy_patch(
     policy: Literal["Optional", "Admins only", "Everyone"],
     grace_days: int,
-    rp_id: str | None = None,
-    allowed_origins: list[str] | None = None,
 ) -> OkOutput:
     security.admin_update_policy(
         frappe.session.user,
         mfa_policy=policy,
         grace_days=grace_days,
-        rp_id=rp_id,
-        allowed_origins=allowed_origins,
     )
     return {"ok": True}
 

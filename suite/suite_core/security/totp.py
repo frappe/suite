@@ -26,7 +26,6 @@ _LEGACY_REPLAY_PREFIX = "suite:sec:legacy_totp:"
 class TotpSetupChallenge(TypedDict):
     challenge_id: str
     secret: str
-    otpauth_uri: str
     qr_svg_data_uri: str
 
 
@@ -54,7 +53,6 @@ def begin_setup(user: str) -> TotpSetupChallenge:
     return {
         "challenge_id": challenge_id,
         "secret": secret,
-        "otpauth_uri": otpauth_uri,
         "qr_svg_data_uri": qr_svg_data_uri,
     }
 
@@ -159,24 +157,25 @@ def remove_totp(user: str) -> None:
             _("Add another sign-in method before removing your authenticator app."), LastMethodRequired
         )
 
-    if frappe.db.exists("Suite Security Factor", user):
-        set_encrypted_password("Suite Security Factor", user, "", fieldname="totp_secret")
-        frappe.db.set_value(
-            "Suite Security Factor",
-            user,
-            {
-                "totp_confirmed": 0,
-                "totp_confirmed_at": None,
-                "totp_last_used_step": 0,
-            },
-        )
-    policy.clear_frappe_legacy_2fa(user)
+    clear(user)
     if remaining_after <= 0:
         recovery_codes.clear_codes(user)
         sessions.revoke_other_sessions(user)
 
     notifications.record_event("totp_removed", user, "ok")
     notifications.notify_method_removed(user, _("Authenticator app"))
+
+
+def clear(user: str) -> None:
+    """Forget the user's authenticator, Suite's and Frappe's own alike."""
+    if frappe.db.exists("Suite Security Factor", user):
+        set_encrypted_password("Suite Security Factor", user, "", fieldname="totp_secret")
+        frappe.db.set_value(
+            "Suite Security Factor",
+            user,
+            {"totp_confirmed": 0, "totp_confirmed_at": None, "totp_last_used_step": 0},
+        )
+    policy.clear_frappe_legacy_2fa(user)
 
 
 def _verify_frappe_legacy_totp(user: str, cleaned: str) -> bool:
@@ -195,20 +194,8 @@ def _verify_frappe_legacy_totp(user: str, cleaned: str) -> bool:
 
 
 def _claim_legacy_replay_step(user: str, step: int) -> bool:
-    replay_key = f"{_LEGACY_REPLAY_PREFIX}{user}:{step}"
-    ttl = TOTP_PERIOD_SECONDS * 3
-    cache = frappe.cache
-    make_key = getattr(cache, "make_key", None)
-    raw_set = getattr(cache, "set", None)
-    if callable(make_key) and callable(raw_set):
-        try:
-            return bool(raw_set(make_key(replay_key), b"1", nx=True, ex=ttl))
-        except TypeError:
-            pass
-    if cache.get_value(replay_key, use_local_cache=False):
-        return False
-    cache.set_value(replay_key, 1, expires_in_sec=ttl)
-    return True
+    replay_key = frappe.cache.make_key(f"{_LEGACY_REPLAY_PREFIX}{user}:{step}")
+    return bool(frappe.cache.set(replay_key, b"1", nx=True, ex=TOTP_PERIOD_SECONDS * 3))
 
 
 def _match_totp_step(secret: str, code: str, *, now_ts: float | None = None) -> int | None:

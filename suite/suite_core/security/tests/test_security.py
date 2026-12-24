@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -30,6 +31,13 @@ class FakeCache:
 
     def delete_value(self, key: str) -> None:
         self.store.pop(key, None)
+
+    def make_key(self, key: str) -> str:
+        return key
+
+    def getdel(self, key: str) -> bytes | None:
+        value = self.store.pop(key, None)
+        return None if value is None else pickle.dumps(value)
 
     def hget(self, key: str, field: str, generator=None):
         return {}

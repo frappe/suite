@@ -13,7 +13,7 @@ import frappe
 from frappe.utils import cint, now_datetime
 
 from suite.suite_core.administration import require_admin
-from suite.suite_core.security import challenges, notifications, policy, recovery_codes
+from suite.suite_core.security import challenges, notifications, policy
 
 _ADMIN_ROLES = ("Suite Admin", "System Manager")
 
@@ -34,26 +34,15 @@ class AdminUserSecurityRow(TypedDict):
 class AdminPolicyOverview(TypedDict):
     policy: policy.PolicyMode
     grace_days: int
-    rp_id: str
-    allowed_origins: list[str]
-    trusted_sign_in_url: str
-    actor_can_enforce: bool
     users: list[AdminUserSecurityRow]
 
 
-def admin_policy_overview(actor: str) -> AdminPolicyOverview:
+def admin_policy_overview() -> AdminPolicyOverview:
     require_admin()
     cfg = policy.get_site_policy()
-    actor_can_enforce = actor == "Administrator" or (
-        policy.is_enrolled(actor) and recovery_codes.remaining_count(actor) > 0
-    )
     return {
         "policy": cfg["policy"],
         "grace_days": cfg["grace_days"],
-        "rp_id": cfg["rp_id"],
-        "allowed_origins": cfg["allowed_origins"],
-        "trusted_sign_in_url": cfg["trusted_sign_in_url"],
-        "actor_can_enforce": actor_can_enforce,
         "users": _members(cfg),
     }
 
@@ -63,33 +52,21 @@ def admin_update_policy(
     *,
     mfa_policy: str,
     grace_days: int,
-    rp_id: str | None = None,
-    allowed_origins: list[str] | None = None,
 ) -> None:
     require_admin()
     challenges.require_fresh_proof(actor)
-    validated_policy, validated_days, cleaned_rp, cleaned_origins = policy.validate_policy_update(
-        actor=actor,
-        policy=mfa_policy,
-        grace_days=grace_days,
-        rp_id=rp_id,
-        allowed_origins=allowed_origins,
-    )
+    policy.validate_policy_update(actor=actor, policy=mfa_policy, grace_days=grace_days)
 
     settings = frappe.get_single("Suite Settings")
-    settings.mfa_policy = validated_policy
-    settings.mfa_grace_days = validated_days
-    if rp_id is not None:
-        settings.webauthn_rp_id = cleaned_rp
-    if allowed_origins is not None:
-        settings.webauthn_allowed_origins = "\n".join(cleaned_origins)
+    settings.mfa_policy = mfa_policy
+    settings.mfa_grace_days = grace_days
     settings.save(ignore_permissions=True)
 
     for member in _members(policy.get_site_policy()):
         if member["enabled"] and member["state"] in ("in_grace", "overdue"):
-            policy.ensure_grace_started(member["name"], policy=validated_policy)
+            policy.ensure_grace_started(member["name"], policy=mfa_policy)
 
-    notifications.record_event("policy_updated", None, f"{validated_policy}:{validated_days}")
+    notifications.record_event("policy_updated", None, f"{mfa_policy}:{grace_days}")
 
 
 def _members(cfg: policy.SiteSecurityPolicy) -> list[AdminUserSecurityRow]:
