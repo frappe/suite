@@ -65,6 +65,8 @@ class TestSecurityInvariants(unittest.TestCase):
         self.assertEqual(policy.safe_redirect_path("/drive/recent?tab=1"), "/drive/recent?tab=1")
         self.assertEqual(policy.safe_redirect_path("https://evil.example/phish"), "/home")
         self.assertEqual(policy.safe_redirect_path("//evil.example/phish"), "/home")
+        for hidden in ("/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"):
+            self.assertEqual(policy.safe_redirect_path(hidden), "/home")
         self.assertEqual(policy.safe_redirect_path("javascript:alert(1)"), "/home")
         self.assertEqual(policy.safe_redirect_path("/drive\r\nSet-Cookie: a=1"), "/home")
         self.assertEqual(policy.safe_redirect_path(None), "/home")

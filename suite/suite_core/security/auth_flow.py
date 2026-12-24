@@ -13,6 +13,7 @@ from frappe.utils.password import check_password
 from suite.suite_core.administration import require_admin
 from suite.suite_core.security import (
     challenges,
+    frappe_codes,
     notifications,
     policy,
     recovery_codes,
@@ -22,7 +23,8 @@ from suite.suite_core.security import (
 )
 from suite.suite_core.security.errors import LastMethodRequired, SecurityError
 
-MfaMethod = Literal["passkey", "security_key", "totp", "recovery_code"]
+MfaMethod = Literal["passkey", "security_key", "totp", "recovery_code", "sent_code"]
+MfaCodeMethod = Literal["totp", "recovery", "sent_code"]
 
 
 class SocialLoginProvider(TypedDict):
@@ -149,26 +151,25 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
 
     identifier = (usr or "").strip().lower()
     client_ip = str(getattr(frappe.local, "request_ip", "") or "local")
-    challenges.check_rate_limit("login", identifier or client_ip)
-    challenges.check_rate_limit("login_ip", client_ip, limit=30)
+    challenges.count_attempt("login", identifier or client_ip)
+    challenges.count_attempt("login_ip", client_ip, limit=30)
 
     if not identifier or not pwd:
-        challenges.record_rate_failure("login", identifier or client_ip)
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
 
     user = _resolve_login_user(identifier)
     try:
         canonical = check_password(user, pwd, delete_tracker_cache=False)
     except frappe.AuthenticationError:
-        challenges.record_rate_failure("login", identifier)
-        challenges.record_rate_failure("login_ip", client_ip)
         notifications.record_event("password_login", identifier, "failed")
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
 
+    challenges.forgive_attempt("login_ip", client_ip)
     _check_account_can_sign_in(canonical)
     safe_dest = policy.safe_redirect_path(redirect_to)
 
     if policy.is_enrolled(canonical):
+        challenges.forgive_attempt("login", identifier)
         methods = _available_second_factors(canonical)
         mfa_challenge_id = challenges.create_challenge(
             purpose="mfa_login",
@@ -176,15 +177,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
             payload={"redirect_to": safe_dest},
         )
         notifications.record_event("password_login", canonical, "mfa_required")
-        return {
-            "status": "mfa_required",
-            "redirect_to": None,
-            "challenge_id": mfa_challenge_id,
-            "methods": methods,
-            "recovery_codes_remaining": None,
-            "enrollment_required": False,
-            "grace_deadline": None,
-        }
+        return _second_factor_needed(mfa_challenge_id, methods)
 
     if policy.is_admin_recovery_required(canonical):
         notifications.record_event("password_login", canonical, "recovery_required")
@@ -193,12 +186,33 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
             frappe.AuthenticationError,
         )
 
+    if policy.requires_frappe_2fa(canonical):
+        challenge_id = challenges.create_challenge(
+            purpose="mfa_login",
+            user=canonical,
+            payload={"redirect_to": safe_dest, "sent_token": frappe_codes.send(canonical)},
+        )
+        notifications.record_event("password_login", canonical, "mfa_required")
+        return _second_factor_needed(challenge_id, ["sent_code"])
+
     challenges.clear_rate_limit("login", identifier)
     policy.ensure_grace_started(canonical)
     _complete_frappe_login(canonical)
     challenges.grant_fresh_proof(canonical, method="password")
     notifications.record_event("password_login", canonical, "ok")
     return _authenticated_result(canonical, safe_dest)
+
+
+def _second_factor_needed(challenge_id: str, methods: list[MfaMethod]) -> LoginResult:
+    return {
+        "status": "mfa_required",
+        "redirect_to": None,
+        "challenge_id": challenge_id,
+        "methods": methods,
+        "recovery_codes_remaining": None,
+        "enrollment_required": False,
+        "grace_deadline": None,
+    }
 
 
 def begin_social_second_factor(user: str) -> str:
@@ -213,33 +227,30 @@ def begin_social_second_factor(user: str) -> str:
     return f"/login#verify={challenge_id}&methods={methods}"
 
 
-def verify_mfa_code(challenge_id: str, code: str, method: Literal["totp", "recovery"]) -> LoginResult:
-    """Complete a pending password login with a TOTP or single-use recovery code."""
+def verify_mfa_code(challenge_id: str, code: str, method: MfaCodeMethod) -> LoginResult:
+    """Complete a pending password login with a TOTP, a recovery code or the code Frappe sent."""
     record = challenges.peek_challenge(challenge_id, purpose="mfa_login")
     user = str(record["user"])
-    bucket = "mfa_verify" if method == "totp" else "mfa_recovery"
-    event = "mfa_totp" if method == "totp" else "mfa_recovery"
-    challenges.check_rate_limit(bucket, user)
+    bucket = "mfa_recovery" if method == "recovery" else "mfa_verify"
+    event = f"mfa_{method}"
+    challenges.count_attempt(bucket, user)
     _check_account_can_sign_in(user)
 
     remaining: int | None = None
-    if method == "totp":
-        if not totp.verify_code(user, code):
-            challenges.record_rate_failure(bucket, user)
-            notifications.record_event(event, user, "failed")
-            frappe.throw(_("Invalid verification code."), frappe.AuthenticationError)
-    else:
+    if method == "recovery":
         try:
             remaining = recovery_codes.consume(user, code)
         except frappe.AuthenticationError:
-            challenges.record_rate_failure(bucket, user)
             notifications.record_event(event, user, "failed")
             raise
+    elif not _code_matches(user, code, method, record["payload"].get("sent_token")):
+        notifications.record_event(event, user, "failed")
+        frappe.throw(_("Invalid verification code."), frappe.AuthenticationError)
 
     challenges.consume_challenge(challenge_id, purpose="mfa_login", user=user)
     challenges.clear_rate_limit(bucket, user)
     _complete_frappe_login(user)
-    challenges.grant_fresh_proof(user, method="totp" if method == "totp" else "recovery_code")
+    challenges.grant_fresh_proof(user, method="recovery_code" if method == "recovery" else method)
     notifications.record_event(event, user, "ok")
     if remaining is not None:
         notifications.notify_recovery_code_used(user, remaining)
@@ -247,6 +258,13 @@ def verify_mfa_code(challenge_id: str, code: str, method: Literal["totp", "recov
     result = _authenticated_result(user, safe_dest)
     result["recovery_codes_remaining"] = remaining
     return result
+
+
+def _code_matches(user: str, code: str, method: MfaCodeMethod, sent_token: int | None) -> bool:
+    """A user who enrolled after the code was sent owes their own factor instead."""
+    if method == "totp":
+        return totp.verify_code(user, code)
+    return bool(sent_token) and not policy.is_enrolled(user) and frappe_codes.matches(user, code, sent_token)
 
 
 def begin_mfa_webauthn(challenge_id: str, *, origin: str | None = None) -> webauthn.BeginWebAuthnResult:
@@ -327,17 +345,16 @@ def reauth_verify(
         challenges.grant_fresh_proof(user, method="reauth_webauthn")
         return
 
-    challenges.check_rate_limit("reauth", user)
+    challenges.count_attempt("reauth", user)
     try:
         check_password(user, password or "", delete_tracker_cache=False)
     except frappe.AuthenticationError:
-        challenges.record_rate_failure("reauth", user)
         frappe.throw(_("Incorrect password."), frappe.AuthenticationError)
 
-    if policy.is_enrolled(user):
+    enrolled = policy.is_enrolled(user)
+    if enrolled:
         if totp_code:
             if not totp.verify_code(user, totp_code):
-                challenges.record_rate_failure("reauth", user)
                 frappe.throw(_("Invalid verification code."), frappe.AuthenticationError)
         elif recovery_code:
             remaining = recovery_codes.consume(user, recovery_code)
@@ -348,7 +365,7 @@ def reauth_verify(
             )
 
     challenges.clear_rate_limit("reauth", user)
-    challenges.grant_fresh_proof(user, method="reauth_password")
+    challenges.grant_fresh_proof(user, method="reauth_two_factor" if enrolled else "reauth_password")
 
 
 def begin_reauth_webauthn(user: str, *, origin: str | None = None) -> webauthn.BeginWebAuthnResult:

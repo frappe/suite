@@ -6,6 +6,7 @@ from frappe.core.doctype.user.user import _get_user_for_update_password
 from frappe.core.doctype.user.user import update_password as update_frappe_password
 from frappe.model.document import Document
 from frappe.rate_limiter import rate_limit
+from frappe.utils import cint
 from frappe.utils.data import sha256_hash
 
 from suite.mail import mailroom
@@ -45,6 +46,9 @@ def update_password(
 ) -> Any:
     """Frappe's update_password, except that the user's own password ends a temporary one.
 
+    Frappe signs the user in again after a change. An enrolled user has just proven their second
+    factor by then, so that sign-in counts as verified.
+
     The new password stays in Suite: the mail server never takes it."""
 
     try:
@@ -65,26 +69,29 @@ def update_password(
     if user and read(user).get("must_change_password"):
         return _replace_temporary_password(user, new_password, key, old_password)
 
-    if (
-        user
-        and key
-        and frappe.session.user == "Guest"
-        and (security.is_enrolled(user) or security.is_admin_recovery_required(user))
-    ):
-        return _reset_password_without_login(user, new_password, key)
+    if user and key and (security.is_enrolled(user) or security.is_admin_recovery_required(user)):
+        return _reset_password_without_login(user, new_password, key, logout_all_sessions)
 
-    if not key and user and user not in ("", "Guest") and security.is_enrolled(user):
+    if not key and user and user != "Guest" and security.is_enrolled(user):
         security.require_fresh_proof(user)
-
-    result = update_frappe_password(
-        new_password=new_password, logout_all_sessions=logout_all_sessions, key=key, old_password=old_password
-    )
+        frappe.flags.suite_mfa_verified = True
+    try:
+        result = update_frappe_password(
+            new_password=new_password,
+            logout_all_sessions=logout_all_sessions,
+            key=key,
+            old_password=old_password,
+        )
+    finally:
+        frappe.flags.suite_mfa_verified = False
     if user and user != "Guest":
         notifications.notify_password_changed(user)
     return result
 
 
-def _reset_password_without_login(user: str, new_password: str, key: str) -> str:
+def _reset_password_without_login(
+    user: str, new_password: str, key: str, logout_all_sessions: int = 0
+) -> str:
     """Apply a password reset for an MFA-enrolled user without auto-signing them in."""
     from frappe.core.doctype.user.user import handle_password_test_fail, test_password_strength
     from frappe.utils import today
@@ -99,7 +106,9 @@ def _reset_password_without_login(user: str, new_password: str, key: str) -> str
     feedback = test_password_strength(new_password).get("feedback")
     if feedback and not feedback.get("password_policy_validation_passed", False):
         handle_password_test_fail(feedback)
-    set_local_password(user, new_password)
+    frappe.get_doc("User", user).validate_reset_password()
+    logout = cint(logout_all_sessions) or cint(frappe.get_system_settings("logout_on_password_reset"))
+    set_local_password(user, new_password, logout_all_sessions=bool(logout))
     frappe.db.set_value("User", user, {"reset_password_key": "", "last_password_reset_date": today()})
     notifications.record_event("password_reset", user, "ok")
     notifications.notify_password_changed(user)

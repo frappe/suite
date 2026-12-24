@@ -5,11 +5,14 @@ from unittest.mock import patch
 import frappe
 import pyotp
 from frappe.tests import IntegrationTestCase
+from frappe.utils import set_request
+from frappe.utils.password import check_password
 from werkzeug.exceptions import HTTPException
 
 from suite.composition import access
 from suite.suite_core import security
-from suite.suite_core.security import challenges, recovery_codes, totp
+from suite.suite_core.security import challenges, frappe_codes, recovery_codes, totp
+from suite.suite_core.security.errors import RateLimited
 
 USER = "second-factor@example.com"
 PASSWORD = "correct-horse-battery-9"
@@ -31,7 +34,8 @@ class TestSignIn(IntegrationTestCase):
         update_password(self.user, PASSWORD)
         self.addCleanup(frappe.flags.pop, "suite_mfa_verified", None)
         self.addCleanup(frappe.flags.pop, "suite_social_login", None)
-        self.addCleanup(challenges.clear_rate_limit, "login", USER)
+        for bucket, identifier in (("login", USER), ("reauth", self.user), ("mfa_verify", self.user)):
+            self.addCleanup(challenges.clear_rate_limit, bucket, identifier)
         challenges.clear_fresh_proof(self.user)
         self.addCleanup(challenges.clear_fresh_proof, self.user)
 
@@ -128,3 +132,100 @@ class TestSignIn(IntegrationTestCase):
         ):
             with self.assertRaises(frappe.AuthenticationError):
                 access.on_login(frappe._dict(user=self.user))
+
+    def test_password_waits_for_the_code_frappe_sends_when_the_site_requires_one(self) -> None:
+        sent: list[int] = []
+
+        def deliver(user: str, token: int, secret: str) -> dict:
+            sent.append(token)
+            return {"token_delivery": True}
+
+        with (
+            patch("suite.suite_core.security.policy.requires_frappe_2fa", return_value=True),
+            patch.object(frappe_codes, "get_otpsecret_for_", return_value="JBSWY3DPEHPK3PXP"),
+            patch.object(frappe_codes, "get_verification_obj", side_effect=deliver),
+            patch("suite.suite_core.security.auth_flow._complete_frappe_login") as sign_in,
+        ):
+            pending = security.password_login(USER, PASSWORD)
+            self.assertEqual(
+                (pending["status"], pending["methods"], len(sent)), ("mfa_required", ["sent_code"], 1)
+            )
+            code = pyotp.HOTP("JBSWY3DPEHPK3PXP").at(sent[0])
+            wrong = f"{(int(code) + 1) % 1_000_000:06d}"
+            with self.assertRaises(frappe.AuthenticationError):
+                security.verify_mfa_code(pending["challenge_id"], wrong, "sent_code")
+            sign_in.assert_not_called()
+            security.verify_mfa_code(pending["challenge_id"], code, "sent_code")
+        sign_in.assert_called_once_with(self.user)
+
+    def test_a_password_only_proof_stops_counting_once_the_user_enrolls(self) -> None:
+        challenges.grant_fresh_proof(self.user, method="password", sid="another-browser")
+        self.addCleanup(challenges.clear_fresh_proof, self.user, sid="another-browser")
+        self.assertTrue(challenges.has_fresh_proof(self.user, sid="another-browser"))
+
+        self._enroll_authenticator()
+
+        self.assertFalse(challenges.has_fresh_proof(self.user, sid="another-browser"))
+        self.assertTrue(challenges.has_fresh_proof(self.user))
+
+    def test_guessing_recovery_codes_at_reauthentication_is_limited(self) -> None:
+        _secret, codes = self._enroll_authenticator()
+        for _guess in range(challenges.RATE_LIMIT_MAX_ATTEMPTS):
+            with self.assertRaises(frappe.AuthenticationError):
+                security.reauth_verify(
+                    self.user, method="password", password=PASSWORD, recovery_code="AAAA-AAAA"
+                )
+        with self.assertRaises(RateLimited):
+            security.reauth_verify(self.user, method="password", password=PASSWORD, recovery_code=codes[0])
+
+    def test_right_passwords_do_not_use_up_the_attempts(self) -> None:
+        self._enroll_authenticator()
+        for _sign_in in range(challenges.RATE_LIMIT_MAX_ATTEMPTS + 2):
+            self.assertEqual(security.password_login(USER, PASSWORD)["status"], "mfa_required")
+
+    def test_an_admin_reset_ends_api_access(self) -> None:
+        frappe.db.set_value("User", self.user, "api_key", "left-behind")
+        with (
+            patch.object(challenges, "require_fresh_proof"),
+            patch("suite.suite_core.security.recovery.require_admin"),
+        ):
+            security.admin_reset_user("Administrator", self.user, "Lost their phone")
+        self.assertFalse(frappe.db.get_value("User", self.user, "api_key"))
+
+    def test_an_overdue_user_gets_the_setup_page_and_no_other(self) -> None:
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        frappe.set_user(self.user)
+        with patch("suite.composition.access.security.is_enrollment_overdue", return_value=True):
+            for path in ("/printview", "/desk", "/d/some-document", "/"):
+                with self.subTest(path=path):
+                    set_request(method="GET", path=path)
+                    with self.assertRaises(HTTPException) as moved:
+                        access.authenticated_request()
+                    location = moved.exception.get_response().headers["Location"]
+                    self.assertEqual(location, "/suite/security-setup")
+            set_request(method="GET", path="/suite/security-setup")
+            access.authenticated_request()
+
+    def test_an_enrolled_user_changes_their_password_after_proving_who_they_are(self) -> None:
+        from suite.mail import events
+
+        self._enroll_authenticator()
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user(self.user)
+
+        def sign_in_again(user: str) -> None:
+            access.on_login(frappe._dict(user=user))
+
+        manager = frappe._dict(login_as=sign_in_again, check_password=check_password)
+        change = {"new_password": "harbor-Sunrise-77", "old_password": PASSWORD}
+        with patch.object(frappe.local, "login_manager", manager, create=True):
+            challenges.clear_fresh_proof(self.user)
+            with self.assertRaises(security.FreshProofRequired):
+                events.update_password(**change)
+            challenges.grant_fresh_proof(self.user, method="totp")
+            events.update_password(**change)
+
+        self.assertEqual(check_password(self.user, "harbor-Sunrise-77"), self.user)
+        with self.assertRaises(frappe.AuthenticationError):
+            access.on_login(frappe._dict(user=self.user))

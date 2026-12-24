@@ -51,6 +51,9 @@ _ENROLLMENT_METHODS = frozenset(
         "suite.api.routes.security_totp_confirm",
     }
 )
+_ENROLLMENT_PAGES = frozenset(
+    {"/login", "/logout", "/suite/security-setup", "/suite/welcome", "/suite/join", "/suite/load-error"}
+)
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
 _SPAM_SCAN_METHODS = ("suite.mail.api.spamd.", "mail.api.spamd.")
 
@@ -110,7 +113,10 @@ def authenticated_request() -> None:
     page = request.method == "GET" and not path.startswith(
         ("/api/", "/private/", "/files/", "/backups/", "/f/")
     )
-    require_access(frappe.session.user, method=method, page=page)
+    user = frappe.session.user
+    require_access(user, method=method, page=page)
+    if page and path not in _ENROLLMENT_PAGES and security.is_enrollment_overdue(user):
+        raise HTTPException(response=redirect("/suite/security-setup"))
 
 
 def resolve_login_user(identifier: str) -> str:

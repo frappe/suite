@@ -108,7 +108,7 @@ def safe_redirect_path(target: str | None, default: str = "/home") -> str:
     parsed = urlparse(cleaned)
     if parsed.scheme or parsed.netloc:
         return default
-    if not cleaned.startswith("/") or cleaned.startswith("//"):
+    if not cleaned.startswith("/") or "//" in parsed.path:
         return default
     return cleaned
 
@@ -158,8 +158,12 @@ def has_frappe_legacy_2fa(user: str) -> bool:
         return False
 
 
-def enrolled_methods(user: str) -> EnrolledMethods:
-    """Return confirmed authentication methods for a user. Recovery codes do not count."""
+def enrolled_methods(user: str, *, for_update: bool = False) -> EnrolledMethods:
+    """Return confirmed authentication methods for a user. Recovery codes do not count.
+
+    Pass `for_update` to decide on a removal: a plain read answers from the request's snapshot and
+    misses a method that a simultaneous request just removed.
+    """
     if not user or user == "Guest":
         return {
             "passkey": False,
@@ -169,15 +173,19 @@ def enrolled_methods(user: str) -> EnrolledMethods:
             "total": 0,
         }
 
-    creds = frappe.get_all(
+    creds = frappe.db.get_values(
         "Suite Security Credential",
-        filters={"user": user},
-        fields=["name", "is_discoverable", "user_verified"],
+        {"user": user},
+        ["name", "is_discoverable", "user_verified"],
+        as_dict=True,
+        for_update=for_update,
     )
     has_passkey = any(cint(c.is_discoverable) and cint(c.user_verified) for c in creds)
     has_security_key = any(not (cint(c.is_discoverable) and cint(c.user_verified)) for c in creds)
 
-    totp_confirmed = bool(cint(frappe.db.get_value("Suite Security Factor", user, "totp_confirmed")))
+    totp_confirmed = bool(
+        cint(frappe.db.get_value("Suite Security Factor", user, "totp_confirmed", for_update=for_update))
+    )
     frappe_totp = (not totp_confirmed) and has_frappe_legacy_2fa(user)
 
     total = len(creds) + (1 if (totp_confirmed or frappe_totp) else 0)

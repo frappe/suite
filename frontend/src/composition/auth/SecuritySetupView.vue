@@ -128,7 +128,6 @@ import { Alert, Button, ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import ReauthDialog from '@/composition/auth/ReauthDialog.vue'
 import RecoveryCodesDialog from '@/composition/auth/RecoveryCodesDialog.vue'
 import TotpEnrollment from '@/composition/auth/TotpEnrollment.vue'
 import { useSession } from '@/platform/session'
@@ -140,6 +139,7 @@ import {
   isWebAuthnCancelled,
   isWebAuthnSupported,
 } from '@/platform/webauthn'
+import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import SuiteMark from '@/shell/SuiteMark.vue'
 
 const session = useSession()

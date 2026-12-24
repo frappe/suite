@@ -170,7 +170,6 @@ import { Alert, Badge, Button, Dialog, ErrorMessage, FormControl, SettingsRow } 
 import { computed, ref, useTemplateRef } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import ReauthDialog from '@/composition/auth/ReauthDialog.vue'
 import RecoveryCodesDialog from '@/composition/auth/RecoveryCodesDialog.vue'
 import TotpEnrollment from '@/composition/auth/TotpEnrollment.vue'
 import { confirm, Dropdown, prompt, toast } from '@/platform/feedback'
@@ -185,6 +184,7 @@ import {
   isWebAuthnCancelled,
   isWebAuthnSupported,
 } from '@/platform/webauthn'
+import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import SettingsTabContent from '@/shell/settings/SettingsTabContent.vue'
 import SettingsTabHeader from '@/shell/settings/SettingsTabHeader.vue'
 

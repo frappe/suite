@@ -127,9 +127,9 @@
               @click="verifyWithWebAuthn"
             />
             <form
-              v-else-if="activeMfaMode === 'totp'"
+              v-else-if="activeMfaMode !== 'recovery'"
               class="flex flex-col gap-4"
-              @submit.prevent="submitMfaCode('totp')"
+              @submit.prevent="submitMfaCode(activeMfaMode)"
             >
               <FormControl
                 v-model="code"
@@ -137,7 +137,9 @@
                 inputmode="numeric"
                 maxlength="6"
                 autocomplete="one-time-code"
-                :label="__('Authenticator code')"
+                :label="
+                  activeMfaMode === 'totp' ? __('Authenticator code') : __('Verification code')
+                "
                 variant="outline"
                 placeholder="000000"
                 autofocus
@@ -336,7 +338,7 @@ const recoveryToken = ref(initialRecoveryToken)
 const recoveryFromLink = ref(Boolean(initialRecoveryToken))
 const challengeId = ref(socialVerification?.challenge ?? '')
 const mfaMethods = ref<string[]>(socialVerification?.methods ?? [])
-type MfaMode = 'webauthn' | 'totp' | 'recovery'
+type MfaMode = 'webauthn' | 'totp' | 'recovery' | 'sent_code'
 const chosenMfaMode = ref<MfaMode | null>(null)
 const errorMessage = ref('')
 const codesRemaining = ref(0)
@@ -369,6 +371,9 @@ const availableMfaModes = computed(() => {
       label: __('Use authenticator app'),
     })
   }
+  if (mfaMethods.value.includes('sent_code')) {
+    modes.push({ value: 'sent_code', label: __('Use the code we sent you') })
+  }
   if (mfaMethods.value.includes('recovery_code')) {
     modes.push({
       value: 'recovery',
@@ -392,7 +397,9 @@ const copy = computed(() => {
         ? __('Use your passkey or security key to finish signing in.')
         : activeMfaMode.value === 'totp'
           ? __('Enter the six-digit code from your authenticator app.')
-          : __('Enter one of the recovery codes you saved.')
+          : activeMfaMode.value === 'sent_code'
+            ? __('Enter the six-digit code we sent you by email or text message.')
+            : __('Enter one of the recovery codes you saved.')
     return { title: __('Verify it’s you'), subtitle }
   }
   if (step.value === 'recovery') {
@@ -502,7 +509,7 @@ async function verifyWithWebAuthn() {
   }
 }
 
-async function submitMfaCode(method: 'totp' | 'recovery') {
+async function submitMfaCode(method: Exclude<MfaMode, 'webauthn'>) {
   errorMessage.value = ''
   try {
     const result = await verifyCode.run({
@@ -521,9 +528,9 @@ async function submitMfaCode(method: 'totp' | 'recovery') {
     errorMessage.value =
       error instanceof Error
         ? error.message
-        : method === 'totp'
-          ? __('Invalid verification code')
-          : __('Invalid recovery code')
+        : method === 'recovery'
+          ? __('Invalid recovery code')
+          : __('Invalid verification code')
   }
 }
 

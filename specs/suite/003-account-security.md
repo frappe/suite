@@ -51,7 +51,8 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
 - Require fresh proof before adding, replacing or removing a method, changing a password,
   generating codes or turning off 2FA. For enrolled users require a verified passkey
   or password plus an existing factor. A signed-in browser alone is insufficient.
-  For first enrollment, require fresh primary authentication.
+  For first enrollment, require fresh primary authentication. Proof from the password alone
+  stops counting in every session once the person enrolls.
 - Count only confirmed methods. Canceling setup leaves the prior state intact.
   On first enrollment issue recovery codes and prompt the person to save them.
   Allow copying or downloading once. Thereafter show only the remaining count.
@@ -73,7 +74,8 @@ Allow a grace period in days, including zero for immediate enforcement.
   promotion or account activation. Show the deadline at sign-in and in settings.
   Signing in again does not restart it. Enrolled people always verify, even in grace.
 - At the deadline, existing sessions also lose ordinary access until enrollment.
-  Allow only the required setup, recovery and sign-out actions. Preserve invitation,
+  Allow only the required setup, recovery and sign-out actions, and send every other page
+  to setup. Preserve invitation,
   temporary-password and account setup restrictions. Complete a mandatory password
   change before enrolling. Suspension takes precedence throughout.
 - Relaxing policy leaves existing methods and protections in place. Admins can see
@@ -94,7 +96,7 @@ Allow that fresh recovery proof to authorize replacement during the recovery flo
 
 When no method or code is available, another Admin must verify the person's identity
 outside the locked account, authenticate again and record a reason. No self-reset.
-Revoke existing sessions, pending challenges, methods and codes. Require fresh primary
+Revoke existing sessions, API keys, app tokens, pending challenges, methods and codes. Require fresh primary
 authentication and a single-use, expiring recovery authorization delivered through
 the verified channel. Restrict access to re-enrollment until a new method is confirmed
 and new codes issued, even on optional sites. An expired authorization leaves the
@@ -112,7 +114,8 @@ login pages, direct login requests, Mail, social sign-in callbacks and any path 
 creates a user session. An external sign-in alone cannot waive Suite verification:
 someone with a second factor verifies it on Suite's login page after the provider.
 Preserve stricter existing site controls and existing Frappe 2FA enrollments during
-rollout. Never silently replace a configured factor or require duplicate verification
+rollout. Where Frappe's own 2FA covers someone with no method yet, their password alone
+must not sign them in: ask for the code Frappe sends them, then enroll them. Never silently replace a configured factor or require duplicate verification
 of the same factor.
 
 - Before verification, deny ordinary app, API and realtime access. Recheck account

@@ -225,6 +225,7 @@ def finish_registration(
             },
         )
 
+    challenges.grant_fresh_proof(user, method="method_added")
     codes = recovery_codes.ensure_generated(user)
     notifications.record_event("webauthn_register", user, "ok")
     notifications.notify_method_added(user, cleaned_label)
@@ -372,7 +373,7 @@ def remove_credential(user: str, credential_name: str) -> None:
     challenges.require_fresh_proof(user)
     frappe.db.get_value("User", user, "name", for_update=True)
     doc = _load_owned_credential(user, credential_name)
-    methods = policy.enrolled_methods(user)
+    methods = policy.enrolled_methods(user, for_update=True)
     remaining_after = methods["total"] - 1
     if remaining_after <= 0 and (
         policy.is_subject_to_policy(user)

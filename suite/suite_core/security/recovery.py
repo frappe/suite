@@ -13,7 +13,7 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 from frappe.utils.password import check_password, set_encrypted_password
 
-from suite.suite_core.administration import require_admin
+from suite.suite_core.administration import require_admin, revoke_api_access
 from suite.suite_core.security import (
     challenges,
     notifications,
@@ -55,6 +55,7 @@ def admin_reset_user(actor: str, target_user: str, reason: str) -> AdminResetRes
         frappe.throw(_("Record a brief reason for this recovery reset."), SecurityError)
 
     sessions.revoke_all_sessions(cleaned_user)
+    revoke_api_access(cleaned_user)
     challenges.revoke_user_challenges(cleaned_user)
 
     for cred_name in frappe.get_all(
@@ -103,17 +104,15 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
     from suite.suite_core.account_state import require_temporary_valid
 
     identifier = (usr or "").strip().lower()
-    challenges.check_rate_limit("admin_recovery", identifier or "anonymous")
+    challenges.count_attempt("admin_recovery", identifier or "anonymous")
 
     if not identifier or not pwd or not (recovery_token or "").strip():
-        challenges.record_rate_failure("admin_recovery", identifier or "anonymous")
         frappe.throw(_("Invalid recovery credentials."), frappe.AuthenticationError)
 
     resolved = resolve_login_user(identifier)
     try:
         canonical = check_password(resolved, pwd, delete_tracker_cache=False)
     except frappe.AuthenticationError:
-        challenges.record_rate_failure("admin_recovery", identifier)
         notifications.record_event("admin_recovery_start", resolved, "bad_password")
         frappe.throw(_("Invalid recovery credentials."), frappe.AuthenticationError)
 
@@ -135,7 +134,6 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
         or not row.admin_recovery_token_hash
         or not row.admin_recovery_expires_at
     ):
-        challenges.record_rate_failure("admin_recovery", identifier)
         frappe.throw(_("Invalid or expired recovery authorization."), frappe.AuthenticationError)
 
     if now_datetime() >= get_datetime(row.admin_recovery_expires_at):
@@ -147,7 +145,6 @@ def start_admin_recovery(usr: str, pwd: str, recovery_token: str) -> dict:
 
     presented_hash = _hash_token(recovery_token)
     if not hmac.compare_digest(presented_hash, str(row.admin_recovery_token_hash)):
-        challenges.record_rate_failure("admin_recovery", identifier)
         notifications.record_event("admin_recovery_start", canonical, "bad_token")
         frappe.throw(_("Invalid or expired recovery authorization."), frappe.AuthenticationError)
 

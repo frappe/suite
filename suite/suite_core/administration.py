@@ -161,14 +161,19 @@ def require_credential_authority(user: str) -> str:
     return caller
 
 
+def revoke_api_access(user: str) -> None:
+    """Ends the API key and app tokens that would outlive the user's sessions."""
+    frappe.db.set_value("User", user, "api_key", None)
+    remove_encrypted_password("User", user, "api_secret")
+    frappe.db.delete("OAuth Bearer Token", {"user": user})
+
+
 def issue_temporary_password(user: str) -> dict:
     """Replaces the user's password with one they must change, and revokes what the old one opened."""
     temporary = secrets.token_urlsafe(32)
     update_password(user, temporary)
     clear_sessions(user=user, force=True)
-    frappe.db.set_value("User", user, "api_key", None)
-    remove_encrypted_password("User", user, "api_secret")
-    frappe.db.delete("OAuth Bearer Token", {"user": user})
+    revoke_api_access(user)
     expiry = add_to_date(now_datetime(), days=TEMPORARY_PASSWORD_DAYS)
     account_state.write(
         user, must_change_password=1, temporary_expires_at=expiry, status="Password change required"

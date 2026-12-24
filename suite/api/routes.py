@@ -76,6 +76,7 @@ from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
 from suite.suite_core import frappe_account
 from suite.suite_core.push import PushResult, subscribe, unsubscribe
+from suite.suite_core.security.errors import FreshProofRequired
 from suite.suite_core.utils import public_links_allowed
 from suite.utils.user import GUEST_ROLE, generate_user_keys
 
@@ -335,6 +336,7 @@ CONTRACT_ROUTES = (
         errors=(
             frappe.AuthenticationError,
             frappe.ValidationError,
+            FreshProofRequired,
         ),
     ),
     Route(

@@ -49,16 +49,25 @@
       @click="changePassword"
     />
   </SettingsDialogActions>
+  <ReauthDialog
+    v-model:open="reauthOpen"
+    enrolled
+    :has-passkeys="(security.data?.credentials.length ?? 0) > 0"
+    :passkey-origin-supported="security.data?.passkey_supported"
+    @verified="changePassword"
+  />
 </template>
 
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl, toast } from 'frappe-ui'
 import { computed, inject, ref } from 'vue'
 
-import { api, useMutation } from '@/api'
+import { api, useMutation, useQuery } from '@/api'
 import { useSession } from '@/platform/session'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
+import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import { SETTINGS_PHONE_PAGE } from '@/shell/settings/settings'
 
 const emit = defineEmits<{ saved: [] }>()
@@ -70,7 +79,9 @@ const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 
-const updatePassword = useMutation(api.suite.account.changePassword)
+const updatePassword = useMutation(api.suite.account.changePassword, { silent: true })
+const security = useQuery(api.suite.security.getStatus)
+const reauthOpen = ref(false)
 const isSaveBlocked = computed(
   () =>
     !(currentPassword.value.length && newPassword.value.length) ||
@@ -80,15 +91,25 @@ const passwordError = computed(() => {
   if (confirmPassword.value && confirmPassword.value !== newPassword.value)
     return __('Passwords do not match')
   const error: unknown = updatePassword.error
+  if (needsReauth(error)) return undefined
   return error instanceof Error ? error : undefined
 })
 
+function needsReauth(error: unknown) {
+  return error instanceof TransportError && error.type === 'FreshProofRequired'
+}
+
 async function changePassword() {
   if (isSaveBlocked.value) return
-  await updatePassword.run({
-    old_password: currentPassword.value,
-    new_password: newPassword.value,
-  })
+  try {
+    await updatePassword.run({
+      old_password: currentPassword.value,
+      new_password: newPassword.value,
+    })
+  } catch (error) {
+    reauthOpen.value = needsReauth(error)
+    return
+  }
   emit('saved')
   toast.success(__('Password updated'))
 }

@@ -36,7 +36,7 @@ class PasswordLoginInput(TypedDict):
 class VerifyCodeInput(TypedDict):
     challenge_id: str
     code: str
-    method: Literal["totp", "recovery"]
+    method: security.MfaCodeMethod
 
 
 class BeginMfaWebAuthnInput(TypedDict):
@@ -148,7 +148,7 @@ def security_login_password(usr: str, pwd: str, redirect_to: str | None = None) 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def security_login_verify_code(
-    challenge_id: str, code: str, method: Literal["totp", "recovery"]
+    challenge_id: str, code: str, method: security.MfaCodeMethod
 ) -> security.LoginResult:
     return security.verify_mfa_code(challenge_id, code, method)
 

@@ -718,7 +718,7 @@ export type SecurityLoginPasswordOutput = {
   status: 'authenticated' | 'mfa_required'
   redirect_to: string | null
   challenge_id: string | null
-  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code'>
+  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
   recovery_codes_remaining: number | null
   enrollment_required: boolean
   grace_deadline: string | null
@@ -761,14 +761,14 @@ const operationSecurityLoginPassword: MutationRef<
 export type SecurityLoginVerifyCodeInput = {
   challenge_id: string
   code: string
-  method: 'totp' | 'recovery'
+  method: 'totp' | 'recovery' | 'sent_code'
 }
 
 export type SecurityLoginVerifyCodeOutput = {
   status: 'authenticated' | 'mfa_required'
   redirect_to: string | null
   challenge_id: string | null
-  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code'>
+  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
   recovery_codes_remaining: number | null
   enrollment_required: boolean
   grace_deadline: string | null
@@ -860,7 +860,7 @@ export type SecurityLoginWebauthnFinishOutput = {
   status: 'authenticated' | 'mfa_required'
   redirect_to: string | null
   challenge_id: string | null
-  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code'>
+  methods: Array<'passkey' | 'security_key' | 'totp' | 'recovery_code' | 'sent_code'>
   recovery_codes_remaining: number | null
   enrollment_required: boolean
   grace_deadline: string | null
@@ -2362,7 +2362,8 @@ export type FrappeUserUpdatePasswordInput = { old_password: string; new_password
 
 export type FrappeUserUpdatePasswordOutput = string
 
-export type FrappeUserUpdatePasswordError = 'AuthenticationError' | 'ValidationError'
+export type FrappeUserUpdatePasswordError =
+  'AuthenticationError' | 'ValidationError' | 'FreshProofRequired'
 
 const operationFrappeUserUpdatePassword: MutationRef<
   FrappeUserUpdatePasswordInput,
@@ -2380,7 +2381,7 @@ const operationFrappeUserUpdatePassword: MutationRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: ['AuthenticationError', 'ValidationError'],
+  errors: ['AuthenticationError', 'ValidationError', 'FreshProofRequired'],
   loadValidators: async () => (await import('./validators')).operationFrappeUserUpdatePassword,
 }
 

@@ -1223,7 +1223,10 @@ export const operationSecurityLoginPassword: Validators<
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
-            items: { enum: ['passkey', 'security_key', 'totp', 'recovery_code'], type: 'string' },
+            items: {
+              enum: ['passkey', 'security_key', 'totp', 'recovery_code', 'sent_code'],
+              type: 'string',
+            },
             title: 'Methods',
             type: 'array',
           },
@@ -1266,7 +1269,7 @@ export const operationSecurityLoginVerifyCode: Validators<
         properties: {
           challenge_id: { title: 'Challenge Id', type: 'string' },
           code: { title: 'Code', type: 'string' },
-          method: { enum: ['totp', 'recovery'], title: 'Method', type: 'string' },
+          method: { enum: ['totp', 'recovery', 'sent_code'], title: 'Method', type: 'string' },
         },
         required: ['challenge_id', 'code', 'method'],
         additionalProperties: false,
@@ -1284,7 +1287,10 @@ export const operationSecurityLoginVerifyCode: Validators<
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
-            items: { enum: ['passkey', 'security_key', 'totp', 'recovery_code'], type: 'string' },
+            items: {
+              enum: ['passkey', 'security_key', 'totp', 'recovery_code', 'sent_code'],
+              type: 'string',
+            },
             title: 'Methods',
             type: 'array',
           },
@@ -1382,7 +1388,10 @@ export const operationSecurityLoginWebauthnFinish: Validators<
           redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
           challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
           methods: {
-            items: { enum: ['passkey', 'security_key', 'totp', 'recovery_code'], type: 'string' },
+            items: {
+              enum: ['passkey', 'security_key', 'totp', 'recovery_code', 'sent_code'],
+              type: 'string',
+            },
             title: 'Methods',
             type: 'array',
           },

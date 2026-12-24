@@ -2284,7 +2284,8 @@
                 "passkey",
                 "security_key",
                 "totp",
-                "recovery_code"
+                "recovery_code",
+                "sent_code"
               ],
               "type": "string"
             },
@@ -2366,7 +2367,8 @@
           "method": {
             "enum": [
               "totp",
-              "recovery"
+              "recovery",
+              "sent_code"
             ],
             "title": "Method",
             "type": "string"
@@ -2418,7 +2420,8 @@
                 "passkey",
                 "security_key",
                 "totp",
-                "recovery_code"
+                "recovery_code",
+                "sent_code"
               ],
               "type": "string"
             },
@@ -2618,7 +2621,8 @@
                 "passkey",
                 "security_key",
                 "totp",
-                "recovery_code"
+                "recovery_code",
+                "sent_code"
               ],
               "type": "string"
             },
@@ -5808,7 +5812,8 @@
       },
       "errors": [
         "AuthenticationError",
-        "ValidationError"
+        "ValidationError",
+        "FreshProofRequired"
       ],
       "entity": null,
       "nodeParams": [],

@@ -311,13 +311,13 @@ import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'f
 import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import ReauthDialog from '@/composition/auth/ReauthDialog.vue'
 import { DashboardLayout, DashboardRowsSkeleton } from '@/platform/dashboard'
 import { Dropdown, toast } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
+import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 
 type PolicyOption = 'Optional' | 'Admins only' | 'Everyone'
 type MemberFilter = 'all' | 'enrolled' | 'pending'

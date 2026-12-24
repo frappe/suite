@@ -94,6 +94,7 @@ def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
         },
     )
 
+    challenges.grant_fresh_proof(user, method="method_added")
     codes = recovery_codes.ensure_generated(user)
     notifications.record_event("totp_confirmed", user, "ok")
     notifications.notify_method_added(user, _("Authenticator app"))
@@ -148,7 +149,7 @@ def remove_totp(user: str) -> None:
     """Remove the user's confirmed Suite TOTP authenticator."""
     challenges.require_fresh_proof(user)
     frappe.db.get_value("User", user, "name", for_update=True)
-    methods = policy.enrolled_methods(user)
+    methods = policy.enrolled_methods(user, for_update=True)
     if not methods["totp"]:
         return
 

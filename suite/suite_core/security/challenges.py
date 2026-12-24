@@ -10,6 +10,7 @@ from typing import Any
 import frappe
 from frappe import _
 
+from suite.suite_core.security import policy
 from suite.suite_core.security.errors import (
     ChallengeExpired,
     ChallengeInvalid,
@@ -26,6 +27,20 @@ _CHALLENGE_PREFIX = "suite:sec:ch:"
 _FRESH_PROOF_PREFIX = "suite:sec:reauth:"
 _RATE_PREFIX = "suite:sec:rl:"
 _USER_CHALLENGES_PREFIX = "suite:sec:uch:"
+
+_ONE_FACTOR_METHODS = frozenset(
+    {"password", "social_login", "sent_code", "admin_recovery", "reauth_password"}
+)
+
+_COUNT_ATTEMPT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return count
+"""
+_FORGIVE_ATTEMPT = """
+if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('DECR', KEYS[1]) end
+return 0
+"""
 
 
 def _site_name() -> str:
@@ -127,6 +142,8 @@ def grant_fresh_proof(user: str, *, method: str, sid: str | None = None) -> None
 
 
 def has_fresh_proof(user: str, *, sid: str | None = None) -> bool:
+    """Whether this session proved who it is. Once a user enrolls, one factor is not enough, so a
+    proof another session got from the password alone stops counting."""
     session_hash = _session_hash(sid)
     if not session_hash or user in ("", "Guest"):
         return False
@@ -137,7 +154,9 @@ def has_fresh_proof(user: str, *, sid: str | None = None) -> bool:
         data = json.loads(raw)
     except ValueError:
         return False
-    return data.get("site") == _site_name()
+    if data.get("site") != _site_name():
+        return False
+    return data.get("method") not in _ONE_FACTOR_METHODS or not policy.is_enrolled(user)
 
 
 def require_fresh_proof(user: str, *, sid: str | None = None) -> None:
@@ -160,34 +179,29 @@ def _session_hash(sid: str | None) -> str | None:
     return hash_sid(session_id) if session_id else None
 
 
-def check_rate_limit(
+def count_attempt(
     bucket: str,
     identifier: str,
     *,
     limit: int = RATE_LIMIT_MAX_ATTEMPTS,
     window: int = RATE_LIMIT_WINDOW_SECONDS,
 ) -> None:
-    """Enforce a sliding-window counter per site, bucket, and identifier."""
-    key = f"{_RATE_PREFIX}{_site_name()}:{bucket}:{identifier.lower()}"
-    count = int(frappe.cache.get_value(key, use_local_cache=False) or 0)
-    if count >= limit:
+    """Count an attempt before checking it, so simultaneous guesses cannot share one count."""
+    if frappe.cache.eval(_COUNT_ATTEMPT, 1, _rate_key(bucket, identifier), window) > limit:
         frappe.throw(_("Too many attempts. Wait a few minutes and try again."), RateLimited)
 
 
-def record_rate_failure(
-    bucket: str,
-    identifier: str,
-    *,
-    window: int = RATE_LIMIT_WINDOW_SECONDS,
-) -> None:
-    key = f"{_RATE_PREFIX}{_site_name()}:{bucket}:{identifier.lower()}"
-    count = int(frappe.cache.get_value(key, use_local_cache=False) or 0) + 1
-    frappe.cache.set_value(key, count, expires_in_sec=window)
+def forgive_attempt(bucket: str, identifier: str) -> None:
+    """Take back one counted attempt that turned out to be right."""
+    frappe.cache.eval(_FORGIVE_ATTEMPT, 1, _rate_key(bucket, identifier))
 
 
 def clear_rate_limit(bucket: str, identifier: str) -> None:
-    key = f"{_RATE_PREFIX}{_site_name()}:{bucket}:{identifier.lower()}"
-    frappe.cache.delete_value(key)
+    frappe.cache.delete_value(_rate_key(bucket, identifier), make_keys=False)
+
+
+def _rate_key(bucket: str, identifier: str) -> bytes:
+    return frappe.cache.make_key(f"{_RATE_PREFIX}{_site_name()}:{bucket}:{identifier.lower()}")
 
 
 def _track_user_challenge(user: str, challenge_id: str, ttl: int) -> None:
