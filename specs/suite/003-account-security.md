@@ -77,7 +77,8 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
 Default to **Optional**. An Admin can require enrollment for **Admins only** or
 **Everyone**. Show the affected people and effective deadline before saving.
 Require fresh proof before saving a policy, as for a member reset.
-Allow a grace period in days, including zero for immediate enforcement.
+Allow a grace period in days, including zero for immediate enforcement. Time already used
+  still counts when the period changes, so say how many people that leaves with none.
 
 - Grace starts when a person first becomes subject to the requirement, including on
   promotion or account activation. Show the deadline at sign-in and in settings.
@@ -137,7 +138,7 @@ of the same factor.
 - Known limits. Suite has no screen for changing a site's domain, so the warning before a change
   that requires re-enrollment comes with that screen. A social sign-in waiting for its second factor is not tied to the browser
   that started it. The deadline is shown after a password sign-in and in settings, not after a
-  provider sign-in.
+  provider sign-in or an emailed link.
 - WebDAV must reject account passwords whenever a second factor is required or
   enrollment is overdue, including cached passwords. Preserve separately authorized
   WebDAV API credentials and Mail app passwords under their existing controls.

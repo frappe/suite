@@ -3715,6 +3715,10 @@
                   }
                 ],
                 "title": "Grace Deadline"
+              },
+              "grace_days_used": {
+                "title": "Grace Days Used",
+                "type": "integer"
               }
             },
             "required": [
@@ -3725,7 +3729,8 @@
               "enabled",
               "state",
               "enrolled_methods_count",
-              "grace_deadline"
+              "grace_deadline",
+              "grace_days_used"
             ],
             "title": "AdminUserSecurityRow",
             "type": "object"
@@ -3764,14 +3769,6 @@
             "title": "Actor Can Enforce",
             "type": "boolean"
           },
-          "affected_admins_count": {
-            "title": "Affected Admins Count",
-            "type": "integer"
-          },
-          "affected_users_count": {
-            "title": "Affected Users Count",
-            "type": "integer"
-          },
           "users": {
             "items": {
               "$ref": "#/$defs/AdminUserSecurityRow"
@@ -3787,8 +3784,6 @@
           "allowed_origins",
           "trusted_sign_in_url",
           "actor_can_enforce",
-          "affected_admins_count",
-          "affected_users_count",
           "users"
         ],
         "title": "AdminPolicyOverview",

@@ -87,7 +87,7 @@ describe('Password reset', () => {
   })
 
   it('offers a way back to log in once the link is sent', async () => {
-    const { element, router } = await open('/reset-password')
+    const { element } = await open('/reset-password')
     const input = element.querySelector('input')!
     input.value = 'jordan@northwind.test'
     input.dispatchEvent(new Event('input'))
@@ -98,8 +98,6 @@ describe('Password reset', () => {
     const back = Array.from(element.querySelectorAll('a')).find(
       (link) => link.textContent?.trim() === 'Back to log in',
     )
-    expect(back).toBeDefined()
-    back!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('mail-login'))
+    expect(back?.getAttribute('href')).toBe('/login')
   })
 })

@@ -384,6 +384,7 @@ ALLOWED_PATHS = [
     "/api/method/frappe.realtime.can_subscribe_doctype",
     "/api/method/frappe.realtime.has_permission",
     "/api/method/frappe.www.login.login_via_frappe",
+    "/api/method/frappe.www.login.login_via_key",
     "/api/method/frappe.integrations.oauth2.authorize",
     "/api/method/frappe.integrations.oauth2.approve",
     "/api/method/frappe.integrations.oauth2.get_token",

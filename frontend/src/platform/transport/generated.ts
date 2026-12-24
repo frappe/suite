@@ -1499,6 +1499,7 @@ export type SecurityAdminPolicyGetOutputAdminUserSecurityRow = {
   state: 'recovery_required' | 'enrolled' | 'overdue' | 'in_grace' | 'optional'
   enrolled_methods_count: number
   grace_deadline: string | null
+  grace_days_used: number
 }
 
 export type SecurityAdminPolicyGetInput = Record<string, never>
@@ -1510,8 +1511,6 @@ export type SecurityAdminPolicyGetOutput = {
   allowed_origins: Array<string>
   trusted_sign_in_url: string
   actor_can_enforce: boolean
-  affected_admins_count: number
-  affected_users_count: number
   users: Array<SecurityAdminPolicyGetOutputAdminUserSecurityRow>
 }
 

@@ -319,6 +319,8 @@ import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 
+import { policyImpact } from './policyImpact'
+
 type PolicyOption = 'Optional' | 'Admins only' | 'Everyone'
 type MemberFilter = 'all' | 'enrolled' | 'pending'
 
@@ -386,15 +388,22 @@ const isPolicyDirty = computed(() => {
 })
 
 const affectedSummary = computed(() => {
-  const count =
-    selectedPolicy.value === 'Admins only'
-      ? (overview.data?.affected_admins_count ?? 0)
-      : (overview.data?.affected_users_count ?? 0)
-  if (parsedGraceDays.value === 0) {
-    return __('{0} people without a method must set one up at their next sign-in', [count])
+  const { affected, outOfTime } = policyImpact(
+    overview.data?.users ?? [],
+    selectedPolicy.value,
+    parsedGraceDays.value,
+  )
+  if (outOfTime === affected) {
+    return __('{0} people without a method must set one up as soon as you save', [affected])
   }
-  return __('{0} people without a method will have {1} days to set one up', [
-    count,
+  if (outOfTime > 0) {
+    return __(
+      '{0} people without a method. Out of time as soon as you save: {1}. The rest have up to {2} days.',
+      [affected, outOfTime, parsedGraceDays.value],
+    )
+  }
+  return __('{0} people without a method will have up to {1} days to set one up', [
+    affected,
     parsedGraceDays.value,
   ])
 })

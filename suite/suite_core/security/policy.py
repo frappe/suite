@@ -147,8 +147,8 @@ def is_subject_to_policy(user: str, policy: PolicyMode | None = None) -> bool:
 
 
 def requires_frappe_2fa(user: str) -> bool:
-    """Whether a Frappe site or role 2FA setting covers this user."""
-    if not user or user in ("Guest", "Administrator"):
+    """Whether a Frappe site or role 2FA setting covers this user. Administrator can be covered too."""
+    if not user or user == "Guest":
         return False
     from frappe.twofactor import two_factor_is_enabled
 
@@ -288,16 +288,25 @@ def is_enrollment_overdue(user: str, *, site_policy: SiteSecurityPolicy | None =
 
 
 def user_security_state(user: str, *, site_policy: SiteSecurityPolicy | None = None) -> UserSecurityState:
-    if is_admin_recovery_required(user):
-        return "recovery_required"
-    if is_enrolled(user):
-        return "enrolled"
     cfg = site_policy or get_site_policy()
-    if not is_subject_to_policy(user, policy=cfg["policy"]):
+    return security_state(
+        recovery_required=is_admin_recovery_required(user),
+        enrolled=is_enrolled(user),
+        covered=is_subject_to_policy(user, policy=cfg["policy"]),
+        overdue=is_enrollment_overdue(user, site_policy=cfg),
+    )
+
+
+def security_state(
+    *, recovery_required: bool, enrolled: bool, covered: bool, overdue: bool
+) -> UserSecurityState:
+    if recovery_required:
+        return "recovery_required"
+    if enrolled:
+        return "enrolled"
+    if not covered:
         return "optional"
-    if is_enrollment_overdue(user, site_policy=cfg):
-        return "overdue"
-    return "in_grace"
+    return "overdue" if overdue else "in_grace"
 
 
 def webdav_password_blocked(user: str) -> bool:
@@ -334,6 +343,7 @@ def validate_policy_update(
             )
 
     cleaned_rp = (rp_id or "").strip().lower()
+    effective_rp = cleaned_rp or get_site_policy()["rp_id"]
     cleaned_origins = [
         o.strip().rstrip("/") for o in (allowed_origins or []) if isinstance(o, str) and o.strip()
     ]
@@ -341,14 +351,11 @@ def validate_policy_update(
         parsed = urlparse(origin)
         if parsed.scheme not in ("https", "http") or not parsed.netloc:
             frappe.throw(_("Allowed origin '{0}' must be a valid URL.").format(origin), SecurityError)
-        if cleaned_rp:
-            host = (parsed.hostname or "").lower()
-            if host != cleaned_rp and not host.endswith(f".{cleaned_rp}"):
-                frappe.throw(
-                    _("Allowed origin '{0}' does not match relying party ID '{1}'.").format(
-                        origin, cleaned_rp
-                    ),
-                    SecurityError,
-                )
+        host = (parsed.hostname or "").lower()
+        if host != effective_rp and not host.endswith(f".{effective_rp}"):
+            frappe.throw(
+                _("Allowed origin '{0}' does not match relying party ID '{1}'.").format(origin, effective_rp),
+                SecurityError,
+            )
 
     return policy, grace_days, cleaned_rp, cleaned_origins

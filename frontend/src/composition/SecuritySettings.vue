@@ -79,7 +79,7 @@
             <SettingsRow :title="__('Authenticator app')" :description="totpDescription">
               <div class="flex items-center gap-2">
                 <Button
-                  v-if="status.data?.totp_enabled"
+                  v-if="hasAuthenticator"
                   variant="ghost"
                   theme="red"
                   :label="__('Remove')"
@@ -87,9 +87,9 @@
                   @click="removeTotp"
                 />
                 <Button
-                  :label="status.data?.totp_enabled ? __('Replace') : __('Set up')"
+                  :label="hasAuthenticator ? __('Replace') : __('Set up')"
                   :aria-label="
-                    status.data?.totp_enabled
+                    hasAuthenticator
                       ? __('Replace authenticator app')
                       : __('Set up authenticator app')
                   "
@@ -203,6 +203,9 @@ const canUsePasskey = computed(
   () => browserSupportsWebAuthn && status.data?.passkey_supported !== false,
 )
 
+const hasAuthenticator = computed(
+  () => status.data?.totp_enabled || status.data?.frappe_totp_enabled,
+)
 const totpDescription = computed(() => {
   if (status.data?.totp_enabled) return __('Six-digit codes from your authenticator app.')
   if (status.data?.frappe_totp_enabled) return __('Using your existing Frappe authenticator.')

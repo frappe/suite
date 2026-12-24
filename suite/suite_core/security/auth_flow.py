@@ -9,7 +9,6 @@ from frappe import _
 from frappe.auth import LoginManager, validate_ip_address
 from frappe.utils import cint
 
-from suite.suite_core.administration import require_admin
 from suite.suite_core.security import (
     challenges,
     frappe_codes,
@@ -71,29 +70,6 @@ class AccountSecurityStatus(TypedDict):
     passkey_supported: bool
     rp_id: str
     trusted_sign_in_url: str
-
-
-class AdminUserSecurityRow(TypedDict):
-    name: str
-    email: str
-    full_name: str
-    is_admin: bool
-    enabled: bool
-    state: policy.UserSecurityState
-    enrolled_methods_count: int
-    grace_deadline: str | None
-
-
-class AdminPolicyOverview(TypedDict):
-    policy: policy.PolicyMode
-    grace_days: int
-    rp_id: str
-    allowed_origins: list[str]
-    trusted_sign_in_url: str
-    actor_can_enforce: bool
-    affected_admins_count: int
-    affected_users_count: int
-    users: list[AdminUserSecurityRow]
 
 
 def _configured_social_providers(redirect_to: str | None = None) -> list[SocialLoginProvider]:
@@ -514,94 +490,6 @@ def account_security_status(user: str, *, origin: str | None = None) -> AccountS
         "rp_id": cfg["rp_id"],
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
     }
-
-
-def admin_policy_overview(actor: str) -> AdminPolicyOverview:
-    require_admin()
-    cfg = policy.get_site_policy()
-    raw_users = frappe.get_all(
-        "User",
-        filters={"name": ["not in", ["Guest", "Administrator"]]},
-        fields=["name", "email", "full_name", "enabled"],
-        order_by="full_name asc",
-    )
-    rows: list[AdminUserSecurityRow] = []
-    affected_admins = 0
-    affected_users = 0
-    for u in raw_users:
-        is_adm = policy.is_admin_user(u.name)
-        methods = policy.enrolled_methods(u.name)
-        state = policy.user_security_state(u.name, site_policy=cfg)
-        deadline = policy.grace_deadline(u.name, site_policy=cfg)
-        if cint(u.enabled) and methods["total"] == 0:
-            affected_users += 1
-            if is_adm:
-                affected_admins += 1
-        rows.append(
-            {
-                "name": u.name,
-                "email": u.email or u.name,
-                "full_name": u.full_name or u.name,
-                "is_admin": is_adm,
-                "enabled": bool(cint(u.enabled)),
-                "state": state,
-                "enrolled_methods_count": methods["total"],
-                "grace_deadline": deadline.isoformat() if deadline else None,
-            }
-        )
-
-    actor_can_enforce = actor == "Administrator" or (
-        policy.is_enrolled(actor) and recovery_codes.remaining_count(actor) > 0
-    )
-    return {
-        "policy": cfg["policy"],
-        "grace_days": cfg["grace_days"],
-        "rp_id": cfg["rp_id"],
-        "allowed_origins": cfg["allowed_origins"],
-        "trusted_sign_in_url": cfg["trusted_sign_in_url"],
-        "actor_can_enforce": actor_can_enforce,
-        "affected_admins_count": affected_admins,
-        "affected_users_count": affected_users,
-        "users": rows,
-    }
-
-
-def admin_update_policy(
-    actor: str,
-    *,
-    mfa_policy: str,
-    grace_days: int,
-    rp_id: str | None = None,
-    allowed_origins: list[str] | None = None,
-) -> None:
-    require_admin()
-    challenges.require_fresh_proof(actor)
-    validated_policy, validated_days, cleaned_rp, cleaned_origins = policy.validate_policy_update(
-        actor=actor,
-        policy=mfa_policy,
-        grace_days=grace_days,
-        rp_id=rp_id,
-        allowed_origins=allowed_origins,
-    )
-
-    settings = frappe.get_single("Suite Settings")
-    settings.mfa_policy = validated_policy
-    settings.mfa_grace_days = validated_days
-    if rp_id is not None:
-        settings.webauthn_rp_id = cleaned_rp
-    if allowed_origins is not None:
-        settings.webauthn_allowed_origins = "\n".join(cleaned_origins)
-    settings.save(ignore_permissions=True)
-
-    if validated_policy != "Optional":
-        for u in frappe.get_all(
-            "User",
-            filters={"name": ["not in", ["Guest", "Administrator"]], "enabled": 1},
-            pluck="name",
-        ):
-            policy.ensure_grace_started(u, policy=validated_policy)
-
-    notifications.record_event("policy_updated", None, f"{validated_policy}:{validated_days}")
 
 
 def _resolve_login_user(identifier: str) -> str | None:

@@ -464,7 +464,7 @@ class TestSignIn(IntegrationTestCase):
 
     def test_changing_the_policy_needs_fresh_proof_and_counts_every_covered_user(self) -> None:
         frappe.db.set_value("User", self.user, "user_type", "Website User")
-        with patch("suite.suite_core.security.auth_flow.require_admin"):
+        with patch("suite.suite_core.security.members.require_admin"):
             challenges.clear_fresh_proof("Administrator")
             with self.assertRaises(FreshProofRequired):
                 security.admin_update_policy("Administrator", mfa_policy="Everyone", grace_days=7)
@@ -701,3 +701,90 @@ class TestSignIn(IntegrationTestCase):
         challenges.count_attempt("login", USER, limit=1)
         with self.assertRaises(RateLimited):
             challenges.count_attempt("login", USER, limit=1)
+
+    def test_frappes_2fa_covers_administrator_here_too(self) -> None:
+        update_password("Administrator", PASSWORD)
+        self.addCleanup(challenges.clear_rate_limit, "login", "Administrator")
+        with (
+            patch("frappe.twofactor.two_factor_is_enabled", return_value=True),
+            patch.object(frappe_codes, "send", return_value=7) as send,
+            patch("suite.suite_core.security.auth_flow._complete_frappe_login") as sign_in,
+        ):
+            waiting = security.password_login("Administrator", PASSWORD)
+            self.assertEqual((waiting["status"], waiting["methods"]), ("mfa_required", ["sent_code"]))
+            send.assert_called_once_with("Administrator")
+            sign_in.assert_not_called()
+            self.assertFalse(policy.is_enrollment_overdue("Administrator"))
+
+    def test_a_left_over_local_password_confirms_nothing_where_only_ldap_signs_in(self) -> None:
+        self._with_ldap(local_login=False)
+        with self.assertRaises(frappe.AuthenticationError):
+            security.reauth_verify(self.user, method="password", password=PASSWORD)
+
+    def test_a_passkey_origin_must_belong_to_the_site(self) -> None:
+        with self.assertRaisesRegex(SecurityError, "does not match"):
+            policy.validate_policy_update(
+                actor="Administrator",
+                policy="Optional",
+                grace_days=0,
+                allowed_origins=["https://elsewhere.example.org"],
+            )
+
+    def _overview(self) -> dict[str, dict]:
+        with patch("suite.suite_core.security.members.require_admin"):
+            return {row["name"]: row for row in security.admin_policy_overview("Administrator")["users"]}
+
+    def test_the_admin_overview_agrees_with_what_each_member_meets(self) -> None:
+        frappe.db.set_single_value("Suite Settings", {"mfa_policy": "Everyone", "mfa_grace_days": 7})
+        policy.ensure_grace_started(self.user)
+        for frappe_2fa in (0, 1):
+            frappe.db.set_value("Role", "All", "two_factor_auth", frappe_2fa)
+            with self.subTest(frappe_2fa=frappe_2fa), _system_settings(enable_two_factor_auth=frappe_2fa):
+                for step in ("in grace", "out of time", "frappe authenticator", "enrolled", "reset"):
+                    if step == "out of time":
+                        started = add_days(now_datetime(), -8)
+                        frappe.db.set_value("Suite Security Factor", self.user, "grace_started_at", started)
+                    if step == "frappe authenticator":
+                        self._enroll_frappes_authenticator()
+                    if step == "enrolled":
+                        self._enroll_authenticator()
+                    if step == "reset":
+                        self._admin_reset()
+                    row = self._overview()[self.user]
+                    self.assertEqual(row["state"], policy.user_security_state(self.user), step)
+                    self.assertEqual(
+                        row["enrolled_methods_count"], policy.enrolled_methods(self.user)["total"], step
+                    )
+                frappe.delete_doc("Suite Security Factor", self.user, force=True)
+                policy.ensure_grace_started(self.user)
+
+    def test_the_admin_overview_counts_the_grace_days_already_used(self) -> None:
+        frappe.db.set_single_value("Suite Settings", {"mfa_policy": "Everyone", "mfa_grace_days": 14})
+        policy.ensure_grace_started(self.user)
+        self.assertEqual(self._overview()[self.user]["grace_days_used"], 0)
+        frappe.db.set_value(
+            "Suite Security Factor", self.user, "grace_started_at", add_days(now_datetime(), -5)
+        )
+        self.assertEqual(self._overview()[self.user]["grace_days_used"], 5)
+
+    def test_the_admin_overview_reads_every_member_at_once(self) -> None:
+        self._overview()
+        for number in range(3):
+            frappe.get_doc(
+                doctype="User",
+                email=f"overview-{number}@example.com",
+                first_name="More",
+                send_welcome_email=0,
+            ).insert(ignore_permissions=True)
+        with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as few:
+            self._overview()
+        for number in range(3, 12):
+            frappe.get_doc(
+                doctype="User",
+                email=f"overview-{number}@example.com",
+                first_name="More",
+                send_welcome_email=0,
+            ).insert(ignore_permissions=True)
+        with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as many:
+            self._overview()
+        self.assertEqual(many.call_count, few.call_count)

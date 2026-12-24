@@ -30,12 +30,13 @@ def verify_sign_in(user: str | None, identifier: str, pwd: str) -> tuple[str, bo
 
 def confirm(user: str, pwd: str) -> None:
     """Check the password of someone already signed in."""
-    try:
-        check_password(user, pwd, delete_tracker_cache=False)
-        return
-    except frappe.AuthenticationError:
-        if not ldap_is_enabled():
-            raise
+    if local_login_is_enabled() or not ldap_is_enabled():
+        try:
+            check_password(user, pwd, delete_tracker_cache=False)
+            return
+        except frappe.AuthenticationError:
+            if not ldap_is_enabled():
+                raise
     username, email = frappe.db.get_value("User", user, ["username", "email"])
     for name in filter(None, (username, email)):
         try:

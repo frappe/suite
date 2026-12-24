@@ -1978,6 +1978,7 @@ export const operationSecurityAdminPolicyGet: Validators<
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Grace Deadline',
               },
+              grace_days_used: { title: 'Grace Days Used', type: 'integer' },
             },
             required: [
               'name',
@@ -1988,6 +1989,7 @@ export const operationSecurityAdminPolicyGet: Validators<
               'state',
               'enrolled_methods_count',
               'grace_deadline',
+              'grace_days_used',
             ],
             title: 'AdminUserSecurityRow',
             type: 'object',
@@ -2004,8 +2006,6 @@ export const operationSecurityAdminPolicyGet: Validators<
           allowed_origins: { items: { type: 'string' }, title: 'Allowed Origins', type: 'array' },
           trusted_sign_in_url: { title: 'Trusted Sign In Url', type: 'string' },
           actor_can_enforce: { title: 'Actor Can Enforce', type: 'boolean' },
-          affected_admins_count: { title: 'Affected Admins Count', type: 'integer' },
-          affected_users_count: { title: 'Affected Users Count', type: 'integer' },
           users: { items: { $ref: '#/$defs/AdminUserSecurityRow' }, title: 'Users', type: 'array' },
         },
         required: [
@@ -2015,8 +2015,6 @@ export const operationSecurityAdminPolicyGet: Validators<
           'allowed_origins',
           'trusted_sign_in_url',
           'actor_can_enforce',
-          'affected_admins_count',
-          'affected_users_count',
           'users',
         ],
         title: 'AdminPolicyOverview',
