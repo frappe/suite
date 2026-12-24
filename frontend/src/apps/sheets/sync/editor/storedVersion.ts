@@ -1,4 +1,3 @@
-import type { ChangedCell } from '../../collab/changes'
 import { cellId } from '../../utils/cells'
 import type { SavedCopy } from '../copy'
 import { OwnTexts } from '../session/ownTexts'
@@ -6,6 +5,7 @@ import type { EditResult, SessionStatus, SheetSession } from '../session/types'
 import type { Style } from '../steps'
 import { readVersion, type StoredVersion } from '../versionFile'
 import { SharedWorkbook } from '../workbook'
+import type { ChangedCell } from './sheetSync'
 
 const STATUS: SessionStatus = {
   canEdit: false,

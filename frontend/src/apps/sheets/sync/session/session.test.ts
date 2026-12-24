@@ -221,7 +221,7 @@ describe('a sheet on the new sync', () => {
     await settle(100)
     expect([ada.session.status.unsent, ben.shown('B1'), net.server.head]).toEqual([0, '4', 2])
     expect(ada.shown('B1')).toBe('4')
-    expect(recalculated).toHaveBeenCalled()
+    expect(recalculated).not.toHaveBeenCalled()
   })
 
   it('makes one change and one undo step of everything between begin and finish', async () => {
@@ -573,6 +573,29 @@ describe('an edit too large for one change', () => {
       textOf('x', 1, 1),
       textOf('x', 1000, 2),
     ])
+  }, 20_000)
+
+  it('keeps its own pieces as shown when they land, without writing them again', async () => {
+    const net = new Net({ editMax })
+    const ada = await net.open()
+    const ben = await net.open()
+    expect(ada.session.edit(wide('k')).state).toBe('shown')
+    const { workbook } = ada.session
+    const applied = vi.spyOn(workbook, 'apply')
+    const tried = vi.spyOn(workbook, 'try')
+    await sent(ada)
+    expect(net.server.head).toBeGreaterThan(1)
+    expect([applied.mock.calls.length, tried.mock.calls.length]).toEqual([0, 0])
+    expect([ada.text('A1'), ada.text('B1000'), ben.text('A1'), ben.text('B1000')]).toEqual([
+      textOf('k', 1, 1),
+      textOf('k', 1000, 2),
+      textOf('k', 1, 1),
+      textOf('k', 1000, 2),
+    ])
+
+    ada.session.undo()
+    await sent(ada)
+    expect([ada.notices, ada.text('A1'), ben.text('B1000')]).toEqual([[], '', ''])
   }, 20_000)
 
   it('splits an action made of many edits, as an import is, and one undo takes it all back', async () => {

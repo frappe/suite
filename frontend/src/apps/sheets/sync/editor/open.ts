@@ -1,10 +1,9 @@
-import type { Selection } from '../../collab/selection'
-import type { OpenedSync } from '../../collab/sheet-sync'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import type { DateOrder } from '../../core/date-order'
 import type { PageHost } from '../session/page'
 import { EditorSync, type PreparedRestore } from './editorSync'
 import type { FromWorker, ToWorker } from './messages'
+import type { OpenedSync, Selection } from './sheetSync'
 import type { EditorStores } from './storeEdits'
 
 export interface WorkerLink {
@@ -48,9 +47,7 @@ const isLost = (error: unknown) =>
 const isTransient = (error: unknown) =>
   error instanceof OpenRefused && (error.status === null || error.status >= 500)
 
-export type NewSyncOpened = OpenedSync | { state: 'old' }
-
-export async function openEditorSync(options: OpenEditorOptions): Promise<NewSyncOpened> {
+export async function openEditorSync(options: OpenEditorOptions): Promise<OpenedSync> {
   const { host, link, stores, getSelection, newSheetOrder, startEngine, keepWaiting } = options
   const { prepareRestore, version, retryMs = RETRY_MS } = options
   const early: FromWorker[] = []

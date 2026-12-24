@@ -38,7 +38,6 @@
       <E2EESettingsSection
         :meeting-id="props.meetingId"
         :busy="updateSettings.isPending || meetingDoc.isFetching"
-        :refresh="meetingDoc.refetch"
         :globally-enabled="globalE2EEEnabled"
       />
     </div>

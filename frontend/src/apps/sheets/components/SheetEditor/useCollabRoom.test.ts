@@ -4,12 +4,16 @@ import { watch } from 'vue'
 
 import type { CollabSession } from '@/platform/collab'
 
-import type { OpenSheetOptions } from '../../collab/open-sync'
-import { roots } from '../../collab/schema'
-import { fakeServer } from '../../collab/test-room'
-import { cmd, makeStores, newClient, openTab } from '../../collab/test-tabs'
-import { openYjsSync, type OpenSyncOptions } from '../../collab/yjs-sync'
-import { useCollabRoom, type SheetConversion } from './useCollabRoom'
+import type {
+  OpenedSync,
+  Selection,
+  SheetSync,
+  SyncEvents,
+  SyncStatus,
+  UndoResult,
+} from '../../sync/editor/sheetSync'
+import type { OpenSheetOptions } from '../../sync/editor/start'
+import { useCollabRoom } from './useCollabRoom'
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
@@ -18,8 +22,6 @@ vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { id: 'me@x' } } }),
 }))
 
-const TIMEOUT = 30_000
-
 const session = fromPartial<CollabSession>({ nodeId: 'n1' })
 
 afterEach(() => {
@@ -27,350 +29,363 @@ afterEach(() => {
   toast.warning.mockClear()
 })
 
-async function seeded() {
-  const t = await openTab('seed')
-  t.glue.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 1, col: 1, input: 'start' }))
-  await t.glue.commit()
-  return fakeServer(t.doc)
+const settled: SyncStatus = {
+  saveState: 'clean',
+  editingState: 'editing',
+  banner: null,
+  canArrange: true,
+  hasUnsent: false,
+  isKeptOnDevice: false,
+  undoneChange: null,
+  shouldReopen: false,
 }
 
-function editor(server: ReturnType<typeof fakeServer>, extra = {}) {
+class FakeSync {
+  status = settled
+  canUndo = false
+  canRedo = false
+  isDayFirst = false
+  splitsLargeChanges = false
+  server = null
+  shared: Selection | null = null
+  pending: unknown[] = []
+  readonly commits: unknown[][] = []
+  undone: UndoResult = { done: true }
+  private events: SyncEvents | null = null
+  readonly flush = vi.fn(async () => {})
+  readonly close = vi.fn(async () => {})
+  readonly loseAccess = vi.fn(async () => {})
+  readonly regainAccess = vi.fn(async () => {})
+
+  listen(events: SyncEvents) {
+    this.events = events
+    return () => (this.events = null)
+  }
+
+  dispatch(command: unknown) {
+    this.pending.push(command)
+  }
+
+  async commit() {
+    if (!this.pending.length) return
+    this.commits.push(this.pending)
+    this.pending = []
+    this.canUndo = true
+    this.events?.undo()
+  }
+
+  showPivot(_id: string, _table: readonly unknown[][], write: () => void) {
+    write()
+  }
+
+  async undo() {
+    return this.undone
+  }
+
+  async redo() {
+    return { done: false }
+  }
+
+  sharedSelection() {
+    return this.shared
+  }
+
+  people() {
+    return { users: [], cursors: new Map(), followers: 0 }
+  }
+
+  setStatus(next: Partial<SyncStatus>) {
+    this.status = { ...this.status, ...next }
+    this.events?.status()
+  }
+
+  hear(): SyncEvents {
+    return this.events!
+  }
+}
+
+const live = (sync: FakeSync) => async (): Promise<OpenedSync> => ({
+  state: 'live',
+  sync: fromPartial<SheetSync>(sync),
+})
+
+const typed = (input: string) => ({ type: 'setInput', payload: { input } })
+
+const inputs = (commit: unknown[] | undefined): string[] =>
+  (commit ?? []).map((command) => JSON.parse(JSON.stringify(command)).payload.input)
+
+function editor(open: (options: OpenSheetOptions) => Promise<OpenedSync>, extra = {}) {
   const onRemote = vi.fn()
   const onReopen = vi.fn()
   const collab = useCollabRoom({
     session,
-    getStores: makeStores,
+    getStores: () => ({}),
     getSelection: () => ({ sheet: 'Sheet1', r0: 0, c0: 0, r1: 0, c1: 0 }),
     onRemote,
     onReopen,
-    readConversion: async () => ({ state: 'converted' as const }),
-    startEngine: newClient,
-    open: (o: OpenSyncOptions) => openYjsSync({ ...o, open: server.open }),
+    startEngine: vi.fn(),
+    open,
     ...extra,
   })
   return { collab, onRemote, onReopen }
 }
 
-const sent = (server: ReturnType<typeof fakeServer>, i = 0) =>
-  [...roots(server.rooms[i]!.doc).inputs.values()].sort()
-
-describe('useCollabRoom', { timeout: TIMEOUT }, () => {
-  it('answers disabled when Sheets collaboration is off, and stays off', async () => {
-    const { collab } = editor(fakeServer(), {
-      open: async () => ({ state: 'disabled' as const }),
-    })
-    expect(await collab.open(await newClient())).toBe('disabled')
+describe('useCollabRoom', () => {
+  it('answers disabled when the sheet has no sync, and stays off', async () => {
+    const { collab } = editor(async () => ({ state: 'disabled' }))
+    expect(await collab.open()).toBe('disabled')
     expect(collab.isLive.value).toBe(false)
     expect(collab.banner.value).toBeNull()
   })
 
-  it('sends each action as one commit, which is one undo step', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    expect(await collab.open(await newClient())).toBe('live')
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'a' }))
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 1, input: 'b' }))
+  it('answers old for a sheet that never moved to the new sync, and opens nothing', async () => {
+    const { collab } = editor(async () => ({ state: 'old' }))
+    expect(await collab.open()).toBe('old')
+    expect(collab.isLive.value).toBe(false)
+  })
+
+  it('sends each action as one commit, and undoes through the sync', async () => {
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    expect(await collab.open()).toBe('live')
+    collab.dispatch(typed('a'))
+    collab.dispatch(typed('b'))
     await collab.commit()
-    expect(sent(server)).toEqual(['a', 'b', 'start'])
+    expect(sync.commits.map(inputs)).toEqual([['a', 'b']])
     expect(collab.canUndo.value).toBe(true)
-    await collab.undo()
-    expect(sent(server)).toEqual(['start'])
-    expect(collab.canUndo.value).toBe(false)
-    expect(collab.canRedo.value).toBe(true)
+    expect(await collab.undo()).toEqual({ done: true })
   })
 
   it('commits loose commands at most the bound after the first one, however many follow', async () => {
-    const server = await seeded()
-    const { collab } = editor(server, { commitSoonMs: 150 })
-    await collab.open(await newClient())
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync), { commitSoonMs: 150 })
+    await collab.open()
     const start = Date.now()
     for (let i = 0; i < 6; i++) {
-      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 20 + i, col: 1, input: `t${i}` }))
+      collab.dispatch(typed(`t${i}`))
       await new Promise((r) => setTimeout(r, 50))
     }
-    await vi.waitFor(() => expect(sent(server)).toContain('t0'))
+    await vi.waitFor(() => expect(inputs(sync.commits[0])).toContain('t0'))
     expect(Date.now() - start).toBeLessThan(400)
   })
 
-  it("keeps this tab's selection on its cells when another tab inserts rows above", async () => {
-    const server = await seeded()
+  it("moves this tab's selection only when the sync has it somewhere else", async () => {
+    const sync = new FakeSync()
     let selection = { sheet: 'Sheet1', r0: 0, c0: 0, r1: 0, c1: 0 }
-    const a = editor(server, { getSelection: () => selection })
-    const b = editor(server)
-    await a.collab.open(await newClient())
-    await b.collab.open(await newClient())
-    a.collab.shareSelection(selection)
-    expect(a.collab.followSelection()).toBeNull()
-    b.collab.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 1, count: 2 }))
-    await b.collab.commit()
-    server.deliver()
-    expect(a.collab.followSelection()).toEqual({ sheet: 'Sheet1', r0: 2, c0: 0, r1: 2, c1: 0 })
+    const { collab } = editor(live(sync), { getSelection: () => selection })
+    await collab.open()
+    sync.shared = selection
+    expect(collab.followSelection()).toBeNull()
+    sync.shared = { sheet: 'Sheet1', r0: 2, c0: 0, r1: 2, c1: 0 }
+    expect(collab.followSelection()).toEqual(sync.shared)
     selection = { sheet: 'Sheet1', r0: 2, c0: 0, r1: 2, c1: 0 }
-    expect(a.collab.followSelection()).toBeNull()
+    expect(collab.followSelection()).toBeNull()
   })
 
   it('commits a command whose action never said it ended', async () => {
-    const server = await seeded()
-    const { collab } = editor(server, { commitSoonMs: 50 })
-    await collab.open(await newClient())
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 5, col: 2, input: 'loose' }))
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync), { commitSoonMs: 50 })
+    await collab.open()
+    collab.dispatch(typed('loose'))
     await new Promise((r) => setTimeout(r, 0))
-    expect(sent(server)).not.toContain('loose')
-    await vi.waitFor(() => expect(sent(server)).toContain('loose'))
+    expect(sync.commits).toEqual([])
+    await vi.waitFor(() => expect(sync.commits.map(inputs)).toEqual([['loose']]))
   })
 
   it('makes one commit of every end-of-action mark in one task', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    await collab.open(await newClient())
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 7, col: 1, input: 'once' }))
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    await collab.open()
+    collab.dispatch(typed('once'))
     const marks = [collab.commit(), collab.commit(), collab.commit()]
     expect(new Set(marks).size).toBe(1)
     await marks[0]
-    expect(sent(server)).toContain('once')
-    await collab.undo()
-    expect(sent(server)).toEqual(['start'])
+    expect(sync.commits.map(inputs)).toEqual([['once']])
   })
 
-  const splitting = (server: ReturnType<typeof fakeServer>) => (o: OpenSyncOptions) =>
-    openYjsSync({ ...o, open: server.open }).then((opened) =>
-      opened.state === 'live'
-        ? { ...opened, sync: Object.assign(opened.sync, { splitsLargeChanges: true }) }
-        : opened,
-    )
-
-  it('keeps an import that takes long one action, saving all along, and one undo takes it back', async () => {
-    const server = await seeded()
-    const { collab } = editor(server, { commitSoonMs: 10, open: splitting(server) })
-    await collab.open(await newClient())
-    const changes: string[][] = []
+  it('keeps an import that takes long one action, shown as saving, on a sync that splits changes', async () => {
+    const sync = Object.assign(new FakeSync(), { splitsLargeChanges: true })
+    const { collab } = editor(live(sync), { commitSoonMs: 10 })
+    await collab.open()
+    const seen: number[] = []
     let finish = () => {}
     const writing = new Promise<void>((resolve) => (finish = resolve))
     const imported = collab.holdCommits(async () => {
-      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'one' }))
+      collab.dispatch(typed('one'))
       await new Promise((r) => setTimeout(r, 50))
       void collab.commit()
-      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 1, input: 'two' }))
+      collab.dispatch(typed('two'))
       await writing
       return 2
     })
     await new Promise((r) => setTimeout(r, 50))
-    expect(sent(server)).toEqual(['start'])
+    expect(sync.commits).toEqual([])
     expect(collab.saveState.value).toBe('saving')
-    const stop = watch(collab.saveState, () => changes.push(sent(server)), { flush: 'sync' })
+    const stop = watch(collab.saveState, () => seen.push(sync.commits.length), { flush: 'sync' })
     finish()
     expect(await imported).toBe(2)
     stop()
-    for (const saved of changes) expect(saved).toEqual(['one', 'start', 'two'])
-    expect(sent(server)).toEqual(['one', 'start', 'two'])
-    await collab.undo()
-    expect(sent(server)).toEqual(['start'])
+    expect(seen.every((count) => count === 1)).toBe(true)
+    expect(sync.commits.map(inputs)).toEqual([['one', 'two']])
   })
 
   it('keeps an edit typed just before an import out of the import', async () => {
-    const server = await seeded()
-    const { collab } = editor(server, { commitSoonMs: 10_000, open: splitting(server) })
-    await collab.open(await newClient())
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'typed' }))
-    await collab.holdCommits(async () => {
-      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 1, input: 'imported' }))
-    })
-    await collab.undo()
-    expect(sent(server)).toEqual(['start', 'typed'])
+    const sync = Object.assign(new FakeSync(), { splitsLargeChanges: true })
+    const { collab } = editor(live(sync), { commitSoonMs: 10_000 })
+    await collab.open()
+    collab.dispatch(typed('typed'))
+    await collab.holdCommits(async () => collab.dispatch(typed('imported')))
+    expect(sync.commits.map(inputs)).toEqual([['typed'], ['imported']])
   })
 
   it('saves an import in parts, shown as saving, on a sync that cannot split a change', async () => {
-    const server = await seeded()
-    const { collab } = editor(server, { commitSoonMs: 10 })
-    await collab.open(await newClient())
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync), { commitSoonMs: 10 })
+    await collab.open()
     let finish = () => {}
     const writing = new Promise<void>((resolve) => (finish = resolve))
     const imported = collab.holdCommits(async () => {
-      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: 'one' }))
+      collab.dispatch(typed('one'))
       await writing
     })
     await new Promise((r) => setTimeout(r, 50))
-    expect(sent(server)).toEqual(['one', 'start'])
+    expect(sync.commits.map(inputs)).toEqual([['one']])
     expect(collab.saveState.value).toBe('saving')
     finish()
     await imported
   })
 
   it('never commits pivot output on its own', async () => {
-    const server = await seeded()
-    const { collab } = editor(server, { commitSoonMs: 10 })
-    await collab.open(await newClient())
-    collab.showPivot('pivot', [], () =>
-      collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 9, col: 1, input: 'pivot' })),
-    )
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync), { commitSoonMs: 10 })
+    await collab.open()
+    collab.showPivot('pivot', [], () => collab.dispatch(typed('pivot')))
     await new Promise((r) => setTimeout(r, 50))
-    expect(server.rooms[0]!.outbox).toEqual([])
-    expect(collab.canUndo.value).toBe(false)
+    expect(sync.commits).toEqual([])
   })
 
-  it('sends an action still open before the room closes or flushes', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    await collab.open(await newClient())
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 3, input: 'flushed' }))
+  it('sends an action still open before the sync flushes or closes', async () => {
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    await collab.open()
+    collab.dispatch(typed('flushed'))
     await collab.flush()
-    expect(sent(server)).toContain('flushed')
-    expect(server.rooms[0]!.flush).toHaveBeenCalled()
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 4, col: 3, input: 'closing' }))
+    expect(sync.commits.map(inputs)).toEqual([['flushed']])
+    expect(sync.flush).toHaveBeenCalled()
+    collab.dispatch(typed('closing'))
     await collab.close()
-    expect(sent(server)).toContain('closing')
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 5, col: 3, input: 'gone' }))
+    expect(sync.commits.map(inputs)).toEqual([['flushed'], ['closing']])
+    expect(sync.close).toHaveBeenCalledTimes(1)
+    expect(collab.isLive.value).toBe(false)
+    collab.dispatch(typed('gone'))
+    expect(sync.pending).toEqual([])
   })
 
-  it('closes a room that finishes opening after the editor has gone', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    const client = await newClient()
-    const opened = collab.open(client)
-    await collab.close()
-    expect(server.rooms[0]!.close).toHaveBeenCalledTimes(1)
-    client.terminate()
+  it('closes a sync that finishes opening after the editor has gone', async () => {
+    const sync = new FakeSync()
+    let finish = () => {}
+    const ready = new Promise<void>((resolve) => (finish = resolve))
+    const { collab } = editor(async () => {
+      await ready
+      return live(sync)()
+    })
+    const opened = collab.open()
+    const closing = collab.close()
+    finish()
+    await closing
     expect(await opened).toBe('disabled')
+    expect(sync.close).toHaveBeenCalledTimes(1)
   })
 
-  it('tells the room when access is lost and back', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    await collab.open(await newClient())
+  it('tells the sync when access is lost and back', async () => {
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    await collab.open()
     await collab.loseAccess('lost_edit')
-    expect(server.rooms[0]!.loseAccess).toHaveBeenCalledWith('lost_edit')
+    expect(sync.loseAccess).toHaveBeenCalledWith('lost_edit')
     const mayEdit = () => true
     await collab.regainAccess(mayEdit)
-    expect(server.rooms[0]!.regainAccess).toHaveBeenCalledWith(mayEdit)
+    expect(sync.regainAccess).toHaveBeenCalledWith(mayEdit)
   })
 
   it("tells the person when someone else's edit is in the way of an undo", async () => {
-    const server = await seeded()
-    const a = editor(server)
-    const b = editor(server)
-    await a.collab.open(await newClient())
-    await b.collab.open(await newClient())
-    a.collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 1, col: 1, input: 'mine' }))
-    await a.collab.commit()
-    server.deliver()
-    b.collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 1, col: 1, input: 'theirs' }))
-    await b.collab.commit()
-    server.deliver()
-    const result = await a.collab.undo()
-    expect(result?.refused).toBe('edited')
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    await collab.open()
+    sync.undone = { done: false, refused: 'edited' }
+    expect((await collab.undo())?.refused).toBe('edited')
     expect(toast.info).toHaveBeenCalledWith("Can't undo: someone else edited it")
-    expect(sent(server)).toEqual(['theirs'])
+    sync.undone = { done: true, refused: 'partial' }
+    await collab.undo()
+    expect(toast.info).toHaveBeenCalledWith("Some cells weren't undone: someone else edited them")
   })
 
   it("hands another tab's change to the editor to repaint", async () => {
-    const server = await seeded()
-    const a = editor(server)
-    const b = editor(server)
-    await a.collab.open(await newClient())
-    await b.collab.open(await newClient())
-    a.collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 9, col: 9, input: 'x' }))
-    await a.collab.commit()
-    server.deliver()
-    expect(b.onRemote).toHaveBeenCalledWith(expect.objectContaining({ cells: true }))
+    const sync = new FakeSync()
+    const { collab, onRemote } = editor(live(sync))
+    await collab.open()
+    sync.hear().remote({ cells: true, sheets: false, stores: [] })
+    expect(onRemote).toHaveBeenCalledWith(expect.objectContaining({ cells: true }))
   })
 
-  it('follows the room: saving, full, lost access, viewer', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    await collab.open(await newClient())
-    const room = server.rooms[0]!
+  it("follows the sync's status: saving, banner, closed", async () => {
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    await collab.open()
     expect(collab.saveState.value).toBe('clean')
-    room.setStatus({ saveState: 'saving', unsentCount: 1 })
+    sync.setStatus({ saveState: 'saving', hasUnsent: true })
     expect(collab.saveState.value).toBe('saving')
-    room.setStatus({ saveState: 'clean', unsentCount: 0, isAtLimit: true })
-    expect(collab.banner.value?.text).toBe('This sheet is full: delete some data to keep editing.')
-    expect(collab.editingState.value).toBe('editing')
-    room.setStatus({ isAtLimit: false, canWrite: false, blockReason: 'lost_edit' })
-    expect(collab.editingState.value).toBe('closed')
-    expect(collab.banner.value?.text).toBe('You can no longer edit this spreadsheet.')
-    room.setStatus({ blockReason: null })
+    expect(collab.hasUnsent()).toBe(true)
+    sync.setStatus({ banner: { text: 'Full' } })
+    expect(collab.banner.value?.text).toBe('Full')
+    sync.setStatus({ editingState: 'closed', banner: null })
     expect(collab.editingState.value).toBe('closed')
     expect(collab.banner.value).toBeNull()
   })
 
-  it('asks to be opened again when the room needs it and nothing is kept nowhere', async () => {
-    const server = await seeded()
-    const { collab, onReopen } = editor(server)
-    await collab.open(await newClient())
-    server.rooms[0]!.setStatus({ isReopenNeeded: true, unsentCount: 2, isKeptOnDevice: false })
+  it('asks to be opened again when the sync says so', async () => {
+    const sync = new FakeSync()
+    const { collab, onReopen } = editor(live(sync))
+    await collab.open()
     expect(onReopen).not.toHaveBeenCalled()
-    server.rooms[0]!.setStatus({ unsentCount: 0 })
+    sync.setStatus({ shouldReopen: true })
     expect(onReopen).toHaveBeenCalled()
   })
 
-  it.each([true, false])(
-    'says a change refused as too large for a full sheet was undone, once, and reopens (kept on device: %s)',
-    async (isKeptOnDevice) => {
-      const server = await seeded()
-      const { collab, onReopen } = editor(server)
-      await collab.open(await newClient())
-      const room = server.rooms[0]!
-      room.setStatus({
-        canWrite: false,
-        saveState: 'failed',
-        stopReason: 'document_full',
-        unsentCount: 1,
-        isKeptOnDevice,
-      })
-      expect(toast.warning).toHaveBeenCalledTimes(1)
-      expect(onReopen).not.toHaveBeenCalled()
-      room.setStatus({ isReopenNeeded: true })
-      room.setStatus({ keptCopyCount: 1 })
-      expect(toast.warning).toHaveBeenCalledTimes(1)
-      expect(toast.warning).toHaveBeenCalledWith(
-        'This change is too large for this sheet. Nothing was changed.',
-      )
-      expect(onReopen).toHaveBeenCalled()
-    },
-  )
-
-  it('shows a sheet waiting for its conversion read-only, then reopens once it is converted', async () => {
-    let state: SheetConversion['state'] = 'pending'
-    const readConversion = vi.fn(async () => ({ state }))
-    const { collab, onReopen } = editor(fakeServer(), {
-      open: async () => ({ state: 'unconverted' as const }),
-      readConversion,
-      maxRetryMs: 5,
-    })
-    expect(await collab.open(await newClient())).toBe('unconverted')
-    expect(collab.editingState.value).toBe('closed')
-    expect(collab.banner.value?.text).toContain('being upgraded')
-    await vi.waitFor(() => expect(readConversion.mock.calls.length).toBeGreaterThan(1))
-    expect(onReopen).not.toHaveBeenCalled()
-    state = 'converted'
-    await vi.waitFor(() => expect(onReopen).toHaveBeenCalledTimes(1))
-    await collab.close()
+  it('says a change that was undone, once', async () => {
+    const sync = new FakeSync()
+    const { collab } = editor(live(sync))
+    await collab.open()
+    const notice = 'This change is too large for this sheet. Nothing was changed.'
+    sync.setStatus({ undoneChange: notice })
+    sync.setStatus({ saveState: 'failed' })
+    expect(toast.warning).toHaveBeenCalledTimes(1)
+    expect(toast.warning).toHaveBeenCalledWith(notice)
   })
 
   it('shows an imported sheet as being prepared, read-only and without a banner, until it opens', async () => {
     const onStillPreparing = vi.fn()
-    const { collab } = editor(fakeServer(), {
-      maxRetryMs: 5,
-      onStillPreparing,
-      open: async ({ keepWaiting }: OpenSheetOptions) => {
+    const { collab } = editor(
+      async ({ keepWaiting }) => {
         expect(collab.preparing.value).toBe(false)
         expect(await keepWaiting()).toBe(true)
         expect(await keepWaiting()).toBe(true)
         expect(collab.preparing.value).toBe(true)
         expect(collab.banner.value).toBeNull()
         expect(collab.editingState.value).toBe('closed')
-        return { state: 'failed' as const }
+        return { state: 'failed' }
       },
-    })
-    expect(await collab.open(await newClient())).toBe('failed')
+      { maxRetryMs: 5, onStillPreparing },
+    )
+    expect(await collab.open()).toBe('failed')
     expect(onStillPreparing).toHaveBeenCalledTimes(2)
     expect(collab.preparing.value).toBe(false)
     expect(collab.banner.value).toBeNull()
   })
 
   it('shows an import whose cells could not be typed in read-only, naming its file', async () => {
-    const { collab } = editor(fakeServer(), { open: async () => ({ state: 'failed' as const }) })
-    expect(await collab.open(await newClient())).toBe('failed')
+    const { collab } = editor(async () => ({ state: 'failed' }))
+    expect(await collab.open()).toBe('failed')
 
     collab.showFailedImport('Forecast.xlsx')
     expect(collab.banner.value?.text).toBe(
@@ -383,119 +398,44 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     )
   })
 
-  it('asks again about a preparing or converting sheet soon, then less often, at most 5 s apart', async () => {
-    const client = await newClient()
+  it('asks again about a preparing sheet soon, then less often, at most 5 s apart', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     try {
-      const gapsBetween = (times: number[]) => times.slice(1).map((t, i) => t - times[i]!)
-      const expectGrowing = (gaps: number[]) => {
-        expect(gaps[0]).toBeGreaterThanOrEqual(400)
-        expect(gaps[0]).toBeLessThanOrEqual(600)
-        for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThanOrEqual(gaps[i - 1]!)
-        expect(gaps[2]).toBeGreaterThan(gaps[0]!)
-        expect(Math.max(...gaps)).toBe(5000)
-      }
-
-      const preparingAsks: number[] = []
-      const preparing = editor(fakeServer(), {
-        open: async ({ keepWaiting }: OpenSheetOptions) => {
-          preparingAsks.push(Date.now())
-          for (let i = 0; i < 12; i++) {
-            await keepWaiting()
-            preparingAsks.push(Date.now())
-          }
-          return { state: 'failed' as const }
-        },
+      const asks: number[] = []
+      const { collab } = editor(async ({ keepWaiting }) => {
+        asks.push(Date.now())
+        for (let i = 0; i < 12; i++) {
+          await keepWaiting()
+          asks.push(Date.now())
+        }
+        return { state: 'failed' }
       })
-      const opened = preparing.collab.open(client)
+      const opened = collab.open()
       await vi.runAllTimersAsync()
       expect(await opened).toBe('failed')
-      expectGrowing(gapsBetween(preparingAsks))
-
-      const conversionAsks: number[] = []
-      const converting = editor(fakeServer(), {
-        open: async () => ({ state: 'unconverted' as const }),
-        readConversion: async (): Promise<SheetConversion> => {
-          conversionAsks.push(Date.now())
-          return { state: conversionAsks.length > 12 ? 'converted' : 'pending' }
-        },
-      })
-      expect(await converting.collab.open(client)).toBe('unconverted')
-      await vi.runAllTimersAsync()
-      expect(converting.onReopen).toHaveBeenCalledTimes(1)
-      expectGrowing(gapsBetween(conversionAsks))
+      const gaps = asks.slice(1).map((t, i) => t - asks[i]!)
+      expect(gaps[0]).toBeGreaterThanOrEqual(400)
+      expect(gaps[0]).toBeLessThanOrEqual(600)
+      for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThanOrEqual(gaps[i - 1]!)
+      expect(gaps[2]).toBeGreaterThan(gaps[0]!)
+      expect(Math.max(...gaps)).toBe(5000)
     } finally {
       vi.useRealTimers()
     }
   })
 
   it('stops waiting for an imported sheet when the editor closes', async () => {
-    const client = await newClient()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      const { collab } = editor(fakeServer(), {
-        open: async ({ keepWaiting }: OpenSheetOptions) => ({
-          state: (await keepWaiting()) ? ('failed' as const) : ('disabled' as const),
-        }),
-      })
-      const opened = collab.open(client)
+      const { collab } = editor(async ({ keepWaiting }) => ({
+        state: (await keepWaiting()) ? 'failed' : 'disabled',
+      }))
+      const opened = collab.open()
       await vi.waitFor(() => expect(collab.preparing.value).toBe(true))
       await collab.close()
       expect(await opened).toBe('disabled')
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('shows a refused conversion with its reason, and stops asking', async () => {
-    const readConversion = vi.fn(async (): Promise<SheetConversion> => ({
-      state: 'refused',
-      outcome: 'check',
-      reason: 'check: orphan',
-    }))
-    const { collab, onReopen } = editor(fakeServer(), {
-      open: async () => ({ state: 'unconverted' as const }),
-      readConversion,
-      maxRetryMs: 5,
-    })
-    expect(await collab.open(await newClient())).toBe('unconverted')
-
-    await vi.waitFor(() => expect(collab.banner.value?.text).toContain("couldn't be upgraded"))
-    expect(collab.banner.value?.text).toContain('Reason: check: orphan.')
-    expect(collab.banner.value?.text).not.toContain('being upgraded')
-    expect(collab.editingState.value).toBe('closed')
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(readConversion).toHaveBeenCalledTimes(1)
-    expect(onReopen).not.toHaveBeenCalled()
-    await collab.close()
-  })
-
-  it('says a sheet refused as too large is too large to edit together', async () => {
-    const { collab } = editor(fakeServer(), {
-      open: async () => ({ state: 'unconverted' as const }),
-      readConversion: async (): Promise<SheetConversion> => ({
-        state: 'refused',
-        outcome: 'too_large',
-      }),
-      maxRetryMs: 5,
-    })
-    await collab.open(await newClient())
-
-    await vi.waitFor(() =>
-      expect(collab.banner.value?.text).toBe(
-        'This spreadsheet is too large to edit together, so it stays read-only.',
-      ),
-    )
-    expect(collab.editingState.value).toBe('closed')
-    await collab.close()
-  })
-
-  it('closes the room', async () => {
-    const server = await seeded()
-    const { collab } = editor(server)
-    await collab.open(await newClient())
-    await collab.close()
-    expect(server.rooms[0]!.close).toHaveBeenCalledTimes(1)
-    expect(collab.isLive.value).toBe(false)
   })
 })

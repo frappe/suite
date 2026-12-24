@@ -204,6 +204,15 @@ describe('worker host — reads', () => {
       { row: 1, col: 1, display: '10', input: '10' },
     ])
   })
+
+  it('readCells gives only the number format code when asked for numFmt', () => {
+    const { cells } = ok('readCells', {
+      sheet: 'Sheet1',
+      cells: [{ row: 1, col: 1 }],
+      what: ['numFmt'],
+    })
+    expect(cells).toEqual([{ row: 1, col: 1, numFmt: 'general' }])
+  })
 })
 
 describe('worker host — protocol errors', () => {

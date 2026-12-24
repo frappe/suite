@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { StoreName } from '../collab/stores'
+import type { StoreName } from './editor/glueStores'
 import type { CellRange, ObjectType, ObjectValue, Step, Style } from './steps'
 import { DATA, MAIN, set, TestWorkbook } from './test-workbook'
 

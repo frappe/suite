@@ -79,6 +79,9 @@ def _enqueue_delivery(output, capture: str, payload: dict) -> None:
 def receive(body: bytes, header) -> dict:
     """Verify one signed platform event, persist a Queued receipt, and enqueue delivery."""
     event = _verified_event(body, header)
+    if event.get("type") in ("participant_joined", "participant_left"):
+        media_route.set_away(event["room"], event["subject"], event["type"] == "participant_left")
+        return {"ok": True}
     output = OUTPUTS.get(event.get("type"))
     if not output:
         return {"ok": True}

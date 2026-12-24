@@ -1,7 +1,6 @@
 """Suite admission and application controls for a pinned alternate call."""
 
 import unicodedata
-from time import time
 from uuid import UUID, uuid4
 
 import frappe
@@ -42,7 +41,7 @@ def _preview_participants(room, call):
         or (room.meeting_type == "restricted" and not room.is_user_approved(user))
     ):
         return []
-    active_ids = [pid for pid, slot in (call.get("connections") or {}).items() if slot.get("endpoint")]
+    active_ids = media_route.present(call)
     if not active_ids:
         return []
     member_ids = [pid for pid in active_ids if not pid.startswith("guest_")]
@@ -293,9 +292,9 @@ def enter(
     if not slot or not slot.get("endpoint"):
         chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
-        if call.pop("empty_until", None) is not None:
-            call.pop("end_operation", None)
-        media_route.save(room, call)
+    slot.pop("away", None)
+    media_route.update_empty_grace(call)
+    media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
     return {**response, **result}
 
@@ -335,9 +334,7 @@ def leave(
         media_route.close_endpoint(call, user, slot["endpoint"])
         del call["connections"][user]
         chat_history.History(call["id"]).rotate(remove_hand=subject(user))
-        if not any(item.get("endpoint") for item in call["connections"].values()):
-            call["empty_until"] = time() + media_route.HUMAN_EMPTY_GRACE_SECONDS
-            call["end_operation"] = uuid4().hex
+        media_route.update_empty_grace(call)
         media_route.save(room, call)
     elif lease and lease.status == "pending":
         guest_access.reject(room.name, user)
@@ -361,7 +358,7 @@ def status(
     room = room_doc(meeting_id)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] == "ending":
-        return {"status": "ended"}
+        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
     lease = None
     if frappe.session.user == "Guest":
         _redact_guest_proof_from_request()
@@ -392,6 +389,8 @@ def status(
         return {**response, "status": "removed"}
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}
+    if slot.get("away"):
+        media_route.set_away(room.name, subject(user), False)
     response.update(
         status="joined",
         chat=chat_access(room, call, user, lease),

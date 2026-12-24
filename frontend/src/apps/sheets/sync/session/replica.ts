@@ -565,10 +565,19 @@ export class Replica {
 
   private applyWaiting(isFull: () => boolean = () => false): boolean {
     if (!this.canGoOn()) return false
+    const updates: SheetUpdate[] = []
+    for (let landed = this.landShown(); landed; landed = this.landShown()) {
+      if (landed.update) updates.push(landed.update)
+      if (!this.canGoOn() || isFull()) {
+        this.notShown = null
+        if (!this.open) this.undoWanted()
+        for (const update of updates) this.options.updated(update)
+        return this.canGoOn()
+      }
+    }
     const wasShown = new Set(this.shown.keys())
     this.takeBackFrom(0)
     this.isApplying = true
-    const updates: SheetUpdate[] = []
     const rewrote: Rewrote[] = []
     do {
       const next = this.waiting.get(this.rev + 1)
@@ -584,6 +593,30 @@ export class Replica {
     if (!this.open) this.undoWanted()
     for (const update of updates) this.options.updated(update)
     return this.canGoOn()
+  }
+
+  private landShown(): { update: SheetUpdate | null } | null {
+    const saved = this.waiting.get(this.rev + 1)
+    const [unsent] = this.unsent
+    const shown = unsent && unsent !== this.open ? this.shown.get(unsent) : undefined
+    if (!saved || !unsent || !shown?.length) return null
+    const { rev, session, seq, change } = saved
+    const isVoid = change.voids !== undefined || this.voided.has(rev)
+    if (isVoid || unsent.from.browser !== session || unsent.seq !== seq) return null
+    const steps = shown.flatMap((part) => part.steps)
+    if (JSON.stringify(steps) !== JSON.stringify(change.ops)) return null
+    const results = shown.flatMap((part) => part.results)
+    const walk = this.walk(change.ops)
+    this.waiting.delete(rev)
+    this.heldAt.delete(rev)
+    this.shown.delete(unsent)
+    this.unsent.shift()
+    this.notShown = null
+    this.rev = rev
+    for (const [i, { step, before, after }] of walk.entries())
+      this.followStep(step, results[i] ?? {}, { before, after, rev, isOwn: true })
+    const isWhole = this.landedOwn(unsent, saved, results)
+    return { update: isWhole ? null : updateOf(change.ops, 'self') }
   }
 
   private seeRewrites(open: Unsent, rewrote: readonly Rewrote[]): void {

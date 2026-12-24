@@ -30,6 +30,34 @@ def save(room, call):
     room.media_call = value
 
 
+def present(call):
+    slots = (call.get("connections") or {}).items()
+    return [user for user, slot in slots if slot.get("endpoint") and not slot.get("away")]
+
+
+def update_empty_grace(call):
+    if present(call):
+        call.pop("empty_until", None)
+        call.pop("end_operation", None)
+    elif "empty_until" not in call:
+        call.update(empty_until=time.time() + HUMAN_EMPTY_GRACE_SECONDS, end_operation=uuid4().hex)
+
+
+def set_away(room_id, participant, away):
+    """Flock can report a closed page late, so the person keeps their place and an open page clears the mark."""
+    if not frappe.db.exists("Meet Room", room_id):
+        return
+    room = frappe.get_doc("Meet Room", room_id, for_update=True)
+    call = load(room)
+    if not call or call["state"] != "active":
+        return
+    for user, slot in call["connections"].items():
+        if slot.get("endpoint") and subject(user) == participant:
+            slot["away"] = away
+            update_empty_grace(call)
+            save(room, call)
+
+
 def access_denied():
     frappe.throw(_("Meeting access denied"), frappe.PermissionError)
 

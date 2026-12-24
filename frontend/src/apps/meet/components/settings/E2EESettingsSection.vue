@@ -8,7 +8,8 @@
 import { SettingsRow, Switch, toast } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
-import { api, useMutation } from '@/api'
+import { api, client } from '@/api'
+import { confirm } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
 import { canEncryptCalls } from '../../media/callEncryption'
@@ -16,13 +17,10 @@ import { canEncryptCalls } from '../../media/callEncryption'
 interface E2EESettingsSectionProps {
   meetingId: string
   busy: boolean
-  refresh: () => Promise<unknown>
   globallyEnabled: boolean
 }
 
 const props = defineProps<E2EESettingsSectionProps>()
-
-const enableEncryption = useMutation(api.meet.rooms.enableEncryption, { silent: true })
 
 const e2eeEnabled = ref<boolean>(props.globallyEnabled)
 const isConvertingToE2EE = ref(false)
@@ -34,16 +32,11 @@ const e2eeDescription = computed(() => {
   if (!isE2EEMediaSupported) {
     return __('E2EE requires encoded media transform support. Update your browser to enable it.')
   }
-  return __('Encrypts the next call in this meeting.')
+  return __('Restarts the call encrypted. Captions and recording are off in encrypted calls.')
 })
 
 const isToggleDisabled = computed(
-  () =>
-    isConvertingToE2EE.value ||
-    props.busy ||
-    enableEncryption.isPending ||
-    e2eeEnabled.value ||
-    !isE2EEMediaSupported,
+  () => isConvertingToE2EE.value || props.busy || e2eeEnabled.value || !isE2EEMediaSupported,
 )
 
 watch(
@@ -64,11 +57,20 @@ watch(
     if (isConvertingToE2EE.value) return
     isConvertingToE2EE.value = true
     try {
-      await enableEncryption.run({ name: props.meetingId })
-      e2eeEnabled.value = true
-
-      await props.refresh()
-      toast.success(__('End-to-end encryption is enabled for the next call.'))
+      e2eeEnabled.value = await confirm({
+        title: __('Restart the call with encryption?'),
+        message: __(
+          'Everyone rejoins automatically in a few seconds. Captions, recording, and transcripts are not available in this meeting afterwards, and encryption cannot be turned off again.',
+        ),
+        confirmLabel: __('Restart call'),
+        cancelLabel: __('Cancel'),
+      })
+      if (e2eeEnabled.value)
+        await client.mutation(
+          api.meet.rooms.enableEncryption,
+          { name: props.meetingId },
+          { silent: true },
+        )
     } catch (error) {
       console.error('Failed to enable E2EE:', error)
       e2eeEnabled.value = false

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { appUrl, expect, joinFromPreview, joinHostAndGuest, test as base } from "../fixtures/test";
 import { meetHostName } from "../helpers/auth";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
-import { clearMeetingRateLimits } from "../helpers/meeting";
+import { clearMeetingRateLimits, createMeetingViaApi } from "../helpers/meeting";
 import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 const test = base.extend({
@@ -62,6 +62,12 @@ async function dropNetwork(page: Page): Promise<void> {
 	await page.context().setOffline(false);
 }
 
+async function openMeetingAccessSettings(page: Page): Promise<void> {
+	await page.getByRole("button", { name: "More options" }).click();
+	await page.getByRole("menuitem", { name: "Settings" }).click();
+	await page.getByRole("tab", { name: "Controls" }).click();
+}
+
 function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 	const errors: string[] = [];
 	const onPageError = (error: Error) => errors.push(error.stack ?? error.message);
@@ -83,6 +89,29 @@ function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 }
 
 test.describe("E2EE", () => {
+	test("turning on encryption restarts a running call for everyone", async ({
+		hostPage,
+		createParticipant,
+	}) => {
+		await clearMeetingRateLimits(hostPage.request);
+		const meetingId = await createMeetingViaApi(hostPage.request);
+		const guest = await createParticipant();
+		await joinHostAndGuest(hostPage, guest, meetingId, "Guest Restart");
+		const guestTile = hostPage.locator("[data-testid^='participant-tile-']", { hasText: "Guest Restart" });
+		await guest.page.getByRole("button", { name: /Toggle audio/ }).click();
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+
+		await openMeetingAccessSettings(hostPage);
+		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
+		await hostPage.getByRole("button", { name: "Restart call" }).click();
+		await expect(hostPage.getByText("Restarting the call with end-to-end encryption")).toBeVisible();
+		await hostPage.getByRole("dialog", { name: "Settings" }).press("Escape");
+
+		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+		expect(await readFingerprint(guest.page)).toBe(await readFingerprint(hostPage));
+	});
+
 	test("Flock carries only encrypted media and Suite only encrypted chat", async ({
 		hostPage,
 		createMeeting,

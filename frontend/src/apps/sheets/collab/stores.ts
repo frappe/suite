@@ -6,7 +6,7 @@ import type { Format, FormatSheet } from '../engine/formats'
 import type { NamedRangesSnapshot } from '../engine/named-ranges'
 import type { PivotSnapshot } from '../engine/pivot'
 import type { ValidationSnapshot } from '../engine/validation'
-import type { GlueStores, Store } from '../sync/editor/glueStores'
+import { STORE_NAMES, type GlueStores, type Store, type StoreName } from '../sync/editor/glueStores'
 import { cellId, parseCellId } from '../utils/cells'
 import {
   axis,
@@ -19,25 +19,6 @@ import {
   stateKey,
   type Axis,
 } from './schema'
-
-export type StoreName = keyof GlueStores
-
-export const STORE_NAMES: readonly StoreName[] = [
-  'formats',
-  'comments',
-  'validation',
-  'merge',
-  'protection',
-  'sortFilter',
-  'view',
-  'hiddenGridlines',
-  'tabColors',
-  'condFormat',
-  'slicers',
-  'charts',
-  'pivot',
-  'namedRanges',
-]
 
 export interface SheetRef {
   id: string

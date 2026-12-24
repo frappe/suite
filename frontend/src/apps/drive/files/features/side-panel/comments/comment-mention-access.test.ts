@@ -6,7 +6,6 @@ import type { DocumentThread } from '@/apps/drive'
 
 import { access, confirmed, toasts, warnings } from './comment-list-fakes'
 import {
-  buttonNamed,
   click,
   comment,
   fakeDrafts,
@@ -69,8 +68,7 @@ describe('naming someone who can’t open the document', () => {
   it('posts a manager’s mention at once and says who can now comment', async () => {
     access.locked = ['arjun@x.com']
     const { list, posted } = fakeDrafts([], ['thread-1'])
-    const { host } = showList({ drafts: list })
-    await click(buttonNamed(host, 'Add a comment'))
+    showList({ drafts: list })
     await write('Add a comment', 'Check this @[arjun@x.com] and @[ben@x.com]')
 
     await send('Add a comment')

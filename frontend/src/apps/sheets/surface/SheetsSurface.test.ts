@@ -81,6 +81,8 @@ vi.mock('./SheetSidePanel.vue', () => ({
   }),
 }))
 vi.mock('./navigation', () => ({ useDocumentLeaveGuard: vi.fn() }))
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('vue-router', () => ({ useRouter: () => router }))
 
 type Draft = { sheet: string; cell: string; value: string }
 
@@ -101,7 +103,8 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
       openComments: { type: Function, default: null },
       fileActions: { type: Object, default: null },
     },
-    setup(props, { expose, slots }) {
+    emits: ['close'],
+    setup(props, { emit, expose, slots }) {
       watch(
         () => props.fileActions,
         (file) => {
@@ -157,6 +160,7 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
       return () => [
         slots.header?.({ phoneMenu: shown.phoneMenu }),
         h('output', { 'data-writable': '' }, String(props.writable)),
+        h('button', { 'data-back-home': '', onClick: () => emit('close') }),
         menus(),
         slots.banner?.(),
         slots.aside?.(),
@@ -252,6 +256,16 @@ it('keeps the rail and the phone nav on the load-error page', async () => {
     rail: false,
     phoneNav: false,
   })
+})
+
+it('goes home from the load-error page', async () => {
+  await mountSurface()
+  editor.hasLoadError = true
+  await nextTick()
+
+  document.querySelector<HTMLButtonElement>('[data-back-home]')!.click()
+
+  expect(router.push).toHaveBeenCalledWith({ name: 'home' })
 })
 
 it('keeps the rail and the phone nav on the no-permission page', async () => {

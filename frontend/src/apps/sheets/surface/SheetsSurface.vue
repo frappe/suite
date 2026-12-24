@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { dialog, toast } from 'frappe-ui'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import {
   DriveDocumentHeader,
@@ -13,7 +14,6 @@ import {
   type DocumentSession,
   type DocumentVersion,
 } from '@/apps/drive'
-import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
 import SheetNotice from '@/apps/sheets/components/SheetEditor/SheetNotice.vue'
 import { usePhone } from '@/apps/sheets/components/SheetEditor/usePhone'
@@ -23,6 +23,7 @@ import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
+import type { ChangedCell } from '../sync/editor/sheetSync'
 import { createSheetAccess } from './access'
 import { cellCommentAnchors } from './commentPlaces'
 import { useDocumentLeaveGuard, type DocumentSaveState } from './navigation'
@@ -67,6 +68,11 @@ const props = defineProps<{
   follow?: string | null
 }>()
 const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
+const router = useRouter()
+
+function goHome() {
+  void router.push({ name: 'home' })
+}
 const editor = ref<SheetEditorHandle | null>(null)
 const panel = ref<DocumentPanel | null>(null)
 const bodyRevision = ref(0)
@@ -316,10 +322,8 @@ function makeCopy(version: DocumentVersion) {
     ],
     confirmLabel: __('Make a copy'),
     onConfirm: async ({ values }) => {
-      const shown = preview.value?.version.seq === version.seq ? preview.value.bytes : null
-      const bytes = shown ?? (await fetchVersion(props.session, version.seq))
       const title = String(values.title ?? '').trim()
-      const copy = await copyFromVersion(props.session, folder.name, bytes, title, version.seq)
+      const copy = await copyFromVersion(props.session, folder.name, title, version.seq)
       toast.success(__('Copy made'), {
         action: {
           label: __('Open'),
@@ -447,6 +451,7 @@ useDocumentLeaveGuard(
         :follow-user="follow ?? undefined"
         :focused="focused"
         @unfollow="emit('update:follow', null)"
+        @close="goHome"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
         @open-versions="openVersions"

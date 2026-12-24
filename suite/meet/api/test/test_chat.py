@@ -4,7 +4,7 @@ from uuid import uuid4
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.meet import guest_access, media_route
+from suite.meet import guest_access, media_recording, media_route
 from suite.meet.api import activity, chat, media
 from suite.meet.chat_history import History
 
@@ -394,7 +394,7 @@ class TestAlternateCallChat(AlternateCallTestCase):
         activity.vote(*host, poll_id=poll["pollId"], option_id=poll["options"][0]["id"])
         activity.hand(*host, raised=True)
         with (
-            patch("suite.meet.api.media.time", return_value=100),
+            patch("suite.meet.media_route.time.time", return_value=100),
             patch("suite.meet.media_route.close_endpoint"),
         ):
             media.leave(*host)
@@ -432,6 +432,43 @@ class TestAlternateCallChat(AlternateCallTestCase):
             end.assert_called_once_with(call)
         self.assertFalse(frappe.cache.exists(History(self.call_id).state))
         self.assertIsNone(media_route.load(room))
+
+    def test_turning_on_encryption_ends_the_running_call_once(self):
+        frappe.set_user(self.host)
+        room = frappe.get_doc("Meet Room", self.room)
+        with (
+            patch.object(frappe.db, "commit"),
+            patch.object(type(room), "recording_policy_lock"),
+            patch("suite.meet.media_route.end_call") as end,
+        ):
+            room.enable_e2ee()
+            self.assertEqual(
+                media.status(self.room, self.call_id, self.host_connection),
+                {"status": "ended", "next_call_encrypted": True},
+            )
+            media_route.save(room, {**self.call, "encrypted": True})
+            room.enable_e2ee()
+            end.assert_called_once()
+
+    def test_a_closed_page_frees_its_place_and_an_open_page_takes_it_back(self):
+        guest = self.make_guest()["guest_id"]
+
+        def report(kind, user):
+            event = {"type": f"participant_{kind}", "room": self.room, "subject": media_route.subject(user)}
+            with patch("suite.meet.media_recording._verified_event", return_value=event):
+                media_recording.receive(b"", None)
+            return media_route.load(frappe.get_doc("Meet Room", self.room))
+
+        self.assertEqual(media_route.present(report("left", guest)), [self.host])
+        self.assertEqual(media_route.present(report("joined", guest)), [self.host, guest])
+        report("left", guest)
+        with patch("suite.meet.media_route.time.time", return_value=100):
+            self.assertEqual(report("left", self.host)["empty_until"], 160)
+
+        self.assertEqual(media.status(self.room, self.call_id, self.host_connection)["status"], "joined")
+        call = report("left", guest)
+        self.assertEqual(media_route.present(call), [self.host])
+        self.assertNotIn("empty_until", call)
 
     def test_poll_limits_keep_question_whitespace_and_trim_options(self):
         host = (self.room, self.call_id, self.host_connection)

@@ -216,6 +216,36 @@ describe('menuMarks', () => {
     expect(t.toolbar.menuMarks.value.align).toBe('right')
   })
 
+  it('runs the number format mark once per frame, only when it may have changed', async () => {
+    const markNumberFormat = vi.fn()
+    const t = useToolbar({
+      currentSheet: { value: 'Sheet1' },
+      formats: createFormatsEngine(),
+      getGrid: () => ({
+        getSelection: () => A1_A2,
+        getActiveCell: () => 'A1',
+        getDrawnAlign: () => 'left',
+        render: vi.fn(),
+      }),
+      history: { pushOp: vi.fn() },
+      selectionIds: () => ['A1', 'A2'],
+      syncFlags: vi.fn(),
+      markNumberFormat,
+    })
+    t.scheduleMenuMarks()
+    await frame()
+    expect(markNumberFormat).not.toHaveBeenCalled()
+
+    for (let i = 0; i < 5; i++) t.scheduleMenuMarks({ numberFormat: i % 2 === 0 })
+    expect(markNumberFormat).not.toHaveBeenCalled()
+    await frame()
+    expect(markNumberFormat).toHaveBeenCalledTimes(1)
+
+    t.scheduleMenuMarks()
+    await frame()
+    expect(markNumberFormat).toHaveBeenCalledTimes(1)
+  })
+
   it('reads the selection once per frame, and keeps the marks when nothing changed', async () => {
     const t = marks({ ids: ['A1', 'A2'], rect: A1_A2 })
     t.toolbar.refreshActiveFormat()

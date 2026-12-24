@@ -1,7 +1,7 @@
 import { onScopeDispose, watch, type Ref } from 'vue'
 
 import type { Grid } from '../../canvas/types'
-import type { Selection } from '../../collab/selection'
+import type { Selection } from '../../sync/editor/sheetSync'
 
 export interface ShareViewOptions {
   followers: Readonly<Ref<number>>

@@ -5,7 +5,7 @@ import { Doc, encodeStateAsUpdate, XmlElement, XmlText } from 'yjs'
 
 import type { DocumentThread } from '@/apps/drive'
 
-import { downloaded, realtime, stored } from './writer-surface-fakes'
+import { downloaded, ME, realtime, stored } from './writer-surface-fakes'
 import {
   liveRoom,
   openedSurface,
@@ -279,7 +279,7 @@ describe('Writer surface', () => {
     )
   })
 
-  it("lets an editor change someone else's comment while the document awaits conversion", async () => {
+  it('lets an author change their comment while the document awaits conversion', async () => {
     oldDocument('Old text', { state: 'pending' })
     const thread = fromPartial<DocumentThread>({
       name: 'about',
@@ -288,7 +288,7 @@ describe('Writer surface', () => {
       comments: [
         {
           name: 'c1',
-          author: 'ann@example.com',
+          author: ME,
           author_name: null,
           person: { full_name: 'Ann' },
           content: 'About the plan',

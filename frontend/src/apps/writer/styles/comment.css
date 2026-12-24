@@ -29,7 +29,7 @@
 
 :where(.writer-text) span[data-thread],
 :where(.writer-text) span[data-comment-draft] {
-  background: var(--surface-amber-2);
+  background: var(--surface-amber-1);
   box-shadow: inset 0 -2px var(--ink-amber-5);
 }
 
@@ -38,11 +38,16 @@
 }
 
 :where(.writer-text) span[data-thread].is-lit {
-  background: var(--surface-amber-3);
+  background: var(--surface-amber-4);
 }
 
 :where(.writer-text) span[data-thread].is-open {
   background: var(--surface-amber-5);
+  box-shadow: inset 0 -3px var(--ink-amber-5);
+}
+
+:root[data-theme='dark'] :where(.writer-text) span[data-thread].is-lit {
+  background: var(--surface-amber-3);
 }
 
 :root[data-theme='dark'] :where(.writer-text) span[data-thread].is-open {

@@ -1,6 +1,4 @@
-import type { SheetSync, SyncEvents } from '../../collab/sheet-sync'
-import { makeStores } from '../../collab/test-tabs'
-import { createWorkbookClient, type WorkbookClient } from '../../core/client'
+import { createWorkbookClient, type WorkbookClient, type WorkerPort } from '../../core/client'
 import { createSheetValues } from '../../engine/sheet-values'
 import type { SortFilterSnapshot } from '../../engine/sortFilter'
 import type { SheetCell } from '../../engine/types'
@@ -15,6 +13,8 @@ import type { PreparedRestore } from './editorSync'
 import { SyncHost } from './host'
 import type { FromWorker, ToWorker } from './messages'
 import { openEditorSync, type WorkerLink } from './open'
+import type { SheetSync, SyncEvents } from './sheetSync'
+import { makeStores } from './test-stores'
 import { isRecord } from './values'
 
 export function allStores() {
@@ -161,6 +161,8 @@ export async function openEditor(
   sheet: Sheet,
   user: string,
   newSheetOrder: DateOrder = 'dmy',
+  startClient: (port: WorkerPort) => Promise<WorkbookClient> = (port) =>
+    createWorkbookClient({ port }),
 ): Promise<Editor> {
   const stores = allStores()
   const link = sameThread()
@@ -173,7 +175,7 @@ export async function openEditor(
     newSheetOrder,
     keepWaiting: () => Promise.resolve(false),
     prepareRestore: () => Promise.resolve(sheet.ready),
-    startEngine: async (port) => (client = await createWorkbookClient({ port })),
+    startEngine: async (port) => (client = await startClient(port)),
   })
   if (opened.state !== 'live' || !client) throw new Error('not opened')
   const remote: Editor['remote'] = []

@@ -1,3 +1,4 @@
+import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 
@@ -27,7 +28,7 @@ vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
   api: {
     meet: {
-      media: { enter: 'enter', renew: 'renew', leave: 'leave' },
+      media: { enter: 'enter', renew: 'renew', leave: 'leave', status: 'status' },
       keys: { offer: 'offer', commit: 'commit', changes: 'changes' },
     },
   },
@@ -111,10 +112,13 @@ async function fixture(
       async leave() {}
     },
   })
+  const onRestart = vi.fn()
   const scope = effectScope()
-  const connection = scope.run(() => useConnection('test-room', Promise.resolve(route), vi.fn()))!
+  const connection = scope.run(() =>
+    useConnection('test-room', Promise.resolve(route), vi.fn(), onRestart),
+  )!
   await connection.enter()
-  return { connection, emit, peer, recovery: recovery!, stop: () => scope.stop() }
+  return { connection, emit, onRestart, peer, recovery: recovery!, stop: () => scope.stop() }
 }
 
 afterEach(() => {
@@ -272,7 +276,7 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   const scope = effectScope()
   const encrypted = { ...route, end_to_end_encrypted: true }
   const connection = scope.run(() =>
-    useConnection('test-room', Promise.resolve(encrypted), vi.fn()),
+    useConnection('test-room', Promise.resolve(encrypted), vi.fn(), vi.fn()),
   )!
   await connection.enter()
   expect(connection.state.value).toBe('preview')
@@ -281,10 +285,11 @@ it('refuses an encrypted call in a browser that cannot encrypt before asking to 
   scope.stop()
 })
 
-it('switches to encryption when the call it enters turns out to be encrypted', async () => {
+it('joins the encrypted call that replaced the one it saw before joining', async () => {
   vi.stubGlobal('RTCRtpScriptTransform', class {})
   const { connection, stop } = await fixture(() => Promise.reject(new Error('stop here')), {
     ...route,
+    call: 'restarted-call',
     end_to_end_encrypted: true,
   })
   try {
@@ -296,6 +301,34 @@ it('switches to encryption when the call it enters turns out to be encrypted', a
   } finally {
     stop()
     vi.unstubAllGlobals()
+  }
+})
+
+it.each([
+  { next_call_encrypted: true, state: 'waiting' },
+  { next_call_encrypted: false, state: 'closed' },
+])('$state after a call ends: $next_call_encrypted', async ({ state, ...ended }) => {
+  vi.stubGlobal('RTCRtpScriptTransform', class {})
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { connection, emit, onRestart, stop } = await fixture()
+  try {
+    const localTracks = { mic: fromPartial<MediaStreamTrack>({}) }
+    emit({ localTracks })
+    await Promise.resolve()
+    mocks.mutation
+      .mockResolvedValueOnce({ status: 'ended', ...ended })
+      .mockResolvedValueOnce({ status: 'route_changed' })
+      .mockResolvedValue({ status: 'waiting', route: { ...route, end_to_end_encrypted: true } })
+    const error = Object.assign(new Error('ended'), { code: 'session_ended' })
+    emit({ localTracks: {}, state: 'closed', error })
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(connection.state.value).toBe(state)
+    expect(onRestart.mock.calls).toEqual(ended.next_call_encrypted ? [[localTracks]] : [])
+  } finally {
+    stop()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
   }
 })
 

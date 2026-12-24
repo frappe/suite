@@ -2,20 +2,6 @@ import { toast } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
 
-import type { RemoteChange } from '../../collab/glue'
-import type { Banner } from '../../collab/messages'
-import { peopleHere, type Person, type readPresence } from '../../collab/presence'
-import type { RestoreNotice } from '../../collab/restore'
-import { landOn, type Selection } from '../../collab/selection'
-import type {
-  LineChange,
-  ServerEdits,
-  SheetSync,
-  SyncEvents,
-  SyncStatus,
-} from '../../collab/sheet-sync'
-import { STORE_NAMES } from '../../collab/stores'
-import type { UndoResult } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
 import { validateCommand } from '../../core/commands'
 import { typedInput } from '../../core/date-order'
@@ -37,9 +23,24 @@ import type {
 import type { CellRange } from '../steps'
 import { commandEdits, joined, lineEdit } from './commands'
 import { formatsOf } from './formatLayers'
+import { STORE_NAMES } from './glueStores'
 import { offerKept } from './keptEdits'
 import type { FromWorker, PageEdit, Shown, ToWorker } from './messages'
 import { idsOf, readSource, rectOf } from './places'
+import { peopleHere, type Person, type PresenceResult } from './presence'
+import {
+  landOn,
+  type Banner,
+  type LineChange,
+  type RemoteChange,
+  type RestoreNotice,
+  type Selection,
+  type ServerEdits,
+  type SheetSync,
+  type SyncEvents,
+  type SyncStatus,
+  type UndoResult,
+} from './sheetSync'
 import { StoreEdits, type EditorStores } from './storeEdits'
 import { writeObjects } from './storeObjects'
 import { isRecord } from './values'
@@ -408,7 +409,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     this.events?.dateOrder()
   }
 
-  people(me: string, person: (user: string) => Person): ReturnType<typeof readPresence> {
+  people(me: string, person: (user: string) => Person): PresenceResult {
     return peopleHere(
       this.options.presence,
       me,

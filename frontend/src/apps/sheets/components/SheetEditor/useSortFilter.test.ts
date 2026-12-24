@@ -97,8 +97,9 @@ describe('sorting from a menu', () => {
   })
 })
 
-function tableSheet(filled: (r: number, c: number) => boolean) {
+function tableSheet(filled: (r: number, c: number) => boolean, maxRow?: number) {
   const reads: Rect[] = []
+  const sheetExtent = vi.fn(async () => (maxRow === undefined ? null : { maxRow, maxCol: 100 }))
   const readRect = async (_sheet: string, rect: Rect) => {
     reads.push({ ...rect })
     const rows: string[][] = []
@@ -121,9 +122,10 @@ function tableSheet(filled: (r: number, c: number) => boolean) {
       rectBlocked: () => false,
       pushEditOp: vi.fn(),
       sortDialog: () => ({ open: vi.fn() }),
+      sheetExtent,
     }),
   )
-  return { detect: sorting.detectContiguousBlock, reads }
+  return { detect: sorting.detectContiguousBlock, reads, sheetExtent }
 }
 
 const box =
@@ -139,9 +141,10 @@ describe('finding the table around one cell', () => {
   })
 
   it('finds a table in the middle of the sheet', async () => {
-    const { detect } = tableSheet(box(100, 5, 105, 8))
+    const { detect, sheetExtent } = tableSheet(box(100, 5, 105, 8), 105)
 
     expect(await detect(102, 6)).toEqual({ r0: 100, c0: 5, r1: 105, c1: 8 })
+    expect(sheetExtent).not.toHaveBeenCalled()
   })
 
   it('takes in the blank cell just above or left of the table', async () => {
@@ -212,6 +215,27 @@ describe('finding the table around one cell', () => {
     const cellsRead = reads.reduce((n, r) => n + (r.r1 - r.r0 + 1) * (r.c1 - r.c0 + 1), 0)
     expect(Math.max(...reads.map((r) => r.c1))).toBeLessThanOrEqual(10)
     expect(cellsRead).toBeLessThanOrEqual(60_000)
+  })
+
+  it('reads a column first met on a row far from the anchor in a few reads', async () => {
+    const table = box(0, 0, 9_999, 9)
+    const { detect, reads } = tableSheet((r, c) => table(r, c) || (r === 7_000 && c === 10))
+
+    expect(await detect(5_000, 4)).toEqual({ r0: 0, c0: 0, r1: 9_999, c1: 10 })
+    const touching = (col: number) => reads.filter((r) => r.c0 <= col && r.c1 >= col).length
+    expect(touching(10)).toBeLessThanOrEqual(3)
+    expect(touching(11)).toBeLessThanOrEqual(3)
+  })
+
+  it('finds a 500,000-cell table in a few rounds of reads', async () => {
+    const { detect, reads, sheetExtent } = tableSheet(box(0, 0, 49_999, 9), 49_999)
+
+    expect(await detect(25_000, 4)).toEqual({ r0: 0, c0: 0, r1: 49_999, c1: 9 })
+    const cellsRead = reads.reduce((n, r) => n + (r.r1 - r.r0 + 1) * (r.c1 - r.c0 + 1), 0)
+    expect(reads.length).toBeLessThanOrEqual(30)
+    expect(Math.max(...reads.map((r) => r.r1))).toBeLessThanOrEqual(49_999)
+    expect(cellsRead).toBeLessThanOrEqual(600_000)
+    expect(sheetExtent).toHaveBeenCalledTimes(1)
   })
 })
 

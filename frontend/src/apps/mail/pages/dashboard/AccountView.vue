@@ -588,7 +588,7 @@ const TOGGLE_RECEIVING_OPTIONS = computed(() => {
 const resetPassword = useMutation(api.mail.public.sendResetLink)
 async function resetPasswordSubmit() {
   const input: InputOf<typeof api.mail.public.sendResetLink> = {
-    user: accountId,
+    user: accountAddress.value ?? accountId,
   }
   await resetPassword.run(input)
   showResetPassword.value = false
@@ -667,11 +667,15 @@ const dropdownOptions = computed(() => [
   {
     group: '',
     options: [
-      {
-        label: __('Reset password'),
-        icon: 'lucide-mail',
-        onClick: () => (showResetPassword.value = true),
-      },
+      ...(data.value?.enabled
+        ? [
+            {
+              label: __('Reset password'),
+              icon: 'lucide-mail',
+              onClick: () => (showResetPassword.value = true),
+            },
+          ]
+        : []),
       {
         label: __('Replace temporary password'),
         icon: 'lucide-key',

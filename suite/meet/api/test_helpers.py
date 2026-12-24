@@ -55,4 +55,5 @@ def configure_flock_backend(flock_url: str, flock_project: str, flock_secret: st
             "flock_connection_source": source,
         }
     )
+    flock._register_webhook(flock.get_client().connection)
     frappe.db.commit()
