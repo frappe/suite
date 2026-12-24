@@ -45,7 +45,7 @@ test("polls expose totals to guests and results to voters, including on rejoin",
 	await joinHostAndGuest(hostPage, guest, meetingId, "Poll Guest");
 	await hostPage.getByRole("button", { name: "Show chat" }).click();
 	const hostChat = hostPage.getByTestId("chat-panel");
-	await hostChat.getByRole("button").first().click();
+	await hostChat.locator("[aria-haspopup='menu']").click();
 	await hostPage.getByText("Create poll", { exact: true }).click();
 	await hostPage.getByPlaceholder("Ask your audience something…").fill(question);
 	await hostPage.getByPlaceholder("Option 1").fill("Morning");

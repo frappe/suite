@@ -19,7 +19,6 @@ const TYPES = {
   '.wasm': 'application/wasm',
   '.webmanifest': 'application/manifest+json',
 }
-const agent = new http.Agent({ keepAlive: true })
 
 async function sendAsset(request, response) {
   const pathname = decodeURIComponent(new URL(request.url, 'http://front').pathname)
@@ -40,15 +39,16 @@ async function sendAsset(request, response) {
 function pass(request, response) {
   const upstream = http.request(
     {
-      agent,
+      agent: false,
       host: '127.0.0.1',
       port: upstreamPort,
       method: request.method,
       path: request.url,
-      headers: request.headers,
+      headers: { ...request.headers, connection: 'close' },
     },
     (answer) => {
-      response.writeHead(answer.statusCode, answer.rawHeaders)
+      const { connection, ...headers } = answer.headers
+      response.writeHead(answer.statusCode, headers)
       answer.pipe(response)
     },
   )
