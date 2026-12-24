@@ -89,9 +89,24 @@ jobs:
         name: Node 24
         if: env.HOSTED
         run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      # A fork's E2E tests start later than this, so it builds for them. For a branch of this repository, the first of them does.
+      - id: build
+        if: env.HOSTED
+        run: |
+          bash .github/scripts/ci/changed.sh unified drive meet | tee "$RUNNER_TEMP/e2e"
+          if grep -q '=1$' "$RUNNER_TEMP/e2e"; then echo build=1 >> "$GITHUB_OUTPUT"; fi
+          bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
       - parallel:
-          - if: steps.changed.outputs.frontend == '1'
+          - if: steps.changed.outputs.frontend == '1' || steps.build.outputs.build == '1'
             run: bash .github/scripts/ci/install-node-modules.sh
+          - uses: ./.github/actions/runtime
+            if: steps.build.outputs.build == '1'
+          - id: built
+            uses: actions/cache/restore@v6
+            if: steps.build.outputs.build == '1'
+            with:
+              path: ~/.cache/assets
+              key: ${{ steps.build.outputs.assets }}
           - uses: actions/cache/restore@v6
             with:
               path: .cache
@@ -103,6 +118,7 @@ jobs:
             env:
               FRONTEND: ${{ steps.changed.outputs.frontend }}
               PYTHON: ${{ steps.changed.outputs.python }}
+              BUILD: ${{ steps.build.outputs.build }}
           # The box's image has a bench. On GitHub's runners the jobs that bring one up for the tests do this.
           - name: Check the backend
             if: ${{ !env.HOSTED && steps.changed.outputs.backend == '1' }}
@@ -112,6 +128,11 @@ jobs:
         with:
           path: .cache
           key: checks-${{ runner.arch }}-${{ github.sha }}
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.build.outputs.build == '1' && steps.built.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/.cache/assets
+          key: ${{ steps.build.outputs.assets }}
       # The index lists files that the next job's checkout has yet to write.
       - if: ${{ !cancelled() && github.event_name != 'pull_request' && !env.HOSTED }}
         run: rm -f .git/index
@@ -168,6 +189,7 @@ jobs:
         run: |
           mkdir -p ~/.cache/e2e-timings && echo '{}' > ~/.cache/e2e-timings/none.json
           if [[ -n "$ROLE" ]]; then
+            bash .github/scripts/ci/changed.sh frontend every_unit
             jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$SLOT" >> "$GITHUB_OUTPUT"
           else
             node .github/scripts/ci/plan.mjs slot ${{ strategy.job-index }}
@@ -252,7 +274,6 @@ jobs:
         env:
           E2E_PROJECTS: ${{ steps.slot.outputs.projects }}
           BUILD: ${{ steps.slot.outputs.build }}
-          SUITE_MERGE_CHUNKS_BELOW_KB: 150
       - uses: actions/cache/save@v6
         if: ${{ github.event_name != 'pull_request' && steps.slot.outputs.build == '1' && steps.built.outputs.cache-hit != 'true' && !cancelled() }}
         with:

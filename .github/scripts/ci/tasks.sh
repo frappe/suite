@@ -1,5 +1,6 @@
 # Run named shell functions in parallel, each after the ones it needs; source this file.
 #   task <name> [needed task...]   runs function <name> in the background once its needs are done
+#   TASKS_NICE                     how far the tasks after it give way to others, 0 to 19
 #   finish                         waits for all, prints a timeline and each failed task's log; what needs a failed task is skipped
 tasks_dir="$(mktemp -d)"
 tasks=()
@@ -10,6 +11,7 @@ task() {
   local name=$1; shift
   tasks+=("$name")
   (
+    [[ -z "${TASKS_NICE:-}" ]] || renice -n "$TASKS_NICE" $BASHPID > /dev/null
     for need in "$@"; do
       until [[ -e "$tasks_dir/$need.done" ]]; do
         if [[ -e "$tasks_dir/$need.failed" ]]; then touch "$tasks_dir/$name.failed"; exit 0; fi

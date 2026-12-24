@@ -98,10 +98,8 @@ build() {
     for name in assets noise; do tar -xzf "$built/$name.tar.gz"; done
   else
     bash "$here/install-node-modules.sh"
-    bash "$here/build.sh" "$built"
   fi
-  for name in assets noise; do python3 "$here/artifact.py" put "$name" "$built/$name.tar.gz" & done
-  wait
+  bash "$here/share-build.sh"
 }
 
 assets() {

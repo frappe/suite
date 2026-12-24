@@ -68,7 +68,7 @@ const share = (slots) => {
   return best
 }
 
-const describe = (slots, chosen) =>
+const describe = (slots, chosen, builds) =>
   chosen.map((role, index) => {
     if (role === null) return {}
     const sharing = chosen.flatMap((other, position) => (other === role ? [position] : []))
@@ -83,7 +83,7 @@ const describe = (slots, chosen) =>
         ? `${number}/${kinds.map((kind) => `${speeds[kind][role]}@${(starts[kind][role] - first) * testsAtOnce}`).join(',')}`
         : `${number}/${sharing.length}`,
       projects: role === 'unified' && !changed.files ? 'shell home' : '',
-      build: index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
+      build: builds && index === chosen.findIndex((other) => e2e.includes(other)) ? '1' : '',
       ...(role === 'unit' && { every_unit: flag('every_unit') }),
       ...(role === 'servers' && { realtime: flag('realtime'), sfu: flag('sfu'), recorder: flag('recorder') }),
     }
@@ -99,7 +99,7 @@ const output = (values) => {
 
 const slot = (index) => {
   const slots = ['builder', 'x64', 'x64', 'x64', 'box', 'box', 'box']
-  output(describe(slots, share(slots).chosen)[index])
+  output(describe(slots, share(slots).chosen, true)[index])
 }
 
 const names = {
@@ -122,7 +122,7 @@ const fork = () => {
     shared = share(slots)
     if (shared.end < 105) break
   }
-  const jobs = describe(slots, shared.chosen).filter(({ role }) => role)
+  const jobs = describe(slots, shared.chosen, false).filter(({ role }) => role)
   output({
     tests: jobs.map((job) => ({
       name: `${names[job.suite]} ${job.shard.split('/')[0]}`,

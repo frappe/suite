@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run every static check beside each other.
 #   FRONTEND, PYTHON  1 to run that half of the checks
+#   BUILD             1 to build the frontend as well, for the run's E2E tests
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 source "$here/tasks.sh"
@@ -28,6 +29,7 @@ policy() {
   pnpm check:comments
 }
 # The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
+build() { bash "$here/share-build.sh"; }
 bundle_budget() {
   SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
   pnpm check:bundle-budget --built
@@ -50,11 +52,20 @@ semgrep() {
   PATH="$tools/bin:$PATH" "$tools/bin/semgrep" scan --config "$rules/rules" --config r/python.lang.correctness "${files[@]}"
 }
 
+# The E2E tests wait for the build, and nothing makes the types quicker to check, so the rest gives way to both.
+budget_needs=()
+if [[ "${BUILD:-}" == 1 ]]; then
+  task build
+  budget_needs=(build)
+fi
+[[ "${FRONTEND:-}" != 1 ]] || task typecheck
+TASKS_NICE=10
 if [[ "${PYTHON:-}" == 1 ]]; then
   task python_tools
   for name in ruff ci_scripts dependencies semgrep; do task "$name" python_tools; done
 fi
 if [[ "${FRONTEND:-}" == 1 ]]; then
-  for name in typecheck typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy bundle_budget; do task "$name"; done
+  for name in typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy; do task "$name"; done
+  task bundle_budget "${budget_needs[@]}"
 fi
 finish
