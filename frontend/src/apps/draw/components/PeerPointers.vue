@@ -226,14 +226,13 @@ const shown = computed(() => {
 
 .peer-arrow {
   fill: var(--peer-solid);
-  stroke: white;
+  stroke: var(--surface-base);
   stroke-width: 1;
 }
 
 .peer-name {
   fill: var(--peer-solid);
-  @apply text-xs;
-  font-weight: 500;
+  @apply text-xs-medium;
   paint-order: stroke;
   stroke: var(--surface-base);
   stroke-width: 3px;

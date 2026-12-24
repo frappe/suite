@@ -358,7 +358,7 @@ describe('looking at a drawing that cannot be edited here, by touch', () => {
       loading: true,
     })
     const surface = () => canvas.querySelector('.canvas-surface')
-    expect(canvas.querySelector('.canvas-loading')).not.toBeNull()
+    expect(canvas.querySelector('.canvas-loading')?.textContent).toContain('Opening drawing…')
     expect(surface()?.classList.contains('is-hidden')).toBe(true)
 
     expect(canvas.querySelector('.viewport-panel')?.classList.contains('is-hidden')).toBe(true)

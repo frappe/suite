@@ -530,9 +530,7 @@ async function pickScreenColor() {
 h3 {
   @apply mt-0 mx-0 mb-2;
   color: var(--ink-gray-7);
-  @apply text-sm;
-  font-weight: 400;
-  @apply leading-5;
+  @apply text-sm leading-5;
 }
 .color-picker--property h3 {
   @apply mb-1.5;
@@ -567,9 +565,7 @@ h3 {
 .color-shortcut {
   position: absolute;
   right: 3px;
-  @apply bottom-0.5 text-2xs;
-  font-weight: 500;
-  @apply leading-3;
+  @apply bottom-0.5 text-2xs-medium leading-3;
   pointer-events: none;
 }
 .color-picker--property .color-row button,

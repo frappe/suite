@@ -1687,7 +1687,6 @@ const showsEmptyHint = computed(
   () =>
     shown.value &&
     editable.value &&
-    !props.phone &&
     !allShapes.value.length &&
     !pendingRectangle.value &&
     !pendingLine.value &&
@@ -4488,6 +4487,7 @@ onBeforeUnmount(() => {
     />
     <div v-if="!shown" class="canvas-loading" role="status" :aria-label="__('Opening drawing')">
       <LoadingIndicator class="size-5 text-ink-gray-5" />
+      <p class="text-p-sm text-ink-gray-5">{{ __('Opening drawing…') }}</p>
     </div>
     <div v-if="showsEmptyHint" class="canvas-empty-hint" data-empty-hint>
       <span class="lucide-shapes size-6 text-ink-gray-4" aria-hidden="true" />
@@ -5161,9 +5161,7 @@ onBeforeUnmount(() => {
   background: var(--surface-elevation-2);
   color: var(--ink-gray-9);
   @apply text-sm;
-  box-shadow:
-    inset 0 0 0 1px var(--outline-elevation-2),
-    var(--elevation-sm);
+  box-shadow: var(--draw-panel-shadow);
   pointer-events: none;
 }
 .property-toolbar {
@@ -5185,9 +5183,7 @@ onBeforeUnmount(() => {
   @apply rounded-5;
   background: var(--surface-elevation-2);
   color: var(--ink-gray-8);
-  box-shadow:
-    inset 0 0 0 1px var(--outline-elevation-2),
-    var(--elevation-sm);
+  box-shadow: var(--draw-panel-shadow);
   pointer-events: none;
 }
 .property-toolbar::-webkit-scrollbar {
@@ -5364,9 +5360,7 @@ onBeforeUnmount(() => {
   @apply gap-1 h-9 p-1 rounded-5;
   background: var(--surface-elevation-2);
   color: var(--ink-gray-8);
-  box-shadow:
-    inset 0 0 0 1px var(--outline-elevation-2),
-    var(--elevation-sm);
+  box-shadow: var(--draw-panel-shadow);
 }
 
 .history-controls :deep(button) {
@@ -5402,8 +5396,10 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  @apply gap-2;
 }
 
 .canvas-empty-hint {
@@ -5513,9 +5509,7 @@ onBeforeUnmount(() => {
   @apply rounded-4;
   background: var(--surface-gray-10);
   color: var(--ink-base);
-  @apply text-sm;
-  font-weight: 600;
-  @apply leading-5;
+  @apply text-sm-semibold leading-5;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5538,9 +5532,7 @@ onBeforeUnmount(() => {
   z-index: 3;
   @apply m-0 py-1.5 px-2.5 rounded-4;
   background: var(--surface-elevation-2);
-  box-shadow:
-    inset 0 0 0 1px var(--outline-elevation-2),
-    var(--elevation-sm);
+  box-shadow: var(--draw-panel-shadow);
   color: var(--ink-gray-8);
   @apply text-sm leading-5;
   pointer-events: none;
@@ -5784,9 +5776,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   @apply rounded-5;
   background: var(--surface-elevation-2);
-  box-shadow:
-    inset 0 0 0 1px var(--outline-elevation-2),
-    var(--elevation-sm);
+  box-shadow: var(--draw-panel-shadow);
 }
 .viewport-controls {
   display: flex;
@@ -5807,7 +5797,6 @@ onBeforeUnmount(() => {
   color: var(--ink-gray-8);
   font-family: InterVar, ui-sans-serif, system-ui, sans-serif;
   @apply text-xs;
-  font-weight: normal;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }

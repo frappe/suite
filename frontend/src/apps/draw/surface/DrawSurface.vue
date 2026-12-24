@@ -337,13 +337,9 @@ async function saveFirst() {
   await drawing.saveFirst()
 }
 
-function reload() {
-  if (props.focused) void drawing.reopen()
+async function reload() {
+  if (props.focused) await drawing.reopen()
   else location.reload()
-}
-
-async function retryOpening() {
-  reload()
 }
 
 async function leave(): Promise<boolean> {
@@ -449,7 +445,7 @@ onBeforeUnmount(() => {
             class="absolute inset-0 z-10 flex items-center justify-center bg-surface-base px-6"
             data-open-failed
           >
-            <LoadFailed :title="__('Could not open this drawing.')" :retry="retryOpening" />
+            <LoadFailed :title="__('Could not open this drawing.')" :retry="reload" />
           </div>
           <div
             v-if="previewed"

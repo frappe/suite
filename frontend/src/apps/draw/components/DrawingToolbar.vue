@@ -118,9 +118,7 @@ const overflowTools = computed(() =>
   overflow-x: auto;
   scrollbar-width: none;
   background: var(--surface-elevation-2);
-  box-shadow:
-    inset 0 0 0 1px var(--outline-elevation-2),
-    var(--elevation-sm);
+  box-shadow: var(--draw-panel-shadow);
   pointer-events: auto;
 }
 
