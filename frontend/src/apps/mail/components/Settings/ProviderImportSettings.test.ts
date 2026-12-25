@@ -10,7 +10,7 @@ const state = vi.hoisted(() => {
   return {
     start: vi.fn(),
     resume: vi.fn(),
-    discard: vi.fn(),
+    cancel: vi.fn(),
     listing: { is_available: true, rows },
   }
 })
@@ -22,7 +22,7 @@ vi.mock('@/api', async () => {
   const runs = new Map<unknown, (input: unknown) => unknown>([
     [api.providerImports.start, state.start],
     [api.providerImports.resume, state.resume],
-    [api.providerImports.delete, state.discard],
+    [api.providerImports.cancel, state.cancel],
   ])
   return {
     api: { mail: api },
@@ -98,7 +98,7 @@ function button(root: HTMLElement, label: string) {
 beforeEach(() => {
   window.__ = (text: string) => text
   state.listing = { is_available: true, rows: [] }
-  for (const run of [state.start, state.resume, state.discard]) run.mockReset()
+  for (const run of [state.start, state.resume, state.cancel]) run.mockReset()
 })
 afterEach(() => app.unmount())
 
@@ -121,7 +121,7 @@ it('starts an import from a named provider without sending a server of its own',
   })
 })
 
-it('shows how far a running import is, and the time left once there is one, in place of the form', () => {
+it('shows how far a running import is, and the time left once there is one, in place of the form', async () => {
   const running = { ...failed, status: 'In Progress', failure: '', stage: 'Reading' }
   state.listing.rows = [
     { ...running, progress: 12, messages_found: 5000, messages_read: 1204, seconds_left: null },
@@ -132,7 +132,13 @@ it('shows how far a running import is, and the time left once there is one, in p
   expect(status(reading)).toContain('Step 1 of 2: reading your mail from Gmail.')
   expect(status(reading)).toContain('1,204 of 5,000 messages read. A large account can take hours.')
   expect(reading.querySelector('progress')?.value).toBe(12)
-  expect(reading.querySelector('button')).toBeNull()
+  expect(reading.querySelector('input')).toBeNull()
+  expect(Array.from(reading.querySelectorAll('button'), (entry) => entry.textContent)).toEqual([
+    'Cancel import',
+  ])
+  button(reading, 'Cancel import').click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(state.cancel).toHaveBeenCalledWith({ name: 'imp1' })
   app.unmount()
 
   state.listing.rows = [
@@ -165,6 +171,32 @@ it('resumes a refused sign-in only once the app password is entered again', asyn
   await new Promise((resolve) => setTimeout(resolve, 0))
 
   expect(state.resume).toHaveBeenCalledWith({ name: 'imp1', password: 'new app password' })
+})
+
+it('says what comes next for an import that ended early, and never offers to remove it', () => {
+  const status = (root: HTMLElement) => root.querySelector('[role="status"]')?.textContent
+  const labels = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('button'), (entry) => entry.textContent)
+
+  state.listing.rows = [{ ...failed, failure: 'Timed Out', retries_left: 2 }]
+  const retrying = mount()
+  expect(status(retrying)).toBe('The import ran out of time. Suite will carry on in a few minutes.')
+  expect(labels(retrying)).toEqual(['Resume import'])
+  expect(button(retrying, 'Resume import').disabled).toBe(false)
+  app.unmount()
+
+  state.listing.rows = [{ ...failed, failure: 'Timed Out', retries_left: 0 }]
+  const spent = mount()
+  expect(status(spent)).toBe('The import ran out of time. Resume to carry on where it stopped.')
+  expect(button(spent, 'Resume import').disabled).toBe(true)
+  app.unmount()
+
+  state.listing.rows = [{ ...failed, status: 'Cancelled', failure: '', retries_left: 0 }]
+  const cancelled = mount()
+  expect(status(cancelled)).toBe(
+    'The import was cancelled. Mail already copied stays in this account.',
+  )
+  expect(labels(cancelled)).toEqual(['Start import'])
 })
 
 it('offers nothing to start on a site that cannot import', () => {

@@ -13,9 +13,14 @@ resumed, never started over.
 - A row under way says how far it is: ``progress`` out of a hundred over the whole import, the
   messages found, read and written, and ``seconds_left`` for the step it is in, which is None
   until that step has a pace to go by.
-- The provider password is kept encrypted until the import completes or its row is deleted, and
-  is dropped with the archive a week after a failure nobody resumed.
-- ``run`` and ``expire`` are job entry points: they commit as they go.
+- A failed import is queued again by ``retry`` until its ``retries`` reach its ``max_retries``;
+  ``retries_left`` says how many of those remain. Resuming it by hand starts the count over.
+- ``cancel`` ends an import that is queued or running, and commits so its job sees it. Nobody
+  deletes an import from here: a cancelled, failed or completed one stays as a record.
+- The archive and the encrypted provider password are deleted by the import itself as it
+  completes, is cancelled, or fails with no retries left. ``expire`` deletes what an import
+  left behind, and what a failed one with retries left still holds after a week.
+- ``run``, ``retry`` and ``expire`` are job entry points: they commit as they go.
 """
 
 from typing import TypedDict
@@ -32,12 +37,13 @@ __all__ = [
     "Provider",
     "ProviderImport",
     "ProviderImports",
-    "discard",
+    "cancel",
     "expire",
     "fetch_tool",
     "get_imports",
     "is_available",
     "resume",
+    "retry",
     "run",
     "start",
 ]
@@ -60,6 +66,8 @@ FIELDS = (
     "messages_read",
     "messages_written",
     "estimated_end",
+    "retries",
+    "max_retries",
     "creation",
     "completed_at",
 )
@@ -82,6 +90,7 @@ class ProviderImport(TypedDict):
     messages_read: int
     messages_written: int
     seconds_left: int | None
+    retries_left: int
     creation: str
     completed_at: str | None
 
@@ -173,21 +182,25 @@ def resume(*, user: str, name: str, password: str | None = None) -> ProviderImpo
         doc.password = password
     elif not doc.get_password("password", raise_exception=False):
         frappe.throw(_("Enter the app password again: Suite no longer has it."))
-    doc.status = "Queued"
+    doc.update({"status": "Queued", "retries": 0})
     doc.save(ignore_permissions=True)
     transfer.enqueue(doc.name)
     return _shape(doc)
 
 
-def discard(*, user: str, name: str) -> None:
-    """Deletes one of the person's imports that is not running, with what it kept."""
+def cancel(*, user: str, name: str) -> ProviderImport:
+    """Ends one of the person's imports that is queued or running.
+
+    Mail already copied into the account stays there.
+    """
 
     from suite.mail.provider_import import transfer
 
     doc = _own(user, name)
-    if doc.status in transfer.ACTIVE:
-        frappe.throw(_("This import is still running. Wait for it to finish."))
-    doc.delete(ignore_permissions=True)
+    if doc.status not in transfer.ACTIVE:
+        frappe.throw(_("Only an import that is running can be cancelled."))
+    transfer.cancel(doc)
+    return _shape(doc)
 
 
 def run(name: str) -> None:
@@ -198,8 +211,17 @@ def run(name: str) -> None:
     transfer.run(name)
 
 
+def retry() -> None:
+    """Scheduler job: queues failed imports again while they have retries left."""
+
+    from suite.mail.provider_import import transfer
+
+    if is_available():
+        transfer.retry()
+
+
 def expire() -> None:
-    """Scheduler job: fails imports whose job died and forgets abandoned sources."""
+    """Scheduler job: fails imports whose job died and forgets sources left behind."""
 
     from suite.mail.provider_import import transfer
 
@@ -236,6 +258,9 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         seconds_left=max(int(time_diff_in_seconds(estimated_end, now_datetime())), 0)
         if estimated_end
         else None,
+        retries_left=max((row.get("max_retries") or 0) - (row.get("retries") or 0), 0)
+        if row.get("status") == "Failed"
+        else 0,
         creation=str(row.get("creation")),
         completed_at=str(completed_at) if completed_at else None,
     )

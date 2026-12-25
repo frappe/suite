@@ -42,5 +42,5 @@ def resume_provider_import(name: str, password: str | None = None) -> provider_i
 
 
 @frappe.whitelist(methods=["POST"])
-def delete_provider_import(name: str) -> None:
-    provider_import.discard(user=frappe.session.user, name=name)
+def cancel_provider_import(name: str) -> provider_import.ProviderImport:
+    return provider_import.cancel(user=frappe.session.user, name=name)

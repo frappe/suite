@@ -167,7 +167,7 @@ from suite.mail.api.mail import (
     update_mailbox,
 )
 from suite.mail.api.provider_imports import (
-    delete_provider_import,
+    cancel_provider_import,
     get_provider_imports,
     resume_provider_import,
     start_provider_import,

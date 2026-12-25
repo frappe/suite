@@ -10,11 +10,7 @@
       <p class="text-p-sm text-ink-gray-6">{{ countText }} {{ timeLeftText }}</p>
     </div>
     <template v-else>
-      <Alert
-        v-if="latest"
-        :title="resultText"
-        :theme="latest.status === 'Failed' ? 'red' : 'green'"
-      />
+      <Alert v-if="latest" :title="resultText" :theme="resultTheme" />
       <FormControl
         v-if="!canResume"
         v-model="source.provider"
@@ -55,19 +51,19 @@
       <ErrorMessage :message="failure" />
     </template>
     <SettingsDialogActions>
+      <Button
+        v-if="!isUnavailable && isRunning"
+        :label="__('Cancel import')"
+        :loading="cancelImport.isPending"
+        @click="cancel()"
+      />
       <template v-if="!isUnavailable && !isRunning">
-        <Button
-          v-if="latest"
-          :label="__('Clear')"
-          :loading="discardImport.isPending"
-          @click="discard()"
-        />
         <Button
           v-if="canResume"
           :label="__('Resume import')"
           variant="solid"
           :loading="resumeImport.isPending"
-          :disabled="wasRefused && !source.password"
+          :disabled="needsPassword && !source.password"
           @click="resume()"
         />
         <Button
@@ -117,7 +113,7 @@ const imports = useQuery(api.mail.providerImports.list, () =>
 )
 const startImport = useMutation(api.mail.providerImports.start, { silent: true })
 const resumeImport = useMutation(api.mail.providerImports.resume, { silent: true })
-const discardImport = useMutation(api.mail.providerImports.delete, { silent: true })
+const cancelImport = useMutation(api.mail.providerImports.cancel, { silent: true })
 
 const refresh = () => void imports.refetch().catch(() => {})
 socket.on('mail_provider_import_updated', refresh)
@@ -128,8 +124,9 @@ const isUnavailable = computed(() => imports.data?.is_available === false)
 const isRunning = computed(() => ['Queued', 'In Progress'].includes(latest.value?.status ?? ''))
 const canResume = computed(() => latest.value?.status === 'Failed')
 const wasRefused = computed(() => latest.value?.failure === 'Provider Refused')
+const needsPassword = computed(() => wasRefused.value || latest.value?.retries_left === 0)
 const failure = computed(
-  () => (startImport.error ?? resumeImport.error ?? discardImport.error)?.message,
+  () => (startImport.error ?? resumeImport.error ?? cancelImport.error)?.message,
 )
 
 const from = computed(() =>
@@ -161,9 +158,15 @@ const timeLeftText = computed(() => {
   if (minutes < 90) return __('About {0} minutes left in this step.', [String(minutes)])
   return __('About {0} hours left in this step.', [String(Math.round(minutes / 60))])
 })
+const resultTheme = computed(() => {
+  if (latest.value?.status === 'Failed') return 'red'
+  return latest.value?.status === 'Cancelled' ? 'gray' : 'green'
+})
 const resultText = computed(() => {
   const row = latest.value
   if (!row) return ''
+  if (row.status === 'Cancelled')
+    return __('The import was cancelled. Mail already copied stays in this account.')
   if (row.status === 'Completed')
     return __('Imported {0} messages from {1}. {2} were already here.', [
       row.messages_copied.toLocaleString(),
@@ -176,15 +179,20 @@ const resultText = computed(() => {
       [row.email_address],
     )
   if (row.failure === 'Incomplete')
-    return __('{0} messages couldn’t be copied. Resume to try them again.', [
+    return __('{0} messages couldn’t be copied. {1}', [
       row.messages_failed.toLocaleString(),
+      row.retries_left
+        ? __('Suite will try them again in a few minutes.')
+        : __('Resume to try them again.'),
     ])
-  if (row.failure === 'Timed Out')
-    return __('The import ran out of time. Resume to carry on where it stopped.')
-  return __('The import stopped. Resume to carry on where it stopped.')
+  const next = row.retries_left
+    ? __('Suite will carry on in a few minutes.')
+    : __('Resume to carry on where it stopped.')
+  if (row.failure === 'Timed Out') return __('The import ran out of time. {0}', [next])
+  return __('The import stopped. {0}', [next])
 })
 const passwordHelp = computed(() => {
-  if (wasRefused.value) return __('Enter it again, or a new one.')
+  if (canResume.value && needsPassword.value) return __('Enter it again, or a new one.')
   if (canResume.value) return __('Only needed if it has changed.')
   if (source.provider === 'Gmail')
     return __(
@@ -214,9 +222,9 @@ async function resume() {
   refresh()
 }
 
-async function discard() {
+async function cancel() {
   if (!latest.value) return
-  await discardImport.run({ name: latest.value.name })
+  await cancelImport.run({ name: latest.value.name })
   refresh()
 }
 </script>

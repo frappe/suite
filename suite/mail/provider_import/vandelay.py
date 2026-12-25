@@ -140,10 +140,12 @@ def install(binary: str) -> None:
             os.remove(os.path.join(os.path.dirname(binary), name))
 
 
-def count(source: Source, password: str, archive: str, *, timeout: float) -> Run:
+def count(
+    source: Source, password: str, archive: str, *, timeout: float, watch: Callable[[int], None] | None = None
+) -> Run:
     """Counts the folders and messages a read of ``source`` would bring, without reading them."""
 
-    return _run([*_from(source), "--dry-run"], password, archive, timeout)
+    return _run([*_from(source), "--dry-run"], password, archive, timeout, watch=watch)
 
 
 def read(
@@ -151,7 +153,7 @@ def read(
 ) -> Run:
     """Reads the folders and messages of ``source`` into ``archive``.
 
-    ``watch`` hears how many messages this run has read so far, every few seconds at most.
+    ``watch`` hears how many messages this run has read so far, every few seconds and at the end.
     """
 
     return _run([*_from(source), "-vv"], password, archive, timeout, count_fetched, watch)
@@ -162,7 +164,7 @@ def write(
 ) -> Run:
     """Writes the folders and messages of ``archive`` into ``target``, skipping what is there.
 
-    ``watch`` hears how many messages this run has copied so far, every few seconds at most.
+    ``watch`` hears how many messages this run has copied so far, every few seconds and at the end.
     """
 
     arguments = [
@@ -206,11 +208,13 @@ def _run(
 ) -> Run:
     """Runs one step with the password in its environment, where no other process can list it.
 
-    The step is killed when it outlasts ``timeout`` or ``watch`` raises.
+    The step is killed when it outlasts ``timeout`` or ``watch`` raises. ``watch`` is called
+    every few seconds for as long as the step runs, whether or not it has moved anything.
     """
 
     command = [get_binary(), *arguments, "--color=never", f"--threads={THREADS}", archive]
     deadline = time.monotonic() + timeout
+    log = Log(count)
     with (
         tempfile.TemporaryFile("w+") as table,
         subprocess.Popen(
@@ -224,9 +228,18 @@ def _run(
     ):
         timer = threading.Timer(max(timeout, 0), process.kill)
         timer.start()
+        reader = threading.Thread(target=log.follow, args=(process.stderr,), daemon=True)
+        reader.start()
         try:
-            logged = _follow(process.stderr, count, watch)
-            process.wait()
+            while process.poll() is None:
+                try:
+                    process.wait(WATCH_EVERY)
+                except subprocess.TimeoutExpired:
+                    if watch:
+                        watch(log.done)
+            reader.join()
+            if watch:
+                watch(log.done)
         except BaseException:
             process.kill()
             raise
@@ -239,31 +252,32 @@ def _run(
     counts = parse_counts(printed)
     if process.returncode in (ExitStatus.OK, ExitStatus.PARTIAL) and not counts:
         raise SummaryMissingError(printed[-OUTPUT_KEPT:])
-    return Run(process.returncode, counts, f"{printed}\n{logged}"[-OUTPUT_KEPT:])
+    return Run(process.returncode, counts, f"{printed}\n{log.kept}"[-OUTPUT_KEPT:])
 
 
-def _follow(
-    lines: Iterable[str], count: Callable[[str], int] | None, watch: Callable[[int], None] | None
-) -> str:
-    """Reads what a step logs until it ends, and returns what it said beyond tracing its calls.
+class Log:
+    """What a running step logs: how many messages it reports done, and what it said besides.
 
     Vandelay holds its archive locked while it runs, so its log is the only account of how far a
     step is. ``count`` says how many messages a line reports done.
     """
 
-    kept: deque[str] = deque(maxlen=LINES_KEPT)
-    done = told = 0
-    due = time.monotonic() + WATCH_EVERY
-    for line in lines:
-        done += count(line) if count else 0
-        if not TRACED.match(line):
-            kept.append(line)
-        if watch and done != told and time.monotonic() >= due:
-            watch(done)
-            told, due = done, time.monotonic() + WATCH_EVERY
-    if watch and done != told:
-        watch(done)
-    return "".join(kept)
+    def __init__(self, count: Callable[[str], int] | None) -> None:
+        self.count = count
+        self.done = 0
+        self.lines: deque[str] = deque(maxlen=LINES_KEPT)
+
+    def follow(self, lines: Iterable[str]) -> None:
+        """Reads the log until the step ends, keeping what is not the trace of a call."""
+
+        for line in lines:
+            self.done += self.count(line) if self.count else 0
+            if not TRACED.match(line):
+                self.lines.append(line)
+
+    @property
+    def kept(self) -> str:
+        return "".join(self.lines)
 
 
 def parse_counts(printed: str) -> dict[str, dict[str, int]]:

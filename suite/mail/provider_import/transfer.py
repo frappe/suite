@@ -29,6 +29,10 @@ ALMOST_DONE = 99
 Failure = Literal["Provider Refused", "Incomplete", "Timed Out", "Unexpected"]
 
 
+class Cancelled(Exception):
+    """The person cancelled the import while it ran."""
+
+
 @dataclass(frozen=True)
 class Outcome:
     """How a transfer ended. ``failure`` is None when every message reached the account."""
@@ -62,6 +66,11 @@ def run(name: str) -> None:
     )
     try:
         outcome = transfer(doc, time.monotonic() + TIMEOUT)
+        stop_if_cancelled(doc)
+    except Cancelled:
+        forget_source(name)
+        frappe.db.commit()
+        return
     except subprocess.TimeoutExpired:
         outcome = Outcome(failure="Timed Out")
     except Exception:
@@ -100,7 +109,13 @@ def read_from_provider(doc: Document, path: str, deadline: float) -> vandelay.Ru
 
     source = Source(doc.host, doc.port, doc.email_address)
     password = doc.get_password("password")
-    counted = vandelay.count(source, password, path, timeout=deadline - time.monotonic())
+    counted = vandelay.count(
+        source,
+        password,
+        path,
+        timeout=deadline - time.monotonic(),
+        watch=lambda _moved: stop_if_cancelled(doc),
+    )
     if counted.status not in ENDED:
         return counted
     held = counted.count("Emails", "Present")
@@ -157,13 +172,19 @@ def follow(doc: Document, moving: str) -> Callable[[int], None]:
 
     ``moving`` is the count the step adds to: an import that is resumed carries on from what its
     earlier run recorded. The time left is for the step alone, at the pace it has kept so far:
-    how fast the next step goes is not known until it starts.
+    how fast the next step goes is not known until it starts. A cancelled import stops the step.
     """
 
     started = time.monotonic()
     first = doc.get(moving) or 0
+    told = 0
 
     def watch(moved: int) -> None:
+        nonlocal told
+        stop_if_cancelled(doc)
+        if moved == told:
+            return
+        told = moved
         done = min(first + moved, doc.messages_found)
         left = (doc.messages_found - done) * (time.monotonic() - started) / moved
         ends_at = add_to_date(now_datetime(), seconds=round(left)) if left else None
@@ -187,8 +208,44 @@ def note(doc: Document, **values: int | datetime | None) -> None:
     record(doc, progress=progress, **values)
 
 
+def stop_if_cancelled(doc: Document) -> None:
+    """Raises ``Cancelled`` once the import is. Commits, to read the row as it is now."""
+
+    frappe.db.commit()
+    if frappe.db.get_value(DOCTYPE, doc.name, "status") == "Cancelled":
+        raise Cancelled
+
+
+def cancel(doc: Document) -> None:
+    """Ends an import that is queued or running. Its job stops within seconds and forgets the
+    source; mail already written into the account stays."""
+
+    record(doc, status="Cancelled", stage="", completed_at=now_datetime(), estimated_end=None)
+
+
+def retry() -> None:
+    """Queues again every failed import that has retries left.
+
+    Only the newest import of an account is retried, and only while its provider password is kept.
+    """
+
+    fields = ["name", "account", "creation", "retries", "max_retries"]
+    for row in frappe.get_all(DOCTYPE, {"status": "Failed"}, fields):
+        if row.retries >= row.max_retries:
+            continue
+        if frappe.db.exists(DOCTYPE, {"account": row.account, "creation": [">", row.creation]}):
+            continue
+        doc = frappe.get_doc(DOCTYPE, row.name)
+        if not doc.get_password("password", raise_exception=False):
+            continue
+        enqueue(doc.name)
+        record(doc, status="Queued", retries=doc.retries + 1)
+
+
 def finish(doc: Document, outcome: Outcome) -> None:
-    if not outcome.failure:
+    """Records how an import ended, and forgets its source unless a retry will need it."""
+
+    if not outcome.failure or doc.retries >= doc.max_retries:
         forget_source(doc.name)
     record(
         doc,
@@ -231,7 +288,11 @@ def forget_source(name: str) -> None:
 
 
 def expire() -> None:
-    """Fails imports whose job died, and forgets the source of imports nobody resumed."""
+    """Fails imports whose job died, and forgets every source its import did not forget itself.
+
+    A source is kept only for an import under way, and for a week for a failed one with retries
+    left.
+    """
 
     stalled = add_to_date(now_datetime(), seconds=-(TIMEOUT + 2 * JOB_GRACE))
     for name in frappe.get_all(DOCTYPE, {"status": ["in", ACTIVE], "modified": ["<", stalled]}, pluck="name"):
@@ -239,8 +300,12 @@ def expire() -> None:
 
     root = frappe.get_site_path("private", "provider_imports")
     abandoned = add_days(now_datetime(), -ARCHIVE_KEPT_DAYS)
+    fields = ["status", "modified", "retries", "max_retries"]
     for name in os.listdir(root) if os.path.isdir(root) else []:
-        row = frappe.db.get_value(DOCTYPE, name, ["status", "modified"], as_dict=True)
-        if not row or (row.status == "Failed" and row.modified < abandoned):
+        row = frappe.db.get_value(DOCTYPE, name, fields, as_dict=True)
+        awaits_retry = (
+            row and row.status == "Failed" and row.retries < row.max_retries and row.modified >= abandoned
+        )
+        if not row or not (row.status in ACTIVE or awaits_retry):
             forget_source(name)
             frappe.db.commit()

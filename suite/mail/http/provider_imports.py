@@ -32,7 +32,7 @@ _OPERATIONS: tuple[tuple[Callable[..., object], RouteKind, str, object, object],
     (handlers.get_provider_imports, "query", "providerImports.list", AccountInput, ProviderImports),
     (handlers.start_provider_import, "mutation", "providerImports.start", StartInput, ProviderImport),
     (handlers.resume_provider_import, "mutation", "providerImports.resume", ResumeInput, ProviderImport),
-    (handlers.delete_provider_import, "mutation", "providerImports.delete", NameInput, type(None)),
+    (handlers.cancel_provider_import, "mutation", "providerImports.cancel", NameInput, ProviderImport),
 )
 
 

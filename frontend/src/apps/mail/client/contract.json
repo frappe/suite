@@ -13226,6 +13226,10 @@
                 ],
                 "title": "Seconds Left"
               },
+              "retries_left": {
+                "title": "Retries Left",
+                "type": "integer"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -13259,6 +13263,7 @@
               "messages_read",
               "messages_written",
               "seconds_left",
+              "retries_left",
               "creation",
               "completed_at"
             ],
@@ -13441,6 +13446,10 @@
             ],
             "title": "Seconds Left"
           },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13474,6 +13483,7 @@
           "messages_read",
           "messages_written",
           "seconds_left",
+          "retries_left",
           "creation",
           "completed_at"
         ],
@@ -13603,6 +13613,10 @@
             ],
             "title": "Seconds Left"
           },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13636,6 +13650,7 @@
           "messages_read",
           "messages_written",
           "seconds_left",
+          "retries_left",
           "creation",
           "completed_at"
         ],
@@ -13653,13 +13668,13 @@
       "bytes": false
     },
     {
-      "id": "delete_provider_import",
+      "id": "cancel_provider_import",
       "kind": "mutation",
-      "publicName": "providerImports.delete",
+      "publicName": "providerImports.cancel",
       "page": null,
       "envelope": "message",
       "method": "POST",
-      "path": "/api/method/suite.mail.api.provider_imports.delete_provider_import",
+      "path": "/api/method/suite.mail.api.provider_imports.cancel_provider_import",
       "pathParams": [],
       "query": null,
       "body": {
@@ -13676,7 +13691,127 @@
         "type": "object"
       },
       "output": {
-        "type": "null"
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "failure": {
+            "title": "Failure",
+            "type": "string"
+          },
+          "folders_created": {
+            "title": "Folders Created",
+            "type": "integer"
+          },
+          "messages_copied": {
+            "title": "Messages Copied",
+            "type": "integer"
+          },
+          "messages_skipped": {
+            "title": "Messages Skipped",
+            "type": "integer"
+          },
+          "messages_failed": {
+            "title": "Messages Failed",
+            "type": "integer"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages_written": {
+            "title": "Messages Written",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "provider",
+          "email_address",
+          "status",
+          "stage",
+          "failure",
+          "folders_created",
+          "messages_copied",
+          "messages_skipped",
+          "messages_failed",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages_written",
+          "seconds_left",
+          "retries_left",
+          "creation",
+          "completed_at"
+        ],
+        "title": "ProviderImport",
+        "type": "object"
       },
       "errors": [
         "PermissionError",

@@ -49,6 +49,8 @@ import type {
   BlockSendersOutput,
   BookInput,
   BookOutput,
+  CancelProviderImportInput,
+  CancelProviderImportOutput,
   CancelReplyReminderInput,
   CancelReplyReminderOutput,
   CancelScheduledMailInput,
@@ -123,8 +125,6 @@ import type {
   DeleteMessagesOutput,
   DeleteParticipantIdentitiesInput,
   DeleteParticipantIdentitiesOutput,
-  DeleteProviderImportInput,
-  DeleteProviderImportOutput,
   DeletePushSubscriptionsInput,
   DeletePushSubscriptionsOutput,
   DeleteSieveScriptInput,
@@ -6579,6 +6579,7 @@ export const operationGetProviderImports: Validators<
                 anyOf: [{ type: 'integer' }, { type: 'null' }],
                 title: 'Seconds Left',
               },
+              retries_left: { title: 'Retries Left', type: 'integer' },
               creation: { title: 'Creation', type: 'string' },
               completed_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -6602,6 +6603,7 @@ export const operationGetProviderImports: Validators<
               'messages_read',
               'messages_written',
               'seconds_left',
+              'retries_left',
               'creation',
               'completed_at',
             ],
@@ -6675,6 +6677,7 @@ export const operationStartProviderImport: Validators<
           messages_read: { title: 'Messages Read', type: 'integer' },
           messages_written: { title: 'Messages Written', type: 'integer' },
           seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
           creation: { title: 'Creation', type: 'string' },
           completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
         },
@@ -6695,6 +6698,7 @@ export const operationStartProviderImport: Validators<
           'messages_read',
           'messages_written',
           'seconds_left',
+          'retries_left',
           'creation',
           'completed_at',
         ],
@@ -6751,6 +6755,7 @@ export const operationResumeProviderImport: Validators<
           messages_read: { title: 'Messages Read', type: 'integer' },
           messages_written: { title: 'Messages Written', type: 'integer' },
           seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
           creation: { title: 'Creation', type: 'string' },
           completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
         },
@@ -6771,6 +6776,7 @@ export const operationResumeProviderImport: Validators<
           'messages_read',
           'messages_written',
           'seconds_left',
+          'retries_left',
           'creation',
           'completed_at',
         ],
@@ -6782,11 +6788,11 @@ export const operationResumeProviderImport: Validators<
   },
 }
 
-export const operationDeleteProviderImport: Validators<
-  DeleteProviderImportInput,
-  DeleteProviderImportOutput
+export const operationCancelProviderImport: Validators<
+  CancelProviderImportInput,
+  CancelProviderImportOutput
 > = {
-  validateInput(value: unknown): asserts value is DeleteProviderImportInput {
+  validateInput(value: unknown): asserts value is CancelProviderImportInput {
     assertSchema(
       value,
       {
@@ -6796,11 +6802,64 @@ export const operationDeleteProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'delete_provider_import input',
+      'cancel_provider_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is DeleteProviderImportOutput {
-    assertSchema(value, { type: 'null' }, 'delete_provider_import output')
+  validateOutput(value: unknown): asserts value is CancelProviderImportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          status: { title: 'Status', type: 'string' },
+          stage: { title: 'Stage', type: 'string' },
+          failure: { title: 'Failure', type: 'string' },
+          folders_created: { title: 'Folders Created', type: 'integer' },
+          messages_copied: { title: 'Messages Copied', type: 'integer' },
+          messages_skipped: { title: 'Messages Skipped', type: 'integer' },
+          messages_failed: { title: 'Messages Failed', type: 'integer' },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages_written: { title: 'Messages Written', type: 'integer' },
+          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+        },
+        required: [
+          'name',
+          'account',
+          'provider',
+          'email_address',
+          'status',
+          'stage',
+          'failure',
+          'folders_created',
+          'messages_copied',
+          'messages_skipped',
+          'messages_failed',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages_written',
+          'seconds_left',
+          'retries_left',
+          'creation',
+          'completed_at',
+        ],
+        title: 'ProviderImport',
+        type: 'object',
+      },
+      'cancel_provider_import output',
+    )
   },
 }
 
