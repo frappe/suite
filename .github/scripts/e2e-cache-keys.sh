@@ -28,6 +28,8 @@ assets_hash="$(git ls-files -s -- \
   scripts/build-all.mjs \
   scripts/build-content.mjs \
   scripts/copy-noise-suppression-assets.mjs \
+  'scripts/vite-*.mjs' \
+  'scripts/postcss-*.mjs' \
   'suite/*/content/converter-version.json' \
   .github/scripts/e2e-cache-keys.sh \
   | sha256sum | cut -c1-12)"
