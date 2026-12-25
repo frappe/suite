@@ -62,8 +62,16 @@ vi.mock('frappe-ui', () => ({
     setup: (props) => () => h('progress', { value: props.value, max: 100 }),
   }),
   Button: defineComponent({
-    props: { label: { type: String, default: '' }, disabled: Boolean, loading: Boolean },
-    setup: (props) => () => h('button', { disabled: props.disabled || props.loading }, props.label),
+    props: {
+      label: { type: String, default: '' },
+      href: { type: String, default: undefined },
+      disabled: Boolean,
+      loading: Boolean,
+    },
+    setup: (props) => () =>
+      props.href
+        ? h('a', { href: props.href }, props.label)
+        : h('button', { disabled: props.disabled || props.loading }, props.label),
   }),
 }))
 
@@ -149,6 +157,19 @@ beforeEach(() => {
 afterEach(() => {
   app.unmount()
   vi.unstubAllGlobals()
+})
+
+it('links to the history of imports, whether one is running or not', async () => {
+  const history = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('a'))
+      .find((link) => link.textContent === 'View history')
+      ?.getAttribute('href')
+
+  expect(history(mount())).toBe('/mail/imports-exports?tab=import')
+  app.unmount()
+
+  state.listing = { is_available: true, rows: [{ ...failed, status: 'In Progress', failure: '' }] }
+  expect(history(mount())).toBe('/mail/imports-exports?tab=import')
 })
 
 it('starts an import from a named provider without sending a server of its own', async () => {
@@ -404,9 +425,7 @@ it('says what comes next for an import that ended early, and never offers to rem
     { ...failed, status: 'Cancelled', failure: '', retries_left: 0, can_resume: false },
   ]
   const cancelled = mount()
-  expect(status(cancelled)).toBe(
-    'The import was cancelled. What was already copied stays in this account.',
-  )
+  expect(status(cancelled)).toBeUndefined()
   expect(buttons(cancelled)).toEqual(['Start import'])
 })
 

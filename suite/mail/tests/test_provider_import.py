@@ -296,6 +296,37 @@ class TestProviderImport(IntegrationTestCase):
         with self.assertRaises(frappe.DoesNotExistError):
             provider_import.resume(user=OTHER, name=name, password="p")
 
+    def test_history_pages_through_only_the_persons_own_imports_into_any_account(self) -> None:
+        from suite.mail.api import provider_imports as api
+
+        def kept(name: str, user: str, source: str, status: str, age: int, account: str = ACCOUNT) -> None:
+            fields = {"doctype": DOCTYPE, "name": name, "user": user, "account": account}
+            row = frappe.get_doc({**fields, "source": source, "status": status, "provider": "Other"})
+            row.creation = add_days(now_datetime(), -age)
+            row.db_insert()
+
+        kept("history-1", OWNER, "IMAP", "Completed", 5)
+        kept("history-2", OWNER, "CalDAV", "Failed", 4, account="provider-import-second-account")
+        kept("history-3", OWNER, "IMAP", "Failed", 3)
+        kept("history-4", OTHER, "IMAP", "Completed", 2)
+        kept("history-5", OWNER, "CardDAV", "Completed", 1)
+
+        def names(user: str = OWNER, **asked) -> tuple[list[str], int]:
+            page = provider_import.get_history(user, **asked)
+            return [row["name"] for row in page["items"]], page["total"]
+
+        self.assertEqual(names(), (["history-5", "history-3", "history-2", "history-1"], 4))
+        self.assertEqual(names(OTHER), (["history-4"], 1))
+        self.assertEqual(names(status="Failed"), (["history-3", "history-2"], 2))
+        self.assertEqual(names(source="IMAP"), (["history-3", "history-1"], 2))
+        self.assertEqual(names(status="Completed", source="IMAP"), (["history-1"], 1))
+        self.assertEqual(names(start=1, page_length=2), (["history-3", "history-2"], 4))
+        self.assertEqual(names(start=3, page_length=2), (["history-1"], 4))
+
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user(OTHER)
+        self.assertEqual([row["name"] for row in api.get_provider_import_history()["items"]], ["history-4"])
+
     def test_a_system_manager_starts_an_import_for_someone_else_from_the_desk(self) -> None:
         source = {"doctype": DOCTYPE, "provider": "Gmail", "email_address": "me@gmail.com"}
         source.update({"user": OWNER, "account": ACCOUNT, "password": "gmail-app-password"})

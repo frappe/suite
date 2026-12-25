@@ -10,7 +10,7 @@
       <p class="text-p-sm text-ink-gray-6">{{ countText }} {{ timeLeftText }}</p>
     </div>
     <template v-else>
-      <Alert v-if="latest" :title="resultText" :theme="resultTheme" />
+      <Alert v-if="resultText" :title="resultText" :theme="resultTheme" />
       <template v-if="!canResume">
         <FormControl
           v-model="source.source"
@@ -79,6 +79,7 @@
       <ErrorMessage :message="failure" />
     </template>
     <SettingsDialogActions v-if="!isUnavailable">
+      <Button :label="__('View history')" href="/mail/imports-exports?tab=import" />
       <Button
         v-if="isRunning"
         :label="__('Cancel import')"
@@ -111,9 +112,14 @@
 import { Alert, Button, ErrorMessage, FormControl, Progress } from 'frappe-ui'
 import { computed, onScopeDispose, reactive, watch } from 'vue'
 
-import { api, useMutation, useQuery, type InputOf, type OutputOf } from '@/api'
+import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
+import {
+  countedItems,
+  SOURCE_OPTIONS,
+  type ProviderImport,
+} from '@/apps/mail/utils/providerImports'
 import { confirm } from '@/platform/feedback'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import SettingsFileField from '@/platform/settings/SettingsFileField.vue'
@@ -122,17 +128,8 @@ import { useChunkedUpload } from '@/utils/useChunkedUpload'
 
 type Source = Required<Omit<InputOf<typeof api.mail.providerImports.start>, 'account'>>
 type Kind = Source['source']
-type Row = OutputOf<typeof api.mail.providerImports.start>
-type Item = Row['results'][number]['type']
+type Row = ProviderImport
 
-const SOURCE_OPTIONS: { label: string; value: Kind }[] = [
-  { label: __('Mail'), value: 'IMAP' },
-  { label: __('Calendars'), value: 'CalDAV' },
-  { label: __('Contacts'), value: 'CardDAV' },
-  { label: __('Filters'), value: 'ManageSieve' },
-  { label: __('A Maildir archive'), value: 'Maildir' },
-  { label: __('A Google Takeout archive'), value: 'Takeout' },
-]
 const NAMED: Record<Kind, Source['provider'][]> = {
   IMAP: ['Gmail', 'iCloud', 'Yahoo'],
   CalDAV: ['iCloud', 'Yahoo'],
@@ -247,23 +244,6 @@ const COPYING: Record<Kind, () => string> = {
   Maildir: () => __('Step 2 of 2: copying your mail into this account.'),
   Takeout: () => __('Step 2 of 2: copying your mail, calendars and contacts into this account.'),
 }
-const COUNTED: Record<Item, (count: number) => string> = {
-  Emails: (count) => (count === 1 ? __('1 message') : __('{0} messages', [count.toLocaleString()])),
-  'Calendar events': (count) =>
-    count === 1 ? __('1 event') : __('{0} events', [count.toLocaleString()]),
-  'Contact cards': (count) =>
-    count === 1 ? __('1 contact') : __('{0} contacts', [count.toLocaleString()]),
-  'Sieve scripts': (count) =>
-    count === 1 ? __('1 filter') : __('{0} filters', [count.toLocaleString()]),
-}
-
-function listed(row: Row, count: 'copied' | 'failed') {
-  const parts = row.results
-    .filter((result) => result[count] > 0)
-    .map((result) => COUNTED[result.type](result[count]))
-  return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(parts)
-}
-
 const progressText = computed(() => {
   const row = latest.value
   if (row?.stage === 'Reading') return READING[row.source](row)
@@ -295,13 +275,12 @@ const timeLeftText = computed(() => {
 })
 const resultTheme = computed(() => {
   if (latest.value?.status === 'Failed') return 'red'
-  return latest.value?.status === 'Cancelled' ? 'gray' : 'green'
+  return 'green'
 })
 const resultText = computed(() => {
   const row = latest.value
   if (!row) return ''
-  if (row.status === 'Cancelled')
-    return __('The import was cancelled. What was already copied stays in this account.')
+  if (row.status === 'Cancelled') return ''
   if (row.status === 'Completed') return completedText(row)
   if (row.failure === 'Provider Refused') return refusedText(row)
   if (row.failure === 'File Refused')
@@ -319,7 +298,7 @@ const resultText = computed(() => {
 })
 
 function completedText(row: Row) {
-  const copied = listed(row, 'copied')
+  const copied = countedItems(row, 'copied')
   const skipped = row.results.reduce((sum, result) => sum + result.skipped, 0).toLocaleString()
   if (!copied)
     return __('Nothing new came from {0}. {1} were already here.', [origin(row), skipped])
@@ -343,7 +322,7 @@ function incompleteText(row: Row) {
     resumed: __('Resume to try again.'),
     restarted: __('Start a new import to try again: what is already here is skipped.'),
   })
-  const failed = listed(row, 'failed')
+  const failed = countedItems(row, 'failed')
   if (!failed) return __('Some of it couldn’t be copied. {0}', [next])
   return __('{0} couldn’t be copied. {1}', [failed, next])
 }

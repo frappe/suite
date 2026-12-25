@@ -151,6 +151,7 @@ export type ExchangeInput = {
 }
 
 export type ExchangeOutput = {
+  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
   name: string
   status: string
   operation: string
@@ -215,6 +216,7 @@ const operationExchangeAttachment: QueryRef<
 }
 
 export type ExchangeListOutputJob = {
+  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
   name: string
   status: string
   operation: string
@@ -227,7 +229,7 @@ export type ExchangeListOutputJob = {
 }
 
 export type ExchangeListInput = {
-  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
+  doctype?: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
   operation: 'Import' | 'Export'
   status?: string
   start?: number
@@ -5018,6 +5020,75 @@ const operationGetProviderImports: QueryRef<
   loadValidators: async () => (await import('./validators')).operationGetProviderImports,
 }
 
+export type GetProviderImportHistoryOutputProviderImport = {
+  name: string
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: string
+  stage: string
+  failure: string
+  folders_created: number
+  messages_copied: number
+  messages_skipped: number
+  messages_failed: number
+  results: Array<GetProviderImportHistoryOutputResult>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
+  retries_left: number
+  can_resume: boolean
+  creation: string
+  completed_at: string | null
+}
+
+export type GetProviderImportHistoryOutputResult = {
+  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
+export type GetProviderImportHistoryInput = {
+  status?: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  source?: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  start?: number
+  page_length?: number
+}
+
+export type GetProviderImportHistoryOutput = {
+  items: Array<GetProviderImportHistoryOutputProviderImport>
+  total: number
+}
+
+export type GetProviderImportHistoryError =
+  'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationGetProviderImportHistory: PageRef<
+  GetProviderImportHistoryInput,
+  GetProviderImportHistoryOutputProviderImport,
+  GetProviderImportHistoryError,
+  GetProviderImportHistoryOutput
+> = {
+  id: 'get_provider_import_history',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'providerImports.history',
+  envelope: 'message',
+  page: { offset: 'start', rows: 'items', total: 'total' },
+  method: 'POST',
+  path: '/api/method/suite.mail.api.provider_imports.get_provider_import_history',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationGetProviderImportHistory,
+}
+
 export type StartProviderImportOutputResult = {
   type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
   copied: number
@@ -8771,6 +8842,7 @@ export const api = {
   },
   providerImports: {
     list: operationGetProviderImports,
+    history: operationGetProviderImportHistory,
     start: operationStartProviderImport,
     resume: operationResumeProviderImport,
     cancel: operationCancelProviderImport,

@@ -11,6 +11,7 @@ from suite.mail.http.calendar import ExchangeFilters, ExchangeName
 from suite.mail.http.shapes import AccountInput
 
 ExchangeType = Literal["Mail Exchange", "Contacts Exchange", "Calendar Exchange"]
+EXCHANGE_TYPES: tuple[ExchangeType, ...] = ("Mail Exchange", "Contacts Exchange", "Calendar Exchange")
 
 
 class MailImport(AccountInput):
@@ -67,7 +68,7 @@ class JobInput(TypedDict):
 
 
 class JobListInput(TypedDict):
-    doctype: ExchangeType
+    doctype: NotRequired[ExchangeType]
     operation: Literal["Import", "Export"]
     status: NotRequired[str]
     start: NotRequired[int]
@@ -75,6 +76,7 @@ class JobListInput(TypedDict):
 
 
 class Job(TypedDict):
+    doctype: ExchangeType
     name: str
     status: str
     operation: str
@@ -99,6 +101,7 @@ class Attachment(TypedDict):
 
 
 FIELDS = tuple(Job.__annotations__)
+COLUMNS = tuple(field for field in FIELDS if field != "doctype")
 
 
 @frappe.whitelist(methods=["GET"])
@@ -123,20 +126,37 @@ def exchange_attachment(doctype: ExchangeType, name: str) -> Attachment | None:
 
 @frappe.whitelist(methods=["GET"])
 def exchange_list(
-    doctype: ExchangeType, operation: str, status: str = "", start: int = 0, page_length: int = 100
+    operation: str,
+    doctype: ExchangeType | None = None,
+    status: str = "",
+    start: int = 0,
+    page_length: int = 100,
 ) -> JobPage:
+    """One page of the person's jobs, newest first: of one kind, or of every kind together.
+
+    Each kind is read as far as the page's end, so the page is the same slice of them all
+    however they interleave.
+    """
+
     filters = {"user": frappe.session.user, "operation": operation}
     if status:
         filters["status"] = status
-    rows = frappe.get_list(
-        doctype,
-        fields=list(FIELDS),
-        filters=filters,
-        order_by="creation desc",
-        start=max(start, 0),
-        page_length=max(1, min(page_length, 500)),
-    )
-    return {"items": rows, "total": frappe.db.count(doctype, filters)}
+    start = max(start, 0)
+    end = start + max(1, min(page_length, 500))
+    rows: list[dict] = []
+    total = 0
+    for kind in (doctype,) if doctype else EXCHANGE_TYPES:
+        found = frappe.get_list(
+            kind,
+            fields=[*COLUMNS, "creation"],
+            filters=filters,
+            order_by="creation desc, name desc",
+            limit=end,
+        )
+        rows += [{**row, "doctype": kind} for row in found]
+        total += frappe.db.count(kind, filters)
+    rows.sort(key=lambda row: (row.pop("creation"), row["name"]), reverse=True)
+    return {"items": cast(list[Job], rows[start:end]), "total": total}
 
 
 ROUTES = (

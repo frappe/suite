@@ -12,6 +12,8 @@ started over.
 - An import is a ``Provider Import`` row, and inserting one queues it: ``start`` does so
   for the person, and a System Manager can insert one for anyone from the desk. Both pass the
   same checks.
+- ``get_imports`` answers what one account's import screen shows; ``get_history`` pages through
+  every import of the person's, whichever account it went into. Neither shows anyone else's.
 - ``start`` and ``resume`` refuse with ``frappe.ValidationError`` when Vandelay has no build for
   this machine,
   the account already has an import under way, or the source is malformed; ``frappe.PermissionError``
@@ -47,12 +49,15 @@ __all__ = [
     "PROVIDERS",
     "Provider",
     "ProviderImport",
+    "ProviderImportPage",
     "ProviderImports",
     "Result",
     "SourceKind",
+    "Status",
     "cancel",
     "expire",
     "fetch_tool",
+    "get_history",
     "get_imports",
     "is_available",
     "resume",
@@ -89,6 +94,7 @@ FIELDS = (
 )
 
 
+Status = Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
 Item = Literal["Emails", "Calendar events", "Contact cards", "Sieve scripts"]
 ITEMS: tuple[Item, ...] = ("Emails", "Calendar events", "Contact cards", "Sieve scripts")
 
@@ -132,6 +138,11 @@ class ProviderImports(TypedDict):
     rows: list[ProviderImport]
 
 
+class ProviderImportPage(TypedDict):
+    items: list[ProviderImport]
+    total: int
+
+
 def is_available() -> bool:
     """Whether this site can import from a provider: Vandelay must have a build for its machine."""
 
@@ -163,6 +174,35 @@ def get_imports(user: str, account: str) -> list[ProviderImport]:
 
     rows = frappe.get_all(DOCTYPE, {"user": user, "account": account}, FIELDS, order_by="creation desc")
     return [_shape(row) for row in rows]
+
+
+def get_history(
+    user: str,
+    *,
+    status: Status | None = None,
+    source: SourceKind | None = None,
+    start: int = 0,
+    page_length: int = 100,
+) -> ProviderImportPage:
+    """One page of the person's imports into any of their accounts, newest first.
+
+    ``total`` counts every import that matches, not the page. A page holds 500 at most.
+    """
+
+    filters = {"user": user}
+    if status:
+        filters["status"] = status
+    if source:
+        filters["source"] = source
+    rows = frappe.get_all(
+        DOCTYPE,
+        filters,
+        FIELDS,
+        order_by="creation desc, name desc",
+        offset=max(start, 0),
+        limit=max(1, min(page_length, 500)),
+    )
+    return {"items": [_shape(row) for row in rows], "total": frappe.db.count(DOCTYPE, filters)}
 
 
 def start(

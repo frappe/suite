@@ -12,6 +12,7 @@ const server = vi.hoisted(() => ({
     [
       'MEX-0001',
       {
+        doctype: 'Mail Exchange',
         name: 'MEX-0001',
         status: 'Completed',
         operation: 'Import',
@@ -82,7 +83,11 @@ async function open(path: string, { systemManager = true } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/mail-exchanges', name: 'mail-exchanges', component: { render: () => null } },
+      {
+        path: '/imports-exports',
+        name: 'mail-imports-exports',
+        component: { render: () => null },
+      },
       {
         path: '/mail-exchanges/:id',
         name: 'mail-exchange',
@@ -143,21 +148,22 @@ describe('Exchange page', () => {
   it('says why before going back to the list when the job is gone', async () => {
     const { router } = await open('/mail-exchanges/MEX-0404')
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('mail-exchanges'))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('mail-imports-exports'))
+    expect(router.currentRoute.value.query).toEqual({ tab: 'export', kind: 'mail' })
     await settle()
     expect(reported).toEqual(['Mail Exchange MEX-0404 not found'])
   })
 
-  it('links the breadcrumb to the list of the same operation inside Mail', async () => {
+  it('links the breadcrumb to the history of exports of its kind', async () => {
     const { element, router } = await open('/mail-exchanges/MEX-0001')
 
     await vi.waitFor(() => expect(element.querySelector('h1')).not.toBeNull())
     const crumb = Array.from(element.querySelectorAll('a')).find(
-      (link) => link.textContent?.trim() === 'Mail exchanges',
+      (link) => link.textContent?.trim() === 'Imports and exports',
     )
     expect(crumb).toBeDefined()
     crumb!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('mail-exchanges'))
-    expect(router.currentRoute.value.query).toEqual({ operation: 'Import' })
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('mail-imports-exports'))
+    expect(router.currentRoute.value.query).toEqual({ tab: 'export', kind: 'mail' })
   })
 })

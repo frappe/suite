@@ -385,6 +385,15 @@
       "body": null,
       "output": {
         "properties": {
+          "doctype": {
+            "enum": [
+              "Mail Exchange",
+              "Contacts Exchange",
+              "Calendar Exchange"
+            ],
+            "title": "Doctype",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -465,6 +474,7 @@
           }
         },
         "required": [
+          "doctype",
           "name",
           "status",
           "operation",
@@ -616,7 +626,6 @@
           }
         },
         "required": [
-          "doctype",
           "operation"
         ],
         "title": "JobListInput",
@@ -627,6 +636,15 @@
         "$defs": {
           "Job": {
             "properties": {
+              "doctype": {
+                "enum": [
+                  "Mail Exchange",
+                  "Contacts Exchange",
+                  "Calendar Exchange"
+                ],
+                "title": "Doctype",
+                "type": "string"
+              },
               "name": {
                 "title": "Name",
                 "type": "string"
@@ -707,6 +725,7 @@
               }
             },
             "required": [
+              "doctype",
               "name",
               "status",
               "operation",
@@ -13350,6 +13369,274 @@
           "rows"
         ],
         "title": "ProviderImports",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "get_provider_import_history",
+      "kind": "query",
+      "publicName": "providerImports.history",
+      "page": {
+        "offset": "start",
+        "rows": "items",
+        "total": "total"
+      },
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.provider_imports.get_provider_import_history",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "page_length": {
+            "title": "Page Length",
+            "type": "integer"
+          }
+        },
+        "title": "HistoryInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "ProviderImport": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "IMAP",
+                  "CalDAV",
+                  "CardDAV",
+                  "ManageSieve",
+                  "Maildir",
+                  "Takeout"
+                ],
+                "title": "Source",
+                "type": "string"
+              },
+              "provider": {
+                "enum": [
+                  "Gmail",
+                  "iCloud",
+                  "Yahoo",
+                  "Other"
+                ],
+                "title": "Provider",
+                "type": "string"
+              },
+              "email_address": {
+                "title": "Email Address",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "stage": {
+                "title": "Stage",
+                "type": "string"
+              },
+              "failure": {
+                "title": "Failure",
+                "type": "string"
+              },
+              "folders_created": {
+                "title": "Folders Created",
+                "type": "integer"
+              },
+              "messages_copied": {
+                "title": "Messages Copied",
+                "type": "integer"
+              },
+              "messages_skipped": {
+                "title": "Messages Skipped",
+                "type": "integer"
+              },
+              "messages_failed": {
+                "title": "Messages Failed",
+                "type": "integer"
+              },
+              "results": {
+                "items": {
+                  "$ref": "#/$defs/Result"
+                },
+                "title": "Results",
+                "type": "array"
+              },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "messages_found": {
+                "title": "Messages Found",
+                "type": "integer"
+              },
+              "messages_read": {
+                "title": "Messages Read",
+                "type": "integer"
+              },
+              "messages_written": {
+                "title": "Messages Written",
+                "type": "integer"
+              },
+              "seconds_left": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Seconds Left"
+              },
+              "retries_left": {
+                "title": "Retries Left",
+                "type": "integer"
+              },
+              "can_resume": {
+                "title": "Can Resume",
+                "type": "boolean"
+              },
+              "creation": {
+                "title": "Creation",
+                "type": "string"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Completed At"
+              }
+            },
+            "required": [
+              "name",
+              "account",
+              "source",
+              "provider",
+              "email_address",
+              "status",
+              "stage",
+              "failure",
+              "folders_created",
+              "messages_copied",
+              "messages_skipped",
+              "messages_failed",
+              "results",
+              "progress",
+              "messages_found",
+              "messages_read",
+              "messages_written",
+              "seconds_left",
+              "retries_left",
+              "can_resume",
+              "creation",
+              "completed_at"
+            ],
+            "title": "ProviderImport",
+            "type": "object"
+          },
+          "Result": {
+            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Emails",
+                  "Calendar events",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ProviderImport"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ProviderImportPage",
         "type": "object"
       },
       "errors": [

@@ -168,6 +168,7 @@ from suite.mail.api.mail import (
 )
 from suite.mail.api.provider_imports import (
     cancel_provider_import,
+    get_provider_import_history,
     get_provider_imports,
     resume_provider_import,
     start_provider_import,

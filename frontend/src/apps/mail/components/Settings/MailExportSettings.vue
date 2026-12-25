@@ -181,7 +181,7 @@ const isExportBlocked = computed(
 const exportError = computed(() => createMailExport.error?.message)
 const exportHref = computed(() => {
   if (ongoingExport.data?.name) return `/mail/mail-exchanges/${ongoingExport.data.name}`
-  return '/mail/mail-exchanges?operation=Export'
+  return '/mail/imports-exports?tab=export&kind=mail'
 })
 const exportLinkText = computed(() => {
   if (ongoingExport.data?.name) return __('Track status')

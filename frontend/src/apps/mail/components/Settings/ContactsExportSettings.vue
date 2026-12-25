@@ -153,7 +153,7 @@ const isExportBlocked = computed(
 const exportError = computed(() => createContactsExport.error?.message)
 const exportHref = computed(() => {
   if (ongoingExport.data?.name) return `/mail/contacts-exchanges/${ongoingExport.data.name}`
-  return '/mail/contacts-exchanges?operation=Export'
+  return '/mail/imports-exports?tab=export&kind=contacts'
 })
 const exportLinkText = computed(() => {
   if (ongoingExport.data?.name) return __('Track status')

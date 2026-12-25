@@ -56,7 +56,7 @@ export const registration: OwnerRegistration = {
         effects: { matches: matchingAccount, invalidates: ['mail.get_unsubscribe_options'] },
       }
     if (reference.id === 'create_calendar_import' || reference.id === 'create_calendar_export')
-      return { effects: { invalidates: ['mail.ongoing_calendar_exchange'] } }
+      return { effects: { invalidates: ['mail.ongoing_calendar_exchange', 'mail.exchange_list'] } }
     if (
       [
         'add_participant_identity',
@@ -219,7 +219,11 @@ export const registration: OwnerRegistration = {
         effects: { invalidates: ['mail.get_own_credentials', 'mail.get_member_credentials'] },
       }
     if (reference.kind === 'mutation' && reference.publicName?.startsWith('providerImports.'))
-      return { effects: { invalidates: ['mail.get_provider_imports'] } }
+      return {
+        effects: {
+          invalidates: ['mail.get_provider_imports', 'mail.get_provider_import_history'],
+        },
+      }
     if (reference.kind === 'mutation' && reference.publicName?.startsWith('admin.')) {
       if (reference.id === 'change_member_password') return { effects: 'none' }
       const domain = reference.publicName.startsWith('admin.domains.')

@@ -14,6 +14,18 @@ def get_provider_imports(account: str) -> provider_import.ProviderImports:
     }
 
 
+@frappe.whitelist()
+def get_provider_import_history(
+    status: provider_import.Status | None = None,
+    source: provider_import.SourceKind | None = None,
+    start: int = 0,
+    page_length: int = 100,
+) -> provider_import.ProviderImportPage:
+    return provider_import.get_history(
+        frappe.session.user, status=status, source=source, start=start, page_length=page_length
+    )
+
+
 @frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def start_provider_import(

@@ -157,7 +157,7 @@ socket.on('calendar_exchange_completed', onExchangeCompleted)
 onScopeDispose(() => socket.off('calendar_exchange_completed', onExchangeCompleted))
 const exportHref = computed(() => {
   if (ongoingExport.data?.name) return `/mail/calendar-exchanges/${ongoingExport.data.name}`
-  return '/mail/calendar-exchanges?operation=Export'
+  return '/mail/imports-exports?tab=export&kind=calendar'
 })
 const exportLinkText = computed(() => {
   if (ongoingExport.data?.name) return __('Track status')
