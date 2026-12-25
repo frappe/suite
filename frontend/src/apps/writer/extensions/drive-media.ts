@@ -45,8 +45,7 @@ export const DriveMedia = Extension.create<{ media: DocumentMedia | null }>({
 
 interface FollowedMedia {
   applied: string | null
-  /** The newest address of a picture that still shows the one before it. */
-  waiting: string | null
+  nextAddress: string | null
   bytes: string | null
   stop: () => void
 }
@@ -86,9 +85,9 @@ class MediaDisplay {
   private readonly reload = (event: Event): void => {
     if (!(event.target instanceof Element)) return
     const failed = this.shown.get(event.target)
-    if (!failed?.waiting) return
-    failed.applied = failed.waiting
-    failed.waiting = null
+    if (!failed?.nextAddress) return
+    failed.applied = failed.nextAddress
+    failed.nextAddress = null
     event.target.setAttribute('src', failed.applied)
   }
 
@@ -108,7 +107,7 @@ class MediaDisplay {
     const id = mediaNodeId(src, element.getAttribute('data-node'))
     if (!id) return
 
-    const followed: FollowedMedia = { applied: null, waiting: null, bytes: null, stop: () => {} }
+    const followed: FollowedMedia = { applied: null, nextAddress: null, bytes: null, stop: () => {} }
     this.shown.set(element, followed)
     this.scope.run(() => {
       const handle = this.media(id)
@@ -119,11 +118,11 @@ class MediaDisplay {
           if (shown === null) return
           if (status === 'refused') element.setAttribute('data-media-state', 'refused')
           else element.removeAttribute('data-media-state')
-          followed.waiting = null
+          followed.nextAddress = null
           if (element.getAttribute('src') === shown) return
           const bytes = handle.cacheKey.value
           if (status !== 'refused' && followed.bytes === bytes && isLoadedImage(element)) {
-            followed.waiting = shown
+            followed.nextAddress = shown
             return
           }
           followed.applied = shown

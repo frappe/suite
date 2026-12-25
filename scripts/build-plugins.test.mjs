@@ -83,12 +83,13 @@ test('a page that uses one name of an index does not load the rest of it', async
 })
 
 test('the build refuses to drop a module imported only for its effect', async (t) => {
-  const files = { 'main.ts': `import './install'`, 'install.ts': `window.installed = true` }
-
-  await assert.rejects(
-    bundle(t, files, (root) => [appSideEffects(root)]),
-    /\.\/install is imported only for its effect/,
-  )
+  for (const statement of [`import './install'`, `await import('./install')`]) {
+    const files = { 'main.ts': statement, 'install.ts': `window.installed = true` }
+    await assert.rejects(
+      bundle(t, files, (root) => [appSideEffects(root)]),
+      /\.\/install is imported only for its effect/,
+    )
+  }
 })
 
 test('a gzipped asset unpacks to the original bytes', async (t) => {

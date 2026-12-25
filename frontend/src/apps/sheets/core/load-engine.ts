@@ -3,7 +3,17 @@ import packedEngine from '@ironcalc/wasm/wasm_bg.wasm?gzipped-url'
 
 import { isDecompressionSupported } from '../utils/compress'
 
-export async function loadEngine(): Promise<InitOutput> {
+let loading: Promise<InitOutput> | undefined
+
+export function loadEngine(): Promise<InitOutput> {
+  loading ??= startEngine().catch((error: unknown) => {
+    loading = undefined
+    throw error
+  })
+  return loading
+}
+
+async function startEngine(): Promise<InitOutput> {
   if (!packedEngine || !isDecompressionSupported()) return init()
 
   const answer = await fetch(packedEngine)
