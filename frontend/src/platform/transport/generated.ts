@@ -1687,6 +1687,7 @@ export type AccountGetOutputAccount = {
   is_mail_directory_configured: boolean
   must_change_password: boolean
   security_enrollment_required: boolean
+  security_enrollment_deadline: string | null
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
@@ -1740,6 +1741,7 @@ export type AccountPatchOutput = {
   is_mail_directory_configured: boolean
   must_change_password: boolean
   security_enrollment_required: boolean
+  security_enrollment_deadline: string | null
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean

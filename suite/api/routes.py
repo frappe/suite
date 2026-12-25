@@ -101,6 +101,7 @@ class Account(TypedDict):
     is_mail_directory_configured: bool
     must_change_password: bool
     security_enrollment_required: bool
+    security_enrollment_deadline: str | None
     setup_required: bool
     needs_welcome: bool
     get_started_hidden: bool
@@ -507,12 +508,14 @@ def account_get() -> Account | None:
     from suite.suite_core.account_state import read
 
     lifecycle = read(row["name"])
+    deadline = security.grace_deadline(row["name"])
     suite_guest = row["name"] != "Administrator" and GUEST_ROLE in row.get("roles", [])
     configured = mail.is_directory_configured() and row["name"] != "Administrator" and not suite_guest
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
         "security_enrollment_required": security.is_enrollment_overdue(row["name"]),
+        "security_enrollment_deadline": deadline.isoformat() if deadline else None,
         "setup_required": bool(
             configured
             and (

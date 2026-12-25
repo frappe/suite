@@ -124,6 +124,7 @@ const net = vi.hoisted(() => {
     is_mail_directory_configured: false,
     must_change_password: false,
     security_enrollment_required: false,
+    security_enrollment_deadline: null,
     setup_required: false,
     needs_welcome: false,
     get_started_hidden: false,

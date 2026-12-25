@@ -579,6 +579,20 @@ class TestSignIn(IntegrationTestCase):
             self.assertEqual((row["state"], policy.user_security_state(self.user)), (state, state))
             self.assertEqual(row["enrolled_methods_count"], policy.enrolled_methods(self.user)["total"])
 
+    def test_the_account_carries_the_deadline_until_the_person_enrolls(self) -> None:
+        from suite.api.routes import account_get
+
+        def deadline() -> str | None:
+            with self.set_user(self.user):
+                return account_get()["security_enrollment_deadline"]
+
+        self.assertIsNone(deadline())
+        frappe.db.set_single_value("Suite Settings", {"mfa_policy": "Everyone", "mfa_grace_days": 7})
+        started = policy.ensure_grace_started(self.user)
+        self.assertEqual(deadline(), add_days(started, 7).isoformat())
+        self._enroll_authenticator()
+        self.assertIsNone(deadline())
+
     def test_the_admin_overview_counts_the_grace_days_already_used(self) -> None:
         frappe.db.set_single_value("Suite Settings", {"mfa_policy": "Everyone", "mfa_grace_days": 14})
         policy.ensure_grace_started(self.user)

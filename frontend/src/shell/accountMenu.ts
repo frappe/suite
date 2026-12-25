@@ -5,6 +5,7 @@ import type { AccountSheetArea, AreaDefinition } from '@/platform/contracts'
 import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
+import { setUpTwoFactor, useTwoFactorDeadline } from '@/shell/twoFactorDeadline'
 
 export function accountSheetAreas(areas: readonly AreaDefinition[]): AccountSheetArea[] {
   return areas.filter((area): area is AccountSheetArea => area.phonePlacement === 'account')
@@ -12,6 +13,7 @@ export function accountSheetAreas(areas: readonly AreaDefinition[]): AccountShee
 
 export function useAccountMenu(): ComputedRef<DropdownOptions> {
   const session = useSession()
+  const { due } = useTwoFactorDeadline()
 
   return computed<DropdownOptions>(() => {
     const user = session.user.value
@@ -42,6 +44,12 @@ export function useAccountMenu(): ComputedRef<DropdownOptions> {
         group: __('Go to'),
         hideLabel: true,
         options: [
+          {
+            label: __('Set up 2FA'),
+            icon: 'lucide-shield-alert',
+            condition: () => due.value !== null,
+            onClick: setUpTwoFactor,
+          },
           {
             label: __('Keyboard shortcuts'),
             icon: 'lucide-keyboard',

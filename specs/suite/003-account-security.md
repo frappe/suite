@@ -80,7 +80,8 @@ Allow a grace period in days, including zero for immediate enforcement. Time alr
 
 - Grace starts when a person first becomes subject to the requirement, including on
   promotion or account activation. Show the deadline at sign-in and in settings.
-  Signing in again does not restart it. Enrolled people always verify, even in grace.
+  During grace, mark the account avatar and offer setup in its menu. In the last three days, turn
+  the mark red and remind the person once a day in a toast. Signing in again does not restart it. Enrolled people always verify, even in grace.
 - The policy never forces `Administrator` to enroll, so one account can always get in to repair
   the site.
 - At the deadline, existing sessions also lose ordinary access until enrollment.

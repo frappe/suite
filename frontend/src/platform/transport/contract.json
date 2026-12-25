@@ -4085,6 +4085,17 @@
                 "title": "Security Enrollment Required",
                 "type": "boolean"
               },
+              "security_enrollment_deadline": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Security Enrollment Deadline"
+              },
               "setup_required": {
                 "title": "Setup Required",
                 "type": "boolean"
@@ -4114,6 +4125,7 @@
               "is_mail_directory_configured",
               "must_change_password",
               "security_enrollment_required",
+              "security_enrollment_deadline",
               "setup_required",
               "needs_welcome",
               "get_started_hidden",
@@ -4270,6 +4282,17 @@
             "title": "Security Enrollment Required",
             "type": "boolean"
           },
+          "security_enrollment_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Enrollment Deadline"
+          },
           "setup_required": {
             "title": "Setup Required",
             "type": "boolean"
@@ -4299,6 +4322,7 @@
           "is_mail_directory_configured",
           "must_change_password",
           "security_enrollment_required",
+          "security_enrollment_deadline",
           "setup_required",
           "needs_welcome",
           "get_started_hidden",
