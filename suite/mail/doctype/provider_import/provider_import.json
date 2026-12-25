@@ -31,13 +31,18 @@
   "messages_skipped",
   "column_failed",
   "messages_failed",
+  "section_items",
+  "results",
   "section_source",
+  "source",
   "provider",
   "email_address",
   "column_server",
   "host",
   "port",
+  "url",
   "password",
+  "file",
   "section_target",
   "user",
   "column_account",
@@ -78,7 +83,7 @@
    "fieldtype": "Select",
    "label": "Failure",
    "no_copy": 1,
-   "options": "\nProvider Refused\nIncomplete\nTimed Out\nUnexpected",
+   "options": "\nProvider Refused\nFile Refused\nIncomplete\nTimed Out\nUnexpected",
    "read_only": 1
   },
   {
@@ -86,7 +91,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Every message is read once and written once.",
+   "description": "Every message is read once and written once. An import without messages is halfway once it is read.",
    "fieldname": "progress",
    "fieldtype": "Percent",
    "in_list_view": 1,
@@ -236,24 +241,53 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.results",
+   "fieldname": "section_items",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "description": "Per type of item: how many were copied, were already in the account, and failed.",
+   "fieldname": "results",
+   "fieldtype": "JSON",
+   "label": "Results",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "section_source",
    "fieldtype": "Section Break",
    "label": "From"
   },
   {
-   "fieldname": "provider",
+   "default": "IMAP",
+   "description": "What the import reads. One import reads one source.",
+   "fieldname": "source",
    "fieldtype": "Select",
-   "label": "Provider",
-   "options": "Gmail\niCloud\nYahoo\nOther",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Source",
+   "options": "IMAP\nCalDAV\nCardDAV\nManageSieve\nMaildir\nTakeout",
    "reqd": 1,
    "set_only_once": 1
   },
   {
+   "depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\"].includes(doc.source)",
+   "description": "Gmail calendars and contacts come in a Takeout archive.",
+   "fieldname": "provider",
+   "fieldtype": "Select",
+   "label": "Provider",
+   "mandatory_depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\"].includes(doc.source)",
+   "options": "Gmail\niCloud\nYahoo\nOther",
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
    "fieldname": "email_address",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Email Address",
-   "reqd": 1,
+   "label": "Email Address or User Name",
+   "mandatory_depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
    "set_only_once": 1
   },
   {
@@ -261,17 +295,17 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.provider == \"Other\" || !doc.__islocal",
-   "description": "The IMAP server, reached over TLS. Named providers use their own.",
+   "depends_on": "eval:(doc.source == \"ManageSieve\" || (doc.source == \"IMAP\" && doc.provider == \"Other\")) || (!doc.__islocal && doc.host)",
+   "description": "The mail or filter server, reached over TLS. Named providers use their own.",
    "fieldname": "host",
    "fieldtype": "Data",
    "label": "Host",
-   "mandatory_depends_on": "eval:doc.provider == \"Other\"",
+   "mandatory_depends_on": "eval:(doc.source == \"ManageSieve\" || (doc.source == \"IMAP\" && doc.provider == \"Other\"))",
    "set_only_once": 1
   },
   {
-   "depends_on": "eval:doc.provider == \"Other\" || !doc.__islocal",
-   "description": "993 when left empty.",
+   "depends_on": "eval:(doc.source == \"ManageSieve\" || (doc.source == \"IMAP\" && doc.provider == \"Other\")) || (!doc.__islocal && doc.host)",
+   "description": "993 for IMAP and 4190 for ManageSieve when left empty.",
    "fieldname": "port",
    "fieldtype": "Int",
    "label": "Port",
@@ -279,12 +313,30 @@
    "set_only_once": 1
   },
   {
-   "depends_on": "eval:doc.__islocal",
+   "depends_on": "eval:[\"CalDAV\", \"CardDAV\"].includes(doc.source) && (doc.provider == \"Other\" || !doc.__islocal)",
+   "description": "The calendar or contacts server, starting with https://. Named providers use their own.",
+   "fieldname": "url",
+   "fieldtype": "Data",
+   "label": "URL",
+   "mandatory_depends_on": "eval:[\"CalDAV\", \"CardDAV\"].includes(doc.source) && doc.provider == \"Other\"",
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.__islocal && [\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
    "description": "The app password of the account at the provider. Deleted once the import is over.",
    "fieldname": "password",
    "fieldtype": "Password",
    "label": "Password",
-   "mandatory_depends_on": "eval:doc.__islocal",
+   "mandatory_depends_on": "eval:doc.__islocal && [\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
+   "no_copy": 1
+  },
+  {
+   "depends_on": "eval:[\"Maildir\", \"Takeout\"].includes(doc.source)",
+   "description": "A private .zip, .tgz or .tar.gz of a Maildir folder or a Google Takeout. Deleted once the import is over.",
+   "fieldname": "file",
+   "fieldtype": "Attach",
+   "label": "File",
+   "mandatory_depends_on": "eval:doc.__islocal && [\"Maildir\", \"Takeout\"].includes(doc.source)",
    "no_copy": 1
   },
   {
@@ -336,10 +388,10 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 13:00:00.000000",
+ "modified": "2026-12-25 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
- "name": "Mail Provider Import",
+ "name": "Provider Import",
  "owner": "Administrator",
  "permissions": [
   {

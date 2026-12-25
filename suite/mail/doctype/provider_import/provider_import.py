@@ -7,11 +7,13 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite.mail.provider_import.sources import get_source
+from suite.mail.provider_import import uploads
+from suite.mail.provider_import.sources import FILE_SOURCES, PRESETS, get_source
 
 
-class MailProviderImport(Document):
-    """One import of a provider account into a Suite account. Inserting it queues it."""
+class ProviderImport(Document):
+    """One import from a provider account or an uploaded archive into a Suite account. Inserting
+    it queues it."""
 
     def autoname(self) -> None:
         self.name = str(uuid7())
@@ -27,18 +29,25 @@ class MailProviderImport(Document):
             frappe.throw(_("Importing from another account is not available on this server."))
         if frappe.db.exists(self.doctype, {"account": self.account, "status": ["in", ACTIVE]}):
             frappe.throw(_("This account already has an import under way. Wait for it to finish."))
-        if not self.password:
+        if self.source in FILE_SOURCES:
+            self.flags.upload = uploads.find(self.file, {self.user, frappe.session.user})
+        elif not self.password:
             frappe.throw(_("Enter the app password of the account you are importing."))
         self.update({"status": "Queued", "stage": "", "failure": "", "retries": 0, "progress": 0})
 
     def after_insert(self) -> None:
         from suite.mail.provider_import.transfer import enqueue
 
+        if self.flags.upload:
+            uploads.attach(self.flags.upload, self.name)
         enqueue(self.name)
 
     def validate(self) -> None:
-        source = get_source(self.provider, self.email_address, self.host, self.port)
-        self.email_address, self.host, self.port = source.login, source.host, source.port
+        if self.source not in PRESETS:
+            self.provider = "Other"
+        source = get_source(self.source, self.provider, self.email_address, self.host, self.port, self.url)
+        self.update({"email_address": source.login, "host": source.host, "port": source.port})
+        self.update({"url": source.url, "file": self.file if source.is_file else None})
 
     def on_trash(self) -> None:
         from suite.mail.provider_import.transfer import forget_source

@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 // For license information, please see license.txt
 
-frappe.ui.form.on('Mail Provider Import', {
+frappe.ui.form.on('Provider Import', {
 	refresh(frm) {
 		if (frm.is_new() || !['Queued', 'In Progress'].includes(frm.doc.status)) return
 

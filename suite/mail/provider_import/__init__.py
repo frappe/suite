@@ -1,12 +1,15 @@
-"""Copies a person's mail from another provider straight into one of their accounts.
+"""Copies a person's mail, calendars, contacts or filters from elsewhere straight into one of
+their accounts.
 
-The person gives the email address and an app password of the account at the provider. A
-background job reads its folders and messages over IMAP into an archive on this server, then
-writes them into the Suite account through that person's own sign-in: no admin of either side
-takes part. Messages already in the account are skipped, so an import that failed part-way is
-resumed, never started over.
+One import reads one source: a mail server over IMAP, a calendar or contacts server over CalDAV
+or CardDAV, a filter server over ManageSieve, or an archive the person uploads, either a Maildir
+folder or a Google Takeout. For a server the person gives the name they sign in with and an app
+password. A background job reads the source into an archive on this server, then writes that
+into the Suite account through that person's own sign-in: no admin of either side takes part.
+Items already in the account are skipped, so an import that failed part-way is resumed, never
+started over.
 
-- An import is a ``Mail Provider Import`` row, and inserting one queues it: ``start`` does so
+- An import is a ``Provider Import`` row, and inserting one queues it: ``start`` does so
   for the person, and a System Manager can insert one for anyone from the desk. Both pass the
   same checks.
 - ``start`` and ``resume`` refuse with ``frappe.ValidationError`` when Vandelay has no build for
@@ -15,31 +18,38 @@ resumed, never started over.
   when the account or the import is not the person's own. Neither commits.
 - A row under way says how far it is: ``progress`` out of a hundred over the whole import, the
   messages found, read and written, and ``seconds_left`` for the step it is in, which is None
-  until that step has a pace to go by.
+  until that step has a pace to go by. Only a mail server can be counted before it is read: any
+  other source finds its messages as its read ends, and is halfway then.
+- A row that ended says in ``results`` what became of each type of item the import brought.
 - A failed import is queued again by ``retry`` until its ``retries`` reach its ``max_retries``;
   ``retries_left`` says how many of those remain. Resuming it by hand starts the count over.
 - ``cancel`` ends an import that is queued or running, and commits so its job sees it. Nobody
   deletes an import from here: a cancelled, failed or completed one stays as a record.
-- The archive and the encrypted provider password are deleted by the import itself as it
-  completes, is cancelled, or fails with no retries left. ``expire`` deletes what an import
-  left behind, and what a failed one with retries left still holds after a week.
+- The archive, the upload with what was extracted from it, and the encrypted provider password
+  are deleted by the import itself as it completes, is cancelled, fails with no retries left, or
+  its upload is refused. ``expire`` deletes what an import left behind, and what a failed one
+  with retries left still holds after a week. ``can_resume`` says whether a failed import can
+  still be resumed: one from an upload cannot once its upload is deleted.
 - ``run``, ``retry`` and ``expire`` are job entry points: they commit as they go.
 """
 
-from typing import TypedDict
+import json
+from typing import Literal, TypedDict
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import now_datetime, time_diff_in_seconds
 
-from suite.mail.provider_import.sources import PROVIDERS, Provider
+from suite.mail.provider_import.sources import FILE_SOURCES, PROVIDERS, Provider, SourceKind
 
 __all__ = [
     "PROVIDERS",
     "Provider",
     "ProviderImport",
     "ProviderImports",
+    "Result",
+    "SourceKind",
     "cancel",
     "expire",
     "fetch_tool",
@@ -51,10 +61,11 @@ __all__ = [
     "start",
 ]
 
-DOCTYPE = "Mail Provider Import"
+DOCTYPE = "Provider Import"
 FIELDS = (
     "name",
     "account",
+    "source",
     "provider",
     "email_address",
     "status",
@@ -64,6 +75,8 @@ FIELDS = (
     "messages_copied",
     "messages_skipped",
     "messages_failed",
+    "results",
+    "file",
     "progress",
     "messages_found",
     "messages_read",
@@ -76,9 +89,23 @@ FIELDS = (
 )
 
 
+Item = Literal["Emails", "Calendar events", "Contact cards", "Sieve scripts"]
+ITEMS: tuple[Item, ...] = ("Emails", "Calendar events", "Contact cards", "Sieve scripts")
+
+
+class Result(TypedDict):
+    """What became of the items of one type: copied, already in the account, or left behind."""
+
+    type: Item
+    copied: int
+    skipped: int
+    failed: int
+
+
 class ProviderImport(TypedDict):
     name: str
     account: str
+    source: SourceKind
     provider: Provider
     email_address: str
     status: str
@@ -88,12 +115,14 @@ class ProviderImport(TypedDict):
     messages_copied: int
     messages_skipped: int
     messages_failed: int
+    results: list[Result]
     progress: int
     messages_found: int
     messages_read: int
     messages_written: int
     seconds_left: int | None
     retries_left: int
+    can_resume: bool
     creation: str
     completed_at: str | None
 
@@ -140,17 +169,26 @@ def start(
     *,
     user: str,
     account: str,
-    provider: Provider,
-    email_address: str,
-    password: str,
+    source: SourceKind = "IMAP",
+    provider: Provider = "Other",
+    email_address: str | None = None,
+    password: str | None = None,
     host: str | None = None,
     port: int | None = None,
+    url: str | None = None,
+    file: str | None = None,
 ) -> ProviderImport:
-    """Queues an import of the provider account into ``account``, one of ``user``'s own."""
+    """Queues an import of ``source`` into ``account``, one of ``user``'s own.
+
+    A server takes the name and app password to sign in with, and its ``host`` and ``port`` or
+    its ``url`` when ``provider`` does not name it. An archive takes ``file``, the address of a
+    private file ``user`` uploaded.
+    """
 
     doc = frappe.new_doc(DOCTYPE)
-    doc.update({"user": user, "account": account, "provider": provider, "email_address": email_address})
-    doc.update({"host": host, "port": port, "password": password})
+    doc.update({"user": user, "account": account, "source": source, "provider": provider})
+    doc.update({"email_address": email_address, "password": password})
+    doc.update({"host": host, "port": port, "url": url, "file": file})
     doc.insert(ignore_permissions=True)
     return _shape(doc)
 
@@ -158,7 +196,8 @@ def start(
 def resume(*, user: str, name: str, password: str | None = None) -> ProviderImport:
     """Queues a failed import again, with a new provider password when one is given.
 
-    A password is required once the kept one is gone.
+    A password is required once the kept one is gone. An import from an upload is refused once
+    its upload is gone: the person starts a new one.
     """
 
     from suite.mail.provider_import import transfer
@@ -168,10 +207,14 @@ def resume(*, user: str, name: str, password: str | None = None) -> ProviderImpo
         frappe.throw(_("Only an import that failed can be resumed."))
     if not is_available():
         frappe.throw(_("Importing from another account is not available on this server."))
-    if password:
+    if password and doc.source not in FILE_SOURCES:
         doc.password = password
-    elif not doc.get_password("password", raise_exception=False):
-        frappe.throw(_("Enter the app password again: Suite no longer has it."))
+    elif not transfer.has_source(doc):
+        frappe.throw(
+            _("Suite no longer has the file. Start a new import and upload it again.")
+            if doc.source in FILE_SOURCES
+            else _("Enter the app password again: Suite no longer has it.")
+        )
     doc.update({"status": "Queued", "retries": 0})
     doc.save(ignore_permissions=True)
     transfer.enqueue(doc.name)
@@ -232,8 +275,9 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
     return ProviderImport(
         name=row.get("name"),
         account=row.get("account"),
+        source=row.get("source") or "IMAP",
         provider=row.get("provider"),
-        email_address=row.get("email_address"),
+        email_address=row.get("email_address") or "",
         status=row.get("status"),
         stage=row.get("stage") or "",
         failure=row.get("failure") or "",
@@ -241,6 +285,7 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         messages_copied=row.get("messages_copied") or 0,
         messages_skipped=row.get("messages_skipped") or 0,
         messages_failed=row.get("messages_failed") or 0,
+        results=_results(row),
         progress=int(row.get("progress") or 0),
         messages_found=row.get("messages_found") or 0,
         messages_read=row.get("messages_read") or 0,
@@ -251,6 +296,25 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         retries_left=max((row.get("max_retries") or 0) - (row.get("retries") or 0), 0)
         if row.get("status") == "Failed"
         else 0,
+        can_resume=row.get("status") == "Failed"
+        and (row.get("source") not in FILE_SOURCES or bool(row.get("file"))),
         creation=str(row.get("creation")),
         completed_at=str(completed_at) if completed_at else None,
     )
+
+
+def _results(row: Document | frappe._dict) -> list[Result]:
+    """What became of each type of item. An import that ended before results were kept by type
+    brought mail alone, so its message counts stand for them."""
+
+    kept = row.get("results")
+    if kept:
+        return json.loads(kept) if isinstance(kept, str) else list(kept)
+    return [
+        Result(
+            type="Emails",
+            copied=row.get("messages_copied") or 0,
+            skipped=row.get("messages_skipped") or 0,
+            failed=row.get("messages_failed") or 0,
+        )
+    ]

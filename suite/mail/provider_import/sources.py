@@ -1,66 +1,182 @@
-"""Where a provider import reads from: the providers Suite names and the mail server of each."""
+"""Where a provider import reads from: the kinds of source, the providers Suite names, and the
+server of each."""
 
 import ipaddress
 import re
 import socket
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 import frappe
 from frappe import _
 from frappe.utils import validate_email_address
 
+SourceKind = Literal["IMAP", "CalDAV", "CardDAV", "ManageSieve", "Maildir", "Takeout"]
 Provider = Literal["Gmail", "iCloud", "Yahoo", "Other"]
+SOURCES: tuple[SourceKind, ...] = ("IMAP", "CalDAV", "CardDAV", "ManageSieve", "Maildir", "Takeout")
 PROVIDERS: tuple[Provider, ...] = ("Gmail", "iCloud", "Yahoo", "Other")
-HOSTS: dict[Provider, str] = {
-    "Gmail": "imap.gmail.com",
-    "iCloud": "imap.mail.me.com",
-    "Yahoo": "imap.mail.yahoo.com",
+FILE_SOURCES: tuple[SourceKind, ...] = ("Maildir", "Takeout")
+DAV_SOURCES: tuple[SourceKind, ...] = ("CalDAV", "CardDAV")
+PRESETS: dict[SourceKind, dict[Provider, str]] = {
+    "IMAP": {"Gmail": "imap.gmail.com", "iCloud": "imap.mail.me.com", "Yahoo": "imap.mail.yahoo.com"},
+    "CalDAV": {"iCloud": "https://caldav.icloud.com", "Yahoo": "https://caldav.calendar.yahoo.com"},
+    "CardDAV": {"iCloud": "https://contacts.icloud.com", "Yahoo": "https://carddav.address.yahoo.com"},
 }
-DEFAULT_PORT = 993
+DEFAULT_PORTS: dict[SourceKind, int] = {"IMAP": 993, "ManageSieve": 4190}
+SCHEMES: dict[SourceKind, str] = {"IMAP": "imaps", "ManageSieve": "sieve"}
+OBJECTS: dict[SourceKind, str] = {
+    "IMAP": "mailbox,email",
+    "CalDAV": "calendar,calendarevent",
+    "CardDAV": "addressbook,contactcard",
+    "ManageSieve": "sievescript",
+    "Maildir": "mailbox,email",
+    "Takeout": "mailbox,email,calendar,calendarevent,addressbook,contactcard",
+}
+HTTPS_PORT = 443
 HOST_PATTERN = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
+LOGIN_PATTERN = re.compile(r"^[^\s\x00-\x1f\x7f]{1,254}$")
+URL_PATTERN = re.compile(r"^https://[!-~]+$")
 
 
 @dataclass(frozen=True)
 class Source:
-    """A mail server reached over IMAP with TLS, and the sign-in name used there."""
+    """What one import reads: a server and the sign-in name used there, or a folder of files.
 
-    host: str
-    port: int
-    login: str
+    A mail or filter server is named by ``host`` and ``port``, a calendar or contacts server by
+    ``url``, and an uploaded archive by ``path``, where it was extracted.
+    """
+
+    kind: SourceKind
+    login: str = ""
+    host: str = ""
+    port: int = 0
+    url: str = ""
+    path: str = ""
 
     @property
-    def url(self) -> str:
-        return f"imaps://{self.host}:{self.port}"
+    def is_file(self) -> bool:
+        return self.kind in FILE_SOURCES
+
+    @property
+    def is_counted(self) -> bool:
+        """Whether Vandelay can count what a read would bring, and say how far a read is."""
+
+        return self.kind == "IMAP"
+
+    @property
+    def address(self) -> str:
+        """The server as Vandelay is told it: always one that speaks TLS."""
+
+        if self.kind in SCHEMES:
+            return f"{SCHEMES[self.kind]}://{self.host}:{self.port}"
+        return self.url
+
+    @property
+    def arguments(self) -> list[str]:
+        """What tells Vandelay to read this source."""
+
+        command = ["import", self.kind.lower()]
+        if self.is_file:
+            return [*command, self.path]
+        return [*command, f"--url={self.address}", f"--auth-basic={self.login}"]
+
+    @property
+    def objects(self) -> str:
+        """The types of item this source brings, as Vandelay names them when it writes."""
+
+        return OBJECTS[self.kind]
 
 
 def get_source(
-    provider: Provider, email_address: str, host: str | None = None, port: int | None = None
+    kind: SourceKind,
+    provider: Provider,
+    login: str | None = None,
+    host: str | None = None,
+    port: int | None = None,
+    url: str | None = None,
 ) -> Source:
-    """The server ``provider`` names, or the given one for ``Other``.
+    """The server ``provider`` names for ``kind``, the given one for ``Other``, or an upload.
 
-    Refuses a provider Suite does not name, a malformed email address or server name, and a
-    server that is not on the public internet: the import connects from Suite's own network, so
-    a private address would let a person reach what only Suite may.
+    Refuses a kind or provider Suite does not name, a malformed sign-in name, server name or
+    address, and a server that is not on the public internet: the import connects from Suite's
+    own network, so a private address would let a person reach what only Suite may.
     """
 
+    if kind not in SOURCES:
+        frappe.throw(_("Choose what to import."))
+    if kind in FILE_SOURCES:
+        return Source(kind)
     if provider not in PROVIDERS:
-        frappe.throw(_("Choose a provider to import from."))
-    login = validate_email_address((email_address or "").strip())
-    if not login:
-        frappe.throw(_("Enter the email address you sign in with at {0}.").format(provider))
+        frappe.throw(_("Choose where to import from."))
+    login = get_login(provider, login)
     if provider != "Other":
-        return Source(HOSTS[provider], DEFAULT_PORT, login)
+        return get_preset(kind, provider, login)
+    if kind in DAV_SOURCES:
+        return Source(kind, login, url=get_public_url(url))
+    host, port = get_public_host(kind, host, port)
+    return Source(kind, login, host, port)
 
+
+def get_login(provider: Provider, login: str | None) -> str:
+    """The name to sign in with: an email address, or any user name at a server of one's own."""
+
+    login = (login or "").strip()
+    if provider == "Other" and LOGIN_PATTERN.match(login):
+        return login
+    address = validate_email_address(login)
+    if not address:
+        frappe.throw(_("Enter the email address or user name you sign in with there."))
+    return address
+
+
+def get_preset(kind: SourceKind, provider: Provider, login: str) -> Source:
+    server = PRESETS.get(kind, {}).get(provider)
+    if not server:
+        frappe.throw(
+            _(
+                "Calendars and contacts from {0} can't be imported this way. Use a Google Takeout archive."
+            ).format(provider)
+        )
+    if kind in DAV_SOURCES:
+        return Source(kind, login, url=server)
+    return Source(kind, login, server, DEFAULT_PORTS[kind])
+
+
+def get_public_host(kind: SourceKind, host: str | None, port: int | None) -> tuple[str, int]:
     host = (host or "").strip().lower()
-    port = int(port or DEFAULT_PORT)
+    port = int(port or DEFAULT_PORTS[kind])
     if not HOST_PATTERN.match(host) or not 0 < port < 65536:
-        frappe.throw(_("Enter the name of the IMAP server, such as imap.example.com."))
+        frappe.throw(_("Enter the name of the server, such as mail.example.com."))
     if not is_public_host(host, port):
-        frappe.throw(_("{0} is not a mail server Suite can reach.").format(host))
-    return Source(host, port, login)
+        frappe.throw(_("{0} is not a server Suite can reach.").format(host))
+    return host, port
+
+
+def get_public_url(url: str | None) -> str:
+    """An ``https`` address with no sign-in inside it, on a server on the public internet."""
+
+    url = (url or "").strip()
+    try:
+        parts = urlsplit(url)
+        host, port = (parts.hostname or "").lower(), parts.port or HTTPS_PORT
+    except ValueError:
+        parts, host, port = None, "", 0
+    malformed = (
+        not URL_PATTERN.match(url)
+        or parts is None
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+        or not HOST_PATTERN.match(host)
+    )
+    if malformed:
+        frappe.throw(_("Enter the address of the server, starting with https://."))
+    if not is_public_host(host, port):
+        frappe.throw(_("{0} is not a server Suite can reach.").format(host))
+    return url
 
 
 def is_public_host(host: str, port: int) -> bool:

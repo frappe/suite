@@ -13157,6 +13157,18 @@
                 "title": "Account",
                 "type": "string"
               },
+              "source": {
+                "enum": [
+                  "IMAP",
+                  "CalDAV",
+                  "CardDAV",
+                  "ManageSieve",
+                  "Maildir",
+                  "Takeout"
+                ],
+                "title": "Source",
+                "type": "string"
+              },
               "provider": {
                 "enum": [
                   "Gmail",
@@ -13199,6 +13211,13 @@
                 "title": "Messages Failed",
                 "type": "integer"
               },
+              "results": {
+                "items": {
+                  "$ref": "#/$defs/Result"
+                },
+                "title": "Results",
+                "type": "array"
+              },
               "progress": {
                 "title": "Progress",
                 "type": "integer"
@@ -13230,6 +13249,10 @@
                 "title": "Retries Left",
                 "type": "integer"
               },
+              "can_resume": {
+                "title": "Can Resume",
+                "type": "boolean"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -13249,6 +13272,7 @@
             "required": [
               "name",
               "account",
+              "source",
               "provider",
               "email_address",
               "status",
@@ -13258,16 +13282,53 @@
               "messages_copied",
               "messages_skipped",
               "messages_failed",
+              "results",
               "progress",
               "messages_found",
               "messages_read",
               "messages_written",
               "seconds_left",
               "retries_left",
+              "can_resume",
               "creation",
               "completed_at"
             ],
             "title": "ProviderImport",
+            "type": "object"
+          },
+          "Result": {
+            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Emails",
+                  "Calendar events",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
             "type": "object"
           }
         },
@@ -13317,6 +13378,18 @@
             "title": "Account",
             "type": "string"
           },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "provider": {
             "enum": [
               "Gmail",
@@ -13328,12 +13401,26 @@
             "type": "string"
           },
           "email_address": {
-            "title": "Email Address",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Address"
           },
           "password": {
-            "title": "Password",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
           },
           "host": {
             "anyOf": [
@@ -13356,18 +13443,75 @@
               }
             ],
             "title": "Port"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
           }
         },
         "required": [
           "account",
-          "provider",
-          "email_address",
-          "password"
+          "source"
         ],
         "title": "StartInput",
         "type": "object"
       },
       "output": {
+        "$defs": {
+          "Result": {
+            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Emails",
+                  "Calendar events",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
         "properties": {
           "name": {
             "title": "Name",
@@ -13375,6 +13519,18 @@
           },
           "account": {
             "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
             "type": "string"
           },
           "provider": {
@@ -13419,6 +13575,13 @@
             "title": "Messages Failed",
             "type": "integer"
           },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/Result"
+            },
+            "title": "Results",
+            "type": "array"
+          },
           "progress": {
             "title": "Progress",
             "type": "integer"
@@ -13450,6 +13613,10 @@
             "title": "Retries Left",
             "type": "integer"
           },
+          "can_resume": {
+            "title": "Can Resume",
+            "type": "boolean"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13469,6 +13636,7 @@
         "required": [
           "name",
           "account",
+          "source",
           "provider",
           "email_address",
           "status",
@@ -13478,12 +13646,14 @@
           "messages_copied",
           "messages_skipped",
           "messages_failed",
+          "results",
           "progress",
           "messages_found",
           "messages_read",
           "messages_written",
           "seconds_left",
           "retries_left",
+          "can_resume",
           "creation",
           "completed_at"
         ],
@@ -13535,6 +13705,43 @@
         "type": "object"
       },
       "output": {
+        "$defs": {
+          "Result": {
+            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Emails",
+                  "Calendar events",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
         "properties": {
           "name": {
             "title": "Name",
@@ -13542,6 +13749,18 @@
           },
           "account": {
             "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
             "type": "string"
           },
           "provider": {
@@ -13586,6 +13805,13 @@
             "title": "Messages Failed",
             "type": "integer"
           },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/Result"
+            },
+            "title": "Results",
+            "type": "array"
+          },
           "progress": {
             "title": "Progress",
             "type": "integer"
@@ -13617,6 +13843,10 @@
             "title": "Retries Left",
             "type": "integer"
           },
+          "can_resume": {
+            "title": "Can Resume",
+            "type": "boolean"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13636,6 +13866,7 @@
         "required": [
           "name",
           "account",
+          "source",
           "provider",
           "email_address",
           "status",
@@ -13645,12 +13876,14 @@
           "messages_copied",
           "messages_skipped",
           "messages_failed",
+          "results",
           "progress",
           "messages_found",
           "messages_read",
           "messages_written",
           "seconds_left",
           "retries_left",
+          "can_resume",
           "creation",
           "completed_at"
         ],
@@ -13691,6 +13924,43 @@
         "type": "object"
       },
       "output": {
+        "$defs": {
+          "Result": {
+            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Emails",
+                  "Calendar events",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
         "properties": {
           "name": {
             "title": "Name",
@@ -13698,6 +13968,18 @@
           },
           "account": {
             "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
             "type": "string"
           },
           "provider": {
@@ -13742,6 +14024,13 @@
             "title": "Messages Failed",
             "type": "integer"
           },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/Result"
+            },
+            "title": "Results",
+            "type": "array"
+          },
           "progress": {
             "title": "Progress",
             "type": "integer"
@@ -13773,6 +14062,10 @@
             "title": "Retries Left",
             "type": "integer"
           },
+          "can_resume": {
+            "title": "Can Resume",
+            "type": "boolean"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -13792,6 +14085,7 @@
         "required": [
           "name",
           "account",
+          "source",
           "provider",
           "email_address",
           "status",
@@ -13801,12 +14095,14 @@
           "messages_copied",
           "messages_skipped",
           "messages_failed",
+          "results",
           "progress",
           "messages_found",
           "messages_read",
           "messages_written",
           "seconds_left",
           "retries_left",
+          "can_resume",
           "creation",
           "completed_at"
         ],

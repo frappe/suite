@@ -1,4 +1,4 @@
-"""Contracts for a person's imports of their mail from another provider."""
+"""Contracts for a person's imports of their mail, calendars, contacts and filters from elsewhere."""
 
 from collections.abc import Callable
 from typing import NotRequired, TypedDict
@@ -8,15 +8,18 @@ import frappe
 from suite.composition.http import Route, RouteKind
 from suite.mail.api import provider_imports as handlers
 from suite.mail.http.shapes import AccountInput
-from suite.mail.provider_import import Provider, ProviderImport, ProviderImports
+from suite.mail.provider_import import Provider, ProviderImport, ProviderImports, SourceKind
 
 
 class StartInput(AccountInput):
-    provider: Provider
-    email_address: str
-    password: str
+    source: SourceKind
+    provider: NotRequired[Provider]
+    email_address: NotRequired[str | None]
+    password: NotRequired[str | None]
     host: NotRequired[str | None]
     port: NotRequired[int | None]
+    url: NotRequired[str | None]
+    file: NotRequired[str | None]
 
 
 class ResumeInput(TypedDict):

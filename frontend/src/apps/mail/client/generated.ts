@@ -4960,6 +4960,7 @@ const operationRenewMemberSuiteLogin: MutationRef<
 export type GetProviderImportsOutputProviderImport = {
   name: string
   account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
   email_address: string
   status: string
@@ -4969,14 +4970,23 @@ export type GetProviderImportsOutputProviderImport = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  results: Array<GetProviderImportsOutputResult>
   progress: number
   messages_found: number
   messages_read: number
   messages_written: number
   seconds_left: number | null
   retries_left: number
+  can_resume: boolean
   creation: string
   completed_at: string | null
+}
+
+export type GetProviderImportsOutputResult = {
+  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
 }
 
 export type GetProviderImportsInput = { account: string }
@@ -5008,18 +5018,29 @@ const operationGetProviderImports: QueryRef<
   loadValidators: async () => (await import('./validators')).operationGetProviderImports,
 }
 
+export type StartProviderImportOutputResult = {
+  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
 export type StartProviderImportInput = {
   account: string
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address: string
-  password: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider?: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address?: string | null
+  password?: string | null
   host?: string | null
   port?: number | null
+  url?: string | null
+  file?: string | null
 }
 
 export type StartProviderImportOutput = {
   name: string
   account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
   email_address: string
   status: string
@@ -5029,12 +5050,14 @@ export type StartProviderImportOutput = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  results: Array<StartProviderImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
   messages_written: number
   seconds_left: number | null
   retries_left: number
+  can_resume: boolean
   creation: string
   completed_at: string | null
 }
@@ -5061,11 +5084,19 @@ const operationStartProviderImport: MutationRef<
   loadValidators: async () => (await import('./validators')).operationStartProviderImport,
 }
 
+export type ResumeProviderImportOutputResult = {
+  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
 export type ResumeProviderImportInput = { name: string; password?: string | null }
 
 export type ResumeProviderImportOutput = {
   name: string
   account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
   email_address: string
   status: string
@@ -5075,12 +5106,14 @@ export type ResumeProviderImportOutput = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  results: Array<ResumeProviderImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
   messages_written: number
   seconds_left: number | null
   retries_left: number
+  can_resume: boolean
   creation: string
   completed_at: string | null
 }
@@ -5107,11 +5140,19 @@ const operationResumeProviderImport: MutationRef<
   loadValidators: async () => (await import('./validators')).operationResumeProviderImport,
 }
 
+export type CancelProviderImportOutputResult = {
+  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
 export type CancelProviderImportInput = { name: string }
 
 export type CancelProviderImportOutput = {
   name: string
   account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
   email_address: string
   status: string
@@ -5121,12 +5162,14 @@ export type CancelProviderImportOutput = {
   messages_copied: number
   messages_skipped: number
   messages_failed: number
+  results: Array<CancelProviderImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
   messages_written: number
   seconds_left: number | null
   retries_left: number
+  can_resume: boolean
   creation: string
   completed_at: string | null
 }

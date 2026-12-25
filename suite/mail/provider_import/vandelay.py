@@ -1,4 +1,4 @@
-"""Runs Vandelay, which reads a mailbox into a local archive and writes an archive into an account.
+"""Runs Vandelay, which reads a source into a local archive and writes an archive into an account.
 
 Vandelay is a separate program (github.com/stalwartlabs/vandelay). Suite keeps one pinned release
 of it in ``bin/`` at the root of the app: fetched when the app is installed, and again by whatever
@@ -145,24 +145,33 @@ def count(
 ) -> Run:
     """Counts the folders and messages a read of ``source`` would bring, without reading them."""
 
-    return _run([*_from(source), "--dry-run"], password, archive, timeout, watch=watch)
+    return _run([*source.arguments, "--dry-run"], password, archive, timeout, watch=watch)
 
 
 def read(
     source: Source, password: str, archive: str, *, timeout: float, watch: Callable[[int], None] | None = None
 ) -> Run:
-    """Reads the folders and messages of ``source`` into ``archive``.
+    """Reads what ``source`` holds into ``archive``.
 
     ``watch`` hears how many messages this run has read so far, every few seconds and at the end.
+    Only a source that is counted logs them: any other is heard as nothing read until it ends.
     """
 
-    return _run([*_from(source), "-vv"], password, archive, timeout, count_fetched, watch)
+    if not source.is_counted:
+        return _run(source.arguments, password, archive, timeout, watch=watch)
+    return _run([*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch)
 
 
 def write(
-    target: Target, password: str, archive: str, *, timeout: float, watch: Callable[[int], None] | None = None
+    target: Target,
+    password: str,
+    archive: str,
+    *,
+    objects: str,
+    timeout: float,
+    watch: Callable[[int], None] | None = None,
 ) -> Run:
-    """Writes the folders and messages of ``archive`` into ``target``, skipping what is there.
+    """Writes the ``objects`` of ``archive`` into ``target``, skipping what is there.
 
     ``watch`` hears how many messages this run has copied so far, every few seconds and at the end.
     """
@@ -172,7 +181,7 @@ def write(
         f"--url={target.url}",
         f"--auth-basic={target.login}",
         f"--account-id={target.account}",
-        "--objects=mailbox,email",
+        f"--objects={objects}",
         "-vv",
     ]
     if not target.verify_ssl:
@@ -192,10 +201,6 @@ def count_fetched(line: str) -> int:
 
 def count_uploaded(line: str) -> int:
     return 1 if UPLOADED.match(line) else 0
-
-
-def _from(source: Source) -> list[str]:
-    return ["import", "imap", f"--url={source.url}", f"--auth-basic={source.login}"]
 
 
 def _run(
