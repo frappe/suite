@@ -129,6 +129,10 @@ export default defineConfig(({ mode }) => ({
     alias: [
       { find: '@', replacement: path.resolve(__dirname, 'frontend/src') },
       {
+        find: './fonts/Inter/inter.css',
+        replacement: path.resolve(__dirname, 'frontend/src/platform/fonts/inter.css'),
+      },
+      {
         find: 'tailwind.config.js',
         replacement: path.resolve(__dirname, 'tailwind.config.js'),
       },

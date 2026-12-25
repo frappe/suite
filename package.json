@@ -50,6 +50,7 @@
     "knip:root": "knip --workspace .",
     "knip:e2e": "knip --workspace e2e",
     "lint:anti-slop": "oxlint --disable-nested-config .",
+    "test:fonts": "node --test scripts/subset-fonts.test.mjs",
     "test:anti-slop": "node --test tools/oxlint/anti-slop.test.mjs"
   },
   "dependencies": {
