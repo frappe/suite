@@ -1,11 +1,12 @@
-# Temporary: Drive's runners with a benchmark image. No runner waits for the next of Docker's five-second checks,
-# and the workspace is the image's, which has the packages in it.
+# Temporary: Drive's runners with a benchmark image. No runner waits for the next of Docker's five-second checks, and the
+# workspace is the image's, which has the packages in it. They ask for little, so that everybody's CI has room beside them
+# and goes before them.
 githubConfigUrl: https://github.com/frappe/suite
 githubConfigSecret: arc-github-app
 
 runnerScaleSetName: suite-e2e-bench
 minRunners: 0
-maxRunners: 4
+maxRunners: 14
 
 controllerServiceAccount:
   namespace: arc-ax102-system
@@ -44,8 +45,8 @@ template:
           periodSeconds: 1
         resources:
           requests:
-            cpu: 250m
-            memory: 512Mi
+            cpu: 50m
+            memory: 256Mi
           limits:
             cpu: "4"
             memory: 2Gi
@@ -68,8 +69,8 @@ template:
             value: "120"
         resources:
           requests:
-            cpu: "2"
-            memory: 6Gi
+            cpu: 200m
+            memory: 3Gi
           limits:
             cpu: "10"
             memory: 13Gi

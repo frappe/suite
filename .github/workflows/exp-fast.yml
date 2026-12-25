@@ -1,45 +1,17 @@
 name: Exp fast
-# Every job works out for itself which tests the change can reach, so none waits for a plan. As many runners as pr.yml takes:
-# one slim, one ARM, three x64 and four of our box.
+# Every job works out for itself which tests the change can reach, so none waits for a plan. All of them run on our server:
+# seven jobs, of which the E2E ones that the change leaves without tests end at once.
 on:
   push:
-    branches: ["exp/fast"]
+    branches: ["exp/fast", "exp/fast-*"]
 permissions:
   contents: read
 concurrency:
-  group: exp-fast
+  group: ${{ github.ref }}
   cancel-in-progress: true
 env:
   BUNDLES_FROM_BUILD: "1"
 jobs:
-  python:
-    name: Python lint
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-    steps:
-      - &checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-          filter: blob:none
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/wayfinder/
-            !/suite/locale/main.pot
-            !/suite/mail/docs/
-      - &affected
-        name: What the change reaches
-        run: node .github/scripts/ci/impact/affected.mjs
-      - &python-slot
-        id: python-slot
-        run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'python' }} | grep python | tee -a "$GITHUB_OUTPUT" || true
-      # A small change leaves a runner idle that does this in half the time.
-      - &python-checks
-        if: steps.python-slot.outputs.python
-        run: CHECKS="python_tools ruff ci_scripts dependencies" bash .github/scripts/ci/checks.sh
-
   types:
     name: Types
     runs-on: suite-e2e-bench
@@ -49,7 +21,9 @@ jobs:
         # The image's copy still leaves out the fonts, which their tests read, until it is built again.
         run: bash <(sed "s# '!/suite/public/drive/fonts/'##" /opt/ci/checkout.sh)
       - parallel:
-          - *affected
+          - &affected
+            name: What the change reaches
+            run: node .github/scripts/ci/impact/affected.mjs
           - run: bash .github/scripts/ci/install-node-modules.sh
       - uses: actions/cache@v6
         with:
@@ -64,19 +38,6 @@ jobs:
       # After the types and not beside them, because together they take more memory than the box gives a runner.
       - if: ${{ !cancelled() }}
         run: CHECKS="oxlint eslint formatting" bash .github/scripts/ci/checks.sh
-
-  lint:
-    name: Bundle budget
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - &node
-        run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-      - run: bash .github/scripts/ci/install-node-modules.sh
-      - run: bash .github/scripts/ci/checks.sh
-        env:
-          CHECKS: bundle_budget
 
   units:
     name: Build and frontend tests
@@ -144,96 +105,65 @@ jobs:
       - if: ${{ !cancelled() }}
         run: CHECKS="policy typecheck_e2e" bash .github/scripts/ci/checks.sh
 
-  build:
-    name: E2E arm
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 12
+  lint:
+    name: Bundle budget, Python and audits
+    runs-on: suite-e2e-bench
+    timeout-minutes: 10
     steps:
-      - *checkout
-      - *node
-      - uses: ./.github/actions/runtime
+      - *box-checkout
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
-      - &slot
-        id: slot
-        run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'arm' }} | tee -a "$GITHUB_OUTPUT"
-      - &seed
-        id: seed
-        if: steps.slot.outputs.suite || steps.slot.outputs.checks
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/pilot
-          key: bench-seed-v2-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
       # Alone, because one of these tests has 50 ms.
       - run: node --test 'realtime/*.test.js'
-      - &bench
-        if: steps.slot.outputs.suite || steps.slot.outputs.checks
-        run: "[[ -d ~/pilot ]] || bash .github/scripts/ci/seed.sh"
-      - &save-bench
-        if: (steps.slot.outputs.suite || steps.slot.outputs.checks) && steps.seed.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/pilot
-          key: ${{ steps.seed.outputs.cache-primary-key }}
-      - &keys
-        id: keys
-        if: steps.slot.outputs.suite || steps.slot.outputs.mail || steps.slot.outputs.checks
-        run: bash .github/scripts/ci/site-keys.sh ${{ steps.slot.outputs.suite == 'meet' && 'meet' || '' }} >> "$GITHUB_OUTPUT"
-      - &caches
-        parallel:
-          - uses: actions/cache@v6
-            if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
-            with:
-              path: ~/.cache/mariadb
-              key: ${{ steps.keys.outputs.mariadb }}
-          - uses: actions/cache@v6
-            if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
-            with:
-              path: ~/.cache/frappe-site
-              key: ${{ steps.keys.outputs.frappe_site }}
-          - uses: actions/cache@v6
-            if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
-            with:
-              path: ~/.cache/bench-sites
-              key: ${{ steps.keys.outputs.sites }}
-          - uses: actions/cache@v6
-            if: steps.slot.outputs.suite == 'meet'
-            with:
-              path: ~/flock
-              key: ${{ steps.keys.outputs.flock }}
-      - &e2e
-        if: steps.slot.outputs.suite
-        run: E2E_ONLY="$RUNNER_TEMP/only-${{ steps.slot.outputs.suite }}" bash .github/scripts/ci/e2e.sh ${{ steps.slot.outputs.suite }} ${{ steps.slot.outputs.shard }}
-        env:
-          E2E_PROJECTS: ${{ steps.slot.outputs.suite == 'meet' && 'chromium' || '' }}
       - if: ${{ !cancelled() }}
-        run: CHECKS="semgrep_tools semgrep knip audit" bash .github/scripts/ci/checks.sh
+        run: CHECKS="bundle_budget python_tools ruff ci_scripts dependencies semgrep_tools semgrep knip audit" bash .github/scripts/ci/checks.sh
 
-  e2e:
+  box:
     name: E2E ${{ matrix.slot }}
     strategy:
       fail-fast: false
       matrix:
-        slot: [x64-1, x64-2]
-    runs-on: ubuntu-26.04
+        slot: [box, two, three]
+    runs-on: suite-e2e-bench
     timeout-minutes: 12
     steps:
-      - *checkout
-      - *node
+      - *box-checkout
       - uses: ./.github/actions/runtime
       - *affected
-      - *slot
-      - *python-slot
-      - *python-checks
-      - *seed
-      - *bench
-      - *save-bench
-      - *keys
-      - *caches
-      - *e2e
-      - id: site
-        if: steps.slot.outputs.checks
+      - id: slot
+        run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot }} | tee -a "$GITHUB_OUTPUT"
+      - id: keys
+        if: steps.slot.outputs.suite || steps.slot.outputs.mail || steps.slot.outputs.checks
+        run: bash .github/scripts/ci/site-keys.sh ${{ steps.slot.outputs.suite == 'meet' && 'meet' || '' }} | bash .github/scripts/ci/baked.sh >> "$GITHUB_OUTPUT"
+      - parallel:
+          - if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
+            uses: actions/cache@v6
+            with:
+              path: ~/.cache/mariadb
+              key: ${{ steps.keys.outputs.mariadb }}
+          - if: steps.keys.outputs.sites && !steps.slot.outputs.checks
+            uses: actions/cache@v6
+            with:
+              path: ~/.cache/bench-sites
+              key: ${{ steps.keys.outputs.sites }}
+      - if: steps.keys.outputs.frappe_site && steps.keys.outputs.sites && !steps.slot.outputs.checks
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/frappe-site
+          key: ${{ steps.keys.outputs.frappe_site }}
+      - if: steps.slot.outputs.suite == 'meet' && steps.keys.outputs.flock
+        uses: actions/cache@v6
+        with:
+          path: ~/flock
+          key: ${{ steps.keys.outputs.flock }}
+      - if: steps.slot.outputs.suite
+        run: E2E_ONLY="$RUNNER_TEMP/only-${{ steps.slot.outputs.suite }}" bash .github/scripts/ci/e2e.sh ${{ steps.slot.outputs.suite }} ${{ steps.slot.outputs.shard }}
+        env:
+          E2E_PROJECTS: ${{ steps.slot.outputs.suite == 'meet' && 'chromium' || '' }}
+      - if: steps.slot.outputs.mail
+        run: bash .github/scripts/ci/mail.sh
+      - if: steps.slot.outputs.checks && steps.keys.outputs.sqlite_site
         uses: actions/cache@v6
         with:
           path: ~/.cache/suite-sqlite-site
@@ -245,41 +175,3 @@ jobs:
           bash .github/scripts/ci/backend-checks.sh 1/1
         env:
           SITE_INSTALLED: "1"
-
-  box:
-    name: E2E box or mail
-    runs-on: suite-e2e-bench
-    timeout-minutes: 12
-    steps:
-      - *box-checkout
-      - uses: ./.github/actions/runtime
-      - *affected
-      - id: slot
-        run: node .github/scripts/ci/impact/slot.mjs box | tee -a "$GITHUB_OUTPUT"
-      - id: keys
-        if: steps.slot.outputs.suite || steps.slot.outputs.mail
-        run: bash .github/scripts/ci/site-keys.sh ${{ steps.slot.outputs.suite == 'meet' && 'meet' || '' }} | bash .github/scripts/ci/baked.sh >> "$GITHUB_OUTPUT"
-      - parallel:
-          - if: steps.keys.outputs.mariadb
-            uses: actions/cache@v6
-            with:
-              path: ~/.cache/mariadb
-              key: ${{ steps.keys.outputs.mariadb }}
-          - if: steps.keys.outputs.sites
-            uses: actions/cache@v6
-            with:
-              path: ~/.cache/bench-sites
-              key: ${{ steps.keys.outputs.sites }}
-      - if: steps.keys.outputs.frappe_site && steps.keys.outputs.sites
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/frappe-site
-          key: ${{ steps.keys.outputs.frappe_site }}
-      - if: steps.slot.outputs.suite == 'meet' && steps.keys.outputs.flock
-        uses: actions/cache@v6
-        with:
-          path: ~/flock
-          key: ${{ steps.keys.outputs.flock }}
-      - *e2e
-      - if: steps.slot.outputs.mail
-        run: bash .github/scripts/ci/mail.sh

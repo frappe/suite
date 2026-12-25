@@ -3,13 +3,9 @@ import path from 'node:path'
 
 const temp = process.env.RUNNER_TEMP
 const folders = { unified: 'unified-frontend', drive: 'drive-backed-apps', meet: 'meet' }
-const slots = [
-  { name: 'box', unified: 5.5, drive: 4.5, meet: 4, start: 26 },
-  { name: 'x64-1', unified: 1.5, drive: 1.5, meet: 1.5, start: 36 },
-  { name: 'x64-2', unified: 1.5, drive: 1.5, meet: 1.5, start: 36 },
-  { name: 'arm', unified: 2, drive: 2, start: 38 },
-]
-const checksSlot = 'x64-2'
+const speed = { unified: 5.5, drive: 4.5, meet: 4, start: 26 }
+const slots = ['box', 'two', 'three'].map((name) => ({ name, ...speed }))
+const checksSlot = 'three'
 const changed = readFileSync(path.join(temp, 'changed'), 'utf8').split('\n')
 const backend = changed.some((file) => /^(suite\/|skills\/|pyproject\.toml|\.coveragerc|\.github\/)/.test(file))
 const mail = changed.some((file) => /^(suite\/(mail|calendar|suite_core)\/|pyproject\.toml|\.github\/)/.test(file))
@@ -55,6 +51,4 @@ if (suite) {
 }
 if (mail && process.argv[2] === 'box') console.log('mail=1')
 if (backend && process.argv[2] === (checksHere ? checksSlot : 'backend')) console.log('checks=1')
-const idle = !chosen[open.findIndex(({ name }) => name === checksSlot)] && !checksHere
-if (process.argv[2] === (idle ? checksSlot : 'python')) console.log('python=1')
 console.error(seconds, chosen, checksHere)
