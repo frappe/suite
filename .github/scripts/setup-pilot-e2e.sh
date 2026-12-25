@@ -40,6 +40,24 @@ mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "
   SET GLOBAL sync_binlog = 0;
 "
 
+# `pilot start` serves every page and API call from one Python process and runs jobs on one worker,
+# which the parallel tests keep waiting. Gunicorn takes its port, and three more workers join it.
+sed -i -e '/^http_port *=/d' -e '/^\[bench\]/a http_port = 8001' bench.toml
+# Socket.IO drops a site's namespace when its last page leaves, also while the next page is still signing in to it.
+sed -i 's/cleanupEmptyChildNamespaces: true/cleanupEmptyChildNamespaces: false/' apps/frappe/realtime/index.js
 pilot start > "$RUNNER_TEMP/pilot.log" 2>&1 &
 curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
   http://127.0.0.1:7000/api/v1/health
+(
+  cd sites
+  ../env/bin/gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 8 --worker-class gthread --timeout 120 \
+    --preload 'frappe.app:application_with_statics()' > "$RUNNER_TEMP/web.log" 2>&1 &
+  for _ in 1 2 3; do
+    ../env/bin/python -m frappe.utils.bench_helper frappe worker --queue short,default,long >> "$RUNNER_TEMP/workers.log" 2>&1 &
+  done
+  # Every test signs in as the same few users, so together they pass the limits of one user.
+  cache_url="$(jq -r .redis_cache common_site_config.json)"
+  while sleep 10; do
+    redis-cli -u "$cache_url" --scan --pattern '*rl:suite.*' | xargs -r redis-cli -u "$cache_url" del
+  done > /dev/null 2>&1 &
+)

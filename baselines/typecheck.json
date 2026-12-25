@@ -41,7 +41,7 @@
   "frontend/src/apps/mail/pages/ComposeView.vue": 4,
   "frontend/src/apps/mail/pages/MailboxView.vue": 1,
   "frontend/src/apps/mail/pages/UnifiedFolderView.vue": 4,
-  "frontend/src/apps/mail/utils/index.ts": 1,
+  "frontend/src/apps/mail/utils/inlineImages.ts": 1,
   "frontend/src/apps/mail/utils/quotedContentExtension.ts": 1,
   "frontend/src/apps/mail/utils/useThreadActions.ts": 4,
   "frontend/src/apps/meet/components/AudioIndicator.vue": 7,

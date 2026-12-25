@@ -27,6 +27,7 @@
   "include": [
     // The app's globals (window.csrf_token, …).
     "frontend/src/env.d.ts",
+    "frontend/src/build-modules.d.ts",
     "frontend/src/apps/sheets/core/**/*.ts",
     "frontend/src/apps/sheets/utils/*.ts",
     // engine/: the modules converted so far; the rest are still .js.

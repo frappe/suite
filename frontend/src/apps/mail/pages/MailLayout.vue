@@ -13,6 +13,7 @@ import { computed, onMounted, onScopeDispose, onUnmounted, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import DefaultLayout from '@/apps/mail/components/DefaultLayout.vue'
+import { warmReplyEditor } from '@/apps/mail/components/lazyComposeEditor'
 import MailServerUnavailableView from '@/apps/mail/components/MailServerUnavailableView.vue'
 import ShortcutsModal from '@/apps/mail/components/Modals/ShortcutsModal.vue'
 import OldMailDialog from '@/apps/mail/components/Screener/OldMailDialog.vue'
@@ -29,6 +30,7 @@ import { useGoToShortcuts } from '@/apps/mail/utils/goToShortcuts'
 import { useGPrefix } from '@/apps/mail/utils/listNavigation'
 import { closeReadElsewhere } from '@/apps/mail/utils/threadNotifications'
 import { mailServerUnavailable } from '@/boot/config'
+import { useScreenSize } from '@/platform/phone-width'
 import { provideAreaShortcuts } from '@/platform/shortcuts'
 import { useRootStore } from '@/stores/root'
 
@@ -39,6 +41,8 @@ const router = useRouter()
 const route = useRoute()
 
 provideMailOverlayLayer()
+const { isMobile } = useScreenSize()
+onMounted(() => warmReplyEditor(isMobile))
 
 const { showShortcuts, openShortcuts } = useShortcuts()
 provideAreaShortcuts(openShortcuts)

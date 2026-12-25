@@ -43,6 +43,9 @@ vi.mock('frappe-ui', async () => {
 })
 const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => null } }) }))
 vi.mock('@/apps/mail/components/Modals/ContactsModal.vue', none)
+vi.mock('@/apps/mail/components/lazyComposeEditor', async () => ({
+  LazyComposeMailEditor: (await import('@/apps/mail/components/ComposeMailEditor.vue')).default,
+}))
 vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', none)
 const pickFiles = vi.hoisted(() => vi.fn())
 vi.mock('@/apps/drive', async (importOriginal) => ({

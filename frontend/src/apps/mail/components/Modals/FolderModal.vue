@@ -153,7 +153,6 @@ import {
   Tabs,
   TabTrigger,
 } from 'frappe-ui'
-import { IconPicker } from 'frappe-ui/experimental'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, type InputOf } from '@/api'
@@ -165,6 +164,7 @@ import { raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { failureLine } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { IconPicker } from '@/platform/named-icon'
 import { translate as __ } from '@/platform/translation'
 
 const show = defineModel<boolean>()

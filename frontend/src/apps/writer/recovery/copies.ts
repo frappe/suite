@@ -2,12 +2,13 @@ import { getSchema } from '@tiptap/core'
 import * as yjs from 'yjs'
 
 import { BODY_FIELD } from '@/apps/writer/collab'
-import { writerAdapter } from '@/apps/writer/collab/adapter'
 import type { Removal } from '@/apps/writer/collab/removals'
 import { writerRender } from '@/apps/writer/collab/render'
 import { writerSchema } from '@/apps/writer/schema'
-import { openSignedInDeviceStore, type DeviceStore, type RecoveryRecord } from '@/platform/collab'
+import type { DeviceStore, RecoveryRecord } from '@/platform/collab'
 import { randomId } from '@/platform/random-id'
+
+import { openWriterStore, PAGE_PREFIX, pageKeys, storedPageCopy, type PageCopy } from './entries'
 
 export interface RecoveryCopy {
   key: string
@@ -19,14 +20,6 @@ export interface RecoveryCopy {
   size: number
 }
 
-interface PageCopy {
-  node?: string
-  title?: string
-  savedAt: string
-  html: string
-}
-
-const PAGE_PREFIX = 'suite:writer-recovery:'
 const STORE_PREFIX = 'store:'
 const PAGE_LOAD = String(Date.now() + Math.random())
 
@@ -67,7 +60,7 @@ export async function keepRemovedWork(
     return null
   }
 
-  const store = await openSignedInDeviceStore(writerAdapter.app)
+  const store = await openWriterStore()
   if (!store) {
     return 'unkept'
   }
@@ -147,34 +140,18 @@ export async function listCopies(node?: string): Promise<RecoveryCopy[]> {
   return copies.sort((first, second) => second.savedAt.getTime() - first.savedAt.getTime())
 }
 
-export async function copyEntries() {
-  const store = await openSignedInDeviceStore(writerAdapter.app)
-  const records = (await store?.allRecovery().catch(() => [])) ?? []
-  const stored = records.map((record) => ({ document: record.doc }))
-  return [...stored, ...pageKeys().flatMap(pageEntry)]
-}
-
-function pageEntry(key: string) {
-  const stored = storedPageCopy(key)
-  if (!stored) {
-    return []
-  }
-
-  return [{ document: stored.node }]
-}
-
 export async function discardCopy(copy: RecoveryCopy) {
   if (!copy.key.startsWith(STORE_PREFIX)) {
     localStorage.removeItem(copy.key)
     return
   }
 
-  const store = await openSignedInDeviceStore(writerAdapter.app)
+  const store = await openWriterStore()
   await store?.discard(Number(copy.key.slice(STORE_PREFIX.length)))
 }
 
 async function storeCopies(node?: string) {
-  const store = await openSignedInDeviceStore(writerAdapter.app)
+  const store = await openWriterStore()
   if (!store) {
     return []
   }
@@ -214,14 +191,6 @@ function pageCopies(node?: string) {
   return keys.map(readPageCopy).filter((copy): copy is RecoveryCopy => copy !== null)
 }
 
-function pageKeys() {
-  try {
-    return Object.keys(localStorage).filter((key) => key.startsWith(PAGE_PREFIX))
-  } catch {
-    return []
-  }
-}
-
 function isPageCopyOf(key: string, node?: string) {
   if (node === undefined) {
     return key.startsWith(PAGE_PREFIX)
@@ -229,22 +198,6 @@ function isPageCopyOf(key: string, node?: string) {
 
   const nodeKey = `${PAGE_PREFIX}${node}`
   return key === nodeKey || key.startsWith(`${nodeKey}:`)
-}
-
-function storedPageCopy(key: string): (PageCopy & { node: string }) | null {
-  let stored: Partial<PageCopy> | null
-  try {
-    stored = JSON.parse(localStorage.getItem(key) ?? 'null')
-  } catch {
-    return null
-  }
-
-  if (typeof stored?.html !== 'string' || typeof stored.savedAt !== 'string') {
-    return null
-  }
-
-  const node = stored.node ?? key.slice(PAGE_PREFIX.length)
-  return { node, title: stored.title, html: stored.html, savedAt: stored.savedAt }
 }
 
 function readPageCopy(key: string): RecoveryCopy | null {

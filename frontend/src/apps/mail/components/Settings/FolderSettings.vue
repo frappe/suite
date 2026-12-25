@@ -20,7 +20,7 @@
         <span
           class="text-ink-gray-6 flex min-w-0 flex-1 items-center gap-2 py-2 max-sm:gap-3 max-sm:py-3"
         >
-          <Icon
+          <NamedIcon
             :name="getIcon(mailbox)"
             class="size-4 shrink-0"
             :class="mailbox.color ? FOLDER_ICON_COLOR_MAP[mailbox.color] : undefined"
@@ -43,7 +43,6 @@
 
 <script setup lang="ts">
 import { Badge, Button } from 'frappe-ui'
-import { Icon } from 'frappe-ui/experimental'
 import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
@@ -54,6 +53,7 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { MailboxData } from '@/apps/mail/types'
 import { getIcon } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
+import { NamedIcon } from '@/platform/named-icon'
 import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'
 import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import SettingsPage from '@/platform/settings/SettingsPage.vue'

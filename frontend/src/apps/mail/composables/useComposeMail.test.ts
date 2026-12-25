@@ -57,14 +57,16 @@ vi.mock('@/api', async () => {
 })
 vi.mock('@/apps/mail/utils', () => ({
   commitAfterUndo: vi.fn(),
-  processInlineImages: (mail: ComposeMailData) => ({
-    html_body: mail.html_body! + (mail.quoted_content ?? ''),
-    attachments: mail.attachments,
-  }),
   formatBytes: (bytes: number) => `${bytes} bytes`,
   raiseError: vi.fn(),
   raiseToast: vi.fn(),
   randomString: () => 'cid1',
+}))
+vi.mock('@/apps/mail/utils/inlineImages', () => ({
+  processInlineImages: (mail: ComposeMailData) => ({
+    html_body: mail.html_body! + (mail.quoted_content ?? ''),
+    attachments: mail.attachments,
+  }),
 }))
 vi.mock('@/apps/drive', () => ({ useDriveDialogs: () => ({ pickFiles }) }))
 interface TestIdentity {

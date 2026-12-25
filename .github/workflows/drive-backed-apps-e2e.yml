@@ -219,6 +219,7 @@ jobs:
             e2e/drive-backed-apps/playwright-report/
             e2e/drive-backed-apps/test-results/
             e2e/drive-backed-apps/results.xml
+            ${{ runner.temp }}/web.log
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 30

@@ -1,7 +1,7 @@
 import './index.css'
 
 import { createPinia } from 'pinia'
-import { createApp, type App as VueApp } from 'vue'
+import { createApp } from 'vue'
 
 import App from '@/App.vue'
 import { installEventReminders } from '@/apps/calendar'
@@ -48,15 +48,10 @@ installApiErrorHandler(app)
 app.use(createPinia())
 app.use(router)
 
-Promise.all([
-  router.isReady().catch(() => {}),
-  installLegacySprite(app).catch((error: unknown) => console.error(error)),
-]).then(() => {
-  app.mount('#app')
-  preloadAvailableAreas()
-})
-
-async function installLegacySprite(target: VueApp) {
-  const { spritePlugin } = await import('frappe-ui/experimental')
-  target.use(spritePlugin)
-}
+router
+  .isReady()
+  .catch(() => {})
+  .then(() => {
+    app.mount('#app')
+    preloadAvailableAreas()
+  })

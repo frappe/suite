@@ -2,8 +2,12 @@ import fs from 'fs'
 import path from 'path'
 import vue from '@vitejs/plugin-vue'
 import frappeui from 'frappe-ui/vite'
+import { lucideIconsPlugin } from 'frappe-ui/vite/lucideIconsPlugin'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+import { appSideEffects } from './scripts/vite-app-side-effects.mjs'
+import { gzippedAsset } from './scripts/vite-gzipped-asset.mjs'
 
 const frappeUIPath = path.resolve(__dirname, 'frappe-ui/src/index.ts')
 const frappeUIExperimentalPath = path.resolve(__dirname, 'frappe-ui/experimental.ts')
@@ -71,6 +75,9 @@ export default defineConfig(async ({ mode }) => ({
   },
   base: mode === 'production' ? '/assets/suite/frontend/' : '/',
   plugins: [
+    appSideEffects(path.resolve(__dirname, 'frontend/src')),
+    gzippedAsset(),
+    lucideIconsPlugin(),
     serveNoiseSuppressionAssets(),
     frappeui({
       frappeProxy: { source: '^/(desk|app|login|api|assets|files|private|f/|(drive/)?l/)' },
@@ -119,9 +126,16 @@ export default defineConfig(async ({ mode }) => ({
       },
     }),
   ],
+  worker: {
+    plugins: () => [gzippedAsset()],
+  },
   resolve: {
     alias: [
       { find: '@', replacement: path.resolve(__dirname, 'frontend/src') },
+      {
+        find: './fonts/Inter/inter.css',
+        replacement: path.resolve(__dirname, 'frontend/src/platform/fonts/inter.css'),
+      },
       {
         find: 'tailwind.config.js',
         replacement: path.resolve(__dirname, 'tailwind.config.js'),

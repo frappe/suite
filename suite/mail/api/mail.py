@@ -19,6 +19,7 @@ from frappe.model.document import bulk_insert
 from frappe.rate_limiter import rate_limit
 from frappe.utils import add_to_date, cint, get_files_path, now, random_string
 from frappe.utils.data import sha256_hash
+from frappe.utils.response import build_response
 from jmap import MethodError, RequestError, TransportError
 from jmap.core.errors import CapabilityNotSupportedError
 from werkzeug.wrappers import Response
@@ -144,6 +145,7 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import JSONList
 
 AVATAR_CACHE_TTL = 60 * 60 * 24
+AVATAR_BROWSER_CACHE = f"private, max-age={AVATAR_CACHE_TTL}"
 
 UNDO_SEND_GRACE_SECONDS = 3
 
@@ -1491,7 +1493,7 @@ def read_messages(account: str, ids: list[str], full: bool = False) -> list[dict
 
 
 @frappe.whitelist()
-def get_attachment(account: str, blob_id: str, filename: str | None = None) -> None:
+def get_attachment(account: str, blob_id: str, filename: str | None = None) -> Response:
     """Fetches and returns the attachment."""
 
     if not blob_id:
@@ -1501,7 +1503,18 @@ def get_attachment(account: str, blob_id: str, filename: str | None = None) -> N
 
     frappe.local.response.filename = filename or blob_id
     frappe.local.response.filecontent = content
-    frappe.local.response.type = "download"
+    return _checked_on_each_use(build_response("download"))
+
+
+def _checked_on_each_use(response: Response) -> Response:
+    """Let the browser keep a blob this caller may read, and ask again before each use.
+
+    The URL names no session, so a copy used without asking would outlive a sign-out
+    or a mailbox that is no longer shared.
+    """
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.add_etag()
+    return response.make_conditional(frappe.request) if frappe.request else response
 
 
 def _mark_acting(account: str, rows: list[dict]) -> None:
@@ -2727,6 +2740,7 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
     frappe.local.response.filecontent = render_avatar(email, size, strict=strict)
     frappe.local.response.mimetype = "image/png"
     frappe.local.response.type = "binary"
+    frappe.local.response_headers["Cache-Control"] = AVATAR_BROWSER_CACHE
 
 
 def render_avatar(email: str, size: int = 128, *, strict: bool = False) -> bytes:

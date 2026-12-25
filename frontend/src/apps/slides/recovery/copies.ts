@@ -1,24 +1,19 @@
 import * as Y from 'yjs'
 
 import { api, client } from '@/api'
-import { slidesAdapter } from '@/apps/slides/collab/adapter'
 import { drawnSlides } from '@/apps/slides/collab/drawnDeck'
 import {
   discardRecovery,
-  readRecovery,
   recoveryEntries,
   recoveryFile,
   recoveryNodes,
   saveThroughBrowser,
 } from '@/apps/slides/surface/recovery'
-import {
-  deleteDraft,
-  deleteUnownedDraft,
-  settleDrafts,
-  unownedDrafts,
-} from '@/apps/slides/utils/drafts'
-import { openSignedInDeviceStore, type RecoveryRecord } from '@/platform/collab'
+import { deleteDraft, deleteUnownedDraft, unownedDrafts } from '@/apps/slides/utils/drafts'
+import type { RecoveryRecord } from '@/platform/collab'
 import { getCookieSessionUser } from '@/platform/session'
+
+import { oldDrafts, openSlidesStore, storeRecords, type OldDraft } from './entries'
 
 export interface RecoveryCopy {
   key: string
@@ -29,22 +24,12 @@ export interface RecoveryCopy {
   size: number
 }
 
-interface OldDraft {
-  id: string
-  content: unknown[]
-  updatedAt: number
-}
-
 type RecoveryName = { presentation: string; node: string; title: string; can_edit: boolean }
 
 const DRAFT_PREFIX = 'draft:'
 const SHARED_PREFIX = 'shared:'
 const STORE_PREFIX = 'store:'
 const PAGE_PREFIX = 'page:'
-
-function oldDrafts(id?: string): Promise<OldDraft[]> {
-  return settleDrafts(getCookieSessionUser(), id).catch(() => [])
-}
 
 function sharedDrafts(id?: string): Promise<OldDraft[]> {
   return unownedDrafts(id).catch(() => [])
@@ -76,11 +61,6 @@ function draftCopy(draft: OldDraft, name?: RecoveryName, prefix = DRAFT_PREFIX):
     savedAt: new Date(draft.updatedAt),
     size: sizeOf(slides),
   }
-}
-
-async function storeRecords() {
-  const store = await openSignedInDeviceStore(slidesAdapter.app)
-  return (await store?.allRecovery().catch(() => [])) ?? []
 }
 
 function storeCopy(record: RecoveryRecord): RecoveryCopy[] {
@@ -159,14 +139,6 @@ function newestFirst(copies: RecoveryCopy[]) {
   return copies.sort((first, second) => second.savedAt.getTime() - first.savedAt.getTime())
 }
 
-export async function copyEntries() {
-  const [drafts, records] = await Promise.all([oldDrafts(), storeRecords()])
-  const pages = recoveryNodes().flatMap((node) => readRecovery(node).map(() => node))
-  return [...drafts.map((draft) => draft.id), ...records.map((record) => record.doc), ...pages].map(
-    (document) => ({ document }),
-  )
-}
-
 export async function discardCopy(copy: Pick<RecoveryCopy, 'key' | 'savedAt' | 'slides'>) {
   const shown = { updatedAt: copy.savedAt.getTime(), content: JSON.stringify(copy.slides) }
   if (copy.key.startsWith(DRAFT_PREFIX)) {
@@ -180,7 +152,7 @@ export async function discardCopy(copy: Pick<RecoveryCopy, 'key' | 'savedAt' | '
   }
 
   if (copy.key.startsWith(STORE_PREFIX)) {
-    const store = await openSignedInDeviceStore(slidesAdapter.app)
+    const store = await openSlidesStore()
     await store?.discard(Number(copy.key.slice(STORE_PREFIX.length)))
     return
   }

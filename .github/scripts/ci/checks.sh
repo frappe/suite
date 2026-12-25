@@ -24,18 +24,22 @@ formatting() { pnpm format:check; }
 policy() {
   local each running=()
   for each in "pnpm check:meet-types" "node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs" \
-    "pnpm test:anti-slop" "pnpm check:contract" "pnpm check:import-boundaries" "pnpm test:coverage-reporting" "pnpm check:comments"; do
+    "pnpm test:anti-slop" "pnpm check:contract" "pnpm check:import-boundaries" "pnpm test:coverage-reporting" "pnpm check:comments" \
+    "pnpm test:fonts" "pnpm test:build-plugins"; do
     $each & running+=($!)
   done
   for each in "${running[@]}"; do wait "$each"; done
 }
 realtime_tests() { node --test 'realtime/*.test.js'; }
 knip() { local workspace; for workspace in root e2e; do pnpm knip:$workspace || [[ $? == 1 ]]; done; }
+# Its findings are for reading, as on develop, and fail nothing.
+audit() { pnpm audit --prod --audit-level high || true; }
 build() { bash "$here/share-build.sh"; }
 # The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
 bundle_budget() {
   SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
   pnpm check:bundle-budget --built
+  test -z "$(find suite/public/frontend/assets -name 'Inter*.var*')"
 }
 ensure_uv() {
   PATH="$HOME/pilot/.ci/bin:$HOME/.local/bin:$PATH"

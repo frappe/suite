@@ -281,7 +281,8 @@ frontend/src/
   `platform/server-state`). No Pinia in unified code.
 - Lazy-load anything not needed for first paint: `defineAsyncComponent`,
   `() => import(...)` in routes and heavy helpers. `pnpm check:bundle-budget`
-  caps the initial JavaScript graph at 200 KiB gzip.
+  caps what every page loads before it shows at 400 KiB gzip of JavaScript and
+  75 KiB of CSS.
 
 ### Server state
 
@@ -427,7 +428,7 @@ run from the app directory inside a bench. A count baseline lives under
 | Untranslated text | `pnpm check:untranslated` | fails on each reported string; CI only, no pre-commit hook |
 | Frontend types | `pnpm typecheck` | folders in `tsconfig.typecheck.json` enforced; elsewhere count baseline |
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
-| Bundle budget | `pnpm check:bundle-budget` | 200 KiB gzip |
+| Bundle budget | `pnpm check:bundle-budget` | 400 KiB JavaScript, 75 KiB CSS, gzip |
 | Frontend tests | `pnpm test`, `pnpm test:unified` | enforced |
 | Dead code | `pnpm knip:root --exclude exports,types` | enforced once the current findings are fixed; `continue-on-error` until then |
 | Unused exports and types | `pnpm knip:root --include exports,types` | target; runs, does not fail CI |

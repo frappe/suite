@@ -93,7 +93,6 @@
 <script setup lang="ts">
 import { useIntervalFn, useStorage } from '@vueuse/core'
 import { Button, Dropdown, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
-import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, watch, type Component, type VNode } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
@@ -123,6 +122,7 @@ import {
   unifiedFolderRoute,
 } from '@/apps/mail/utils/unifiedFolders'
 import { AccountSwitcher, AreaSidebar, AreaSidebarFooter } from '@/platform/area-sidebar'
+import { NamedIcon } from '@/platform/named-icon'
 
 const route = useRoute()
 const router = useRouter()
@@ -343,7 +343,7 @@ const mailboxItems = computed(
         return {
           mailboxId: mailbox.id,
           label: getMailboxName(mailbox),
-          icon: h(Icon, {
+          icon: h(NamedIcon, {
             name: getIcon(mailbox),
             class: mailbox.color ? FOLDER_ICON_COLOR_MAP[mailbox.color] : undefined,
           }),
@@ -381,7 +381,7 @@ const unifiedSidebarItems = computed(() => {
   const folders: UnifiedFolder[] = unifiedFolders.data ?? []
   const toItem = (folder: UnifiedFolder) => ({
     label: folder.name,
-    icon: h(Icon, {
+    icon: h(NamedIcon, {
       name: unifiedFolderIcon(folder.slug, folders),
       class: folder.color ? FOLDER_ICON_COLOR_MAP[folder.color] : undefined,
     }),

@@ -1,5 +1,4 @@
 import { Checkbox } from 'frappe-ui'
-import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, type ComputedRef, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -36,6 +35,7 @@ import { mailCopies, mailCopyIds, mailCopyNames } from '@/apps/mail/utils/mailCo
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { snoozedMessage } from '@/apps/mail/utils/snoozeTimes'
 import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
+import { NamedIcon } from '@/platform/named-icon'
 import { translate as __ } from '@/platform/translation'
 
 type SetSeenParams = {
@@ -55,7 +55,7 @@ interface MailThreadInstance {
 export const folderIcon = (
   mailbox: Parameters<typeof getIcon>[0] & { color?: keyof typeof FOLDER_ICON_COLOR_MAP | null },
 ) =>
-  h(Icon, {
+  h(NamedIcon, {
     name: getIcon(mailbox),
     class: mailbox.color ? FOLDER_ICON_COLOR_MAP[mailbox.color] : undefined,
   })

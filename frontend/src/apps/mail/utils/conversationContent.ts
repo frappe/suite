@@ -2,6 +2,7 @@ import { shallowReactive } from 'vue'
 
 import { api, client, type InputOf, type OutputOf } from '@/api'
 import type { Attachment, Mail, Mailbox, MailCopy } from '@/apps/mail/types'
+import { saveDataEnabled } from '@/platform/data-saver'
 
 export type OpenedConversation = OutputOf<typeof api.mail.threads.open>
 export type IndexEntry = OpenedConversation['index'][number]
@@ -151,10 +152,6 @@ const prefetching = new Set<string>()
 const waiting = new Map<string, OpenInput>()
 const prefetchKey = (input: OpenInput) => `${input.account}|${input.thread_id}|${input.view ?? ''}`
 
-const savesData = () =>
-  // SAFETY: `connection` is the Network Information API, which only some browsers have; it is read only where it is there.
-  !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-
 const nextPrefetch = () => {
   for (const [key, input] of waiting) {
     if (prefetching.size >= PREFETCH_AT_ONCE) return
@@ -173,7 +170,7 @@ const nextPrefetch = () => {
 
 export const prefetchConversation = (input: OpenInput): void => {
   const key = prefetchKey(input)
-  if (savesData() || prefetching.has(key)) return
+  if (saveDataEnabled() || prefetching.has(key)) return
   waiting.delete(key)
   waiting.set(key, input)
   while (waiting.size > PREFETCH_WAITING) waiting.delete(waiting.keys().next().value!)

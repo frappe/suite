@@ -5,7 +5,6 @@ import { BODY_FIELD } from '@/apps/writer/collab/field'
 import { openSignedInDeviceStore } from '@/platform/collab'
 
 import {
-  copyEntries,
   copyToClipboard,
   discardCopy,
   downloadCopy,
@@ -15,6 +14,7 @@ import {
   recoveryFile,
   type RecoveryCopy,
 } from './copies'
+import { copyEntries } from './entries'
 
 vi.mock('@/platform/collab', async (importOriginal) => {
   const collab = await importOriginal<typeof import('@/platform/collab')>()

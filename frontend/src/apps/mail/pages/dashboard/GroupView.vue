@@ -128,7 +128,7 @@
                         :aria-label="__('Remove {0}', [entry.email])"
                         @click="removeEmail(entry.email)"
                       >
-                        <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
+                        <template #icon><NamedIcon name="x" class="h-4 w-4" /></template>
                       </Button>
                     </span>
                   </div>
@@ -150,7 +150,7 @@
             <div class="px-5 py-2.5">
               <FormControl v-model="memberSearch" :placeholder="__('Search by email address')">
                 <template #prefix>
-                  <FeatherIcon name="search" class="text-ink-gray-5 w-4" />
+                  <NamedIcon name="search" class="text-ink-gray-5 w-4" />
                 </template>
               </FormControl>
             </div>
@@ -172,7 +172,7 @@
                   :aria-label="__('Remove {0}', [m.email || m.name || ''])"
                   @click.stop="removeMember(m.id)"
                 >
-                  <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
+                  <template #icon><NamedIcon name="x" class="h-4 w-4" /></template>
                 </Button>
               </div>
             </template>
@@ -214,7 +214,6 @@ import {
   Tooltip,
   usePageMeta,
 } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -235,6 +234,7 @@ import {
   DashboardSkeletonText,
   InformationField,
 } from '@/platform/dashboard'
+import { NamedIcon } from '@/platform/named-icon'
 import { appPageMeta } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
 

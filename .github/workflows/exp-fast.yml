@@ -208,7 +208,7 @@ jobs:
         env:
           E2E_PROJECTS: ${{ steps.slot.outputs.suite == 'meet' && 'chromium' || '' }}
       - if: ${{ !cancelled() }}
-        run: CHECKS="semgrep_tools semgrep knip" bash .github/scripts/ci/checks.sh
+        run: CHECKS="semgrep_tools semgrep knip audit" bash .github/scripts/ci/checks.sh
 
   e2e:
     name: E2E ${{ matrix.slot }}

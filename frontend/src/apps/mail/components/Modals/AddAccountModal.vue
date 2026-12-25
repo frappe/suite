@@ -68,7 +68,7 @@
               @click="emails.push({ username: '', domain: emails[0]?.domain || '' })"
             >
               <template #prefix>
-                <FeatherIcon name="plus" class="h-4 w-4" />
+                <NamedIcon name="plus" class="h-4 w-4" />
               </template>
             </Button>
           </div>
@@ -163,7 +163,6 @@ import {
   MultiSelect,
   Switch,
 } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
@@ -172,6 +171,7 @@ import { useAccountOptions } from '@/apps/mail/composables/useAccountOptions'
 import { useEnabledDomains } from '@/apps/mail/composables/useEnabledDomains'
 import { raiseToast } from '@/apps/mail/utils'
 import { utcFromNow } from '@/apps/mail/utils/datetime'
+import { NamedIcon } from '@/platform/named-icon'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 

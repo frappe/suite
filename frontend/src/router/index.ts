@@ -14,13 +14,16 @@ import { takeLinkFragment } from '@/composition/linkFragment'
 import { needsSiteSetup } from '@/composition/onboarding/onboarding'
 import { redirectOldPath } from '@/composition/redirects'
 import { areaPlaceholderNames, canonicalRoutes, routes } from '@/composition/routes'
+import { saveDataEnabled } from '@/platform/data-saver'
 import {
   installLoadFailureRecovery,
   recoverFromLoadFailure,
   type LoadFailureOptions,
 } from '@/platform/load-failure'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import { applyRouteMeta, installPageMeta } from '@/platform/page-meta'
 import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
+import { rememberUse, usedRecently } from '@/platform/recent-use'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
 import { useSession } from '@/platform/session'
 import { trackNavigation } from '@/router/navigation'
@@ -76,6 +79,7 @@ function ensureOnboardingState(): OnboardingState | Promise<OnboardingState> {
 }
 
 async function ensureAreaRoutesLoaded(areaId: string): Promise<void> {
+  rememberUse(`area:${areaId}`)
   if (registeredAreas.has(areaId)) return
   const area = findArea(areaId)
   if (!area) return
@@ -214,7 +218,8 @@ export function preloadPage(path: string): void {
     return
   }
   preloadedAreas.add(areaId)
-  const forget = () => {
+  const forget = (error: unknown) => {
+    handleLoadFailure(error)
     preloadedAreas.delete(areaId)
   }
   import('@/shell/AppContainer.vue').catch(forget)
@@ -245,6 +250,8 @@ export function preloadAvailableAreas(): void {
       !registeredAreas.has(area.id) &&
       !preloadedAreas.has(area.id),
   )
+  const recency = ({ id }: (typeof queue)[number]) => Number(usedRecently(`area:${id}`))
+  queue.sort((first, second) => recency(second) - recency(first))
 
   const scheduleNext = () => {
     if (queue.length === 0) return
@@ -256,17 +263,6 @@ export function preloadAvailableAreas(): void {
   }
 
   scheduleNext()
-}
-
-function saveDataEnabled(): boolean {
-  if (typeof navigator === 'undefined' || !('connection' in navigator)) return false
-  const connection = navigator.connection
-  return (
-    typeof connection === 'object' &&
-    connection !== null &&
-    'saveData' in connection &&
-    connection.saveData === true
-  )
 }
 
 function scheduleIdle(callback: () => void): void {

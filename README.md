@@ -216,8 +216,8 @@ through the real package and icon resolvers.
 From the bench directory, run
 `COVERAGE_RCFILE="$PWD/apps/suite/.coveragerc" bench --site <test-site> run-tests --app suite --coverage`.
 Frappe writes `sites/coverage.xml`; Suite's config enables branch coverage and
-excludes test code from the report. CI uploads both reports for develop; pull
-requests run without coverage.
+excludes test code from the report. CI uploads both reports from runs outside
+pull requests, which run without coverage.
 
 ### Releasing
 

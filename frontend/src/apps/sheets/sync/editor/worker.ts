@@ -1,5 +1,4 @@
-import init from '@ironcalc/wasm'
-
+import { loadEngine } from '../../core/load-engine'
 import { openSheet } from '../session/session'
 import { SyncHost } from './host'
 import type { ToWorker } from './messages'
@@ -13,7 +12,7 @@ if (
     (message, transfer = []) => scope.postMessage(message, transfer),
     openSheet,
   )
-  const ready = init()
+  const ready = loadEngine()
   scope.onmessage = (event: MessageEvent<ToWorker>) => {
     ready
       .then(() => host.handle(event.data))

@@ -319,7 +319,7 @@ jobs:
             --app suite \
             --workers "$workers" \
             --retries 1 \
-            --coverage \
+            ${{ github.event_name != 'pull_request' && '--coverage' || '' }} \
             --timings-path "$RUNNER_TEMP/suite-test-timings.json" \
             --write-timings "$RUNNER_TEMP/suite-test-timings.json" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
           exit "${PIPESTATUS[0]}"
@@ -421,7 +421,7 @@ jobs:
                 ${{ runner.temp }}/redis-*.log
 
           - name: Upload Backend Coverage
-            if: always() && steps.changes.outputs.backend == '1' && (github.event_name != 'workflow_dispatch' || inputs.sqlite_backend_only || inputs.mariadb_backend_only)
+            if: always() && steps.changes.outputs.backend == '1' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.sqlite_backend_only || inputs.mariadb_backend_only)
             uses: actions/upload-artifact@v7
             with:
               name: suite-backend-coverage
@@ -514,6 +514,12 @@ jobs:
         run: |
           CI=Yes pilot get-app https://github.com/frappe/mailroom --branch develop --skip-assets
           CI=Yes pilot get-app https://github.com/frappe/suite_cloud --branch develop --skip-assets
+          # The tests run in parallel and send more than Mailroom takes from one tenant in a minute.
+          sed -i -E 's/^RATE_LIMIT = [0-9]+/RATE_LIMIT = 100000/' apps/mailroom/mailroom/api/tenant/__init__.py
+          grep -q '^RATE_LIMIT = 100000' apps/mailroom/mailroom/api/tenant/__init__.py
+          # The test domains are not in public DNS. Asking for them outlasts Suite's timeout when the box cannot reach the resolvers.
+          sed -i -E 's/^NAMESERVERS = .*/NAMESERVERS = []/' apps/mailroom/mailroom/dns/resolver.py
+          grep -q '^NAMESERVERS = \[\]$' apps/mailroom/mailroom/dns/resolver.py
 
       - name: Start Pilot
         id: start-pilot
@@ -544,9 +550,10 @@ jobs:
             if: steps.changes.outputs.mail == '1'
             working-directory: /home/runner/pilot/benches/frappe-bench
             run: |
-              pilot new-site mail_site --admin-password admin --apps frappe suite --skip-assets
-              pilot new-site mailroom.test --admin-password admin --apps frappe mailroom --skip-assets
-              pilot new-site suite-cloud.test --admin-password admin --apps frappe suite_cloud --skip-assets
+              pilot new-site mail_site --admin-password admin --apps frappe suite --skip-assets & suite=$!
+              pilot new-site mailroom.test --admin-password admin --apps frappe mailroom --skip-assets & mailroom=$!
+              pilot new-site suite-cloud.test --admin-password admin --apps frappe suite_cloud --skip-assets & cloud=$!
+              wait "$suite"; wait "$mailroom"; wait "$cloud"
 
               # Developer mode lets a site reach the next one at an http address.
               for site in mail_site mailroom.test suite-cloud.test; do
@@ -556,7 +563,9 @@ jobs:
               done
 
               # The sieve compile test validates scripts on the container as its admin.
-              jq '. + {mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}' \
+              # The parallel test run clones the site's database for each of its workers.
+              jq '. + {mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}
+                  + {pause_scheduler: 1, root_login: "root", root_password: "root"}' \
                 sites/mail_site/site_config.json > "$RUNNER_TEMP/site_config.json"
               mv "$RUNNER_TEMP/site_config.json" sites/mail_site/site_config.json
 
@@ -681,7 +690,8 @@ jobs:
             if: steps.frontend-changes.outputs.run == '1'
             uses: actions/setup-node@v7
             with:
-              node-version: 24
+              # Before 24.14.1, JSON.parse is several times slower on text that is all numbers, as in a big sheet.
+              node-version: "24.24.0"
               cache: pnpm
 
           - name: Cache ESLint and Prettier
@@ -728,6 +738,7 @@ jobs:
               pnpm exec oxlint --threads="$oxlint_threads" --quiet .
               pnpm build
               pnpm check:bundle-budget --built
+              test -z "$(find suite/public/frontend/assets -name 'Inter*.var*')"
 
           - name: ESLint
             if: steps.frontend-changes.outputs.run == '1'
@@ -747,13 +758,22 @@ jobs:
                 --test-reporter=spec --test-reporter-destination=stdout \
                 --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
                 suite/meet/type-policy/check.test.mjs
+              pnpm test:fonts
               pnpm test:anti-slop
               pnpm check:contract
               pnpm check:import-boundaries
               pnpm test:coverage-reporting
+              pnpm test:build-plugins
+
+      - name: Test affected files
+        if: steps.frontend-changes.outputs.run == '1' && github.event_name == 'pull_request'
+        run: |
+          cores=$(bash .github/scripts/effective-cpus.sh)
+          export VITEST_MAX_WORKERS=$((cores <= 4 ? cores + cores / 2 : 6))
+          bash .github/scripts/run-affected-frontend-tests.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}"
 
       - name: Test
-        if: steps.frontend-changes.outputs.run == '1'
+        if: steps.frontend-changes.outputs.run == '1' && github.event_name != 'pull_request'
         run: |
           mkdir -p frontend/test-results
           cores=$(bash .github/scripts/effective-cpus.sh)
@@ -772,7 +792,7 @@ jobs:
               retention-days: 30
 
           - name: Upload Frontend Coverage
-            if: always() && (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && steps.frontend-changes.outputs.run == '1'
+            if: always() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.frontend-changes.outputs.run == '1'
             uses: actions/upload-artifact@v7
             with:
               name: suite-frontend-coverage
@@ -980,6 +1000,7 @@ jobs:
             e2e/unified-frontend/playwright-report/
             e2e/unified-frontend/test-results/
             e2e/unified-frontend/results.xml
+            ${{ runner.temp }}/web.log
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 14
