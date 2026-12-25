@@ -177,6 +177,26 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             authorize(self.meeting.name, first["guest_id"])
 
+    def test_guests_join_with_names_from_any_script_but_not_with_markup_or_blank_names(self):
+        for name in (
+            "Rahul Sharma",
+            "A. K. Sharma",
+            "José Núñez",
+            "Jose\u0301",
+            "राहुल शर्मा",
+            "O\u2019Brien",
+            "Priya (Accounts)",
+            "ශ\u200dරී",
+            "李雷",
+        ):
+            with self.subTest(accepted=name):
+                guest_id = join_as_guest(self.meeting.name, name)["guest_id"]
+                self.assertEqual(guest_access.get_guest(guest_id).guest_name, name)
+
+        for name in ("<b>Ada</b>", "Ada: Bob", "Ada\u202eBob", "\u200d\u200d", "..."):
+            with self.subTest(refused=name), self.assertRaises(frappe.ValidationError):
+                join_as_guest(self.meeting.name, name)
+
     def test_guest_proof_resumes_same_room_principal(self):
         frappe.set_user("Guest")
         first = join_as_guest(self.meeting.name, "Stable Guest")
