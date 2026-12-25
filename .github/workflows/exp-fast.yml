@@ -43,10 +43,11 @@ jobs:
 
   types:
     name: Types
-    runs-on: suite-e2e-drive
+    runs-on: suite-e2e-bench
     timeout-minutes: 10
     steps:
-      - *checkout
+      - &box-checkout
+        run: bash /opt/ci/checkout.sh
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
@@ -84,10 +85,10 @@ jobs:
 
   units:
     name: Frontend tests
-    runs-on: suite-e2e-drive
+    runs-on: suite-e2e-bench
     timeout-minutes: 10
     steps:
-      - *checkout
+      - *box-checkout
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
@@ -97,39 +98,22 @@ jobs:
 
   backend:
     name: Backend tests
-    runs-on: suite-e2e-drive
+    runs-on: suite-e2e-bench
     timeout-minutes: 10
     steps:
-      # The box's link is slow, so the newest copies come beside the checkout, and give way if this commit needs others.
-      - parallel:
-          - *checkout
-          - id: early-site
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/.cache/suite-sqlite-site
-              key: sqlite-site-v2-newest
-              restore-keys: sqlite-site-v2-
-          - id: early-bundles
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/.cache/suite-bundles
-              key: bundles-v3-newest
-              restore-keys: bundles-v3-
+      - *box-checkout
       - parallel:
           - *affected
           - uses: ./.github/actions/runtime
           - id: keys
-            run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
-      - run: |
-          [[ "${{ steps.early-site.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.sqlite_site }}" ]] || rm -rf ~/.cache/suite-sqlite-site
-          [[ "${{ steps.early-bundles.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.exact_bundles }}" ]] || rm -rf ~/.cache/suite-bundles
+            run: bash .github/scripts/ci/site-keys.sh | bash .github/scripts/ci/baked.sh >> "$GITHUB_OUTPUT"
       - parallel:
-          - if: steps.keys.outputs.sqlite_site && steps.early-site.outputs.cache-matched-key != steps.keys.outputs.sqlite_site
+          - if: steps.keys.outputs.sqlite_site
             uses: actions/cache@v6
             with:
               path: ~/.cache/suite-sqlite-site
               key: ${{ steps.keys.outputs.sqlite_site }}
-          - if: steps.keys.outputs.exact_bundles && steps.early-bundles.outputs.cache-matched-key != steps.keys.outputs.exact_bundles
+          - if: steps.keys.outputs.exact_bundles
             uses: actions/cache@v6
             with:
               path: ~/.cache/suite-bundles
@@ -270,56 +254,34 @@ jobs:
 
   box:
     name: E2E box or mail
-    runs-on: suite-e2e-drive
+    runs-on: suite-e2e-bench
     timeout-minutes: 12
     steps:
-      # The box's link is slow, so the newest copies come beside the checkout, and give way if this commit needs others.
-      - parallel:
-          - *checkout
-          - id: early-mariadb
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/.cache/mariadb
-              key: mariadb-v1-10.6-x86_64-newest
-              restore-keys: mariadb-v1-10.6-x86_64-
-          - id: early-sites
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/.cache/bench-sites
-              key: bench-sites-v1-suite-x86_64-newest
-              restore-keys: bench-sites-v1-suite-x86_64-
-          - id: early-bundles
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/.cache/suite-bundles
-              key: bundles-v3-newest
-              restore-keys: bundles-v3-
+      - *box-checkout
       - uses: ./.github/actions/runtime
       - *affected
       - id: slot
         run: node .github/scripts/ci/impact/slot.mjs box | tee -a "$GITHUB_OUTPUT"
-      - *keys
-      - run: |
-          [[ "${{ steps.early-mariadb.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.mariadb }}" ]] || rm -rf ~/.cache/mariadb
-          [[ "${{ steps.early-sites.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.sites }}" ]] || rm -rf ~/.cache/bench-sites
-          [[ "${{ steps.early-bundles.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.exact_bundles }}" ]] || rm -rf ~/.cache/suite-bundles
+      - id: keys
+        if: steps.slot.outputs.suite || steps.slot.outputs.mail
+        run: bash .github/scripts/ci/site-keys.sh ${{ steps.slot.outputs.suite == 'meet' && 'meet' || '' }} | bash .github/scripts/ci/baked.sh >> "$GITHUB_OUTPUT"
       - parallel:
-          - if: steps.keys.outputs.mariadb && steps.early-mariadb.outputs.cache-matched-key != steps.keys.outputs.mariadb
+          - if: steps.keys.outputs.mariadb
             uses: actions/cache@v6
             with:
               path: ~/.cache/mariadb
               key: ${{ steps.keys.outputs.mariadb }}
-          - if: steps.keys.outputs.sites && steps.early-sites.outputs.cache-matched-key != steps.keys.outputs.sites
+          - if: steps.keys.outputs.sites
             uses: actions/cache@v6
             with:
               path: ~/.cache/bench-sites
               key: ${{ steps.keys.outputs.sites }}
-      - if: steps.keys.outputs.sites && steps.early-sites.outputs.cache-matched-key != steps.keys.outputs.sites
+      - if: steps.keys.outputs.frappe_site && steps.keys.outputs.sites
         uses: actions/cache@v6
         with:
           path: ~/.cache/frappe-site
           key: ${{ steps.keys.outputs.frappe_site }}
-      - if: steps.slot.outputs.suite == 'meet'
+      - if: steps.slot.outputs.suite == 'meet' && steps.keys.outputs.flock
         uses: actions/cache@v6
         with:
           path: ~/flock
