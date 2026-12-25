@@ -331,10 +331,11 @@ def has_source(doc: Document) -> bool:
 
 def forget_source(name: str) -> None:
     """Deletes what an import held: its archive, its upload with the files extracted from it, and
-    the provider password."""
+    the provider password, with the row's masked stand-in for it, which is as long as it was."""
 
     shutil.rmtree(get_directory(name), ignore_errors=True)
     remove_encrypted_password(DOCTYPE, name, "password")
+    frappe.db.set_value(DOCTYPE, name, "password", None, update_modified=False)
     uploads.forget(name)
 
 

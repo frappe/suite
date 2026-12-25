@@ -202,6 +202,7 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual((target.login, target.account, password), (SUITE_LOGIN, ACCOUNT, SUITE_PASSWORD))
         doc = frappe.get_doc(DOCTYPE, name)
         self.assertIsNone(doc.get_password("password", raise_exception=False))
+        self.assertFalse(doc.password)
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
 
     def test_a_running_import_says_how_far_it_is_and_when_its_step_should_end(self) -> None:
