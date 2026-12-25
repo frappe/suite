@@ -47,4 +47,4 @@ jobs:
           S
           docker run --rm --network host --shm-size 2g -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
             -v /tmp/smoke.sh:/tmp/smoke.sh:ro -e PART=${{ matrix.part }} -e PLAYWRIGHT_BROWSERS_PATH=/home/runner/pilot/.ci/browsers -e CI=true -e GITHUB_SHA -e GITHUB_REPOSITORY \
-            ghcr.io/frappe/suite-actions-runner:benchmark-5bf3e7b3c399a1d4b65b102a544fdc3d9186eece bash /tmp/smoke.sh
+            ghcr.io/frappe/suite-actions-runner:benchmark-8cc226f3699ecd9e64c31a6783bbb848598a9428 bash /tmp/smoke.sh
