@@ -144,9 +144,10 @@
    "fieldtype": "Int",
    "label": "Max Retries",
    "non_negative": 1,
-   "read_only": 1
+   "set_only_once": 1
   },
   {
+   "depends_on": "eval:!doc.__islocal",
    "fieldname": "section_messages",
    "fieldtype": "Section Break",
    "label": "Messages"
@@ -244,44 +245,47 @@
    "fieldtype": "Select",
    "label": "Provider",
    "options": "Gmail\niCloud\nYahoo\nOther",
-   "read_only": 1,
-   "reqd": 1
+   "reqd": 1,
+   "set_only_once": 1
   },
   {
    "fieldname": "email_address",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Email Address",
-   "read_only": 1,
-   "reqd": 1
+   "reqd": 1,
+   "set_only_once": 1
   },
   {
    "fieldname": "column_server",
    "fieldtype": "Column Break"
   },
   {
+   "depends_on": "eval:doc.provider == \"Other\" || !doc.__islocal",
+   "description": "The IMAP server, reached over TLS. Named providers use their own.",
    "fieldname": "host",
    "fieldtype": "Data",
    "label": "Host",
-   "read_only": 1,
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.provider == \"Other\"",
+   "set_only_once": 1
   },
   {
+   "depends_on": "eval:doc.provider == \"Other\" || !doc.__islocal",
+   "description": "993 when left empty.",
    "fieldname": "port",
    "fieldtype": "Int",
    "label": "Port",
    "non_negative": 1,
-   "read_only": 1,
-   "reqd": 1
+   "set_only_once": 1
   },
   {
-   "description": "The app password of the account at the provider. Dropped once the import completes.",
+   "depends_on": "eval:doc.__islocal",
+   "description": "The app password of the account at the provider. Deleted once the import is over.",
    "fieldname": "password",
    "fieldtype": "Password",
-   "hidden": 1,
    "label": "Password",
-   "no_copy": 1,
-   "read_only": 1
+   "mandatory_depends_on": "eval:doc.__islocal",
+   "no_copy": 1
   },
   {
    "fieldname": "section_target",
@@ -289,28 +293,30 @@
    "label": "Into"
   },
   {
+   "description": "The person whose Suite account receives the mail.",
    "fieldname": "user",
    "fieldtype": "Link",
    "in_standard_filter": 1,
    "label": "User",
    "options": "User",
-   "read_only": 1,
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "set_only_once": 1
   },
   {
    "fieldname": "column_account",
    "fieldtype": "Column Break"
   },
   {
+   "description": "One of that person's own accounts.",
    "fieldname": "account",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Account",
    "options": "JMAP Account",
-   "read_only": 1,
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "set_only_once": 1
   },
   {
    "collapsible": 1,
@@ -328,16 +334,16 @@
    "read_only": 1
   }
  ],
- "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 12:00:00.000000",
+ "modified": "2026-12-25 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Provider Import",
  "owner": "Administrator",
  "permissions": [
   {
+   "create": 1,
    "delete": 1,
    "read": 1,
    "report": 1,

@@ -6,6 +6,9 @@ writes them into the Suite account through that person's own sign-in: no admin o
 takes part. Messages already in the account are skipped, so an import that failed part-way is
 resumed, never started over.
 
+- An import is a ``Mail Provider Import`` row, and inserting one queues it: ``start`` does so
+  for the person, and a System Manager can insert one for anyone from the desk. Both pass the
+  same checks.
 - ``start`` and ``resume`` refuse with ``frappe.ValidationError`` when Vandelay has no build for
   this machine,
   the account already has an import under way, or the source is malformed; ``frappe.PermissionError``
@@ -145,23 +148,10 @@ def start(
 ) -> ProviderImport:
     """Queues an import of the provider account into ``account``, one of ``user``'s own."""
 
-    from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
-    from suite.mail.provider_import import transfer
-
-    if not is_jmap_account_belongs_to_user(account, user):
-        frappe.throw(_("You can only import into one of your own accounts."), frappe.PermissionError)
-    if not is_available():
-        frappe.throw(_("Importing from another account is not available on this server."))
-    if frappe.db.exists(DOCTYPE, {"account": account, "status": ["in", transfer.ACTIVE]}):
-        frappe.throw(_("This account already has an import under way. Wait for it to finish."))
-    if not password:
-        frappe.throw(_("Enter the app password of the account you are importing."))
-
     doc = frappe.new_doc(DOCTYPE)
     doc.update({"user": user, "account": account, "provider": provider, "email_address": email_address})
-    doc.update({"host": host, "port": port, "password": password, "status": "Queued"})
+    doc.update({"host": host, "port": port, "password": password})
     doc.insert(ignore_permissions=True)
-    transfer.enqueue(doc.name)
     return _shape(doc)
 
 

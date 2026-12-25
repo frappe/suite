@@ -260,6 +260,33 @@ class TestProviderImport(IntegrationTestCase):
         with self.assertRaises(frappe.DoesNotExistError):
             provider_import.resume(user=OTHER, name=name, password="p")
 
+    def test_a_system_manager_starts_an_import_for_someone_else_from_the_desk(self) -> None:
+        source = {"doctype": DOCTYPE, "provider": "Gmail", "email_address": "me@gmail.com"}
+        source.update({"user": OWNER, "account": ACCOUNT, "password": "gmail-app-password"})
+        manager = "provider-import-manager@example.test"
+        ensure_user(manager)
+        frappe.get_doc("User", manager).add_roles("System Manager")
+        self.addCleanup(frappe.set_user, frappe.session.user)
+
+        frappe.set_user(OTHER)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(source).insert()
+
+        frappe.set_user(manager)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc({**source, "user": OTHER}).insert()
+        with self.assertRaises(frappe.ValidationError):
+            frappe.get_doc({**source, "password": ""}).insert()
+        doc = frappe.get_doc({**source, "status": "Completed", "retries": 3}).insert()
+
+        self.enqueue.assert_called_once_with(doc.name)
+        row = self.row(doc.name)
+        self.assertEqual((row["status"], row["retries_left"], row["account"]), ("Queued", 0, ACCOUNT))
+        provider_import.run(doc.name)
+        self.assertEqual(self.row(doc.name)["status"], "Completed")
+        self.assertEqual(self.read.call_args.args[1], "gmail-app-password")
+        self.assertFalse(frappe.has_permission(DOCTYPE, "write", doc=doc.name))
+
     def test_an_account_takes_one_import_at_a_time(self) -> None:
         name = self.start()
         with self.assertRaises(frappe.ValidationError):

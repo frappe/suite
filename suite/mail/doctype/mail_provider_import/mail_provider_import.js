@@ -3,7 +3,7 @@
 
 frappe.ui.form.on('Mail Provider Import', {
 	refresh(frm) {
-		if (!['Queued', 'In Progress'].includes(frm.doc.status)) return
+		if (frm.is_new() || !['Queued', 'In Progress'].includes(frm.doc.status)) return
 
 		const done = frm.doc.stage === 'Copying' ? frm.doc.messages_written : frm.doc.messages_read
 		const message = frm.doc.messages_found
