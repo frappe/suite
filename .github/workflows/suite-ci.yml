@@ -548,6 +548,9 @@ jobs:
           # The tests run in parallel and send more than Mailroom takes from one tenant in a minute.
           sed -i -E 's/^RATE_LIMIT = [0-9]+/RATE_LIMIT = 100000/' apps/mailroom/mailroom/api/tenant/__init__.py
           grep -q '^RATE_LIMIT = 100000' apps/mailroom/mailroom/api/tenant/__init__.py
+          # The test domains are not in public DNS. Asking for them outlasts Suite's timeout when the box cannot reach the resolvers.
+          sed -i -E 's/^NAMESERVERS = .*/NAMESERVERS = []/' apps/mailroom/mailroom/dns/resolver.py
+          grep -q '^NAMESERVERS = \[\]$' apps/mailroom/mailroom/dns/resolver.py
 
       - name: Start Pilot
         id: start-pilot
