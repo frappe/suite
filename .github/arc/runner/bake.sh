@@ -27,7 +27,9 @@ modules() {
 sites() {
   local pilot=/out/home/runner/pilot/.ci
   mkdir -p "$HOME/pilot/.ci/browsers" "$pilot/e2e"
-  ASSETS="" BROWSERS=chromium-shell MEET_E2E_BACKEND=flock KEEP_SUITE_SITE=1 bash "$ci/bench-up.sh"
+  # Each job sets its site's configuration itself, after it copied the site.
+  SITE_CONFIG='{"allow_tests":true,"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.localhost","suite_cloud_secret":"e2e"}' \
+    ASSETS="" BROWSERS=chromium-shell MEET_E2E_BACKEND=flock KEEP_SUITE_SITE=1 bash "$ci/bench-up.sh"
   cp e2e/{package.json,yarn.lock} "$pilot/e2e/"
   mv e2e/node_modules "$pilot/e2e/"
   mv "$HOME/pilot/.ci/browsers" "$pilot/"
