@@ -123,7 +123,7 @@ export const userStore = defineStore('mail-user', () => {
     () => userQuery.error,
     (error) => {
       if (error && 'type' in error && error.type === 'AuthenticationError')
-        window.location.assign('/login')
+        window.location.assign('/login?redirect-to=/mail')
     },
   )
 

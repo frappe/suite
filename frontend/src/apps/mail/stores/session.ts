@@ -45,7 +45,7 @@ export const sessionStore = defineStore('mail-session', () => {
     session.user = null
     reset()
     raiseToast(__('You have been signed out. Sign in again.'), 'error')
-    router.replace('/login')
+    router.replace('/login?redirect-to=/mail')
   }
 
   return {
