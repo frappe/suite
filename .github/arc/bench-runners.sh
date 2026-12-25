@@ -12,4 +12,19 @@ fi
 k3s crictl pull "$(sed -n 's/^ *image: \(ghcr.*benchmark-.*\)/\1/p' "$2" | head -1)"
 helm upgrade --install suite-e2e-bench --namespace arc-ax102-runners --version 0.14.2 --values "$2" \
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
-helm list --namespace arc-ax102-runners
+# The controller sometimes makes two runner sets, deletes one and leaves the listener with that one. The listener then
+# only crashes, so have it made again, and take the group away if that does not help.
+healthy() {
+  local set
+  set=$(kubectl get autoscalinglisteners -n arc-ax102-system -o jsonpath='{range .items[?(@.spec.autoscalingRunnerSetName=="suite-e2e-bench")]}{.spec.ephemeralRunnerSetName}{end}')
+  [[ -n "$set" ]] && kubectl get ephemeralrunnerset "$set" -n arc-ax102-runners >/dev/null 2>&1 &&
+    kubectl get pods -n arc-ax102-system | grep -q '^suite-e2e-bench-.*-listener *1/1 *Running *0 '
+}
+for attempt in 1 2 3; do
+  for _ in {1..5}; do sleep 2; done
+  if healthy; then helm list --namespace arc-ax102-runners; exit; fi
+  echo "The listener is not healthy (check $attempt); making it again." >&2
+  kubectl get autoscalinglisteners -n arc-ax102-system -o name | grep suite-e2e-bench | xargs -r kubectl delete -n arc-ax102-system --timeout=30s
+done
+helm uninstall suite-e2e-bench --namespace arc-ax102-runners
+exit 1
