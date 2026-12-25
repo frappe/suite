@@ -240,6 +240,7 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Email Address or User Name",
+   "length": 254,
    "mandatory_depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
    "set_only_once": 1
   },
@@ -253,6 +254,7 @@
    "fieldname": "host",
    "fieldtype": "Data",
    "label": "Host",
+   "length": 253,
    "mandatory_depends_on": "eval:(doc.source == \"ManageSieve\" || (doc.source == \"IMAP\" && doc.provider == \"Other\"))",
    "set_only_once": 1
   },
@@ -271,6 +273,7 @@
    "fieldname": "url",
    "fieldtype": "Data",
    "label": "URL",
+   "length": 1000,
    "mandatory_depends_on": "eval:[\"CalDAV\", \"CardDAV\"].includes(doc.source) && doc.provider == \"Other\"",
    "set_only_once": 1
   },
@@ -341,7 +344,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 23:30:00.000000",
+ "modified": "2026-12-25 23:55:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Provider Import",

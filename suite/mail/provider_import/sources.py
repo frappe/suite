@@ -38,8 +38,10 @@ MAX_PORT = 65535
 HOST_PATTERN = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
-LOGIN_PATTERN = re.compile(r"^[^\s\x00-\x1f\x7f]{1,254}$")
+LOGIN_PATTERN = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 URL_PATTERN = re.compile(r"^https://[!-~]+$")
+MAX_LOGIN_LENGTH = 254
+MAX_URL_LENGTH = 1000
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 
 
@@ -157,9 +159,12 @@ def get_source(
 
 
 def get_login(provider: Provider, login: str | None) -> str:
-    """The name to sign in with: an email address, or any user name at a server of one's own."""
+    """The name to sign in with: an email address, or any user name at a server of one's own, of
+    at most ``MAX_LOGIN_LENGTH`` characters, the longest an email address can be."""
 
     login = (login or "").strip()
+    if len(login) > MAX_LOGIN_LENGTH:
+        frappe.throw(_("Enter a sign-in name of {0} characters or fewer.").format(MAX_LOGIN_LENGTH))
     if provider == "Other" and LOGIN_PATTERN.match(login):
         return login
     address = validate_email_address(login)
@@ -197,6 +202,8 @@ def get_public_url(url: str | None) -> str:
     """An ``https`` address with no sign-in inside it, on a server on the public internet."""
 
     url = (url or "").strip()
+    if len(url) > MAX_URL_LENGTH:
+        frappe.throw(_("Enter a server address of {0} characters or fewer.").format(MAX_URL_LENGTH))
     try:
         parts = urlsplit(url)
         host, port = (parts.hostname or "").lower(), parts.port or HTTPS_PORT

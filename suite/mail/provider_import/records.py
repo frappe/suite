@@ -23,6 +23,7 @@ Item = Literal[
 ITEMS: tuple[Item, ...] = get_args(Item)
 ACTIVE: tuple[Status, ...] = ("Queued", "In Progress")
 NOT_RETRIED: tuple[Failure, ...] = ("Provider Refused", "Address Refused", "File Refused")
+NOT_RESUMED: tuple[Failure, ...] = ("Address Refused",)
 
 
 class Result(TypedDict):

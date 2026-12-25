@@ -501,6 +501,20 @@ it('offers a new import after one that ended, and resuming one that can carry on
   expect(button(incomplete, 'Start import')).toBeTruthy()
   app.unmount()
 
+  state.listing = listing([
+    {
+      ...failed,
+      failure: 'Address Refused',
+      provider: 'Other',
+      retries_left: 0,
+      can_resume: false,
+    },
+  ])
+  const refused = mount()
+  expect(status(refused)).toContain('Start a new import with a different server address')
+  expect(buttons(refused)).toEqual(['Start import'])
+  app.unmount()
+
   state.listing = listing([{ ...takeout, failure: 'Timed Out', retries_left: 2 }])
   const waiting = mount()
   expect(labels(waiting)).toEqual([])

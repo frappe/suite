@@ -55,7 +55,7 @@ started over. ADR 0002 records why Vandelay does the reading and writing.
   still holds after a week or once a newer import of its account has started, and an upload no
   import was started from after a day.
   ``can_resume`` says whether a failed import can still be resumed: one from an upload cannot
-  once its upload is deleted.
+  once its upload is deleted, nor one whose server address was refused.
 - How a server import failed is one ``failure``: ``Provider Refused`` when the server refused
   the sign-in; ``Unreachable`` when Suite could not reach it, its name did not resolve, or the
   connection failed, which ``retry`` tries again with the password kept; and ``Address Refused``

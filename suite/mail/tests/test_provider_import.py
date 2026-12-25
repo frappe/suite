@@ -321,7 +321,7 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(self.read.call_args.args[1], "second-app-password")
         self.assertEqual(self.row(name)["status"], "Completed")
 
-    def test_a_message_gone_from_the_source_before_it_is_read_does_not_shrink_the_import(self) -> None:
+    def test_a_message_gone_from_the_source_before_it_is_read_leaves_the_counts_agreeing(self) -> None:
         name = self.start()
         seen = {}
 
@@ -340,9 +340,11 @@ class TestProviderImport(IntegrationTestCase):
         provider_import.run(name)
 
         self.assertEqual((seen["reading"]["messages_found"], seen["reading"]["progress"]), (5, 40))
-        self.assertEqual((seen["read"]["messages_found"], seen["read"]["messages_read"]), (5, 4))
+        self.assertEqual((seen["read"]["messages_found"], seen["read"]["messages_read"]), (4, 4))
         self.assertGreaterEqual(seen["read"]["progress"], seen["reading"]["progress"])
-        self.assertEqual(self.row(name)["status"], "Completed")
+        done = self.row(name)
+        self.assertEqual(done["status"], "Completed")
+        self.assertEqual((done["messages_found"], done["messages_read"], done["messages_written"]), (4, 4, 4))
 
     def test_an_import_queued_again_shows_nothing_of_the_last_runs_failure(self) -> None:
         def failure(name: str) -> tuple:
@@ -817,7 +819,7 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(self.read.call_count, 1)
         self.assertEqual(self.row(name)["status"], "Completed")
 
-    def test_a_server_that_no_longer_resolves_to_the_public_internet_is_not_read(self) -> None:
+    def test_a_server_that_no_longer_resolves_to_the_public_internet_is_not_read_or_resumed(self) -> None:
         name = self.start()
         self.resolves.side_effect = sources.PrivateAddressError("imap.gmail.com")
 
@@ -825,20 +827,25 @@ class TestProviderImport(IntegrationTestCase):
 
         row = self.row(name)
         self.assertEqual((row["status"], row["failure"]), ("Failed", "Address Refused"))
-        self.assertEqual(row["retries_left"], 0)
+        self.assertEqual((row["retries_left"], row["can_resume"]), (0, False))
         self.assertIsNone(self.password(name))
         self.count.assert_not_called()
         self.read.assert_not_called()
         provider_import.retry()
         provider_import.run(name)
         self.read.assert_not_called()
+        self.enqueue.reset_mock()
+        with self.assertRaisesRegex(frappe.ValidationError, "Start a new import with a different server"):
+            provider_import.resume(user=OWNER, name=name, password="gmail-app-password")
+        self.assertEqual(self.row(name)["status"], "Failed")
+        self.enqueue.assert_not_called()
 
         self.resolves.side_effect = [PUBLIC, sources.PrivateAddressError("imap.gmail.com")]
-        provider_import.resume(user=OWNER, name=name, password="gmail-app-password")
-        provider_import.run(name)
+        again = self.start()
+        provider_import.run(again)
         self.count.assert_called_once()
         self.read.assert_not_called()
-        self.assertEqual(self.row(name)["failure"], "Address Refused")
+        self.assertEqual(self.row(again)["failure"], "Address Refused")
 
     def test_each_server_is_read_at_its_own_address_and_written_as_its_own_items(self) -> None:
         dav = {"email_address": "me@icloud.com", "password": "app-password"}
@@ -875,15 +882,40 @@ class TestProviderImport(IntegrationTestCase):
                 self.assertEqual(self.row(name)["status"], "Completed")
         self.count.assert_not_called()
 
-    def test_a_sign_in_name_as_long_as_its_field_holds_names_the_import_cut_to_fit(self) -> None:
-        login = "u" * 140
-        name = self.start(
-            source="ManageSieve", provider="Other", email_address=login, host="sieve.example.com"
+    def test_a_source_as_long_as_suite_takes_is_kept_whole_and_a_longer_one_is_refused_plainly(self) -> None:
+        host = ".".join(("h" * 63, "h" * 63, "h" * 63, "h" * 57 + ".com"))
+        url = "https://dav.example.com/" + "c" * 976
+        cases = (
+            (
+                {"source": "ManageSieve", "email_address": "u" * 200, "host": "sieve.example.com"},
+                "… (ManageSieve)",
+            ),
+            ({"source": "ManageSieve", "email_address": "u" * 254, "host": host}, "… (ManageSieve)"),
+            ({"source": "CalDAV", "email_address": "me@example.com", "url": url}, "me@example.com (CalDAV)"),
         )
+        for started, title_end in cases:
+            with self.subTest(source=started["source"], login=len(started["email_address"])):
+                name = self.start(provider="Other", **started)
 
-        title = frappe.db.get_value(DOCTYPE, name, "title")
-        self.assertEqual(self.row(name)["email_address"], login)
-        self.assertEqual((len(title), title[-15:]), (140, "… (ManageSieve)"))
+                row = frappe.db.get_value(
+                    DOCTYPE, name, ["email_address", "host", "url", "title"], as_dict=True
+                )
+                self.assertEqual(
+                    (row.email_address, row.host or None, row.url or None),
+                    (started["email_address"], started.get("host"), started.get("url")),
+                )
+                self.assertTrue(row.title.endswith(title_end))
+                self.assertLessEqual(len(row.title), 140)
+                provider_import.cancel(user=OWNER, name=name)
+        self.assertEqual((len(host), len(url)), (253, 1000))
+
+        refused = (
+            ({"email_address": "u" * 255, "host": "sieve.example.com"}, "254 characters or fewer"),
+            ({"source": "CalDAV", "email_address": "me@example.com", "url": url + "c"}, "1000 characters"),
+        )
+        for started, message in refused:
+            with self.subTest(message=message), self.assertRaisesRegex(frappe.ValidationError, message):
+                self.start(**{"source": "ManageSieve", "provider": "Other", **started})
 
     def test_an_import_without_mail_is_halfway_once_read_and_reports_each_kind_of_item(self) -> None:
         cases = (

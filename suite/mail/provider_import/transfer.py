@@ -187,8 +187,9 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
     """Reads the source into the archive, after counting its messages when it can be counted.
 
     The count is what the progress of the whole import is measured against. A count the provider
-    refuses is returned as it is: the read would be refused the same way. A source that cannot be
-    counted says how many messages it held only once it is read. The server is looked up again
+    refuses is returned as it is: the read would be refused the same way. Once read, the messages
+    found are those the read brought: a counted source may bring fewer than it was counted with,
+    and one that cannot be counted says how many only then. The server is looked up again
     before each step, so a name that has come to point inside Suite's network is not read.
     """
 
@@ -223,7 +224,8 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
 
 def write_into_account(doc: Document, source: Source, path: str, deadline: float) -> vandelay.Run:
     """Writes the archive into the account with new-mail notices held back, then has Suite read
-    the account afresh: the mail arrived around Suite's own cache."""
+    the account afresh: the mail arrived around Suite's own cache. A write that ends whole has
+    written every message read."""
 
     from suite.mail.doctype.push_subscription.push_subscription import (
         freeze_jmap_push_notifications,
@@ -252,7 +254,7 @@ def write_into_account(doc: Document, source: Source, path: str, deadline: float
         invalidate_jmap_mailboxes_cache(doc.account)
         clear_sync_state(doc.account, type="email")
     if written.status == vandelay.ExitStatus.OK:
-        note(doc, messages_written=doc.messages_found)
+        note(doc, messages_written=doc.messages_read)
     return written
 
 
@@ -287,12 +289,10 @@ def note(doc: Document, **values: int | datetime | None) -> None:
 
     Every message is read once and written once, so the whole import is twice the messages found.
     An import with no messages to go by stays where its step put it. Only an import that
-    completed is at a hundred percent. Neither the messages found nor the progress go down: a
-    message counted and then deleted at the source before it was read is still counted.
+    completed is at a hundred percent. The progress never goes down, even as the messages found
+    shrink to those read: a message counted and then deleted at the source is not brought.
     """
 
-    if "messages_found" in values:
-        values["messages_found"] = max(values["messages_found"] or 0, doc.messages_found or 0)
     found, read, written = (
         values.get(count, doc.get(count)) or 0
         for count in ("messages_found", "messages_read", "messages_written")

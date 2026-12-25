@@ -113,7 +113,7 @@ describe('describeFailure', () => {
         'Couldn’t reach the server. Resume to try again.',
       ],
       [
-        { failure: 'Address Refused', provider: 'Other', can_resume: true },
+        { failure: 'Address Refused', provider: 'Other', can_resume: false },
         'Suite can’t reach that server address. Start a new import with a different server address.',
       ],
       [

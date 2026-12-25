@@ -14,7 +14,7 @@ from frappe.utils.password import set_encrypted_password
 from redis.exceptions import RedisError
 
 from suite.mail.provider_import import holdings, states, transfer, uploads, vandelay
-from suite.mail.provider_import.records import ACTIVE, DOCTYPE, NOT_RETRIED
+from suite.mail.provider_import.records import ACTIVE, DOCTYPE, NOT_RESUMED, NOT_RETRIED
 from suite.mail.provider_import.sources import FILE_SOURCES, PRESETS, get_source
 
 ARCHIVE_KEPT_DAYS = 7
@@ -79,12 +79,17 @@ def get_requeue_values(*, retries: int) -> dict[str, object]:
 def resume(doc: Document, *, password: str | None) -> None:
     """Queues a failed import again, with a new provider password when one is given.
 
-    A password is required once the kept one is gone. An import from an upload is refused once
-    its upload is gone: the person starts a new one.
+    A password is required once the kept one is gone. An import whose server address was refused
+    is refused, as resuming would read the same address, and so is one from an upload once its
+    upload is gone: the person starts a new one.
     """
 
     if doc.status != "Failed":
         frappe.throw(_("Only an import that failed can be resumed."))
+    if doc.failure in NOT_RESUMED:
+        frappe.throw(
+            _("Suite can't reach that server address. Start a new import with a different server address.")
+        )
     require_available()
     require_idle(doc.account)
     replaces_password = bool(password) and doc.source not in FILE_SOURCES
@@ -201,10 +206,14 @@ def get_retries_left(row: frappe._dict | Document, newest: Mapping[str, datetime
 
 
 def can_resume(row: frappe._dict | Document) -> bool:
-    """Whether ``resume`` takes a failed import: one from an upload only while its upload is kept,
-    as a provider password can be entered again."""
+    """Whether ``resume`` takes a failed import: not one whose server address was refused, and one
+    from an upload only while its upload is kept, as a provider password can be entered again."""
 
-    return row.status == "Failed" and (row.source not in FILE_SOURCES or holdings.has_source(row))
+    return (
+        row.status == "Failed"
+        and row.failure not in NOT_RESUMED
+        and (row.source not in FILE_SOURCES or holdings.has_source(row))
+    )
 
 
 def get_newest(accounts: Iterable[str]) -> dict[str, datetime]:
