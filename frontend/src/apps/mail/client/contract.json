@@ -1423,6 +1423,8 @@
                   {
                     "enum": [
                       "Provider Refused",
+                      "Address Refused",
+                      "Unreachable",
                       "File Refused",
                       "Incomplete",
                       "Timed Out",
@@ -1480,6 +1482,10 @@
                 "title": "Can Resume",
                 "type": "boolean"
               },
+              "is_upload": {
+                "title": "Is Upload",
+                "type": "boolean"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -1513,6 +1519,7 @@
               "seconds_left",
               "retries_left",
               "can_resume",
+              "is_upload",
               "creation",
               "completed_at"
             ],
@@ -1768,6 +1775,8 @@
                   {
                     "enum": [
                       "Provider Refused",
+                      "Address Refused",
+                      "Unreachable",
                       "File Refused",
                       "Incomplete",
                       "Timed Out",
@@ -1825,6 +1834,10 @@
                 "title": "Can Resume",
                 "type": "boolean"
               },
+              "is_upload": {
+                "title": "Is Upload",
+                "type": "boolean"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -1858,6 +1871,7 @@
               "seconds_left",
               "retries_left",
               "can_resume",
+              "is_upload",
               "creation",
               "completed_at"
             ],
@@ -2151,6 +2165,8 @@
               {
                 "enum": [
                   "Provider Refused",
+                  "Address Refused",
+                  "Unreachable",
                   "File Refused",
                   "Incomplete",
                   "Timed Out",
@@ -2208,6 +2224,10 @@
             "title": "Can Resume",
             "type": "boolean"
           },
+          "is_upload": {
+            "title": "Is Upload",
+            "type": "boolean"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -2241,6 +2261,7 @@
           "seconds_left",
           "retries_left",
           "can_resume",
+          "is_upload",
           "creation",
           "completed_at"
         ],
@@ -2508,6 +2529,8 @@
               {
                 "enum": [
                   "Provider Refused",
+                  "Address Refused",
+                  "Unreachable",
                   "File Refused",
                   "Incomplete",
                   "Timed Out",
@@ -2565,6 +2588,10 @@
             "title": "Can Resume",
             "type": "boolean"
           },
+          "is_upload": {
+            "title": "Is Upload",
+            "type": "boolean"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -2598,6 +2625,7 @@
           "seconds_left",
           "retries_left",
           "can_resume",
+          "is_upload",
           "creation",
           "completed_at"
         ],
@@ -2741,6 +2769,8 @@
               {
                 "enum": [
                   "Provider Refused",
+                  "Address Refused",
+                  "Unreachable",
                   "File Refused",
                   "Incomplete",
                   "Timed Out",
@@ -2798,6 +2828,10 @@
             "title": "Can Resume",
             "type": "boolean"
           },
+          "is_upload": {
+            "title": "Is Upload",
+            "type": "boolean"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -2831,6 +2865,7 @@
           "seconds_left",
           "retries_left",
           "can_resume",
+          "is_upload",
           "creation",
           "completed_at"
         ],

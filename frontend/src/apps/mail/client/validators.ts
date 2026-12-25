@@ -1204,6 +1204,8 @@ export const operationGetProviderImports: Validators<
                   {
                     enum: [
                       'Provider Refused',
+                      'Address Refused',
+                      'Unreachable',
                       'File Refused',
                       'Incomplete',
                       'Timed Out',
@@ -1227,6 +1229,7 @@ export const operationGetProviderImports: Validators<
               },
               retries_left: { title: 'Retries Left', type: 'integer' },
               can_resume: { title: 'Can Resume', type: 'boolean' },
+              is_upload: { title: 'Is Upload', type: 'boolean' },
               creation: { title: 'Creation', type: 'string' },
               completed_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -1250,6 +1253,7 @@ export const operationGetProviderImports: Validators<
               'seconds_left',
               'retries_left',
               'can_resume',
+              'is_upload',
               'creation',
               'completed_at',
             ],
@@ -1387,6 +1391,8 @@ export const operationGetProviderImportHistory: Validators<
                   {
                     enum: [
                       'Provider Refused',
+                      'Address Refused',
+                      'Unreachable',
                       'File Refused',
                       'Incomplete',
                       'Timed Out',
@@ -1410,6 +1416,7 @@ export const operationGetProviderImportHistory: Validators<
               },
               retries_left: { title: 'Retries Left', type: 'integer' },
               can_resume: { title: 'Can Resume', type: 'boolean' },
+              is_upload: { title: 'Is Upload', type: 'boolean' },
               creation: { title: 'Creation', type: 'string' },
               completed_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -1433,6 +1440,7 @@ export const operationGetProviderImportHistory: Validators<
               'seconds_left',
               'retries_left',
               'can_resume',
+              'is_upload',
               'creation',
               'completed_at',
             ],
@@ -1575,6 +1583,8 @@ export const operationStartProviderImport: Validators<
               {
                 enum: [
                   'Provider Refused',
+                  'Address Refused',
+                  'Unreachable',
                   'File Refused',
                   'Incomplete',
                   'Timed Out',
@@ -1595,6 +1605,7 @@ export const operationStartProviderImport: Validators<
           seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
           retries_left: { title: 'Retries Left', type: 'integer' },
           can_resume: { title: 'Can Resume', type: 'boolean' },
+          is_upload: { title: 'Is Upload', type: 'boolean' },
           creation: { title: 'Creation', type: 'string' },
           completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
         },
@@ -1615,6 +1626,7 @@ export const operationStartProviderImport: Validators<
           'seconds_left',
           'retries_left',
           'can_resume',
+          'is_upload',
           'creation',
           'completed_at',
         ],
@@ -1785,6 +1797,8 @@ export const operationResumeProviderImport: Validators<
               {
                 enum: [
                   'Provider Refused',
+                  'Address Refused',
+                  'Unreachable',
                   'File Refused',
                   'Incomplete',
                   'Timed Out',
@@ -1805,6 +1819,7 @@ export const operationResumeProviderImport: Validators<
           seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
           retries_left: { title: 'Retries Left', type: 'integer' },
           can_resume: { title: 'Can Resume', type: 'boolean' },
+          is_upload: { title: 'Is Upload', type: 'boolean' },
           creation: { title: 'Creation', type: 'string' },
           completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
         },
@@ -1825,6 +1840,7 @@ export const operationResumeProviderImport: Validators<
           'seconds_left',
           'retries_left',
           'can_resume',
+          'is_upload',
           'creation',
           'completed_at',
         ],
@@ -1915,6 +1931,8 @@ export const operationCancelProviderImport: Validators<
               {
                 enum: [
                   'Provider Refused',
+                  'Address Refused',
+                  'Unreachable',
                   'File Refused',
                   'Incomplete',
                   'Timed Out',
@@ -1935,6 +1953,7 @@ export const operationCancelProviderImport: Validators<
           seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
           retries_left: { title: 'Retries Left', type: 'integer' },
           can_resume: { title: 'Can Resume', type: 'boolean' },
+          is_upload: { title: 'Is Upload', type: 'boolean' },
           creation: { title: 'Creation', type: 'string' },
           completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
         },
@@ -1955,6 +1974,7 @@ export const operationCancelProviderImport: Validators<
           'seconds_left',
           'retries_left',
           'can_resume',
+          'is_upload',
           'creation',
           'completed_at',
         ],

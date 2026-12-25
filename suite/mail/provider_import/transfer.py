@@ -15,7 +15,13 @@ from frappe.utils import add_to_date, now_datetime
 from suite.mail.provider_import import archives, disk, uploads, vandelay
 from suite.mail.provider_import.holdings import forget_source, get_directory
 from suite.mail.provider_import.records import DOCTYPE, ITEMS, Result
-from suite.mail.provider_import.sources import FILE_SOURCES, Source, is_public
+from suite.mail.provider_import.sources import (
+    FILE_SOURCES,
+    LookupFailedError,
+    PrivateAddressError,
+    Source,
+    require_public,
+)
 from suite.mail.provider_import.states import Outcome, finish, move, record
 
 TIMEOUT = 6 * 60 * 60
@@ -27,10 +33,6 @@ ALMOST_DONE = 99
 
 class Cancelled(Exception):
     """The import was cancelled, or deleted, while it ran."""
-
-
-class SourceUnreachableError(Exception):
-    """The source's server no longer resolves only to the public internet."""
 
 
 def get_job_id(name: str) -> str:
@@ -109,8 +111,10 @@ def run(name: str) -> None:
         outcome = Outcome(failure="No Room", log=str(refusal))
     except archives.UploadRefusedError as refusal:
         outcome = Outcome(failure="File Refused", log=str(refusal))
-    except SourceUnreachableError as refusal:
-        outcome = Outcome(failure="Provider Refused", log=str(refusal))
+    except LookupFailedError as failure:
+        outcome = Outcome(failure="Unreachable", log=f"the server name {failure} did not resolve")
+    except PrivateAddressError as refusal:
+        outcome = Outcome(failure="Address Refused", log=f"{refusal} resolves off the public internet")
     except Exception:
         frappe.db.rollback()
         frappe.log_error(title="Mail provider import failed", reference_doctype=DOCTYPE, reference_name=name)
@@ -126,7 +130,9 @@ def transfer(doc: Document, deadline: float) -> Outcome:
     source = prepare_source(doc, directory, deadline)
     read = read_from_source(doc, source, path, deadline)
     if read.status == vandelay.ExitStatus.CONNECTION:
-        return Outcome(failure="Provider Refused", log=read.output)
+        return Outcome(
+            failure="Provider Refused" if read.is_sign_in_refused else "Unreachable", log=read.output
+        )
     if read.status not in ENDED:
         return get_failure(directory, read)
 
@@ -175,11 +181,6 @@ def get_results(read: vandelay.Run, written: vandelay.Run) -> tuple[Result, ...]
         for item in ITEMS
         if item in written.counts
     )
-
-
-def require_public(source: Source) -> None:
-    if not is_public(source):
-        raise SourceUnreachableError("the server no longer resolves only to the public internet")
 
 
 def read_from_source(doc: Document, source: Source, path: str, deadline: float) -> vandelay.Run:

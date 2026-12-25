@@ -7,13 +7,22 @@ RESULT_DOCTYPE = "Provider Import Result"
 
 Status = Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
 Stage = Literal["Reading", "Copying"]
-Failure = Literal["Provider Refused", "File Refused", "Incomplete", "Timed Out", "No Room", "Unexpected"]
+Failure = Literal[
+    "Provider Refused",
+    "Address Refused",
+    "Unreachable",
+    "File Refused",
+    "Incomplete",
+    "Timed Out",
+    "No Room",
+    "Unexpected",
+]
 Item = Literal[
     "Mailboxes", "Emails", "Calendars", "Calendar events", "Address books", "Contact cards", "Sieve scripts"
 ]
 ITEMS: tuple[Item, ...] = get_args(Item)
 ACTIVE: tuple[Status, ...] = ("Queued", "In Progress")
-NOT_RETRIED: tuple[Failure, ...] = ("Provider Refused", "File Refused")
+NOT_RETRIED: tuple[Failure, ...] = ("Provider Refused", "Address Refused", "File Refused")
 
 
 class Result(TypedDict):

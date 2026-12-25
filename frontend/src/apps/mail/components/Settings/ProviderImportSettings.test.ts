@@ -165,6 +165,7 @@ const failed = {
   status: 'Failed',
   failure: 'Provider Refused',
   can_resume: true,
+  is_upload: false,
   source: 'IMAP',
   provider: 'Gmail',
   email_address: 'leo@gmail.com',
@@ -472,7 +473,14 @@ it('forgets the archive uploaded before once another upload starts, even if that
 
 it('offers a new import after one that ended, and resuming one that can carry on', () => {
   const results = [{ type: 'Emails', copied: 1204, skipped: 3, failed: 2 }]
-  const takeout = { ...failed, source: 'Takeout', provider: 'Other', email_address: '', results }
+  const takeout = {
+    ...failed,
+    source: 'Takeout',
+    is_upload: true,
+    provider: 'Other',
+    email_address: '',
+    results,
+  }
   state.listing = listing([{ ...takeout, status: 'Completed', failure: '', can_resume: false }])
   const completed = mount()
   expect(status(completed)).toBeUndefined()

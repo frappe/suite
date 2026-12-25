@@ -20,6 +20,7 @@ from suite.mail.provider_import.sources import FILE_SOURCES, PRESETS, get_source
 ARCHIVE_KEPT_DAYS = 7
 ROOM_WAIT = 60 * 60
 KEPT_FIELDS = ("name", "account", "creation", "status", "failure", "modified", "retries", "max_retries")
+TITLE_LENGTH = 140
 
 
 def queue(doc: Document, *, acting_user: str) -> None:
@@ -53,19 +54,23 @@ def queue(doc: Document, *, acting_user: str) -> None:
 
 def fill_source(doc: Document) -> None:
     """Checks the source ``doc`` names and writes it back as the import will read it, with a title
-    that names it in the desk: an upload has no sign-in name to go by."""
+    that names it in the desk: an upload has no sign-in name to go by, and a long one is cut to
+    fit."""
 
     if doc.source not in PRESETS:
         doc.provider = "Other"
     source = get_source(doc.source, doc.provider, doc.email_address, doc.host, doc.port, doc.url)
     doc.update({"email_address": source.login, "host": source.host, "port": source.port})
     doc.update({"url": source.url, "file": doc.file if source.is_file else None})
-    doc.title = f"{source.login} ({doc.source})" if source.login else doc.source
+    kind = f" ({doc.source})"
+    room = TITLE_LENGTH - len(kind)
+    login = source.login if len(source.login) <= room else f"{source.login[: room - 1]}…"
+    doc.title = f"{login}{kind}" if source.login else doc.source
     if source.is_file:
         doc.password = None
 
 
-def requeued(*, retries: int) -> dict[str, object]:
+def get_requeue_values(*, retries: int) -> dict[str, object]:
     """What queuing a failed import again sets: the last run's failure and log are cleared."""
 
     return {"status": "Queued", "retries": retries, "failure": "", "log": ""}
@@ -89,7 +94,7 @@ def resume(doc: Document, *, password: str | None) -> None:
             if doc.source in FILE_SOURCES
             else _("Enter the app password again: Suite no longer has it.")
         )
-    if transfer.has_job(doc.name) or not states.move(doc.name, ("Failed",), **requeued(retries=0)):
+    if transfer.has_job(doc.name) or not states.move(doc.name, ("Failed",), **get_requeue_values(retries=0)):
         frappe.throw(_("This import is being tried again already."))
     if replaces_password:
         set_encrypted_password(DOCTYPE, doc.name, password, "password")
@@ -125,8 +130,8 @@ def retry() -> None:
     Only the newest import of an account is retried, only while its source is kept, only when no
     job of it is still queued or running, and only while no other import of the account is under
     way or stopping. One that failed for want of room on the disk waits ``ROOM_WAIT`` seconds
-    first, so a full disk does not spend its retries in minutes. A refused sign-in or upload is
-    never retried, nor an import whose source has been kept longer than a week.
+    first, so a full disk does not spend its retries in minutes. A refused sign-in, server address
+    or upload is never retried, nor an import whose source has been kept longer than a week.
     """
 
     room_wait = add_to_date(now_datetime(), seconds=-ROOM_WAIT)
@@ -147,7 +152,7 @@ def retry_one(name: str) -> None:
         return
     if not is_idle(doc.account) or is_stopping(doc.account):
         return
-    if states.move(name, ("Failed",), **requeued(retries=doc.retries + 1)):
+    if states.move(name, ("Failed",), **get_requeue_values(retries=doc.retries + 1)):
         transfer.enqueue(name)
         doc.status = "Queued"
         states.record(doc)
@@ -215,9 +220,9 @@ def get_newest(accounts: Iterable[str]) -> dict[str, datetime]:
 
 def awaits_retry(row: frappe._dict | Document, newest: Mapping[str, datetime]) -> bool:
     """Whether ``retry`` will queue a failed import again: it failed within the week, for any
-    reason but a refused sign-in or upload, with retries left, and no newer import of its account
-    has started since: ``newest`` says when each account's newest import was made. ``retry`` also
-    needs the source still held.
+    reason but a refused sign-in, server address or upload, with retries left, and no newer
+    import of its account has started since: ``newest`` says when each account's newest import
+    was made. ``retry`` also needs the source still held.
 
     A refused sign-in is not tried again with the same password, which could lock the account at
     the provider: the person enters it again."""

@@ -6,6 +6,7 @@ the program that moves them, is a stand-in that answers as the real one does."""
 import io
 import itertools
 import os
+import socket
 import subprocess
 import zipfile
 from unittest import mock
@@ -37,12 +38,24 @@ OWNER = "provider-import-owner@example.test"
 OTHER = "provider-import-other@example.test"
 SUITE_LOGIN = "owner@mail.example.test"
 SUITE_PASSWORD = "suite-app-password"
+PUBLIC = [(2, 1, 6, "", ("142.250.0.1", 993))]
+SIGN_IN_REFUSED = (
+    "error: connection failed: the server refused the sign-in as me@gmail.com: Invalid credentials"
+)
+NOT_REACHED = "error: connection failed: transport error: failed to lookup address information"
 
 
 def finished(
-    status: int = 0, *, created: int = 4, matched: int = 1, failed: int = 0, **others: tuple[int, int, int]
+    status: int = 0,
+    *,
+    created: int = 4,
+    matched: int = 1,
+    failed: int = 0,
+    output: str = "printed by vandelay",
+    **others: tuple[int, int, int],
 ) -> vandelay.Run:
-    """A step that ended. ``others`` are further rows of its table, as created, matched, failed."""
+    """A step that ended, having printed ``output``. ``others`` are further rows of its table, as
+    created, matched, failed."""
 
     counts = {
         "Mailboxes": {"Created": 2, "Matched": 5, "Failed": 0},
@@ -51,7 +64,7 @@ def finished(
     for type, (made, matching, failing) in others.items():
         row = {"Created": made, "Fetched": made, "Matched": matching, "Failed": failing}
         counts[type.replace("_", " ")] = row
-    return vandelay.Run(status, counts if status in (0, 5) else {}, "printed by vandelay")
+    return vandelay.Run(status, counts if status in (0, 5) else {}, output)
 
 
 def without_mail(**others: tuple[int, int, int]) -> vandelay.Run:
@@ -113,7 +126,7 @@ class TestProviderImport(IntegrationTestCase):
         self.patch(vandelay, "get_binary", return_value="/usr/local/bin/vandelay")
         self.patch(vandelay.platform, "system", return_value="Linux")
         self.patch(vandelay.platform, "machine", return_value="x86_64")
-        self.resolves = self.patch(sources, "is_public_host", return_value=True)
+        self.resolves = self.patch(sources, "get_public_addresses", return_value=PUBLIC)
         self.patch(frappe, "publish_realtime")
         for cache in (
             "suite.mail.jmap.invalidate_jmap_mailboxes_cache",
@@ -213,7 +226,7 @@ class TestProviderImport(IntegrationTestCase):
         provider_import.run(name)
 
         row = self.row(name)
-        self.assertEqual((row["status"], row["failure"]), ("Completed", ""))
+        self.assertEqual((row["status"], row["failure"], row["is_upload"]), ("Completed", "", False))
         self.assertEqual(row["results"], [result("Mailboxes", 2, 5, 0), result("Emails", 4, 1, 0)])
         source, password, _archive = self.read.call_args.args
         self.assertEqual(
@@ -279,7 +292,7 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual((done["status"], done["progress"], done["seconds_left"]), ("Completed", 100, None))
 
     def test_a_refused_sign_in_fails_and_resumes_with_a_new_password(self) -> None:
-        self.count.return_value = finished(vandelay.ExitStatus.CONNECTION)
+        self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
         name = self.start()
         provider_import.run(name)
 
@@ -387,25 +400,32 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(self.password(name), "gmail-app-password")
 
     def test_an_import_that_did_not_finish_says_why_and_keeps_its_source(self) -> None:
+        unreachable = finished(vandelay.ExitStatus.CONNECTION, output=NOT_REACHED)
         cases = (
             (
                 "Incomplete",
+                self.write,
                 {"return_value": finished(vandelay.ExitStatus.PARTIAL, created=7, failed=2)},
                 [result("Mailboxes", 2, 5, 0), result("Emails", 7, 1, 2)],
             ),
-            ("Unexpected", {"return_value": finished(3)}, []),
-            ("Timed Out", {"side_effect": subprocess.TimeoutExpired("vandelay", 1)}, []),
-            ("Unexpected", {"side_effect": vandelay.SummaryMissingError("")}, []),
+            ("Unexpected", self.write, {"return_value": finished(3)}, []),
+            ("Timed Out", self.write, {"side_effect": subprocess.TimeoutExpired("vandelay", 1)}, []),
+            ("Unexpected", self.write, {"side_effect": vandelay.SummaryMissingError("")}, []),
+            ("Unreachable", self.count, {"return_value": unreachable}, []),
+            ("Unreachable", self.resolves, {"side_effect": sources.LookupFailedError("imap.gmail.com")}, []),
         )
-        for failure, written, results in cases:
-            with self.subTest(failure=failure, written=written):
-                self.write.configure_mock(**{"return_value": None, "side_effect": None, **written})
+        defaults = {self.write: finished(), self.count: counted(), self.resolves: PUBLIC}
+        for failure, step, outcome, results in cases:
+            with self.subTest(failure=failure, outcome=outcome):
+                for each, answer in defaults.items():
+                    each.configure_mock(return_value=answer, side_effect=None)
+                step.configure_mock(**outcome)
                 name = self.start()
                 provider_import.run(name)
 
                 row = self.row(name)
                 self.assertEqual((row["status"], row["failure"]), ("Failed", failure))
-                self.assertEqual(row["results"], results)
+                self.assertEqual((row["results"], row["retries_left"]), (results, 3))
                 self.assertTrue(os.path.exists(holdings.get_directory(name)))
                 self.assertEqual(frappe.get_doc(DOCTYPE, name).get_password("password"), "gmail-app-password")
 
@@ -799,24 +819,26 @@ class TestProviderImport(IntegrationTestCase):
 
     def test_a_server_that_no_longer_resolves_to_the_public_internet_is_not_read(self) -> None:
         name = self.start()
-        self.resolves.return_value = False
+        self.resolves.side_effect = sources.PrivateAddressError("imap.gmail.com")
 
         provider_import.run(name)
 
         row = self.row(name)
-        self.assertEqual((row["status"], row["failure"]), ("Failed", "Provider Refused"))
+        self.assertEqual((row["status"], row["failure"]), ("Failed", "Address Refused"))
+        self.assertEqual(row["retries_left"], 0)
+        self.assertIsNone(self.password(name))
         self.count.assert_not_called()
         self.read.assert_not_called()
         provider_import.retry()
         provider_import.run(name)
         self.read.assert_not_called()
 
-        self.resolves.side_effect = [True, False]
+        self.resolves.side_effect = [PUBLIC, sources.PrivateAddressError("imap.gmail.com")]
         provider_import.resume(user=OWNER, name=name, password="gmail-app-password")
         provider_import.run(name)
         self.count.assert_called_once()
         self.read.assert_not_called()
-        self.assertEqual(self.row(name)["failure"], "Provider Refused")
+        self.assertEqual(self.row(name)["failure"], "Address Refused")
 
     def test_each_server_is_read_at_its_own_address_and_written_as_its_own_items(self) -> None:
         dav = {"email_address": "me@icloud.com", "password": "app-password"}
@@ -852,6 +874,16 @@ class TestProviderImport(IntegrationTestCase):
                 self.assertEqual(self.write.call_args.kwargs["objects"], objects)
                 self.assertEqual(self.row(name)["status"], "Completed")
         self.count.assert_not_called()
+
+    def test_a_sign_in_name_as_long_as_its_field_holds_names_the_import_cut_to_fit(self) -> None:
+        login = "u" * 140
+        name = self.start(
+            source="ManageSieve", provider="Other", email_address=login, host="sieve.example.com"
+        )
+
+        title = frappe.db.get_value(DOCTYPE, name, "title")
+        self.assertEqual(self.row(name)["email_address"], login)
+        self.assertEqual((len(title), title[-15:]), (140, "… (ManageSieve)"))
 
     def test_an_import_without_mail_is_halfway_once_read_and_reports_each_kind_of_item(self) -> None:
         cases = (
@@ -907,6 +939,7 @@ class TestProviderImport(IntegrationTestCase):
             source="Maildir", upload_id=upload_id, provider="Gmail", email_address="", password=""
         )
         self.assertEqual(frappe.db.get_value(DOCTYPE, name, "title"), "Maildir")
+        self.assertTrue(self.row(name)["is_upload"])
         seen = {}
 
         def read_the_folder(source, password, archive, *, timeout, watch) -> vandelay.Run:
@@ -1376,6 +1409,21 @@ class TestProviderImportSource(UnitTestCase):
             with self.subTest(provider=provider, login=login), self.answers("8.8.8.8"):
                 with self.assertRaises(frappe.ValidationError):
                     sources.get_source("CalDAV", provider, login, url="https://dav.example.com/")
+
+    def test_a_name_that_does_not_resolve_is_told_from_one_that_resolves_off_the_public_internet(
+        self,
+    ) -> None:
+        imap = sources.Source("IMAP", "me", "imap.example.com", 993)
+        unresolved = socket.gaierror(socket.EAI_AGAIN, "Temporary failure in name resolution")
+        with mock.patch.object(sources.socket, "getaddrinfo", side_effect=unresolved):
+            with self.assertRaises(sources.LookupFailedError):
+                sources.require_public(imap)
+        with self.answers("8.8.8.8", "10.0.0.5"), self.assertRaises(sources.PrivateAddressError):
+            sources.require_public(sources.Source("CalDAV", "me", url="https://dav.example.com/"))
+        with self.answers("8.8.8.8"):
+            sources.require_public(imap)
+        with self.assertRaises(sources.LookupFailedError):
+            sources.get_public_addresses("a" * 64 + ".example.com", 993)
 
     def test_a_malformed_source_is_refused(self) -> None:
         with self.assertRaises(frappe.ValidationError):

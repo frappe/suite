@@ -14,8 +14,14 @@ type Fault =
   | 'busy for 30 seconds'
   | 'busy for an hour'
 
+interface Server {
+  held: number
+  sent: number[]
+  faults: (Fault | undefined)[]
+}
+
 const server = vi.hoisted(() => {
-  const state = { held: 0, sent: [] as number[], faults: [] as (string | undefined)[] }
+  const state: Server = { held: 0, sent: [], faults: [] }
   const answer = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), {
       status,

@@ -515,7 +515,16 @@ export type GetProviderImportsOutputProviderImport = {
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
   failure:
-    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | (
+        | 'Provider Refused'
+        | 'Address Refused'
+        | 'Unreachable'
+        | 'File Refused'
+        | 'Incomplete'
+        | 'Timed Out'
+        | 'No Room'
+        | 'Unexpected'
+      )
     | ''
   results: Array<GetProviderImportsOutputResult>
   progress: number
@@ -525,6 +534,7 @@ export type GetProviderImportsOutputProviderImport = {
   seconds_left: number | null
   retries_left: number
   can_resume: boolean
+  is_upload: boolean
   creation: string
   completed_at: string | null
 }
@@ -588,7 +598,16 @@ export type GetProviderImportHistoryOutputProviderImport = {
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
   failure:
-    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | (
+        | 'Provider Refused'
+        | 'Address Refused'
+        | 'Unreachable'
+        | 'File Refused'
+        | 'Incomplete'
+        | 'Timed Out'
+        | 'No Room'
+        | 'Unexpected'
+      )
     | ''
   results: Array<GetProviderImportHistoryOutputResult>
   progress: number
@@ -598,6 +617,7 @@ export type GetProviderImportHistoryOutputProviderImport = {
   seconds_left: number | null
   retries_left: number
   can_resume: boolean
+  is_upload: boolean
   creation: string
   completed_at: string | null
 }
@@ -686,7 +706,16 @@ export type StartProviderImportOutput = {
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
   failure:
-    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | (
+        | 'Provider Refused'
+        | 'Address Refused'
+        | 'Unreachable'
+        | 'File Refused'
+        | 'Incomplete'
+        | 'Timed Out'
+        | 'No Room'
+        | 'Unexpected'
+      )
     | ''
   results: Array<StartProviderImportOutputResult>
   progress: number
@@ -696,6 +725,7 @@ export type StartProviderImportOutput = {
   seconds_left: number | null
   retries_left: number
   can_resume: boolean
+  is_upload: boolean
   creation: string
   completed_at: string | null
 }
@@ -804,7 +834,16 @@ export type ResumeProviderImportOutput = {
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
   failure:
-    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | (
+        | 'Provider Refused'
+        | 'Address Refused'
+        | 'Unreachable'
+        | 'File Refused'
+        | 'Incomplete'
+        | 'Timed Out'
+        | 'No Room'
+        | 'Unexpected'
+      )
     | ''
   results: Array<ResumeProviderImportOutputResult>
   progress: number
@@ -814,6 +853,7 @@ export type ResumeProviderImportOutput = {
   seconds_left: number | null
   retries_left: number
   can_resume: boolean
+  is_upload: boolean
   creation: string
   completed_at: string | null
 }
@@ -865,7 +905,16 @@ export type CancelProviderImportOutput = {
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
   failure:
-    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | (
+        | 'Provider Refused'
+        | 'Address Refused'
+        | 'Unreachable'
+        | 'File Refused'
+        | 'Incomplete'
+        | 'Timed Out'
+        | 'No Room'
+        | 'Unexpected'
+      )
     | ''
   results: Array<CancelProviderImportOutputResult>
   progress: number
@@ -875,6 +924,7 @@ export type CancelProviderImportOutput = {
   seconds_left: number | null
   retries_left: number
   can_resume: boolean
+  is_upload: boolean
   creation: string
   completed_at: string | null
 }

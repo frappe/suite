@@ -43,6 +43,14 @@ URL_PATTERN = re.compile(r"^https://[!-~]+$")
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 
 
+class LookupFailedError(Exception):
+    """A server's name did not resolve."""
+
+
+class PrivateAddressError(Exception):
+    """A server's name resolves to an address off the public internet."""
+
+
 class SourceOption(TypedDict):
     """One kind of source as a person chooses it: the providers Suite knows the server of, the
     port a server of one's own takes unless told otherwise, and whether it is an upload."""
@@ -210,20 +218,30 @@ def get_public_url(url: str | None) -> str:
 
 
 def is_public_host(host: str, port: int) -> bool:
-    """Whether every address ``host`` resolves to is on the public internet."""
+    """Whether ``host`` resolves now, and only to addresses on the public internet."""
 
-    return bool(get_public_addresses(host, port))
+    try:
+        get_public_addresses(host, port)
+    except (LookupFailedError, PrivateAddressError):
+        return False
+    return True
 
 
 def get_public_addresses(host: str, port: int) -> list[tuple]:
-    """What ``host`` resolves to, as ``getaddrinfo`` answers it, when every address is on the public
-    internet; nothing otherwise. A caller connects to these, so the name is not looked up twice."""
+    """What ``host`` resolves to, as ``getaddrinfo`` answers it. A caller connects to these, so the
+    name is not looked up twice.
+
+    Raises ``LookupFailedError`` when the name does not resolve, which may change by the next
+    lookup, and ``PrivateAddressError`` when any address is off the public internet.
+    """
 
     try:
         answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError:
-        return []
-    return answers if all(is_public_address(answer[4][0]) for answer in answers) else []
+    except (OSError, ValueError) as error:
+        raise LookupFailedError(host) from error
+    if not all(is_public_address(answer[4][0]) for answer in answers):
+        raise PrivateAddressError(host)
+    return answers
 
 
 def is_public_address(text: str) -> bool:
@@ -245,16 +263,18 @@ def is_public_address(text: str) -> bool:
     return address.is_global
 
 
-def is_public(source: Source) -> bool:
-    """Whether the server of ``source`` resolves, now, only to addresses on the public internet.
+def require_public(source: Source) -> None:
+    """Raises unless the server of ``source`` resolves, now, only to addresses on the public
+    internet, as ``get_public_addresses`` does.
 
     A name can answer differently from one lookup to the next, so this is asked again right before
     each run reads the source, not only when the import is made. An upload has no server.
     """
 
     if source.is_file:
-        return True
+        return
     if source.url:
         parts = urlsplit(source.url)
-        return is_public_host(parts.hostname or "", parts.port or HTTPS_PORT)
-    return is_public_host(source.host, source.port)
+        get_public_addresses(parts.hostname or "", parts.port or HTTPS_PORT)
+    else:
+        get_public_addresses(source.host, source.port)

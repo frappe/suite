@@ -60,6 +60,7 @@ SPAN = re.compile(r"^(\d+)(?::(\d+))?$")
 UPLOADED = re.compile(r"^JMAP POST \S+/upload/\S+ -> 200 ")
 OUTPUT_KEPT = 4000
 CELL_GAP = re.compile(r"\s{2,}")
+SIGN_IN_REFUSED = ("the server refused the sign-in as ", "LOGIN failed: ", "authentication rejected: ")
 
 
 class ExitStatus(IntEnum):
@@ -97,6 +98,19 @@ class Run:
 
     def count(self, type: str, column: str) -> int:
         return self.counts.get(type, {}).get(column, 0)
+
+    @property
+    def is_sign_in_refused(self) -> bool:
+        """Whether the server refused the sign-in, rather than not being reached at all.
+
+        Vandelay ends both with the same exit status and tells them apart only in the error it
+        ends on: an IMAP or ManageSieve server refused the sign-in, answered an IMAP ``LOGIN``
+        with ``NO``, or a calendar or contacts server answered 401 or 403. A server it could not
+        reach, or that answered ``NO`` as busy, may answer the next time.
+        """
+
+        error = self.output.rstrip().rpartition("\n")[2]
+        return self.status == ExitStatus.CONNECTION and any(text in error for text in SIGN_IN_REFUSED)
 
 
 def is_supported() -> bool:
@@ -148,7 +162,7 @@ def count(
 ) -> Run:
     """Counts the folders and messages a read of ``source`` would bring, without reading them."""
 
-    return _run([*source.arguments, "--dry-run"], password, archive, timeout, watch=watch)
+    return run_step([*source.arguments, "--dry-run"], password, archive, timeout, watch=watch)
 
 
 def read(
@@ -161,10 +175,10 @@ def read(
     """
 
     if source.is_over_http:
-        return _run(source.arguments, password, archive, timeout, watch=watch, is_proxied=True)
+        return run_step(source.arguments, password, archive, timeout, watch=watch, is_proxied=True)
     if not source.is_counted:
-        return _run(source.arguments, password, archive, timeout, watch=watch)
-    return _run([*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch)
+        return run_step(source.arguments, password, archive, timeout, watch=watch)
+    return run_step([*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch)
 
 
 def write(
@@ -191,7 +205,7 @@ def write(
     ]
     if not target.verify_ssl:
         arguments.append("--allow-invalid-certs")
-    return _run(arguments, password, archive, timeout, count_uploaded, watch)
+    return run_step(arguments, password, archive, timeout, count_uploaded, watch)
 
 
 def count_fetched(line: str) -> int:
@@ -209,7 +223,7 @@ def count_uploaded(line: str) -> int:
     return 1 if UPLOADED.match(line) else 0
 
 
-def _run(
+def run_step(
     arguments: list[str],
     password: str,
     archive: str,

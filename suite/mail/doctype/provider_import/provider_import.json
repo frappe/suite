@@ -76,7 +76,7 @@
    "fieldtype": "Select",
    "label": "Failure",
    "no_copy": 1,
-   "options": "\nProvider Refused\nFile Refused\nIncomplete\nTimed Out\nNo Room\nUnexpected",
+   "options": "\nProvider Refused\nAddress Refused\nUnreachable\nFile Refused\nIncomplete\nTimed Out\nNo Room\nUnexpected",
    "read_only": 1
   },
   {
@@ -341,7 +341,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 23:00:00.000000",
+ "modified": "2026-12-25 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Provider Import",

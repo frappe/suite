@@ -10,23 +10,7 @@ import {
   importOrigin,
   summarizeFailure,
   type ProviderImport,
-  type SourceOption,
 } from './providerImports'
-
-const option = (source: SourceOption['source'], is_upload = false): SourceOption => ({
-  source,
-  providers: [],
-  default_port: null,
-  is_upload,
-})
-const SOURCES = [
-  option('IMAP'),
-  option('CalDAV'),
-  option('CardDAV'),
-  option('ManageSieve'),
-  option('Maildir', true),
-  option('Takeout', true),
-]
 
 const row = (fields: Partial<ProviderImport> = {}): ProviderImport => ({
   name: 'imp1',
@@ -45,6 +29,7 @@ const row = (fields: Partial<ProviderImport> = {}): ProviderImport => ({
   seconds_left: null,
   retries_left: 0,
   can_resume: false,
+  is_upload: false,
   creation: '2026-03-04 10:00:00',
   completed_at: null,
   ...fields,
@@ -54,11 +39,7 @@ const failed = (fields: Partial<ProviderImport>) => row({ status: 'Failed', stag
 describe('describeProgress', () => {
   it('names the step, the messages moved and the time left in it', () => {
     expect(
-      describeProgress(
-        row({ messages_found: 5000, messages_read: 1204 }),
-        'leo@example.com',
-        SOURCES,
-      ),
+      describeProgress(row({ messages_found: 5000, messages_read: 1204 }), 'leo@example.com'),
     ).toEqual({
       step: 'Step 1 of 2: reading your mail from Gmail.',
       detail: '1,204 of 5,000 messages read. A large account can take hours.',
@@ -67,15 +48,12 @@ describe('describeProgress', () => {
       describeProgress(
         row({ stage: 'Copying', messages_found: 5000, messages_written: 3000, seconds_left: 700 }),
         'leo@example.com',
-        SOURCES,
       ),
     ).toEqual({
       step: 'Step 2 of 2: copying your mail into leo@example.com.',
       detail: '3,000 of 5,000 messages copied. About 12 minutes left in this step.',
     })
-    expect(
-      describeProgress(row({ status: 'Queued', stage: '' }), 'leo@example.com', SOURCES),
-    ).toEqual({
+    expect(describeProgress(row({ status: 'Queued', stage: '' }), 'leo@example.com')).toEqual({
       step: 'Your import is waiting to start.',
       detail: '',
     })
@@ -83,23 +61,28 @@ describe('describeProgress', () => {
 
   it('shows a source without a count by its step alone', () => {
     const contacts = row({ source: 'CardDAV', provider: 'Yahoo' })
-    expect(describeProgress(contacts, 'leo@example.com', SOURCES)).toEqual({
+    expect(describeProgress(contacts, 'leo@example.com')).toEqual({
       step: 'Step 1 of 2: reading your contacts from Yahoo.',
       detail: 'A large account can take hours.',
     })
-    const takeout = row({ source: 'Takeout', provider: 'Other', email_address: '' })
-    expect(describeProgress(takeout, 'leo@example.com', SOURCES)).toEqual({
+    const takeout = row({
+      source: 'Takeout',
+      provider: 'Other',
+      email_address: '',
+      is_upload: true,
+    })
+    expect(describeProgress(takeout, 'leo@example.com')).toEqual({
       step: 'Step 1 of 2: reading your Google Takeout archive.',
       detail: 'A large archive can take hours.',
     })
-    expect(describeProgress(row(), 'leo@example.com', SOURCES).detail).toBe(
+    expect(describeProgress(row(), 'leo@example.com').detail).toBe(
       'Counting your messages. A large account can take hours.',
     )
   })
 
   it('rounds the time left to what a person reads at a glance', () => {
     const left = (seconds: number) =>
-      describeProgress(row({ stage: 'Copying', seconds_left: seconds }), 'leo', SOURCES).detail
+      describeProgress(row({ stage: 'Copying', seconds_left: seconds }), 'leo').detail
     expect([30, 70, 600, 7200].map(left)).toEqual([
       'Less than a minute left in this step.',
       'About a minute left in this step.',
@@ -113,8 +96,25 @@ describe('describeFailure', () => {
   it('says why an import failed and what comes next', () => {
     const cases: [Partial<ProviderImport>, string][] = [
       [
-        { failure: 'Provider Refused', provider: 'Other', email_address: 'leo' },
-        'Couldn’t reach the server or sign in as leo. Enter the app password again, or start a new import to change the server address.',
+        {
+          failure: 'Provider Refused',
+          provider: 'Other',
+          source: 'ManageSieve',
+          email_address: 'leo',
+        },
+        'Couldn’t sign in as leo. Check the app password.',
+      ],
+      [
+        { failure: 'Unreachable', provider: 'Other', retries_left: 2 },
+        'Couldn’t reach the server. Suite will try again in a few minutes.',
+      ],
+      [
+        { failure: 'Unreachable', can_resume: true },
+        'Couldn’t reach the server. Resume to try again.',
+      ],
+      [
+        { failure: 'Address Refused', provider: 'Other', can_resume: true },
+        'Suite can’t reach that server address. Start a new import with a different server address.',
       ],
       [
         { failure: 'Provider Refused' },
@@ -125,7 +125,7 @@ describe('describeFailure', () => {
         'Couldn’t sign in as leo@gmail.com. Check the app password.',
       ],
       [
-        { failure: 'File Refused', source: 'Maildir' },
+        { failure: 'File Refused', source: 'Maildir', is_upload: true },
         'That file can’t be imported. Upload a .zip, .tgz or .tar.gz archive with only files and folders inside.',
       ],
       [
@@ -156,48 +156,57 @@ describe('describeFailure', () => {
         'Some of it couldn’t be copied. Suite will try again in a few minutes.',
       ],
     ]
-    for (const [fields, text] of cases) expect(describeFailure(failed(fields), SOURCES)).toBe(text)
+    for (const [fields, text] of cases) expect(describeFailure(failed(fields))).toBe(text)
   })
 
   it('says the server, not the mailbox, is out of space, and for which step', () => {
-    const unpacking = failed({ failure: 'No Room', source: 'Takeout', retries_left: 1 })
-    expect(describeFailure(unpacking, SOURCES)).toBe(
+    const unpacking = failed({
+      failure: 'No Room',
+      source: 'Takeout',
+      is_upload: true,
+      retries_left: 1,
+    })
+    expect(describeFailure(unpacking)).toBe(
       'Suite doesn’t have space to unpack this archive. It will try again in about an hour.',
     )
-    expect(summarizeFailure(unpacking, SOURCES)).toBe(
-      'Suite doesn’t have space to unpack this archive',
-    )
+    expect(summarizeFailure(unpacking)).toBe('Suite doesn’t have space to unpack this archive')
     const copying = failed({ failure: 'No Room', progress: 60 })
-    expect(describeFailure(copying, SOURCES)).toBe(
+    expect(describeFailure(copying)).toBe(
       'Suite doesn’t have space to finish this import. Start a new import later: what is already here is skipped.',
     )
-    expect(summarizeFailure(copying, SOURCES)).toBe(
-      'Suite doesn’t have space to finish this import',
-    )
+    expect(summarizeFailure(copying)).toBe('Suite doesn’t have space to finish this import')
   })
 
   it('says nothing for an import that did not fail', () => {
     for (const status of ['Completed', 'Cancelled', 'In Progress'] as const)
-      expect(describeFailure(row({ status }), SOURCES)).toBe('')
+      expect(describeFailure(row({ status }))).toBe('')
   })
 })
 
 describe('describeResult', () => {
   it('says what a failed import brought as well as why it stopped', () => {
     const results = [{ type: 'Emails' as const, copied: 1204, skipped: 0, failed: 3 }]
-    expect(describeResult(failed({ failure: 'Incomplete', results }), SOURCES)).toBe(
+    expect(describeResult(failed({ failure: 'Incomplete', results }))).toBe(
       '1,204 messages copied. 3 messages couldn’t be copied.',
     )
     const uncounted = [{ ...results[0], failed: 0 }]
-    expect(describeResult(failed({ failure: 'Incomplete', results: uncounted }), SOURCES)).toBe(
+    expect(describeResult(failed({ failure: 'Incomplete', results: uncounted }))).toBe(
       '1,204 messages copied. Some of it couldn’t be copied.',
     )
-    expect(describeResult(failed({ failure: 'Timed Out', results }), SOURCES)).toBe(
+    expect(describeResult(failed({ failure: 'Timed Out', results }))).toBe(
       '1,204 messages copied. The import ran out of time.',
     )
     expect(
-      describeResult(failed({ failure: 'Provider Refused', provider: 'Other' }), SOURCES),
-    ).toBe('Couldn’t reach the server or sign in')
+      [
+        failed({ failure: 'Provider Refused', provider: 'Other' }),
+        failed({ failure: 'Unreachable', provider: 'Other' }),
+        failed({ failure: 'Address Refused', provider: 'Other' }),
+      ].map(describeResult),
+    ).toEqual([
+      'Couldn’t sign in',
+      'Couldn’t reach the server',
+      'Suite can’t reach that server address',
+    ])
   })
 
   it('says where any other import stands', () => {
@@ -211,7 +220,7 @@ describe('describeResult', () => {
         row({ status: 'Completed', results: events }),
         row({ status: 'Completed' }),
         row({ status: 'Cancelled' }),
-      ].map((each) => describeResult(each, SOURCES)),
+      ].map((each) => describeResult(each)),
     ).toEqual([
       'Waiting to start',
       '45%',
@@ -225,16 +234,13 @@ describe('describeResult', () => {
 })
 
 it('names where an import reads from and the account it goes into', () => {
-  expect(importOrigin(row(), SOURCES)).toBe('Gmail')
-  expect(
-    importOrigin(row({ provider: 'Other', email_address: 'leo@mail.example.com' }), SOURCES),
-  ).toBe('leo@mail.example.com')
-  expect(importOrigin(row({ source: 'Maildir', provider: 'Other' }), SOURCES)).toBe('Uploaded file')
-  const notUploaded = SOURCES.map((each) => ({ ...each, is_upload: false }))
-  expect(
-    importOrigin(row({ source: 'Maildir', provider: 'Other', email_address: 'leo' }), notUploaded),
-  ).toBe('leo')
-  expect(() => importOrigin(row(), [])).toThrow('Unknown import source: IMAP')
+  expect(importOrigin(row())).toBe('Gmail')
+  expect(importOrigin(row({ provider: 'Other', email_address: 'leo@mail.example.com' }))).toBe(
+    'leo@mail.example.com',
+  )
+  expect(importOrigin(row({ source: 'Maildir', provider: 'Other', is_upload: true }))).toBe(
+    'Uploaded file',
+  )
   const accounts = [{ id: 'personal', _name: 'leo@example.com' }, { id: 'team' }]
   expect(['personal', 'team', 'gone'].map((id) => accountName(accounts, id))).toEqual([
     'leo@example.com',
@@ -250,18 +256,18 @@ describe('in the person’s language', () => {
     setCatalog({
       '{0} and {1}': '{0} et {1}',
       '{0}, {1}': '{0} ; {1}',
-      '{0} of {1} messages read.': '{0} messages lus sur {1}.',
+      '{0} of {1} messages read': '{0} messages lus sur {1}',
     })
     const results = [
       { type: 'Emails' as const, copied: 0, skipped: 0, failed: 2 },
       { type: 'Calendar events' as const, copied: 0, skipped: 0, failed: 1 },
       { type: 'Contact cards' as const, copied: 0, skipped: 0, failed: 1 },
     ]
-    expect(describeResult(failed({ failure: 'Incomplete', results }), SOURCES)).toBe(
+    expect(describeResult(failed({ failure: 'Incomplete', results }))).toBe(
       '2 messages ; 1 event et 1 contact couldn’t be copied',
     )
     const reading = row({ messages_found: 5000, messages_read: 1204 })
-    expect(describeProgress(reading, 'leo', SOURCES).detail).toBe(
+    expect(describeProgress(reading, 'leo').detail).toBe(
       '1,204 messages lus sur 5,000. A large account can take hours.',
     )
   })

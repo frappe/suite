@@ -2,8 +2,6 @@ import { api, type OutputOf } from '@/api'
 import { translate as __ } from '@/platform/translation'
 
 export type ProviderImport = OutputOf<typeof api.mail.providerImports.start>
-export type SourceOption = OutputOf<typeof api.mail.providerImports.list>['sources'][number]
-type Sources = readonly SourceOption[]
 type Kind = ProviderImport['source']
 type Result = ProviderImport['results'][number]
 type Holder = Extract<Result['type'], 'Mailboxes' | 'Calendars' | 'Address books'>
@@ -20,6 +18,27 @@ export const SOURCE_OPTIONS: { label: string; value: Kind }[] = [
 ]
 
 const HALFWAY = 50
+
+const carryOn = (): Next => ({
+  retried: __('Suite will carry on in a few minutes.'),
+  resumed: __('Resume to carry on where it stopped.'),
+  restarted: __('Start a new import to carry on: what is already here is skipped.'),
+})
+
+const tryAgain = (): Next => ({
+  retried: __('Suite will try again in a few minutes.'),
+  resumed: __('Resume to try again.'),
+  restarted: __('Start a new import to try again: what is already here is skipped.'),
+})
+
+const NEXT: Partial<Record<ProviderImport['failure'], () => Next>> = {
+  Unreachable: tryAgain,
+  'No Room': () => ({
+    retried: __('It will try again in about an hour.'),
+    resumed: __('Resume it later to carry on.'),
+    restarted: __('Start a new import later: what is already here is skipped.'),
+  }),
+}
 
 const COUNTED: Record<Item, (count: number) => string> = {
   Emails: (count) => (count === 1 ? __('1 message') : __('{0} messages', [count.toLocaleString()])),
@@ -50,16 +69,14 @@ const COPYING: Record<Kind, (account: string) => string> = {
     __('Step 2 of 2: copying your mail, calendars and contacts into {0}.', [account]),
 }
 
-const SUMMARIES: Record<
-  Exclude<ProviderImport['failure'], ''>,
-  (row: ProviderImport, sources: Sources) => string
-> = {
-  'Provider Refused': (row) =>
-    row.provider === 'Other' ? __('Couldn’t reach the server or sign in') : __('Couldn’t sign in'),
+const SUMMARIES: Record<Exclude<ProviderImport['failure'], ''>, (row: ProviderImport) => string> = {
+  'Provider Refused': () => __('Couldn’t sign in'),
+  'Address Refused': () => __('Suite can’t reach that server address'),
+  Unreachable: () => __('Couldn’t reach the server'),
   'File Refused': () => __('That file can’t be imported'),
   'Timed Out': () => __('The import ran out of time'),
-  'No Room': (row, sources) =>
-    isUpload(sources, row.source) && row.progress < HALFWAY
+  'No Room': (row) =>
+    row.is_upload && row.progress < HALFWAY
       ? __('Suite doesn’t have space to unpack this archive')
       : __('Suite doesn’t have space to finish this import'),
   Incomplete: () => __('Some of it couldn’t be copied'),
@@ -73,53 +90,40 @@ export function accountName(
   return accounts?.find((account) => account.id === id)?._name || id
 }
 
-export function isUpload(sources: Sources, kind: Kind) {
-  const option = sources.find((known) => known.source === kind)
-  if (!option) throw new Error(`Unknown import source: ${kind}`)
-  return option.is_upload
-}
-
 export function importOrigin(
-  row: Pick<ProviderImport, 'source' | 'provider' | 'email_address'>,
-  sources: Sources,
+  row: Pick<ProviderImport, 'is_upload' | 'provider' | 'email_address'>,
 ) {
-  if (isUpload(sources, row.source)) return __('Uploaded file')
+  if (row.is_upload) return __('Uploaded file')
   return row.provider === 'Other' ? row.email_address : row.provider
 }
 
-export function describeProgress(row: ProviderImport, account: string, sources: Sources) {
-  const detail = [countText(row), timeLeftText(row, sources)].filter(Boolean).join(' ')
-  return { step: describeStep(row, account, sources), detail }
+export function describeProgress(row: ProviderImport, account: string) {
+  const moved = movedText(row)
+  const left = timeLeftText(row)
+  return { step: describeStep(row, account), detail: moved ? __('{0}. {1}', [moved, left]) : left }
 }
 
-function describeStep(row: ProviderImport, account: string, sources: Sources) {
-  if (row.stage === 'Reading') return READING[row.source](importOrigin(row, sources))
+function describeStep(row: ProviderImport, account: string) {
+  if (row.stage === 'Reading') return READING[row.source](importOrigin(row))
   if (row.stage === 'Copying') return COPYING[row.source](account)
   return __('Your import is waiting to start.')
 }
 
-function countText(row: ProviderImport) {
+function movedText(row: ProviderImport) {
   if (!row.stage) return ''
   if (!row.messages_found)
-    return row.source === 'IMAP' && row.stage === 'Reading' ? __('Counting your messages.') : ''
-  const found = row.messages_found.toLocaleString()
-  if (row.stage === 'Reading')
-    return __('{0} of {1} messages read.', [row.messages_read.toLocaleString(), found])
-  return __('{0} of {1} messages copied.', [row.messages_written.toLocaleString(), found])
-}
-
-function movedText(row: ProviderImport) {
+    return row.source === 'IMAP' && row.stage === 'Reading' ? __('Counting your messages') : ''
   const found = row.messages_found.toLocaleString()
   if (row.stage === 'Reading')
     return __('{0} of {1} messages read', [row.messages_read.toLocaleString(), found])
   return __('{0} of {1} messages copied', [row.messages_written.toLocaleString(), found])
 }
 
-function timeLeftText(row: ProviderImport, sources: Sources) {
+function timeLeftText(row: ProviderImport) {
   const seconds = row.seconds_left
   if (!row.stage) return ''
   if (seconds == null)
-    return isUpload(sources, row.source)
+    return row.is_upload
       ? __('A large archive can take hours.')
       : __('A large account can take hours.')
   if (seconds < 60) return __('Less than a minute left in this step.')
@@ -129,40 +133,32 @@ function timeLeftText(row: ProviderImport, sources: Sources) {
   return __('About {0} hours left in this step.', [String(Math.round(minutes / 60))])
 }
 
-export function describeFailure(row: ProviderImport, sources: Sources) {
+export function describeFailure(row: ProviderImport) {
   if (row.status !== 'Failed') return ''
   if (row.failure === 'Provider Refused') return refusedText(row)
+  if (row.failure === 'Address Refused')
+    return __(
+      'Suite can’t reach that server address. Start a new import with a different server address.',
+    )
   if (row.failure === 'File Refused')
     return __(
       'That file can’t be imported. Upload a .zip, .tgz or .tar.gz archive with only files and folders inside.',
     )
   if (row.failure === 'Incomplete') return incompleteText(row)
-  const next =
-    row.failure === 'No Room'
-      ? nextText(row, {
-          retried: __('It will try again in about an hour.'),
-          resumed: __('Resume it later to carry on.'),
-          restarted: __('Start a new import later: what is already here is skipped.'),
-        })
-      : nextText(row, {
-          retried: __('Suite will carry on in a few minutes.'),
-          resumed: __('Resume to carry on where it stopped.'),
-          restarted: __('Start a new import to carry on: what is already here is skipped.'),
-        })
-  return __('{0}. {1}', [summarizeFailure(row, sources), next])
+  return __('{0}. {1}', [summarizeFailure(row), nextText(row, (NEXT[row.failure] ?? carryOn)())])
 }
 
-export function summarizeFailure(row: ProviderImport, sources: Sources) {
-  return row.failure ? SUMMARIES[row.failure](row, sources) : ''
+export function summarizeFailure(row: ProviderImport) {
+  return row.failure ? SUMMARIES[row.failure](row) : ''
 }
 
-export function describeResult(row: ProviderImport, sources: Sources) {
+export function describeResult(row: ProviderImport) {
   if (row.status === 'Queued') return __('Waiting to start')
   if (row.status === 'In Progress') return progressText(row)
   const copied = countedItems(row, 'copied')
   if (row.status === 'Failed') {
     const failed = row.failure === 'Incomplete' ? countedItems(row, 'failed') : ''
-    const reason = failed ? __('{0} couldn’t be copied', [failed]) : summarizeFailure(row, sources)
+    const reason = failed ? __('{0} couldn’t be copied', [failed]) : summarizeFailure(row)
     return copied ? __('{0} copied. {1}.', [copied, reason]) : reason
   }
   if (copied) return __('{0} copied', [copied])
@@ -175,11 +171,6 @@ function progressText(row: ProviderImport) {
 }
 
 function refusedText(row: ProviderImport) {
-  if (row.provider === 'Other')
-    return __(
-      'Couldn’t reach the server or sign in as {0}. Enter the app password again, or start a new import to change the server address.',
-      [row.email_address],
-    )
   if (row.source === 'IMAP')
     return __(
       'Couldn’t sign in as {0}. Check the app password, and that IMAP is turned on for the account.',
@@ -189,11 +180,7 @@ function refusedText(row: ProviderImport) {
 }
 
 function incompleteText(row: ProviderImport) {
-  const next = nextText(row, {
-    retried: __('Suite will try again in a few minutes.'),
-    resumed: __('Resume to try again.'),
-    restarted: __('Start a new import to try again: what is already here is skipped.'),
-  })
+  const next = nextText(row, tryAgain())
   const failed = countedItems(row, 'failed')
   if (!failed) return __('Some of it couldn’t be copied. {0}', [next])
   return __('{0} couldn’t be copied. {1}', [failed, next])

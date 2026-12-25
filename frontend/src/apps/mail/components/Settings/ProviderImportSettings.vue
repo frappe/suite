@@ -161,7 +161,6 @@ import {
   accountName,
   describeFailure,
   describeProgress,
-  isUpload,
   SOURCE_OPTIONS,
 } from '@/apps/mail/utils/providerImports'
 import { confirm, failureText } from '@/platform/feedback'
@@ -255,12 +254,8 @@ watch(accountId, () => {
 })
 
 const isFile = computed(() => preset.value?.is_upload === true)
-const takesPassword = computed(
-  () =>
-    !isUpload(
-      presets.value,
-      isResuming.value && latest.value ? latest.value.source : source.source,
-    ),
+const takesPassword = computed(() =>
+  isResuming.value && latest.value ? !latest.value.is_upload : !isFile.value,
 )
 const LOGOS: Partial<Record<Source['provider'], Component>> = {
   Gmail: GmailLogo,
@@ -312,10 +307,10 @@ async function uploadFile(file: File, signal: AbortSignal) {
 const running = computed(() => {
   const row = latest.value
   if (!row || !isRunning.value) return undefined
-  return { ...describeProgress(row, nameOf(row.account), presets.value), progress: row.progress }
+  return { ...describeProgress(row, nameOf(row.account)), progress: row.progress }
 })
 const failureAlert = computed(() =>
-  latest.value && !isStartingOver.value ? describeFailure(latest.value, presets.value) : '',
+  latest.value && !isStartingOver.value ? describeFailure(latest.value) : '',
 )
 
 const PASSWORD_GUIDES: Partial<Record<Source['provider'], string>> = {

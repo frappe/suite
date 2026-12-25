@@ -3,17 +3,22 @@
 """Vandelay, the program an import runs: fetched as pinned, run with the password out of sight,
 and followed by what it logs. A stand-in program answers in its place."""
 
+import base64
+import contextlib
 import hashlib
 import http.server
 import io
 import os
 import shutil
 import socket
+import socketserver
 import subprocess
 import tarfile
 import tempfile
 import threading
+import time
 from unittest import mock
+from urllib.parse import urlsplit
 
 import frappe
 import requests
@@ -270,7 +275,7 @@ class TestVandelay(UnitTestCase):
                     heard[step] = dict(line.split("=", 1) for line in file.read().splitlines())
 
         self.assertEqual(set(heard["dav"]), {"ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY"})
-        self.assertTrue(heard["dav"]["ALL_PROXY"].startswith("http://127.0.0.1:"))
+        self.assertRegex(heard["dav"]["ALL_PROXY"], r"^http://[\w-]+@127\.0\.0\.1:\d+$")
         expected = {"NO_PROXY": "*", "https_proxy": "http://site-proxy:3128"}
         self.assertEqual((heard["imap"], heard["write"]), (expected, expected))
 
@@ -320,6 +325,76 @@ class Listener(http.server.ThreadingHTTPServer):
         return f"{self.server_address[0]}:{self.server_address[1]}"
 
 
+class ImapListener(socketserver.ThreadingTCPServer):
+    """An IMAP server on the loopback address that answers every sign-in with ``answer``."""
+
+    daemon_threads = True
+
+    def __init__(self, answer: bytes) -> None:
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self) -> None:
+                self.wfile.write(b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n")
+                while line := self.rfile.readline():
+                    tag, _, command = line.partition(b" ")
+                    if command.upper().startswith(b"CAPABILITY"):
+                        self.wfile.write(b"* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n" + tag + b" OK done\r\n")
+                    else:
+                        self.wfile.write(tag + b" " + answer + b"\r\n")
+
+        super().__init__(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def address(self) -> str:
+        return f"{self.server_address[0]}:{self.server_address[1]}"
+
+
+class TestVandelaySignIn(UnitTestCase):
+    """The real Vandelay, signing in to servers that refuse it and to ones it cannot reach."""
+
+    def setUp(self) -> None:
+        if not os.path.exists(os.path.join(vandelay.get_directory(), f"vandelay-{vandelay.VERSION}")):
+            self.skipTest("no Vandelay in bin/")
+        self.directory = tempfile.mkdtemp(prefix="vandelay-sign-in-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def serve(self, server: socketserver.BaseServer) -> str:
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server.address
+
+    def read(self, kind: str, url: str) -> vandelay.Run:
+        archive = os.path.join(tempfile.mkdtemp(dir=self.directory), "archive.sqlite")
+        arguments = [
+            "import",
+            kind,
+            f"--url={url}",
+            "--auth-basic=me",
+            "--allow-cleartext",
+            "--max-retries=0",
+        ]
+        return vandelay.run_step(arguments, "app-password", archive, 60)
+
+    def test_only_a_server_that_refuses_the_sign_in_is_told_from_one_not_reached(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as closed:
+            closed_port = closed.getsockname()[1]
+        imap, dav = "imap://{}", "http://{}/dav/"
+        cases = (
+            ("refused", "imap", imap, ImapListener(b"NO [AUTHENTICATIONFAILED] Invalid credentials"), True),
+            ("app password", "imap", imap, ImapListener(b"NO [ALERT] Application-specific password"), True),
+            ("busy", "imap", imap, ImapListener(b"NO [UNAVAILABLE] Try again later"), False),
+            ("401", "caldav", dav, Listener("127.0.0.1", (401, {"WWW-Authenticate": "Basic"})), True),
+            ("403", "carddav", dav, Listener("127.0.0.1", (403, {})), True),
+            ("503", "caldav", dav, Listener("127.0.0.1", (503, {})), False),
+        )
+        for answer, kind, url, server, is_refused in cases:
+            with self.subTest(kind=kind, answer=answer):
+                read = self.read(kind, url.format(self.serve(server)))
+                self.assertEqual((read.status, read.is_sign_in_refused), (2, is_refused), read.output)
+        read = self.read("imap", f"imap://127.0.0.1:{closed_port}")
+        self.assertEqual((read.status, read.is_sign_in_refused), (2, False), read.output)
+
+
 class TestEgress(UnitTestCase):
     """The proxy a calendar or contacts read goes through. Here 127.0.0.1 stands for the public
     internet, and every other address for Suite's own network."""
@@ -337,15 +412,84 @@ class TestEgress(UnitTestCase):
         self.addCleanup(listener.shutdown)
         return listener
 
-    def ask(self, proxy: str, request: bytes) -> bytes:
-        host, port = proxy.removeprefix("http://").split(":")
-        with socket.create_connection((host, int(port)), timeout=10) as client:
+    def ask(self, proxy: str, request: bytes, *, credential: str | None = None) -> bytes:
+        """What the proxy answers ``request``, sent with the credential ``proxy`` names unless
+        another is given, and what comes back through a tunnel it opens."""
+
+        parts = urlsplit(proxy)
+        token = parts.username if credential is None else credential
+        authorization = f"Proxy-Authorization: Basic {base64.b64encode(f'{token}:'.encode()).decode()}"
+        request = request.replace(b"\r\n", f"\r\n{authorization}\r\n".encode(), 1)
+        with socket.create_connection((parts.hostname, parts.port), timeout=10) as client:
             client.sendall(request)
             answer = client.recv(4096)
             if answer.startswith(b"HTTP/1.1 200"):
                 client.sendall(b"GET /through HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
                 answer += client.recv(4096)
             return answer
+
+    def test_only_the_step_the_proxy_runs_for_can_use_it(self) -> None:
+        public = self.listen("127.0.0.1")
+        connect = f"CONNECT {public.address} HTTP/1.1\r\n\r\n".encode()
+
+        with egress.serve({}) as environment, egress.serve({}) as other:
+            proxy = environment["ALL_PROXY"]
+            unsigned = self.ask(proxy, connect.replace(b"\r\n", b"\r\nX: y\r\n", 1), credential="")
+            elsewhere = self.ask(proxy, connect, credential=urlsplit(other["ALL_PROXY"]).username)
+            signed = self.ask(proxy, connect)
+
+        self.assertTrue(unsigned.startswith(b"HTTP/1.1 403") and elsewhere.startswith(b"HTTP/1.1 403"))
+        self.assertTrue(signed.startswith(b"HTTP/1.1 200"))
+        self.assertEqual(public.heard, [("GET", "/through")])
+
+    def test_a_host_that_cannot_be_looked_up_is_refused(self) -> None:
+        with egress.serve({}) as environment:
+            proxy = environment["ALL_PROXY"]
+            answers = [
+                self.ask(proxy, b"CONNECT " + host + b":443 HTTP/1.1\r\n\r\n")
+                for host in (b"\xff\xfe.example.com", b"a" * 64 + b".example.com")
+            ]
+
+        self.assertEqual([answer[:12] for answer in answers], [b"HTTP/1.1 403"] * 2)
+
+    def test_a_request_head_sent_slowly_is_cut_off_at_one_deadline(self) -> None:
+        deadline = mock.patch.object(egress, "HEAD_TIMEOUT", 0.5)
+        deadline.start()
+        self.addCleanup(deadline.stop)
+
+        with egress.serve({}) as environment:
+            parts = urlsplit(environment["ALL_PROXY"])
+            with socket.create_connection((parts.hostname, parts.port), timeout=5) as client:
+                started = time.monotonic()
+                with contextlib.suppress(OSError):
+                    for byte in b"CONNECT example.com:443 HTTP/1.1\r\nX: " + b"y" * 40:
+                        client.sendall(bytes([byte]))
+                        time.sleep(0.1)
+                    client.recv(4096)
+                cut_off = time.monotonic() - started
+
+        self.assertLess(cut_off, 2)
+
+    def test_a_tunnel_still_open_is_closed_with_its_thread_as_the_proxy_stops(self) -> None:
+        upstream = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(upstream.close)
+        before = set(threading.enumerate())
+
+        with egress.serve({}) as environment:
+            parts = urlsplit(environment["ALL_PROXY"])
+            client = socket.create_connection((parts.hostname, parts.port), timeout=5)
+            self.addCleanup(client.close)
+            client.sendall(
+                f"CONNECT 127.0.0.1:{upstream.getsockname()[1]} HTTP/1.1\r\n".encode()
+                + b"Proxy-Authorization: Basic "
+                + base64.b64encode(f"{parts.username}:".encode())
+                + b"\r\n\r\n"
+            )
+            self.assertTrue(client.recv(4096).startswith(b"HTTP/1.1 200"))
+
+        self.assertEqual(client.recv(4096), b"")
+        started = set(threading.enumerate()) - before
+        self.assertEqual([thread for thread in started if "process_request_thread" in thread.name], [])
 
     def test_a_tunnel_opens_only_to_an_address_on_the_public_internet(self) -> None:
         public, private = self.listen("127.0.0.1"), self.listen("127.0.0.2")
@@ -357,6 +501,7 @@ class TestEgress(UnitTestCase):
             plain = self.ask(proxy, f"GET http://{private.address}/ HTTP/1.1\r\n\r\n".encode())
 
         self.assertEqual(environment, dict.fromkeys(("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY"), proxy))
+        self.assertRegex(proxy, r"^http://[\w-]{32}@127\.0\.0\.1:\d+$")
         self.assertRegex(opened, rb"^HTTP/1.1 200 Connection established\r\n\r\nHTTP/1.0 200 OK")
         self.assertEqual(public.heard, [("GET", "/through")])
         self.assertTrue(refused.startswith(b"HTTP/1.1 403") and plain.startswith(b"HTTP/1.1 403"))
@@ -372,10 +517,11 @@ class TestEgress(UnitTestCase):
         self.addCleanup(shutil.rmtree, os.path.dirname(archive), ignore_errors=True)
         arguments = ["import", "caldav", f"--url=http://{outside.address}/dav/", "--auth-basic=me"]
 
-        read = vandelay._run(
+        read = vandelay.run_step(
             [*arguments, "--allow-cleartext", "--max-retries=0"], "app-password", archive, 60, is_proxied=True
         )
 
         self.assertEqual(read.status, vandelay.ExitStatus.CONNECTION)
+        self.assertFalse(read.is_sign_in_refused)
         self.assertEqual(outside.heard[:1], [("PROPFIND", "/dav/")])
         self.assertEqual(inside.heard, [])

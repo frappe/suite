@@ -38,9 +38,10 @@ started over. ADR 0002 records why Vandelay does the reading and writing.
 - A failed import is queued again by ``retry`` until its ``retries`` reach its ``max_retries``;
   ``retries_left`` says how many of those remain, and is nought for an import ``retry`` will
   not queue again: one whose upload was refused, whose source is gone, that failed over a week
-  ago, that a newer import of its account came after, or whose sign-in was refused: that one is
-  never tried again with the same password, which could lock the account at the provider, and
-  asks for it again. Resuming it by hand starts the count over.
+  ago, that a newer import of its account came after, whose server address was refused, or
+  whose sign-in was refused: that one is never tried again with the same password, which could
+  lock the account at the provider, and asks for it again. Resuming it by hand starts the count
+  over. ``is_upload`` says whether the import reads an uploaded archive rather than a server.
   An import that failed as ``No Room``, the disk too full to extract its upload or to hold its
   archive, is retried an hour later at the soonest.
 - ``cancel`` ends an import that is queued or running, and commits so its job sees it. A
@@ -55,10 +56,13 @@ started over. ADR 0002 records why Vandelay does the reading and writing.
   import was started from after a day.
   ``can_resume`` says whether a failed import can still be resumed: one from an upload cannot
   once its upload is deleted.
-- The server is looked up again before every run reads it, and a name that no longer resolves
-  only to the public internet fails the run as ``Provider Refused``. A calendar or contacts read
-  reaches the network only through a proxy that connects to public addresses alone, so a redirect
-  into Suite's own network fails it the same way.
+- How a server import failed is one ``failure``: ``Provider Refused`` when the server refused
+  the sign-in; ``Unreachable`` when Suite could not reach it, its name did not resolve, or the
+  connection failed, which ``retry`` tries again with the password kept; and ``Address Refused``
+  when the server is looked up again before a run reads it and its name has come to resolve off
+  the public internet. A calendar or contacts read reaches the network only through a proxy that
+  connects to public addresses alone, and a redirect into Suite's own network fails it as
+  ``Unreachable``: the proxy refuses it as it refuses a name that does not resolve.
 - ``run``, ``retry`` and ``expire`` are job entry points: they commit as they go, each import on
   its own.
 """
@@ -73,7 +77,7 @@ from frappe.model.document import Document
 from frappe.utils import now_datetime, time_diff_in_seconds
 
 from suite.mail.provider_import.records import DOCTYPE, RESULT_DOCTYPE, Failure, Result, Stage, Status
-from suite.mail.provider_import.sources import Provider, SourceKind, SourceOption
+from suite.mail.provider_import.sources import FILE_SOURCES, Provider, SourceKind, SourceOption
 
 __all__ = [
     "Provider",
@@ -144,6 +148,7 @@ class ProviderImport(TypedDict):
     seconds_left: int | None
     retries_left: int
     can_resume: bool
+    is_upload: bool
     creation: str
     completed_at: str | None
 
@@ -434,6 +439,7 @@ def _shape(row: Document | frappe._dict, newest: Mapping[str, datetime]) -> Prov
         else None,
         retries_left=lifecycle.get_retries_left(row, newest),
         can_resume=lifecycle.can_resume(row),
+        is_upload=row.get("source") in FILE_SOURCES,
         creation=str(row.get("creation")),
         completed_at=str(completed_at) if completed_at else None,
     )

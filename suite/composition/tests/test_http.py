@@ -64,3 +64,35 @@ class TestV2Envelope(IntegrationTestCase):
         )
         self.assertEqual(response.status_code, 404, response.get_data(as_text=True))
         self.assertEqual(response.json["errors"][0]["type"], "DoesNotExistError")
+
+
+@http.refusals_as_bad_request
+def refuse_with(error: Exception) -> None:
+    raise error
+
+
+class TestRefusalsAsBadRequest(UnitTestCase):
+    def setUp(self):
+        self.addCleanup(frappe.local.flags.pop, "disable_traceback", None)
+
+    def test_a_refusal_of_any_status_is_answered_without_a_traceback_and_a_plain_one_as_400(self):
+        cases = (
+            (frappe.ValidationError("Enter a port."), http.BadRequest, 400),
+            (frappe.RateLimitExceededError("Slow down."), frappe.RateLimitExceededError, 429),
+            (frappe.DoesNotExistError("Gone."), frappe.DoesNotExistError, 404),
+        )
+        for error, answered, status in cases:
+            with self.subTest(error=type(error).__name__):
+                frappe.local.flags.disable_traceback = False
+                with self.assertRaises(answered) as raised:
+                    refuse_with(error)
+                self.assertEqual(
+                    (raised.exception.args, raised.exception.http_status_code), (error.args, status)
+                )
+                self.assertTrue(frappe.local.flags.disable_traceback)
+
+    def test_a_bug_keeps_its_traceback(self):
+        frappe.local.flags.disable_traceback = False
+        with self.assertRaises(KeyError):
+            refuse_with(KeyError("missing"))
+        self.assertFalse(frappe.local.flags.disable_traceback)

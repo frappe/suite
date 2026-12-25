@@ -16,7 +16,7 @@ interface Server {
   askedImports: Asked[]
   askedExports: Asked[]
   total: number | undefined
-  sourcesFail: boolean
+  hasAccounts: boolean
 }
 
 const server = vi.hoisted(() => {
@@ -26,7 +26,7 @@ const server = vi.hoisted(() => {
     askedImports: [],
     askedExports: [],
     total: undefined,
-    sourcesFail: false,
+    hasAccounts: true,
   }
   return state
 })
@@ -91,30 +91,10 @@ vi.hoisted(() => {
         data: { items: server.imports, total: server.total ?? server.imports.length },
       })
     }
-    if (url.pathname.endsWith('/mail/provider-imports')) {
-      if (server.sourcesFail) return Promise.resolve(new Response('{}', { status: 400 }))
-      const option = (source: string, is_upload = false) => ({
-        source,
-        providers: [],
-        default_port: null,
-        is_upload,
-      })
+    if (url.pathname.endsWith('get_user_info'))
       return answer({
-        data: {
-          is_available: true,
-          rows: [],
-          sources: [
-            option('IMAP'),
-            option('CalDAV'),
-            option('CardDAV'),
-            option('ManageSieve'),
-            option('Maildir', true),
-            option('Takeout', true),
-          ],
-        },
+        message: { ...signedIn, accounts: server.hasAccounts ? signedIn.accounts : [] },
       })
-    }
-    if (url.pathname.endsWith('get_user_info')) return answer({ message: signedIn })
     if (url.pathname.endsWith('/mail/exchanges')) {
       server.askedExports.push(Object.fromEntries(url.searchParams))
       return answer({
@@ -125,6 +105,7 @@ vi.hoisted(() => {
   }
 })
 
+const identity = vi.hoisted(() => ({ signIns: 0, signInAgain: () => {} }))
 vi.mock('@/platform/session', async (original) => {
   const { ref } = await import('vue')
   const session = {
@@ -133,6 +114,9 @@ vi.mock('@/platform/session', async (original) => {
     capabilities: ref({}),
     onLogout: () => () => {},
     refresh: async () => {},
+  }
+  identity.signInAgain = () => {
+    session.user.value = { ...session.user.value, id: `leo+${++identity.signIns}@example.com` }
   }
   return { ...(await original<object>()), useSession: () => session }
 })
@@ -183,6 +167,7 @@ const imported = (name: string, fields: Asked) => ({
   seconds_left: null,
   retries_left: 0,
   can_resume: false,
+  is_upload: false,
   creation: '2026-03-04 10:00:00',
   completed_at: null,
   ...fields,
@@ -209,6 +194,7 @@ const socket = {
 const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => {
   for (const app of apps.splice(0)) app.unmount()
+  identity.signInAgain()
   document.body.innerHTML = ''
   Object.assign(server, {
     imports: [],
@@ -216,7 +202,7 @@ afterEach(() => {
     askedImports: [],
     askedExports: [],
     total: undefined,
-    sourcesFail: false,
+    hasAccounts: true,
   })
 })
 
@@ -271,17 +257,16 @@ function press(element: HTMLElement, label: string) {
   requireTestElement(found, HTMLButtonElement).click()
 }
 
-it('says the imports could not be loaded when what they came from could not be', async () => {
-  server.sourcesFail = true
-  server.imports = [imported('done', {})]
+it('lists the imports when no account is selected', async () => {
+  server.hasAccounts = false
+  server.imports = [imported('done', { account: 'gone' })]
   const { element } = await open('/imports-exports')
 
-  await vi.waitFor(() => expect(element.textContent).toContain('Could not load your imports'))
-  expect(rowsOf(element)).toEqual([])
-
-  server.sourcesFail = false
-  press(element, 'Retry')
-  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(1))
+  await vi.waitFor(() =>
+    expect(rowsOf(element).map((cells) => cells.slice(1))).toEqual([
+      ['Completed', 'Mail', 'Gmail', 'gone', 'Nothing new'],
+    ]),
+  )
 })
 
 it('opens on imports and says what each brought, from where and how far it is', async () => {
@@ -298,6 +283,7 @@ it('opens on imports and says what each brought, from where and how far it is', 
       stage: 'Reading',
       progress: 45,
       source: 'Takeout',
+      is_upload: true,
     }),
     imported('done', {
       source: 'CalDAV',
@@ -332,13 +318,24 @@ it('says why an import ended early, with what it brought, and follows a running 
     imported('refused', { status: 'Failed', failure: 'Provider Refused' }),
     imported('unreachable', {
       status: 'Failed',
-      failure: 'Provider Refused',
+      failure: 'Unreachable',
       provider: 'Other',
       email_address: 'leo@mail.example.com',
     }),
-    imported('file', { status: 'Failed', failure: 'File Refused', source: 'Maildir' }),
+    imported('private', {
+      status: 'Failed',
+      failure: 'Address Refused',
+      provider: 'Other',
+      email_address: 'leo@mail.example.com',
+    }),
+    imported('file', {
+      status: 'Failed',
+      failure: 'File Refused',
+      source: 'Maildir',
+      is_upload: true,
+    }),
     imported('slow', { status: 'Failed', failure: 'Timed Out' }),
-    imported('full', { status: 'Failed', failure: 'No Room', source: 'Takeout' }),
+    imported('full', { status: 'Failed', failure: 'No Room', source: 'Takeout', is_upload: true }),
     imported('partly', {
       status: 'Failed',
       failure: 'Incomplete',
@@ -350,10 +347,11 @@ it('says why an import ended early, with what it brought, and follows a running 
   ]
   const { element } = await open('/imports-exports')
 
-  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(9))
+  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(10))
   expect(rowsOf(element).map((cells) => cells.at(-1))).toEqual([
     'Couldn’t sign in',
-    'Couldn’t reach the server or sign in',
+    'Couldn’t reach the server',
+    'Suite can’t reach that server address',
     'That file can’t be imported',
     'The import ran out of time',
     'Suite doesn’t have space to unpack this archive',

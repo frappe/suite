@@ -26,7 +26,15 @@ class ProviderImport(Document):
         email_address: DF.Data | None
         estimated_end: DF.Datetime | None
         failure: DF.Literal[
-            "", "Provider Refused", "File Refused", "Incomplete", "Timed Out", "No Room", "Unexpected"
+            "",
+            "Provider Refused",
+            "Address Refused",
+            "Unreachable",
+            "File Refused",
+            "Incomplete",
+            "Timed Out",
+            "No Room",
+            "Unexpected",
         ]
         file: DF.Attach | None
         host: DF.Data | None
