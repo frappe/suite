@@ -120,7 +120,7 @@ class TestSignIn(IntegrationTestCase):
         self.assertEqual(seen, [(False, None)])
         with patch("suite.suite_core.security.auth_flow._complete_frappe_login") as sign_in:
             self.assertEqual(security.password_login(USER, PASSWORD)["status"], "authenticated")
-        sign_in.assert_called_once_with(self.user)
+        sign_in.assert_called_once_with(self.user, verified=False)
 
     def test_a_password_does_not_skip_frappes_own_2fa(self) -> None:
         with (
@@ -274,7 +274,7 @@ class TestSignIn(IntegrationTestCase):
             for typed, user in (*cases, (USER.upper(), self.user)):
                 with self.subTest(typed=typed):
                     self.assertEqual(security.password_login(typed, PASSWORD)["status"], "authenticated")
-                    sign_in.assert_called_with(user)
+                    sign_in.assert_called_with(user, verified=False)
 
             for allowed in (0, 1):
                 sign_in.reset_mock()
@@ -284,7 +284,7 @@ class TestSignIn(IntegrationTestCase):
                 ):
                     if allowed:
                         security.password_login("second.factor", PASSWORD)
-                        sign_in.assert_called_once_with(self.user)
+                        sign_in.assert_called_once_with(self.user, verified=False)
                     else:
                         with self.assertRaises(frappe.AuthenticationError):
                             security.password_login("second.factor", PASSWORD)
@@ -397,6 +397,14 @@ class TestSignIn(IntegrationTestCase):
     def test_merging_two_enrolled_users_keeps_the_second_factor_of_the_one_who_stays(self) -> None:
         self._enroll_authenticator()
         other, name = self.user, "merge-into@example.com"
+        frappe.get_doc(
+            doctype="Suite Security Credential",
+            user=other,
+            label="Old laptop",
+            credential_id="b2xk",
+            credential_id_hash=frappe.generate_hash(),
+            public_key="b2xk",
+        ).insert(ignore_permissions=True)
         self.user = (
             frappe.get_doc(doctype="User", email=name, first_name="Stays", send_welcome_email=0)
             .insert(ignore_permissions=True)
@@ -409,6 +417,7 @@ class TestSignIn(IntegrationTestCase):
 
         self.assertTrue(totp.verify_code(self.user, self._next_code(secret)))
         self.assertFalse(frappe.db.exists("Suite Security Factor", other))
+        self.assertEqual(policy.enrolled_methods(self.user)["passkey"], False)
 
     def test_revoking_challenges_reaches_every_one_of_them(self) -> None:
         pending = [challenges.create_challenge(purpose="mfa_login", user=self.user) for _each in range(30)]

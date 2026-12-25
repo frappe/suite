@@ -135,6 +135,8 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
     `usr` is whatever Frappe's own login accepts: an email address, "Administrator", or a username
     or mobile number where the site allows those.
     """
+    from suite.composition.access import resolve_login_user
+
     if not _password_login_is_enabled():
         frappe.throw(_("Login with username and password is not allowed."), frappe.AuthenticationError)
 
@@ -144,7 +146,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
     if not identifier or not pwd:
         frappe.throw(_("Incorrect email or password."), frappe.AuthenticationError)
 
-    user = _resolve_login_user(identifier)
+    user = resolve_login_user(identifier)
     attempts = user or identifier
     challenges.count_attempt("login", attempts)
     try:
@@ -180,7 +182,7 @@ def password_login(usr: str, pwd: str, redirect_to: str | None = None) -> LoginR
 
     challenges.clear_rate_limit("login", attempts)
     policy.ensure_grace_started(canonical)
-    _complete_frappe_login(canonical)
+    _complete_frappe_login(canonical, verified=False)
     challenges.grant_fresh_proof(canonical, method="password")
     notifications.record_event("password_login", canonical, "ok")
     return _authenticated_result(canonical, safe_dest)
@@ -424,12 +426,6 @@ def account_security_status(user: str, *, origin: str | None = None) -> AccountS
     }
 
 
-def _resolve_login_user(identifier: str) -> str | None:
-    from suite.composition.access import resolve_login_user
-
-    return resolve_login_user(identifier)
-
-
 def _check_account_can_sign_in(user: str) -> None:
     from suite.composition.access import require_site_not_suspended
     from suite.suite_core.account_state import require_temporary_valid
@@ -454,8 +450,8 @@ def _available_second_factors(user: str) -> list[MfaMethod]:
     return methods
 
 
-def _complete_frappe_login(user: str) -> None:
-    frappe.flags.suite_mfa_verified = True
+def _complete_frappe_login(user: str, *, verified: bool = True) -> None:
+    frappe.flags.suite_mfa_verified = verified
     try:
         frappe.local.login_manager.login_as(user)
     finally:

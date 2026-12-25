@@ -21,6 +21,10 @@ export const sessionStore = defineStore('mail-session', () => {
     loginError.value = null
     try {
       await platformSession.login(usr, pwd)
+      if (platformSession.user.value?.security_enrollment_required) {
+        await router.replace('/suite/security-setup')
+        return
+      }
       reset()
       await loadUser()
       if (platformSession.user.value?.id === 'Administrator') window.location.replace('/app')

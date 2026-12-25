@@ -4,6 +4,9 @@ import { signInDestination } from '@/composition/auth/destination'
 
 it('returns people to the page they asked for, and never to another site', () => {
   expect(signInDestination('/drive/recent?tab=1#top')).toBe('/drive/recent?tab=1#top')
+  expect(signInDestination(`https://${window.location.host}/api/method/authorize?a=1`)).toBe(
+    '/api/method/authorize?a=1',
+  )
   for (const outside of [
     'https://evil.example/x',
     '//evil.example/x',

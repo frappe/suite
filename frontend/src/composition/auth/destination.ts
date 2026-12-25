@@ -1,7 +1,7 @@
 export function signInDestination(requested: unknown): string {
-  if (typeof requested !== 'string' || !requested.startsWith('/')) return '/home'
+  if (typeof requested !== 'string') return '/home'
   const url = parse(requested)
-  if (url?.origin !== window.location.origin) return '/home'
+  if (url?.host !== window.location.host) return '/home'
   if (url.pathname === '/login' || url.pathname.startsWith('//')) return '/home'
   return url.pathname + url.search + url.hash
 }

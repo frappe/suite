@@ -184,10 +184,10 @@ def login_via_key(key: str) -> None:
     asked_for = urlparse(frappe.cache.get_value(redirect_key) or "")
     frappe.cache.delete_value([user_key, redirect_key])
     frappe.local.flags.commit = True
-    frappe.local.response["type"] = "redirect"
-    frappe.local.response["location"] = security.begin_second_factor(
+    location = security.begin_second_factor(
         user, event="email_link", redirect_to=asked_for._replace(scheme="", netloc="").geturl()
     )
+    frappe.local.response.update({"type": "redirect", "location": location})
 
 
 def on_session_creation(login_manager) -> None:

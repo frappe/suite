@@ -1,11 +1,15 @@
 """Record sensitive workflow outcomes without request payloads, credentials, or exception text."""
 
+import logging
+
 import frappe
 
 
 def record(action: str, target: str | None, outcome: str) -> None:
     try:
-        frappe.logger("suite_admin", allow_site=True).info(
+        logger = frappe.logger("suite_admin", allow_site=True)
+        logger.setLevel(logging.INFO)
+        logger.info(
             {
                 "actor": frappe.session.user,
                 "action": action,

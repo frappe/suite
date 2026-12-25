@@ -66,9 +66,11 @@ def delete_user_security_data(user: str) -> None:
 
 
 def before_user_rename(old: str, new: str, *, merge: bool) -> None:
-    """Frappe is about to point both people's records at one user, who can have only one of these."""
+    """Frappe is about to point both people's records at one user. In a merge, the methods of the account
+    that goes away must not open the one that stays."""
     challenges.revoke_user_challenges(old)
-    if merge and frappe.db.exists("Suite Security Factor", new):
+    if merge:
+        webauthn.clear(old)
         frappe.delete_doc(
             "Suite Security Factor", old, ignore_permissions=True, force=True, ignore_missing=True
         )

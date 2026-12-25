@@ -141,7 +141,8 @@ Frappe's 2FA off and can require Suite's instead. Nothing is migrated: people se
 - WebDAV must reject account passwords whenever a second factor is required or
   enrollment is overdue, including cached passwords. Preserve separately authorized
   WebDAV API credentials and Mail app passwords under their existing controls.
-  Neither can create a browser session. Suspension still blocks all access.
+  Neither can create a browser session. WebDAV API credentials pause while enrollment is overdue and
+  work again once the person enrolls. Suspension still blocks all access.
 - Verify on both deployment types with new and existing accounts, including a
   site with Frappe's 2FA on. Exercise passkey cancellation, fallback, lost devices,
   reset links, concurrent code reuse, grace expiry in an open session, Admin promotion,

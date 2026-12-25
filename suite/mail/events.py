@@ -161,7 +161,7 @@ def _replace_temporary_password(
         end_temporary_password(user, allow_expired=bool(key))
     notifications.notify_password_changed(user)
     if frappe.session.user == "Guest":
-        if security.is_enrolled(user):
+        if security.is_enrolled(user) or security.requires_frappe_2fa(user):
             return "/login"
         frappe.local.login_manager.login_as(user)
     return "/home"

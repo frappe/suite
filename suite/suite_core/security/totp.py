@@ -11,7 +11,7 @@ import frappe
 import pyotp
 import pyqrcode
 from frappe import _
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from suite.suite_core.security import challenges, notifications, policy, recovery_codes, sessions
