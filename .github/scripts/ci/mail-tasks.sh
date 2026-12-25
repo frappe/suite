@@ -11,6 +11,9 @@ mail_apps() {
   wait
   # The tests of one run send more than Mailroom lets one tenant send in a minute.
   sed -i -E 's/^RATE_LIMIT = [0-9]+/RATE_LIMIT = 100000/' apps/mailroom/mailroom/api/tenant/__init__.py
+  # The test domains are not in public DNS. Asking for them outlasts Suite's timeout when the box cannot reach the resolvers.
+  sed -i -E 's/^NAMESERVERS = .*/NAMESERVERS = []/' apps/mailroom/mailroom/dns/resolver.py
+  grep -q '^NAMESERVERS = \[\]$' apps/mailroom/mailroom/dns/resolver.py
   uv pip install --quiet --python env/bin/python -e apps/mailroom -e apps/suite_cloud
 }
 mail_app_list() { printf 'frappe\nsuite\nmailroom\nsuite_cloud\n' > "$bench/sites/apps.txt"; }

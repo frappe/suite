@@ -62,9 +62,12 @@ jobs:
           restore-keys: checks-
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: typecheck typecheck_sheets untranslated ${{ steps.lint-slot.outputs.lint && 'oxlint eslint formatting' || '' }}
+          CHECKS: typecheck typecheck_sheets untranslated
           TYPECHECK_SHARES: "3"
           TYPECHECK_CHANGED: ${{ runner.temp }}/changed
+      # After the types and not beside them, because together they take more memory than the box gives a runner.
+      - if: ${{ !cancelled() && steps.lint-slot.outputs.lint }}
+        run: CHECKS="oxlint eslint formatting" bash .github/scripts/ci/checks.sh
 
   lint:
     name: Lint
