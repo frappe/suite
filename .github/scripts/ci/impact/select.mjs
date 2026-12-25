@@ -125,7 +125,9 @@ export const affected = ({ map, changed, base }) => {
   for (const file of changed) {
     if (unitTest.test(file)) continue
     if (/^suite\/.*\/test_\w+\.py$/.test(file)) {
-      chosen.backend?.add(file.slice(0, -3).replaceAll('/', '.'))
+      const module = file.slice(0, -3).replaceAll('/', '.')
+      chosen.backend?.add(module)
+      if (map.mail && read(file).includes('StalwartIntegrationTestCase')) chosen.mail.add(module)
       continue
     }
     if (file.startsWith('e2e/')) {
@@ -133,6 +135,12 @@ export const affected = ({ map, changed, base }) => {
       for (const next of specs) for (const importer of importers.get(next) ?? []) specs.add(importer)
       for (const suite of suites)
         for (const test of Object.keys(map[suite].tests)) if ([...specs].some((spec) => test.includes(`${spec.split('/').at(-1)} › `))) chosen[suite].add(test)
+      continue
+    }
+    // The recorders don't see into the realtime server or the noise filter's worklet.
+    if (/^(realtime\/|suite\/public\/noise)/.test(file) && !/\.(test\.js|md)$/.test(file)) {
+      for (const suite of ['drive', 'meet']) if (map[suite]) for (const test of Object.keys(map[suite].tests)) chosen[suite].add(test)
+      why.push(`${file}: all of drive and meet`)
       continue
     }
     const ran = take(file, file)
