@@ -13,10 +13,10 @@ files were last in the repository at commit f40ff56774, in `suite/public/drive/f
 
 Every character of a source font lands in one file: the first of `SCRIPTS` that lists it. A browser applies
 kerning and places accents only within one file, so the letters of European languages, Vietnamese,
-Azerbaijani and pinyin stay together with basic Latin, and combining marks are also in the Cyrillic and
-Greek files. The Latin rule comes last, which a browser tries first, so an accent on a Latin letter does
-not fetch those two. Letters of those two scripts still lose their kerning with punctuation: one file for all three
-nearly doubles what an English page downloads. Inter keeps the characters frappe-ui's own rules use it for.
+Azerbaijani and pinyin stay together with basic Latin, and every other alphabet's file repeats the
+combining marks. The Latin rule comes last, which a browser tries first, so an accent on a Latin letter
+does not fetch the others. Cyrillic and Greek letters still lose their kerning with punctuation: one file
+for all three nearly doubles what an English page downloads. Inter keeps the characters frappe-ui's own rules use it for.
 
 Writer faces keep the OpenType features a browser applies by itself, and lose the ones only CSS turns
 on (small capitals, alternates), which Writer has no control for. Inter keeps them all, because the
@@ -47,16 +47,16 @@ SCRIPTS = {
         "1E3E-1E3F 1E80-1E85 1E9E 1EA0-1EF9 "
         "2000-200B 2010-2027 202F-205F 20A0-20BF 2122 2191 2193 2212 2215"
     ),
-    "latin-ext": "0180-02FF 1D00-1DBF 1E00-1EFF 2C60-2C7F A720-A7FF AB30-AB6F",
     "cyrillic": "0400-045F 0490-04FF 2116",
     "greek": "0370-03FF",
+    "latin-ext": "0180-02FF 1D00-1DBF 1E00-1EFF 2C60-2C7F A720-A7FF AB30-AB6F",
     "cyrillic-ext": "0460-052F 1C80-1C8F 2DE0-2DFF A640-A69F",
     "greek-ext": "1F00-1FFF",
 }
 FRAPPE_UI_INTER = "0000-05FF 0700-1FFF 2000-200B 2010-2027 202F-205F 20A0-20BF 2C00-2FFF 4E00-9FFF AC00-D7AF"
 REST = "other"
 COMBINING_MARKS = "0300-036F"
-ALSO_WITH_MARKS = ("cyrillic", "greek")
+ALSO_WITH_MARKS = ("latin-ext", "cyrillic", "greek", "cyrillic-ext", "greek-ext")
 
 
 WRITER_WEIGHTS = {

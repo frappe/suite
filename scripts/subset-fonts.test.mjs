@@ -114,7 +114,7 @@ for (const [sheet, folder, fileOf] of sheets) {
     for (const [face, rules] of faces) {
       const marks = [...charactersIn(fileOf(rules.at(-1).url))].filter(isCombiningMark)
       assert.ok(rules.at(-1).characters.has('A'.codePointAt(0)), `${face} tries Latin first`)
-      for (const letter of ['и', 'α']) {
+      for (const letter of ['ɛ', 'ṣ', 'и', 'ѣ', 'α', 'ἀ']) {
         const drawn = rules.find(({ characters }) => characters.has(letter.codePointAt(0)))
         const missing = drawn ? marks.filter((mark) => !drawn.characters.has(mark)) : []
         assert.deepEqual(missing, [], `${face} ${letter}`)
