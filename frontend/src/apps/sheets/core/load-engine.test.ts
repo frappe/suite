@@ -41,13 +41,23 @@ it('unpacks the small engine, and takes the plain one if that does not start', a
   expect(init).toHaveBeenLastCalledWith()
 })
 
-it('downloads the engine once, and again after a failed download', async () => {
-  const fetcher = vi.fn(async () => new Response('packed'))
-  fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }))
+it('takes the plain engine when the small one is missing', async () => {
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+  const { loadEngine } = await import('./load-engine')
+
+  await loadEngine()
+
+  expect(init).toHaveBeenCalledExactlyOnceWith()
+})
+
+it('downloads the engine once, and again after neither one could be fetched', async () => {
+  const fetcher = vi.fn(async () => new Response(gzipSync('engine bytes')))
+  fetcher.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  vi.mocked(init).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   vi.stubGlobal('fetch', fetcher)
   const { loadEngine } = await import('./load-engine')
 
-  await expect(loadEngine()).rejects.toThrow('503')
+  await expect(loadEngine()).rejects.toThrow('Failed to fetch')
   await Promise.all([loadEngine(), loadEngine()])
   await loadEngine()
 

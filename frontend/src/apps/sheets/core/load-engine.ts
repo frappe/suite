@@ -15,12 +15,15 @@ export function loadEngine(): Promise<InitOutput> {
 
 async function startEngine(): Promise<InitOutput> {
   if (!packedEngine || !isDecompressionSupported()) return init()
+  return startPackedEngine(packedEngine).catch(() => init())
+}
 
-  const answer = await fetch(packedEngine)
+async function startPackedEngine(url: string): Promise<InitOutput> {
+  const answer = await fetch(url)
   if (!answer.ok || !answer.body) {
     throw new Error(`The calculation engine answered ${answer.status}`)
   }
   const engine = answer.body.pipeThrough(new DecompressionStream('gzip'))
   const headers = { 'Content-Type': 'application/wasm' }
-  return init({ module_or_path: new Response(engine, { headers }) }).catch(() => init())
+  return init({ module_or_path: new Response(engine, { headers }) })
 }

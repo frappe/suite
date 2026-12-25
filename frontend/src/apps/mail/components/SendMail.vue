@@ -129,7 +129,7 @@ const emit = defineEmits(['reloadMails', 'discardMail', 'discardStarted'])
 const editor = useTemplateRef<InstanceType<typeof ComposeMailEditor>>('composeMailEditor')
 const overlayLayer = usePortalTarget()
 
-claimComposeWindow(show, () => editor.value?.mail?.id)
+claimComposeWindow(show, () => editor.value?.mail?.id || mailDetails?.id)
 
 defineExpose({ mail: computed(() => editor.value?.mail) })
 
