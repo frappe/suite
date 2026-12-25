@@ -815,6 +815,7 @@ import MailDetailsPopover from '@/apps/mail/components/MailDetailsPopover.vue'
 import MailThreadSkeleton from '@/apps/mail/components/MailThreadSkeleton.vue'
 import MessageReactions from '@/apps/mail/components/MessageReactions.vue'
 import DraftCard from '@/apps/mail/components/mobile/DraftCard.vue'
+import QuickReplyLoading from '@/apps/mail/components/mobile/QuickReplyLoading.vue'
 import PlainTextBody from '@/apps/mail/components/PlainTextBody.vue'
 import ReplyReminderStrip from '@/apps/mail/components/ReplyReminderStrip.vue'
 import ScreenerThreadBanner from '@/apps/mail/components/Screener/ScreenerThreadBanner.vue'
@@ -2039,6 +2040,7 @@ const focusedDraft = ref<string>()
 const showSendModal = ref(false)
 const QuickReply = defineAsyncComponent({
   loader: async () => (await import('@/apps/mail/components/mobile/QuickReply.vue')).default,
+  loadingComponent: QuickReplyLoading,
   onError: (_error, _retry, fail) => {
     closeQuickReply()
     toast.error(__('Could not open the reply. Check your connection, then reload the page.'))
