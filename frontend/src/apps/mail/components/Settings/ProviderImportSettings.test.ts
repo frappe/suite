@@ -11,10 +11,12 @@ const state = vi.hoisted(() => {
     start: vi.fn(),
     resume: vi.fn(),
     cancel: vi.fn(),
+    confirm: vi.fn(),
     listing: { is_available: true, rows },
   }
 })
 vi.mock('@/apps/mail/socket', () => ({ useMailSocket: () => ({ on: vi.fn(), off: vi.fn() }) }))
+vi.mock('@/platform/feedback', () => ({ confirm: state.confirm }))
 vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => ({ accountId: 'personal' }) }))
 vi.mock('@/api', async () => {
   const { api } = await import('@/apps/mail/client/generated')
@@ -98,7 +100,7 @@ function button(root: HTMLElement, label: string) {
 beforeEach(() => {
   window.__ = (text: string) => text
   state.listing = { is_available: true, rows: [] }
-  for (const run of [state.start, state.resume, state.cancel]) run.mockReset()
+  for (const run of [state.start, state.resume, state.cancel, state.confirm]) run.mockReset()
 })
 afterEach(() => app.unmount())
 
@@ -136,6 +138,15 @@ it('shows how far a running import is, and the time left once there is one, in p
   expect(Array.from(reading.querySelectorAll('button'), (entry) => entry.textContent)).toEqual([
     'Cancel import',
   ])
+  state.confirm.mockResolvedValueOnce(false)
+  button(reading, 'Cancel import').click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(state.confirm).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'Cancel this import?', destructive: true }),
+  )
+  expect(state.cancel).not.toHaveBeenCalled()
+
+  state.confirm.mockResolvedValueOnce(true)
   button(reading, 'Cancel import').click()
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(state.cancel).toHaveBeenCalledWith({ name: 'imp1' })

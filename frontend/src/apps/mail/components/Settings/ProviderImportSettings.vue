@@ -86,6 +86,7 @@ import { computed, onScopeDispose, reactive } from 'vue'
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
+import { confirm } from '@/platform/feedback'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
 
@@ -224,6 +225,16 @@ async function resume() {
 
 async function cancel() {
   if (!latest.value) return
+  const agreed = await confirm({
+    title: __('Cancel this import?'),
+    message: __(
+      'Mail already copied stays in this account. To bring the rest, you start a new import.',
+    ),
+    confirmLabel: __('Cancel import'),
+    cancelLabel: __('Keep importing'),
+    destructive: true,
+  })
+  if (!agreed) return
   await cancelImport.run({ name: latest.value.name })
   refresh()
 }
