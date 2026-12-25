@@ -112,7 +112,6 @@ jobs:
             !/wayfinder/
             !/suite/locale/main.pot
             !/suite/mail/docs/
-            !/suite/public/drive/fonts/
       - id: changed
         run: bash .github/scripts/ci/changed.sh frontend python backend realtime
       - &node
@@ -188,7 +187,6 @@ jobs:
             !/wayfinder/
             !/suite/locale/main.pot
             !/suite/mail/docs/
-            !/suite/public/drive/fonts/
       - *node
       - if: matrix.slot.role == 'unit'
         run: bash .github/scripts/ci/changed.sh frontend

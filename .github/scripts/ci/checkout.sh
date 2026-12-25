@@ -10,6 +10,6 @@ cp "$baked/shallow" .git/shallow
 git update-ref refs/baked "$(git -C "$baked" rev-parse refs/heads/baked)"
 git remote add origin "https://github.com/$GITHUB_REPOSITORY"
 git config core.sparseCheckout true
-printf '%s\n' '/*' '!/wayfinder/' '!/suite/locale/main.pot' '!/suite/mail/docs/' '!/suite/public/drive/fonts/' > .git/info/sparse-checkout
+printf '%s\n' '/*' '!/wayfinder/' '!/suite/locale/main.pot' '!/suite/mail/docs/' > .git/info/sparse-checkout
 git fetch --quiet --no-tags --depth 2 origin "$GITHUB_SHA"
 git -c advice.detachedHead=false checkout --quiet --detach "$GITHUB_SHA"

@@ -29,7 +29,6 @@ jobs:
             !/wayfinder/
             !/suite/locale/main.pot
             !/suite/mail/docs/
-            !/suite/public/drive/fonts/
       - &affected
         name: What the change reaches
         run: node .github/scripts/ci/impact/affected.mjs
@@ -47,7 +46,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - &box-checkout
-        run: bash /opt/ci/checkout.sh
+        # The image's copy still leaves out the fonts, which their tests read, until it is built again.
+        run: bash <(sed "s# '!/suite/public/drive/fonts/'##" /opt/ci/checkout.sh)
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
