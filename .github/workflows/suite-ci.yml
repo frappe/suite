@@ -721,7 +721,8 @@ jobs:
             if: steps.frontend-changes.outputs.run == '1'
             uses: actions/setup-node@v7
             with:
-              node-version: 24
+              # Before 24.14.1, JSON.parse is several times slower on text that is all numbers, as in a big sheet.
+              node-version: "24.24.0"
               cache: pnpm
 
           - name: Cache ESLint and Prettier
