@@ -10,9 +10,12 @@ files were last in the repository at commit f40ff56774, in `suite/public/drive/f
 `inter` reads the interface font from the installed frappe-ui, and writes `frontend/src/platform/fonts/`.
 `vite.config.ts` puts its `inter.css` in place of frappe-ui's own. Run it again when frappe-ui updates Inter.
 
-Every character of a source font lands in exactly one file: the first of `SCRIPTS` that lists it. A browser
-applies kerning and places accents only within one file, so the letters of European languages and
-Vietnamese stay together with basic Latin. Inter keeps the characters frappe-ui's own rules use it for.
+Every character of a source font lands in one file: the first of `SCRIPTS` that lists it. A browser applies
+kerning and places accents only within one file, so the letters of European languages, Vietnamese,
+Azerbaijani and pinyin stay together with basic Latin, and combining marks are also in the Cyrillic and
+Greek files. The Latin rule comes last, which a browser tries first, so an accent on a Latin letter does
+not fetch those two. Letters of those two scripts still lose their kerning with punctuation: one file for all three
+nearly doubles what an English page downloads. Inter keeps the characters frappe-ui's own rules use it for.
 
 Writer faces keep the OpenType features a browser applies by itself, and lose the ones only CSS turns
 on (small capitals, alternates), which Writer has no control for. Inter keeps them all, because the
@@ -36,7 +39,8 @@ INTER_FONTS = ROOT / "frontend/src/platform/fonts"
 
 SCRIPTS = {
     "latin": (
-        "0000-017F 01A0-01A1 01AF-01B0 0218-021B 02BB-02BC 02C6 02DA 02DC 0300-036F 1E80-1E85 1E9E 1EA0-1EF9 "
+        "0000-017F 018F 01A0-01A1 01AF-01B0 01CD-01DC 01E6-01E7 0218-021B 0259 02BB-02BC 02C6 02DA 02DC 0300-036F "
+        "1E80-1E85 1E9E 1EA0-1EF9 "
         "2000-200B 2010-2027 202F-205F 20A0-20BF 2122 2191 2193 2212 2215"
     ),
     "latin-ext": "0180-02FF 1D00-1DBF 1E00-1EFF 2C60-2C7F A720-A7FF AB30-AB6F",
@@ -47,6 +51,8 @@ SCRIPTS = {
 }
 FRAPPE_UI_INTER = "0000-05FF 0700-1FFF 2000-200B 2010-2027 202F-205F 20A0-20BF 2C00-2FFF 4E00-9FFF AC00-D7AF"
 REST = "other"
+COMBINING_MARKS = "0300-036F"
+ALSO_WITH_MARKS = ("cyrillic", "greek")
 
 
 WRITER_WEIGHTS = {
@@ -86,7 +92,10 @@ def by_script(characters: set[int]) -> dict[str, set[int]]:
         split[script] = left & codepoints(ranges)
         left -= split[script]
     split[REST] = left
-    return {script: found for script, found in split.items() if found}
+    for script in ALSO_WITH_MARKS:
+        if split[script]:
+            split[script] |= characters & codepoints(COMBINING_MARKS)
+    return {script: found for script, found in reversed(split.items()) if found}
 
 
 def css_range(characters: set[int]) -> str:

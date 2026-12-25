@@ -769,6 +769,7 @@ jobs:
               pnpm exec oxlint --threads="$oxlint_threads" --quiet .
               pnpm build
               pnpm check:bundle-budget --built
+              test -z "$(find suite/public/frontend/assets -name 'Inter*.var*')"
 
           - name: ESLint
             if: steps.frontend-changes.outputs.run == '1'

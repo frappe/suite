@@ -41,6 +41,8 @@ function storedCmap(file) {
   return data.subarray(...cmap)
 }
 
+const isCombiningMark = (character) => character >= 0x300 && character <= 0x36f
+
 function charactersIn(file) {
   const cmap = storedCmap(file)
   const found = new Set()
@@ -104,6 +106,21 @@ const sheets = [
 ]
 
 for (const [sheet, folder, fileOf] of sheets) {
+  test(`${sheet} keeps an accent in the same file as the letter it sits on`, () => {
+    const faces = new Map()
+    for (const rule of rulesIn(readFileSync(path.join(root, sheet), 'utf8')))
+      faces.set(rule.face, [...(faces.get(rule.face) ?? []), rule])
+    for (const [face, rules] of faces) {
+      const marks = [...charactersIn(fileOf(rules.at(-1).url))].filter(isCombiningMark)
+      assert.ok(rules.at(-1).characters.has('A'.codePointAt(0)), `${face} tries Latin first`)
+      for (const letter of ['и', 'α']) {
+        const drawn = rules.find(({ characters }) => characters.has(letter.codePointAt(0)))
+        const missing = drawn ? marks.filter((mark) => !drawn.characters.has(mark)) : []
+        assert.deepEqual(missing, [], `${face} ${letter}`)
+      }
+    }
+  })
+
   test(`every font file in ${folder} is one the page can ask for`, () => {
     const rules = rulesIn(readFileSync(path.join(root, sheet), 'utf8'))
     const asked = new Set(rules.map(({ url }) => fileOf(url)))
@@ -118,7 +135,7 @@ for (const [sheet, folder, fileOf] of sheets) {
     for (const { face, url, characters } of rulesIn(readFileSync(path.join(root, sheet), 'utf8'))) {
       assert.deepEqual(characters, charactersIn(fileOf(url)), url)
       const others = seen.get(face) ?? new Set()
-      const repeated = [...characters].filter((character) => others.has(character))
+      const repeated = [...characters].filter((c) => others.has(c) && !isCombiningMark(c))
       assert.deepEqual(repeated, [], `${url} repeats characters of ${face}`)
       seen.set(face, new Set([...others, ...characters]))
     }
