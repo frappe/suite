@@ -40,12 +40,12 @@ jobs:
       - if: ${{ !cancelled() }}
         run: |
           wc -l /tmp/impact/*.tsv | tail -1
-          tar -C /tmp/impact -cf - . | zstd -q -o "$RUNNER_TEMP/impact.tar.zst"
+          tar -C /tmp/impact -czf "$RUNNER_TEMP/impact.tar.gz" .
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: impact-${{ matrix.suite }}
           path: |
-            ${{ runner.temp }}/impact.tar.zst
+            ${{ runner.temp }}/impact.tar.gz
             ${{ runner.temp }}/bench-logs/
           retention-days: 7
