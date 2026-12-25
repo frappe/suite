@@ -45,6 +45,7 @@ export const DriveMedia = Extension.create<{ media: DocumentMedia | null }>({
 
 interface FollowedMedia {
   applied: string | null
+  bytes: string | null
   stop: () => void
 }
 
@@ -94,7 +95,7 @@ class MediaDisplay {
     const id = mediaNodeId(src, element.getAttribute('data-node'))
     if (!id) return
 
-    const followed: FollowedMedia = { applied: null, stop: () => {} }
+    const followed: FollowedMedia = { applied: null, bytes: null, stop: () => {} }
     this.shown.set(element, followed)
     this.scope.run(() => {
       const handle = this.media(id)
@@ -106,11 +107,18 @@ class MediaDisplay {
           if (status === 'refused') element.setAttribute('data-media-state', 'refused')
           else element.removeAttribute('data-media-state')
           if (element.getAttribute('src') === shown) return
+          const bytes = handle.cacheKey.value
+          if (status !== 'refused' && followed.bytes === bytes && isLoadedImage(element)) return
           followed.applied = shown
+          followed.bytes = bytes
           element.setAttribute('src', shown)
         },
         { immediate: true },
       )
     })
   }
+}
+
+function isLoadedImage(element: Element): boolean {
+  return element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0
 }

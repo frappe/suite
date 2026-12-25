@@ -81,7 +81,7 @@
           </Button>
         </header>
         <div v-show="!minimised" class="flex min-h-0 flex-1 flex-col">
-          <ComposeMailEditor
+          <LazyComposeMailEditor
             ref="composeMailEditor"
             v-model="show"
             :mail-details
@@ -102,7 +102,8 @@ import { useStorage } from '@vueuse/core'
 import { Button, usePortalTarget } from 'frappe-ui'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
-import ComposeMailEditor from '@/apps/mail/components/ComposeMailEditor.vue'
+import type ComposeMailEditor from '@/apps/mail/components/ComposeMailEditor.vue'
+import { LazyComposeMailEditor } from '@/apps/mail/components/lazyComposeEditor'
 import { claimComposeWindow } from '@/apps/mail/composables/useComposeWindow'
 import type { ComposeMailData } from '@/apps/mail/types'
 import { provideAccountScope } from '@/apps/mail/utils/accountScope'

@@ -144,6 +144,8 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import JSONList
 
 AVATAR_CACHE_TTL = 60 * 60 * 24
+AVATAR_BROWSER_CACHE = f"private, max-age={AVATAR_CACHE_TTL}"
+BLOB_BROWSER_CACHE = "private, max-age=3600, immutable"
 
 UNDO_SEND_GRACE_SECONDS = 3
 
@@ -1502,6 +1504,7 @@ def get_attachment(account: str, blob_id: str, filename: str | None = None) -> N
     frappe.local.response.filename = filename or blob_id
     frappe.local.response.filecontent = content
     frappe.local.response.type = "download"
+    frappe.local.response_headers["Cache-Control"] = BLOB_BROWSER_CACHE
 
 
 def _mark_acting(account: str, rows: list[dict]) -> None:
@@ -1671,7 +1674,11 @@ def get_delivery_status(account: str, id: str) -> dict:
 def fetch_attachment(account: str, blob_id: str) -> Response:
     """Returns the content of an attachment."""
 
-    return Response(fetch_blob(account, blob_id), mimetype="application/octet-stream")
+    return Response(
+        fetch_blob(account, blob_id),
+        mimetype="application/octet-stream",
+        headers={"Cache-Control": BLOB_BROWSER_CACHE},
+    )
 
 
 @frappe.whitelist()
@@ -2727,6 +2734,7 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
     frappe.local.response.filecontent = render_avatar(email, size, strict=strict)
     frappe.local.response.mimetype = "image/png"
     frappe.local.response.type = "binary"
+    frappe.local.response_headers["Cache-Control"] = AVATAR_BROWSER_CACHE
 
 
 def render_avatar(email: str, size: int = 128, *, strict: bool = False) -> bytes:

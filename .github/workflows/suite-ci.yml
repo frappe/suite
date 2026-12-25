@@ -792,6 +792,7 @@ jobs:
               pnpm check:contract
               pnpm check:import-boundaries
               pnpm test:coverage-reporting
+              pnpm test:build-plugins
 
       - name: Test affected files
         if: steps.frontend-changes.outputs.run == '1' && github.event_name == 'pull_request'

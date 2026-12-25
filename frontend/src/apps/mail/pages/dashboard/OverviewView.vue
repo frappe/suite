@@ -53,7 +53,7 @@
               <span class="text-ink-gray-6 group-hover:text-ink-gray-9 shrink-0 text-sm">{{
                 item.action
               }}</span>
-              <FeatherIcon name="chevron-right" class="text-ink-gray-4 h-4 w-4 shrink-0" />
+              <NamedIcon name="chevron-right" class="text-ink-gray-4 h-4 w-4 shrink-0" />
             </RouterLink>
           </div>
           <div
@@ -121,7 +121,7 @@
                 <p class="text-sm font-medium">{{ action.label }}</p>
                 <p class="text-ink-gray-5 mt-0.5 truncate text-xs">{{ action.description }}</p>
               </div>
-              <FeatherIcon
+              <NamedIcon
                 name="chevron-right"
                 class="text-ink-gray-4 h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
               />
@@ -165,7 +165,6 @@
 
 <script setup lang="ts">
 import { Avatar, Badge, usePageMeta } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -174,6 +173,7 @@ import { formatBytes, formatGb } from '@/apps/mail/utils'
 import { ADD_QUERY } from '@/apps/mail/utils/addOnArrival'
 import { fromNow } from '@/apps/mail/utils/datetime'
 import { DashboardCard, DashboardLayout } from '@/platform/dashboard'
+import { NamedIcon } from '@/platform/named-icon'
 import { appPageMeta } from '@/platform/page-meta'
 
 type CountWithDisabled = { total: number; disabled: number }

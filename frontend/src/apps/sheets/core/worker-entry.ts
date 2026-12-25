@@ -1,5 +1,4 @@
-import init from '@ironcalc/wasm'
-
+import { loadEngine } from './load-engine'
 import { bytesIn, createWorkerHost } from './worker.js'
 
 if (
@@ -8,7 +7,7 @@ if (
 ) {
   const scope = self
   const host = createWorkerHost()
-  const ready = init()
+  const ready = loadEngine()
 
   scope.onmessage = (event: MessageEvent<unknown>) => {
     void ready.then(

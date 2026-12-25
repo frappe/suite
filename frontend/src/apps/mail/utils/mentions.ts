@@ -1,6 +1,6 @@
-import * as cheerio from 'cheerio'
+import type { CheerioAPI } from 'cheerio'
 
-export const flattenMentions = ($: cheerio.CheerioAPI) => {
+export const flattenMentions = ($: CheerioAPI) => {
   $('span[data-type="mention"]').each((_, span) => {
     const $mention = $(span)
     const email = $mention.attr('data-id')

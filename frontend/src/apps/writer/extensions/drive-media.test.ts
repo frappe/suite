@@ -28,14 +28,15 @@ const Picture = Node.create({
 const STORED = '/api/method/suite.writer.api.embed.get?id=media-1'
 
 function fakeMedia() {
+  const cacheKey = ref('drive-media:blob-1')
   const src = ref<string | null>(null)
   const status = ref<MediaStatus>('loading')
   const opened: string[] = []
   const media = (id: string): MediaHandle => {
     opened.push(id)
-    return { id, src, cacheKey: ref(`drive-media:${id}`), status, refresh: async () => {} }
+    return { id, src, cacheKey, status, refresh: async () => {} }
   }
-  return { media, src, status, opened }
+  return { media, src, cacheKey, status, opened }
 }
 
 const flush = async () => {
@@ -80,6 +81,30 @@ describe('Writer media on a Drive session', () => {
     expect(opened).toEqual(['media-1'])
     expect(editor.view.dom.querySelector('img')!.getAttribute('src')).toBe(src.value)
     expect(editor.getJSON().content?.[0].attrs?.src).toBe(stored)
+  })
+
+  it('keeps a loaded picture through a new signature, and swaps it for new bytes', async () => {
+    const { media, src, cacheKey } = fakeMedia()
+    editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [Document, Paragraph, Text, Picture, DriveMedia.configure({ media })],
+      content: `<img src="${STORED}">`,
+    })
+    await flush()
+    src.value = '/f/blob-1?signature=a'
+    await flush()
+    const image = editor.view.dom.querySelector('img')!
+    Object.defineProperty(image, 'complete', { value: true })
+    Object.defineProperty(image, 'naturalWidth', { value: 640 })
+
+    src.value = '/f/blob-1?signature=b'
+    await flush()
+    expect(image.getAttribute('src')).toBe('/f/blob-1?signature=a')
+
+    src.value = '/f/blob-2?signature=c'
+    cacheKey.value = 'drive-media:blob-2'
+    await flush()
+    expect(image.getAttribute('src')).toBe('/f/blob-2?signature=c')
   })
 
   it('shows the signed URL, follows a refresh, and keeps the stored URL in the document', async () => {

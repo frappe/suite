@@ -7,7 +7,7 @@
   >
     <FormControl v-model="search" :placeholder="__('Search')" class="sm:w-80">
       <template #prefix>
-        <FeatherIcon name="search" class="text-ink-gray-5 w-4" />
+        <NamedIcon name="search" class="text-ink-gray-5 w-4" />
       </template>
     </FormControl>
 
@@ -43,7 +43,6 @@
 import { refDebounced } from '@vueuse/core'
 import { Button, Dialog, FormControl, usePageMeta } from 'frappe-ui'
 import {
-  Icon as FeatherIcon,
   ListEmptyState,
   ListHeader,
   ListRows,
@@ -58,6 +57,7 @@ import { contactRow } from '@/apps/people/contactRows'
 import { userStore } from '@/apps/people/stores/user'
 import { raiseToast } from '@/apps/people/utils'
 import { DashboardLayout } from '@/platform/dashboard'
+import { NamedIcon } from '@/platform/named-icon'
 import { appPageMeta } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
 

@@ -13,6 +13,7 @@ import { computed, onMounted, onScopeDispose, onUnmounted, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import DefaultLayout from '@/apps/mail/components/DefaultLayout.vue'
+import { warmComposeEditor } from '@/apps/mail/components/lazyComposeEditor'
 import MailServerUnavailableView from '@/apps/mail/components/MailServerUnavailableView.vue'
 import ShortcutsModal from '@/apps/mail/components/Modals/ShortcutsModal.vue'
 import OldMailDialog from '@/apps/mail/components/Screener/OldMailDialog.vue'
@@ -39,6 +40,7 @@ const router = useRouter()
 const route = useRoute()
 
 provideMailOverlayLayer()
+onMounted(warmComposeEditor)
 
 const { showShortcuts, openShortcuts } = useShortcuts()
 provideAreaShortcuts(openShortcuts)

@@ -1,0 +1,14 @@
+import init, { type InitOutput } from '@ironcalc/wasm'
+import packedEngine from '@ironcalc/wasm/wasm_bg.wasm?gzipped-url'
+
+export async function loadEngine(): Promise<InitOutput> {
+  if (!packedEngine) return init()
+
+  const answer = await fetch(packedEngine)
+  if (!answer.ok || !answer.body) {
+    throw new Error(`The calculation engine answered ${answer.status}`)
+  }
+  const engine = answer.body.pipeThrough(new DecompressionStream('gzip'))
+  const headers = { 'Content-Type': 'application/wasm' }
+  return init({ module_or_path: new Response(engine, { headers }) })
+}

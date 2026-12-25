@@ -179,7 +179,7 @@
                   @pointercancel="pressedDraft = null"
                   @pointerleave="pressedDraft = null"
                 >
-                  <ComposeMailEditor
+                  <LazyComposeMailEditor
                     v-if="mail.draft && !isMobile"
                     v-model="mail.show"
                     :reload-mails="reload"
@@ -773,6 +773,7 @@ import { onLongPress } from '@vueuse/core'
 import { Avatar, Badge, Button, LoadingIndicator, Popover, toast } from 'frappe-ui'
 import {
   computed,
+  defineAsyncComponent,
   inject,
   nextTick,
   onMounted,
@@ -799,12 +800,12 @@ import { useNewEventDialog } from '@/apps/calendar'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
 import CalendarInviteBanner from '@/apps/mail/components/CalendarInviteBanner.vue'
-import ComposeMailEditor from '@/apps/mail/components/ComposeMailEditor.vue'
 import DeliveryStatusBanner from '@/apps/mail/components/DeliveryStatusBanner.vue'
 import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
 import EmailContent from '@/apps/mail/components/EmailContent.vue'
 import HiddenImagesBanner from '@/apps/mail/components/HiddenImagesBanner.vue'
 import NoMails from '@/apps/mail/components/Icons/NoMails.vue'
+import { LazyComposeMailEditor } from '@/apps/mail/components/lazyComposeEditor'
 import LoadError from '@/apps/mail/components/LoadError.vue'
 import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import MailActions from '@/apps/mail/components/MailActions.vue'
@@ -814,7 +815,6 @@ import MailDetailsPopover from '@/apps/mail/components/MailDetailsPopover.vue'
 import MailThreadSkeleton from '@/apps/mail/components/MailThreadSkeleton.vue'
 import MessageReactions from '@/apps/mail/components/MessageReactions.vue'
 import DraftCard from '@/apps/mail/components/mobile/DraftCard.vue'
-import QuickReply from '@/apps/mail/components/mobile/QuickReply.vue'
 import PlainTextBody from '@/apps/mail/components/PlainTextBody.vue'
 import ReplyReminderStrip from '@/apps/mail/components/ReplyReminderStrip.vue'
 import ScreenerThreadBanner from '@/apps/mail/components/Screener/ScreenerThreadBanner.vue'
@@ -2037,6 +2037,9 @@ defineExpose({
 })
 const focusedDraft = ref<string>()
 const showSendModal = ref(false)
+const QuickReply = defineAsyncComponent(
+  async () => (await import('@/apps/mail/components/mobile/QuickReply.vue')).default,
+)
 const composeWindow = useTemplateRef('composeWindow')
 
 const poppedOutDraftId = ref<string>()

@@ -23,6 +23,7 @@
   },
   "include": [
     "frontend/src/env.d.ts",
+    "frontend/src/build-modules.d.ts",
     "frontend/src/api/**/*.ts",
     "frontend/src/platform/**/*.ts",
     "frontend/src/platform/**/*.vue",

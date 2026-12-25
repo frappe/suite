@@ -1,3 +1,5 @@
+import { rememberAnswers, type FetchAnswer } from './answerMemory'
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface PlatformError<Type extends string = string> {
@@ -158,6 +160,7 @@ export interface BytesTransport extends Transport {
 
 interface TransportSettings extends Pick<CreateTransportOptions, 'onFailure' | 'onSessionExpired'> {
   fetcher: typeof fetch
+  fetchAnswer: FetchAnswer
   maxRetries: number
   retryBaseMs: number
 }
@@ -196,6 +199,7 @@ export function createTransport(options: CreateTransportOptions = {}): BytesTran
 
   const settings: TransportSettings = {
     fetcher,
+    fetchAnswer: rememberAnswers(),
     maxRetries: options.maxRetries ?? DEFAULT_RETRIES,
     retryBaseMs: options.retryBaseMs ?? DEFAULT_RETRY_BASE_MS,
     onFailure: options.onFailure,
@@ -334,9 +338,11 @@ async function fetchAttempt(
   prepared: PreparedRequest,
   canRetry: boolean,
 ): Promise<Response | null> {
-  const { fetcher } = settings
+  const { fetcher, fetchAnswer } = settings
+  const { operation, url, init } = prepared
+  const comparable = isQuery(operation) && operation.method === 'GET' && !operation.bytes
   try {
-    return await fetcher(prepared.url, prepared.init)
+    return await (comparable ? fetchAnswer(fetcher, url, init) : fetcher(url, init))
   } catch (cause) {
     if (isAbort(cause)) {
       throw cause

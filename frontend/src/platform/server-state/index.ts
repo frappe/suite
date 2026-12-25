@@ -186,5 +186,7 @@ export function createApiClient(
 }
 
 function reportError(error: Error): void {
-  void import('@/platform/feedback').then(({ reportMutationError }) => reportMutationError(error))
+  void import('@/platform/feedback/onDemand').then(({ reportMutationError }) =>
+    reportMutationError(error),
+  )
 }

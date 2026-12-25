@@ -14,7 +14,7 @@
         required
         @update:model-value="usernameVerified = false"
       />
-      <FeatherIcon class="text-ink-gray-3 mx-2.5 mb-1.5 mt-auto h-4 w-4" name="at-sign" />
+      <NamedIcon class="text-ink-gray-3 mx-2.5 mb-1.5 mt-auto h-4 w-4" name="at-sign" />
       <FormControl
         v-if="signupDomains?.data?.length"
         v-model="user.domain"
@@ -122,12 +122,12 @@
 
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { sessionStore } from '@/apps/mail/stores/session'
+import { NamedIcon } from '@/platform/named-icon'
 
 import LocalSignupForm from './LocalSignupForm.vue'
 
