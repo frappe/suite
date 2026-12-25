@@ -920,6 +920,7 @@ import {
 } from '@/apps/mail/utils/threadFolding'
 import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { liftToastsOver } from '@/platform/phone-chrome'
 import type { SwipeOffset } from '@/platform/swipe-gesture'
@@ -2041,7 +2042,8 @@ const showSendModal = ref(false)
 const QuickReply = defineAsyncComponent({
   loader: async () => (await import('@/apps/mail/components/mobile/QuickReply.vue')).default,
   loadingComponent: QuickReplyLoading,
-  onError: (_error, _retry, fail) => {
+  onError: (error, _retry, fail) => {
+    handleLoadFailure(error)
     if (!paneGone && quickDraft.value) {
       closeQuickReply()
       toast.error(__('Could not open the reply. Check your connection, then reload the page.'))

@@ -1,5 +1,7 @@
 import { getCurrentInstance, readonly, ref } from 'vue'
 
+import { handleLoadFailure } from '@/platform/load-failure/handled'
+
 let loading: Promise<void> | undefined
 const failed = ref(false)
 
@@ -17,6 +19,7 @@ export function useIconSprite(): () => Promise<void> {
       .catch((error: unknown) => {
         loading = undefined
         failed.value = true
+        handleLoadFailure(error)
         throw error
       })
     return loading

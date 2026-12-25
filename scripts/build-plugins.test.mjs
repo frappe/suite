@@ -103,6 +103,7 @@ test('the build refuses to drop a module imported only for its effect', async (t
     `import './install'`,
     `await import('./install')`,
     `void import('./install')`,
+    `await import(\n  './install'\n)`,
   ]) {
     const files = { 'main.ts': statement, 'install.ts': `window.installed = true` }
     await assert.rejects(

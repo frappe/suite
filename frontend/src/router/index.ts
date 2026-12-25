@@ -20,6 +20,7 @@ import {
   recoverFromLoadFailure,
   type LoadFailureOptions,
 } from '@/platform/load-failure'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import { applyRouteMeta, installPageMeta } from '@/platform/page-meta'
 import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { rememberUse, usedRecently } from '@/platform/recent-use'
@@ -217,7 +218,8 @@ export function preloadPage(path: string): void {
     return
   }
   preloadedAreas.add(areaId)
-  const forget = () => {
+  const forget = (error: unknown) => {
+    handleLoadFailure(error)
     preloadedAreas.delete(areaId)
   }
   import('@/shell/AppContainer.vue').catch(forget)

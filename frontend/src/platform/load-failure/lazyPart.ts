@@ -3,6 +3,8 @@ import { defineAsyncComponent, h, type Component } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
+import { handleLoadFailure } from './handled'
+
 const BOX = 'flex min-h-10 flex-1 flex-wrap items-center justify-center gap-3 p-3'
 
 const Loading = () =>
@@ -27,5 +29,9 @@ export function defineLazyPart<Part extends Component>(loader: () => Promise<Par
     loader,
     loadingComponent: Loading,
     errorComponent: Failed,
+    onError: (error, _retry, fail) => {
+      handleLoadFailure(error)
+      fail()
+    },
   })
 }
