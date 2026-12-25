@@ -24,7 +24,6 @@ CONFIG_KEYS = [
     "log_file_count",
     "log_max_file_size_mb",
     "exchange_max_export",
-    "exchange_max_import",
     "exchange_export_batch_size",
     "max_email_sync",
     "max_mailing_list_participants",
@@ -35,7 +34,6 @@ CONFIG_KEYS = [
     "scan_message_timeout",
     "process_pending_emails_timeout",
     "exchange_export_timeout",
-    "exchange_import_timeout",
 ]
 
 
@@ -90,18 +88,6 @@ def log_mail_error(title: str | None = None, message: str | None = None, **kwarg
     log_error("Mail", title=title, message=message, **kwargs)
 
 
-def get_mbox_files(base_dir: str) -> list[str]:
-    """Recursively find and return all .mbox files under the given directory."""
-
-    mbox_files = [
-        os.path.join(root, filename)
-        for root, _, files in os.walk(base_dir)
-        for filename in files
-        if filename.endswith(".mbox")
-    ]
-    return mbox_files
-
-
 def flatten_dict(d, parent_key="", sep=".") -> dict:
     """Recursively flattens a nested dictionary into dot notation."""
 
@@ -130,14 +116,6 @@ def get_messages_directory() -> str:
     return directory
 
 
-def get_mail_import_directory() -> str:
-    """Returns the path to the mail import directory for the current site."""
-
-    directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "mail-exchange", "import")
-    os.makedirs(directory, exist_ok=True)
-    return directory
-
-
 def get_mail_export_directory() -> str:
     """Returns the path to the mail export directory for the current site."""
 
@@ -146,26 +124,10 @@ def get_mail_export_directory() -> str:
     return directory
 
 
-def get_calendar_import_directory() -> str:
-    """Returns the path to the calendar import directory for the current site."""
-
-    directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "calendar-exchange", "import")
-    os.makedirs(directory, exist_ok=True)
-    return directory
-
-
 def get_calendar_export_directory() -> str:
     """Returns the path to the calendar export directory for the current site."""
 
     directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "calendar-exchange", "export")
-    os.makedirs(directory, exist_ok=True)
-    return directory
-
-
-def get_contacts_import_directory() -> str:
-    """Returns the path to the contacts import directory for the current site."""
-
-    directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "contacts-exchange", "import")
     os.makedirs(directory, exist_ok=True)
     return directory
 

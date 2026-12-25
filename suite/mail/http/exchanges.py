@@ -1,4 +1,4 @@
-"""Named reads for the user's import and export jobs."""
+"""Named reads for the user's export jobs."""
 
 from typing import Literal, NotRequired, TypedDict, cast
 
@@ -12,13 +12,6 @@ from suite.mail.http.shapes import AccountInput
 
 ExchangeType = Literal["Mail Exchange", "Contacts Exchange", "Calendar Exchange"]
 EXCHANGE_TYPES: tuple[ExchangeType, ...] = ("Mail Exchange", "Contacts Exchange", "Calendar Exchange")
-
-
-class MailImport(AccountInput):
-    format: Literal["eml", "jmap", "mbox", "maildir", "maildir-nested"]
-    file: str
-    mailbox: NotRequired[str | None]
-    seen: NotRequired[bool]
 
 
 class MailFilter(TypedDict, total=False):
@@ -35,12 +28,6 @@ class MailExport(AccountInput):
     sort: Literal["Received At (ASC)", "Received At (DESC)"]
     limit: NotRequired[int | None]
     filter: NotRequired[MailFilter | None]
-
-
-class ContactsImport(AccountInput):
-    format: Literal["vcf", "jmap"]
-    file: str
-    address_book: NotRequired[str | None]
 
 
 class ContactsFilter(TypedDict, total=False):
@@ -69,7 +56,6 @@ class JobInput(TypedDict):
 
 class JobListInput(TypedDict):
     doctype: NotRequired[ExchangeType]
-    operation: Literal["Import", "Export"]
     status: NotRequired[str]
     start: NotRequired[int]
     page_length: NotRequired[int]
@@ -83,7 +69,6 @@ class Job(TypedDict):
     started_at: str | None
     completed_at: str | None
     output: str | None
-    import_format: str | None
     export_format: str | None
     export_archive_type: str | None
 
@@ -126,19 +111,18 @@ def exchange_attachment(doctype: ExchangeType, name: str) -> Attachment | None:
 
 @frappe.whitelist(methods=["GET"])
 def exchange_list(
-    operation: str,
     doctype: ExchangeType | None = None,
     status: str = "",
     start: int = 0,
     page_length: int = 100,
 ) -> JobPage:
-    """One page of the person's jobs, newest first: of one kind, or of every kind together.
+    """One page of the person's exports, newest first: of one kind, or of every kind together.
 
     Each kind is read as far as the page's end, so the page is the same slice of them all
     however they interleave.
     """
 
-    filters = {"user": frappe.session.user, "operation": operation}
+    filters = {"user": frappe.session.user, "operation": "Export"}
     if status:
         filters["status"] = status
     start = max(start, 0)
@@ -203,9 +187,7 @@ CONTRACT_ROUTES = (
             errors=(frappe.PermissionError, frappe.ValidationError),
         )
         for handler, public_name, body in (
-            (account.create_mail_import, "exchanges.importMail", MailImport),
             (account.create_mail_export, "exchanges.exportMail", MailExport),
-            (account.create_contacts_import, "exchanges.importContacts", ContactsImport),
             (account.create_contacts_export, "exchanges.exportContacts", ContactsExport),
         )
     ),

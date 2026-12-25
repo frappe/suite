@@ -343,9 +343,9 @@ def _fetch_event(client: SuiteJMAPClient, event_id: str) -> dict | None:
 def _format_event_when(event: dict) -> str:
     """Compact event start for the confirmation card, e.g. 'Tue, 14 Jul · 10:00 AM (Asia/Kolkata)'."""
 
-    from suite.calendar.doctype.calendar_exchange.calendar_exchange import _parse_local_datetime
+    from suite.calendar.jscalendar import parse_local_datetime
 
-    start = _parse_local_datetime(event.get("start"), event.get("timeZone"))
+    start = parse_local_datetime(event.get("start"), event.get("timeZone"))
     if not start:
         return ""
 

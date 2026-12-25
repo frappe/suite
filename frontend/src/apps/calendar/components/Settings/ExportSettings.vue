@@ -150,8 +150,8 @@ const exportError = computed(() => createCalendarExport.error?.message)
 const isExportBlocked = computed(
   () => ongoingExport.isFetching || Boolean(ongoingExport.error) || createCalendarExport.isPending,
 )
-const onExchangeCompleted = (payload: { action: 'Import' | 'Export' }) => {
-  if (payload.action === 'Export') ongoingExport.refetch().catch(() => {})
+const onExchangeCompleted = () => {
+  ongoingExport.refetch().catch(() => {})
 }
 socket.on('calendar_exchange_completed', onExchangeCompleted)
 onScopeDispose(() => socket.off('calendar_exchange_completed', onExchangeCompleted))

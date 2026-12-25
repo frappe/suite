@@ -158,7 +158,6 @@ export type ExchangeOutput = {
   started_at: string | null
   completed_at: string | null
   output: string | null
-  import_format: string | null
   export_format: string | null
   export_archive_type: string | null
 }
@@ -223,14 +222,12 @@ export type ExchangeListOutputJob = {
   started_at: string | null
   completed_at: string | null
   output: string | null
-  import_format: string | null
   export_format: string | null
   export_archive_type: string | null
 }
 
 export type ExchangeListInput = {
   doctype?: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  operation: 'Import' | 'Export'
   status?: string
   start?: number
   page_length?: number
@@ -1961,38 +1958,6 @@ const operationGetEmailSuggestions: QueryRef<
   loadValidators: async () => (await import('./validators')).operationGetEmailSuggestions,
 }
 
-export type CreateCalendarImportInput = {
-  account: string
-  format: 'ics' | 'jmap'
-  file: string
-  calendar?: string | null
-}
-
-export type CreateCalendarImportOutput = null
-
-export type CreateCalendarImportError = 'PermissionError' | 'ValidationError'
-
-const operationCreateCalendarImport: MutationRef<
-  CreateCalendarImportInput,
-  CreateCalendarImportOutput,
-  CreateCalendarImportError
-> = {
-  id: 'create_calendar_import',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'calendar.import',
-  empty: true,
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.account.create_calendar_import',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateCalendarImport,
-}
-
 export type CreateCalendarExportInputCalendarExportFilter = {
   title?: string
   inCalendar?: string
@@ -2037,7 +2002,7 @@ const operationCreateCalendarExport: MutationRef<
 export type OngoingCalendarExchangeInputExchangeFilters = {
   user: string
   account?: string
-  operation: 'Import' | 'Export'
+  operation: 'Export'
   status: ['in', Array<'Queued' | 'In Progress'>]
 }
 
@@ -2892,39 +2857,6 @@ const operationUpdateVacationResponse: MutationRef<
   loadValidators: async () => (await import('./validators')).operationUpdateVacationResponse,
 }
 
-export type CreateMailImportInput = {
-  account: string
-  format: 'eml' | 'jmap' | 'mbox' | 'maildir' | 'maildir-nested'
-  file: string
-  mailbox?: string | null
-  seen?: boolean
-}
-
-export type CreateMailImportOutput = null
-
-export type CreateMailImportError = 'PermissionError' | 'ValidationError'
-
-const operationCreateMailImport: MutationRef<
-  CreateMailImportInput,
-  CreateMailImportOutput,
-  CreateMailImportError
-> = {
-  id: 'create_mail_import',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'exchanges.importMail',
-  empty: true,
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.account.create_mail_import',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateMailImport,
-}
-
 export type CreateMailExportInputMailFilter = {
   inMailbox?: string
   after?: string
@@ -2965,38 +2897,6 @@ const operationCreateMailExport: MutationRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationCreateMailExport,
-}
-
-export type CreateContactsImportInput = {
-  account: string
-  format: 'vcf' | 'jmap'
-  file: string
-  address_book?: string | null
-}
-
-export type CreateContactsImportOutput = null
-
-export type CreateContactsImportError = 'PermissionError' | 'ValidationError'
-
-const operationCreateContactsImport: MutationRef<
-  CreateContactsImportInput,
-  CreateContactsImportOutput,
-  CreateContactsImportError
-> = {
-  id: 'create_contacts_import',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'exchanges.importContacts',
-  empty: true,
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.account.create_contacts_import',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateContactsImport,
 }
 
 export type CreateContactsExportInputContactsFilter = {
@@ -3041,7 +2941,7 @@ const operationCreateContactsExport: MutationRef<
 export type OngoingExchangeInputExchangeFilters = {
   user: string
   account?: string
-  operation: 'Import' | 'Export'
+  operation: 'Export'
   status: ['in', Array<'Queued' | 'In Progress'>]
 }
 
@@ -8610,9 +8510,7 @@ export const api = {
     get: operationExchange,
     attachment: operationExchangeAttachment,
     list: operationExchangeList,
-    importMail: operationCreateMailImport,
     exportMail: operationCreateMailExport,
-    importContacts: operationCreateContactsImport,
     exportContacts: operationCreateContactsExport,
     ongoing: operationOngoingExchange,
   },
@@ -8809,7 +8707,6 @@ export const api = {
   },
   calendar: {
     clientConfig: operationGetCalendarClientConfig,
-    import: operationCreateCalendarImport,
     export: operationCreateCalendarExport,
     ongoingExchange: operationOngoingCalendarExchange,
   },

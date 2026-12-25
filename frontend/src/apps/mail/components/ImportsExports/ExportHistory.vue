@@ -96,7 +96,6 @@ const status = ref('All')
 
 const exports = useInfiniteQuery(api.mail.exchanges.list, () => ({
   doctype: kind.value === 'all' ? undefined : EXCHANGE_KINDS[kind.value].doctype,
-  operation: 'Export' as const,
   status: status.value === 'All' ? undefined : status.value,
   start: 0,
   page_length: 100,

@@ -55,7 +55,7 @@ export const registration: OwnerRegistration = {
       return {
         effects: { matches: matchingAccount, invalidates: ['mail.get_unsubscribe_options'] },
       }
-    if (reference.id === 'create_calendar_import' || reference.id === 'create_calendar_export')
+    if (reference.id === 'create_calendar_export')
       return { effects: { invalidates: ['mail.ongoing_calendar_exchange', 'mail.exchange_list'] } }
     if (
       [
@@ -114,14 +114,7 @@ export const registration: OwnerRegistration = {
     if (reference.id === 'set_signature')
       return { effects: { invalidates: ['mail.get_identities'] } }
     if (reference.id === 'screen_email_address') return screeningPolicy(false)
-    if (
-      [
-        'create_mail_import',
-        'create_mail_export',
-        'create_contacts_import',
-        'create_contacts_export',
-      ].includes(reference.id)
-    )
+    if (['create_mail_export', 'create_contacts_export'].includes(reference.id))
       return { effects: { invalidates: ['mail.ongoing_exchange', 'mail.exchange_list'] } }
     if (reference.id === 'update_preferences')
       return {

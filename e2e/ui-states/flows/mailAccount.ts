@@ -254,7 +254,7 @@ const machine = setupFlow<Event>().createMachine({
     exchangeCrashed: {
       meta: {
         description:
-          "A running import's page once its data arrives: still blank. The template reads `user.data.is_system_manager`, the page never defines `user`, and the render throws \"Cannot read properties of undefined (reading 'data')\". Every exchange page, in all three areas, ends here.",
+          "A running export's page once its data arrives: still blank. The template reads `user.data.is_system_manager`, the page never defines `user`, and the render throws \"Cannot read properties of undefined (reading 'data')\". Every exchange page, in all three areas, ends here.",
       },
     },
     exchangeDone: {
@@ -269,7 +269,7 @@ const machine = setupFlow<Event>().createMachine({
       meta: {
         transient: true,
         description:
-          "A failed import would show a Failed badge and the server's log, with no way to retry. Not reachable: the page crashes on render.",
+          "A failed export would show a Failed badge and the server's log, with no way to retry. Not reachable: the page crashes on render.",
       },
     },
     exchangeMissing: {
@@ -325,19 +325,18 @@ interface Job {
   doctype: Doctype
   name: string
   status: string
-  operation: 'Import' | 'Export'
+  operation: 'Export'
   started_at: string
   completed_at: string | null
   output: string | null
-  import_format: string | null
-  export_format: string | null
-  export_archive_type: string | null
+  export_format: string
+  export_archive_type: string
 }
 
-const FORMATS: Record<Doctype, { import: string; export: string }> = {
-  'Mail Exchange': { import: 'mbox', export: 'maildir' },
-  'Calendar Exchange': { import: 'ics', export: 'jmap' },
-  'Contacts Exchange': { import: 'vcf', export: 'vcf' },
+const FORMATS: Record<Doctype, string> = {
+  'Mail Exchange': 'maildir',
+  'Calendar Exchange': 'jmap',
+  'Contacts Exchange': 'vcf',
 }
 
 const DONE_LOG = [
@@ -349,10 +348,9 @@ const DONE_LOG = [
 ].join('\n')
 
 const FAILED_LOG = [
-  'Reading archive vendor-mail-2023.mbox',
-  'Imported 1,180 of 2,407 messages',
-  'Error: message 1,181 is not valid MIME: missing boundary in multipart/mixed',
-  'Import stopped.',
+  'Starting export to MAILDIR format.',
+  'Exported 1,180 of 2,407 message(s).',
+  'Export failed. See the error details below.',
 ].join('\n')
 
 function utc(minutesAgo: number): string {
@@ -362,35 +360,27 @@ function utc(minutesAgo: number): string {
     .replace(/\.\d+Z$/, '')
 }
 
-function job(
-  doctype: Doctype,
-  name: string,
-  operation: 'Import' | 'Export',
-  status: string,
-  minutesAgo: number,
-): Job {
+function job(doctype: Doctype, name: string, status: string, minutesAgo: number): Job {
   const done = status === 'Completed' || status === 'Failed'
   return {
     doctype,
     name,
     status,
-    operation,
+    operation: 'Export',
     started_at: utc(minutesAgo),
     completed_at: done ? utc(minutesAgo - 3) : null,
     output: status === 'Completed' ? DONE_LOG : status === 'Failed' ? FAILED_LOG : null,
-    import_format: operation === 'Import' ? FORMATS[doctype].import : null,
-    export_format: operation === 'Export' ? FORMATS[doctype].export : null,
-    export_archive_type: operation === 'Export' ? '.zip' : null,
+    export_format: FORMATS[doctype],
+    export_archive_type: '.zip',
   }
 }
 
-function jobs(doctype: Doctype, operation: 'Import' | 'Export'): Job[] {
-  const prefix = operation === 'Import' ? '7f3k9' : '2b8q4'
+function jobs(doctype: Doctype): Job[] {
   return [
-    job(doctype, `${prefix}a01c`, operation, 'In Progress', 4),
-    job(doctype, `${prefix}b02d`, operation, 'Completed', 60 * 26),
-    job(doctype, `${prefix}c03e`, operation, 'Failed', 60 * 24 * 6),
-    job(doctype, `${prefix}d04f`, operation, 'Queued', 1),
+    job(doctype, '2b8q4a01c', 'In Progress', 4),
+    job(doctype, '2b8q4b02d', 'Completed', 60 * 26),
+    job(doctype, '2b8q4c03e', 'Failed', 60 * 24 * 6),
+    job(doctype, '2b8q4d04f', 'Queued', 1),
   ]
 }
 
@@ -399,10 +389,9 @@ async function shapeExchangeList(page: Page): Promise<void> {
     const query = new URL(route.request().url()).searchParams
     // SAFETY: the page only asks with one of the three exchange doctypes, or none for them all.
     const doctype = query.get('doctype') as Doctype | null
-    const operation = query.get('operation') === 'Export' ? 'Export' : 'Import'
     const status = query.get('status')
     const items = (doctype ? [doctype] : DOCTYPES)
-      .flatMap((kind) => jobs(kind, operation))
+      .flatMap((kind) => jobs(kind))
       .filter((item) => !status || item.status === status)
     await route.fulfill({ json: { data: { items, total: items.length } } })
   })
@@ -411,7 +400,7 @@ async function shapeExchangeList(page: Page): Promise<void> {
 async function shapeExchange(page: Page, found: Job): Promise<void> {
   await page.route(EXCHANGE, (route) => route.fulfill({ json: { data: found } }))
   const archive =
-    found.status === 'Completed' && found.operation === 'Export'
+    found.status === 'Completed'
       ? {
           file_name: 'maya-mail-export.zip',
           file_url: '/private/files/maya-mail-export.zip',
@@ -638,7 +627,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
     async OPEN_RUNNING(scene) {
       await openCrashingExchange(
         scene,
-        job('Mail Exchange', '7f3k9a01c', 'Import', 'In Progress', 4),
+        job('Mail Exchange', '2b8q4a01c', 'In Progress', 4),
         'mail-exchanges',
       )
     },
@@ -647,7 +636,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
     async OPEN_EXCHANGE_SLOW(scene) {
       await scene.hold(EXCHANGE)
       const asked = scene.page.waitForRequest(EXCHANGE)
-      await scene.goto('/mail/mail-exchanges/7f3k9a01c')
+      await scene.goto('/mail/mail-exchanges/2b8q4a01c')
       await asked
     },
     async OPEN_MISSING_EXCHANGE(scene) {
@@ -673,7 +662,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
     async OPEN_CONTACTS_DONE(scene) {
       await openCrashingExchange(
         scene,
-        job('Contacts Exchange', '2b8q4b02d', 'Export', 'Completed', 60 * 26),
+        job('Contacts Exchange', '2b8q4b02d', 'Completed', 60 * 26),
         'contacts-exchanges',
       )
     },

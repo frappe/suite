@@ -16,7 +16,7 @@ frappe.ui.form.on('Calendar Exchange', {
 		if (frm.doc.docstatus != 1) return
 		if (!frappe.user_roles.includes('System Manager')) return
 
-		if (['Failed'].includes(frm.doc.status)) {
+		if (frm.doc.operation === 'Export' && frm.doc.status === 'Failed') {
 			frm.add_custom_button(__('Retry'), () => frm.trigger('retry'), __('Actions'))
 		}
 	},

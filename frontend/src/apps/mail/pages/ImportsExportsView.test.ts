@@ -111,7 +111,6 @@ const exported = (doctype: string, name: string, fields: Asked = {}) => ({
   started_at: '2026-03-04 10:00:00',
   completed_at: null,
   output: null,
-  import_format: null,
   export_format: 'mbox',
   export_archive_type: '.zip',
   ...fields,
@@ -249,7 +248,7 @@ it('opens on the exports of the kind the link asks for, each row leading to its 
   await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(1))
   expect(selectedTab(element)).toBe('Export')
   expect(server.askedExports).toEqual([
-    { doctype: 'Contacts Exchange', operation: 'Export', start: '0', page_length: '100' },
+    { doctype: 'Contacts Exchange', start: '0', page_length: '100' },
   ])
   expect(server.askedImports).toEqual([])
   expect(rowsOf(element)[0].slice(1)).toEqual(['Failed', 'Contacts', 'vcf', '.zip'])
@@ -264,7 +263,7 @@ it('lists every kind of export together and narrows by status and kind', async (
   const { element, router } = await open('/imports-exports?tab=export')
 
   await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(2))
-  expect(server.askedExports).toEqual([{ operation: 'Export', start: '0', page_length: '100' }])
+  expect(server.askedExports).toEqual([{ start: '0', page_length: '100' }])
   expect(rowsOf(element).map((cells) => cells[2])).toEqual(['Mail', 'Calendar'])
   expect(element.querySelector('a[href="/mail-exchanges/MEX-1"]')).not.toBeNull()
   expect(element.querySelector('a[href="/calendar-exchanges/CAL-1"]')).not.toBeNull()
@@ -272,7 +271,6 @@ it('lists every kind of export together and narrows by status and kind', async (
   choose(element, 'Status', 'In Progress')
   await vi.waitFor(() =>
     expect(server.askedExports.at(-1)).toEqual({
-      operation: 'Export',
       status: 'In Progress',
       start: '0',
       page_length: '100',

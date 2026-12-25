@@ -33,7 +33,7 @@ class TestExchangeHistory(IntegrationTestCase):
         row.db_insert()
 
     def listed(self, **asked) -> tuple[list[tuple[str, str]], int]:
-        page = exchanges.exchange_list("Export", **asked)
+        page = exchanges.exchange_list(**asked)
         return [(row["doctype"], row["name"]) for row in page["items"]], page["total"]
 
     def test_every_kind_of_the_persons_own_exports_is_listed_together_newest_first(self) -> None:

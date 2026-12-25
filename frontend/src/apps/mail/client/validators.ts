@@ -77,18 +77,12 @@ import type {
   CreateAutomationScriptOutput,
   CreateCalendarExportInput,
   CreateCalendarExportOutput,
-  CreateCalendarImportInput,
-  CreateCalendarImportOutput,
   CreateContactsExportInput,
   CreateContactsExportOutput,
-  CreateContactsImportInput,
-  CreateContactsImportOutput,
   CreateMailboxInput,
   CreateMailboxOutput,
   CreateMailExportInput,
   CreateMailExportOutput,
-  CreateMailImportInput,
-  CreateMailImportOutput,
   CreateMailInput,
   CreateMailOutput,
   CreateMemberCredentialInput,
@@ -668,7 +662,6 @@ export const operationExchange: Validators<ExchangeInput, ExchangeOutput> = {
           started_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Started At' },
           completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
           output: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Output' },
-          import_format: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Import Format' },
           export_format: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Export Format' },
           export_archive_type: {
             anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -683,7 +676,6 @@ export const operationExchange: Validators<ExchangeInput, ExchangeOutput> = {
           'started_at',
           'completed_at',
           'output',
-          'import_format',
           'export_format',
           'export_archive_type',
         ],
@@ -755,12 +747,11 @@ export const operationExchangeList: Validators<ExchangeListInput, ExchangeListOu
             title: 'Doctype',
             type: 'string',
           },
-          operation: { enum: ['Import', 'Export'], title: 'Operation', type: 'string' },
           status: { title: 'Status', type: 'string' },
           start: { title: 'Start', type: 'integer' },
           page_length: { title: 'Page Length', type: 'integer' },
         },
-        required: ['operation'],
+        required: [],
         additionalProperties: false,
         $defs: {},
       },
@@ -788,10 +779,6 @@ export const operationExchangeList: Validators<ExchangeListInput, ExchangeListOu
                 title: 'Completed At',
               },
               output: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Output' },
-              import_format: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Import Format',
-              },
               export_format: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Export Format',
@@ -809,7 +796,6 @@ export const operationExchangeList: Validators<ExchangeListInput, ExchangeListOu
               'started_at',
               'completed_at',
               'output',
-              'import_format',
               'export_format',
               'export_archive_type',
             ],
@@ -3208,33 +3194,6 @@ export const operationGetEmailSuggestions: Validators<
   },
 }
 
-export const operationCreateCalendarImport: Validators<
-  CreateCalendarImportInput,
-  CreateCalendarImportOutput
-> = {
-  validateInput(value: unknown): asserts value is CreateCalendarImportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          format: { enum: ['ics', 'jmap'], title: 'Format', type: 'string' },
-          file: { title: 'File', type: 'string' },
-          calendar: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Calendar' },
-        },
-        required: ['account', 'format', 'file'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'create_calendar_import input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CreateCalendarImportOutput {
-    assertSchema(value, { type: 'null' }, 'create_calendar_import output')
-  },
-}
-
 export const operationCreateCalendarExport: Validators<
   CreateCalendarExportInput,
   CreateCalendarExportOutput
@@ -3300,7 +3259,7 @@ export const operationOngoingCalendarExchange: Validators<
             properties: {
               user: { title: 'User', type: 'string' },
               account: { title: 'Account', type: 'string' },
-              operation: { enum: ['Import', 'Export'], title: 'Operation', type: 'string' },
+              operation: { const: 'Export', title: 'Operation', type: 'string' },
               status: {
                 maxItems: 2,
                 minItems: 2,
@@ -4127,36 +4086,6 @@ export const operationUpdateVacationResponse: Validators<
   },
 }
 
-export const operationCreateMailImport: Validators<CreateMailImportInput, CreateMailImportOutput> =
-  {
-    validateInput(value: unknown): asserts value is CreateMailImportInput {
-      assertSchema(
-        value,
-        {
-          type: 'object',
-          properties: {
-            account: { title: 'Account', type: 'string' },
-            format: {
-              enum: ['eml', 'jmap', 'mbox', 'maildir', 'maildir-nested'],
-              title: 'Format',
-              type: 'string',
-            },
-            file: { title: 'File', type: 'string' },
-            mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
-            seen: { title: 'Seen', type: 'boolean' },
-          },
-          required: ['account', 'format', 'file'],
-          additionalProperties: false,
-          $defs: {},
-        },
-        'create_mail_import input',
-      )
-    },
-    validateOutput(value: unknown): asserts value is CreateMailImportOutput {
-      assertSchema(value, { type: 'null' }, 'create_mail_import output')
-    },
-  }
-
 export const operationCreateMailExport: Validators<CreateMailExportInput, CreateMailExportOutput> =
   {
     validateInput(value: unknown): asserts value is CreateMailExportInput {
@@ -4210,33 +4139,6 @@ export const operationCreateMailExport: Validators<CreateMailExportInput, Create
       assertSchema(value, { type: 'null' }, 'create_mail_export output')
     },
   }
-
-export const operationCreateContactsImport: Validators<
-  CreateContactsImportInput,
-  CreateContactsImportOutput
-> = {
-  validateInput(value: unknown): asserts value is CreateContactsImportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          format: { enum: ['vcf', 'jmap'], title: 'Format', type: 'string' },
-          file: { title: 'File', type: 'string' },
-          address_book: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Address Book' },
-        },
-        required: ['account', 'format', 'file'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'create_contacts_import input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CreateContactsImportOutput {
-    assertSchema(value, { type: 'null' }, 'create_contacts_import output')
-  },
-}
 
 export const operationCreateContactsExport: Validators<
   CreateContactsExportInput,
@@ -4302,7 +4204,7 @@ export const operationOngoingExchange: Validators<OngoingExchangeInput, OngoingE
             properties: {
               user: { title: 'User', type: 'string' },
               account: { title: 'Account', type: 'string' },
-              operation: { enum: ['Import', 'Export'], title: 'Operation', type: 'string' },
+              operation: { const: 'Export', title: 'Operation', type: 'string' },
               status: {
                 maxItems: 2,
                 minItems: 2,

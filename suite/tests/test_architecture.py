@@ -299,7 +299,6 @@ BASELINE_DEBT = {
             "suite/calendar/doctype/calendar_event/invitations.py|import|suite.mail.doctype.user_account.user_account",
             "suite/calendar/doctype/calendar_event/invitations.py|import|suite.mail.jmap",
             "suite/calendar/doctype/calendar_event/mailing_lists.py|import|suite.mail.utils",
-            "suite/calendar/doctype/calendar_exchange/calendar_exchange.py|import|suite.mail.doctype.push_subscription.push_subscription",
             "suite/calendar/doctype/calendar_exchange/calendar_exchange.py|import|suite.mail.doctype.user_account.user_account",
             "suite/calendar/doctype/calendar_exchange/calendar_exchange.py|import|suite.mail.jmap",
             "suite/calendar/doctype/calendar_exchange/calendar_exchange.py|import|suite.mail.utils",

@@ -93,8 +93,7 @@ watch(
 
 const operationDetails = computed(() => {
   const data = exchange.data
-  const format = data?.operation === 'Import' ? data.import_format : data?.export_format
-  return `${(format ?? '').toUpperCase()} · ${formatSystemDateTime(data?.started_at, 'MMM D, YYYY [at] h:mm A')}`
+  return `${(data?.export_format ?? '').toUpperCase()} · ${formatSystemDateTime(data?.started_at, 'MMM D, YYYY [at] h:mm A')}`
 })
 
 const attachment = useQuery(api.mail.exchanges.attachment, () => ({

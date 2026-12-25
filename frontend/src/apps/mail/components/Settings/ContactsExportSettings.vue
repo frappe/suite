@@ -140,8 +140,8 @@ const ongoingExport = useQuery(api.mail.exchanges.ongoing, () =>
       }
     : false,
 )
-const onExchangeCompleted = (payload: { action: 'Import' | 'Export' }) => {
-  if (payload.action === 'Export') ongoingExport.refetch().catch(() => {})
+const onExchangeCompleted = () => {
+  ongoingExport.refetch().catch(() => {})
 }
 socket.on('contacts_exchange_completed', onExchangeCompleted)
 onScopeDispose(() => socket.off('contacts_exchange_completed', onExchangeCompleted))

@@ -183,3 +183,5 @@ suite.suite_core.patches.store_public_links_default
 suite.sheets.patches.retry_sheets_a_stale_converter_left
 # Runs before the fixture sync, which would otherwise save every Website User who holds a Suite role.
 suite.suite_core.patches.make_suite_users_system_users
+# The exchange imports are gone: drop their rate limits, which name methods that no longer exist.
+suite.mail.patches.remove_exchange_import_rate_limits

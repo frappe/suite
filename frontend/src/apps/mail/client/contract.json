@@ -439,17 +439,6 @@
             ],
             "title": "Output"
           },
-          "import_format": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Import Format"
-          },
           "export_format": {
             "anyOf": [
               {
@@ -481,7 +470,6 @@
           "started_at",
           "completed_at",
           "output",
-          "import_format",
           "export_format",
           "export_archive_type"
         ],
@@ -604,14 +592,6 @@
             "title": "Doctype",
             "type": "string"
           },
-          "operation": {
-            "enum": [
-              "Import",
-              "Export"
-            ],
-            "title": "Operation",
-            "type": "string"
-          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -625,9 +605,6 @@
             "type": "integer"
           }
         },
-        "required": [
-          "operation"
-        ],
         "title": "JobListInput",
         "type": "object"
       },
@@ -690,17 +667,6 @@
                 ],
                 "title": "Output"
               },
-              "import_format": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Import Format"
-              },
               "export_format": {
                 "anyOf": [
                   {
@@ -732,7 +698,6 @@
               "started_at",
               "completed_at",
               "output",
-              "import_format",
               "export_format",
               "export_archive_type"
             ],
@@ -6069,66 +6034,6 @@
       "bytes": false
     },
     {
-      "id": "create_calendar_import",
-      "kind": "mutation",
-      "publicName": "calendar.import",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.account.create_calendar_import",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "ics",
-              "jmap"
-            ],
-            "title": "Format",
-            "type": "string"
-          },
-          "file": {
-            "title": "File",
-            "type": "string"
-          },
-          "calendar": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Calendar"
-          }
-        },
-        "required": [
-          "account",
-          "format",
-          "file"
-        ],
-        "title": "CalendarImport",
-        "type": "object"
-      },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
       "id": "create_calendar_export",
       "kind": "mutation",
       "publicName": "calendar.export",
@@ -6259,10 +6164,7 @@
                 "type": "string"
               },
               "operation": {
-                "enum": [
-                  "Import",
-                  "Export"
-                ],
+                "const": "Export",
                 "title": "Operation",
                 "type": "string"
               },
@@ -8002,73 +7904,6 @@
       "bytes": false
     },
     {
-      "id": "create_mail_import",
-      "kind": "mutation",
-      "publicName": "exchanges.importMail",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.account.create_mail_import",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "eml",
-              "jmap",
-              "mbox",
-              "maildir",
-              "maildir-nested"
-            ],
-            "title": "Format",
-            "type": "string"
-          },
-          "file": {
-            "title": "File",
-            "type": "string"
-          },
-          "mailbox": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mailbox"
-          },
-          "seen": {
-            "title": "Seen",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "account",
-          "format",
-          "file"
-        ],
-        "title": "MailImport",
-        "type": "object"
-      },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
       "id": "create_mail_export",
       "kind": "mutation",
       "publicName": "exchanges.exportMail",
@@ -8182,66 +8017,6 @@
           "sort"
         ],
         "title": "MailExport",
-        "type": "object"
-      },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "create_contacts_import",
-      "kind": "mutation",
-      "publicName": "exchanges.importContacts",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.account.create_contacts_import",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "vcf",
-              "jmap"
-            ],
-            "title": "Format",
-            "type": "string"
-          },
-          "file": {
-            "title": "File",
-            "type": "string"
-          },
-          "address_book": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Address Book"
-          }
-        },
-        "required": [
-          "account",
-          "format",
-          "file"
-        ],
-        "title": "ContactsImport",
         "type": "object"
       },
       "output": {
@@ -8374,10 +8149,7 @@
                 "type": "string"
               },
               "operation": {
-                "enum": [
-                  "Import",
-                  "Export"
-                ],
+                "const": "Export",
                 "title": "Operation",
                 "type": "string"
               },
