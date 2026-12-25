@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -12,8 +12,7 @@ const CMAP = 0
 const GLYF_AND_LOCA = [10, 11]
 const CUSTOM_TAG = 63
 
-/** The bytes of a WOFF2 file's `cmap` table, which the format stores as it was. */
-function cmapTable(file) {
+function storedCmap(file) {
   const font = readFileSync(file)
   const tables = font.readUInt16BE(12)
   let at = 48
@@ -43,7 +42,7 @@ function cmapTable(file) {
 }
 
 function charactersIn(file) {
-  const cmap = cmapTable(file)
+  const cmap = storedCmap(file)
   const found = new Set()
   for (let index = 0; index < cmap.readUInt16BE(2); index++) {
     const table = cmap.subarray(cmap.readUInt32BE(8 + index * 8))
@@ -92,14 +91,28 @@ function rulesIn(css) {
 }
 
 const sheets = [
-  ['frontend/src/platform/fonts/inter.css', (url) => path.join(interFonts, url)],
+  [
+    'frontend/src/platform/fonts/inter.css',
+    'frontend/src/platform/fonts',
+    (url) => path.join(interFonts, url),
+  ],
   [
     'frontend/src/apps/writer/styles/fontFaces.css',
+    'suite/public/drive/fonts',
     (url) => path.join(root, url.replace('/assets/suite/', 'suite/public/')),
   ],
 ]
 
-for (const [sheet, fileOf] of sheets) {
+for (const [sheet, folder, fileOf] of sheets) {
+  test(`every font file in ${folder} is one the page can ask for`, () => {
+    const rules = rulesIn(readFileSync(path.join(root, sheet), 'utf8'))
+    const asked = new Set(rules.map(({ url }) => fileOf(url)))
+    const kept = readdirSync(path.join(root, folder), { recursive: true })
+      .filter((name) => /\.(?:woff2?|ttf|otf)$/.test(name))
+      .filter((name) => !asked.has(path.join(root, folder, name)))
+    assert.deepEqual(kept, [])
+  })
+
   test(`${sheet} sends each character to the one file that draws it`, () => {
     const seen = new Map()
     for (const { face, url, characters } of rulesIn(readFileSync(path.join(root, sheet), 'utf8'))) {
@@ -131,4 +144,12 @@ test("the interface font draws every character frappe-ui's own rules use it for"
     const missing = [...characters].filter((character) => !ours[face]?.has(character))
     assert.deepEqual(missing, [], `${face} misses characters: run scripts/subset-fonts.py inter`)
   }
+})
+
+test('frappe-ui still asks for its fonts by the path vite.config.ts replaces', () => {
+  const styles = readFileSync(path.join(root, 'node_modules/frappe-ui/src/style.css'), 'utf8')
+  const config = readFileSync(path.join(root, 'vite.config.ts'), 'utf8')
+  const [, asked] = styles.match(/@import ['"]([^'"]*inter\.css)['"]/i) ?? []
+  assert.ok(asked)
+  assert.ok(config.includes(`find: '${asked}'`))
 })
