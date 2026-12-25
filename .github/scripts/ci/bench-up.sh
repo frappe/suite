@@ -86,7 +86,8 @@ browsers() {
 shard() {
   local suite shard
   read -r suite shard <<< "$E2E_SHARD"
-  python3 "$here/artifact.py" get timings "$RUNNER_TEMP/timings"
+  if [[ -n "${E2E_ONLY:-}" ]]; then mkdir -p "$RUNNER_TEMP/timings"; cp "$here/impact/seconds-$suite.json" "$RUNNER_TEMP/timings/$suite.json"
+  else python3 "$here/artifact.py" get timings "$RUNNER_TEMP/timings"; fi
   cd "$GITHUB_WORKSPACE/e2e"
   node "$here/shard.mjs" pick "$suite" "$shard" "$RUNNER_TEMP/timings/$suite.json" > "$RUNNER_TEMP/shard"
 }

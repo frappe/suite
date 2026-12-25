@@ -18,13 +18,16 @@ const scope = config.include.map((pattern) => {
 })
 
 const shares = Number(process.env.TYPECHECK_SHARES ?? 1)
+// A list of changed files, to check only what they can affect.
+const changes = process.env.TYPECHECK_CHANGED
 const commands =
-  shares > 1
+  shares > 1 || changes
     ? Array.from({ length: shares }, (_, index) => [
         'node',
         'scripts/vue-tsc-shard.mjs',
         configName,
         `${index + 1}/${shares}`,
+        ...(changes ? [changes] : []),
       ])
     : [
         [
@@ -64,8 +67,13 @@ for (const run of runs) {
 }
 
 const errors = []
+const checked = []
 for (const line of output.split('\n')) {
   if (!line.trim()) continue
+  if (changes && line.startsWith('checked ')) {
+    checked.push(line.slice('checked '.length))
+    continue
+  }
   if (/^\s/.test(line) && errors.length) errors[errors.length - 1].push(line)
   else errors.push([line])
 }
@@ -93,8 +101,10 @@ if (inScope.length) {
   console.error(`\nTypecheck failed: ${inScope.length} errors in scope.`)
   process.exit(1)
 }
+const onlyChecked = !changes || checked.includes('everything') ? undefined : checked
+if (changes) console.log(`Checked ${onlyChecked?.length ?? 'all'} files.`)
 console.log('Typecheck passed (0 errors in scope).')
-if (compareBaseline('out-of-scope type error', outside, 'typecheck.json')) process.exit(1)
+if (compareBaseline('out-of-scope type error', outside, 'typecheck.json', onlyChecked)) process.exit(1)
 
 function abort(message) {
   if (output.trim()) console.error(output.trim().split('\n').slice(-20).join('\n'))

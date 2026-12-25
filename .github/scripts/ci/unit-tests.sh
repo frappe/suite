@@ -5,6 +5,12 @@ mkdir -p ../../sites frontend/test-results
 printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > ../../sites/common_site_config.json
 export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-$(bash .github/scripts/effective-cpus.sh)}"
 args=(--project unified --project unified-native --project legacy --project legacy-native --project legacy-node --reporter=dot --reporter=github-actions --shard "$1")
+if [[ -n "${UNITS:-}" ]]; then
+  mapfile -t files < "$UNITS"
+  [[ ${#files[@]} -gt 0 ]] || { echo "No unit test to run"; exit 0; }
+  [[ "${files[0]}" == "*" ]] && exec pnpm exec vitest run "${args[@]}"
+  exec pnpm exec vitest run --passWithNoTests "${args[@]}" "${files[@]/#/$PWD/}"
+fi
 [[ "${EVERY_UNIT:-}" != 1 ]] || exec pnpm exec vitest run "${args[@]}"
 [[ -s "$RUNNER_TEMP/changed" ]] || { echo "changed.sh listed no change"; exit 1; }
 mapfile -t files < <(grep -E '\.(vue|ts|js|mjs)$' "$RUNNER_TEMP/changed" | while IFS= read -r file; do if [[ -f "$file" ]]; then echo "$PWD/$file"; fi; done)

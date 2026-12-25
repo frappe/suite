@@ -35,7 +35,11 @@ queues() {
 # Bundles and an installed site come from the cache where nothing they are made of changed.
 bundles() {
   cd "$bench/apps/suite"
-  if [[ ! -f "$bundle_cache/bundles.tar.gz" ]]; then
+  if [[ ! -f "$bundle_cache/bundles.tar.gz" && -n "${BUNDLES_FROM_BUILD:-}" ]]; then
+    # The run's frontend build has them.
+    python3 "$here/artifact.py" get assets "$RUNNER_TEMP/assets"
+    tar -xzf "$RUNNER_TEMP/assets/assets.tar.gz" --wildcards 'suite/*/content/dist'
+  elif [[ ! -f "$bundle_cache/bundles.tar.gz" ]]; then
     bash "$here/install-node-modules.sh"
     pnpm run build:content
     mkdir -p "$bundle_cache"

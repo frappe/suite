@@ -8,10 +8,16 @@ const everything =
 const code = /\.([cm]?[jt]sx?|vue)$/
 const unitTest = /\.test\.[jt]s$|\/__fixtures__\/|^frontend\/src\/test\//
 
+const packages = {
+  '@suite/collab-client': 'frontend/packages/collab-client/src/index.ts',
+  '@suite/collab-client/test-support': 'frontend/packages/collab-client/src/test-support.ts',
+  '@tiptap/y-tiptap': 'frontend/packages/collab-prosemirror/dist/y-tiptap.js',
+}
+
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '')
 
-const importersOf = (tracked) => {
+const importersOf = (tracked, { tests = false } = {}) => {
   const known = new Set(tracked)
   const importers = new Map()
   const add = (imported, importer) => {
@@ -20,9 +26,9 @@ const importersOf = (tracked) => {
   }
   const extensions = ['', '.ts', '.js', '.vue', '.mjs', '/index.ts', '/index.js']
   for (const file of tracked) {
-    if (code.test(file) && /^(frontend|e2e)\//.test(file) && !unitTest.test(file)) {
-      for (const [, name] of read(file).matchAll(/(?:from|import|import\()\s*['"]([^'"]+)['"]/g)) {
-        const base = name.startsWith('@/') ? `frontend/src/${name.slice(2)}` : name.startsWith('.') ? path.posix.join(path.posix.dirname(file), name) : null
+    if (code.test(file) && /^(frontend|e2e)\//.test(file) && (tests || !unitTest.test(file))) {
+      for (const [, name] of read(file).replace(/^\s*(import|export) type [^;'"]*['"][^'"]*['"]/gm, '').matchAll(/(?:from|import|import\()\s*['"]([^'"]+)['"]/g)) {
+        const base = name.startsWith('@/') ? `frontend/src/${name.slice(2)}` : name.startsWith('.') ? path.posix.join(path.posix.dirname(file), name) : (packages[name] ?? null)
         const found = base && extensions.map((extension) => base.split('?')[0] + extension).find((candidate) => known.has(candidate))
         if (found) add(found, file)
       }
@@ -158,4 +164,20 @@ export const affected = ({ map, changed, base }) => {
     }
   }
   return { why: why.join('\n'), tests: chosen }
+}
+
+// What decides how unit tests run, or what they read besides modules.
+const everyUnit =
+  /^(package\.json|pnpm-|[^/]+\.(ts|js|json)$|frontend\/src\/test\/|\.github\/)|^(frontend|suite)\/(?!.*\.(vue|ts|js|mjs|md|py|html)$)(?!.*\/(doctype|workspace|report|locale)\/)/
+
+/** The unit test files whose imports reach a changed file, or null for all of them. */
+export const affectedUnits = (changed) => {
+  if (changed.some((file) => everyUnit.test(file))) return null
+  const importers = importersOf(git('ls-files', 'frontend').split('\n').filter(Boolean), { tests: true })
+  const reached = new Set(changed)
+  for (const file of reached) for (const importer of importers.get(file) ?? []) reached.add(importer)
+  // A test can also read every file in its folder.
+  for (const test of git('grep', '-l', 'import.meta.glob', '--', 'frontend/*.test.ts', 'frontend/*.test.js').split('\n').filter(Boolean))
+    if (changed.some((file) => file.startsWith(`${path.posix.dirname(test)}/`))) reached.add(test)
+  return [...reached].filter((file) => /^frontend\/.*\.test\.[jt]s$/.test(file) && existsSync(file)).sort()
 }

@@ -23,7 +23,11 @@ yjs() {
   node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
 }
 
-install_and_contracts() { install; contracts; }
+install_and_contracts() {
+  # With SITE_INSTALLED=1 nothing that an install reads has changed, so the site that the cache had serves for the contracts.
+  if [[ "${SITE_INSTALLED:-}" == 1 ]]; then site=test_site; else install; fi
+  contracts
+}
 
 # The first shard of the tests has the check that takes as long as the others together: backend-checks.sh <number>/<count>
 if ((${1%/*} == 1)); then task install_and_contracts; fi

@@ -53,6 +53,18 @@ semgrep() {
   PATH="$tools/bin:$PATH" "$tools/bin/semgrep" scan --config "$rules/rules" --config r/python.lang.correctness "${files[@]}"
 }
 
+# CHECKS names the ones to run, for a run that spreads them over jobs.
+if [[ -n "${CHECKS:-}" ]]; then
+  for name in $CHECKS; do
+    case "$name" in
+      ruff | ci_scripts | dependencies | semgrep) task "$name" python_tools ;;
+      *) task "$name" ;;
+    esac
+  done
+  finish
+  exit
+fi
+
 # The E2E tests wait for the build, and nothing makes the types quicker to check, so the rest gives way to both.
 budget_needs=()
 if [[ "${BUILD:-}" == 1 ]]; then
