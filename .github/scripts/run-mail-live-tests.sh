@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the mail and calendar tests that need a mail server, one module at a time.
+# Run the mail and calendar tests that need a mail server.
 #
 # Usage (from the bench directory): run-mail-live-tests.sh <site>
 set -euo pipefail
@@ -24,32 +24,26 @@ if not _stalwart_available():
 PY
 )
 
-files="$(
+modules="$RUNNER_TEMP/mail-live-modules"
+(
   cd apps/suite
-  grep -rl StalwartIntegrationTestCase --include='test_*.py' suite
-  echo suite/mail/tests/test_automation_sieve_compiles.py
-)"
+  {
+    grep -rl StalwartIntegrationTestCase --include='test_*.py' suite
+    echo suite/mail/tests/test_automation_sieve_compiles.py
+  } | sort -u | sed 's#/#.#g; s#\.py$##'
+) > "$modules"
 
-# Mailroom takes 300 requests from a tenant in each clock minute, and a module sends about 20.
-# Run unpaced, 15 modules fit in one minute and the rest of that minute is refused.
-modules_per_minute=8
-minute=""
-started=0
-
+log="$RUNNER_TEMP/mail-live-tests.log"
 status=0
-for file in $(sort <<< "$files"); do
-  if [[ "$(date +%H%M)" != "$minute" ]]; then
-    started=0
-  elif (( started >= modules_per_minute )); then
-    sleep $(( 60 - 10#$(date +%S) ))
-    started=0
-  fi
-  minute="$(date +%H%M)"
-  started=$(( started + 1 ))
+# A failed run leaves a process behind that would hold a pipe open for minutes, so the output goes to a file.
+pilot frappe --site "$site" run-tests --app suite --module-list-path "$modules" --workers 5 --retries 1 > "$log" 2>&1 || status=$?
+cat "$log"
+[[ "$status" -ne 0 ]] || exit 0
 
-  module="$(sed 's#/#.#g; s#\.py$##' <<< "$file")"
-  echo "::group::$module"
-  pilot frappe --site "$site" run-tests --module "$module" || status=1
-  echo "::endgroup::"
+# --retries repeats a test, but not a class whose setup failed because the mail server was busy.
+failed="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | sed -nE 's/^ *(ERROR|FAIL) +[^ ]+ \((.*)\)$/\2/p' | sed -E 's/\.[A-Z].*//' | sort -u)"
+[[ -n "$failed" ]] || exit 1
+for module in $failed; do
+  echo "::warning::Running $module again on its own"
+  pilot frappe --site "$site" run-tests --module "$module"
 done
-exit "$status"
