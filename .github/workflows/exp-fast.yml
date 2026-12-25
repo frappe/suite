@@ -51,12 +51,7 @@ jobs:
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
-      - &lint-slot
-        id: lint-slot
-        run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'types' }} | grep lint | tee -a "$GITHUB_OUTPUT" || true
-      - &lint-cache
-        if: steps.lint-slot.outputs.lint
-        uses: actions/cache@v6
+      - uses: actions/cache@v6
         with:
           path: .cache
           key: checks-${{ github.run_id }}
@@ -67,11 +62,11 @@ jobs:
           TYPECHECK_SHARES: "3"
           TYPECHECK_CHANGED: ${{ runner.temp }}/changed
       # After the types and not beside them, because together they take more memory than the box gives a runner.
-      - if: ${{ !cancelled() && steps.lint-slot.outputs.lint }}
+      - if: ${{ !cancelled() }}
         run: CHECKS="oxlint eslint formatting" bash .github/scripts/ci/checks.sh
 
   lint:
-    name: Lint
+    name: Bundle budget
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -81,17 +76,19 @@ jobs:
       - run: bash .github/scripts/ci/install-node-modules.sh
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: policy bundle_budget typecheck_e2e
+          CHECKS: bundle_budget
 
   units:
-    name: Frontend tests
+    name: Build and frontend tests
     runs-on: suite-e2e-bench
     timeout-minutes: 10
     steps:
       - *box-checkout
-      - parallel:
-          - *affected
-          - run: bash .github/scripts/ci/install-node-modules.sh
+      - uses: ./.github/actions/runtime
+      - run: bash .github/scripts/ci/install-node-modules.sh
+      # Every E2E test waits for it, and nothing else brings it sooner than the runner that has the packages already.
+      - run: bash .github/scripts/ci/share-build.sh
+      - *affected
       - run: bash .github/scripts/ci/unit-tests.sh 1/1
         env:
           UNITS: ${{ runner.temp }}/units
@@ -142,31 +139,32 @@ jobs:
           bash .github/scripts/ci/backend-checks.sh 1/1
         env:
           SITE_INSTALLED: "1"
+      - if: ${{ !cancelled() }}
+        run: bash .github/scripts/ci/install-node-modules.sh
+      - if: ${{ !cancelled() }}
+        run: CHECKS="policy typecheck_e2e" bash .github/scripts/ci/checks.sh
 
   build:
-    name: Build and E2E
+    name: E2E arm
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 12
     steps:
       - *checkout
       - *node
       - uses: ./.github/actions/runtime
-      # The other jobs wait for the build, so it goes ahead of restoring a bench for this job's own tests.
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
       - &slot
         id: slot
         run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'arm' }} | tee -a "$GITHUB_OUTPUT"
-      - parallel:
-          - run: bash .github/scripts/ci/share-build.sh
-          - &seed
-            id: seed
-            if: steps.slot.outputs.suite || steps.slot.outputs.checks
-            uses: actions/cache/restore@v6
-            with:
-              path: ~/pilot
-              key: bench-seed-v2-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
+      - &seed
+        id: seed
+        if: steps.slot.outputs.suite || steps.slot.outputs.checks
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pilot
+          key: bench-seed-v2-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
       # Alone, because one of these tests has 50 ms.
       - run: node --test 'realtime/*.test.js'
       - &bench
@@ -226,12 +224,8 @@ jobs:
       - uses: ./.github/actions/runtime
       - *affected
       - *slot
-      - *lint-slot
       - *python-slot
       - *python-checks
-      - *lint-cache
-      - if: steps.lint-slot.outputs.lint
-        run: bash .github/scripts/ci/install-node-modules.sh && CHECKS="oxlint eslint formatting" bash .github/scripts/ci/checks.sh
       - *seed
       - *bench
       - *save-bench
