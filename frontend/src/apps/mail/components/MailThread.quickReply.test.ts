@@ -20,26 +20,32 @@ const quickReply = vi.hoisted(() => ({
   holds: new Array<string | undefined>(),
   details: { html_body: '', quoted_content: '' },
   reloadMails: () => {},
+  failNext: false,
 }))
 vi.mock('@/apps/mail/components/mobile/QuickReply.vue', async () => {
   const { defineComponent, h } = await import('vue')
+  const QuickReply = defineComponent({
+    props: {
+      mailDetails: { type: Object, required: true },
+      reloadMails: { type: Function, required: true },
+    },
+    setup(props) {
+      quickReply.holds.push(props.mailDetails.name)
+      quickReply.details = {
+        html_body: props.mailDetails.html_body,
+        quoted_content: props.mailDetails.quoted_content,
+      }
+      // SAFETY: MailThread hands the quick reply a function of no arguments to reload with.
+      quickReply.reloadMails = props.reloadMails as () => void
+      return () => h('div', { 'data-quick-reply': '' })
+    },
+  })
   return {
-    default: defineComponent({
-      props: {
-        mailDetails: { type: Object, required: true },
-        reloadMails: { type: Function, required: true },
-      },
-      setup(props) {
-        quickReply.holds.push(props.mailDetails.name)
-        quickReply.details = {
-          html_body: props.mailDetails.html_body,
-          quoted_content: props.mailDetails.quoted_content,
-        }
-        // SAFETY: MailThread hands the quick reply a function of no arguments to reload with.
-        quickReply.reloadMails = props.reloadMails as () => void
-        return () => h('div', { 'data-quick-reply': '' })
-      },
-    }),
+    get default() {
+      if (!quickReply.failNext) return QuickReply
+      quickReply.failNext = false
+      throw new TypeError('Failed to fetch dynamically imported module')
+    },
   }
 })
 const draftCard = vi.hoisted(() => ({ discard: () => {} }))
@@ -212,6 +218,23 @@ const openThread = async (rows?: Ref<Mail[]>, onReloadMails?: () => void) => {
   app.mount(root)
 }
 const replyButton = () => root.querySelector<HTMLElement>('button[label^="Reply"]') ?? undefined
+
+it('gives the reply button back when the quick reply cannot load, and opens it on the next press', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  quickReply.failNext = true
+  query.current.data = [message('trail')]
+  await openThread()
+  app!.config.errorHandler = () => {}
+  await vi.waitFor(() => expect(replyButton()).toBeDefined())
+  const controls = () => replyButton()!.closest<HTMLElement>('.absolute')!
+  replyButton()!.click()
+  await vi.waitFor(() => expect(quickReply.failNext).toBe(false))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(controls().style.display).toBe('')
+
+  replyButton()!.click()
+  await vi.waitFor(() => expect(root.querySelector('[data-quick-reply]')).not.toBeNull())
+})
 
 it('has the thread reload when it is next open, for a reply that saved after the reader left it', async () => {
   query.current.data = [message('trail')]

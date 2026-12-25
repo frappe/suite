@@ -6,13 +6,12 @@ interface Answer {
   text: string
 }
 
-export type FetchAnswer = (
-  fetcher: typeof fetch,
-  url: string,
-  init: RequestInit,
-) => Promise<Response>
+export interface AnswerMemory {
+  fetch(fetcher: typeof fetch, url: string, init: RequestInit): Promise<Response>
+  clear(): void
+}
 
-export function rememberAnswers(maxCharacters = MAX_CHARACTERS): FetchAnswer {
+export function rememberAnswers(maxCharacters = MAX_CHARACTERS): AnswerMemory {
   const answers = new Map<string, Answer>()
   let held = 0
 
@@ -32,24 +31,30 @@ export function rememberAnswers(maxCharacters = MAX_CHARACTERS): FetchAnswer {
     }
   }
 
-  return async (fetcher, url, init) => {
-    const known = answers.get(url)
-    const headers = new Headers(init.headers)
-    if (known) headers.set('If-None-Match', known.etag)
+  return {
+    async fetch(fetcher, url, init) {
+      const known = answers.get(url)
+      const headers = new Headers(init.headers)
+      if (known) headers.set('If-None-Match', known.etag)
 
-    const response = await fetcher(url, known ? { ...init, headers } : init)
-    if (known && response?.status === NOT_MODIFIED) {
-      remember(url, known)
-      return new Response(known.text, { headers: response.headers })
-    }
+      const response = await fetcher(url, known ? { ...init, headers } : init)
+      if (known && response?.status === NOT_MODIFIED) {
+        if (answers.get(url) === known) remember(url, known)
+        return new Response(known.text, { headers: response.headers })
+      }
 
-    const etag = response?.status === 200 ? response.headers.get('ETag') : null
-    if (!etag) {
-      forget(url)
-      return response
-    }
-    const text = await response.text()
-    remember(url, { etag, text })
-    return new Response(text, { headers: response.headers })
+      const etag = response?.status === 200 ? response.headers.get('ETag') : null
+      if (!etag) {
+        forget(url)
+        return response
+      }
+      const text = await response.text()
+      remember(url, { etag, text })
+      return new Response(text, { headers: response.headers })
+    },
+    clear() {
+      answers.clear()
+      held = 0
+    },
   }
 }

@@ -176,7 +176,10 @@ export function createApiClient(
     onTouch: writes.onTouch.bind(writes),
     onChallenge: writes.onChallenge.bind(writes),
     writesSettled: writes.settled.bind(writes),
-    resetIdentity: () => reads.switchPartition(),
+    resetIdentity() {
+      reads.switchPartition()
+      transport.forgetAnswers?.()
+    },
     invalidate: reads.invalidate.bind(reads),
     dispose() {
       for (const stop of cleanup) stop()

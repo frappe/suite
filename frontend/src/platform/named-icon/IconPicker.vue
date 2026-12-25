@@ -3,14 +3,14 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineLazyPart } from '@/platform/load-failure/lazyPart'
 
 import { useIconSprite } from './sprite'
 
 const icon = defineModel<string | null>()
 
 const loadIconSprite = useIconSprite()
-const LoadedPicker = defineAsyncComponent(async () => {
+const LoadedPicker = defineLazyPart(async () => {
   const [{ IconPicker }] = await Promise.all([import('./spritePicker'), loadIconSprite()])
   return IconPicker
 })

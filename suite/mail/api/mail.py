@@ -19,6 +19,7 @@ from frappe.model.document import bulk_insert
 from frappe.rate_limiter import rate_limit
 from frappe.utils import add_to_date, cint, get_files_path, now, random_string
 from frappe.utils.data import sha256_hash
+from frappe.utils.response import build_response
 from jmap import MethodError, RequestError, TransportError
 from jmap.core.errors import CapabilityNotSupportedError
 from werkzeug.wrappers import Response
@@ -145,7 +146,6 @@ from suite.utils.validation import JSONList
 
 AVATAR_CACHE_TTL = 60 * 60 * 24
 AVATAR_BROWSER_CACHE = f"private, max-age={AVATAR_CACHE_TTL}"
-BLOB_BROWSER_CACHE = "private, max-age=3600, immutable"
 
 UNDO_SEND_GRACE_SECONDS = 3
 
@@ -1493,7 +1493,7 @@ def read_messages(account: str, ids: list[str], full: bool = False) -> list[dict
 
 
 @frappe.whitelist()
-def get_attachment(account: str, blob_id: str, filename: str | None = None) -> None:
+def get_attachment(account: str, blob_id: str, filename: str | None = None) -> Response:
     """Fetches and returns the attachment."""
 
     if not blob_id:
@@ -1503,8 +1503,18 @@ def get_attachment(account: str, blob_id: str, filename: str | None = None) -> N
 
     frappe.local.response.filename = filename or blob_id
     frappe.local.response.filecontent = content
-    frappe.local.response.type = "download"
-    frappe.local.response_headers["Cache-Control"] = BLOB_BROWSER_CACHE
+    return _checked_on_each_use(build_response("download"))
+
+
+def _checked_on_each_use(response: Response) -> Response:
+    """Let the browser keep a blob this caller may read, and ask again before each use.
+
+    The URL names no session, so a copy used without asking would outlive a sign-out
+    or a mailbox that is no longer shared.
+    """
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.add_etag()
+    return response.make_conditional(frappe.request) if frappe.request else response
 
 
 def _mark_acting(account: str, rows: list[dict]) -> None:
@@ -1674,11 +1684,7 @@ def get_delivery_status(account: str, id: str) -> dict:
 def fetch_attachment(account: str, blob_id: str) -> Response:
     """Returns the content of an attachment."""
 
-    return Response(
-        fetch_blob(account, blob_id),
-        mimetype="application/octet-stream",
-        headers={"Cache-Control": BLOB_BROWSER_CACHE},
-    )
+    return _checked_on_each_use(Response(fetch_blob(account, blob_id), mimetype="application/octet-stream"))
 
 
 @frappe.whitelist()

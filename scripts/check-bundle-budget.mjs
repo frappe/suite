@@ -13,7 +13,12 @@ const budgets = [
   { name: 'JavaScript', extension: '.js', limit: 400 * 1024 },
   { name: 'CSS', extension: '.css', limit: 75 * 1024 },
 ]
-const bootSources = ['src/main.ts', 'src/shell/ShellLayout.vue', 'src/boot/config.ts']
+const bootSources = [
+  'src/main.ts',
+  'src/shell/ShellLayout.vue',
+  'src/boot/config.ts',
+  'src/platform/feedback/onDemand.ts',
+]
 
 if (!process.argv.includes('--built')) {
   const build = spawnSync('pnpm', ['exec', 'vite', 'build', '--manifest', manifestName], {
@@ -51,11 +56,11 @@ for (const key of [entryKey, ...bootSources]) visit(key)
 fs.rmSync(manifestPath, { force: true })
 
 for (const { name, extension, limit } of budgets) {
-  const sizes = files
-    .values()
-    .filter((file) => file.endsWith(extension))
-    .map((file) => gzipSync(fs.readFileSync(path.join(outputRoot, file))).byteLength)
-    .toArray()
+  const sizes = [...files].flatMap((file) =>
+    file.endsWith(extension)
+      ? gzipSync(fs.readFileSync(path.join(outputRoot, file))).byteLength
+      : [],
+  )
   const bytes = sizes.reduce((total, size) => total + size, 0)
   console.log(
     `${name} before the first page: ${kibibytes(bytes)} KiB gzip in ${sizes.length} files (budget: ${kibibytes(limit)} KiB).`,

@@ -19,8 +19,8 @@ describe('answers this page already holds', () => {
   it('reads an unchanged answer from memory and a changed one from the server', async () => {
     const bodies = { '/mail': 'one' }
     const { fetcher, sent } = serve(bodies)
-    const fetchAnswer = rememberAnswers()
-    const read = async () => (await fetchAnswer(fetcher, '/mail', { method: 'GET' })).text()
+    const answers = rememberAnswers()
+    const read = async () => (await answers.fetch(fetcher, '/mail', { method: 'GET' })).text()
 
     expect(await read()).toBe('one')
     expect(await read()).toBe('one')
@@ -31,15 +31,42 @@ describe('answers this page already holds', () => {
   })
 
   it('lets go of the answers read longest ago when it holds too much', async () => {
-    const { fetcher, sent } = serve({ '/a': 'aaaa', '/b': 'bbbb', '/c': 'cccc' })
-    const fetchAnswer = rememberAnswers(16)
-    const small = rememberAnswers(8)
-    for (const url of ['/a', '/b', '/c', '/a']) await small(fetcher, url, {})
-    expect(sent.map(({ held }) => held)).toEqual([null, null, null, null])
+    const letters = ['a', 'b', 'c', 'd', 'e']
+    const { fetcher, sent } = serve(Object.fromEntries(letters.map((l) => [l, l.repeat(4)])))
+    const answers = rememberAnswers(16)
+    const read = (url: string) => answers.fetch(fetcher, url, {})
+    for (const url of ['a', 'b', 'c', 'd', 'a', 'e']) await read(url)
 
     sent.length = 0
-    for (const url of ['/a', '/b', '/c', '/a']) await fetchAnswer(fetcher, url, {})
-    expect(sent.at(-1)).toEqual({ url: '/a', held: 'W/"aaaa"', status: 304 })
+    await read('a')
+    await read('b')
+    expect(sent.map(({ status }) => status)).toEqual([304, 200])
+  })
+
+  it('keeps the newer answer when an older question is answered last', async () => {
+    const { fetcher, sent } = serve({ '/mail': 'new' })
+    const answers = rememberAnswers()
+    const old = async () => new Response('old', { headers: { ETag: 'W/"old"' } })
+    await answers.fetch(old, '/mail', {})
+
+    let answerLate = (_response: Response) => {}
+    const late = new Promise<Response>((resolve) => (answerLate = resolve))
+    const slow = answers.fetch(() => late, '/mail', {})
+    await answers.fetch(fetcher, '/mail', {})
+    answerLate(new Response(null, { status: 304 }))
+    expect(await (await slow).text()).toBe('old')
+
+    await answers.fetch(fetcher, '/mail', {})
+    expect(sent.at(-1)?.held).toBe('W/"new"')
+  })
+
+  it('holds nothing once it is cleared', async () => {
+    const { fetcher, sent } = serve({ '/mail': 'one' })
+    const answers = rememberAnswers()
+    await answers.fetch(fetcher, '/mail', {})
+    answers.clear()
+    await answers.fetch(fetcher, '/mail', {})
+    expect(sent.map(({ held }) => held)).toEqual([null, null])
   })
 
   it('hands on a failure and does not ask with an answer the server withdrew', async () => {
@@ -50,10 +77,10 @@ describe('answers this page already holds', () => {
       const status = statuses.shift()
       return new Response(`${status}`, { status, headers: status === 200 ? { ETag: 'W/"x"' } : {} })
     }
-    const fetchAnswer = rememberAnswers()
-    await fetchAnswer(fetcher, '/mail', {})
-    expect((await fetchAnswer(fetcher, '/mail', {})).status).toBe(403)
-    await fetchAnswer(fetcher, '/mail', {})
+    const answers = rememberAnswers()
+    await answers.fetch(fetcher, '/mail', {})
+    expect((await answers.fetch(fetcher, '/mail', {})).status).toBe(403)
+    await answers.fetch(fetcher, '/mail', {})
     expect(held).toEqual([null, 'W/"x"', null])
   })
 })

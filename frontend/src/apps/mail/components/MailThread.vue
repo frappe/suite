@@ -2037,9 +2037,14 @@ defineExpose({
 })
 const focusedDraft = ref<string>()
 const showSendModal = ref(false)
-const QuickReply = defineAsyncComponent(
-  async () => (await import('@/apps/mail/components/mobile/QuickReply.vue')).default,
-)
+const QuickReply = defineAsyncComponent({
+  loader: async () => (await import('@/apps/mail/components/mobile/QuickReply.vue')).default,
+  onError: (_error, _retry, fail) => {
+    closeQuickReply()
+    toast.error(__('Could not open the reply. Check your connection, then reload the page.'))
+    fail()
+  },
+})
 const composeWindow = useTemplateRef('composeWindow')
 
 const poppedOutDraftId = ref<string>()

@@ -3,11 +3,12 @@ import path from 'node:path'
 const EFFECT_MODULES = [
   'main.ts',
   'start.ts',
+  'boot/config.ts',
   'apps/mail/runtime.ts',
   'apps/meet/runtime.ts',
   'platform/pdf/streamValues.ts',
 ]
-const STYLE = /\.(?:css|scss)$/
+const STYLE = /\.(?:css|scss)(?:\?|$)/
 const BARE_IMPORT = /^\s*import\s+['"]([^'"]+)['"]/gm
 
 export function appSideEffects(sourceRoot) {
