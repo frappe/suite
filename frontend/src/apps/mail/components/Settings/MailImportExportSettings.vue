@@ -3,14 +3,6 @@
   <AppSettingsBody>
     <div>
       <SettingsDialogRow
-        :title="__('Import')"
-        section="mail.import-export.import"
-        :description="__('Bring in mail or contacts from a file.')"
-        :action="__('Import')"
-      >
-        <ImportSettings />
-      </SettingsDialogRow>
-      <SettingsDialogRow
         :title="__('Import from another account')"
         section="mail.import-export.provider"
         :description="
@@ -19,6 +11,16 @@
         :action="__('Import')"
       >
         <ProviderImportSettings />
+      </SettingsDialogRow>
+      <SettingsDialogRow
+        :title="__('Import contacts')"
+        section="mail.import-export.import"
+        :description="__('Bring in contacts from a file.')"
+        :action="__('Import')"
+      >
+        <div class="flex min-w-0 flex-col gap-5">
+          <ContactsImportSettings is-active />
+        </div>
       </SettingsDialogRow>
       <SettingsDialogRow
         :title="__('Export')"
@@ -33,8 +35,8 @@
 </template>
 
 <script setup lang="ts">
+import ContactsImportSettings from '@/apps/mail/components/Settings/ContactsImportSettings.vue'
 import ExportSettings from '@/apps/mail/components/Settings/ExportSettings.vue'
-import ImportSettings from '@/apps/mail/components/Settings/ImportSettings.vue'
 import ProviderImportSettings from '@/apps/mail/components/Settings/ProviderImportSettings.vue'
 import AppSettingsBody from '@/components/settings/AppSettingsBody.vue'
 import AppSettingsHeader from '@/components/settings/AppSettingsHeader.vue'
