@@ -172,7 +172,7 @@ describe('Get started on Home', () => {
     server.admin = false
     const root = mount()
     task(root, 'Bring your old mail').click()
-    expect(server.settings).toHaveBeenCalledWith('mail.import-export', 'import')
+    expect(server.settings).toHaveBeenCalledWith('account.import-export', 'import')
   })
 
   it('leaves the old mail task out on a phone', () => {

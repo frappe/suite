@@ -7,7 +7,6 @@
       v-model="operation"
       :tabs="tabs"
       class="[&>[data-slot=tab-list]]:px-5 [&>[data-slot=tab-list]]:py-1.5"
-      @update:model-value="$router.replace({ query: { operation } })"
     >
       <template #tab-panel>
         <div class="m-5 flex flex-1 flex-col space-y-5 overflow-y-auto">
@@ -52,7 +51,6 @@
 <script setup lang="ts">
 import { Badge, Breadcrumbs, ErrorMessage, FormControl, Tabs } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
 
 import { api, useInfiniteQuery } from '@/api'
 import { getTheme } from '@/apps/mail/utils'
@@ -63,10 +61,7 @@ import { DashboardList, type DashboardListColumn } from '@/platform/dashboard'
 const { kind } = defineProps<{ kind: ExchangeKind }>()
 const kindOf = computed(() => EXCHANGE_KINDS[kind])
 
-const route = useRoute()
-
-const operation = ref<'Import' | 'Export'>(route.query.operation === 'Export' ? 'Export' : 'Import')
-const isExport = computed(() => operation.value === 'Export')
+const operation = ref<'Export'>('Export')
 const status = ref('All')
 
 const STATUS_OPTIONS = [
@@ -93,18 +88,14 @@ const rows = computed(() =>
   })),
 )
 
-const columns = computed(() => {
-  const list: DashboardListColumn[] = [
-    { label: __('Started'), key: 'started_at' },
-    { label: __('Status'), key: 'status' },
-    { label: __('Format'), key: isExport.value ? 'export_format' : 'import_format' },
-  ]
-  if (isExport.value) list.push({ label: __('Archive type'), key: 'export_archive_type' })
-  return list
-})
+const columns: DashboardListColumn[] = [
+  { label: __('Started'), key: 'started_at' },
+  { label: __('Status'), key: 'status' },
+  { label: __('Format'), key: 'export_format' },
+  { label: __('Archive type'), key: 'export_archive_type' },
+]
 
 const tabs = computed(() => [
-  { value: 'Import', label: __('Import'), iconLeft: kindOf.value.icons.Import },
   { value: 'Export', label: __('Export'), iconLeft: kindOf.value.icons.Export },
 ])
 </script>

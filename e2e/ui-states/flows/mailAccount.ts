@@ -32,7 +32,6 @@ type Event =
 	| { type: "OPEN_EXCHANGES_SLOW" }
 	| { type: "EXCHANGES_FAIL" }
 	| { type: "OPEN_EXCHANGES_FILLED" }
-	| { type: "SHOW_EXPORTS" }
 	| { type: "OPEN_RUNNING" }
 	| { type: "OPEN_DONE" }
 	| { type: "OPEN_FAILED" }
@@ -72,7 +71,7 @@ const machine = setupFlow<Event>().createMachine({
 				OPEN_PROFILE: "profile",
 				OPEN_EXCHANGES: "exchangesEmpty",
 				OPEN_EXCHANGES_SLOW: "exchangesLoading",
-				OPEN_EXCHANGES_FILLED: "exchangesImports",
+				OPEN_EXCHANGES_FILLED: "exchangesExports",
 				OPEN_RUNNING: "exchangeCrashed",
 				OPEN_DONE: "exchangeDone",
 				OPEN_FAILED: "exchangeFailed",
@@ -166,14 +165,10 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "The list failed: \"No mail exchanges found.\" stays, with the error in red under the table." },
 		},
 		exchangesEmpty: {
-			meta: { description: "Mail Exchanges with none run: the Import and Export tabs, a Status filter whose \"any\" choice is blank, and \"No mail exchanges found.\"" },
-		},
-		exchangesImports: {
-			meta: { description: "Imports with one of each state: In Progress, Completed, Failed and Queued badges, with when each started and its format. The rows are shaped: the demo site has no exchanges." },
-			on: { SHOW_EXPORTS: "exchangesExports" },
+			meta: { description: "Mail Exchanges with none run: the Export tab alone, a Status filter whose \"any\" choice is blank, and \"No mail exchanges found.\"" },
 		},
 		exchangesExports: {
-			meta: { description: "The Export tab adds an Archive Type column." },
+			meta: { description: "Exports with one of each state: In Progress, Completed, Failed and Queued badges, with when each started, its format and its archive type. The rows are shaped: the demo site has no exchanges." },
 		},
 		exchangeLoading: {
 			meta: { description: "An exchange's page while it loads: a blank page with no header, breadcrumb or spinner, only the app rail." },
@@ -195,10 +190,10 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { transient: true, description: "The Mail Exchanges breadcrumb on an exchange's page links to /mail-exchanges, without /mail, so it would leave Mail. Not reachable while the page crashes on render; read from the code." },
 		},
 		calendarExchanges: {
-			meta: { description: "Calendar Exchanges, the same page for calendar imports and exports, with ICS and JMAP formats. The rows are shaped." },
+			meta: { description: "Calendar Exchanges, the same page for calendar exports. The rows are shaped." },
 		},
 		contactsExchanges: {
-			meta: { description: "Contacts Exchanges, the same page again for contacts, with VCF and JMAP formats. The rows are shaped." },
+			meta: { description: "Contacts Exchanges, the same page again for contacts exports. The rows are shaped." },
 		},
 		contactsExchangeCrashed: {
 			meta: { description: "A finished contacts export's page: blank for the same reason as the Mail one, since the Contacts page is a copy of it." },
@@ -498,11 +493,8 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 			await shapeExchangeList(scene.page);
 			await scene.goto("/mail/mail-exchanges");
 			await expect(scene.page.getByText("In Progress", { exact: true }).first()).toBeVisible();
-		},
-		async SHOW_EXPORTS(scene) {
-			await scene.page.getByRole("tab", { name: "Export" }).click();
 			await expect(scene.page.getByText("Archive Type")).toBeVisible();
-			await expect(scene.page).toHaveURL(/operation=Export/);
+			await expect(scene.page.getByRole("tab", { name: "Import" })).toHaveCount(0);
 		},
 		async OPEN_RUNNING(scene) {
 			await openCrashingExchange(scene, job("Mail Exchange", "7f3k9a01c", "Import", "In Progress", 4), "mail-exchanges");

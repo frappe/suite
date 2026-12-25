@@ -8,7 +8,10 @@ type BodyModule = { default: Component }
 
 const hasMailDirectory = () => !!useSession().user.value?.is_mail_directory_configured
 
-function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } = {}) {
+function scoped(
+  load: () => Promise<BodyModule>,
+  options: { socket?: boolean; props?: Record<string, unknown> } = {},
+) {
   return async (): Promise<Component> => {
     const [{ default: Body }, { default: Scope }] = await Promise.all([
       load(),
@@ -16,10 +19,24 @@ function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } =
     ])
     return defineComponent({
       name: 'MailSettingsTab',
-      setup: () => () => h(Scope, { socket: options.socket }, { default: () => h(Body) }),
+      setup: () => () =>
+        h(Scope, { socket: options.socket }, { default: () => h(Body, options.props) }),
     })
   }
 }
+
+export const loadProviderImport = scoped(
+  () => import('@/apps/mail/components/Settings/ProviderImportSettings.vue'),
+  { socket: true },
+)
+export const loadMailExport = scoped(
+  () => import('@/apps/mail/components/Settings/MailExportSettings.vue'),
+  { socket: true, props: { isActive: true } },
+)
+export const loadContactsExport = scoped(
+  () => import('@/apps/mail/components/Settings/ContactsExportSettings.vue'),
+  { socket: true, props: { isActive: true } },
+)
 
 export const mailSettings = {
   label: () => __('Mail'),
@@ -172,35 +189,6 @@ export const mailSettings = {
           label: () => __('Unknown senders'),
           description: () => __('Notify of mail from senders you haven’t accepted yet.'),
           keywords: () => __('screener'),
-        },
-      ],
-    },
-    {
-      id: 'mail.import-export',
-      label: () => __('Import and export'),
-      icon: 'lucide-arrow-down-up',
-      onPhone: false,
-      body: scoped(() => import('@/apps/mail/components/Settings/MailImportExportSettings.vue'), {
-        socket: true,
-      }),
-      sections: [
-        {
-          id: 'provider',
-          label: () => __('Import from another account'),
-          description: () =>
-            __('Copy your mail straight from Gmail, iCloud, Yahoo or another mail server.'),
-          keywords: () => __('migrate, move, imap, google, app password'),
-        },
-        {
-          id: 'import',
-          label: () => __('Import contacts'),
-          description: () => __('Bring in contacts from a file.'),
-        },
-        {
-          id: 'export',
-          label: () => __('Export'),
-          description: () => __('Download a copy of your mail or contacts.'),
-          keywords: () => __('download, backup'),
         },
       ],
     },

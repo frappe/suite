@@ -149,10 +149,7 @@ const dialogOpen = computed({
 })
 
 function openTask(task: Task): void {
-  if (task.id === 'import') {
-    return openSettings('mail.import-export', 'import')
-  }
-
+  if (task.id === 'import') return openSettings('account.import-export', 'import')
   if (task.id === 'photo') return openSettings('account.profile')
   active.value = task.id
 }
