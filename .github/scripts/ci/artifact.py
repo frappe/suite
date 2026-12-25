@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PARTS = 8
-WAIT = 180
+WAIT = 480
 
 
 def run_ids(token: str) -> dict[str, str]:
