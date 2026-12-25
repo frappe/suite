@@ -8,6 +8,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from itertools import islice
+from pathlib import Path
 from typing import TypedDict
 
 import frappe
@@ -16,7 +17,9 @@ import requests
 from frappe import _
 from frappe.model.document import bulk_insert
 from frappe.rate_limiter import rate_limit
-from frappe.utils import add_to_date, cint, now, random_string
+from frappe.utils import add_to_date, cint, get_files_path, now, random_string
+from frappe.utils.data import sha256_hash
+from frappe.utils.response import build_response
 from jmap import MethodError, RequestError, TransportError
 from jmap.core.errors import CapabilityNotSupportedError
 from werkzeug.wrappers import Response
@@ -142,6 +145,7 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import JSONList
 
 AVATAR_CACHE_TTL = 60 * 60 * 24
+AVATAR_BROWSER_CACHE = f"private, max-age={AVATAR_CACHE_TTL}"
 
 UNDO_SEND_GRACE_SECONDS = 3
 
@@ -1489,7 +1493,7 @@ def read_messages(account: str, ids: list[str], full: bool = False) -> list[dict
 
 
 @frappe.whitelist()
-def get_attachment(account: str, blob_id: str, filename: str | None = None) -> None:
+def get_attachment(account: str, blob_id: str, filename: str | None = None) -> Response:
     """Fetches and returns the attachment."""
 
     if not blob_id:
@@ -1499,7 +1503,18 @@ def get_attachment(account: str, blob_id: str, filename: str | None = None) -> N
 
     frappe.local.response.filename = filename or blob_id
     frappe.local.response.filecontent = content
-    frappe.local.response.type = "download"
+    return _checked_on_each_use(build_response("download"))
+
+
+def _checked_on_each_use(response: Response) -> Response:
+    """Let the browser keep a blob this caller may read, and ask again before each use.
+
+    The URL names no session, so a copy used without asking would outlive a sign-out
+    or a mailbox that is no longer shared.
+    """
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.add_etag()
+    return response.make_conditional(frappe.request) if frappe.request else response
 
 
 def _mark_acting(account: str, rows: list[dict]) -> None:
@@ -2725,6 +2740,7 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
     frappe.local.response.filecontent = render_avatar(email, size, strict=strict)
     frappe.local.response.mimetype = "image/png"
     frappe.local.response.type = "binary"
+    frappe.local.response_headers["Cache-Control"] = AVATAR_BROWSER_CACHE
 
 
 def render_avatar(email: str, size: int = 128, *, strict: bool = False) -> bytes:
@@ -3400,12 +3416,8 @@ def _drive_attachment_name(title: str, mime: str) -> str:
 @dynamic_rate_limit()
 def upload_file():
     from mimetypes import guess_type
-    from pathlib import Path
 
-    from frappe import is_whitelisted
-    from frappe.core.doctype.file.utils import get_safe_file_name
     from frappe.handler import ALLOWED_MIMETYPES, check_write_permission
-    from frappe.utils import cint, get_files_path
     from frappe.utils.image import optimize_image
 
     if frappe.session.user == "Guest":
@@ -3431,7 +3443,6 @@ def upload_file():
     fieldname = frappe.form_dict.fieldname
     file_url = frappe.form_dict.file_url
     folder = frappe.form_dict.folder or "Home"
-    method = frappe.form_dict.method
     filename = frappe.form_dict.file_name
     optimize = frappe.form_dict.optimize
     content = None
@@ -3464,7 +3475,7 @@ def upload_file():
             current_chunk = 0
             total_chunks = 1
 
-        temp_path = Path(get_files_path(".temp-" + get_safe_file_name(filename), is_private=is_private))
+        temp_path = _chunk_path(filename, cint(is_private))
         total_file_size = cint(frappe.form_dict.total_file_size)
         chunk = file.stream.read()
         if max(total_file_size, offset + len(chunk)) > MAX_ATTACHMENT_SIZE:
@@ -3473,8 +3484,12 @@ def upload_file():
         with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
             f.seek(offset)
             f.write(chunk)
-            if not f.tell() >= total_file_size or current_chunk != total_chunks - 1:
-                return
+        written = temp_path.stat().st_size
+        if written > MAX_ATTACHMENT_SIZE:
+            temp_path.unlink(missing_ok=True)
+            _refuse_oversized_attachment(filename)
+        if written < total_file_size or current_chunk != total_chunks - 1:
+            return
 
         content = temp_path.read_bytes()
         temp_path.unlink()
@@ -3491,26 +3506,32 @@ def upload_file():
     frappe.local.uploaded_file = content
     frappe.local.uploaded_filename = filename
 
-    if content is not None and (frappe.session.user == "Guest"):
+    if content is not None and not _may_upload_any_type():
         filetype = guess_type(filename)[0]
         if filetype not in ALLOWED_MIMETYPES:
             frappe.throw(_("You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."))
 
-    if method:
-        method = frappe.get_attr(method)
-        is_whitelisted(method)
-        return method()
-    else:
-        return frappe.get_doc(
-            {
-                "doctype": "File",
-                "attached_to_doctype": doctype,
-                "attached_to_name": docname,
-                "attached_to_field": fieldname,
-                "folder": folder,
-                "file_name": filename,
-                "file_url": file_url,
-                "is_private": cint(is_private),
-                "content": content,
-            }
-        ).save(ignore_permissions=ignore_permissions)
+    return frappe.get_doc(
+        {
+            "doctype": "File",
+            "attached_to_doctype": doctype,
+            "attached_to_name": docname,
+            "attached_to_field": fieldname,
+            "folder": folder,
+            "file_name": filename,
+            "file_url": file_url,
+            "is_private": cint(is_private),
+            "content": content,
+        }
+    ).save(ignore_permissions=ignore_permissions)
+
+
+def _chunk_path(filename: str, is_private: int) -> Path:
+    """Where an unfinished upload is kept: always private, and never shared with another user's."""
+    key = sha256_hash(f"{frappe.session.user}:{is_private}:{filename}")[:32]
+    return Path(get_files_path(f".temp-{key}", is_private=1))
+
+
+def _may_upload_any_type() -> bool:
+    """Only people with Desk access, as in Frappe's own upload: anyone else could store a page with script."""
+    return bool(frappe.get_cached_doc("User", frappe.session.user).has_desk_access())

@@ -2,8 +2,10 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -128,6 +130,13 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             fields=["name", "size", "parent_node", "read_only"],
         )
 
+    def use_site_zone(self, zone):
+        original = frappe.db.get_single_value("System Settings", "time_zone")
+        self.addCleanup(frappe.clear_cache, doctype="System Settings")
+        self.addCleanup(frappe.db.set_single_value, "System Settings", "time_zone", original)
+        frappe.db.set_single_value("System Settings", "time_zone", zone)
+        frappe.clear_cache(doctype="System Settings")
+
     def recordings(self):
         folders = frappe.get_all(
             "Drive Node",
@@ -192,16 +201,18 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
         frappe.clear_cache(doctype="Meet Settings")
         frappe.conf.meet_media_platform["transcription"] = True
-        min_bytes = media_recording.stock_recording.MINIMUM_BUDGET_BYTES
+        min_bytes = media_recording.MINIMUM_FREE_BYTES
         for usage, expected_video in (
             ({"effective_quota": min_bytes, "used_bytes": 1}, False),
             ({"effective_quota": min_bytes, "used_bytes": 0}, True),
             ({"effective_quota": 0, "used_bytes": min_bytes}, True),
         ):
-            with patch("suite.meet.api.recording.drive.get_storage_usage", return_value=usage):
+            with patch("suite.meet.media_recording.drive.get_storage_usage", return_value=usage):
                 self.assertEqual(media_recording.allowed(self.room), expected_video)
                 self.assertTrue(media_recording.transcription_allowed(self.room))
-        with patch("suite.meet.api.recording.drive.get_storage_usage", side_effect=drive.DriveError("down")):
+        with patch(
+            "suite.meet.media_recording.drive.get_storage_usage", side_effect=drive.DriveError("down")
+        ):
             self.assertFalse(media_recording.allowed(self.room))
 
     def test_grant_capture_actions_follow_room_policy_and_role(self):
@@ -298,6 +309,54 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         )
         self.assertEqual(len(self.files("Original Transcript.txt")), 1)
         self.assertEqual([c.args[1] for c in platform.call_args_list], ["transcription/ack"])
+
+    def test_saved_captures_carry_the_start_time_on_a_site_outside_utc(self):
+        started_ms = 1_798_147_800_000
+        for zone, local_start in (
+            ("Asia/Kolkata", "2026-12-25 03-00"),
+            ("America/New_York", "2026-12-24 16-30"),
+        ):
+            with self.subTest(zone=zone):
+                self.use_site_zone(zone)
+                self.capture = uuid4().hex
+                self.deliver(self.event(started_ms=started_ms))
+                self.deliver(
+                    self.event(type="transcription_completed", started_ms=started_ms),
+                    transcript={"text": "Avery: Good morning.", "state": "complete"},
+                )
+
+                for title in ("Recording.mp4", "Original Transcript.txt"):
+                    [file] = self.files(title)
+                    folder = frappe.db.get_value("Drive Node", file.parent_node, "title")
+                    self.assertEqual(folder, f"Weekly sync - {local_start} - {self.capture[:10]}")
+                    with self.set_user(OWNER):
+                        self.assertEqual(
+                            drive.get_node(file.name)["content_modified"], "2026-12-24T21:30:00Z"
+                        )
+
+    def test_only_deliveries_stalled_for_two_minutes_are_retried_on_a_site_outside_utc(self):
+        for zone in ("Asia/Kolkata", "America/New_York"):
+            with self.subTest(zone=zone):
+                self.use_site_zone(zone)
+                site_now = datetime.now(ZoneInfo(zone)).replace(tzinfo=None)
+                stalled, recent = uuid4().hex, uuid4().hex
+                for capture, minutes in ((stalled, 3), (recent, 1)):
+                    receipt = frappe.get_doc(
+                        {
+                            "doctype": "Integration Request",
+                            "integration_request_service": media_recording.RECEIPT_SERVICE,
+                            "status": "Queued",
+                            "request_id": capture,
+                            "data": json.dumps(self.event(capture=capture)),
+                        }
+                    ).insert(ignore_permissions=True)
+                    receipt.db_set("modified", site_now - timedelta(minutes=minutes), update_modified=False)
+
+                with patch("suite.meet.media_recording.frappe.enqueue") as enqueue:
+                    media_recording.retry_queued_deliveries()
+
+                retried = {call.kwargs["payload"]["capture"] for call in enqueue.call_args_list}
+                self.assertEqual(retried & {stalled, recent}, {stalled})
 
     def test_a_transcript_that_can_never_be_stored_is_recorded_as_failed_and_acknowledged(self):
         for transcript in (

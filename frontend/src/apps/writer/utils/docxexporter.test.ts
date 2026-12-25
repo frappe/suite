@@ -165,6 +165,33 @@ it('exports aligned paragraphs and bold text in the downloaded Word document', a
   expect(paragraphs[1].getElementsByTagName('w:b')).toHaveLength(1)
 })
 
+it('keeps the position of a captioned image and puts its caption below it', async () => {
+  const pngSignature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const html = ['left', 'center', 'right']
+    .map(
+      (align) =>
+        `<figure><img src="/a.png" width="10" height="10" data-align="${align}"><br><figcaption>${align} caption</figcaption></figure>`,
+    )
+    .join('')
+  saveAs.mockClear()
+  await downloadDocxFromHtml(html, 'Captions', {}, async () => new Response(pngSignature))
+  const archive = await JSZip.loadAsync(await saveAs.mock.calls[0][0].arrayBuffer())
+  const documentXml = await archive.file('word/document.xml')!.async('string')
+  const document = new DOMParser().parseFromString(documentXml, 'application/xml')
+  expect(
+    [...document.getElementsByTagName('w:p')].map((p) => [
+      p.getElementsByTagName('w:jc')[0]?.getAttribute('w:val'),
+      p.getElementsByTagName('w:drawing').length,
+      p.textContent,
+    ]),
+  ).toEqual(
+    ['left', 'center', 'right'].flatMap((align) => [
+      [align, 1, ''],
+      [align, 0, `${align} caption`],
+    ]),
+  )
+})
+
 describe('resolveAlignment — element style.textAlign → docx AlignmentType', () => {
   it('is case-insensitive', () => {
     expect(resolveAlignment({ style: { textAlign: 'CENTER' } })).toBe(AlignmentType.CENTER)

@@ -1,6 +1,6 @@
 """Suite admission and application controls for a pinned alternate call."""
 
-from time import time
+import unicodedata
 from uuid import UUID, uuid4
 
 import frappe
@@ -15,10 +15,16 @@ from suite.meet.api.meeting import (
 )
 from suite.meet.call_keys import CallKeys
 from suite.meet.media_route import subject
-from suite.meet.speech_context import make_hints
 from suite.meet.utils.user import get_user_info, validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_guest
+
+
+def _caption_title(title: str | None) -> str:
+    """Answer the room title as a hint for captions, or nothing when Flock would refuse it."""
+    title = unicodedata.normalize("NFKC", title or "").strip()
+    bad = len(title) > 160 or "<|" in title or "|>" in title
+    return "" if bad or any(unicodedata.category(c)[0] == "C" for c in title) else title
 
 
 def room_doc(meeting_id, *, lock=False):
@@ -35,7 +41,7 @@ def _preview_participants(room, call):
         or (room.meeting_type == "restricted" and not room.is_user_approved(user))
     ):
         return []
-    active_ids = [pid for pid, slot in (call.get("connections") or {}).items() if slot.get("endpoint")]
+    active_ids = media_route.present(call)
     if not active_ids:
         return []
     member_ids = [pid for pid in active_ids if not pid.startswith("guest_")]
@@ -79,19 +85,19 @@ def _preview_participants(room, call):
 @dynamic_rate_limit()
 def route(meeting_id: str):
     if not frappe.db.exists("Meet Room", meeting_id):
-        return media_route.MEET
+        return media_route.DENIED
     room = room_doc(meeting_id)
     if frappe.session.user == "Guest":
         if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
-            return media_route.MEET
+            return media_route.DENIED
     elif not room.can_join(frappe.session.user):
-        return media_route.MEET
+        return media_route.DENIED
     if media_route.load(room):
         room.lock_for_update()
         if call := media_route.load(room):
             media_route.release_retired_call(room, call)
     described = media_route.describe(room)
-    if described.get("backend") == "alternate":
+    if "unavailable" not in described:
         described["participants"] = _preview_participants(room, media_route.load(room))
     return described
 
@@ -198,7 +204,7 @@ def issue(room, call, user, lease, slot):
         display_name=name,
         approved=True,
         actions=actions,
-        caption_title=make_hints(room.title, ())["title"],
+        caption_title=_caption_title(room.title),
         ttl=ttl,
         operation_id=uuid4().hex,
     )
@@ -286,9 +292,9 @@ def enter(
     if not slot or not slot.get("endpoint"):
         chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
-        if call.pop("empty_until", None) is not None:
-            call.pop("end_operation", None)
-        media_route.save(room, call)
+    slot.pop("away", None)
+    media_route.update_empty_grace(call)
+    media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
     return {**response, **result}
 
@@ -328,13 +334,10 @@ def leave(
         media_route.close_endpoint(call, user, slot["endpoint"])
         del call["connections"][user]
         chat_history.History(call["id"]).rotate(remove_hand=subject(user))
-        if not any(item.get("endpoint") for item in call["connections"].values()):
-            call["empty_until"] = time() + media_route.HUMAN_EMPTY_GRACE_SECONDS
-            call["end_operation"] = uuid4().hex
+        media_route.update_empty_grace(call)
         media_route.save(room, call)
     elif lease and lease.status == "pending":
         guest_access.reject(room.name, user)
-        room.publish_waiting_room_updated()
     elif slot.get("waiting") == requested and not lease:
         room.remove_from_waiting_room(user)
         room.save(ignore_permissions=True)
@@ -355,7 +358,7 @@ def status(
     room = room_doc(meeting_id)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] == "ending":
-        return {"status": "ended"}
+        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
     lease = None
     if frappe.session.user == "Guest":
         _redact_guest_proof_from_request()
@@ -386,6 +389,8 @@ def status(
         return {**response, "status": "removed"}
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}
+    if slot.get("away"):
+        media_route.set_away(room.name, subject(user), False)
     response.update(
         status="joined",
         chat=chat_access(room, call, user, lease),

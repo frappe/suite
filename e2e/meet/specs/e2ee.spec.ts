@@ -2,21 +2,18 @@ import type { Page } from "@playwright/test";
 
 import { appUrl, expect, joinFromPreview, joinHostAndGuest, test as base } from "../fixtures/test";
 import { meetHostName } from "../helpers/auth";
-import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
-import { clearMeetingRateLimits } from "../helpers/meeting";
+import { clearMeetingRateLimits, createMeetingViaApi } from "../helpers/meeting";
 import { startScreenShare, stopScreenShare } from "../helpers/screenShare";
 
 const test = base.extend({
 	createMeeting: async ({ createMeeting, hostPage }, use) => {
 		await use(async (meetingType) => {
 			const meetingId = await createMeeting(meetingType);
-			if (isFlockBackend) {
-				const response = await hostPage.request.post(
-					`/api/v2/document/Meet Room/${meetingId}/method/enable_e2ee`,
-				);
-				expect(response.ok()).toBe(true);
-			}
+			const response = await hostPage.request.post(
+				`/api/v2/document/Meet Room/${meetingId}/method/enable_e2ee`,
+			);
+			expect(response.ok()).toBe(true);
 			return meetingId;
 		});
 	},
@@ -35,33 +32,6 @@ async function expectParticipantsAndVideo(hostPage: Page, guestPage: Page, guest
 		expectRemoteVideoReceiving(guestPage, meetHostName),
 		expectRemoteVideoReceiving(hostPage, guestName),
 	]);
-}
-
-async function openMeetingAccessSettings(page: Page): Promise<void> {
-	await page.getByRole("button", { name: "More options" }).click();
-	await page.getByRole("menuitem", { name: "Settings" }).click();
-	await page.getByRole("tab", { name: "Controls" }).click();
-}
-
-async function enableE2EEInSettings(page: Page): Promise<void> {
-	if (isFlockBackend) return;
-	await openMeetingAccessSettings(page);
-	const toggle = page.getByRole("switch", { name: "End-to-end encryption" });
-	await expect(toggle).toBeVisible();
-	if (!(await toggle.isChecked())) {
-		await toggle.click();
-		await expect(toggle).toBeChecked({ timeout: 15_000 });
-		await expect(page.getByText("Encryption fingerprint")).toBeVisible({
-			timeout: 30_000,
-		});
-	}
-	const settingsDialog = page.getByRole("dialog", { name: "Settings" });
-	await expect(async () => {
-		if (await settingsDialog.isVisible()) {
-			await page.keyboard.press("Escape");
-		}
-		await expect(settingsDialog).not.toBeVisible({ timeout: 1_000 });
-	}).toPass({ timeout: 10_000 });
 }
 
 async function openMeetingInformation(page: Page): Promise<void> {
@@ -86,10 +56,16 @@ async function expectScreenShareReceiving(page: Page): Promise<void> {
 	await expectVideoReceiving(tile.locator("video").first());
 }
 
-async function forceSFUReconnect(page: Page): Promise<void> {
+async function dropNetwork(page: Page): Promise<void> {
 	await page.context().setOffline(true);
 	await page.waitForTimeout(1500);
 	await page.context().setOffline(false);
+}
+
+async function openMeetingAccessSettings(page: Page): Promise<void> {
+	await page.getByRole("button", { name: "More options" }).click();
+	await page.getByRole("menuitem", { name: "Settings" }).click();
+	await page.getByRole("tab", { name: "Controls" }).click();
 }
 
 function capturePageErrors(page: Page, filterPatterns: string[] = []) {
@@ -113,23 +89,27 @@ function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 }
 
 test.describe("E2EE", () => {
-	test.skip(
-		({ browserName }) => browserName === "firefox" && !isFlockBackend,
-		"E2EE on the legacy SFU runs in Chromium",
-	);
-	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
-		const meetingId = await createMeeting();
-		const guestName = "Guest E2EE";
+	test("turning on encryption restarts a running call for everyone", async ({
+		hostPage,
+		createParticipant,
+	}) => {
+		await clearMeetingRateLimits(hostPage.request);
+		const meetingId = await createMeetingViaApi(hostPage.request);
 		const guest = await createParticipant();
+		await joinHostAndGuest(hostPage, guest, meetingId, "Guest Restart");
+		const guestTile = hostPage.locator("[data-testid^='participant-tile-']", { hasText: "Guest Restart" });
+		await guest.page.getByRole("button", { name: /Toggle audio/ }).click();
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
 
-		await joinHostAndGuest(hostPage, guest, meetingId, guestName);
-		await expectParticipantsAndVideo(hostPage, guest.page, guestName);
+		await openMeetingAccessSettings(hostPage);
+		await hostPage.getByRole("switch", { name: "End-to-end encryption" }).click();
+		await hostPage.getByRole("button", { name: "Restart call" }).click();
+		await expect(hostPage.getByText("Restarting the call with end-to-end encryption")).toBeVisible();
+		await hostPage.getByRole("dialog", { name: "Settings" }).press("Escape");
 
-		const hostErrors = capturePageErrors(hostPage);
-		await enableE2EEInSettings(hostPage);
-
-		await expectParticipantsAndVideo(hostPage, guest.page, guestName);
-		hostErrors.assertNoErrors();
+		await expectParticipantsAndVideo(hostPage, guest.page, "Guest Restart");
+		await expect(guestTile).toHaveAttribute("data-audio-enabled", "false");
+		expect(await readFingerprint(guest.page)).toBe(await readFingerprint(hostPage));
 	});
 
 	test("Flock carries only encrypted media and Suite only encrypted chat", async ({
@@ -137,7 +117,6 @@ test.describe("E2EE", () => {
 		createMeeting,
 		createParticipant,
 	}) => {
-		test.skip(!isFlockBackend, "The Flock call page attaches its own transforms");
 		const meetingId = await createMeeting();
 		const [reader, bystander] = [await createParticipant(), await createParticipant()];
 		await bystander.page.addInitScript(() => {
@@ -185,13 +164,6 @@ test.describe("E2EE", () => {
 					expectRemoteVideoReceiving(hostPage, guestName),
 				]);
 
-				await enableE2EEInSettings(hostPage);
-
-				await Promise.all([
-					expectRemoteVideoReceiving(guest.page, meetHostName),
-					expectRemoteVideoReceiving(hostPage, guestName),
-				]);
-
 				await guest.page.goto(appUrl("/meet/"));
 				await clearMeetingRateLimits(hostPage.request);
 				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(1, {
@@ -199,7 +171,7 @@ test.describe("E2EE", () => {
 				});
 
 				const hostErrors = capturePageErrors(hostPage);
-				const guestErrors = capturePageErrors(guest.page, ["refresh_sfu_token", "403 (FORBIDDEN)"]);
+				const guestErrors = capturePageErrors(guest.page, ["403 (FORBIDDEN)"]);
 				await guest.joinAsGuest(meetingId, guestName);
 
 				await expect(hostPage.locator("[data-participant-id]:not(audio)")).toHaveCount(2, {
@@ -232,13 +204,6 @@ test.describe("E2EE", () => {
 					expectRemoteVideoReceiving(hostPage, guestName),
 				]);
 
-				await enableE2EEInSettings(hostPage);
-
-				await Promise.all([
-					expectRemoteVideoReceiving(guest.page, meetHostName),
-					expectRemoteVideoReceiving(hostPage, guestName),
-				]);
-
 				await hostPage.goto(appUrl("/meet/"));
 				await clearMeetingRateLimits(hostPage.request);
 
@@ -247,7 +212,7 @@ test.describe("E2EE", () => {
 				});
 				await expect(guest.page.getByRole("toolbar", { name: "Meeting controls" })).toBeVisible();
 
-				const teardownErrors = ["request_consumer_keyframe", "refresh_sfu_token", "403 (FORBIDDEN)"];
+				const teardownErrors = ["403 (FORBIDDEN)"];
 				const hostErrors = capturePageErrors(hostPage, teardownErrors);
 				const guestErrors = capturePageErrors(guest.page, teardownErrors);
 
@@ -285,10 +250,8 @@ test.describe("E2EE", () => {
 					expectRemoteVideoReceiving(hostPage, guestName),
 				]);
 
-				await enableE2EEInSettings(hostPage);
-
-				const hostErrors = capturePageErrors(hostPage, ["request_consumer_keyframe"]);
-				const guestErrors = capturePageErrors(guest.page, ["request_consumer_keyframe"]);
+				const hostErrors = capturePageErrors(hostPage);
+				const guestErrors = capturePageErrors(guest.page);
 				await startScreenShare(hostPage);
 
 				await expectScreenShareReceiving(guest.page);
@@ -313,13 +276,6 @@ test.describe("E2EE", () => {
 				const guestC = await createParticipant();
 
 				await joinHostAndGuest(hostPage, guestA, meetingId, guestAName);
-
-				await Promise.all([
-					expectRemoteVideoReceiving(guestA.page, meetHostName),
-					expectRemoteVideoReceiving(hostPage, guestAName),
-				]);
-
-				await enableE2EEInSettings(hostPage);
 
 				await Promise.all([
 					expectRemoteVideoReceiving(guestA.page, meetHostName),
@@ -364,7 +320,7 @@ test.describe("E2EE", () => {
 		);
 	});
 
-	test("participants recover advancing streams after an SFU reconnect in an E2EE meeting", async ({
+	test("participants recover advancing streams after the network drops in an E2EE meeting", async ({
 		hostPage,
 		createMeeting,
 		createParticipant,
@@ -376,20 +332,16 @@ test.describe("E2EE", () => {
 
 		await joinHostAndGuest(hostPage, guest, meetingId, guestName);
 		await expectParticipantsAndVideo(hostPage, guest.page, guestName);
-		await enableE2EEInSettings(hostPage);
-		await expectParticipantsAndVideo(hostPage, guest.page, guestName);
 
 		const guestErrors = capturePageErrors(guest.page, [
-			"refresh_sfu_token",
 			"403 (FORBIDDEN)",
-			"request_consumer_keyframe",
 			"ERR_INTERNET_DISCONNECTED",
 			"Firefox can’t establish a connection to the server",
 			"Failed to load MediaPipe Selfie Segmentation model",
 			"Background effects processing error",
 		]);
-		const hostErrors = capturePageErrors(hostPage, ["request_consumer_keyframe"]);
-		await forceSFUReconnect(guest.page);
+		const hostErrors = capturePageErrors(hostPage);
+		await dropNetwork(guest.page);
 
 		await expectParticipantsAndVideo(hostPage, guest.page, guestName);
 		hostErrors.assertNoErrors();

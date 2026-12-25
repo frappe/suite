@@ -1621,9 +1621,6 @@ in the deletion commit (section 14.8) [T018].
   view [T010, T012].
 - `/meet/:meetingId` stays outside the shell: fixed, dark, guests allowed.
   `/meet/audio-test` sits inside the shell [T010].
-- The recorder keeps its own entry and build (`recorder.html`,
-  `vite.recorder.config.ts`, `dist-recorder`), served by the recorder
-  container. The shell does not touch it [T010].
 - Meet code loads only when a Meet route opens [T010, T013].
 - Meet keeps its in-call settings dialog. It reuses the Meet tab bodies and
   adds Controls [T016].

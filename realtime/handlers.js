@@ -1,6 +1,13 @@
 const send_reply = require("./acknowledge");
 
+const REVOCATION_DELIVERED_MS = 1000;
+
 const suite_handlers = (socket) => {
+	socket.onAnyOutgoing((event) => {
+		if (event !== "suite_session_ended") return;
+		setTimeout(() => socket.conn.close(), REVOCATION_DELIVERED_MS);
+	});
+
 	socket.on("guest_subscribe", async (payload, untrustedAcknowledge) => {
 		function acknowledge(reply) {
 			send_reply(untrustedAcknowledge, reply);

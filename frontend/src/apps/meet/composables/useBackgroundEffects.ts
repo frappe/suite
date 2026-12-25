@@ -15,7 +15,6 @@ import {
   CompositingError,
   getBackgroundImageData,
 } from '../utils/compositing'
-import { VideoElementManager, type MediaAttachmentFacade } from '../utils/media/VideoElementManager'
 import { WebGLManager } from '../utils/webglShaders'
 
 declare global {
@@ -75,10 +74,6 @@ interface HaltProcessingOptions {
 
 interface UseBackgroundEffectsOptions {
   autoCleanupOnUnmount?: boolean
-  mediaAttachments?: Pick<
-    MediaAttachmentFacade,
-    'attachBackgroundEffectsSource' | 'removeBackgroundEffectsSource' | 'attachLocalPreview'
-  >
 }
 
 let selfieSegmentation: SelfieSegmentation | null = null
@@ -109,10 +104,7 @@ async function getSelfieSegmentationCtor() {
 
 export function useBackgroundEffects({
   autoCleanupOnUnmount = true,
-  mediaAttachments: providedMediaAttachments,
 }: UseBackgroundEffectsOptions = {}): UseBackgroundEffectsReturn {
-  const fallbackMediaAttachments = providedMediaAttachments ? null : new VideoElementManager()
-  const mediaAttachments = providedMediaAttachments ?? fallbackMediaAttachments!
   const isProcessing = ref<boolean>(false)
   const processedStream = ref<MediaStream | null>(null)
   const error = ref<string | null>(null)
@@ -126,7 +118,6 @@ export function useBackgroundEffects({
 
   let activeSessionCleanup: (() => void) | null = null
   let cameraFramingDisposal: Promise<void> | null = null
-  const backgroundAttachmentId = `background-effects-${Math.random().toString(36).slice(2)}`
 
   let webglManager: WebGLManager | null = null
   const ensureWebGL = (): void => {
@@ -371,7 +362,7 @@ export function useBackgroundEffects({
         activeSessionCleanup = null
       }
       if (video) {
-        mediaAttachments.removeBackgroundEffectsSource(backgroundAttachmentId)
+        video.srcObject = null
         video = null
       }
       cancelClockStartup?.()
@@ -388,11 +379,6 @@ export function useBackgroundEffects({
       if (outputTrack && outputTrack.readyState !== 'ended') outputTrack.stop()
       processedVideoTrack = null
       stopCameraFraming()
-      if (inputStream.getVideoTracks().some((track) => track.readyState === 'live')) {
-        void mediaAttachments
-          .attachLocalPreview(inputStream)
-          .catch((error) => console.warn('Could not restore raw local preview:', error))
-      }
     }
     activeSessionCleanup = cleanupProvisionalResources
 
@@ -495,19 +481,15 @@ export function useBackgroundEffects({
       }
 
       video = document.createElement('video')
+      video.playsInline = true
+      video.muted = true
+      video.srcObject = new MediaStream([videoTrack])
       try {
-        await racePendingWork(
-          mediaAttachments.attachBackgroundEffectsSource(
-            backgroundAttachmentId,
-            video,
-            new MediaStream([videoTrack]),
-          ),
-          signal,
-        )
+        await racePendingWork(video.play(), signal)
         assertOwnerActive(signal)
       } catch (err) {
         if (isDisposed || signal?.aborted) throw err
-        console.warn('Autoplay prevented, attempting muted playback', err)
+        console.warn('Could not play the camera for background effects', err)
       }
 
       let backgroundImageData: ImageData | null = null
@@ -973,7 +955,6 @@ export function useBackgroundEffects({
     activeInstanceCount = Math.max(0, activeInstanceCount - 1)
     disposePromise = (async () => {
       await haltProcessing({ disposeWebGL: true })
-      fallbackMediaAttachments?.cleanup()
       if (activeInstanceCount === 0) {
         await releaseSegmentation()
       }

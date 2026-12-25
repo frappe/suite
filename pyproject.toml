@@ -15,8 +15,7 @@ dependencies = [
     "boto3~=1.43.29",
     "pycrdt==0.14.8",
     "lxml~=6.1",  # drive: WebDAV XML (previously only a transitive dep via frappe)
-    # kept for other suite modules (drive dropped these): PyJWT→meet, beautifulsoup4→mail/client
-    "PyJWT>=2.8.0",
+    # kept for other suite modules (drive dropped these): beautifulsoup4→mail/client
     "regex>=2024.11.6",  # Meet chat emoji validation
     "beautifulsoup4>=4.13.5,<5",
     # mail
@@ -120,8 +119,6 @@ ignore_errors = true
 [tool.bench]
 validation-ignore = [
     # standalone services, each deployed and run outside the Frappe site
-    "suite/meet/sfu-server/*",
-    "suite/meet/recorder-server/*",
     "suite/sheets/collab-server/*",
 ]
 

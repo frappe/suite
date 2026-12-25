@@ -15,13 +15,7 @@ import type {
   Identity,
   UserResource,
 } from '@/apps/mail/types'
-import {
-  commitAfterUndo,
-  formatBytes,
-  processInlineImages,
-  raiseError,
-  raiseToast,
-} from '@/apps/mail/utils'
+import { commitAfterUndo, formatBytes, raiseError, raiseToast } from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   useComposeMail as useComposeRequest,
@@ -33,6 +27,7 @@ import { forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInLi
 import { createEditorBody } from '@/apps/mail/utils/editorBody'
 import { embeddedImagesIn, uploadEmbeddedImages } from '@/apps/mail/utils/embeddedImages'
 import { inertHtml } from '@/apps/mail/utils/html'
+import { processInlineImages } from '@/apps/mail/utils/inlineImages'
 import { createMentionSuggestion, type MentionCandidate } from '@/apps/mail/utils/mentionSuggestion'
 import { QuotedContentExtension } from '@/apps/mail/utils/quotedContentExtension'
 import {

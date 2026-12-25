@@ -176,7 +176,10 @@ export function createApiClient(
     onTouch: writes.onTouch.bind(writes),
     onChallenge: writes.onChallenge.bind(writes),
     writesSettled: writes.settled.bind(writes),
-    resetIdentity: () => reads.switchPartition(),
+    resetIdentity() {
+      reads.switchPartition()
+      transport.forgetAnswers?.()
+    },
     invalidate: reads.invalidate.bind(reads),
     dispose() {
       for (const stop of cleanup) stop()
@@ -186,5 +189,7 @@ export function createApiClient(
 }
 
 function reportError(error: Error): void {
-  void import('@/platform/feedback').then(({ reportMutationError }) => reportMutationError(error))
+  void import('@/platform/feedback/onDemand').then(({ reportMutationError }) =>
+    reportMutationError(error),
+  )
 }

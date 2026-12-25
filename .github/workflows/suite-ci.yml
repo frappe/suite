@@ -47,10 +47,6 @@ on:
         description: Run only the Pilot SQLite backend tests
         type: boolean
         default: false
-      run_recorder_integration:
-        description: Run the recorder integration scenarios
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.event.pull_request.number || github.ref }}
@@ -93,7 +89,6 @@ jobs:
           fi
           changed_files="$(bash .github/scripts/pr-changed-files.sh "$BASE_SHA" "$GITHUB_SHA")"
           backend_paths="$(printf '%s\n' "$changed_files" \
-            | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
             | grep -E '^(suite/|skills/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
           if [ -n "$backend_paths" ]; then
             echo "backend=1" >> "$GITHUB_OUTPUT"
@@ -356,7 +351,7 @@ jobs:
             --app suite \
             --workers "$workers" \
             --retries 1 \
-            --coverage \
+            ${{ github.event_name != 'pull_request' && '--coverage' || '' }} \
             --timings-path "$RUNNER_TEMP/suite-test-timings.json" \
             --write-timings "$RUNNER_TEMP/suite-test-timings.json" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
           exit "${PIPESTATUS[0]}"
@@ -457,7 +452,7 @@ jobs:
                 ${{ runner.temp }}/redis-*.log
 
           - name: Upload Backend Coverage
-            if: always() && steps.changes.outputs.backend == '1' && (github.event_name != 'workflow_dispatch' || inputs.sqlite_backend_only || inputs.mariadb_backend_only)
+            if: always() && steps.changes.outputs.backend == '1' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.sqlite_backend_only || inputs.mariadb_backend_only)
             uses: actions/upload-artifact@v7
             with:
               name: suite-backend-coverage
@@ -550,6 +545,12 @@ jobs:
         run: |
           CI=Yes pilot get-app https://github.com/frappe/mailroom --branch develop --skip-assets
           CI=Yes pilot get-app https://github.com/frappe/suite_cloud --branch develop --skip-assets
+          # The tests run in parallel and send more than Mailroom takes from one tenant in a minute.
+          sed -i -E 's/^RATE_LIMIT = [0-9]+/RATE_LIMIT = 100000/' apps/mailroom/mailroom/api/tenant/__init__.py
+          grep -q '^RATE_LIMIT = 100000' apps/mailroom/mailroom/api/tenant/__init__.py
+          # The test domains are not in public DNS. Asking for them outlasts Suite's timeout when the box cannot reach the resolvers.
+          sed -i -E 's/^NAMESERVERS = .*/NAMESERVERS = []/' apps/mailroom/mailroom/dns/resolver.py
+          grep -q '^NAMESERVERS = \[\]$' apps/mailroom/mailroom/dns/resolver.py
 
       - name: Start Pilot
         id: start-pilot
@@ -580,9 +581,10 @@ jobs:
             if: steps.changes.outputs.mail == '1'
             working-directory: /home/runner/pilot/benches/frappe-bench
             run: |
-              pilot new-site mail_site --admin-password admin --apps frappe suite --skip-assets
-              pilot new-site mailroom.test --admin-password admin --apps frappe mailroom --skip-assets
-              pilot new-site suite-cloud.test --admin-password admin --apps frappe suite_cloud --skip-assets
+              pilot new-site mail_site --admin-password admin --apps frappe suite --skip-assets & suite=$!
+              pilot new-site mailroom.test --admin-password admin --apps frappe mailroom --skip-assets & mailroom=$!
+              pilot new-site suite-cloud.test --admin-password admin --apps frappe suite_cloud --skip-assets & cloud=$!
+              wait "$suite"; wait "$mailroom"; wait "$cloud"
 
               # Developer mode lets a site reach the next one at an http address.
               for site in mail_site mailroom.test suite-cloud.test; do
@@ -592,7 +594,9 @@ jobs:
               done
 
               # The sieve compile test validates scripts on the container as its admin.
-              jq '. + {mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}' \
+              # The parallel test run clones the site's database for each of its workers.
+              jq '. + {mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}
+                  + {pause_scheduler: 1, root_login: "root", root_password: "root"}' \
                 sites/mail_site/site_config.json > "$RUNNER_TEMP/site_config.json"
               mv "$RUNNER_TEMP/site_config.json" sites/mail_site/site_config.json
 
@@ -642,125 +646,37 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
-      - name: Check node server changes
-        id: node-server-changes
+      - name: Check realtime changes
+        id: changes
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
-            run_realtime=1
-            run_meet=1
-            run_recorder=1
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
             changed_files="$(bash .github/scripts/pr-changed-files.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
-            printf '%s\n' "$changed_files" | grep -Eq '^(realtime/|\.github/workflows/suite-ci\.yml)' && run_realtime=1 || run_realtime=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(sfu-server/|types/|recording/contracts/v1\.json$|speech-vocabulary\.json$)|\.github/workflows/suite-ci\.yml)' && run_meet=1 || run_meet=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(recorder-server/|types/|recording/contracts/)|frontend/recorder/|vite\.recorder\.config\.ts$|\.github/workflows/suite-ci\.yml)' && run_recorder=1 || run_recorder=0
-          else
-            if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
-              changed_files="$(git diff --name-only HEAD~1 HEAD)"
-            else
-              changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
-            fi
-            printf '%s\n' "$changed_files" | grep -Eq '^(realtime/|\.github/workflows/suite-ci\.yml)' && run_realtime=1 || run_realtime=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(sfu-server/|types/|recording/contracts/v1\.json$|speech-vocabulary\.json$)|\.github/workflows/suite-ci\.yml)' && run_meet=1 || run_meet=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(recorder-server/|types/|recording/contracts/)|frontend/recorder/|vite\.recorder\.config\.ts$|\.github/workflows/suite-ci\.yml)' && run_recorder=1 || run_recorder=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(realtime/|\.github/workflows/suite-ci\.yml)' || exit 0
           fi
+          echo "realtime=1" >> "$GITHUB_OUTPUT"
 
-          echo "run_realtime=$run_realtime" >> $GITHUB_OUTPUT
-          echo "run_meet=$run_meet" >> $GITHUB_OUTPUT
-          echo "run_recorder=$run_recorder" >> $GITHUB_OUTPUT
-          echo "Run realtime handler tests: $run_realtime"
-          echo "Run meet sfu server tests: $run_meet"
-          echo "Run meet recorder server tests: $run_recorder"
+      - name: Setup Node
+        if: steps.changes.outputs.realtime == '1'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          check-latest: true
 
-      - name: Setup pnpm
-        if: steps.node-server-changes.outputs.run_recorder == '1'
-        uses: pnpm/action-setup@v6
-
-      - parallel:
-          - name: Setup Node
-            if: steps.node-server-changes.outputs.run_realtime == '1' || steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1'
-            uses: actions/setup-node@v7
-            with:
-              node-version: 24
-              check-latest: true
-              cache: ${{ steps.node-server-changes.outputs.run_recorder == '1' && 'pnpm' || '' }}
-
-          - name: Cache Node Server dependencies
-            if: steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1'
-            uses: actions/cache@v6
-            with:
-              path: |
-                suite/meet/sfu-server/node_modules
-                suite/meet/recorder-server/node_modules
-                ~/.cache/yarn-sfu
-                ~/.cache/yarn-rec
-              key: node-servers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('suite/meet/sfu-server/yarn.lock', 'suite/meet/recorder-server/yarn.lock') }}
-              restore-keys: |
-                node-servers-${{ runner.os }}-${{ runner.arch }}-
-
-      - parallel:
-          - name: Install ffmpeg
-            if: steps.node-server-changes.outputs.run_meet == '1'
-            run: |
-              if ! command -v ffmpeg >/dev/null; then
-                sudo apt-get update
-                sudo apt-get install -y --no-install-recommends ffmpeg
-              fi
-
-          - name: Install SFU dependencies
-            if: steps.node-server-changes.outputs.run_meet == '1'
-            working-directory: suite/meet/sfu-server
-            run: yarn install --frozen-lockfile --prefer-offline --cache-folder "$HOME/.cache/yarn-sfu"
-
-          - name: Install Recorder dependencies
-            if: steps.node-server-changes.outputs.run_recorder == '1'
-            working-directory: suite/meet/recorder-server
-            run: yarn install --frozen-lockfile --prefer-offline --cache-folder "$HOME/.cache/yarn-rec"
-
-          - name: Build Recorder UI
-            if: steps.node-server-changes.outputs.run_recorder == '1'
-            run: pnpm install --frozen-lockfile && pnpm build:recorder
-
-      - parallel:
-          - name: Run Realtime tests
-            if: steps.node-server-changes.outputs.run_realtime == '1'
-            run: |
-              mkdir -p test-results/realtime
-              node --test \
-                --test-reporter=spec --test-reporter-destination=stdout \
-                --test-reporter=junit --test-reporter-destination=test-results/realtime/junit.xml \
-                'realtime/*.test.js'
-
-          - name: Run SFU tests
-            if: steps.node-server-changes.outputs.run_meet == '1'
-            working-directory: suite/meet/sfu-server
-            run: |
-              node -e 'require("mediasoup").createWorker().then(worker => worker.close())'
-              mkdir -p test-results
-              yarn test:ci
-
-          - name: Run Recorder tests
-            if: steps.node-server-changes.outputs.run_recorder == '1'
-            working-directory: suite/meet/recorder-server
-            run: |
-              mkdir -p test-results
-              RECORDER_CHROMIUM_NO_SANDBOX=1 xvfb-run --auto-servernum yarn test:ci
-
-      - name: Run Meet Recorder Integration Tests
-        if: always() && (github.event_name == 'schedule' || inputs.run_recorder_integration) && steps.node-server-changes.outputs.run_recorder == '1'
-        working-directory: suite/meet/recorder-server
-        run: yarn test:integration
+      - name: Run Realtime tests
+        if: steps.changes.outputs.realtime == '1'
+        run: |
+          mkdir -p test-results/realtime
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination=test-results/realtime/junit.xml \
+            'realtime/*.test.js'
 
       - name: Upload Node Servers Evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: suite-node-servers-evidence
-          path: |
-            test-results/
-            suite/meet/sfu-server/test-results/
-            suite/meet/recorder-server/test-results/
-            suite/meet/recorder-server/integration/output/
+          path: test-results/
           if-no-files-found: warn
           retention-days: 30
 
@@ -805,7 +721,8 @@ jobs:
             if: steps.frontend-changes.outputs.run == '1'
             uses: actions/setup-node@v7
             with:
-              node-version: 24
+              # Before 24.14.1, JSON.parse is several times slower on text that is all numbers, as in a big sheet.
+              node-version: "24.24.0"
               cache: pnpm
 
           - name: Cache ESLint and Prettier
@@ -852,6 +769,7 @@ jobs:
               pnpm exec oxlint --threads="$oxlint_threads" --quiet .
               pnpm build
               pnpm check:bundle-budget --built
+              test -z "$(find suite/public/frontend/assets -name 'Inter*.var*')"
 
           - name: ESLint
             if: steps.frontend-changes.outputs.run == '1'
@@ -871,13 +789,22 @@ jobs:
                 --test-reporter=spec --test-reporter-destination=stdout \
                 --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
                 suite/meet/type-policy/check.test.mjs
+              pnpm test:fonts
               pnpm test:anti-slop
               pnpm check:contract
               pnpm check:import-boundaries
               pnpm test:coverage-reporting
+              pnpm test:build-plugins
+
+      - name: Test affected files
+        if: steps.frontend-changes.outputs.run == '1' && github.event_name == 'pull_request'
+        run: |
+          cores=$(bash .github/scripts/effective-cpus.sh)
+          export VITEST_MAX_WORKERS=$((cores <= 4 ? cores + cores / 2 : 6))
+          bash .github/scripts/run-affected-frontend-tests.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}"
 
       - name: Test
-        if: steps.frontend-changes.outputs.run == '1'
+        if: steps.frontend-changes.outputs.run == '1' && github.event_name != 'pull_request'
         run: |
           mkdir -p frontend/test-results
           cores=$(bash .github/scripts/effective-cpus.sh)
@@ -896,7 +823,7 @@ jobs:
               retention-days: 30
 
           - name: Upload Frontend Coverage
-            if: always() && (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && steps.frontend-changes.outputs.run == '1'
+            if: always() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.frontend-changes.outputs.run == '1'
             uses: actions/upload-artifact@v7
             with:
               name: suite-frontend-coverage
@@ -1059,6 +986,7 @@ jobs:
             e2e/unified-frontend/playwright-report/
             e2e/unified-frontend/test-results/
             e2e/unified-frontend/results.xml
+            ${{ runner.temp }}/web.log
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 14

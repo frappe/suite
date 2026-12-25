@@ -5,6 +5,7 @@
       <FileUploader
         file-types="image/png,image/jpeg,image/jpg"
         :private="false"
+        optimize
         :validate-file="validateAvatarFile"
         @success="onAvatarUploaded"
       >

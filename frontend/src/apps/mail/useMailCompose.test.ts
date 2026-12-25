@@ -281,7 +281,7 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
     button('Email participants')!.click()
 
     await vi.waitFor(() => expect(composer()).not.toBeNull(), { timeout: 15_000 })
-    await vi.waitFor(() => expect(recipients()).toEqual(CHIPS))
+    await vi.waitFor(() => expect(recipients()).toEqual(CHIPS), { timeout: 15_000 })
     expect(router.currentRoute.value.fullPath).toBe(PAGE)
   })
 

@@ -62,7 +62,19 @@ describe('build watcher', () => {
     window.dispatchEvent(failed)
 
     expect(failed.defaultPrevented).toBe(false)
+    await vi.waitFor(() => expect(toastInfo).toHaveBeenCalled())
     expect(toastInfo.mock.calls.at(-1)![1].action.label).toBe('Reload')
+  })
+
+  it('does not claim a newer version for a failure its importer handles', async () => {
+    await tabOnBuild('100', {})
+    const { handleLoadFailure } = await import('@/platform/load-failure/handled')
+    const payload = new TypeError('Failed to fetch dynamically imported module')
+    window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload }))
+    await Promise.reject(payload).catch(handleLoadFailure)
+    await new Promise((resolve) => setTimeout(resolve))
+
+    expect(toastInfo).not.toHaveBeenCalled()
   })
 
   it('ignores the build headers of another origin', async () => {

@@ -1,6 +1,7 @@
 import type { AsyncComponentLoader } from 'vue'
 
 import { whenIdle } from '@/platform/idle'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import type { SettingsTab } from '@/shell/settings/settings'
 
 type BodyLoad = ReturnType<AsyncComponentLoader>
@@ -19,6 +20,6 @@ export function loadTabBody(tab: SettingsTab): BodyLoad {
 
 export function preloadTabBodies(tabs: () => readonly SettingsTab[]): void {
   whenIdle(() => {
-    for (const tab of tabs()) void loadTabBody(tab).catch(() => undefined)
+    for (const tab of tabs()) loadTabBody(tab).catch(handleLoadFailure)
   })
 }

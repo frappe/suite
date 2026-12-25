@@ -79,14 +79,13 @@ import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
 import MeetCameraIcon from '../icons/MeetCameraIcon.vue'
 import MeetCameraOffIcon from '../icons/MeetCameraOffIcon.vue'
 import MeetMicIcon from '../icons/MeetMicIcon.vue'
 import MeetMicOffIcon from '../icons/MeetMicOffIcon.vue'
+import type { Participant } from '../types'
 import { confirmRemoveParticipant } from '../utils/confirmRemoveParticipant'
-import type { Participant } from '../utils/media/ParticipantManager'
 import MeetAvatar from './MeetAvatar.vue'
 
 interface Props {
@@ -113,12 +112,10 @@ const emit = defineEmits<{
   promoteToCohost: [participantId: string]
 }>()
 
-const meetingCtx = useMeetingContext()
 const stage = useMeetingStage()
-const isHandRaised = computed(() => {
-  const hands = stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore?.raisedHands
-  return Boolean(hands?.[props.participant.user_id])
-})
+const isHandRaised = computed(() =>
+  Boolean(stage?.activity?.raisedHands.value[props.participant.user_id]),
+)
 
 const confirmRemove = () =>
   confirmRemoveParticipant({

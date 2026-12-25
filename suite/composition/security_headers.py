@@ -16,7 +16,7 @@ This hook is the one place the site writes these headers:
   inline boot scripts and styles of the app pages, WebAssembly (IronCalc,
   hash-wasm, MediaPipe), MediaPipe's files on jsDelivr, workers from the site
   and from `blob:` (Sentry Replay), remote images and fonts in mail, and
-  connections to any HTTPS host, because the Sentry DSN, the SFU, the push
+  connections to any HTTPS host, because the Sentry DSN, Flock, the push
   relay and object storage are each configured per site. A plain HTTP site
   also allows `http:` and `ws:` for its development servers.
 
@@ -52,8 +52,10 @@ other private file, a PDF saved as a download, and other types shown inline
 keep the site-only policy. When the lookup of the blob fails, the PDF keeps
 the site-only policy too, and the response still gets the site headers.
 
-Desk pages get no report-only policy. The desk evaluates scripts at runtime,
-so every desk page would report.
+Only a page, a script or an SVG gets the report-only policy: a browser applies
+it to a document or a worker, and it is a kilobyte that every JSON answer and
+file would otherwise repeat. Desk pages get none:
+the desk evaluates scripts at runtime, so every desk page would report.
 
 Paths are matched as the client sent them: by the time this runs,
 `suite.composition.http` has rewritten an `/api/suite/...` request to
@@ -73,6 +75,9 @@ EMBED_FRAME_ANCESTORS_KEY = "embed_frame_ancestors"
 ORIGIN = re.compile(r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*(?::[0-9]{1,5})?")
 EMBEDDABLE_ROOTS = ("/drive", "/d", "/api/method", "/api/suite/drive")
 DESK_ROOTS = ("/app", "/desk")
+POLICY_TYPES = frozenset(
+    ("text/html", "application/xhtml+xml", "image/svg+xml", "text/javascript", "application/javascript")
+)
 EMBEDDABLE_FILE_TYPE = "application/pdf"
 
 SITE_HEADERS = (
@@ -120,7 +125,7 @@ def apply_security_headers(request: Request, response: Response | None) -> None:
 
     ancestors = (*origins, "'self'") if embeddable else ("'self'",)
     response.headers["Content-Security-Policy"] = _policy((("frame-ancestors", ancestors),))
-    if not _within(path, DESK_ROOTS):
+    if (response.mimetype or "").lower() in POLICY_TYPES and not _within(path, DESK_ROOTS):
         reported = _policy((*_reported_directives(_is_secure(request)), ("frame-ancestors", ancestors)))
         _default("Content-Security-Policy-Report-Only", reported, response, pending)
 

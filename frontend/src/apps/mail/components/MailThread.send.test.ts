@@ -32,6 +32,9 @@ vi.mock('@/apps/mail/components/MailActions.vue', async () => {
 })
 vi.mock('@/apps/mail/components/ThreadHeader.vue', empty)
 vi.mock('@/apps/mail/components/SendMail.vue', empty)
+vi.mock('@/apps/mail/components/lazyComposeEditor', async () => ({
+  LazyComposeMailEditor: (await import('@/apps/mail/components/ComposeMailEditor.vue')).default,
+}))
 vi.mock('@/apps/mail/components/ComposeMailEditor.vue', async () => {
   const { defineComponent, h, watchEffect } = await import('vue')
   return {

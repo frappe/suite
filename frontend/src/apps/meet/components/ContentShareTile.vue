@@ -135,7 +135,6 @@ import { TransportError } from '@/platform/transport'
 
 import { useContentShare, type ContentShare } from '../composables/useContentShare'
 import { useE2EEState } from '../composables/useE2EEState'
-import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
 import MeetAvatar from './MeetAvatar.vue'
 
@@ -149,9 +148,8 @@ const props = withDefaults(
 )
 
 const controller = useContentShare()
-const meetingCtx = useMeetingContext()
 const stage = useMeetingStage()
-const grid = stage?.grid ?? meetingCtx?.gridLayout
+const grid = stage?.grid
 const isEncryptedCall = useE2EEState().isContextReady
 const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
 const tile = ref<HTMLElement | null>(null)
@@ -178,12 +176,12 @@ watch(
   { immediate: true },
 )
 const localUserId = computed(() => {
-  const local = stage?.local?.value ?? meetingCtx?.currentUser?.currentUser?.value
+  const local = stage?.local?.value
   return local?.user_id ? String(local.user_id) : null
 })
 const followablePeers = computed(() => {
   const byId = new Map<string, FollowablePeer>()
-  const participants = stage?.participants?.value ?? meetingCtx?.participantStore?.participants
+  const participants = stage?.participants?.value
   if (!participants && !controller?.isSharer.value && props.share.sharer) {
     byId.set(props.share.sharer, { id: props.share.sharer, name: props.share.sharer_name })
   }

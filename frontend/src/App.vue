@@ -42,7 +42,7 @@ const router = useRouter()
 useFrappeAccountReturn(route, router)
 
 const FeedbackProvider = defineAsyncWrapper(
-  () => import('@/platform/feedback').then(({ FeedbackProvider }) => FeedbackProvider),
+  () => import('@/platform/feedback/onDemand').then(({ FeedbackProvider }) => FeedbackProvider),
   () => openLoadError(router, { errorRoute: 'app-load-error' }),
 )
 const ShellLayout = defineAsyncWrapper(() => import('@/shell/ShellLayout.vue'))

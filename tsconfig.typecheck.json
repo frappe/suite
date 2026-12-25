@@ -23,6 +23,7 @@
   },
   "include": [
     "frontend/src/env.d.ts",
+    "frontend/src/build-modules.d.ts",
     "frontend/src/api/**/*.ts",
     "frontend/src/platform/**/*.ts",
     "frontend/src/platform/**/*.vue",
@@ -78,10 +79,6 @@
     "frontend/src/apps/meet/data/**/*.vue",
     "frontend/src/apps/meet/utils/diagnostics/**/*.ts",
     "frontend/src/apps/meet/utils/diagnostics/**/*.vue",
-    "frontend/src/apps/meet/utils/identity/**/*.ts",
-    "frontend/src/apps/meet/utils/identity/**/*.vue",
-    "frontend/src/apps/meet/utils/telemetry/**/*.ts",
-    "frontend/src/apps/meet/utils/telemetry/**/*.vue",
     "frontend/src/apps/people/stores/**/*.ts",
     "frontend/src/apps/people/stores/**/*.vue",
     "frontend/src/apps/writer/composables/**/*.ts",

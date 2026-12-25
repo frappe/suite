@@ -20,19 +20,21 @@ import json
 import re
 import tempfile
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import frappe
 import requests
 from frappe import _
+from frappe.utils import cint, get_system_timezone, now_datetime
 
 from suite import drive
 from suite.meet import flock, media_route
-from suite.meet.api import recording as stock_recording
 
 MAX_EVENT_BYTES = 16 * 1024
 MAX_RECORDING_BYTES = 3 * 1024**3 // 2
+MINIMUM_FREE_BYTES = 68_701_880
 SIGNATURE_WINDOW_SECONDS = 120
 OUTCOMES = ("complete", "partial", "failed")
 RECEIPT_SERVICE = "Meet media recording"
@@ -52,7 +54,9 @@ def allowed(room) -> bool:
     if not root:
         return False
     try:
-        return stock_recording._get_free_bytes_for_root(root) >= stock_recording.MINIMUM_BUDGET_BYTES
+        usage = drive.get_storage_usage(root)
+        quota = cint(usage["effective_quota"])
+        return not quota or quota - cint(usage["used_bytes"]) >= MINIMUM_FREE_BYTES
     except drive.DriveError:
         return False
 
@@ -76,6 +80,9 @@ def _enqueue_delivery(output, capture: str, payload: dict) -> None:
 def receive(body: bytes, header) -> dict:
     """Verify one signed platform event, persist a Queued receipt, and enqueue delivery."""
     event = _verified_event(body, header)
+    if event.get("type") in ("participant_joined", "participant_left"):
+        media_route.set_away(event["room"], event["subject"], event["type"] == "participant_left")
+        return {"ok": True}
     output = OUTPUTS.get(event.get("type"))
     if not output:
         return {"ok": True}
@@ -135,7 +142,7 @@ def deliver_event(payload: dict) -> None:
 
 def retry_queued_deliveries() -> None:
     """Re-enqueue durable Queued capture deliveries that stalled or failed transiently."""
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=2)
+    cutoff = now_datetime() - timedelta(minutes=2)
     rows = frappe.get_all(
         "Integration Request",
         filters={
@@ -205,7 +212,8 @@ def _receipt_status(output, capture: str) -> str | None:
 def _deliver(output, platform, room, event):
     capture, outcome = event["capture"], event["outcome"]
     title = event.get("title") or room.title or room.name
-    started = datetime.fromtimestamp(event.get("started_ms", 0) / 1000, UTC).replace(tzinfo=None)
+    site_zone = ZoneInfo(get_system_timezone())
+    started = datetime.fromtimestamp(event.get("started_ms", 0) / 1000, site_zone).replace(tzinfo=None)
     artifact = None
     if outcome != "failed" and event.get("artifact"):
         try:
@@ -246,8 +254,6 @@ def _deliver(output, platform, room, event):
 
 
 def _store(output, platform, room, capture, outcome, title, started) -> str:
-    from suite.meet.transcription.artifacts import capture_folder
-
     root = drive.personal_root_for(room.owner)
     if not root:
         raise _Undeliverable("The Room Owner has no Active Personal Drive root")
@@ -257,13 +263,19 @@ def _store(output, platform, room, capture, outcome, title, started) -> str:
         output.fetch(platform, capture, outcome, path)
         try:
             frappe.set_user(room.owner)
-            parent = capture_folder(capture, root, title, started)
+            parent = _capture_folder(capture, root, title, started)
             with path.open("rb") as stream:
                 return drive.store_file(
                     parent, output.file, stream, content_modified=started, read_only=output.read_only
                 )
         finally:
             frappe.set_user(receiver)
+
+
+def _capture_folder(capture: str, root: str, title: str, started: datetime) -> str:
+    name = "".join(c for c in title if c not in "/\\\x00").strip()[:120] or "Meet"
+    display = f"{name} - {started.strftime('%Y-%m-%d %H-%M')} - {capture[:10]}"
+    return drive.ensure_folder(drive.ensure_folder(root, "Meet"), display)
 
 
 def _fetch_recording(platform, capture, outcome, path: Path):

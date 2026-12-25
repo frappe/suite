@@ -219,7 +219,7 @@ export function useDriveDocumentCreation(): DriveDocumentCreation {
           (discovered.error instanceof TransportError && discovered.error.type !== 'NetworkError'
             ? __(discovered.error.message)
             : null) ?? __('Could not open My files')
-        void import('@/platform/feedback').then(({ toast }) => toast.error(message))
+        void import('@/platform/feedback/onDemand').then(({ toast }) => toast.error(message))
         throw new Error(message)
       }
       creating.value = true

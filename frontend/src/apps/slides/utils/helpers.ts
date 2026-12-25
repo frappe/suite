@@ -1,5 +1,3 @@
-import DOMPurify from 'dompurify'
-
 import { getAttachmentUrl } from './mediaUploads'
 
 const generateUniqueId = () => {
@@ -29,34 +27,6 @@ const getDocFromHTML = (html: string) => {
 }
 
 const hasListMarkup = (html: string) => !!html && /<(ul|ol|li)[\s>]/i.test(html)
-
-const sanitizeSlideHTML = (html: string) => {
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: [
-      'p',
-      'span',
-      'strong',
-      'b',
-      'em',
-      'i',
-      'u',
-      's',
-      'ul',
-      'ol',
-      'li',
-      'br',
-      'table',
-      'colgroup',
-      'col',
-      'thead',
-      'tbody',
-      'tr',
-      'th',
-      'td',
-    ],
-    ALLOWED_ATTR: ['style', 'class', 'colspan', 'rowspan', 'colwidth'],
-  })
-}
 
 const isCmdOrCtrl = (e: KeyboardEvent | MouseEvent) => {
   return e.metaKey || e.ctrlKey
@@ -92,7 +62,6 @@ export {
   getThumbnailCardStyles,
   getDocFromHTML,
   hasListMarkup,
-  sanitizeSlideHTML,
   isCmdOrCtrl,
   normalizeRotation,
   throttleToFrame,

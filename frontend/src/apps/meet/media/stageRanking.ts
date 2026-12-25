@@ -1,4 +1,4 @@
-import type { SharedStageState } from '../utils/sharedStage'
+import type { SharedStageState } from '../types'
 
 const SUSTAIN_MS = 1000
 const ACTIVITY_LEASE_MS = 1600

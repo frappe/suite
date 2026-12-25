@@ -21,6 +21,7 @@ import { lastCalendarView } from '@/apps/calendar/utils/lastView'
 import { routeForView, viewForRoute, viewIcon, viewLabel } from '@/apps/calendar/utils/mobileView'
 import { openAreaSidebar } from '@/platform/area-sidebar'
 import { whenIdle } from '@/platform/idle'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import PhoneTabBar from '@/platform/phone-chrome/PhoneTabBar.vue'
 import { useSession } from '@/platform/session'
 import { showSettings } from '@/platform/settings'
@@ -54,7 +55,10 @@ const openProfile = () => {
   void router.push({ name: 'calendar-profile', params: { accountId: store.accountId } })
 }
 onMounted(() =>
-  whenIdle(() => void import('@/apps/calendar/pages/ProfileView.vue').catch(() => undefined), 3000),
+  whenIdle(
+    () => void import('@/apps/calendar/pages/ProfileView.vue').catch(handleLoadFailure),
+    3000,
+  ),
 )
 
 const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })

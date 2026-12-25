@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 
+import { isHandledLoadFailure } from '@/platform/load-failure/handled'
 import type { SettingsTab } from '@/shell/settings/settings'
 import { loadTabBody, preloadTabBodies } from '@/shell/settings/tabBodies'
 
@@ -27,6 +28,24 @@ describe('settings tab bodies', () => {
 
     await expect(loadTabBody(shown)).resolves.toBe(Body)
     expect(body).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a failure only when the reader opened the tab', async () => {
+    vi.useFakeTimers()
+    const ahead = new Error('offline')
+    const opened = new Error('still offline')
+    const body = vi
+      .fn<SettingsTab['body']>()
+      .mockRejectedValueOnce(ahead)
+      .mockRejectedValueOnce(opened)
+    const flaky = tab(body)
+
+    preloadTabBodies(() => [flaky])
+    await vi.runAllTimersAsync()
+    await expect(loadTabBody(flaky)).rejects.toBe(opened)
+
+    expect(isHandledLoadFailure(ahead)).toBe(true)
+    expect(isHandledLoadFailure(opened)).toBe(false)
   })
 
   it('tries a failed load again when the tab opens', async () => {

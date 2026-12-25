@@ -30,7 +30,7 @@ import {
   setEditableState,
 } from '@/apps/slides/stores/element'
 import { oldBodyHTML } from '@/apps/slides/stores/tiptapSetup'
-import { sanitizeSlideHTML } from '@/apps/slides/utils/helpers'
+import { sanitizeSlideHTML } from '@/apps/slides/utils/sanitizeSlideHTML'
 
 const { activeEditor } = useTextEditor()
 

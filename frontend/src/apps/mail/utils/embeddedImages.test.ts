@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { processInlineImages } from '@/apps/mail/utils'
 import { embeddedImagesIn, uploadEmbeddedImages } from '@/apps/mail/utils/embeddedImages'
+import { processInlineImages } from '@/apps/mail/utils/inlineImages'
 
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='

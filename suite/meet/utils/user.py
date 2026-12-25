@@ -2,12 +2,15 @@
 # For license information, please see license.txt
 
 
-import re
-
 import frappe
+import regex
 from frappe.utils.caching import redis_cache
 
 from suite.meet import guest_access
+
+_GUEST_NAME = regex.compile(
+    r"(?=.*[\p{L}\p{N}])[\p{L}\p{M}\p{N}\s.()'\N{RIGHT SINGLE QUOTATION MARK}\-\u200c\u200d]+", regex.DOTALL
+)
 
 
 def is_guest_user(user_id: str) -> bool:
@@ -65,7 +68,7 @@ def validate_guest_name(guest_name: str) -> tuple[bool, str | None]:
     if len(guest_name) > 50:
         return False, "Guest name must be at most 50 characters"
 
-    if not re.match(r"^[a-zA-Z0-9\s'\-]+$", guest_name):
+    if not _GUEST_NAME.fullmatch(guest_name):
         return False, "Guest name contains invalid characters"
 
     return True, None

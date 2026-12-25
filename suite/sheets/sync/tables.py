@@ -1,4 +1,5 @@
-"""The raw tables of Sheets' own sync, keyed on the sheet's row in `__sheets_sync_doc` and never on its Drive node."""
+"""The raw tables of Sheets' own sync, keyed on the sheet's row in `__sheets_sync_doc` and never on its Drive node; only
+a sheet that waits for its first cells, and has no row yet, is keyed on its node in `__sheets_sync_import`."""
 
 import frappe
 
@@ -9,6 +10,7 @@ CHANGE_TABLE = "__sheets_sync_change"
 SESSION_TABLE = "__sheets_sync_session"
 LINES_TABLE = "__sheets_sync_lines"
 COPY_TABLE = "__sheets_sync_copy"
+IMPORT_TABLE = "__sheets_sync_import"
 
 COLUMNS = {
     DOC_TABLE: """
@@ -70,12 +72,19 @@ COLUMNS = {
         PRIMARY KEY (`doc_id`, `rev`, `chunk`)
     """,
 }
+IMPORT_COLUMNS = """
+    `node` varchar(140) NOT NULL,
+    `workbook` longblob NULL,
+    `notes` json NULL,
+    `created` datetime(6) NOT NULL,
+    PRIMARY KEY (`node`)
+"""
 AGENT_COLUMNS = ("`agent_via` varchar(20) NULL", "`agent_name` varchar(140) NULL")
 
 
 def ensure_tables() -> None:
     """Create the tables that are missing, and add the agent columns the change table lacks."""
-    for name, columns in COLUMNS.items():
+    for name, columns in {**COLUMNS, IMPORT_TABLE: IMPORT_COLUMNS}.items():
         if frappe.db.db_type == "sqlite":
             columns = columns.replace("datetime(6)", "timestamp")
             options = ""

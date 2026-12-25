@@ -197,7 +197,6 @@
 <script setup lang="ts">
 import { createReusableTemplate } from '@vueuse/core'
 import { Button, Checkbox, Divider } from 'frappe-ui'
-import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
@@ -224,6 +223,7 @@ import {
   UNIFIED_THREAD_ROUTE,
 } from '@/apps/mail/utils/unifiedFolders'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { NamedIcon } from '@/platform/named-icon'
 
 const { thread, threads, threadsLoading, canGoNext, remindable, locked } = defineProps<{
   thread: Mail[]
@@ -518,7 +518,7 @@ const moveToOptions = computed(() =>
 
 const getMailboxOption = (mailbox: MailboxData, emitName: 'moveThread') => ({
   label: getMailboxName(mailbox),
-  icon: h(Icon, { name: getIcon(mailbox), class: FOLDER_ICON_COLOR_MAP[mailbox.color!] }),
+  icon: h(NamedIcon, { name: getIcon(mailbox), class: FOLDER_ICON_COLOR_MAP[mailbox.color!] }),
   onClick: () => emit(emitName, mailbox.id),
 })
 

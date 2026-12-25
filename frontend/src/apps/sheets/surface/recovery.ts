@@ -122,12 +122,12 @@ async function engineSheets(
   draft: unknown,
   isDayFirst: boolean,
 ): Promise<Record<string, Cells>> {
-  const [{ default: init }, { createWorkbook }, { base64ToBytes }] = await Promise.all([
-    import('@ironcalc/wasm'),
+  const [{ loadEngine }, { createWorkbook }, { base64ToBytes }] = await Promise.all([
+    import('@/apps/sheets/core/load-engine'),
     import('@/apps/sheets/core/workbook'),
     import('@/apps/sheets/core/snapshot-codec'),
   ])
-  await init()
+  await loadEngine()
   const book = createWorkbook({ loadBytes: base64ToBytes(engine) })
   const sheets: Record<string, Cells> = {}
   for (const name of book.getSheets()) {

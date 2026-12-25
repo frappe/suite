@@ -117,7 +117,7 @@ would reuse some of its tables.
 - [**Frappe Framework**](https://github.com/frappe/frappe): Provides the database, authentication, permissions, realtime events, and APIs shared by Drive, Writer, Sheets, Slides, Meet, Mail, and Calendar.
 - [**Frappe UI**](https://github.com/frappe/frappe-ui): Power the interface and reusable components across every Suite product.
 - [**Yjs**](https://github.com/yjs/yjs): Keeps documents in Writer and spreadsheets in Sheets synchronized during realtime collaboration.
-- [**mediasoup**](https://github.com/versatica/mediasoup): Powers Meet's WebRTC selective forwarding unit for group video calls.
+- [**Flock**](https://github.com/frappe/flock): Carries Meet's audio, video, screen sharing, recordings and captions.
 
 ## Migrating from the Standalone Apps
 
@@ -198,9 +198,9 @@ To create a production build instead:
 bench build --app suite
 ```
 
-#### Meet SFU
+#### Meet calls
 
-Meet requires a separate mediasoup SFU server for video calls. Follow the [Frappe Meet SFU setup guide](suite/meet/sfu-server/README.md) to configure and run it.
+Meet carries calls over [Flock](https://github.com/frappe/flock). Connect the site to Suite Cloud, which supplies the Flock connection; without it, Meet cannot start calls.
 
 ### Code coverage
 
@@ -216,11 +216,8 @@ through the real package and icon resolvers.
 From the bench directory, run
 `COVERAGE_RCFILE="$PWD/apps/suite/.coveragerc" bench --site <test-site> run-tests --app suite --coverage`.
 Frappe writes `sites/coverage.xml`; Suite's config enables branch coverage and
-excludes test code from the report. CI uploads both reports and the trusted
-`coverage-report.yml` workflow updates the PR description. Missing reports remain
-unavailable; deltas use the latest successful scheduled run on the base branch.
-Exclusion changes also change the denominator, so old baseline percentages may
-not be comparable until a new baseline is collected.
+excludes test code from the report. CI uploads both reports from runs outside
+pull requests, which run without coverage.
 
 ### Releasing
 

@@ -22,7 +22,7 @@
           class="mr-3 flex shrink-0 items-center justify-center text-ink-gray-7"
           :class="roomy ? 'size-5' : 'size-4'"
         >
-          <Icon
+          <NamedIcon
             :name="suggestion.icon"
             :class="[roomy ? 'size-5' : 'size-4', suggestion.iconClass]"
           />
@@ -39,9 +39,10 @@
 
 <script setup lang="ts">
 import { Avatar } from 'frappe-ui'
-import { CommandPaletteGroup, CommandPaletteItem, Icon } from 'frappe-ui/experimental'
+import { CommandPaletteGroup, CommandPaletteItem } from 'frappe-ui/experimental'
 
 import ContactOption from '@/apps/mail/components/Controls/ContactOption.vue'
+import { NamedIcon } from '@/platform/named-icon'
 
 import type { MailContactSuggestion, MailFilterSuggestion } from './types'
 
