@@ -1,4 +1,5 @@
-# Temporary: Drive's runners with a benchmark image. No runner waits for the next of Docker's five-second checks.
+# Temporary: Drive's runners with a benchmark image. No runner waits for the next of Docker's five-second checks,
+# and the workspace is the image's, which has the packages in it.
 githubConfigUrl: https://github.com/frappe/suite
 githubConfigSecret: arc-github-app
 
@@ -73,8 +74,6 @@ template:
             cpu: "10"
             memory: 13Gi
         volumeMounts:
-          - name: work
-            mountPath: /home/runner/_work
           - name: dind-sock
             mountPath: /var/run
           - name: dshm

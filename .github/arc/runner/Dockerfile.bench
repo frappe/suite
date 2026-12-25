@@ -16,7 +16,7 @@ ARG STALWART_CLI=v1.0.12
 ARG SUITE_SHA
 ENV SUITE_SHA=${SUITE_SHA}
 RUN sudo install -d -o runner -g runner /opt/ci /opt/ci/bin /out \
-    && mkdir -p /home/runner/pilot/.ci/mariadb \
+    && mkdir -p /home/runner/pilot/.ci/mariadb /home/runner/_work/suite/suite \
     && sudo apt-get update -qq \
     && sudo apt-get install -y -qq --no-install-recommends docker-compose-v2 \
     && sudo rm -rf /var/lib/apt/lists/* \

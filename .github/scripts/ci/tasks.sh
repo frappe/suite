@@ -34,6 +34,12 @@ task() {
   ) &
 }
 
+# The checkout into the bench, without the frontend's packages, which the workspace may hold and nothing there reads.
+copy_suite() {
+  mkdir -p "$bench/apps/suite"
+  find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -name node_modules -exec cp -a -t "$bench/apps/suite" {} +
+}
+
 settled() { until [[ -e "$tasks_dir/$1.done" || -e "$tasks_dir/$1.failed" ]]; do sleep 0.1; done; }
 
 finish() {

@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # Install the frontend's packages. The runner images carry a corepack pnpm that asks before it downloads.
-# install-node-modules.sh where: print where our runner image has the ones of this lockfile.
+# install-node-modules.sh lock: print what decides the packages. Our runner image has them in place, with that beside them.
 set -euo pipefail
-baked="/opt/ci/modules/$(cat pnpm-lock.yaml pnpm-workspace.yaml | sha256sum | cut -c1-16)"
-if [[ "${1:-}" == where ]]; then echo "$baked"; exit; fi
-if [[ -d "$baked" && "$PWD" == "$HOME/_work/suite/suite" ]]; then
-  ln -sfn "$baked/node_modules" node_modules
-  cp -a "$baked/collab-client" frontend/packages/collab-client/node_modules
-  # Before every script pnpm would install again, because the packages are behind a link.
+lock="$(cat pnpm-lock.yaml pnpm-workspace.yaml | sha256sum | cut -c1-16)"
+if [[ "${1:-}" == lock ]]; then echo "$lock"; exit; fi
+if [[ "$(cat node_modules/.baked 2> /dev/null)" == "$lock" ]]; then
+  # The image leaves out pnpm's store, without which pnpm would install again before every script.
   echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
   exit
 fi

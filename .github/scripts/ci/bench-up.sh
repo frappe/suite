@@ -19,7 +19,7 @@ mdb() { start_mariadb mariadb:10.6 "$snapshot/data"; wait_for_mariadb || { cat "
 
 suite() {
   rm -rf "$bench/apps/suite"
-  cp -a "$GITHUB_WORKSPACE" "$bench/apps/suite"
+  copy_suite
   cd "$bench"
   uv pip install --quiet --python env/bin/python -e apps/suite
   record_impact
@@ -67,8 +67,10 @@ frappe_site() {
 e2e_deps() {
   local seeded="$HOME/pilot/.ci/e2e"
   cd "$GITHUB_WORKSPACE/e2e"
+  # Our runner image has them in place.
+  if cmp -s yarn.lock node_modules/.baked; then return; fi
   if cmp -s yarn.lock "$seeded/yarn.lock"; then
-    ln -s "$seeded/node_modules" node_modules
+    mv "$seeded/node_modules" .
   else
     yarn install --frozen-lockfile --non-interactive
   fi

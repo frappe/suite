@@ -20,7 +20,7 @@ frappe_head() {
 
 suite() {
   rm -rf "$bench/apps/suite"
-  cp -a "$GITHUB_WORKSPACE" "$bench/apps/suite"
+  copy_suite
   cd "$bench"
   uv pip install --quiet --python env/bin/python -e apps/suite
   record_impact
