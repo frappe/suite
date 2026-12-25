@@ -788,6 +788,7 @@ jobs:
                 --test-reporter=spec --test-reporter-destination=stdout \
                 --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
                 suite/meet/type-policy/check.test.mjs
+              pnpm test:fonts
               pnpm test:anti-slop
               pnpm check:contract
               pnpm check:import-boundaries

@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { brotliDecompressSync } from 'node:zlib'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const interFonts = path.join(root, 'frontend/src/platform/fonts')
+const frappeUiFonts = path.join(root, 'node_modules/frappe-ui/src/fonts/Inter')
+const CMAP = 0
+const GLYF_AND_LOCA = [10, 11]
+const CUSTOM_TAG = 63
+
+/** The bytes of a WOFF2 file's `cmap` table, which the format stores as it was. */
+function cmapTable(file) {
+  const font = readFileSync(file)
+  const tables = font.readUInt16BE(12)
+  let at = 48
+  const packedLength = () => {
+    let length = 0
+    let byte
+    do {
+      byte = font[at++]
+      length = length * 128 + (byte & 127)
+    } while (byte & 128)
+    return length
+  }
+  let start = 0
+  let cmap
+  for (let index = 0; index < tables; index++) {
+    const flags = font[at++]
+    const tag = flags & 63
+    if (tag === CUSTOM_TAG) at += 4
+    let length = packedLength()
+    const isPlain = GLYF_AND_LOCA.includes(tag) ? flags >> 6 === 3 : flags >> 6 === 0
+    if (!isPlain) length = packedLength()
+    if (tag === CMAP) cmap = [start, start + length]
+    start += length
+  }
+  const data = brotliDecompressSync(font.subarray(at, at + font.readUInt32BE(20)))
+  return data.subarray(...cmap)
+}
+
+function charactersIn(file) {
+  const cmap = cmapTable(file)
+  const found = new Set()
+  for (let index = 0; index < cmap.readUInt16BE(2); index++) {
+    const table = cmap.subarray(cmap.readUInt32BE(8 + index * 8))
+    const format = table.readUInt16BE(0)
+    if (format === 12) {
+      for (let group = 0; group < table.readUInt32BE(12); group++) {
+        const at = 16 + group * 12
+        for (let c = table.readUInt32BE(at); c <= table.readUInt32BE(at + 4); c++) found.add(c)
+      }
+    } else if (format === 4) {
+      const size = table.readUInt16BE(6)
+      for (let segment = 0; segment < size; segment += 2) {
+        const end = table.readUInt16BE(14 + segment)
+        const start = table.readUInt16BE(16 + size + segment)
+        const delta = table.readUInt16BE(16 + size * 2 + segment)
+        const offsetAt = 16 + size * 3 + segment
+        const offset = table.readUInt16BE(offsetAt)
+        for (let c = start; c <= end && c < 0xffff; c++) {
+          const glyph = offset
+            ? table.readUInt16BE(offsetAt + offset + (c - start) * 2)
+            : (c + delta) & 0xffff
+          if (glyph) found.add(c)
+        }
+      }
+    }
+  }
+  return found
+}
+
+function charactersOf(range) {
+  const found = new Set()
+  for (const [, first, last = first] of range.matchAll(/U\+([0-9A-F]+)(?:-([0-9A-F]+))?/gi))
+    for (let c = parseInt(first, 16); c <= parseInt(last, 16); c++) found.add(c)
+  return found
+}
+
+function rulesIn(css) {
+  return css.match(/@font-face\s*\{[^}]*\}/g).map((rule) => {
+    const value = (name) => rule.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim()
+    return {
+      face: `${value('font-family')} ${value('font-style')}`,
+      url: rule.match(/url\(['"]?([^'")?]+)/)[1],
+      characters: charactersOf(value('unicode-range') ?? 'U+0-10FFFF'),
+    }
+  })
+}
+
+const sheets = [
+  ['frontend/src/platform/fonts/inter.css', (url) => path.join(interFonts, url)],
+  [
+    'frontend/src/apps/writer/styles/fontFaces.css',
+    (url) => path.join(root, url.replace('/assets/suite/', 'suite/public/')),
+  ],
+]
+
+for (const [sheet, fileOf] of sheets) {
+  test(`${sheet} sends each character to the one file that draws it`, () => {
+    const seen = new Map()
+    for (const { face, url, characters } of rulesIn(readFileSync(path.join(root, sheet), 'utf8'))) {
+      assert.deepEqual(characters, charactersIn(fileOf(url)), url)
+      const others = seen.get(face) ?? new Set()
+      const repeated = [...characters].filter((character) => others.has(character))
+      assert.deepEqual(repeated, [], `${url} repeats characters of ${face}`)
+      seen.set(face, new Set([...others, ...characters]))
+    }
+  })
+}
+
+test("the interface font draws every character frappe-ui's own rules use it for", () => {
+  const covered = (css, fileOf) => {
+    const faces = {}
+    for (const { face, url, characters } of rulesIn(css)) {
+      faces[face] ??= new Set()
+      for (const character of charactersIn(fileOf(url)))
+        if (characters.has(character)) faces[face].add(character)
+    }
+    return faces
+  }
+  const read = (folder) => readFileSync(path.join(folder, 'inter.css'), 'utf8')
+  const theirs = covered(read(frappeUiFonts), (url) => path.join(frappeUiFonts, url))
+  const ours = covered(read(interFonts), (url) => path.join(interFonts, url))
+
+  assert.ok(Object.keys(theirs).length > 0)
+  for (const [face, characters] of Object.entries(theirs)) {
+    const missing = [...characters].filter((character) => !ours[face]?.has(character))
+    assert.deepEqual(missing, [], `${face} misses characters: run scripts/subset-fonts.py inter`)
+  }
+})
