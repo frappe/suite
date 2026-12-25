@@ -33,9 +33,13 @@ jobs:
       - &affected
         name: What the change reaches
         run: node .github/scripts/ci/impact/affected.mjs
-      - run: bash .github/scripts/ci/checks.sh
-        env:
-          CHECKS: python_tools ruff ci_scripts dependencies
+      - &python-slot
+        id: python-slot
+        run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'python' }} | grep python | tee -a "$GITHUB_OUTPUT" || true
+      # A small change leaves a runner idle that does this in half the time.
+      - &python-checks
+        if: steps.python-slot.outputs.python
+        run: CHECKS="python_tools ruff ci_scripts dependencies" bash .github/scripts/ci/checks.sh
 
   types:
     name: Types
@@ -160,13 +164,15 @@ jobs:
       - *checkout
       - *node
       - uses: ./.github/actions/runtime
-      - *affected
+      # The other jobs wait for the build, so it goes ahead of restoring a bench for this job's own tests.
+      - parallel:
+          - *affected
+          - run: bash .github/scripts/ci/install-node-modules.sh
       - &slot
         id: slot
         run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'arm' }} | tee -a "$GITHUB_OUTPUT"
-      # The other jobs wait for the build, so it goes ahead of restoring a bench for this job's own tests.
       - parallel:
-          - run: bash .github/scripts/ci/install-node-modules.sh && bash .github/scripts/ci/share-build.sh
+          - run: bash .github/scripts/ci/share-build.sh
           - &seed
             id: seed
             if: steps.slot.outputs.suite || steps.slot.outputs.checks
@@ -234,6 +240,8 @@ jobs:
       - *affected
       - *slot
       - *lint-slot
+      - *python-slot
+      - *python-checks
       - *lint-cache
       - if: steps.lint-slot.outputs.lint
         run: bash .github/scripts/ci/install-node-modules.sh && CHECKS="oxlint eslint formatting" bash .github/scripts/ci/checks.sh
@@ -277,6 +285,12 @@ jobs:
               path: ~/.cache/bench-sites
               key: bench-sites-v1-suite-x86_64-newest
               restore-keys: bench-sites-v1-suite-x86_64-
+          - id: early-bundles
+            uses: actions/cache/restore@v6
+            with:
+              path: ~/.cache/suite-bundles
+              key: bundles-v3-newest
+              restore-keys: bundles-v3-
       - uses: ./.github/actions/runtime
       - *affected
       - id: slot
@@ -285,6 +299,7 @@ jobs:
       - run: |
           [[ "${{ steps.early-mariadb.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.mariadb }}" ]] || rm -rf ~/.cache/mariadb
           [[ "${{ steps.early-sites.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.sites }}" ]] || rm -rf ~/.cache/bench-sites
+          [[ "${{ steps.early-bundles.outputs.cache-matched-key }}" == "${{ steps.keys.outputs.exact_bundles }}" ]] || rm -rf ~/.cache/suite-bundles
       - parallel:
           - if: steps.keys.outputs.mariadb && steps.early-mariadb.outputs.cache-matched-key != steps.keys.outputs.mariadb
             uses: actions/cache@v6

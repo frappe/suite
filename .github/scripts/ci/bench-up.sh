@@ -101,8 +101,11 @@ build() {
 
 assets() {
   [[ "${BUILD:-}" != 1 ]] || return 0
-  local name
-  for name in ${ASSETS:-}; do
+  local name names="${ASSETS:-}" cached="$HOME/.cache/suite-bundles/bundles.tar.xz"
+  if [[ -n "${BUNDLES_FROM_BUILD:-}" && -n "$names" ]]; then
+    if [[ -f "$cached" ]]; then tar -C "$bench/apps/suite" -xJf "$cached"; else names="$names bundles"; fi
+  fi
+  for name in $names; do
     python3 "$here/artifact.py" get "$name" "$RUNNER_TEMP/$name"
     tar -C "$bench/apps/suite" -xzf "$RUNNER_TEMP/$name/$name.tar.gz"
   done | tee "$RUNNER_TEMP/assets.log"

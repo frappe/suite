@@ -4,4 +4,4 @@ set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 built="$HOME/.cache/assets"
 SUITE_MERGE_CHUNKS_BELOW_KB=150 bash "$here/build.sh" "$built"
-printf '%s\n' assets noise | xargs -P 2 -I '{}' python3 "$here/artifact.py" put '{}' "$built/{}.tar.gz"
+printf '%s\n' assets noise ${BUNDLES_FROM_BUILD:+bundles} | xargs -P 3 -I '{}' python3 "$here/artifact.py" put '{}' "$built/{}.tar.gz"
