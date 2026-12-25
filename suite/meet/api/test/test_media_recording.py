@@ -301,6 +301,34 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.assertEqual(len(self.files("Original Transcript.txt")), 1)
         self.assertEqual([c.args[1] for c in platform.call_args_list], ["transcription/ack"])
 
+    def test_saved_captures_carry_the_start_time_on_a_site_outside_utc(self):
+        original_zone = frappe.db.get_single_value("System Settings", "time_zone")
+        self.addCleanup(frappe.clear_cache, doctype="System Settings")
+        self.addCleanup(frappe.db.set_single_value, "System Settings", "time_zone", original_zone)
+        started_ms = 1_798_147_800_000
+        for zone, local_start in (
+            ("Asia/Kolkata", "2026-12-25 03-00"),
+            ("America/New_York", "2026-12-24 16-30"),
+        ):
+            with self.subTest(zone=zone):
+                frappe.db.set_single_value("System Settings", "time_zone", zone)
+                frappe.clear_cache(doctype="System Settings")
+                self.capture = uuid4().hex
+                self.deliver(self.event(started_ms=started_ms))
+                self.deliver(
+                    self.event(type="transcription_completed", started_ms=started_ms),
+                    transcript={"text": "Avery: Good morning.", "state": "complete"},
+                )
+
+                for title in ("Recording.mp4", "Original Transcript.txt"):
+                    [file] = self.files(title)
+                    folder = frappe.db.get_value("Drive Node", file.parent_node, "title")
+                    self.assertEqual(folder, f"Weekly sync - {local_start} - {self.capture[:10]}")
+                    with self.set_user(OWNER):
+                        self.assertEqual(
+                            drive.get_node(file.name)["content_modified"], "2026-12-24T21:30:00Z"
+                        )
+
     def test_a_transcript_that_can_never_be_stored_is_recorded_as_failed_and_acknowledged(self):
         for transcript in (
             {"text": "  ", "state": "complete"},
