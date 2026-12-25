@@ -113,6 +113,13 @@ test('the build refuses to drop a module imported only for its effect', async (t
   }
 })
 
+test('an unused module is dropped when the source folder is a Windows path', () => {
+  const { moduleSideEffects } =
+    appSideEffects('C:\\suite\\src').config().build.rollupOptions.treeshake
+  assert.equal(moduleSideEffects('C:/suite/src/unused.ts'), false)
+  assert.equal(moduleSideEffects('C:/suite/src/main.ts'), undefined)
+})
+
 test('a gzipped asset unpacks to the original bytes', async (t) => {
   const engine = 'wasm '.repeat(2000)
   const output = await bundle(
