@@ -68,7 +68,7 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 - Authenticate worker access to source audio and result delivery. Restrict each operation to its authorized site and capture.
 - Isolate sites' jobs, source audio, and results even though workers and queue capacity are shared.
 - Knowledge of another site's room, job, capture, or file identifier must not grant access to its audio or Transcript.
-- Do not collect meeting speech, transcript content, or credentials in operational logs or metrics. Follow the existing [observability conventions](../../suite/meet/observability/README.md).
+- Do not collect meeting speech, transcript content, or credentials in operational logs or metrics.
 
 ## Observability
 
