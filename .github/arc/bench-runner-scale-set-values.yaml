@@ -18,7 +18,7 @@ template:
     automountServiceAccountToken: false
     initContainers:
       - name: init-dind-externals
-        image: ghcr.io/frappe/suite-actions-runner:benchmark-IMAGE_SHA
+        image: ghcr.io/frappe/suite-actions-runner:benchmark-5bf3e7b3c399a1d4b65b102a544fdc3d9186eece
         imagePullPolicy: IfNotPresent
         command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
         volumeMounts:
@@ -57,7 +57,7 @@ template:
             mountPath: /home/runner/externals
     containers:
       - name: runner
-        image: ghcr.io/frappe/suite-actions-runner:benchmark-IMAGE_SHA
+        image: ghcr.io/frappe/suite-actions-runner:benchmark-5bf3e7b3c399a1d4b65b102a544fdc3d9186eece
         imagePullPolicy: IfNotPresent
         command: ["/home/runner/run.sh"]
         env:

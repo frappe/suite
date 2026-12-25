@@ -1,0 +1,50 @@
+name: Exp image smoke test
+# Runs the benchmark image on GitHub's machines, to find its faults before the box has it.
+on:
+  push:
+    branches: ["exp/smoke"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [frontend, backend, mail, meet]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          cat > /tmp/smoke.sh <<'S'
+          set -euo pipefail
+          mkdir -p ~/_work/suite/suite /tmp/r; cd ~/_work/suite/suite
+          export GITHUB_WORKSPACE=$PWD RUNNER_TEMP=/tmp/r GITHUB_ENV=/tmp/r/env GITHUB_PATH=/tmp/r/path GITHUB_OUTPUT=/tmp/r/out
+          touch $GITHUB_ENV $GITHUB_PATH
+          ci=.github/scripts/ci
+          step() { echo "== $*"; local t=$EPOCHREALTIME; "$@"; awk -v a=$t -v b=$EPOCHREALTIME 'BEGIN{printf "== took %.1fs\n", b-a}'; }
+          step bash /opt/ci/checkout.sh
+          git log --oneline -2
+          case "$PART" in
+            frontend)
+              step bash $ci/install-node-modules.sh; set -a; source $GITHUB_ENV; set +a
+              step env CHECKS="typecheck typecheck_sheets untranslated" TYPECHECK_SHARES=1 bash $ci/checks.sh
+              step env CHECKS="oxlint eslint formatting" bash $ci/checks.sh
+              printf '*\n' > /tmp/r/units; step env UNITS=/tmp/r/units bash $ci/unit-tests.sh 1/1 ;;
+            backend)
+              bash $ci/site-keys.sh | bash $ci/baked.sh
+              step bash $ci/backend.sh
+              cd ~/pilot/benches/frappe-bench; export PATH="$HOME/pilot/bin:$PATH"
+              step pilot frappe --site test_site run-tests --app suite --module suite.drive.tests.test_access ;;
+            mail)
+              bash $ci/site-keys.sh | bash $ci/baked.sh
+              step bash $ci/mail.sh ;;
+            meet)
+              bash $ci/site-keys.sh meet | bash $ci/baked.sh
+              ASSETS="" BROWSERS=chromium-shell MEET_E2E_BACKEND=flock SITE_CONFIG='{"allow_tests":true,"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"suite.localhost","suite_cloud_secret":"e2e"}' step bash $ci/bench-up.sh
+              (cd e2e && node -e 'const {chromium}=require("@playwright/test");(async()=>{const b=await chromium.launch();console.log("browser",b.version());await b.close()})()') ;;
+          esac
+          S
+          docker run --rm --network host --shm-size 2g -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
+            -v /tmp/smoke.sh:/tmp/smoke.sh:ro -e PART=${{ matrix.part }} -e PLAYWRIGHT_BROWSERS_PATH=/home/runner/pilot/.ci/browsers -e CI=true -e GITHUB_SHA -e GITHUB_REPOSITORY \
+            ghcr.io/frappe/suite-actions-runner:benchmark-5bf3e7b3c399a1d4b65b102a544fdc3d9186eece bash /tmp/smoke.sh
