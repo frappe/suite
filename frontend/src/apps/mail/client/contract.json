@@ -13214,22 +13214,6 @@
                 "title": "Failure",
                 "type": "string"
               },
-              "folders_created": {
-                "title": "Folders Created",
-                "type": "integer"
-              },
-              "messages_copied": {
-                "title": "Messages Copied",
-                "type": "integer"
-              },
-              "messages_skipped": {
-                "title": "Messages Skipped",
-                "type": "integer"
-              },
-              "messages_failed": {
-                "title": "Messages Failed",
-                "type": "integer"
-              },
               "results": {
                 "items": {
                   "$ref": "#/$defs/Result"
@@ -13297,10 +13281,6 @@
               "status",
               "stage",
               "failure",
-              "folders_created",
-              "messages_copied",
-              "messages_skipped",
-              "messages_failed",
               "results",
               "progress",
               "messages_found",
@@ -13316,12 +13296,15 @@
             "type": "object"
           },
           "Result": {
-            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
             "properties": {
               "type": {
                 "enum": [
+                  "Mailboxes",
                   "Emails",
+                  "Calendars",
                   "Calendar events",
+                  "Address books",
                   "Contact cards",
                   "Sieve scripts"
                 ],
@@ -13482,22 +13465,6 @@
                 "title": "Failure",
                 "type": "string"
               },
-              "folders_created": {
-                "title": "Folders Created",
-                "type": "integer"
-              },
-              "messages_copied": {
-                "title": "Messages Copied",
-                "type": "integer"
-              },
-              "messages_skipped": {
-                "title": "Messages Skipped",
-                "type": "integer"
-              },
-              "messages_failed": {
-                "title": "Messages Failed",
-                "type": "integer"
-              },
               "results": {
                 "items": {
                   "$ref": "#/$defs/Result"
@@ -13565,10 +13532,6 @@
               "status",
               "stage",
               "failure",
-              "folders_created",
-              "messages_copied",
-              "messages_skipped",
-              "messages_failed",
               "results",
               "progress",
               "messages_found",
@@ -13584,12 +13547,15 @@
             "type": "object"
           },
           "Result": {
-            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
             "properties": {
               "type": {
                 "enum": [
+                  "Mailboxes",
                   "Emails",
+                  "Calendars",
                   "Calendar events",
+                  "Address books",
                   "Contact cards",
                   "Sieve scripts"
                 ],
@@ -13764,12 +13730,15 @@
       "output": {
         "$defs": {
           "Result": {
-            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
             "properties": {
               "type": {
                 "enum": [
+                  "Mailboxes",
                   "Emails",
+                  "Calendars",
                   "Calendar events",
+                  "Address books",
                   "Contact cards",
                   "Sieve scripts"
                 ],
@@ -13846,22 +13815,6 @@
             "title": "Failure",
             "type": "string"
           },
-          "folders_created": {
-            "title": "Folders Created",
-            "type": "integer"
-          },
-          "messages_copied": {
-            "title": "Messages Copied",
-            "type": "integer"
-          },
-          "messages_skipped": {
-            "title": "Messages Skipped",
-            "type": "integer"
-          },
-          "messages_failed": {
-            "title": "Messages Failed",
-            "type": "integer"
-          },
           "results": {
             "items": {
               "$ref": "#/$defs/Result"
@@ -13929,10 +13882,6 @@
           "status",
           "stage",
           "failure",
-          "folders_created",
-          "messages_copied",
-          "messages_skipped",
-          "messages_failed",
           "results",
           "progress",
           "messages_found",
@@ -13994,12 +13943,15 @@
       "output": {
         "$defs": {
           "Result": {
-            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
             "properties": {
               "type": {
                 "enum": [
+                  "Mailboxes",
                   "Emails",
+                  "Calendars",
                   "Calendar events",
+                  "Address books",
                   "Contact cards",
                   "Sieve scripts"
                 ],
@@ -14076,22 +14028,6 @@
             "title": "Failure",
             "type": "string"
           },
-          "folders_created": {
-            "title": "Folders Created",
-            "type": "integer"
-          },
-          "messages_copied": {
-            "title": "Messages Copied",
-            "type": "integer"
-          },
-          "messages_skipped": {
-            "title": "Messages Skipped",
-            "type": "integer"
-          },
-          "messages_failed": {
-            "title": "Messages Failed",
-            "type": "integer"
-          },
           "results": {
             "items": {
               "$ref": "#/$defs/Result"
@@ -14159,10 +14095,6 @@
           "status",
           "stage",
           "failure",
-          "folders_created",
-          "messages_copied",
-          "messages_skipped",
-          "messages_failed",
           "results",
           "progress",
           "messages_found",
@@ -14213,12 +14145,15 @@
       "output": {
         "$defs": {
           "Result": {
-            "description": "What became of the items of one type: copied, already in the account, or left behind.",
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
             "properties": {
               "type": {
                 "enum": [
+                  "Mailboxes",
                   "Emails",
+                  "Calendars",
                   "Calendar events",
+                  "Address books",
                   "Contact cards",
                   "Sieve scripts"
                 ],
@@ -14295,22 +14230,6 @@
             "title": "Failure",
             "type": "string"
           },
-          "folders_created": {
-            "title": "Folders Created",
-            "type": "integer"
-          },
-          "messages_copied": {
-            "title": "Messages Copied",
-            "type": "integer"
-          },
-          "messages_skipped": {
-            "title": "Messages Skipped",
-            "type": "integer"
-          },
-          "messages_failed": {
-            "title": "Messages Failed",
-            "type": "integer"
-          },
           "results": {
             "items": {
               "$ref": "#/$defs/Result"
@@ -14378,10 +14297,6 @@
           "status",
           "stage",
           "failure",
-          "folders_created",
-          "messages_copied",
-          "messages_skipped",
-          "messages_failed",
           "results",
           "progress",
           "messages_found",

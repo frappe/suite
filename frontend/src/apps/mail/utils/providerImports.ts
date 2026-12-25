@@ -2,7 +2,9 @@ import { api, type OutputOf } from '@/api'
 import { translate as __ } from '@/platform/translation'
 
 export type ProviderImport = OutputOf<typeof api.mail.providerImports.start>
-type Item = ProviderImport['results'][number]['type']
+type Result = ProviderImport['results'][number]
+type Holder = Extract<Result['type'], 'Mailboxes' | 'Calendars' | 'Address books'>
+type Item = Exclude<Result['type'], Holder>
 
 export const SOURCE_OPTIONS: { label: string; value: ProviderImport['source'] }[] = [
   { label: __('Mail'), value: 'IMAP' },
@@ -23,8 +25,12 @@ const COUNTED: Record<Item, (count: number) => string> = {
     count === 1 ? __('1 filter') : __('{0} filters', [count.toLocaleString()]),
 }
 
+export function broughtItems(row: Pick<ProviderImport, 'results'>) {
+  return row.results.filter((result): result is Result & { type: Item } => result.type in COUNTED)
+}
+
 export function countedItems(row: Pick<ProviderImport, 'results'>, count: 'copied' | 'failed') {
-  const parts = row.results
+  const parts = broughtItems(row)
     .filter((result) => result[count] > 0)
     .map((result) => COUNTED[result.type](result[count]))
   return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(parts)

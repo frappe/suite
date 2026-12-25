@@ -1,6 +1,5 @@
 """The work of one provider import: read from the source, write into the account, record the end."""
 
-import json
 import os
 import shutil
 import subprocess
@@ -15,7 +14,7 @@ from frappe.model.document import Document
 from frappe.utils import add_days, add_to_date, now_datetime
 from frappe.utils.password import remove_encrypted_password
 
-from suite.mail.provider_import import ITEMS, Result, uploads, vandelay
+from suite.mail.provider_import import ITEMS, RESULT_DOCTYPE, Result, uploads, vandelay
 from suite.mail.provider_import.sources import FILE_SOURCES, Source
 
 DOCTYPE = "Provider Import"
@@ -40,10 +39,6 @@ class Outcome:
     """How a transfer ended. ``failure`` is None when every item reached the account."""
 
     failure: Failure | None = None
-    folders_created: int = 0
-    messages_copied: int = 0
-    messages_skipped: int = 0
-    messages_failed: int = 0
     results: tuple[Result, ...] = ()
     log: str = ""
 
@@ -96,16 +91,10 @@ def transfer(doc: Document, deadline: float) -> Outcome:
     written = write_into_account(doc, source, path, deadline)
     if written.status not in ENDED:
         return Outcome(failure="Unexpected", log=written.output)
-    results = get_results(read, written)
-    mail = next((result for result in results if result["type"] == "Emails"), None)
     partial = vandelay.ExitStatus.PARTIAL in (read.status, written.status)
     return Outcome(
         failure="Incomplete" if partial else None,
-        folders_created=written.count("Mailboxes", "Created"),
-        messages_copied=mail["copied"] if mail else 0,
-        messages_skipped=mail["skipped"] if mail else 0,
-        messages_failed=mail["failed"] if mail else 0,
-        results=results,
+        results=get_results(read, written),
         log=f"{read.output}\n{written.output}" if partial else "",
     )
 
@@ -121,7 +110,7 @@ def prepare_source(doc: Document, directory: str) -> Source:
 
 
 def get_results(read: vandelay.Run, written: vandelay.Run) -> tuple[Result, ...]:
-    """What became of each type of item the write reported, with what the read left behind."""
+    """What became of each kind of item the write reported, with what the read left behind."""
 
     return tuple(
         Result(
@@ -286,6 +275,7 @@ def finish(doc: Document, outcome: Outcome) -> None:
 
     if outcome.failure in (None, "File Refused") or doc.retries >= doc.max_retries:
         forget_source(doc.name)
+    replace_results(doc, outcome.results)
     record(
         doc,
         status="Failed" if outcome.failure else "Completed",
@@ -294,13 +284,19 @@ def finish(doc: Document, outcome: Outcome) -> None:
         estimated_end=None,
         progress=doc.progress if outcome.failure else 100,
         failure=outcome.failure or "",
-        folders_created=outcome.folders_created,
-        messages_copied=outcome.messages_copied,
-        messages_skipped=outcome.messages_skipped,
-        messages_failed=outcome.messages_failed,
-        results=json.dumps(outcome.results),
         log=outcome.log,
     )
+
+
+def replace_results(doc: Document, results: tuple[Result, ...]) -> None:
+    """Writes ``results`` in place of what an earlier run of the import recorded. ``record`` saves
+    no child rows, so they are written here, to be committed with it."""
+
+    frappe.db.delete(RESULT_DOCTYPE, {"parenttype": DOCTYPE, "parent": doc.name})
+    doc.set("results", [])
+    for result in results:
+        counts = {"copied": result["copied"], "skipped": result["skipped"], "failed": result["failed"]}
+        doc.append("results", {"item": result["type"], **counts}).db_insert()
 
 
 def record(doc: Document, **values: object) -> None:

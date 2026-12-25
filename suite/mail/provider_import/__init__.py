@@ -22,7 +22,9 @@ started over.
   messages found, read and written, and ``seconds_left`` for the step it is in, which is None
   until that step has a pace to go by. Only a mail server can be counted before it is read: any
   other source finds its messages as its read ends, and is halfway then.
-- A row that ended says in ``results`` what became of each type of item the import brought.
+- A row that ended says in ``results`` what became of each kind of item the import wrote, the
+  folders, calendars and address books it made included. The message counts are for mail alone,
+  and stay at nought for any other source.
 - A failed import is queued again by ``retry`` until its ``retries`` reach its ``max_retries``;
   ``retries_left`` says how many of those remain. Resuming it by hand starts the count over.
 - ``cancel`` ends an import that is queued or running, and commits so its job sees it. Nobody
@@ -35,8 +37,7 @@ started over.
 - ``run``, ``retry`` and ``expire`` are job entry points: they commit as they go.
 """
 
-import json
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, get_args
 
 import frappe
 from frappe import _
@@ -67,6 +68,7 @@ __all__ = [
 ]
 
 DOCTYPE = "Provider Import"
+RESULT_DOCTYPE = "Provider Import Result"
 FIELDS = (
     "name",
     "account",
@@ -76,11 +78,6 @@ FIELDS = (
     "status",
     "stage",
     "failure",
-    "folders_created",
-    "messages_copied",
-    "messages_skipped",
-    "messages_failed",
-    "results",
     "file",
     "progress",
     "messages_found",
@@ -92,15 +89,18 @@ FIELDS = (
     "creation",
     "completed_at",
 )
+RESULT_FIELDS = ("parent", "item", "copied", "skipped", "failed")
 
 
 Status = Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
-Item = Literal["Emails", "Calendar events", "Contact cards", "Sieve scripts"]
-ITEMS: tuple[Item, ...] = ("Emails", "Calendar events", "Contact cards", "Sieve scripts")
+Item = Literal[
+    "Mailboxes", "Emails", "Calendars", "Calendar events", "Address books", "Contact cards", "Sieve scripts"
+]
+ITEMS: tuple[Item, ...] = get_args(Item)
 
 
 class Result(TypedDict):
-    """What became of the items of one type: copied, already in the account, or left behind."""
+    """What became of the items of one kind: copied, already in the account, or left behind."""
 
     type: Item
     copied: int
@@ -117,10 +117,6 @@ class ProviderImport(TypedDict):
     status: str
     stage: str
     failure: str
-    folders_created: int
-    messages_copied: int
-    messages_skipped: int
-    messages_failed: int
     results: list[Result]
     progress: int
     messages_found: int
@@ -173,7 +169,7 @@ def get_imports(user: str, account: str) -> list[ProviderImport]:
     """The person's imports into ``account``, newest first."""
 
     rows = frappe.get_all(DOCTYPE, {"user": user, "account": account}, FIELDS, order_by="creation desc")
-    return [_shape(row) for row in rows]
+    return _shape_all(rows)
 
 
 def get_history(
@@ -202,7 +198,7 @@ def get_history(
         offset=max(start, 0),
         limit=max(1, min(page_length, 500)),
     )
-    return {"items": [_shape(row) for row in rows], "total": frappe.db.count(DOCTYPE, filters)}
+    return {"items": _shape_all(rows), "total": frappe.db.count(DOCTYPE, filters)}
 
 
 def start(
@@ -309,6 +305,17 @@ def _own(user: str, name: str) -> Document:
     return frappe.get_doc(DOCTYPE, name)
 
 
+def _shape_all(rows: list[frappe._dict]) -> list[ProviderImport]:
+    """``rows`` shaped, with the results of them all read at once."""
+
+    results: dict[str, list[frappe._dict]] = {row.name: [] for row in rows}
+    if rows:
+        filters = {"parenttype": DOCTYPE, "parent": ["in", list(results)]}
+        for result in frappe.get_all(RESULT_DOCTYPE, filters, RESULT_FIELDS, order_by="idx"):
+            results[result.parent].append(result)
+    return [_shape(frappe._dict(row, results=results[row.name])) for row in rows]
+
+
 def _shape(row: Document | frappe._dict) -> ProviderImport:
     completed_at = row.get("completed_at")
     estimated_end = row.get("estimated_end")
@@ -321,11 +328,15 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         status=row.get("status"),
         stage=row.get("stage") or "",
         failure=row.get("failure") or "",
-        folders_created=row.get("folders_created") or 0,
-        messages_copied=row.get("messages_copied") or 0,
-        messages_skipped=row.get("messages_skipped") or 0,
-        messages_failed=row.get("messages_failed") or 0,
-        results=_results(row),
+        results=[
+            Result(
+                type=result.get("item"),
+                copied=result.get("copied") or 0,
+                skipped=result.get("skipped") or 0,
+                failed=result.get("failed") or 0,
+            )
+            for result in row.get("results") or []
+        ],
         progress=int(row.get("progress") or 0),
         messages_found=row.get("messages_found") or 0,
         messages_read=row.get("messages_read") or 0,
@@ -341,20 +352,3 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         creation=str(row.get("creation")),
         completed_at=str(completed_at) if completed_at else None,
     )
-
-
-def _results(row: Document | frappe._dict) -> list[Result]:
-    """What became of each type of item. An import that ended before results were kept by type
-    brought mail alone, so its message counts stand for them."""
-
-    kept = row.get("results")
-    if kept:
-        return json.loads(kept) if isinstance(kept, str) else list(kept)
-    return [
-        Result(
-            type="Emails",
-            copied=row.get("messages_copied") or 0,
-            skipped=row.get("messages_skipped") or 0,
-            failed=row.get("messages_failed") or 0,
-        )
-    ]

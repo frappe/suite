@@ -24,14 +24,6 @@
   "column_written",
   "messages_written",
   "section_result",
-  "folders_created",
-  "column_copied",
-  "messages_copied",
-  "column_skipped",
-  "messages_skipped",
-  "column_failed",
-  "messages_failed",
-  "section_items",
   "results",
   "section_source",
   "source",
@@ -152,12 +144,13 @@
    "set_only_once": 1
   },
   {
-   "depends_on": "eval:!doc.__islocal",
+   "depends_on": "eval:!doc.__islocal && [\"IMAP\", \"Maildir\", \"Takeout\"].includes(doc.source)",
    "fieldname": "section_messages",
    "fieldtype": "Section Break",
-   "label": "Messages"
+   "label": "Message Progress"
   },
   {
+   "description": "The messages in the source. A mail server is counted before it is read; an archive once it is read.",
    "fieldname": "messages_found",
    "fieldtype": "Int",
    "label": "Messages Found",
@@ -170,6 +163,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Messages read from the source so far.",
    "fieldname": "messages_read",
    "fieldtype": "Int",
    "label": "Messages Read",
@@ -182,6 +176,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Messages copied into the account so far.",
    "fieldname": "messages_written",
    "fieldtype": "Int",
    "label": "Messages Written",
@@ -196,62 +191,12 @@
    "label": "Result"
   },
   {
-   "fieldname": "folders_created",
-   "fieldtype": "Int",
-   "label": "Folders Created",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_copied",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "messages_copied",
-   "fieldtype": "Int",
-   "label": "Messages Copied",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_skipped",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "Messages that were already in the account.",
-   "fieldname": "messages_skipped",
-   "fieldtype": "Int",
-   "label": "Messages Skipped",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_failed",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "messages_failed",
-   "fieldtype": "Int",
-   "label": "Messages Failed",
-   "no_copy": 1,
-   "non_negative": 1,
-   "read_only": 1
-  },
-  {
-   "depends_on": "eval:doc.results",
-   "fieldname": "section_items",
-   "fieldtype": "Section Break",
-   "label": "Items"
-  },
-  {
-   "description": "Per type of item: how many were copied, were already in the account, and failed.",
+   "description": "Each kind of item the import wrote: how many were copied, were in the account already, or failed.",
    "fieldname": "results",
-   "fieldtype": "JSON",
+   "fieldtype": "Table",
    "label": "Results",
    "no_copy": 1,
+   "options": "Provider Import Result",
    "read_only": 1
   },
   {
@@ -388,7 +333,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 17:00:00.000000",
+ "modified": "2026-12-25 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Provider Import",

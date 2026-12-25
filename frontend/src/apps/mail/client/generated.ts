@@ -4968,10 +4968,6 @@ export type GetProviderImportsOutputProviderImport = {
   status: string
   stage: string
   failure: string
-  folders_created: number
-  messages_copied: number
-  messages_skipped: number
-  messages_failed: number
   results: Array<GetProviderImportsOutputResult>
   progress: number
   messages_found: number
@@ -4985,7 +4981,14 @@ export type GetProviderImportsOutputProviderImport = {
 }
 
 export type GetProviderImportsOutputResult = {
-  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
   copied: number
   skipped: number
   failed: number
@@ -5029,10 +5032,6 @@ export type GetProviderImportHistoryOutputProviderImport = {
   status: string
   stage: string
   failure: string
-  folders_created: number
-  messages_copied: number
-  messages_skipped: number
-  messages_failed: number
   results: Array<GetProviderImportHistoryOutputResult>
   progress: number
   messages_found: number
@@ -5046,7 +5045,14 @@ export type GetProviderImportHistoryOutputProviderImport = {
 }
 
 export type GetProviderImportHistoryOutputResult = {
-  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
   copied: number
   skipped: number
   failed: number
@@ -5090,7 +5096,14 @@ const operationGetProviderImportHistory: PageRef<
 }
 
 export type StartProviderImportOutputResult = {
-  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
   copied: number
   skipped: number
   failed: number
@@ -5117,10 +5130,6 @@ export type StartProviderImportOutput = {
   status: string
   stage: string
   failure: string
-  folders_created: number
-  messages_copied: number
-  messages_skipped: number
-  messages_failed: number
   results: Array<StartProviderImportOutputResult>
   progress: number
   messages_found: number
@@ -5156,7 +5165,14 @@ const operationStartProviderImport: MutationRef<
 }
 
 export type ResumeProviderImportOutputResult = {
-  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
   copied: number
   skipped: number
   failed: number
@@ -5173,10 +5189,6 @@ export type ResumeProviderImportOutput = {
   status: string
   stage: string
   failure: string
-  folders_created: number
-  messages_copied: number
-  messages_skipped: number
-  messages_failed: number
   results: Array<ResumeProviderImportOutputResult>
   progress: number
   messages_found: number
@@ -5212,7 +5224,14 @@ const operationResumeProviderImport: MutationRef<
 }
 
 export type CancelProviderImportOutputResult = {
-  type: 'Emails' | 'Calendar events' | 'Contact cards' | 'Sieve scripts'
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
   copied: number
   skipped: number
   failed: number
@@ -5229,10 +5248,6 @@ export type CancelProviderImportOutput = {
   status: string
   stage: string
   failure: string
-  folders_created: number
-  messages_copied: number
-  messages_skipped: number
-  messages_failed: number
   results: Array<CancelProviderImportOutputResult>
   progress: number
   messages_found: number

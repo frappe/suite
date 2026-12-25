@@ -6586,10 +6586,6 @@ export const operationGetProviderImports: Validators<
               status: { title: 'Status', type: 'string' },
               stage: { title: 'Stage', type: 'string' },
               failure: { title: 'Failure', type: 'string' },
-              folders_created: { title: 'Folders Created', type: 'integer' },
-              messages_copied: { title: 'Messages Copied', type: 'integer' },
-              messages_skipped: { title: 'Messages Skipped', type: 'integer' },
-              messages_failed: { title: 'Messages Failed', type: 'integer' },
               results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
               progress: { title: 'Progress', type: 'integer' },
               messages_found: { title: 'Messages Found', type: 'integer' },
@@ -6616,10 +6612,6 @@ export const operationGetProviderImports: Validators<
               'status',
               'stage',
               'failure',
-              'folders_created',
-              'messages_copied',
-              'messages_skipped',
-              'messages_failed',
               'results',
               'progress',
               'messages_found',
@@ -6636,10 +6628,18 @@ export const operationGetProviderImports: Validators<
           },
           Result: {
             description:
-              'What became of the items of one type: copied, already in the account, or left behind.',
+              'What became of the items of one kind: copied, already in the account, or left behind.',
             properties: {
               type: {
-                enum: ['Emails', 'Calendar events', 'Contact cards', 'Sieve scripts'],
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
                 title: 'Type',
                 type: 'string',
               },
@@ -6718,10 +6718,6 @@ export const operationGetProviderImportHistory: Validators<
               status: { title: 'Status', type: 'string' },
               stage: { title: 'Stage', type: 'string' },
               failure: { title: 'Failure', type: 'string' },
-              folders_created: { title: 'Folders Created', type: 'integer' },
-              messages_copied: { title: 'Messages Copied', type: 'integer' },
-              messages_skipped: { title: 'Messages Skipped', type: 'integer' },
-              messages_failed: { title: 'Messages Failed', type: 'integer' },
               results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
               progress: { title: 'Progress', type: 'integer' },
               messages_found: { title: 'Messages Found', type: 'integer' },
@@ -6748,10 +6744,6 @@ export const operationGetProviderImportHistory: Validators<
               'status',
               'stage',
               'failure',
-              'folders_created',
-              'messages_copied',
-              'messages_skipped',
-              'messages_failed',
               'results',
               'progress',
               'messages_found',
@@ -6768,10 +6760,18 @@ export const operationGetProviderImportHistory: Validators<
           },
           Result: {
             description:
-              'What became of the items of one type: copied, already in the account, or left behind.',
+              'What became of the items of one kind: copied, already in the account, or left behind.',
             properties: {
               type: {
-                enum: ['Emails', 'Calendar events', 'Contact cards', 'Sieve scripts'],
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
                 title: 'Type',
                 type: 'string',
               },
@@ -6839,10 +6839,18 @@ export const operationStartProviderImport: Validators<
         $defs: {
           Result: {
             description:
-              'What became of the items of one type: copied, already in the account, or left behind.',
+              'What became of the items of one kind: copied, already in the account, or left behind.',
             properties: {
               type: {
-                enum: ['Emails', 'Calendar events', 'Contact cards', 'Sieve scripts'],
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
                 title: 'Type',
                 type: 'string',
               },
@@ -6872,10 +6880,6 @@ export const operationStartProviderImport: Validators<
           status: { title: 'Status', type: 'string' },
           stage: { title: 'Stage', type: 'string' },
           failure: { title: 'Failure', type: 'string' },
-          folders_created: { title: 'Folders Created', type: 'integer' },
-          messages_copied: { title: 'Messages Copied', type: 'integer' },
-          messages_skipped: { title: 'Messages Skipped', type: 'integer' },
-          messages_failed: { title: 'Messages Failed', type: 'integer' },
           results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
           progress: { title: 'Progress', type: 'integer' },
           messages_found: { title: 'Messages Found', type: 'integer' },
@@ -6896,10 +6900,6 @@ export const operationStartProviderImport: Validators<
           'status',
           'stage',
           'failure',
-          'folders_created',
-          'messages_copied',
-          'messages_skipped',
-          'messages_failed',
           'results',
           'progress',
           'messages_found',
@@ -6946,10 +6946,18 @@ export const operationResumeProviderImport: Validators<
         $defs: {
           Result: {
             description:
-              'What became of the items of one type: copied, already in the account, or left behind.',
+              'What became of the items of one kind: copied, already in the account, or left behind.',
             properties: {
               type: {
-                enum: ['Emails', 'Calendar events', 'Contact cards', 'Sieve scripts'],
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
                 title: 'Type',
                 type: 'string',
               },
@@ -6979,10 +6987,6 @@ export const operationResumeProviderImport: Validators<
           status: { title: 'Status', type: 'string' },
           stage: { title: 'Stage', type: 'string' },
           failure: { title: 'Failure', type: 'string' },
-          folders_created: { title: 'Folders Created', type: 'integer' },
-          messages_copied: { title: 'Messages Copied', type: 'integer' },
-          messages_skipped: { title: 'Messages Skipped', type: 'integer' },
-          messages_failed: { title: 'Messages Failed', type: 'integer' },
           results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
           progress: { title: 'Progress', type: 'integer' },
           messages_found: { title: 'Messages Found', type: 'integer' },
@@ -7003,10 +7007,6 @@ export const operationResumeProviderImport: Validators<
           'status',
           'stage',
           'failure',
-          'folders_created',
-          'messages_copied',
-          'messages_skipped',
-          'messages_failed',
           'results',
           'progress',
           'messages_found',
@@ -7050,10 +7050,18 @@ export const operationCancelProviderImport: Validators<
         $defs: {
           Result: {
             description:
-              'What became of the items of one type: copied, already in the account, or left behind.',
+              'What became of the items of one kind: copied, already in the account, or left behind.',
             properties: {
               type: {
-                enum: ['Emails', 'Calendar events', 'Contact cards', 'Sieve scripts'],
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
                 title: 'Type',
                 type: 'string',
               },
@@ -7083,10 +7091,6 @@ export const operationCancelProviderImport: Validators<
           status: { title: 'Status', type: 'string' },
           stage: { title: 'Stage', type: 'string' },
           failure: { title: 'Failure', type: 'string' },
-          folders_created: { title: 'Folders Created', type: 'integer' },
-          messages_copied: { title: 'Messages Copied', type: 'integer' },
-          messages_skipped: { title: 'Messages Skipped', type: 'integer' },
-          messages_failed: { title: 'Messages Failed', type: 'integer' },
           results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
           progress: { title: 'Progress', type: 'integer' },
           messages_found: { title: 'Messages Found', type: 'integer' },
@@ -7107,10 +7111,6 @@ export const operationCancelProviderImport: Validators<
           'status',
           'stage',
           'failure',
-          'folders_created',
-          'messages_copied',
-          'messages_skipped',
-          'messages_failed',
           'results',
           'progress',
           'messages_found',

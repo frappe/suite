@@ -84,9 +84,6 @@ const failed = {
   provider: 'Gmail',
   email_address: 'leo@gmail.com',
   stage: '',
-  messages_copied: 0,
-  messages_skipped: 0,
-  messages_failed: 0,
   results: [{ type: 'Emails', copied: 0, skipped: 0, failed: 0 }],
 }
 
@@ -311,8 +308,11 @@ it('shows a source without a count by its step alone', () => {
 
 it('says what an import brought and left behind, by type of item', () => {
   const results = [
+    { type: 'Mailboxes', copied: 2, skipped: 5, failed: 1 },
     { type: 'Emails', copied: 1204, skipped: 3, failed: 2 },
+    { type: 'Calendars', copied: 1, skipped: 0, failed: 0 },
     { type: 'Calendar events', copied: 12, skipped: 0, failed: 0 },
+    { type: 'Address books', copied: 0, skipped: 1, failed: 0 },
     { type: 'Contact cards', copied: 80, skipped: 4, failed: 1 },
     { type: 'Sieve scripts', copied: 0, skipped: 0, failed: 0 },
   ]
@@ -322,6 +322,15 @@ it('says what an import brought and left behind, by type of item', () => {
   expect(status(completed)).toBe(
     'Imported 1,204 messages, 12 events, and 80 contacts from the Google Takeout archive. 7 were already here.',
   )
+  app.unmount()
+
+  const calendars = [
+    { type: 'Calendars', copied: 1, skipped: 0, failed: 0 },
+    { type: 'Calendar events', copied: 0, skipped: 0, failed: 0 },
+  ]
+  const fromICloud = { ...failed, source: 'CalDAV', provider: 'iCloud', results: calendars }
+  state.listing.rows = [{ ...fromICloud, status: 'Completed', failure: '', can_resume: false }]
+  expect(status(mount())).toBe('Nothing new came from iCloud.')
   app.unmount()
 
   state.listing.rows = [{ ...takeout, failure: 'Incomplete', retries_left: 0, can_resume: false }]

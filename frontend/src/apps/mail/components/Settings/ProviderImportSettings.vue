@@ -116,6 +116,7 @@ import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import {
+  broughtItems,
   countedItems,
   SOURCE_OPTIONS,
   type ProviderImport,
@@ -299,10 +300,12 @@ const resultText = computed(() => {
 
 function completedText(row: Row) {
   const copied = countedItems(row, 'copied')
-  const skipped = row.results.reduce((sum, result) => sum + result.skipped, 0).toLocaleString()
-  if (!copied)
-    return __('Nothing new came from {0}. {1} were already here.', [origin(row), skipped])
-  return __('Imported {0} from {1}. {2} were already here.', [copied, origin(row), skipped])
+  const skipped = broughtItems(row).reduce((sum, result) => sum + result.skipped, 0)
+  const done = copied
+    ? __('Imported {0} from {1}.', [copied, origin(row)])
+    : __('Nothing new came from {0}.', [origin(row)])
+  if (!skipped) return done
+  return __('{0} {1} were already here.', [done, skipped.toLocaleString()])
 }
 
 function refusedText(row: Row) {

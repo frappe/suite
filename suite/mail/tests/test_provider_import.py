@@ -79,8 +79,15 @@ def finished(
 
 
 def without_mail(**others: tuple[int, int, int]) -> vandelay.Run:
+    """A step that moved no mail, only ``others``."""
+
     run = finished(**others)
-    return vandelay.Run(0, {type: row for type, row in run.counts.items() if type != "Emails"}, "")
+    mail = ("Mailboxes", "Emails")
+    return vandelay.Run(0, {type: row for type, row in run.counts.items() if type not in mail}, "")
+
+
+def result(type: str, copied: int, skipped: int, failed: int) -> dict:
+    return {"type": type, "copied": copied, "skipped": skipped, "failed": failed}
 
 
 def zipped(entries: dict[str, bytes]) -> bytes:
@@ -187,11 +194,8 @@ class TestProviderImport(IntegrationTestCase):
         provider_import.run(name)
 
         row = self.row(name)
-        self.assertEqual(
-            (row["status"], row["failure"], row["folders_created"], row["messages_copied"]),
-            ("Completed", "", 2, 4),
-        )
-        self.assertEqual((row["messages_skipped"], row["messages_failed"]), (1, 0))
+        self.assertEqual((row["status"], row["failure"]), ("Completed", ""))
+        self.assertEqual(row["results"], [result("Mailboxes", 2, 5, 0), result("Emails", 4, 1, 0)])
         source, password, _archive = self.read.call_args.args
         self.assertEqual(
             (source.address, source.login, password),
@@ -264,14 +268,13 @@ class TestProviderImport(IntegrationTestCase):
             (
                 "Incomplete",
                 {"return_value": finished(vandelay.ExitStatus.PARTIAL, created=7, failed=2)},
-                7,
-                2,
+                [result("Mailboxes", 2, 5, 0), result("Emails", 7, 1, 2)],
             ),
-            ("Unexpected", {"return_value": finished(3)}, 0, 0),
-            ("Timed Out", {"side_effect": subprocess.TimeoutExpired("vandelay", 1)}, 0, 0),
-            ("Unexpected", {"side_effect": vandelay.SummaryMissingError("")}, 0, 0),
+            ("Unexpected", {"return_value": finished(3)}, []),
+            ("Timed Out", {"side_effect": subprocess.TimeoutExpired("vandelay", 1)}, []),
+            ("Unexpected", {"side_effect": vandelay.SummaryMissingError("")}, []),
         )
-        for failure, written, copied, failed in cases:
+        for failure, written, results in cases:
             with self.subTest(failure=failure, written=written):
                 self.write.configure_mock(**{"return_value": None, "side_effect": None, **written})
                 name = self.start()
@@ -279,7 +282,7 @@ class TestProviderImport(IntegrationTestCase):
 
                 row = self.row(name)
                 self.assertEqual((row["status"], row["failure"]), ("Failed", failure))
-                self.assertEqual((row["messages_copied"], row["messages_failed"]), (copied, failed))
+                self.assertEqual(row["results"], results)
                 self.assertTrue(os.path.exists(transfer.get_directory(name)))
                 self.assertEqual(frappe.get_doc(DOCTYPE, name).get_password("password"), "gmail-app-password")
 
@@ -396,6 +399,20 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(self.row(name)["retries_left"], 3)
         self.assertTrue(os.path.exists(transfer.get_directory(name)))
 
+    def test_an_import_that_ends_again_keeps_only_what_its_last_run_wrote(self) -> None:
+        self.write.return_value = finished(vandelay.ExitStatus.PARTIAL, created=7, failed=2)
+        name = self.start()
+        provider_import.run(name)
+        self.assertEqual(len(self.row(name)["results"]), 2)
+
+        self.write.return_value = finished(created=0, matched=9)
+        provider_import.retry()
+        provider_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual(row["status"], "Completed")
+        self.assertEqual(row["results"], [result("Mailboxes", 2, 5, 0), result("Emails", 0, 9, 0)])
+
     def test_only_the_newest_import_of_an_account_with_its_password_kept_is_tried_again(self) -> None:
         older = self.start_one_that_fails()
         newer = self.start_one_that_fails()
@@ -476,32 +493,52 @@ class TestProviderImport(IntegrationTestCase):
                 self.assertEqual(self.row(name)["status"], "Completed")
         self.count.assert_not_called()
 
-    def test_an_import_without_a_count_is_halfway_once_read_and_reports_each_type_of_item(self) -> None:
-        name = self.start(source="CardDAV", provider="Yahoo", email_address="me@yahoo.com")
-        seen = {}
+    def test_an_import_without_mail_is_halfway_once_read_and_reports_each_kind_of_item(self) -> None:
+        cases = (
+            (
+                {"source": "CalDAV", "provider": "iCloud", "email_address": "me@icloud.com"},
+                {"Calendar_events": (40, 0, 1)},
+                {"Calendars": (1, 1, 0), "Calendar_events": (37, 2, 0)},
+                [result("Calendars", 1, 1, 0), result("Calendar events", 37, 2, 1)],
+            ),
+            (
+                {"source": "CardDAV", "provider": "Yahoo", "email_address": "me@yahoo.com"},
+                {"Contact_cards": (80, 0, 1)},
+                {"Address_books": (1, 0, 0), "Contact_cards": (77, 3, 2)},
+                [result("Address books", 1, 0, 0), result("Contact cards", 77, 3, 3)],
+            ),
+        )
+        for started, read, written, results in cases:
+            with self.subTest(source=started["source"]):
+                name = self.start(**started)
+                seen = {}
 
-        def read_contacts(source, password, archive, *, timeout, watch) -> vandelay.Run:
-            watch(0)
-            seen["reading"] = self.row(name)
-            return without_mail(Contact_cards=(80, 0, 1))
+                def read_items(source, password, archive, *, timeout, watch, name=name, read=read):
+                    watch(0)
+                    seen["reading"] = self.row(name)
+                    return without_mail(**read)
 
-        def write_contacts(target, password, archive, *, objects, timeout, watch) -> vandelay.Run:
-            watch(0)
-            seen["copying"] = self.row(name)
-            return without_mail(Address_books=(1, 0, 0), Contact_cards=(77, 3, 2))
+                def write_items(
+                    target, password, archive, *, objects, timeout, watch, name=name, written=written
+                ):
+                    watch(0)
+                    seen["copying"] = self.row(name)
+                    return without_mail(**written)
 
-        self.read.side_effect = read_contacts
-        self.write.side_effect = write_contacts
-        provider_import.run(name)
+                self.read.side_effect = read_items
+                self.write.side_effect = write_items
+                provider_import.run(name)
 
-        def progress(row: dict) -> tuple:
-            return row["stage"], row["progress"], row["messages_found"], row["seconds_left"]
+                def progress(row: dict) -> tuple:
+                    return row["stage"], row["progress"], row["messages_found"], row["seconds_left"]
 
-        self.assertEqual(progress(seen["reading"]), ("Reading", 0, 0, None))
-        self.assertEqual(progress(seen["copying"]), ("Copying", 50, 0, None))
-        row = self.row(name)
-        self.assertEqual((row["status"], row["progress"], row["messages_copied"]), ("Completed", 100, 0))
-        self.assertEqual(row["results"], [{"type": "Contact cards", "copied": 77, "skipped": 3, "failed": 3}])
+                self.assertEqual(progress(seen["reading"]), ("Reading", 0, 0, None))
+                self.assertEqual(progress(seen["copying"]), ("Copying", 50, 0, None))
+                row = self.row(name)
+                self.assertEqual((row["status"], row["progress"]), ("Completed", 100))
+                messages = (row["messages_found"], row["messages_read"], row["messages_written"])
+                self.assertEqual(messages, (0, 0, 0))
+                self.assertEqual(row["results"], results)
 
     def test_an_uploaded_maildir_is_extracted_and_read_and_deleted_as_its_import_ends(self) -> None:
         file_url = self.upload({"export/Maildir/cur/1.host:2,S": b"Subject: one\n\n"}, name="Mail.ZIP")
@@ -532,8 +569,8 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual((seen["found"], seen["copying"]["messages_written"]), (4, 2))
         self.assertEqual(seen["copying"]["progress"], 75)
         row = self.row(name)
-        self.assertEqual((row["status"], row["source"], row["messages_copied"]), ("Completed", "Maildir", 4))
-        self.assertEqual(row["results"][0], {"type": "Emails", "copied": 4, "skipped": 1, "failed": 0})
+        self.assertEqual((row["status"], row["source"]), ("Completed", "Maildir"))
+        self.assertEqual(row["results"][:2], [result("Mailboxes", 2, 5, 0), result("Emails", 4, 1, 0)])
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
         self.assertEqual(self.uploaded(file_url), [])
         self.assertFalse(os.path.exists(on_disk))
