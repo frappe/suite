@@ -42,7 +42,8 @@ function storedCmap(file) {
   return data.subarray(...cmap)
 }
 
-const isCombiningMark = (character) => character >= 0x300 && character <= 0x36f
+const isCombiningMark = (character) =>
+  (character >= 0x300 && character <= 0x36f) || (character >= 0x1dc4 && character <= 0x1dc9)
 
 function charactersIn(file) {
   const cmap = storedCmap(file)
@@ -112,9 +113,10 @@ for (const [sheet, folder, fileOf] of sheets) {
     for (const rule of rulesIn(readFileSync(path.join(root, sheet), 'utf8')))
       faces.set(rule.face, [...(faces.get(rule.face) ?? []), rule])
     for (const [face, rules] of faces) {
-      const marks = [...charactersIn(fileOf(rules.at(-1).url))].filter(isCombiningMark)
+      const drawnByFace = rules.flatMap(({ url }) => [...charactersIn(fileOf(url))])
+      const marks = [...new Set(drawnByFace)].filter(isCombiningMark)
       assert.ok(rules.at(-1).characters.has('A'.codePointAt(0)), `${face} tries Latin first`)
-      for (const letter of ['ɛ', 'ṣ', 'и', 'ѣ', 'α', 'ἀ']) {
+      for (const letter of ['a', 'ɛ', 'ṣ', 'и', 'ѣ', 'α', 'ἀ']) {
         const drawn = rules.find(({ characters }) => characters.has(letter.codePointAt(0)))
         const missing = drawn ? marks.filter((mark) => !drawn.characters.has(mark)) : []
         assert.deepEqual(missing, [], `${face} ${letter}`)
