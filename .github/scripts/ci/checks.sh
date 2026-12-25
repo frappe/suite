@@ -32,8 +32,8 @@ policy() {
 }
 realtime_tests() { node --test 'realtime/*.test.js'; }
 knip() { local workspace; for workspace in root e2e; do pnpm knip:$workspace || [[ $? == 1 ]]; done; }
-# Its findings are for reading, as on develop, and fail nothing.
-audit() { pnpm audit --prod --audit-level high || true; }
+# Its findings are for reading, as on develop, and fail nothing, so they go on the run's page: a task's log shows only when it fails.
+audit() { { echo '```'; pnpm audit --prod --audit-level high 2>&1 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; }
 build() { bash "$here/share-build.sh"; }
 # The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
 bundle_budget() {
