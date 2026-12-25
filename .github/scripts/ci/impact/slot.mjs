@@ -1,16 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const temp = process.env.RUNNER_TEMP
 const folders = { unified: 'unified-frontend', drive: 'drive-backed-apps', meet: 'meet' }
 const slots = [
-  { name: 'arm', unified: 2.4, drive: 2.4, start: 40 },
-  { name: 'x64-1', unified: 1.8, drive: 1.8, meet: 1.8, start: 40 },
-  { name: 'x64-2', unified: 1.8, drive: 1.8, meet: 1.8, start: 40 },
-  { name: 'box', unified: 4, drive: 3.5, meet: 3.5, start: 48 },
+  { name: 'box', unified: 4, drive: 3.5, meet: 3.5, start: 36 },
+  { name: 'x64-1', unified: 1.8, drive: 1.8, meet: 1.8, start: 36 },
+  { name: 'x64-2', unified: 1.8, drive: 1.8, meet: 1.8, start: 36 },
+  { name: 'arm', unified: 2.4, drive: 2.4, start: 48 },
 ]
+const checksSlot = 'x64-2'
 const mail = readFileSync(path.join(temp, 'changed'), 'utf8').split('\n').some((file) => /^(suite\/(mail|calendar|suite_core)\/|pyproject\.toml|\.github\/)/.test(file))
-slots.pop()
+if (mail) slots.shift()
 
 const seconds = {}
 for (const [suite, folder] of Object.entries(folders)) {
@@ -19,28 +20,37 @@ for (const [suite, folder] of Object.entries(folders)) {
   const tests = only.all ? only.recorded : only.tests
   if (tests.length) seconds[suite] = tests.reduce((sum, test) => sum + (times[test] ?? 3), 0)
 }
-let best = { end: Infinity, used: Infinity, chosen: [] }
-const visit = (chosen) => {
-  const slot = slots[chosen.length]
-  if (slot) {
-    for (const suite of [...Object.keys(seconds), null]) if (suite === null || slot[suite]) visit([...chosen, suite])
-    return
+const share = (open) => {
+  let best = { end: Infinity, used: Infinity, chosen: [] }
+  const visit = (chosen) => {
+    const slot = open[chosen.length]
+    if (slot) {
+      for (const suite of [...Object.keys(seconds), null]) if (suite === null || slot[suite]) visit([...chosen, suite])
+      return
+    }
+    const ends = Object.entries(seconds).map(([suite, total]) => {
+      const taking = open.filter((_, index) => chosen[index] === suite)
+      const speed = taking.reduce((sum, one) => sum + one[suite], 0)
+      return speed ? (total + taking.reduce((sum, one) => sum + one[suite] * one.start, 0)) / speed : Infinity
+    })
+    const end = Math.max(0, ...ends)
+    const used = chosen.filter(Boolean).length
+    if (end < best.end - 1 || (end <= best.end + 1 && used < best.used)) best = { end, used, chosen, open }
   }
-  const end = Math.max(0, ...Object.entries(seconds).map(([suite, total]) => {
-    const taking = slots.filter((_, index) => chosen[index] === suite)
-    const speed = taking.reduce((sum, one) => sum + one[suite], 0)
-    return speed ? (total + taking.reduce((sum, one) => sum + one[suite] * one.start, 0)) / speed : Infinity
-  }))
-  const used = chosen.filter(Boolean).length
-  if (end < best.end - 1 || (end <= best.end + 1 && used < best.used)) best = { end, used, chosen }
+  visit([])
+  return best
 }
-visit([])
-const index = slots.findIndex(({ name }) => name === process.argv[2])
-const suite = best.chosen[index]
+const spare = share(slots.filter(({ name }) => name !== checksSlot))
+const whole = share(slots)
+const checksHere = spare.end <= 55 || spare.end <= whole.end + 5
+const { chosen, open } = checksHere ? spare : whole
+const index = open.findIndex(({ name }) => name === process.argv[2])
+const suite = chosen[index]
 if (suite) {
-  const taking = slots.filter((_, position) => best.chosen[position] === suite)
+  const taking = open.filter((_, position) => chosen[position] === suite)
   const first = Math.min(...taking.map(({ start }) => start))
-  console.log(`suite=${suite}\nshard=${taking.indexOf(slots[index]) + 1}/${taking.map((one) => `${one[suite]}@${(one.start - first) * one[suite]}`).join(',')}`)
+  console.log(`suite=${suite}\nshard=${taking.indexOf(open[index]) + 1}/${taking.map((one) => `${one[suite]}@${(one.start - first) * one[suite]}`).join(',')}`)
 }
 if (mail && process.argv[2] === 'box') console.log('mail=1')
-console.error(best, seconds)
+if (process.argv[2] === (checksHere ? checksSlot : 'backend')) console.log('checks=1')
+console.error(seconds, chosen, checksHere)

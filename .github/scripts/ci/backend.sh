@@ -35,22 +35,22 @@ queues() {
 # Bundles and an installed site come from the cache where nothing they are made of changed.
 bundles() {
   cd "$bench/apps/suite"
-  if [[ ! -f "$bundle_cache/bundles.tar.gz" && -n "${BUNDLES_FROM_BUILD:-}" ]]; then
+  if [[ ! -f "$bundle_cache/bundles.tar.xz" && -n "${BUNDLES_FROM_BUILD:-}" ]]; then
     # The run's frontend build has them.
     python3 "$here/artifact.py" get assets "$RUNNER_TEMP/assets"
     tar -xzf "$RUNNER_TEMP/assets/assets.tar.gz" --wildcards 'suite/*/content/dist'
-  elif [[ ! -f "$bundle_cache/bundles.tar.gz" ]]; then
+  elif [[ ! -f "$bundle_cache/bundles.tar.xz" ]]; then
     bash "$here/install-node-modules.sh"
     pnpm run build:content
     mkdir -p "$bundle_cache"
-    tar -czf "$bundle_cache/bundles.tar.gz" suite/*/content/dist
+    tar -cf - suite/*/content/dist | xz -T0 -6 > "$bundle_cache/bundles.tar.xz"
   else
-    tar -xzf "$bundle_cache/bundles.tar.gz"
+    tar -xJf "$bundle_cache/bundles.tar.xz"
     return
   fi
   if [[ -n "${BUNDLES_FROM_BUILD:-}" ]]; then
     mkdir -p "$bundle_cache"
-    tar -czf "$bundle_cache/bundles.tar.gz" suite/*/content/dist
+    tar -cf - suite/*/content/dist | xz -T0 -6 > "$bundle_cache/bundles.tar.xz"
   fi
 }
 

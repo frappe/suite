@@ -39,37 +39,37 @@ jobs:
 
   types:
     name: Types
+    runs-on: suite-e2e-drive
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - parallel:
+          - *affected
+          - run: bash .github/scripts/ci/install-node-modules.sh
+      - run: bash .github/scripts/ci/checks.sh
+        env:
+          CHECKS: typecheck
+          TYPECHECK_SHARES: "3"
+          TYPECHECK_CHANGED: ${{ runner.temp }}/changed
+
+  lint:
+    name: Lint
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - *checkout
       - &node
         run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-      - *affected
-      - run: bash .github/scripts/ci/install-node-modules.sh
-      - run: bash .github/scripts/ci/checks.sh
-        env:
-          CHECKS: typecheck
-          TYPECHECK_SHARES: "2"
-          TYPECHECK_CHANGED: ${{ runner.temp }}/changed
-
-  lint:
-    name: Lint
-    runs-on: suite-e2e-drive
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - *affected
       - parallel:
           - run: bash .github/scripts/ci/install-node-modules.sh
           - uses: actions/cache@v6
             with:
               path: .cache
-              key: checks-${{ github.run_id }}
-              restore-keys: checks-
+              key: checks-${{ runner.os }}-hosted-${{ github.run_id }}
+              restore-keys: checks-${{ runner.os }}-hosted-
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: oxlint eslint untranslated formatting policy bundle_budget typecheck_sheets typecheck_e2e realtime_tests knip
+          CHECKS: oxlint eslint untranslated formatting policy bundle_budget typecheck_sheets typecheck_e2e knip
 
   units:
     name: Frontend tests
@@ -77,8 +77,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - *checkout
-      - *affected
-      - run: bash .github/scripts/ci/install-node-modules.sh
+      - parallel:
+          - *affected
+          - run: bash .github/scripts/ci/install-node-modules.sh
       - run: bash .github/scripts/ci/unit-tests.sh 1/1
         env:
           UNITS: ${{ runner.temp }}/units
@@ -89,9 +90,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - *checkout
-      - *affected
-      - id: keys
-        run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - parallel:
+          - *affected
+          - id: keys
+            run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
       - parallel:
           - uses: ./.github/actions/runtime
           - id: site
@@ -120,9 +122,9 @@ jobs:
           pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1 \
             --timings-path "$GITHUB_WORKSPACE/.github/scripts/ci/impact/seconds-backend.json" ${selection[@]+"${selection[@]}"}
       - id: slot
-        run: node .github/scripts/ci/impact/slot.mjs box >> "$GITHUB_OUTPUT"
-      # The mail tests have the box that otherwise runs these.
-      - if: ${{ !cancelled() && steps.slot.outputs.mail }}
+        run: node .github/scripts/ci/impact/slot.mjs backend >> "$GITHUB_OUTPUT"
+      # Where the E2E tests need every runner, these have none of their own.
+      - if: ${{ !cancelled() && steps.slot.outputs.checks }}
         run: |
           CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh
           bash .github/scripts/ci/backend-checks.sh 1/1
@@ -146,38 +148,40 @@ jobs:
           - run: bash .github/scripts/ci/install-node-modules.sh && bash .github/scripts/ci/share-build.sh
           - &seed
             id: seed
-            if: steps.slot.outputs.suite
+            if: steps.slot.outputs.suite || steps.slot.outputs.checks
             uses: actions/cache/restore@v6
             with:
               path: ~/pilot
               key: bench-seed-v2-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
+      # Alone, because one of these tests has 50 ms.
+      - run: node --test 'realtime/*.test.js'
       - &bench
-        if: steps.slot.outputs.suite
+        if: steps.slot.outputs.suite || steps.slot.outputs.checks
         run: "[[ -d ~/pilot ]] || bash .github/scripts/ci/seed.sh"
       - &save-bench
-        if: steps.slot.outputs.suite && steps.seed.outputs.cache-hit != 'true'
+        if: (steps.slot.outputs.suite || steps.slot.outputs.checks) && steps.seed.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/pilot
           key: ${{ steps.seed.outputs.cache-primary-key }}
       - &keys
         id: keys
-        if: steps.slot.outputs.suite || steps.slot.outputs.mail
+        if: steps.slot.outputs.suite || steps.slot.outputs.mail || steps.slot.outputs.checks
         run: bash .github/scripts/ci/site-keys.sh ${{ steps.slot.outputs.suite == 'meet' && 'meet' || '' }} >> "$GITHUB_OUTPUT"
       - &caches
         parallel:
           - uses: actions/cache@v6
-            if: steps.keys.outputs.mariadb
+            if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
             with:
               path: ~/.cache/mariadb
               key: ${{ steps.keys.outputs.mariadb }}
           - uses: actions/cache@v6
-            if: steps.keys.outputs.mariadb
+            if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
             with:
               path: ~/.cache/frappe-site
               key: ${{ steps.keys.outputs.frappe_site }}
           - uses: actions/cache@v6
-            if: steps.keys.outputs.mariadb
+            if: steps.keys.outputs.mariadb && !steps.slot.outputs.checks
             with:
               path: ~/.cache/bench-sites
               key: ${{ steps.keys.outputs.sites }}
@@ -212,6 +216,21 @@ jobs:
       - *keys
       - *caches
       - *e2e
+      - id: site
+        if: steps.slot.outputs.checks
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/suite-sqlite-site
+          key: ${{ steps.keys.outputs.sqlite_site }}
+      - name: Backend checks and Semgrep
+        if: steps.slot.outputs.checks
+        run: |
+          CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh & semgrep=$!
+          bash .github/scripts/ci/backend.sh checks
+          bash .github/scripts/ci/backend-checks.sh 1/1
+          wait $semgrep
+        env:
+          SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}
 
   box:
     name: E2E box or mail
@@ -230,19 +249,3 @@ jobs:
       - *e2e
       - if: steps.slot.outputs.mail
         run: bash .github/scripts/ci/mail.sh
-      - id: site-keys
-        run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
-      - id: site
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/suite-sqlite-site
-          key: ${{ steps.site-keys.outputs.sqlite_site }}
-      - name: Backend checks and Semgrep
-        if: ${{ !steps.slot.outputs.suite && !steps.slot.outputs.mail }}
-        run: |
-          CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh & semgrep=$!
-          bash .github/scripts/ci/backend.sh checks
-          bash .github/scripts/ci/backend-checks.sh 1/1
-          wait $semgrep
-        env:
-          SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}

@@ -67,10 +67,16 @@ const runsOnLoad = (file, lines, number) => {
   return !/^(import|\/\/|\/\*|export (type|interface)|type |interface |export \{|(export (default )?)?(async )?function)|=>|function\s*\(/.test(lines[at])
 }
 
-const changedLines = (base, file) =>
-  [...git('diff', '--no-renames', '-U0', base, '--', file).matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].flatMap(([, first, count]) =>
-    Array.from({ length: Math.max(1, Number(count ?? 1)) }, (_, offset) => Number(first) + offset),
-  )
+const changedLines = (base) => {
+  const lines = new Map()
+  let file
+  for (const line of git('diff', '--no-renames', '-U0', base, '--', 'frontend', 'suite').split('\n')) {
+    if (line.startsWith('+++ ')) lines.set((file = line.slice(6)), [])
+    const [, first, count] = line.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/) ?? []
+    if (first) for (let offset = 0; offset < Math.max(1, Number(count ?? 1)); offset++) lines.get(file).push(Number(first) + offset)
+  }
+  return lines
+}
 
 export const affected = ({ map, changed, base }) => {
   const { bundles = {}, units, ...recorded } = map
@@ -109,6 +115,7 @@ export const affected = ({ map, changed, base }) => {
         if (!take(importer, `${file} through ${importer}`)) queue.push(importer)
       }
   }
+  const touched = changedLines(base)
   for (const file of changed) {
     if (unitTest.test(file)) continue
     if (/^suite\/.*\/test_\w+\.py$/.test(file)) {
@@ -135,7 +142,7 @@ export const affected = ({ map, changed, base }) => {
     }
     if (code.test(file) || file.endsWith('.py')) {
       const lines = read(file).split('\n')
-      if (!ran || changedLines(base, file).some((number) => runsOnLoad(file, lines, number))) takeImporters(file)
+      if (!ran || (touched.get(file) ?? []).some((number) => runsOnLoad(file, lines, number))) takeImporters(file)
     } else if (/\.(css|scss|svg|png)$/.test(file)) takeImporters(file)
     else if (/^suite\/.*\/(\w+)\/\1\.json$/.test(file)) {
       take(file.replace(/json$/, 'py'), file)
