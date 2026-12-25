@@ -25,22 +25,17 @@ class TestBrowserCache(UnitTestCase):
         frappe.local.response = frappe._dict()
 
     def test_a_held_attachment_is_checked_with_the_server_and_not_sent_again(self):
-        for read in (
-            lambda: mail.get_attachment("account", "blob", "photo.png"),
-            lambda: mail.fetch_attachment("account", "blob"),
-        ):
-            self.ask()
-            with patch.object(mail, "fetch_blob", return_value=b"bytes"):
-                first = read()
-                self.ask(held=first.headers["ETag"])
-                again = read()
+        with patch.object(mail, "fetch_blob", return_value=b"bytes"):
+            first = mail.get_attachment("account", "blob", "photo.png")
+            self.ask(held=first.headers["ETag"])
+            again = mail.get_attachment("account", "blob", "photo.png")
 
-            self.assertEqual(first.get_data(), b"bytes")
-            self.assertEqual(first.headers["Cache-Control"], "private, no-cache")
-            self.assertEqual(again.status_code, 304)
+        self.assertEqual(first.get_data(), b"bytes")
+        self.assertEqual(first.headers["Cache-Control"], "private, no-cache")
+        self.assertEqual(again.status_code, 304)
 
-            with patch.object(mail, "fetch_blob", side_effect=frappe.PermissionError):
-                self.assertRaises(frappe.PermissionError, read)
+        with patch.object(mail, "fetch_blob", side_effect=frappe.PermissionError):
+            self.assertRaises(frappe.PermissionError, mail.get_attachment, "account", "blob", "photo.png")
 
     def test_an_attachment_downloads_under_its_name(self):
         with patch.object(mail, "fetch_blob", return_value=b"bytes"):

@@ -45,6 +45,8 @@ export const DriveMedia = Extension.create<{ media: DocumentMedia | null }>({
 
 interface FollowedMedia {
   applied: string | null
+  /** The newest address of a picture that still shows the one before it. */
+  waiting: string | null
   bytes: string | null
   stop: () => void
 }
@@ -71,12 +73,23 @@ class MediaDisplay {
       attributes: true,
       attributeFilter: ['src', 'data-node'],
     })
+    root.addEventListener('error', this.reload, true)
     this.scan(root)
   }
 
   destroy(): void {
+    this.root.removeEventListener('error', this.reload, true)
     this.observer.disconnect()
     this.scope.stop()
+  }
+
+  private readonly reload = (event: Event): void => {
+    if (!(event.target instanceof Element)) return
+    const failed = this.shown.get(event.target)
+    if (!failed?.waiting) return
+    failed.applied = failed.waiting
+    failed.waiting = null
+    event.target.setAttribute('src', failed.applied)
   }
 
   private scan(node: Node): void {
@@ -95,7 +108,7 @@ class MediaDisplay {
     const id = mediaNodeId(src, element.getAttribute('data-node'))
     if (!id) return
 
-    const followed: FollowedMedia = { applied: null, bytes: null, stop: () => {} }
+    const followed: FollowedMedia = { applied: null, waiting: null, bytes: null, stop: () => {} }
     this.shown.set(element, followed)
     this.scope.run(() => {
       const handle = this.media(id)
@@ -106,9 +119,13 @@ class MediaDisplay {
           if (shown === null) return
           if (status === 'refused') element.setAttribute('data-media-state', 'refused')
           else element.removeAttribute('data-media-state')
+          followed.waiting = null
           if (element.getAttribute('src') === shown) return
           const bytes = handle.cacheKey.value
-          if (status !== 'refused' && followed.bytes === bytes && isLoadedImage(element)) return
+          if (status !== 'refused' && followed.bytes === bytes && isLoadedImage(element)) {
+            followed.waiting = shown
+            return
+          }
           followed.applied = shown
           followed.bytes = bytes
           element.setAttribute('src', shown)

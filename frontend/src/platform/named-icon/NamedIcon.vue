@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 
 import { INLINE_ICONS } from './inlineIcons'
 import { useIconSprite } from './sprite'
@@ -24,8 +24,16 @@ import { useIconSprite } from './sprite'
 const { name } = defineProps<{ name: string }>()
 
 const loadIconSprite = useIconSprite()
-const inlineIcon = computed(() => INLINE_ICONS.get(name))
+const spriteFailed = ref(false)
+const inlineIcon = computed(
+  () => INLINE_ICONS.get(name) ?? (spriteFailed.value ? INLINE_ICONS.get('folder') : undefined),
+)
 watchEffect(() => {
-  if (!inlineIcon.value) loadIconSprite().catch((error: unknown) => console.error(error))
+  if (!inlineIcon.value) {
+    loadIconSprite().catch((error: unknown) => {
+      spriteFailed.value = true
+      console.error(error)
+    })
+  }
 })
 </script>

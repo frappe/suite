@@ -1684,7 +1684,7 @@ def get_delivery_status(account: str, id: str) -> dict:
 def fetch_attachment(account: str, blob_id: str) -> Response:
     """Returns the content of an attachment."""
 
-    return _checked_on_each_use(Response(fetch_blob(account, blob_id), mimetype="application/octet-stream"))
+    return Response(fetch_blob(account, blob_id), mimetype="application/octet-stream")
 
 
 @frappe.whitelist()

@@ -1,8 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, type App } from 'vue'
 
-const sprite = vi.hoisted(() => ({ installs: 0 }))
-vi.mock('./spritePlugin', () => ({ spritePlugin: { install: () => void sprite.installs++ } }))
+const sprite = vi.hoisted(() => ({ installs: 0, reachable: true }))
+vi.mock('./spritePlugin', () => ({
+  get spritePlugin() {
+    if (!sprite.reachable) throw new Error('offline')
+    return { install: () => void sprite.installs++ }
+  },
+}))
 
 const apps: App[] = []
 afterEach(() => apps.splice(0).forEach((app) => app.unmount()))
@@ -30,4 +35,14 @@ it('fetches the sprite once for icons a user chose', async () => {
   const uses = [...root.querySelectorAll('use')].map((use) => use.getAttribute('href'))
   expect(uses).toEqual(['#rocket', '#palette'])
   await vi.waitFor(() => expect(sprite.installs).toBe(1))
+})
+
+it('draws a folder when the sprite cannot be fetched', async () => {
+  vi.resetModules()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  sprite.reachable = false
+  const root = await show('rocket')
+
+  await vi.waitFor(() => expect(root.querySelector('svg path')).not.toBeNull())
+  expect(root.querySelector('use')).toBeNull()
 })

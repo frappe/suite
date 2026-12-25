@@ -83,7 +83,7 @@ describe('Writer media on a Drive session', () => {
     expect(editor.getJSON().content?.[0].attrs?.src).toBe(stored)
   })
 
-  it('keeps a loaded picture through a new signature, and swaps it for new bytes', async () => {
+  it('keeps a loaded picture through a new signature, and swaps it for new bytes or when it fails', async () => {
     const { media, src, cacheKey } = fakeMedia()
     editor = new Editor({
       element: document.createElement('div'),
@@ -100,6 +100,9 @@ describe('Writer media on a Drive session', () => {
     src.value = '/f/blob-1?signature=b'
     await flush()
     expect(image.getAttribute('src')).toBe('/f/blob-1?signature=a')
+
+    image.dispatchEvent(new Event('error'))
+    expect(image.getAttribute('src')).toBe('/f/blob-1?signature=b')
 
     src.value = '/f/blob-2?signature=c'
     cacheKey.value = 'drive-media:blob-2'
