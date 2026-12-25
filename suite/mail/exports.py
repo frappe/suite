@@ -17,15 +17,15 @@ def get_exports(
     user: str,
     fields: Sequence[str],
     *,
-    kind: ExchangeType | None = None,
+    doctype: ExchangeType | None = None,
     status: ExportStatus | None = None,
     start: int = 0,
     page_length: int = 100,
 ) -> tuple[list[dict], int]:
-    """One page of ``user``'s exports, newest first, and how many there are in all: of one kind,
-    or of every kind together, each row with its ``doctype``.
+    """One page of ``user``'s exports, newest first, and how many there are in all: of one
+    ``doctype``, or of every one together, each row with its ``doctype``.
 
-    Each kind is read as far as the page's end, so the page is the same slice of them all however
+    Each doctype is read as far as the page's end, so the page is the same slice of them all however
     they interleave. That is why a page may start no further back than ``MAX_START``.
     """
 
@@ -38,15 +38,15 @@ def get_exports(
     end = start + max(1, min(page_length, MAX_PAGE_LENGTH))
     rows: list[dict] = []
     total = 0
-    for doctype in (kind,) if kind else EXCHANGE_TYPES:
+    for exchange in (doctype,) if doctype else EXCHANGE_TYPES:
         found = frappe.get_all(
-            doctype,
+            exchange,
             fields=[*fields, "creation"],
             filters=filters,
             order_by="creation desc, name desc",
             limit=end,
         )
-        rows += [{**row, "doctype": doctype} for row in found]
-        total += frappe.db.count(doctype, filters)
+        rows += [{**row, "doctype": exchange} for row in found]
+        total += frappe.db.count(exchange, filters)
     rows.sort(key=lambda row: (row.pop("creation"), row["name"]), reverse=True)
     return rows[start:end], total

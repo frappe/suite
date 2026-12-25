@@ -235,7 +235,7 @@ export type ExchangeListInput = {
 
 export type ExchangeListOutput = { items: Array<ExchangeListOutputJob>; total: number }
 
-export type ExchangeListError = never
+export type ExchangeListError = 'BadRequest'
 
 const operationExchangeList: PageRef<
   ExchangeListInput,
@@ -254,7 +254,7 @@ const operationExchangeList: PageRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: [],
+  errors: ['BadRequest'],
   loadValidators: async () => (await import('./validators')).operationExchangeList,
 }
 

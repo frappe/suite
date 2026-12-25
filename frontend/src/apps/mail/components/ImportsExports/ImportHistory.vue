@@ -19,11 +19,11 @@
     :columns="COLUMNS"
     :rows="rows"
     row-key="name"
-    :loading="imports.status === 'pending'"
+    :loading="imports.status === 'pending' || options.status === 'pending'"
     :skeleton-rows="6"
     :failure="
-      imports.error
-        ? { title: __('Could not load your imports'), retry: () => imports.refetch() }
+      imports.error || options.error
+        ? { title: __('Could not load your imports'), retry: () => retry() }
         : undefined
     "
     :empty-state="{ title: __('No imports found.') }"
@@ -57,7 +57,7 @@
 import { Badge, Button, FormControl } from 'frappe-ui'
 import { computed, onScopeDispose, ref } from 'vue'
 
-import { api, useInfiniteQuery, type InputOf } from '@/api'
+import { api, useInfiniteQuery, useQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import { getTheme } from '@/apps/mail/utils'
@@ -102,6 +102,9 @@ const imports = useInfiniteQuery(api.mail.providerImports.history, () => ({
   page_length: 100,
 }))
 const store = userStore()
+const options = useQuery(api.mail.providerImports.list, () =>
+  store.accountId ? { account: store.accountId } : false,
+)
 const socket = useMailSocket()
 const refresh = () =>
   void imports
@@ -113,15 +116,21 @@ const refresh = () =>
 socket.on('provider_import_updated', refresh)
 onScopeDispose(() => socket.off('provider_import_updated', refresh))
 
-const rows = computed(() =>
-  imports.rows.map((row) => ({
+const rows = computed(() => {
+  const sources = options.data?.sources
+  if (!sources) return []
+  return imports.rows.map((row) => ({
     name: row.name,
     started: formatSystemDateTime(row.creation, 'MMM D, YYYY h:mm A'),
     status: row.status,
     what: SOURCE_OPTIONS.find((option) => option.value === row.source)?.label,
-    from: importOrigin(row),
+    from: importOrigin(row, sources),
     into: accountName(store.userResource.data?.accounts, row.account),
-    result: describeResult(row),
-  })),
-)
+    result: describeResult(row, sources),
+  }))
+})
+
+function retry() {
+  return Promise.all([imports.refetch(), options.refetch()])
+}
 </script>

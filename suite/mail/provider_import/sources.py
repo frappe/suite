@@ -40,6 +40,7 @@ HOST_PATTERN = re.compile(
 )
 LOGIN_PATTERN = re.compile(r"^[^\s\x00-\x1f\x7f]{1,254}$")
 URL_PATTERN = re.compile(r"^https://[!-~]+$")
+NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 
 
 class SourceOption(TypedDict):
@@ -76,6 +77,10 @@ class Source:
         """Whether Vandelay can count what a read would bring, and say how far a read is."""
 
         return self.kind == "IMAP"
+
+    @property
+    def is_over_http(self) -> bool:
+        return self.kind in DAV_SOURCES
 
     @property
     def address(self) -> str:
@@ -207,11 +212,37 @@ def get_public_url(url: str | None) -> str:
 def is_public_host(host: str, port: int) -> bool:
     """Whether every address ``host`` resolves to is on the public internet."""
 
+    return bool(get_public_addresses(host, port))
+
+
+def get_public_addresses(host: str, port: int) -> list[tuple]:
+    """What ``host`` resolves to, as ``getaddrinfo`` answers it, when every address is on the public
+    internet; nothing otherwise. A caller connects to these, so the name is not looked up twice."""
+
     try:
         answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError:
-        return False
-    return bool(answers) and all(ipaddress.ip_address(answer[4][0]).is_global for answer in answers)
+        return []
+    return answers if all(is_public_address(answer[4][0]) for answer in answers) else []
+
+
+def is_public_address(text: str) -> bool:
+    """Whether ``text`` is an address on the public internet, and so is any IPv4 address inside it.
+
+    A NAT64 address reaches the IPv4 address it carries through a translator, which may be in
+    Suite's own network, so it is refused whatever it carries.
+    """
+
+    address = ipaddress.ip_address(text)
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped:
+            return is_public_address(str(address.ipv4_mapped))
+        if any(address in prefix for prefix in NAT64):
+            return False
+        embedded = [address.sixtofour, *(address.teredo or ())]
+        if not all(is_public_address(str(inner)) for inner in embedded if inner):
+            return False
+    return address.is_global
 
 
 def is_public(source: Source) -> bool:

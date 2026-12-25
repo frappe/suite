@@ -45,6 +45,7 @@ class ProviderImport(Document):
         stage: DF.Literal["", "Reading", "Copying"]
         started_at: DF.Datetime | None
         status: DF.Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
+        title: DF.Data | None
         url: DF.Data | None
         user: DF.Link
     # end: auto-generated types

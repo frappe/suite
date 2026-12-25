@@ -40,6 +40,8 @@ class TestProviderImportRoutes(IntegrationTestCase):
         ).db_insert()
         frappe.db.commit()
         self.addCleanup(self.remove_what_was_made)
+        self.forget_rate_limits()
+        self.addCleanup(self.forget_rate_limits)
         self.cookie = {"Cookie": f"sid={session_for(OWNER)}"}
         self.client = get_test_client(use_cookies=False)
         for owner, name, value in (
@@ -50,6 +52,13 @@ class TestProviderImportRoutes(IntegrationTestCase):
             patcher = mock.patch.object(owner, name, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def forget_rate_limits(self) -> None:
+        """Clears this person's counters, which outlive a run and would refuse the next one."""
+
+        for key in frappe.cache.get_keys("rl:"):
+            if OWNER.encode() in key:
+                frappe.cache.delete(key)
 
     def remove_what_was_made(self) -> None:
         frappe.db.rollback()
@@ -121,3 +130,22 @@ class TestProviderImportRoutes(IntegrationTestCase):
         self.assertEqual(
             self.ask("PUT", f"/uploads/{upload_id}/chunk?offset=0", b"x" * 11)[1]["data"]["received"], 11
         )
+
+    def test_a_refusal_answers_its_message_without_a_traceback_even_to_a_system_manager(self) -> None:
+        self.cookie = {"Cookie": f"sid={session_for('Administrator')}"}
+
+        with mock.patch.object(frappe, "_dev_server", 0):
+            status, refused = self.ask("POST", "/uploads", {"filename": "mail.exe", "size": 10})
+
+        error = refused["errors"][0]
+        self.assertEqual((status, error["type"]), (400, "BadRequest"))
+        self.assertIn("Only .zip", error["message"])
+        self.assertNotIn("exception", error)
+
+    def test_a_chunk_that_does_not_say_where_it_goes_is_refused(self) -> None:
+        status, opened = self.ask("POST", "/uploads", {"filename": "mail.zip", "size": 100})
+        upload_id = opened["data"]["upload_id"]
+
+        status, refused = self.ask("PUT", f"/uploads/{upload_id}/chunk", b"x" * 10)
+
+        self.assertEqual((status, refused["errors"][0]["type"]), (400, "BadRequest"), refused)

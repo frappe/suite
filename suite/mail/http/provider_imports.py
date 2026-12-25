@@ -123,13 +123,15 @@ def open_provider_import_upload(filename: str, size: int) -> Upload:
 @frappe.whitelist(methods=["PUT"])
 @dynamic_rate_limit()
 @refusals_as_bad_request
-def upload_provider_import_chunk(upload_id: str, offset: int) -> Upload:
+def upload_provider_import_chunk(upload_id: str, offset: int | None = None) -> Upload:
     """Writes one chunk of an upload, read without buffering more than one chunk may hold.
 
     The body of this PUT is left unread by the framework, so it is read here, one byte past the
-    limit, and a chunk over the limit refused.
+    limit, and a chunk over the limit refused. A chunk that does not say where it goes is refused.
     """
 
+    if offset is None:
+        frappe.throw(_("The upload was interrupted. Upload the file again."))
     request = frappe.local.request
     chunk = request.__dict__.get("_cached_data")
     if chunk is None:

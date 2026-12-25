@@ -16,6 +16,7 @@ interface Server {
   askedImports: Asked[]
   askedExports: Asked[]
   total: number | undefined
+  sourcesFail: boolean
 }
 
 const server = vi.hoisted(() => {
@@ -25,6 +26,7 @@ const server = vi.hoisted(() => {
     askedImports: [],
     askedExports: [],
     total: undefined,
+    sourcesFail: false,
   }
   return state
 })
@@ -87,6 +89,29 @@ vi.hoisted(() => {
       server.askedImports.push(Object.fromEntries(url.searchParams))
       return answer({
         data: { items: server.imports, total: server.total ?? server.imports.length },
+      })
+    }
+    if (url.pathname.endsWith('/mail/provider-imports')) {
+      if (server.sourcesFail) return Promise.resolve(new Response('{}', { status: 400 }))
+      const option = (source: string, is_upload = false) => ({
+        source,
+        providers: [],
+        default_port: null,
+        is_upload,
+      })
+      return answer({
+        data: {
+          is_available: true,
+          rows: [],
+          sources: [
+            option('IMAP'),
+            option('CalDAV'),
+            option('CardDAV'),
+            option('ManageSieve'),
+            option('Maildir', true),
+            option('Takeout', true),
+          ],
+        },
       })
     }
     if (url.pathname.endsWith('get_user_info')) return answer({ message: signedIn })
@@ -191,6 +216,7 @@ afterEach(() => {
     askedImports: [],
     askedExports: [],
     total: undefined,
+    sourcesFail: false,
   })
 })
 
@@ -244,6 +270,19 @@ function press(element: HTMLElement, label: string) {
   )
   requireTestElement(found, HTMLButtonElement).click()
 }
+
+it('says the imports could not be loaded when what they came from could not be', async () => {
+  server.sourcesFail = true
+  server.imports = [imported('done', {})]
+  const { element } = await open('/imports-exports')
+
+  await vi.waitFor(() => expect(element.textContent).toContain('Could not load your imports'))
+  expect(rowsOf(element)).toEqual([])
+
+  server.sourcesFail = false
+  press(element, 'Retry')
+  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(1))
+})
 
 it('opens on imports and says what each brought, from where and how far it is', async () => {
   server.imports = [

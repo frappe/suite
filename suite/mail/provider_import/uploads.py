@@ -7,16 +7,19 @@ session is a private File, made the import's own once an import starts from it.
 
 import functools
 import os
+import re
 
 import frappe
 from frappe import _
 
-from suite.mail.provider_import.archives import UploadRefusedError, has_room
+from suite.mail.provider_import.archives import UploadRefusedError
+from suite.mail.provider_import.disk import has_room
 from suite.mail.provider_import.records import DOCTYPE
 
 EXTENSIONS = (".zip", ".tgz", ".tar.gz")
 MAX_UPLOAD_BYTES = 5 * 1024**3
 UPLOAD_KEPT_HOURS = 24
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 UNUSED = {"attached_to_doctype": DOCTYPE, "attached_to_name": ("is", "not set")}
 
 
@@ -24,17 +27,21 @@ def open_session(user: str, filename: str, size: int) -> str:
     """Opens an upload of ``size`` bytes for ``user`` and answers its id.
 
     A person holds one upload that no import was started from: opening another deletes the
-    earlier one, finished or not. Refuses a type Suite does not extract, an archive over
-    ``MAX_UPLOAD_BYTES``, and one the disk has no room for.
+    earlier one, finished or not. Refuses a name with control characters, a type Suite does not
+    extract, an empty archive, one over ``MAX_UPLOAD_BYTES``, and one the disk has no room for.
     """
 
     from frappe.core.doctype.file.utils import get_safe_file_name
     from frappe.utils import get_files_path, now_datetime
 
+    if CONTROL_CHARACTERS.search(filename or ""):
+        frappe.throw(_("Rename the file without special characters, then upload it again."))
     name = get_safe_file_name(os.path.basename(filename or ""))
     if not name.lower().endswith(EXTENSIONS):
         frappe.throw(_("Only .zip, .tgz and .tar.gz files can be imported."))
-    if not 0 < size <= MAX_UPLOAD_BYTES:
+    if size <= 0:
+        frappe.throw(_("{0} is empty.").format(name))
+    if size > MAX_UPLOAD_BYTES:
         frappe.throw(
             _("{0} is larger than {1} GB, the largest file Suite can import.").format(
                 name, MAX_UPLOAD_BYTES // 1024**3

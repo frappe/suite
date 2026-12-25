@@ -1,50 +1,36 @@
-"""The work of one provider import: read from the source, write into the account, record the end."""
+"""The work of one provider import's job: read from the source, write into the account, and say
+how far it is while it runs."""
 
 import contextlib
-import functools
 import os
-import shutil
 import subprocess
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 
 import frappe
 from frappe.model.document import Document
 from frappe.utils import add_to_date, now_datetime
-from frappe.utils.password import remove_encrypted_password
-from redis.exceptions import RedisError
 
-from suite.mail.provider_import import archives, uploads, vandelay
-from suite.mail.provider_import.records import ACTIVE, DOCTYPE, ITEMS, RESULT_DOCTYPE, Failure, Result, Status
+from suite.mail.provider_import import archives, disk, uploads, vandelay
+from suite.mail.provider_import.holdings import forget_source, get_directory
+from suite.mail.provider_import.records import DOCTYPE, ITEMS, Result
 from suite.mail.provider_import.sources import FILE_SOURCES, Source, is_public
+from suite.mail.provider_import.states import Outcome, finish, move, record
 
-EVENT = "provider_import_updated"
 TIMEOUT = 6 * 60 * 60
 JOB_GRACE = 5 * 60
 ENDED = (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL)
 HALFWAY = 50
 ALMOST_DONE = 99
-DELETING = ".deleting-"
-DELETE_TIMEOUT = 60 * 60
 
 
 class Cancelled(Exception):
-    """The person cancelled the import while it ran."""
+    """The import was cancelled, or deleted, while it ran."""
 
 
 class SourceUnreachableError(Exception):
     """The source's server no longer resolves only to the public internet."""
-
-
-@dataclass(frozen=True)
-class Outcome:
-    """How a transfer ended. ``failure`` is None when every item reached the account."""
-
-    failure: Failure | None = None
-    results: tuple[Result, ...] = ()
-    log: str = ""
 
 
 def get_job_id(name: str) -> str:
@@ -119,7 +105,7 @@ def run(name: str) -> None:
         outcome = None
     except (subprocess.TimeoutExpired, TimeoutError):
         outcome = Outcome(failure="Timed Out")
-    except archives.NoRoomError as refusal:
+    except disk.NoRoomError as refusal:
         outcome = Outcome(failure="No Room", log=str(refusal))
     except archives.UploadRefusedError as refusal:
         outcome = Outcome(failure="File Refused", log=str(refusal))
@@ -171,7 +157,7 @@ def get_failure(directory: str, step: vandelay.Run) -> Outcome:
     """How a step that failed ends the import: for want of room when the disk is full now, which
     is the likeliest reason it failed then."""
 
-    if not archives.has_room(directory, 0):
+    if not disk.has_room(directory, 0):
         return Outcome(failure="No Room", log=step.output)
     return Outcome(failure="Unexpected", log=step.output)
 
@@ -300,135 +286,24 @@ def note(doc: Document, **values: int | datetime | None) -> None:
 
     Every message is read once and written once, so the whole import is twice the messages found.
     An import with no messages to go by stays where its step put it. Only an import that
-    completed is at a hundred percent.
+    completed is at a hundred percent. Neither the messages found nor the progress go down: a
+    message counted and then deleted at the source before it was read is still counted.
     """
 
+    if "messages_found" in values:
+        values["messages_found"] = max(values["messages_found"] or 0, doc.messages_found or 0)
     found, read, written = (
         values.get(count, doc.get(count)) or 0
         for count in ("messages_found", "messages_read", "messages_written")
     )
     progress = min(HALFWAY * (read + written) // found, ALMOST_DONE) if found else doc.progress
-    record(doc, progress=progress, **values)
+    record(doc, progress=max(progress or 0, doc.progress or 0), **values)
 
 
 def stop_if_cancelled(doc: Document) -> None:
-    """Raises ``Cancelled`` once the import is. Commits, to read the row as it is now."""
+    """Raises ``Cancelled`` once the import is cancelled or deleted. Commits, to read the row as it
+    is now."""
 
     frappe.db.commit()
-    if frappe.db.get_value(DOCTYPE, doc.name, "status") == "Cancelled":
+    if frappe.db.get_value(DOCTYPE, doc.name, "status") in (None, "Cancelled"):
         raise Cancelled
-
-
-def finish(doc: Document, outcome: Outcome) -> bool:
-    """Records how an import under way ended, and forgets its source unless a retry will need it.
-
-    Answers False, and records nothing, when the import is no longer under way: it was
-    cancelled meanwhile.
-    """
-
-    status: Status = "Failed" if outcome.failure else "Completed"
-    if not move(doc.name, ACTIVE, status=status, completed_at=now_datetime()):
-        return False
-    if outcome.failure in (None, "File Refused") or doc.retries >= doc.max_retries:
-        forget_source(doc.name)
-    replace_results(doc, outcome.results)
-    record(
-        doc,
-        status=status,
-        stage="",
-        estimated_end=None,
-        progress=doc.progress if outcome.failure else 100,
-        failure=outcome.failure or "",
-        log=outcome.log,
-    )
-    return True
-
-
-def move(name: str, statuses: tuple[Status, ...], **values: object) -> bool:
-    """Sets ``values`` on the import only while its status is one of ``statuses``, and answers
-    whether it did. Two jobs, or a job and a person, that move the same import at once cannot
-    both move it."""
-
-    table = frappe.qb.DocType(DOCTYPE)
-    update = frappe.qb.update(table).set(table.modified, now_datetime())
-    for field, value in values.items():
-        update = update.set(getattr(table, field), value)
-    update.where(table.name == name).where(table.status.isin(statuses)).run()
-    return frappe.db._cursor.rowcount == 1
-
-
-def replace_results(doc: Document, results: tuple[Result, ...]) -> None:
-    """Writes ``results`` in place of what an earlier run of the import recorded. ``record`` saves
-    no child rows, so they are written here, to be committed with it."""
-
-    frappe.db.delete(RESULT_DOCTYPE, {"parenttype": DOCTYPE, "parent": doc.name})
-    doc.set("results", [])
-    for result in results:
-        counts = {"copied": result["copied"], "skipped": result["skipped"], "failed": result["failed"]}
-        doc.append("results", {"item": result["type"], **counts}).db_insert()
-
-
-def record(doc: Document, **values: object) -> None:
-    """Saves ``values`` at once and tells every open window, so a long import shows where it is
-    while it runs."""
-
-    if values:
-        doc.db_set(values, notify=True)
-    frappe.db.commit()
-    frappe.publish_realtime(EVENT, {"name": doc.name, "status": doc.status}, user=doc.user)
-
-
-def get_directory(name: str, *, create: bool = False) -> str:
-    """Where an import keeps its archive and what it extracted from an upload: outside
-    ``private/files``, so no backup carries it."""
-
-    directory = frappe.get_site_path("private", "provider_imports", name)
-    if create:
-        os.makedirs(directory, exist_ok=True)
-    return directory
-
-
-def has_source(row: Document | frappe._dict) -> bool:
-    """Whether the import still holds what it reads with: its upload, or the provider password,
-    whose masked stand-in the row keeps for as long as Suite keeps it."""
-
-    return bool(row.get("file") if row.get("source") in FILE_SOURCES else row.get("password"))
-
-
-def forget_source(name: str) -> None:
-    """Deletes what an import held: its archive, its upload with the files extracted from it, and
-    the provider password, with the row's masked stand-in for it, which is as long as it was.
-
-    The import's directory is moved aside at once and deleted once the transaction ends, so no
-    lock is held while a large tree is deleted: by a job of its own when a web request ends it, so
-    the request does not wait for the disk. When the queue cannot take that job, ``expire``
-    deletes the directory instead. A deletion cut short never leaves part of the directory where
-    a later run would take it for whole: ``expire`` finds what is left, and deletes a directory
-    already moved aside as it is.
-    """
-
-    directory = get_directory(name)
-    if DELETING in name:
-        shutil.rmtree(directory, ignore_errors=True)
-        return
-    deleting = f"{directory}{DELETING}{frappe.generate_hash(length=8)}"
-    with contextlib.suppress(FileNotFoundError):
-        os.rename(directory, deleting)
-    if frappe.request:
-        try:
-            frappe.enqueue(
-                shutil.rmtree,
-                timeout=DELETE_TIMEOUT,
-                enqueue_after_commit=True,
-                path=deleting,
-                ignore_errors=True,
-            )
-        except (RedisError, frappe.QueueOverloaded):
-            frappe.log_error(title="Mail provider import files left for the hourly clean-up")
-    else:
-        delete = functools.partial(shutil.rmtree, deleting, ignore_errors=True)
-        frappe.db.after_commit.add(delete)
-        frappe.db.after_rollback.add(delete)
-    remove_encrypted_password(DOCTYPE, name, "password")
-    frappe.db.set_value(DOCTYPE, name, "password", None, update_modified=False)
-    uploads.forget(name)

@@ -7,6 +7,7 @@ here. Both of Vandelay's steps keep their place in the archive, so running one a
 where it stopped and writes nothing twice.
 """
 
+import contextlib
 import hashlib
 import io
 import os
@@ -26,7 +27,7 @@ from enum import IntEnum
 import frappe
 import requests
 
-from suite.mail.provider_import import archives
+from suite.mail.provider_import import disk, egress
 from suite.mail.provider_import.sources import Source
 
 VERSION = "2.0.3"
@@ -159,6 +160,8 @@ def read(
     Only a source that is counted logs them: any other is heard as nothing read until it ends.
     """
 
+    if source.is_over_http:
+        return _run(source.arguments, password, archive, timeout, watch=watch, is_proxied=True)
     if not source.is_counted:
         return _run(source.arguments, password, archive, timeout, watch=watch)
     return _run([*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch)
@@ -213,11 +216,16 @@ def _run(
     timeout: float,
     count: Callable[[str], int] | None = None,
     watch: Callable[[int], None] | None = None,
+    *,
+    is_proxied: bool = False,
 ) -> Run:
     """Runs one step with the password in its environment, where no other process can list it.
 
+    A proxied step reaches HTTP servers only through ``egress``, so a redirect cannot lead it into
+    Suite's own network. The write to Suite's own mail server is never proxied.
+
     The step is killed when it outlasts ``timeout``, when ``watch`` raises, or with
-    ``archives.NoRoomError`` when the disk holding ``archive`` fills. ``watch`` is called every
+    ``disk.NoRoomError`` when the disk holding ``archive`` fills. ``watch`` is called every
     few seconds for as long as the step runs, whether or not it has moved anything, and once
     more when it has ended: a disk that fills then does not fail a step that already ended.
     """
@@ -225,11 +233,13 @@ def _run(
     command = [get_binary(), *arguments, "--color=never", f"--threads={THREADS}", archive]
     deadline = time.monotonic() + timeout
     log = Log(count)
+    environment = {**os.environ, "VANDELAY_PASSWORD": password}
     with (
+        egress.serve(environment) if is_proxied else contextlib.nullcontext(environment) as environment,
         tempfile.TemporaryFile("w+", errors="replace") as table,
         subprocess.Popen(
             command,
-            env={**os.environ, "VANDELAY_PASSWORD": password},
+            env=environment,
             stdin=subprocess.DEVNULL,
             stdout=table,
             stderr=subprocess.PIPE,
@@ -268,8 +278,8 @@ def wait(process: subprocess.Popen, archive: str, log: Log, watch: Callable[[int
         try:
             process.wait(WATCH_EVERY)
         except subprocess.TimeoutExpired:
-            if not archives.has_room(os.path.dirname(archive), 0):
-                raise archives.NoRoomError("the disk has too little free space for the import's archive")
+            if not disk.has_room(os.path.dirname(archive), 0):
+                raise disk.NoRoomError("the disk has too little free space for the import's archive")
             if watch:
                 watch(log.done)
 

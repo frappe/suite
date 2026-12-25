@@ -52,9 +52,10 @@ These are product or platform protocols, not temporary ordinary API adapters. Fi
 | Writer | `apps/writer/surface/exports.ts`, `apps/writer/utils/docxexporter.js`; Writer Yjs providers | Export media bytes and collaboration. Ordinary saves, reads, settings and versions use generated references. Remove only when export or collaboration protocols change. |
 | Sheets | `apps/sheets/utils/relay.js` and its collaboration callers | Exact Yjs relay endpoint. It cannot dispatch ordinary endpoints. Remove only when the collaboration relay is replaced. |
 | Slides | `apps/slides/service-worker.js`, `apps/slides/stores/element.js`, `apps/slides/utils/offlineRequests.js` | Service-worker request classification, offline warming, element media bytes, and the pinned fetches and ping that need a raw Response. Ordinary presentation requests use generated references. Replace only when offline/media protocols change. |
-| Mail, Calendar | `utils/useChunkedUpload.ts` and import callers | Multipart/chunk transfer with progress and cancellation. Import/export commands and status reads use generated references. Remove only when the transfer protocol changes. |
 | Mail, Writer | frappe-ui `useFileUpload` callers in composers, attachments, embedded media and document imports | Multipart file transfer. This remains separate from ordinary resource factories. Replace only with a transfer that preserves file metadata and progress. |
 | Platform, Meet, editors | Socket.IO, WebRTC, SFU and Yjs clients | Long-lived realtime, media and collaboration protocols. They are not ordinary HTTP queries or mutations. Retain while their protocols exist. |
+
+Mail's provider-import archive upload, `apps/mail/client/providerImportUpload.ts`, is not an exception: it opens the upload and sends its chunks through the generated `providerImports.uploads.create` and `providerImports.uploads.chunk` references. Mail, contacts and calendar exchanges are export-only, so no import caller uploads a file.
 
 There are no remaining uncontracted ordinary frontend paths. Do not add ordinary requests to a protocol exception.
 

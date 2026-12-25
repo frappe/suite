@@ -58,7 +58,7 @@
 import { Badge, Button, FormControl } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
-import { api, useInfiniteQuery, type InputOf } from '@/api'
+import { api, useInfiniteQuery, type InputOf, type OutputOf } from '@/api'
 import { getTheme } from '@/apps/mail/utils'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import {
@@ -74,6 +74,13 @@ import { statusLabel, statusOptions } from './statuses'
 const kind = defineModel<ExchangeKind | 'all'>('kind', { required: true })
 
 type Status = Required<InputOf<typeof api.mail.exchanges.list>>['status']
+type Doctype = OutputOf<typeof api.mail.exchanges.list>['items'][number]['doctype']
+
+const KIND_OF: Record<Doctype, ExchangeKind> = {
+  'Mail Exchange': 'mail',
+  'Contacts Exchange': 'contacts',
+  'Calendar Exchange': 'calendar',
+}
 
 const STATUS_OPTIONS = statusOptions<Status>([
   'Draft',
@@ -105,7 +112,7 @@ const exports = useInfiniteQuery(api.mail.exchanges.list, () => ({
 }))
 const rows = computed(() =>
   exports.rows.map((row) => {
-    const of = EXCHANGE_KINDS[kindOf(row.doctype)]
+    const of = EXCHANGE_KINDS[KIND_OF[row.doctype]]
     return {
       key: `${row.doctype}/${row.name}`,
       started: row.started_at ? formatSystemDateTime(row.started_at, 'MMM D, YYYY h:mm A') : '',
@@ -117,8 +124,4 @@ const rows = computed(() =>
     }
   }),
 )
-
-function kindOf(doctype: string): ExchangeKind {
-  return EXCHANGE_KIND_NAMES.find((name) => EXCHANGE_KINDS[name].doctype === doctype) ?? 'mail'
-}
 </script>

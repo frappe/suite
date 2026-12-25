@@ -5,7 +5,7 @@ from typing import Literal, NotRequired, TypedDict, cast
 import frappe
 from frappe.client import get_value
 
-from suite.composition.http import Route
+from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.mail import exports
 from suite.mail.api import account
 from suite.mail.exports import ExchangeType, ExportStatus
@@ -109,6 +109,7 @@ def exchange_attachment(doctype: ExchangeType, name: str) -> Attachment | None:
 
 
 @frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
 def exchange_list(
     doctype: ExchangeType | None = None,
     status: ExportStatus | None = None,
@@ -118,7 +119,7 @@ def exchange_list(
     """One page of the person's exports, newest first: of one kind, or of every kind together."""
 
     rows, total = exports.get_exports(
-        frappe.session.user, COLUMNS, kind=doctype, status=status, start=start, page_length=page_length
+        frappe.session.user, COLUMNS, doctype=doctype, status=status, start=start, page_length=page_length
     )
     return {"items": cast(list[Job], rows), "total": total}
 
@@ -151,6 +152,7 @@ ROUTES = (
         query=JobListInput,
         output=JobPage,
         page={"offset": "start", "rows": "items", "total": "total"},
+        errors=(BadRequest,),
     ),
 )
 CONTRACT_ROUTES = (

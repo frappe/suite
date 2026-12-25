@@ -1,18 +1,20 @@
 """How an import is started, resumed, cancelled, tried again, and cleared away once it ends."""
 
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from uuid import uuid7
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder.functions import Max
 from frappe.utils import add_days, add_to_date, get_datetime, now_datetime
 from frappe.utils.password import set_encrypted_password
 from redis.exceptions import RedisError
 
-from suite.mail.provider_import import transfer, uploads, vandelay
-from suite.mail.provider_import.records import ACTIVE, DOCTYPE
+from suite.mail.provider_import import holdings, states, transfer, uploads, vandelay
+from suite.mail.provider_import.records import ACTIVE, DOCTYPE, NOT_RETRIED
 from suite.mail.provider_import.sources import FILE_SOURCES, PRESETS, get_source
 
 ARCHIVE_KEPT_DAYS = 7
@@ -50,15 +52,23 @@ def queue(doc: Document, *, acting_user: str) -> None:
 
 
 def fill_source(doc: Document) -> None:
-    """Checks the source ``doc`` names and writes it back as the import will read it."""
+    """Checks the source ``doc`` names and writes it back as the import will read it, with a title
+    that names it in the desk: an upload has no sign-in name to go by."""
 
     if doc.source not in PRESETS:
         doc.provider = "Other"
     source = get_source(doc.source, doc.provider, doc.email_address, doc.host, doc.port, doc.url)
     doc.update({"email_address": source.login, "host": source.host, "port": source.port})
     doc.update({"url": source.url, "file": doc.file if source.is_file else None})
+    doc.title = f"{source.login} ({doc.source})" if source.login else doc.source
     if source.is_file:
         doc.password = None
+
+
+def requeued(*, retries: int) -> dict[str, object]:
+    """What queuing a failed import again sets: the last run's failure and log are cleared."""
+
+    return {"status": "Queued", "retries": retries, "failure": "", "log": ""}
 
 
 def resume(doc: Document, *, password: str | None) -> None:
@@ -73,13 +83,13 @@ def resume(doc: Document, *, password: str | None) -> None:
     require_available()
     require_idle(doc.account)
     replaces_password = bool(password) and doc.source not in FILE_SOURCES
-    if not replaces_password and not transfer.has_source(doc):
+    if not replaces_password and not holdings.has_source(doc):
         frappe.throw(
             _("Suite no longer has the file. Start a new import and upload it again.")
             if doc.source in FILE_SOURCES
             else _("Enter the app password again: Suite no longer has it.")
         )
-    if transfer.has_job(doc.name) or not transfer.move(doc.name, ("Failed",), status="Queued", retries=0):
+    if transfer.has_job(doc.name) or not states.move(doc.name, ("Failed",), **requeued(retries=0)):
         frappe.throw(_("This import is being tried again already."))
     if replaces_password:
         set_encrypted_password(DOCTYPE, doc.name, password, "password")
@@ -96,13 +106,13 @@ def cancel(doc: Document) -> None:
     raised: the cancel is committed by then, and a job that runs later finds its import ended.
     """
 
-    ended = {"stage": "", "completed_at": now_datetime(), "estimated_end": None}
-    if transfer.move(doc.name, ("Queued",), status="Cancelled", **ended):
-        transfer.forget_source(doc.name)
-    elif not transfer.move(doc.name, ("In Progress",), status="Cancelled", **ended):
+    ended = {"stage": "", "failure": "", "completed_at": now_datetime(), "estimated_end": None}
+    if states.move(doc.name, ("Queued",), status="Cancelled", **ended):
+        holdings.forget_source(doc.name)
+    elif not states.move(doc.name, ("In Progress",), status="Cancelled", **ended):
         frappe.throw(_("Only an import that is running can be cancelled."))
     doc.reload()
-    transfer.record(doc)
+    states.record(doc)
     try:
         transfer.drop_job(doc.name)
     except RedisError:
@@ -115,30 +125,32 @@ def retry() -> None:
     Only the newest import of an account is retried, only while its source is kept, only when no
     job of it is still queued or running, and only while no other import of the account is under
     way or stopping. One that failed for want of room on the disk waits ``ROOM_WAIT`` seconds
-    first, so a full disk does not spend its retries in minutes. An upload that was refused is
+    first, so a full disk does not spend its retries in minutes. A refused sign-in or upload is
     never retried, nor an import whose source has been kept longer than a week.
     """
 
     room_wait = add_to_date(now_datetime(), seconds=-ROOM_WAIT)
     filters = {"status": "Failed", "modified": [">=", add_days(now_datetime(), -ARCHIVE_KEPT_DAYS)]}
+    failed = frappe.get_all(DOCTYPE, filters, KEPT_FIELDS)
+    newest = get_newest(row.account for row in failed)
     due = [
         row.name
-        for row in frappe.get_all(DOCTYPE, filters, KEPT_FIELDS)
-        if (row.failure != "No Room" or row.modified < room_wait) and awaits_retry(row)
+        for row in failed
+        if (row.failure != "No Room" or row.modified < room_wait) and awaits_retry(row, newest)
     ]
     each(due, retry_one, "retry")
 
 
 def retry_one(name: str) -> None:
     doc = frappe.get_doc(DOCTYPE, name)
-    if not transfer.has_source(doc) or transfer.has_job(name):
+    if not holdings.has_source(doc) or transfer.has_job(name):
         return
     if not is_idle(doc.account) or is_stopping(doc.account):
         return
-    if transfer.move(name, ("Failed",), status="Queued", retries=doc.retries + 1):
+    if states.move(name, ("Failed",), **requeued(retries=doc.retries + 1)):
         transfer.enqueue(name)
         doc.status = "Queued"
-        transfer.record(doc)
+        states.record(doc)
 
 
 def expire() -> None:
@@ -157,40 +169,67 @@ def expire() -> None:
 
 
 def time_out(name: str) -> None:
-    transfer.finish(frappe.get_doc(DOCTYPE, name), transfer.Outcome(failure="Timed Out"))
+    states.finish(frappe.get_doc(DOCTYPE, name), states.Outcome(failure="Timed Out"))
 
 
 def forget_leftover(name: str) -> None:
     """Forgets what import ``name`` holds, unless its row, read again under a lock, says it is
     kept after all: the person may have resumed it since it was listed."""
 
-    if not is_kept(frappe.db.get_value(DOCTYPE, name, KEPT_FIELDS, as_dict=True, for_update=True)):
-        transfer.forget_source(name)
+    row = frappe.db.get_value(DOCTYPE, name, KEPT_FIELDS, as_dict=True, for_update=True)
+    if not (row and is_kept(row, get_newest([row.account]))):
+        holdings.forget_source(name)
 
 
-def is_kept(row: frappe._dict | None) -> bool:
+def is_kept(row: frappe._dict, newest: Mapping[str, datetime]) -> bool:
     """Whether an import will read its source again: it is under way, or ``retry`` will queue it."""
 
-    return bool(row) and (row.status in ACTIVE or awaits_retry(row))
+    return row.status in ACTIVE or awaits_retry(row, newest)
 
 
-def awaits_retry(row: frappe._dict | Document) -> bool:
+def get_retries_left(row: frappe._dict | Document, newest: Mapping[str, datetime]) -> int:
+    """How many more times ``retry`` will queue the import: none once it would not be retried."""
+
+    if not (awaits_retry(row, newest) and holdings.has_source(row)):
+        return 0
+    return row.max_retries - row.retries
+
+
+def can_resume(row: frappe._dict | Document) -> bool:
+    """Whether ``resume`` takes a failed import: one from an upload only while its upload is kept,
+    as a provider password can be entered again."""
+
+    return row.status == "Failed" and (row.source not in FILE_SOURCES or holdings.has_source(row))
+
+
+def get_newest(accounts: Iterable[str]) -> dict[str, datetime]:
+    """When the newest import of each of ``accounts`` was made, read in one query."""
+
+    accounts = list(set(accounts))
+    if not accounts:
+        return {}
+    table = frappe.qb.DocType(DOCTYPE)
+    query = frappe.qb.from_(table).select(table.account, Max(table.creation)).groupby(table.account)
+    return dict(query.where(table.account.isin(accounts)).run())
+
+
+def awaits_retry(row: frappe._dict | Document, newest: Mapping[str, datetime]) -> bool:
     """Whether ``retry`` will queue a failed import again: it failed within the week, for any
-    reason but a refused upload, with retries left, and no newer import of its account has
-    started since. ``retry`` also needs the source still held."""
+    reason but a refused sign-in or upload, with retries left, and no newer import of its account
+    has started since: ``newest`` says when each account's newest import was made. ``retry`` also
+    needs the source still held.
+
+    A refused sign-in is not tried again with the same password, which could lock the account at
+    the provider: the person enters it again."""
 
     abandoned = add_days(now_datetime(), -ARCHIVE_KEPT_DAYS)
     return (
         row.status == "Failed"
-        and row.failure != "File Refused"
+        and row.failure not in NOT_RETRIED
         and row.retries < row.max_retries
         and get_datetime(row.modified) >= abandoned
-        and is_newest(row)
+        and get_datetime(row.creation) >= newest[row.account]
     )
-
-
-def is_newest(row: frappe._dict) -> bool:
-    return not frappe.db.exists(DOCTYPE, {"account": row.account, "creation": [">", row.creation]})
 
 
 def get_leftovers() -> set[str]:
@@ -202,12 +241,12 @@ def get_leftovers() -> set[str]:
         or_filters={"password": ["is", "set"], "file": ["is", "set"]},
         fields=KEPT_FIELDS,
     )
-    leftovers = {row.name for row in held if not is_kept(row)}
     root = frappe.get_site_path("private", "provider_imports")
-    for name in os.listdir(root) if os.path.isdir(root) else []:
-        if not is_kept(frappe.db.get_value(DOCTYPE, name, KEPT_FIELDS, as_dict=True)):
-            leftovers.add(name)
-    return leftovers
+    names = os.listdir(root) if os.path.isdir(root) else []
+    rows = [*held, *frappe.get_all(DOCTYPE, {"name": ["in", names]}, KEPT_FIELDS)] if names else held
+    newest = get_newest(row.account for row in rows)
+    leftovers = {row.name for row in rows if not is_kept(row, newest)}
+    return leftovers | (set(names) - {row.name for row in rows})
 
 
 def each(names: Iterable[str], step: Callable[[str], object], doing: str) -> None:

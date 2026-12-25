@@ -2,6 +2,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from suite.composition.http import BadRequest
 from suite.mail import exports
 from suite.mail.http import exchanges
 from suite.tests.utils import ensure_user
@@ -62,5 +63,6 @@ class TestExchangeHistory(IntegrationTestCase):
 
     def test_a_page_further_back_than_every_kind_is_read_is_refused(self) -> None:
         self.assertEqual(self.listed(start=exports.MAX_START), ([], 4))
-        with self.assertRaises(frappe.ValidationError):
+        with self.assertRaises(BadRequest) as refused:
             self.listed(start=exports.MAX_START + 1)
+        self.assertEqual(refused.exception.http_status_code, 400)

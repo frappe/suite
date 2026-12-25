@@ -26,6 +26,7 @@
   "section_result",
   "results",
   "section_source",
+  "title",
   "source",
   "provider",
   "email_address",
@@ -205,6 +206,13 @@
    "label": "From"
   },
   {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Title",
+   "read_only": 1
+  },
+  {
    "default": "IMAP",
    "description": "What the import reads. One import reads one source.",
    "fieldname": "source",
@@ -333,7 +341,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 22:00:00.000000",
+ "modified": "2026-12-25 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Provider Import",
@@ -352,5 +360,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "title_field": "email_address"
+ "title_field": "title"
 }

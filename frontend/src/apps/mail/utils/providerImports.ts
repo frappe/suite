@@ -2,6 +2,8 @@ import { api, type OutputOf } from '@/api'
 import { translate as __ } from '@/platform/translation'
 
 export type ProviderImport = OutputOf<typeof api.mail.providerImports.start>
+export type SourceOption = OutputOf<typeof api.mail.providerImports.list>['sources'][number]
+type Sources = readonly SourceOption[]
 type Kind = ProviderImport['source']
 type Result = ProviderImport['results'][number]
 type Holder = Extract<Result['type'], 'Mailboxes' | 'Calendars' | 'Address books'>
@@ -17,7 +19,6 @@ export const SOURCE_OPTIONS: { label: string; value: Kind }[] = [
   { label: __('A Google Takeout archive'), value: 'Takeout' },
 ]
 
-const UPLOADED: readonly Kind[] = ['Maildir', 'Takeout']
 const HALFWAY = 50
 
 const COUNTED: Record<Item, (count: number) => string> = {
@@ -49,13 +50,16 @@ const COPYING: Record<Kind, (account: string) => string> = {
     __('Step 2 of 2: copying your mail, calendars and contacts into {0}.', [account]),
 }
 
-const SUMMARIES: Record<Exclude<ProviderImport['failure'], ''>, (row: ProviderImport) => string> = {
+const SUMMARIES: Record<
+  Exclude<ProviderImport['failure'], ''>,
+  (row: ProviderImport, sources: Sources) => string
+> = {
   'Provider Refused': (row) =>
     row.provider === 'Other' ? __('Couldn’t reach the server or sign in') : __('Couldn’t sign in'),
   'File Refused': () => __('That file can’t be imported'),
   'Timed Out': () => __('The import ran out of time'),
-  'No Room': (row) =>
-    UPLOADED.includes(row.source) && row.progress < HALFWAY
+  'No Room': (row, sources) =>
+    isUpload(sources, row.source) && row.progress < HALFWAY
       ? __('Suite doesn’t have space to unpack this archive')
       : __('Suite doesn’t have space to finish this import'),
   Incomplete: () => __('Some of it couldn’t be copied'),
@@ -69,18 +73,27 @@ export function accountName(
   return accounts?.find((account) => account.id === id)?._name || id
 }
 
-export function importOrigin(row: Pick<ProviderImport, 'source' | 'provider' | 'email_address'>) {
-  if (UPLOADED.includes(row.source)) return __('Uploaded file')
+export function isUpload(sources: Sources, kind: Kind) {
+  const option = sources.find((known) => known.source === kind)
+  if (!option) throw new Error(`Unknown import source: ${kind}`)
+  return option.is_upload
+}
+
+export function importOrigin(
+  row: Pick<ProviderImport, 'source' | 'provider' | 'email_address'>,
+  sources: Sources,
+) {
+  if (isUpload(sources, row.source)) return __('Uploaded file')
   return row.provider === 'Other' ? row.email_address : row.provider
 }
 
-export function describeProgress(row: ProviderImport, account: string) {
-  const detail = [countText(row), timeLeftText(row)].filter(Boolean).join(' ')
-  return { step: describeStep(row, account), detail }
+export function describeProgress(row: ProviderImport, account: string, sources: Sources) {
+  const detail = [countText(row), timeLeftText(row, sources)].filter(Boolean).join(' ')
+  return { step: describeStep(row, account, sources), detail }
 }
 
-function describeStep(row: ProviderImport, account: string) {
-  if (row.stage === 'Reading') return READING[row.source](importOrigin(row))
+function describeStep(row: ProviderImport, account: string, sources: Sources) {
+  if (row.stage === 'Reading') return READING[row.source](importOrigin(row, sources))
   if (row.stage === 'Copying') return COPYING[row.source](account)
   return __('Your import is waiting to start.')
 }
@@ -89,7 +102,10 @@ function countText(row: ProviderImport) {
   if (!row.stage) return ''
   if (!row.messages_found)
     return row.source === 'IMAP' && row.stage === 'Reading' ? __('Counting your messages.') : ''
-  return __('{0}.', [movedText(row)])
+  const found = row.messages_found.toLocaleString()
+  if (row.stage === 'Reading')
+    return __('{0} of {1} messages read.', [row.messages_read.toLocaleString(), found])
+  return __('{0} of {1} messages copied.', [row.messages_written.toLocaleString(), found])
 }
 
 function movedText(row: ProviderImport) {
@@ -99,11 +115,11 @@ function movedText(row: ProviderImport) {
   return __('{0} of {1} messages copied', [row.messages_written.toLocaleString(), found])
 }
 
-function timeLeftText(row: ProviderImport) {
+function timeLeftText(row: ProviderImport, sources: Sources) {
   const seconds = row.seconds_left
   if (!row.stage) return ''
   if (seconds == null)
-    return UPLOADED.includes(row.source)
+    return isUpload(sources, row.source)
       ? __('A large archive can take hours.')
       : __('A large account can take hours.')
   if (seconds < 60) return __('Less than a minute left in this step.')
@@ -113,7 +129,7 @@ function timeLeftText(row: ProviderImport) {
   return __('About {0} hours left in this step.', [String(Math.round(minutes / 60))])
 }
 
-export function describeFailure(row: ProviderImport) {
+export function describeFailure(row: ProviderImport, sources: Sources) {
   if (row.status !== 'Failed') return ''
   if (row.failure === 'Provider Refused') return refusedText(row)
   if (row.failure === 'File Refused')
@@ -133,20 +149,20 @@ export function describeFailure(row: ProviderImport) {
           resumed: __('Resume to carry on where it stopped.'),
           restarted: __('Start a new import to carry on: what is already here is skipped.'),
         })
-  return __('{0}. {1}', [summarizeFailure(row), next])
+  return __('{0}. {1}', [summarizeFailure(row, sources), next])
 }
 
-export function summarizeFailure(row: ProviderImport) {
-  return row.failure ? SUMMARIES[row.failure](row) : ''
+export function summarizeFailure(row: ProviderImport, sources: Sources) {
+  return row.failure ? SUMMARIES[row.failure](row, sources) : ''
 }
 
-export function describeResult(row: ProviderImport) {
+export function describeResult(row: ProviderImport, sources: Sources) {
   if (row.status === 'Queued') return __('Waiting to start')
   if (row.status === 'In Progress') return progressText(row)
   const copied = countedItems(row, 'copied')
   if (row.status === 'Failed') {
     const failed = row.failure === 'Incomplete' ? countedItems(row, 'failed') : ''
-    const reason = failed ? __('{0} couldn’t be copied', [failed]) : summarizeFailure(row)
+    const reason = failed ? __('{0} couldn’t be copied', [failed]) : summarizeFailure(row, sources)
     return copied ? __('{0} copied. {1}.', [copied, reason]) : reason
   }
   if (copied) return __('{0} copied', [copied])
@@ -193,5 +209,8 @@ function countedItems(row: Pick<ProviderImport, 'results'>, count: 'copied' | 'f
     .filter((result): result is Result & { type: Item } => result.type in COUNTED)
     .filter((result) => result[count] > 0)
     .map((result) => COUNTED[result.type](result[count]))
-  return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(parts)
+  if (!parts.length) return ''
+  return parts.reduce((list, part, index) =>
+    index === parts.length - 1 ? __('{0} and {1}', [list, part]) : __('{0}, {1}', [list, part]),
+  )
 }

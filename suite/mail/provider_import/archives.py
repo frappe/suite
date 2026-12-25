@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import IO, BinaryIO
 
+from suite.mail.provider_import.disk import FREE_DISK_MARGIN, NoRoomError, get_files_room, has_room
+
 MAX_ENTRIES = 500_000
 MAX_BYTES = 10 * 1024**3
 HEADER_BYTES_PER_ENTRY = 2 * 1024
@@ -32,8 +34,6 @@ MAX_NAME_BYTES = 255
 MAX_PATH_BYTES = 1024
 MAX_DEPTH = 64
 MAX_PADDING_BYTES = 1024**2
-FREE_DISK_MARGIN = 2 * 1024**3
-FREE_FILES_MARGIN = 100_000
 EXTRACTION_FACTOR = 4
 CHUNK = 1024 * 1024
 WATCH_EVERY = 5
@@ -68,25 +68,6 @@ Entry = tuple[str, IO[bytes] | HardLink | None]
 
 class UploadRefusedError(Exception):
     """The upload is not an archive Suite will extract. Trying it again ends the same way."""
-
-
-class NoRoomError(Exception):
-    """The disk has too little free space for this. Trying again later may succeed."""
-
-
-def has_room(path: str, needed: int) -> bool:
-    """Whether ``needed`` more bytes, and a file, fit on the disk holding ``path`` and still leave
-    the margin the site needs to keep running."""
-
-    return shutil.disk_usage(path).free - needed >= FREE_DISK_MARGIN and get_files_room(path) >= 1
-
-
-def get_files_room(path: str) -> float:
-    """How many more files and folders the disk holding ``path`` can make past its margin: no
-    limit on a file system that does not count them."""
-
-    usage = os.statvfs(path)
-    return usage.f_favail - FREE_FILES_MARGIN if usage.f_files else math.inf
 
 
 def extract(

@@ -171,6 +171,7 @@ has_permission = {
 
 override_whitelisted_methods = {
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
+    "frappe.client.get_password": "suite.mail.framework.get_password",
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
     "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",
     "mail.api.outbound.send": "suite.mail.api.outbound.send",
@@ -270,13 +271,15 @@ scheduler_events = {
         "suite.mail.reminders.return_unheld",
         "suite.sheets.sync.copy_jobs.trim_old_changes",
     ],
+    "hourly_long": [
+        "suite.mail.provider_import.expire",
+    ],
     "hourly": [
         "suite.content.jobs.trim_logs",
         "suite.composition.admin_jobs.refresh_storage",
         "suite.drive.webdav.locks.purge_expired_locks",
         "suite.drive.jobs.purge_expired_downloads",
         "suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges",
-        "suite.mail.provider_import.expire",
         "suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges",
         "suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges",
         "suite.sheets.sync.converts.retry_left",

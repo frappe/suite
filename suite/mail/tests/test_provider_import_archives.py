@@ -16,7 +16,7 @@ from unittest import mock
 
 from frappe.tests import UnitTestCase
 
-from suite.mail.provider_import import archives
+from suite.mail.provider_import import archives, disk
 
 
 def zipped(entries: dict[str, bytes]) -> bytes:
@@ -238,8 +238,8 @@ class TestArchives(UnitTestCase):
         for code, raised in (
             (errno.ENAMETOOLONG, archives.UploadRefusedError),
             (errno.EMLINK, archives.UploadRefusedError),
-            (errno.ENOSPC, archives.NoRoomError),
-            (errno.EDQUOT, archives.NoRoomError),
+            (errno.ENOSPC, disk.NoRoomError),
+            (errno.EDQUOT, disk.NoRoomError),
             (errno.EIO, OSError),
         ):
             with (
@@ -394,9 +394,9 @@ class TestArchives(UnitTestCase):
         with zipfile.ZipFile(upload, "w", zipfile.ZIP_DEFLATED) as archive:
             for name in ("cur/1", "cur/2"):
                 archive.writestr(name, b"\0" * 1024**2)
-        half_too_little = archives.FREE_DISK_MARGIN + 2 * (2 * 1024**2 - 1)
+        half_too_little = disk.FREE_DISK_MARGIN + 2 * (2 * 1024**2 - 1)
         self.assertLess(
-            os.path.getsize(upload) * archives.EXTRACTION_FACTOR, half_too_little - archives.FREE_DISK_MARGIN
+            os.path.getsize(upload) * archives.EXTRACTION_FACTOR, half_too_little - disk.FREE_DISK_MARGIN
         )
 
         for free, extracts in ((half_too_little, False), (half_too_little + 2, True)):
@@ -407,7 +407,7 @@ class TestArchives(UnitTestCase):
                 if extracts:
                     archives.extract(upload, self.inside)
                 else:
-                    with self.assertRaises(archives.NoRoomError):
+                    with self.assertRaises(disk.NoRoomError):
                         archives.extract(upload, self.inside)
                     self.assertEqual(self.extracted(), [])
         self.assertEqual(len(self.extracted()), 2)
@@ -427,30 +427,30 @@ class TestArchives(UnitTestCase):
         def files_left(left: int, counted: bool = True) -> mock._patch:
             def usage(path: str) -> os.statvfs_result:
                 fields = list(statvfs(path))
-                fields[5], fields[7] = (10**9 if counted else 0), archives.FREE_FILES_MARGIN + left
+                fields[5], fields[7] = (10**9 if counted else 0), disk.FREE_FILES_MARGIN + left
                 return os.statvfs_result(fields)
 
             return mock.patch.object(archives.os, "statvfs", side_effect=usage)
 
-        for what, disk, extracts in (
+        for what, room, extracts in (
             ("none left", files_left(0), False),
             ("half of five", files_left(5), False),
             ("half of six", files_left(6), True),
             ("not counted", files_left(0, counted=False), True),
         ):
-            with self.subTest(what=what), disk:
-                self.assertEqual(archives.has_room(self.directory, 0), what != "none left")
+            with self.subTest(what=what), room:
+                self.assertEqual(disk.has_room(self.directory, 0), what != "none left")
                 if extracts:
                     self.extract(upload)
                 else:
-                    with self.assertRaises(archives.NoRoomError):
+                    with self.assertRaises(disk.NoRoomError):
                         self.extract(upload)
         self.assertEqual(len(self.extracted()), 4)
 
     def test_an_archive_the_disk_has_no_room_to_extract_is_not_started(self) -> None:
         upload = self.zip({"cur/1": b"one"})
         size = os.path.getsize(upload)
-        enough = archives.FREE_DISK_MARGIN + size * archives.EXTRACTION_FACTOR
+        enough = disk.FREE_DISK_MARGIN + size * archives.EXTRACTION_FACTOR
         for free, extracts in ((enough - 1, False), (enough, True)):
             with self.subTest(free=free):
                 usage = mock.Mock(free=free)
@@ -458,7 +458,7 @@ class TestArchives(UnitTestCase):
                     if extracts:
                         self.extract(upload)
                     else:
-                        with self.assertRaises(archives.NoRoomError):
+                        with self.assertRaises(disk.NoRoomError):
                             self.extract(upload)
         self.assertEqual(len(self.extracted()), 1)
 
@@ -468,7 +468,7 @@ class TestArchives(UnitTestCase):
         os.makedirs(os.path.dirname(left))
         with open(left, "wb") as file:
             file.write(b"x" * 1000)
-        enough = archives.FREE_DISK_MARGIN + os.path.getsize(upload) * archives.EXTRACTION_FACTOR
+        enough = disk.FREE_DISK_MARGIN + os.path.getsize(upload) * archives.EXTRACTION_FACTOR
 
         def usage(path: str) -> mock.Mock:
             return mock.Mock(free=enough - (1000 if os.path.exists(left) else 0))

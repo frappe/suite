@@ -161,6 +161,7 @@ import {
   accountName,
   describeFailure,
   describeProgress,
+  isUpload,
   SOURCE_OPTIONS,
 } from '@/apps/mail/utils/providerImports'
 import { confirm, failureText } from '@/platform/feedback'
@@ -170,7 +171,6 @@ import SettingsFileField from '@/platform/settings/SettingsFileField.vue'
 import { translate as __ } from '@/platform/translation'
 
 type Source = Required<Omit<InputOf<typeof api.mail.providerImports.start>, 'account'>>
-type Kind = Source['source']
 
 const store = userStore()
 const socket = useMailSocket()
@@ -218,8 +218,6 @@ const accountOptions = computed(() =>
 )
 const presets = computed(() => listing.value?.sources ?? [])
 const preset = computed(() => presets.value.find((option) => option.source === source.source))
-const isUpload = (kind: Kind) =>
-  presets.value.some((option) => option.source === kind && option.is_upload)
 const sourceOptions = computed(() =>
   SOURCE_OPTIONS.filter((option) => presets.value.some((known) => known.source === option.value)),
 )
@@ -258,7 +256,11 @@ watch(accountId, () => {
 
 const isFile = computed(() => preset.value?.is_upload === true)
 const takesPassword = computed(
-  () => !isUpload(isResuming.value && latest.value ? latest.value.source : source.source),
+  () =>
+    !isUpload(
+      presets.value,
+      isResuming.value && latest.value ? latest.value.source : source.source,
+    ),
 )
 const LOGOS: Partial<Record<Source['provider'], Component>> = {
   Gmail: GmailLogo,
@@ -310,10 +312,10 @@ async function uploadFile(file: File, signal: AbortSignal) {
 const running = computed(() => {
   const row = latest.value
   if (!row || !isRunning.value) return undefined
-  return { ...describeProgress(row, nameOf(row.account)), progress: row.progress }
+  return { ...describeProgress(row, nameOf(row.account), presets.value), progress: row.progress }
 })
 const failureAlert = computed(() =>
-  latest.value && !isStartingOver.value ? describeFailure(latest.value) : '',
+  latest.value && !isStartingOver.value ? describeFailure(latest.value, presets.value) : '',
 )
 
 const PASSWORD_GUIDES: Partial<Record<Source['provider'], string>> = {
