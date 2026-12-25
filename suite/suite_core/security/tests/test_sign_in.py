@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import frappe
 import pyotp
+from frappe.handler import execute_cmd
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, get_url, now_datetime, set_request, today
 from frappe.utils.password import check_password, update_password
@@ -437,6 +438,34 @@ class TestSignIn(IntegrationTestCase):
             update_password(new_password=PASSWORD, key=key)
         key = frappe.get_doc("User", self.user)._reset_password().split("key=")[1]
         self.assertEqual(update_password(new_password="harbor-Sunrise-77", key=key), "/login")
+
+    def test_an_expired_reset_link_does_not_report_a_changed_password(self) -> None:
+        method = "frappe.core.doctype.user.user.update_password"
+        update_password = frappe.get_attr(frappe.get_hooks("override_whitelisted_methods")[method][-1])
+        key = frappe.get_doc("User", self.user)._reset_password().split("key=")[1]
+        frappe.db.set_value(
+            "User", self.user, "last_reset_password_key_generated_on", add_days(now_datetime(), -30)
+        )
+        frappe.local.response = frappe._dict()
+        with (
+            _system_settings(reset_password_link_expiry_duration=60),
+            patch("suite.suite_core.security.notifications.notify_password_changed") as told,
+        ):
+            update_password(new_password="harbor-Sunrise-77", key=key)
+        told.assert_not_called()
+        self.assertEqual(check_password(self.user, PASSWORD), self.user)
+
+    def test_a_password_that_looks_like_html_signs_in(self) -> None:
+        password = "correct<b>horse</i>battery-9"
+        update_password(self.user, password)
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Guest")
+        set_request(method="POST", path="/api/suite/security/login/password")
+        self.addCleanup(delattr, frappe.local, "request")
+        frappe.local.form_dict = frappe._dict(usr=USER, pwd=password)
+        with patch("suite.suite_core.security.auth_flow._complete_frappe_login"):
+            result = execute_cmd("suite.api.security.security_login_password")
+        self.assertEqual(result["status"], "authenticated")
 
     def _open_email_link(self) -> str:
         """Follow a link Frappe emailed, and return where it leads."""

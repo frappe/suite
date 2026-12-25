@@ -129,7 +129,6 @@
           type="text"
           inputmode="numeric"
           autocomplete="one-time-code"
-          maxlength="6"
           :label="__('Six-digit code')"
           variant="outline"
           placeholder="000000"

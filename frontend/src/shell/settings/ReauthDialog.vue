@@ -36,7 +36,6 @@
           v-model="totpCode"
           type="text"
           inputmode="numeric"
-          maxlength="6"
           :label="__('Authenticator code')"
           autocomplete="one-time-code"
           variant="outline"

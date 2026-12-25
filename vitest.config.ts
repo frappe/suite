@@ -53,6 +53,7 @@ const LEGACY_NATIVE_THREADS = [
   'src/apps/sheets/collab/html.test.ts',
   'src/apps/sheets/sync/session/**/*.test.{js,ts}',
   'src/apps/sheets/sync/versionFile.test.ts',
+  'src/boot/config.test.ts',
   'src/router/staticRoutes.test.ts',
   'src/apps/mail/router.test.ts',
   'src/apps/mail/stores/session.test.ts',

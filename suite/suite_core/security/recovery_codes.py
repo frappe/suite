@@ -10,6 +10,7 @@ import secrets
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
+from frappe.utils.password import get_encryption_key
 
 RECOVERY_CODE_COUNT = 10
 _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -23,17 +24,10 @@ def _format_code(raw: str) -> str:
     return f"{raw[:4]}-{raw[4:]}"
 
 
-def _pepper() -> bytes:
-    secret = (
-        getattr(frappe.conf, "encryption_key", None)
-        or getattr(frappe.local, "site", None)
-        or "suite-recovery"
-    )
-    return str(secret).encode("utf-8")
-
-
 def _hash_code(normalized: str, salt: str) -> str:
-    return hmac.new(_pepper(), f"{salt}:{normalized}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        get_encryption_key().encode(), f"{salt}:{normalized}".encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def _parse_entries(raw: str | None) -> list[dict]:

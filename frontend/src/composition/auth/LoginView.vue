@@ -134,7 +134,6 @@
                 v-model="code"
                 type="text"
                 inputmode="numeric"
-                maxlength="6"
                 autocomplete="one-time-code"
                 :label="__('Authenticator code')"
                 variant="outline"

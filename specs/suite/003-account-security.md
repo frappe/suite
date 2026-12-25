@@ -137,7 +137,8 @@ Frappe's 2FA off and can require Suite's instead. Nothing is migrated: people se
 - Known limits. Suite has no screen for changing a site's domain, so the warning before a change
   that requires re-enrollment comes with that screen. A social sign-in waiting for its second factor is not tied to the browser
   that started it. The deadline is shown after a password sign-in and in settings, not after a
-  provider sign-in or an emailed link.
+  provider sign-in or an emailed link. A page already open when enrollment falls due keeps receiving
+  live updates until it reloads or makes a request.
 - WebDAV must reject account passwords whenever a second factor is required or
   enrollment is overdue, including cached passwords. Preserve separately authorized
   WebDAV API credentials and Mail app passwords under their existing controls.

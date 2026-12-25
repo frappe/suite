@@ -125,8 +125,9 @@ def security_login_config_get(redirect_to: str | None = None) -> security.LoginC
     return security.login_config(redirect_to=redirect_to)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"], rate_limit=None)
 def security_login_password(usr: str, pwd: str, redirect_to: str | None = None) -> security.LoginResult:
+    """`xss_safe`: Frappe would otherwise rewrite a guest's password that looks like HTML."""
     return security.password_login(usr, pwd, redirect_to=redirect_to)
 
 

@@ -84,7 +84,7 @@ def update_password(
         )
     finally:
         frappe.flags.suite_mfa_verified = False
-    if user and user != "Guest":
+    if user and user != "Guest" and frappe.local.response.get("http_status_code") != 410:
         notifications.notify_password_changed(user)
     return result
 

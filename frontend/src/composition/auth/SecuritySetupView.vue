@@ -73,7 +73,6 @@
             v-model="totpCode"
             type="text"
             inputmode="numeric"
-            maxlength="6"
             autocomplete="one-time-code"
             :label="__('Six-digit code')"
             variant="outline"
