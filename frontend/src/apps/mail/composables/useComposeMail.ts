@@ -15,7 +15,13 @@ import type {
   Identity,
   UserResource,
 } from '@/apps/mail/types'
-import { commitAfterUndo, formatBytes, raiseError, raiseToast } from '@/apps/mail/utils'
+import {
+  commitAfterUndo,
+  downloadUrlAsFile,
+  formatBytes,
+  raiseError,
+  raiseToast,
+} from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   useComposeMail as useComposeRequest,
@@ -87,6 +93,29 @@ class OversizedImageError extends Error {
     super()
   }
 }
+
+const OPENS_IN_TAB = new Set([
+  'application/pdf',
+  'image/avif',
+  'image/bmp',
+  'image/gif',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'text/plain',
+  'audio/aac',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/ogg',
+  'audio/wav',
+  'audio/webm',
+  'audio/x-wav',
+  'video/mp4',
+  'video/ogg',
+  'video/quicktime',
+  'video/webm',
+])
 
 export const useComposeMail = (options: ComposeMailOptions) => {
   const { mailDetails, isInThread = false, reloadMails, close, isOpen, host } = options
@@ -656,13 +685,23 @@ export const useComposeMail = (options: ComposeMailOptions) => {
   }
   const isLoading = computed(() => createMail.isPending || updateDraft.isPending)
 
-  const openAttachment = async (blob_id?: string, type?: string) => {
+  const openAttachment = async (blob_id?: string, type?: string, filename?: string) => {
     if (!blob_id) return
 
+    const mime = type?.split(';')[0].trim().toLowerCase() ?? ''
+    if (!OPENS_IN_TAB.has(mime)) {
+      const url = await getAttachmentUrl(
+        blob_id,
+        'application/octet-stream',
+        scopeAccountId.value,
+      ).catch(() => '')
+      if (url) downloadUrlAsFile(url, filename || 'attachment')
+      return
+    }
     const tab = window.open('', '_blank')
     if (!tab) return raiseToast(__('Allow popups to open attachments'), 'error')
     try {
-      tab.location.href = await getAttachmentUrl(blob_id, type, scopeAccountId.value)
+      tab.location.href = await getAttachmentUrl(blob_id, mime, scopeAccountId.value)
     } catch {
       tab.close()
     }
