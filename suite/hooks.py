@@ -329,7 +329,7 @@ before_request = [
     "suite.composition.redirects.handle_before_request",
 ]
 
-streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/"]
+streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/", "/api/suite/mail/provider-imports/uploads/"]
 
 fixtures = [
     {"dt": "Role", "filters": [["role_name", "like", "Drive %"]]},

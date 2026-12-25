@@ -593,6 +593,14 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "Draft",
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -1315,6 +1323,1523 @@
         "type": "null"
       },
       "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "get_provider_imports",
+      "kind": "query",
+      "publicName": "providerImports.list",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "provider-imports",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "title": "AccountInput",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "ProviderImport": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "IMAP",
+                  "CalDAV",
+                  "CardDAV",
+                  "ManageSieve",
+                  "Maildir",
+                  "Takeout"
+                ],
+                "title": "Source",
+                "type": "string"
+              },
+              "provider": {
+                "enum": [
+                  "Gmail",
+                  "iCloud",
+                  "Yahoo",
+                  "Other"
+                ],
+                "title": "Provider",
+                "type": "string"
+              },
+              "email_address": {
+                "title": "Email Address",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "Queued",
+                  "In Progress",
+                  "Completed",
+                  "Failed",
+                  "Cancelled"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Reading",
+                      "Copying"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Stage"
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Provider Refused",
+                      "File Refused",
+                      "Incomplete",
+                      "Timed Out",
+                      "No Room",
+                      "Unexpected"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Failure"
+              },
+              "results": {
+                "items": {
+                  "$ref": "#/$defs/Result"
+                },
+                "title": "Results",
+                "type": "array"
+              },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "messages_found": {
+                "title": "Messages Found",
+                "type": "integer"
+              },
+              "messages_read": {
+                "title": "Messages Read",
+                "type": "integer"
+              },
+              "messages_written": {
+                "title": "Messages Written",
+                "type": "integer"
+              },
+              "seconds_left": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Seconds Left"
+              },
+              "retries_left": {
+                "title": "Retries Left",
+                "type": "integer"
+              },
+              "can_resume": {
+                "title": "Can Resume",
+                "type": "boolean"
+              },
+              "creation": {
+                "title": "Creation",
+                "type": "string"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Completed At"
+              }
+            },
+            "required": [
+              "name",
+              "account",
+              "source",
+              "provider",
+              "email_address",
+              "status",
+              "stage",
+              "failure",
+              "results",
+              "progress",
+              "messages_found",
+              "messages_read",
+              "messages_written",
+              "seconds_left",
+              "retries_left",
+              "can_resume",
+              "creation",
+              "completed_at"
+            ],
+            "title": "ProviderImport",
+            "type": "object"
+          },
+          "Result": {
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Mailboxes",
+                  "Emails",
+                  "Calendars",
+                  "Calendar events",
+                  "Address books",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          },
+          "SourceOption": {
+            "description": "One kind of source as a person chooses it: the providers Suite knows the server of, the\nport a server of one's own takes unless told otherwise, and whether it is an upload.",
+            "properties": {
+              "source": {
+                "enum": [
+                  "IMAP",
+                  "CalDAV",
+                  "CardDAV",
+                  "ManageSieve",
+                  "Maildir",
+                  "Takeout"
+                ],
+                "title": "Source",
+                "type": "string"
+              },
+              "providers": {
+                "items": {
+                  "enum": [
+                    "Gmail",
+                    "iCloud",
+                    "Yahoo",
+                    "Other"
+                  ],
+                  "type": "string"
+                },
+                "title": "Providers",
+                "type": "array"
+              },
+              "default_port": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Port"
+              },
+              "is_upload": {
+                "title": "Is Upload",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "source",
+              "providers",
+              "default_port",
+              "is_upload"
+            ],
+            "title": "SourceOption",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "is_available": {
+            "title": "Is Available",
+            "type": "boolean"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/SourceOption"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/ProviderImport"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "is_available",
+          "sources",
+          "rows"
+        ],
+        "title": "ProviderImports",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "get_provider_import_history",
+      "kind": "query",
+      "publicName": "providerImports.history",
+      "page": {
+        "offset": "start",
+        "rows": "items",
+        "total": "total"
+      },
+      "envelope": "data",
+      "method": "GET",
+      "path": "provider-imports/history",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "page_length": {
+            "title": "Page Length",
+            "type": "integer"
+          }
+        },
+        "title": "HistoryInput",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "ProviderImport": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "IMAP",
+                  "CalDAV",
+                  "CardDAV",
+                  "ManageSieve",
+                  "Maildir",
+                  "Takeout"
+                ],
+                "title": "Source",
+                "type": "string"
+              },
+              "provider": {
+                "enum": [
+                  "Gmail",
+                  "iCloud",
+                  "Yahoo",
+                  "Other"
+                ],
+                "title": "Provider",
+                "type": "string"
+              },
+              "email_address": {
+                "title": "Email Address",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "Queued",
+                  "In Progress",
+                  "Completed",
+                  "Failed",
+                  "Cancelled"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Reading",
+                      "Copying"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Stage"
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Provider Refused",
+                      "File Refused",
+                      "Incomplete",
+                      "Timed Out",
+                      "No Room",
+                      "Unexpected"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Failure"
+              },
+              "results": {
+                "items": {
+                  "$ref": "#/$defs/Result"
+                },
+                "title": "Results",
+                "type": "array"
+              },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "messages_found": {
+                "title": "Messages Found",
+                "type": "integer"
+              },
+              "messages_read": {
+                "title": "Messages Read",
+                "type": "integer"
+              },
+              "messages_written": {
+                "title": "Messages Written",
+                "type": "integer"
+              },
+              "seconds_left": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Seconds Left"
+              },
+              "retries_left": {
+                "title": "Retries Left",
+                "type": "integer"
+              },
+              "can_resume": {
+                "title": "Can Resume",
+                "type": "boolean"
+              },
+              "creation": {
+                "title": "Creation",
+                "type": "string"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Completed At"
+              }
+            },
+            "required": [
+              "name",
+              "account",
+              "source",
+              "provider",
+              "email_address",
+              "status",
+              "stage",
+              "failure",
+              "results",
+              "progress",
+              "messages_found",
+              "messages_read",
+              "messages_written",
+              "seconds_left",
+              "retries_left",
+              "can_resume",
+              "creation",
+              "completed_at"
+            ],
+            "title": "ProviderImport",
+            "type": "object"
+          },
+          "Result": {
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Mailboxes",
+                  "Emails",
+                  "Calendars",
+                  "Calendar events",
+                  "Address books",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ProviderImport"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ProviderImportPage",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "start_provider_import",
+      "kind": "mutation",
+      "publicName": "providerImports.start",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "provider-imports",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Address"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "upload_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Id"
+          }
+        },
+        "required": [
+          "account",
+          "source"
+        ],
+        "title": "StartInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "Result": {
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Mailboxes",
+                  "Emails",
+                  "Calendars",
+                  "Calendar events",
+                  "Address books",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Reading",
+                  "Copying"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Stage"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Provider Refused",
+                  "File Refused",
+                  "Incomplete",
+                  "Timed Out",
+                  "No Room",
+                  "Unexpected"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Failure"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/Result"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages_written": {
+            "title": "Messages Written",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
+          "can_resume": {
+            "title": "Can Resume",
+            "type": "boolean"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "source",
+          "provider",
+          "email_address",
+          "status",
+          "stage",
+          "failure",
+          "results",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages_written",
+          "seconds_left",
+          "retries_left",
+          "can_resume",
+          "creation",
+          "completed_at"
+        ],
+        "title": "ProviderImport",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "open_provider_import_upload",
+      "kind": "mutation",
+      "publicName": "providerImports.uploads.create",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "provider-imports/uploads",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "size"
+        ],
+        "title": "OpenUploadInput",
+        "type": "object"
+      },
+      "output": {
+        "description": "An upload session, and how many of its bytes Suite holds.",
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upload_id",
+          "received"
+        ],
+        "title": "Upload",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "upload_provider_import_chunk",
+      "kind": "mutation",
+      "publicName": "providerImports.uploads.chunk",
+      "page": null,
+      "envelope": "data",
+      "method": "PUT",
+      "path": "provider-imports/uploads/{upload_id}/chunk",
+      "pathParams": [
+        "upload_id"
+      ],
+      "query": {
+        "properties": {
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset"
+        ],
+        "title": "ChunkInput",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "description": "An upload session, and how many of its bytes Suite holds.",
+        "properties": {
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upload_id",
+          "received"
+        ],
+        "title": "Upload",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": true,
+      "bytes": false
+    },
+    {
+      "id": "resume_provider_import",
+      "kind": "mutation",
+      "publicName": "providerImports.resume",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "provider-imports/{name}/resume",
+      "pathParams": [
+        "name"
+      ],
+      "query": null,
+      "body": {
+        "properties": {
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "title": "ResumeInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "Result": {
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Mailboxes",
+                  "Emails",
+                  "Calendars",
+                  "Calendar events",
+                  "Address books",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Reading",
+                  "Copying"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Stage"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Provider Refused",
+                  "File Refused",
+                  "Incomplete",
+                  "Timed Out",
+                  "No Room",
+                  "Unexpected"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Failure"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/Result"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages_written": {
+            "title": "Messages Written",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
+          "can_resume": {
+            "title": "Can Resume",
+            "type": "boolean"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "source",
+          "provider",
+          "email_address",
+          "status",
+          "stage",
+          "failure",
+          "results",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages_written",
+          "seconds_left",
+          "retries_left",
+          "can_resume",
+          "creation",
+          "completed_at"
+        ],
+        "title": "ProviderImport",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "cancel_provider_import",
+      "kind": "mutation",
+      "publicName": "providerImports.cancel",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "provider-imports/{name}/cancel",
+      "pathParams": [
+        "name"
+      ],
+      "query": null,
+      "body": {
+        "description": "A write that sends nothing but its path.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "Result": {
+            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "Mailboxes",
+                  "Emails",
+                  "Calendars",
+                  "Calendar events",
+                  "Address books",
+                  "Contact cards",
+                  "Sieve scripts"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "copied": {
+                "title": "Copied",
+                "type": "integer"
+              },
+              "skipped": {
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "failed": {
+                "title": "Failed",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "copied",
+              "skipped",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "title": "Email Address",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Reading",
+                  "Copying"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Stage"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Provider Refused",
+                  "File Refused",
+                  "Incomplete",
+                  "Timed Out",
+                  "No Room",
+                  "Unexpected"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Failure"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/Result"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages_written": {
+            "title": "Messages Written",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
+          "can_resume": {
+            "title": "Can Resume",
+            "type": "boolean"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "source",
+          "provider",
+          "email_address",
+          "status",
+          "stage",
+          "failure",
+          "results",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages_written",
+          "seconds_left",
+          "retries_left",
+          "can_resume",
+          "creation",
+          "completed_at"
+        ],
+        "title": "ProviderImport",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
       "entity": null,
       "nodeParams": [],
       "stream": false,
@@ -12902,1186 +14427,6 @@
       },
       "output": {
         "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "get_provider_imports",
-      "kind": "query",
-      "publicName": "providerImports.list",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.provider_imports.get_provider_imports",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "account"
-        ],
-        "title": "AccountInput",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "ProviderImport": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "account": {
-                "title": "Account",
-                "type": "string"
-              },
-              "source": {
-                "enum": [
-                  "IMAP",
-                  "CalDAV",
-                  "CardDAV",
-                  "ManageSieve",
-                  "Maildir",
-                  "Takeout"
-                ],
-                "title": "Source",
-                "type": "string"
-              },
-              "provider": {
-                "enum": [
-                  "Gmail",
-                  "iCloud",
-                  "Yahoo",
-                  "Other"
-                ],
-                "title": "Provider",
-                "type": "string"
-              },
-              "email_address": {
-                "title": "Email Address",
-                "type": "string"
-              },
-              "status": {
-                "title": "Status",
-                "type": "string"
-              },
-              "stage": {
-                "title": "Stage",
-                "type": "string"
-              },
-              "failure": {
-                "title": "Failure",
-                "type": "string"
-              },
-              "results": {
-                "items": {
-                  "$ref": "#/$defs/Result"
-                },
-                "title": "Results",
-                "type": "array"
-              },
-              "progress": {
-                "title": "Progress",
-                "type": "integer"
-              },
-              "messages_found": {
-                "title": "Messages Found",
-                "type": "integer"
-              },
-              "messages_read": {
-                "title": "Messages Read",
-                "type": "integer"
-              },
-              "messages_written": {
-                "title": "Messages Written",
-                "type": "integer"
-              },
-              "seconds_left": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Seconds Left"
-              },
-              "retries_left": {
-                "title": "Retries Left",
-                "type": "integer"
-              },
-              "can_resume": {
-                "title": "Can Resume",
-                "type": "boolean"
-              },
-              "creation": {
-                "title": "Creation",
-                "type": "string"
-              },
-              "completed_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Completed At"
-              }
-            },
-            "required": [
-              "name",
-              "account",
-              "source",
-              "provider",
-              "email_address",
-              "status",
-              "stage",
-              "failure",
-              "results",
-              "progress",
-              "messages_found",
-              "messages_read",
-              "messages_written",
-              "seconds_left",
-              "retries_left",
-              "can_resume",
-              "creation",
-              "completed_at"
-            ],
-            "title": "ProviderImport",
-            "type": "object"
-          },
-          "Result": {
-            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
-            "properties": {
-              "type": {
-                "enum": [
-                  "Mailboxes",
-                  "Emails",
-                  "Calendars",
-                  "Calendar events",
-                  "Address books",
-                  "Contact cards",
-                  "Sieve scripts"
-                ],
-                "title": "Type",
-                "type": "string"
-              },
-              "copied": {
-                "title": "Copied",
-                "type": "integer"
-              },
-              "skipped": {
-                "title": "Skipped",
-                "type": "integer"
-              },
-              "failed": {
-                "title": "Failed",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "type",
-              "copied",
-              "skipped",
-              "failed"
-            ],
-            "title": "Result",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "is_available": {
-            "title": "Is Available",
-            "type": "boolean"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/$defs/ProviderImport"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "is_available",
-          "rows"
-        ],
-        "title": "ProviderImports",
-        "type": "object"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "get_provider_import_history",
-      "kind": "query",
-      "publicName": "providerImports.history",
-      "page": {
-        "offset": "start",
-        "rows": "items",
-        "total": "total"
-      },
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.provider_imports.get_provider_import_history",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "status": {
-            "enum": [
-              "Queued",
-              "In Progress",
-              "Completed",
-              "Failed",
-              "Cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "IMAP",
-              "CalDAV",
-              "CardDAV",
-              "ManageSieve",
-              "Maildir",
-              "Takeout"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "start": {
-            "title": "Start",
-            "type": "integer"
-          },
-          "page_length": {
-            "title": "Page Length",
-            "type": "integer"
-          }
-        },
-        "title": "HistoryInput",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "ProviderImport": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "account": {
-                "title": "Account",
-                "type": "string"
-              },
-              "source": {
-                "enum": [
-                  "IMAP",
-                  "CalDAV",
-                  "CardDAV",
-                  "ManageSieve",
-                  "Maildir",
-                  "Takeout"
-                ],
-                "title": "Source",
-                "type": "string"
-              },
-              "provider": {
-                "enum": [
-                  "Gmail",
-                  "iCloud",
-                  "Yahoo",
-                  "Other"
-                ],
-                "title": "Provider",
-                "type": "string"
-              },
-              "email_address": {
-                "title": "Email Address",
-                "type": "string"
-              },
-              "status": {
-                "title": "Status",
-                "type": "string"
-              },
-              "stage": {
-                "title": "Stage",
-                "type": "string"
-              },
-              "failure": {
-                "title": "Failure",
-                "type": "string"
-              },
-              "results": {
-                "items": {
-                  "$ref": "#/$defs/Result"
-                },
-                "title": "Results",
-                "type": "array"
-              },
-              "progress": {
-                "title": "Progress",
-                "type": "integer"
-              },
-              "messages_found": {
-                "title": "Messages Found",
-                "type": "integer"
-              },
-              "messages_read": {
-                "title": "Messages Read",
-                "type": "integer"
-              },
-              "messages_written": {
-                "title": "Messages Written",
-                "type": "integer"
-              },
-              "seconds_left": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Seconds Left"
-              },
-              "retries_left": {
-                "title": "Retries Left",
-                "type": "integer"
-              },
-              "can_resume": {
-                "title": "Can Resume",
-                "type": "boolean"
-              },
-              "creation": {
-                "title": "Creation",
-                "type": "string"
-              },
-              "completed_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Completed At"
-              }
-            },
-            "required": [
-              "name",
-              "account",
-              "source",
-              "provider",
-              "email_address",
-              "status",
-              "stage",
-              "failure",
-              "results",
-              "progress",
-              "messages_found",
-              "messages_read",
-              "messages_written",
-              "seconds_left",
-              "retries_left",
-              "can_resume",
-              "creation",
-              "completed_at"
-            ],
-            "title": "ProviderImport",
-            "type": "object"
-          },
-          "Result": {
-            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
-            "properties": {
-              "type": {
-                "enum": [
-                  "Mailboxes",
-                  "Emails",
-                  "Calendars",
-                  "Calendar events",
-                  "Address books",
-                  "Contact cards",
-                  "Sieve scripts"
-                ],
-                "title": "Type",
-                "type": "string"
-              },
-              "copied": {
-                "title": "Copied",
-                "type": "integer"
-              },
-              "skipped": {
-                "title": "Skipped",
-                "type": "integer"
-              },
-              "failed": {
-                "title": "Failed",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "type",
-              "copied",
-              "skipped",
-              "failed"
-            ],
-            "title": "Result",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/ProviderImport"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "title": "ProviderImportPage",
-        "type": "object"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "start_provider_import",
-      "kind": "mutation",
-      "publicName": "providerImports.start",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.provider_imports.start_provider_import",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "IMAP",
-              "CalDAV",
-              "CardDAV",
-              "ManageSieve",
-              "Maildir",
-              "Takeout"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "provider": {
-            "enum": [
-              "Gmail",
-              "iCloud",
-              "Yahoo",
-              "Other"
-            ],
-            "title": "Provider",
-            "type": "string"
-          },
-          "email_address": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email Address"
-          },
-          "password": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Password"
-          },
-          "host": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Host"
-          },
-          "port": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Port"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "file": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File"
-          }
-        },
-        "required": [
-          "account",
-          "source"
-        ],
-        "title": "StartInput",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "Result": {
-            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
-            "properties": {
-              "type": {
-                "enum": [
-                  "Mailboxes",
-                  "Emails",
-                  "Calendars",
-                  "Calendar events",
-                  "Address books",
-                  "Contact cards",
-                  "Sieve scripts"
-                ],
-                "title": "Type",
-                "type": "string"
-              },
-              "copied": {
-                "title": "Copied",
-                "type": "integer"
-              },
-              "skipped": {
-                "title": "Skipped",
-                "type": "integer"
-              },
-              "failed": {
-                "title": "Failed",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "type",
-              "copied",
-              "skipped",
-              "failed"
-            ],
-            "title": "Result",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "IMAP",
-              "CalDAV",
-              "CardDAV",
-              "ManageSieve",
-              "Maildir",
-              "Takeout"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "provider": {
-            "enum": [
-              "Gmail",
-              "iCloud",
-              "Yahoo",
-              "Other"
-            ],
-            "title": "Provider",
-            "type": "string"
-          },
-          "email_address": {
-            "title": "Email Address",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "stage": {
-            "title": "Stage",
-            "type": "string"
-          },
-          "failure": {
-            "title": "Failure",
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/$defs/Result"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "progress": {
-            "title": "Progress",
-            "type": "integer"
-          },
-          "messages_found": {
-            "title": "Messages Found",
-            "type": "integer"
-          },
-          "messages_read": {
-            "title": "Messages Read",
-            "type": "integer"
-          },
-          "messages_written": {
-            "title": "Messages Written",
-            "type": "integer"
-          },
-          "seconds_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seconds Left"
-          },
-          "retries_left": {
-            "title": "Retries Left",
-            "type": "integer"
-          },
-          "can_resume": {
-            "title": "Can Resume",
-            "type": "boolean"
-          },
-          "creation": {
-            "title": "Creation",
-            "type": "string"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          }
-        },
-        "required": [
-          "name",
-          "account",
-          "source",
-          "provider",
-          "email_address",
-          "status",
-          "stage",
-          "failure",
-          "results",
-          "progress",
-          "messages_found",
-          "messages_read",
-          "messages_written",
-          "seconds_left",
-          "retries_left",
-          "can_resume",
-          "creation",
-          "completed_at"
-        ],
-        "title": "ProviderImport",
-        "type": "object"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "resume_provider_import",
-      "kind": "mutation",
-      "publicName": "providerImports.resume",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.provider_imports.resume_provider_import",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "password": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Password"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "ResumeInput",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "Result": {
-            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
-            "properties": {
-              "type": {
-                "enum": [
-                  "Mailboxes",
-                  "Emails",
-                  "Calendars",
-                  "Calendar events",
-                  "Address books",
-                  "Contact cards",
-                  "Sieve scripts"
-                ],
-                "title": "Type",
-                "type": "string"
-              },
-              "copied": {
-                "title": "Copied",
-                "type": "integer"
-              },
-              "skipped": {
-                "title": "Skipped",
-                "type": "integer"
-              },
-              "failed": {
-                "title": "Failed",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "type",
-              "copied",
-              "skipped",
-              "failed"
-            ],
-            "title": "Result",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "IMAP",
-              "CalDAV",
-              "CardDAV",
-              "ManageSieve",
-              "Maildir",
-              "Takeout"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "provider": {
-            "enum": [
-              "Gmail",
-              "iCloud",
-              "Yahoo",
-              "Other"
-            ],
-            "title": "Provider",
-            "type": "string"
-          },
-          "email_address": {
-            "title": "Email Address",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "stage": {
-            "title": "Stage",
-            "type": "string"
-          },
-          "failure": {
-            "title": "Failure",
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/$defs/Result"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "progress": {
-            "title": "Progress",
-            "type": "integer"
-          },
-          "messages_found": {
-            "title": "Messages Found",
-            "type": "integer"
-          },
-          "messages_read": {
-            "title": "Messages Read",
-            "type": "integer"
-          },
-          "messages_written": {
-            "title": "Messages Written",
-            "type": "integer"
-          },
-          "seconds_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seconds Left"
-          },
-          "retries_left": {
-            "title": "Retries Left",
-            "type": "integer"
-          },
-          "can_resume": {
-            "title": "Can Resume",
-            "type": "boolean"
-          },
-          "creation": {
-            "title": "Creation",
-            "type": "string"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          }
-        },
-        "required": [
-          "name",
-          "account",
-          "source",
-          "provider",
-          "email_address",
-          "status",
-          "stage",
-          "failure",
-          "results",
-          "progress",
-          "messages_found",
-          "messages_read",
-          "messages_written",
-          "seconds_left",
-          "retries_left",
-          "can_resume",
-          "creation",
-          "completed_at"
-        ],
-        "title": "ProviderImport",
-        "type": "object"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "cancel_provider_import",
-      "kind": "mutation",
-      "publicName": "providerImports.cancel",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.provider_imports.cancel_provider_import",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "NameInput",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "Result": {
-            "description": "What became of the items of one kind: copied, already in the account, or left behind.",
-            "properties": {
-              "type": {
-                "enum": [
-                  "Mailboxes",
-                  "Emails",
-                  "Calendars",
-                  "Calendar events",
-                  "Address books",
-                  "Contact cards",
-                  "Sieve scripts"
-                ],
-                "title": "Type",
-                "type": "string"
-              },
-              "copied": {
-                "title": "Copied",
-                "type": "integer"
-              },
-              "skipped": {
-                "title": "Skipped",
-                "type": "integer"
-              },
-              "failed": {
-                "title": "Failed",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "type",
-              "copied",
-              "skipped",
-              "failed"
-            ],
-            "title": "Result",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "IMAP",
-              "CalDAV",
-              "CardDAV",
-              "ManageSieve",
-              "Maildir",
-              "Takeout"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "provider": {
-            "enum": [
-              "Gmail",
-              "iCloud",
-              "Yahoo",
-              "Other"
-            ],
-            "title": "Provider",
-            "type": "string"
-          },
-          "email_address": {
-            "title": "Email Address",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "stage": {
-            "title": "Stage",
-            "type": "string"
-          },
-          "failure": {
-            "title": "Failure",
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/$defs/Result"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "progress": {
-            "title": "Progress",
-            "type": "integer"
-          },
-          "messages_found": {
-            "title": "Messages Found",
-            "type": "integer"
-          },
-          "messages_read": {
-            "title": "Messages Read",
-            "type": "integer"
-          },
-          "messages_written": {
-            "title": "Messages Written",
-            "type": "integer"
-          },
-          "seconds_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seconds Left"
-          },
-          "retries_left": {
-            "title": "Retries Left",
-            "type": "integer"
-          },
-          "can_resume": {
-            "title": "Can Resume",
-            "type": "boolean"
-          },
-          "creation": {
-            "title": "Creation",
-            "type": "string"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          }
-        },
-        "required": [
-          "name",
-          "account",
-          "source",
-          "provider",
-          "email_address",
-          "status",
-          "stage",
-          "failure",
-          "results",
-          "progress",
-          "messages_found",
-          "messages_read",
-          "messages_written",
-          "seconds_left",
-          "retries_left",
-          "can_resume",
-          "creation",
-          "completed_at"
-        ],
-        "title": "ProviderImport",
-        "type": "object"
       },
       "errors": [
         "PermissionError",

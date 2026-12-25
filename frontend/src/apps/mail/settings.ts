@@ -8,10 +8,7 @@ type BodyModule = { default: Component }
 
 const hasMailDirectory = () => !!useSession().user.value?.is_mail_directory_configured
 
-function scoped(
-  load: () => Promise<BodyModule>,
-  options: { socket?: boolean; props?: Record<string, unknown> } = {},
-) {
+function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } = {}) {
   return async (): Promise<Component> => {
     const [{ default: Body }, { default: Scope }] = await Promise.all([
       load(),
@@ -19,8 +16,7 @@ function scoped(
     ])
     return defineComponent({
       name: 'MailSettingsTab',
-      setup: () => () =>
-        h(Scope, { socket: options.socket }, { default: () => h(Body, options.props) }),
+      setup: () => () => h(Scope, { socket: options.socket }, { default: () => h(Body) }),
     })
   }
 }
@@ -31,11 +27,11 @@ export const loadProviderImport = scoped(
 )
 export const loadMailExport = scoped(
   () => import('@/apps/mail/components/Settings/MailExportSettings.vue'),
-  { socket: true, props: { isActive: true } },
+  { socket: true },
 )
 export const loadContactsExport = scoped(
   () => import('@/apps/mail/components/Settings/ContactsExportSettings.vue'),
-  { socket: true, props: { isActive: true } },
+  { socket: true },
 )
 
 export const mailSettings = {

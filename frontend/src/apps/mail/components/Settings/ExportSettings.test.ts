@@ -48,7 +48,7 @@ it.each([
   'the %s export form links to the history of exports of its kind',
   (_kind, form, href) => {
     const root = document.createElement('div')
-    app = createApp({ render: () => h(form, { isActive: true }) })
+    app = createApp({ render: () => h(form) })
     app.config.globalProperties.__ = translate
     app.mount(root)
 

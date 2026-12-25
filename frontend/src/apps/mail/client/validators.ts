@@ -297,6 +297,8 @@ import type {
   OngoingExchangeOutput,
   OpenConversationInput,
   OpenConversationOutput,
+  OpenProviderImportUploadInput,
+  OpenProviderImportUploadOutput,
   PinMailsInput,
   PinMailsOutput,
   ReactInput,
@@ -441,6 +443,8 @@ import type {
   UpdateSignatureOutput,
   UpdateVacationResponseInput,
   UpdateVacationResponseOutput,
+  UploadProviderImportChunkInput,
+  UploadProviderImportChunkOutput,
   ValidateEmailAssignedInput,
   ValidateEmailAssignedOutput,
   VerifyDomainInput,
@@ -747,7 +751,11 @@ export const operationExchangeList: Validators<ExchangeListInput, ExchangeListOu
             title: 'Doctype',
             type: 'string',
           },
-          status: { title: 'Status', type: 'string' },
+          status: {
+            enum: ['Draft', 'Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
           start: { title: 'Start', type: 'integer' },
           page_length: { title: 'Page Length', type: 'integer' },
         },
@@ -1141,6 +1149,822 @@ export const operationSubscribeMailbox: Validators<SubscribeMailboxInput, Subscr
       assertSchema(value, { type: 'null' }, 'subscribe_mailbox output')
     },
   }
+
+export const operationGetProviderImports: Validators<
+  GetProviderImportsInput,
+  GetProviderImportsOutput
+> = {
+  validateInput(value: unknown): asserts value is GetProviderImportsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { account: { title: 'Account', type: 'string' } },
+        required: ['account'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_provider_imports input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetProviderImportsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          ProviderImport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              source: {
+                enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+                title: 'Source',
+                type: 'string',
+              },
+              provider: {
+                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+                title: 'Provider',
+                type: 'string',
+              },
+              email_address: { title: 'Email Address', type: 'string' },
+              status: {
+                enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+                title: 'Status',
+                type: 'string',
+              },
+              stage: {
+                anyOf: [
+                  { enum: ['Reading', 'Copying'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Stage',
+              },
+              failure: {
+                anyOf: [
+                  {
+                    enum: [
+                      'Provider Refused',
+                      'File Refused',
+                      'Incomplete',
+                      'Timed Out',
+                      'No Room',
+                      'Unexpected',
+                    ],
+                    type: 'string',
+                  },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Failure',
+              },
+              results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
+              progress: { title: 'Progress', type: 'integer' },
+              messages_found: { title: 'Messages Found', type: 'integer' },
+              messages_read: { title: 'Messages Read', type: 'integer' },
+              messages_written: { title: 'Messages Written', type: 'integer' },
+              seconds_left: {
+                anyOf: [{ type: 'integer' }, { type: 'null' }],
+                title: 'Seconds Left',
+              },
+              retries_left: { title: 'Retries Left', type: 'integer' },
+              can_resume: { title: 'Can Resume', type: 'boolean' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+            },
+            required: [
+              'name',
+              'account',
+              'source',
+              'provider',
+              'email_address',
+              'status',
+              'stage',
+              'failure',
+              'results',
+              'progress',
+              'messages_found',
+              'messages_read',
+              'messages_written',
+              'seconds_left',
+              'retries_left',
+              'can_resume',
+              'creation',
+              'completed_at',
+            ],
+            title: 'ProviderImport',
+            type: 'object',
+          },
+          Result: {
+            description:
+              'What became of the items of one kind: copied, already in the account, or left behind.',
+            properties: {
+              type: {
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
+                title: 'Type',
+                type: 'string',
+              },
+              copied: { title: 'Copied', type: 'integer' },
+              skipped: { title: 'Skipped', type: 'integer' },
+              failed: { title: 'Failed', type: 'integer' },
+            },
+            required: ['type', 'copied', 'skipped', 'failed'],
+            title: 'Result',
+            type: 'object',
+          },
+          SourceOption: {
+            description:
+              "One kind of source as a person chooses it: the providers Suite knows the server of, the\nport a server of one's own takes unless told otherwise, and whether it is an upload.",
+            properties: {
+              source: {
+                enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+                title: 'Source',
+                type: 'string',
+              },
+              providers: {
+                items: { enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'], type: 'string' },
+                title: 'Providers',
+                type: 'array',
+              },
+              default_port: {
+                anyOf: [{ type: 'integer' }, { type: 'null' }],
+                title: 'Default Port',
+              },
+              is_upload: { title: 'Is Upload', type: 'boolean' },
+            },
+            required: ['source', 'providers', 'default_port', 'is_upload'],
+            title: 'SourceOption',
+            type: 'object',
+          },
+        },
+        properties: {
+          is_available: { title: 'Is Available', type: 'boolean' },
+          sources: { items: { $ref: '#/$defs/SourceOption' }, title: 'Sources', type: 'array' },
+          rows: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Rows', type: 'array' },
+        },
+        required: ['is_available', 'sources', 'rows'],
+        title: 'ProviderImports',
+        type: 'object',
+      },
+      'get_provider_imports output',
+    )
+  },
+}
+
+export const operationGetProviderImportHistory: Validators<
+  GetProviderImportHistoryInput,
+  GetProviderImportHistoryOutput
+> = {
+  validateInput(value: unknown): asserts value is GetProviderImportHistoryInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          source: {
+            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+            title: 'Source',
+            type: 'string',
+          },
+          start: { title: 'Start', type: 'integer' },
+          page_length: { title: 'Page Length', type: 'integer' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_provider_import_history input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetProviderImportHistoryOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          ProviderImport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              source: {
+                enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+                title: 'Source',
+                type: 'string',
+              },
+              provider: {
+                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+                title: 'Provider',
+                type: 'string',
+              },
+              email_address: { title: 'Email Address', type: 'string' },
+              status: {
+                enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+                title: 'Status',
+                type: 'string',
+              },
+              stage: {
+                anyOf: [
+                  { enum: ['Reading', 'Copying'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Stage',
+              },
+              failure: {
+                anyOf: [
+                  {
+                    enum: [
+                      'Provider Refused',
+                      'File Refused',
+                      'Incomplete',
+                      'Timed Out',
+                      'No Room',
+                      'Unexpected',
+                    ],
+                    type: 'string',
+                  },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Failure',
+              },
+              results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
+              progress: { title: 'Progress', type: 'integer' },
+              messages_found: { title: 'Messages Found', type: 'integer' },
+              messages_read: { title: 'Messages Read', type: 'integer' },
+              messages_written: { title: 'Messages Written', type: 'integer' },
+              seconds_left: {
+                anyOf: [{ type: 'integer' }, { type: 'null' }],
+                title: 'Seconds Left',
+              },
+              retries_left: { title: 'Retries Left', type: 'integer' },
+              can_resume: { title: 'Can Resume', type: 'boolean' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+            },
+            required: [
+              'name',
+              'account',
+              'source',
+              'provider',
+              'email_address',
+              'status',
+              'stage',
+              'failure',
+              'results',
+              'progress',
+              'messages_found',
+              'messages_read',
+              'messages_written',
+              'seconds_left',
+              'retries_left',
+              'can_resume',
+              'creation',
+              'completed_at',
+            ],
+            title: 'ProviderImport',
+            type: 'object',
+          },
+          Result: {
+            description:
+              'What became of the items of one kind: copied, already in the account, or left behind.',
+            properties: {
+              type: {
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
+                title: 'Type',
+                type: 'string',
+              },
+              copied: { title: 'Copied', type: 'integer' },
+              skipped: { title: 'Skipped', type: 'integer' },
+              failed: { title: 'Failed', type: 'integer' },
+            },
+            required: ['type', 'copied', 'skipped', 'failed'],
+            title: 'Result',
+            type: 'object',
+          },
+        },
+        properties: {
+          items: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Items', type: 'array' },
+          total: { title: 'Total', type: 'integer' },
+        },
+        required: ['items', 'total'],
+        title: 'ProviderImportPage',
+        type: 'object',
+      },
+      'get_provider_import_history output',
+    )
+  },
+}
+
+export const operationStartProviderImport: Validators<
+  StartProviderImportInput,
+  StartProviderImportOutput
+> = {
+  validateInput(value: unknown): asserts value is StartProviderImportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          source: {
+            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+            title: 'Source',
+            type: 'string',
+          },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Email Address' },
+          password: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Password' },
+          host: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host' },
+          port: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Port' },
+          url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
+          upload_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Upload Id' },
+        },
+        required: ['account', 'source'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'start_provider_import input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is StartProviderImportOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Result: {
+            description:
+              'What became of the items of one kind: copied, already in the account, or left behind.',
+            properties: {
+              type: {
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
+                title: 'Type',
+                type: 'string',
+              },
+              copied: { title: 'Copied', type: 'integer' },
+              skipped: { title: 'Skipped', type: 'integer' },
+              failed: { title: 'Failed', type: 'integer' },
+            },
+            required: ['type', 'copied', 'skipped', 'failed'],
+            title: 'Result',
+            type: 'object',
+          },
+        },
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          source: {
+            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+            title: 'Source',
+            type: 'string',
+          },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Copying'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              {
+                enum: [
+                  'Provider Refused',
+                  'File Refused',
+                  'Incomplete',
+                  'Timed Out',
+                  'No Room',
+                  'Unexpected',
+                ],
+                type: 'string',
+              },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages_written: { title: 'Messages Written', type: 'integer' },
+          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
+          can_resume: { title: 'Can Resume', type: 'boolean' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+        },
+        required: [
+          'name',
+          'account',
+          'source',
+          'provider',
+          'email_address',
+          'status',
+          'stage',
+          'failure',
+          'results',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages_written',
+          'seconds_left',
+          'retries_left',
+          'can_resume',
+          'creation',
+          'completed_at',
+        ],
+        title: 'ProviderImport',
+        type: 'object',
+      },
+      'start_provider_import output',
+    )
+  },
+}
+
+export const operationOpenProviderImportUpload: Validators<
+  OpenProviderImportUploadInput,
+  OpenProviderImportUploadOutput
+> = {
+  validateInput(value: unknown): asserts value is OpenProviderImportUploadInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          filename: { title: 'Filename', type: 'string' },
+          size: { title: 'Size', type: 'integer' },
+        },
+        required: ['filename', 'size'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'open_provider_import_upload input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is OpenProviderImportUploadOutput {
+    assertSchema(
+      value,
+      {
+        description: 'An upload session, and how many of its bytes Suite holds.',
+        properties: {
+          upload_id: { title: 'Upload Id', type: 'string' },
+          received: { title: 'Received', type: 'integer' },
+        },
+        required: ['upload_id', 'received'],
+        title: 'Upload',
+        type: 'object',
+      },
+      'open_provider_import_upload output',
+    )
+  },
+}
+
+export const operationUploadProviderImportChunk: Validators<
+  UploadProviderImportChunkInput,
+  UploadProviderImportChunkOutput
+> = {
+  validateInput(value: unknown): asserts value is UploadProviderImportChunkInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          offset: { title: 'Offset', type: 'integer' },
+          upload_id: { type: 'string' },
+          chunk: {},
+        },
+        required: ['offset', 'upload_id', 'chunk'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'upload_provider_import_chunk input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is UploadProviderImportChunkOutput {
+    assertSchema(
+      value,
+      {
+        description: 'An upload session, and how many of its bytes Suite holds.',
+        properties: {
+          upload_id: { title: 'Upload Id', type: 'string' },
+          received: { title: 'Received', type: 'integer' },
+        },
+        required: ['upload_id', 'received'],
+        title: 'Upload',
+        type: 'object',
+      },
+      'upload_provider_import_chunk output',
+    )
+  },
+}
+
+export const operationResumeProviderImport: Validators<
+  ResumeProviderImportInput,
+  ResumeProviderImportOutput
+> = {
+  validateInput(value: unknown): asserts value is ResumeProviderImportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          password: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Password' },
+          name: { type: 'string' },
+        },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'resume_provider_import input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ResumeProviderImportOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Result: {
+            description:
+              'What became of the items of one kind: copied, already in the account, or left behind.',
+            properties: {
+              type: {
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
+                title: 'Type',
+                type: 'string',
+              },
+              copied: { title: 'Copied', type: 'integer' },
+              skipped: { title: 'Skipped', type: 'integer' },
+              failed: { title: 'Failed', type: 'integer' },
+            },
+            required: ['type', 'copied', 'skipped', 'failed'],
+            title: 'Result',
+            type: 'object',
+          },
+        },
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          source: {
+            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+            title: 'Source',
+            type: 'string',
+          },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Copying'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              {
+                enum: [
+                  'Provider Refused',
+                  'File Refused',
+                  'Incomplete',
+                  'Timed Out',
+                  'No Room',
+                  'Unexpected',
+                ],
+                type: 'string',
+              },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages_written: { title: 'Messages Written', type: 'integer' },
+          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
+          can_resume: { title: 'Can Resume', type: 'boolean' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+        },
+        required: [
+          'name',
+          'account',
+          'source',
+          'provider',
+          'email_address',
+          'status',
+          'stage',
+          'failure',
+          'results',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages_written',
+          'seconds_left',
+          'retries_left',
+          'can_resume',
+          'creation',
+          'completed_at',
+        ],
+        title: 'ProviderImport',
+        type: 'object',
+      },
+      'resume_provider_import output',
+    )
+  },
+}
+
+export const operationCancelProviderImport: Validators<
+  CancelProviderImportInput,
+  CancelProviderImportOutput
+> = {
+  validateInput(value: unknown): asserts value is CancelProviderImportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'cancel_provider_import input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is CancelProviderImportOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Result: {
+            description:
+              'What became of the items of one kind: copied, already in the account, or left behind.',
+            properties: {
+              type: {
+                enum: [
+                  'Mailboxes',
+                  'Emails',
+                  'Calendars',
+                  'Calendar events',
+                  'Address books',
+                  'Contact cards',
+                  'Sieve scripts',
+                ],
+                title: 'Type',
+                type: 'string',
+              },
+              copied: { title: 'Copied', type: 'integer' },
+              skipped: { title: 'Skipped', type: 'integer' },
+              failed: { title: 'Failed', type: 'integer' },
+            },
+            required: ['type', 'copied', 'skipped', 'failed'],
+            title: 'Result',
+            type: 'object',
+          },
+        },
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          source: {
+            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+            title: 'Source',
+            type: 'string',
+          },
+          provider: {
+            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { title: 'Email Address', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Copying'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              {
+                enum: [
+                  'Provider Refused',
+                  'File Refused',
+                  'Incomplete',
+                  'Timed Out',
+                  'No Room',
+                  'Unexpected',
+                ],
+                type: 'string',
+              },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages_written: { title: 'Messages Written', type: 'integer' },
+          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
+          can_resume: { title: 'Can Resume', type: 'boolean' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+        },
+        required: [
+          'name',
+          'account',
+          'source',
+          'provider',
+          'email_address',
+          'status',
+          'stage',
+          'failure',
+          'results',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages_written',
+          'seconds_left',
+          'retries_left',
+          'can_resume',
+          'creation',
+          'completed_at',
+        ],
+        title: 'ProviderImport',
+        type: 'object',
+      },
+      'cancel_provider_import output',
+    )
+  },
+}
 
 export const operationSaveIdentity: Validators<SaveIdentityInput, SaveIdentityOutput> = {
   validateInput(value: unknown): asserts value is SaveIdentityInput {
@@ -6445,590 +7269,6 @@ export const operationRenewMemberSuiteLogin: Validators<
   },
   validateOutput(value: unknown): asserts value is RenewMemberSuiteLoginOutput {
     assertSchema(value, { type: 'null' }, 'renew_member_suite_login output')
-  },
-}
-
-export const operationGetProviderImports: Validators<
-  GetProviderImportsInput,
-  GetProviderImportsOutput
-> = {
-  validateInput(value: unknown): asserts value is GetProviderImportsInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: { account: { title: 'Account', type: 'string' } },
-        required: ['account'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'get_provider_imports input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is GetProviderImportsOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          ProviderImport: {
-            properties: {
-              name: { title: 'Name', type: 'string' },
-              account: { title: 'Account', type: 'string' },
-              source: {
-                enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-                title: 'Source',
-                type: 'string',
-              },
-              provider: {
-                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
-                title: 'Provider',
-                type: 'string',
-              },
-              email_address: { title: 'Email Address', type: 'string' },
-              status: { title: 'Status', type: 'string' },
-              stage: { title: 'Stage', type: 'string' },
-              failure: { title: 'Failure', type: 'string' },
-              results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
-              progress: { title: 'Progress', type: 'integer' },
-              messages_found: { title: 'Messages Found', type: 'integer' },
-              messages_read: { title: 'Messages Read', type: 'integer' },
-              messages_written: { title: 'Messages Written', type: 'integer' },
-              seconds_left: {
-                anyOf: [{ type: 'integer' }, { type: 'null' }],
-                title: 'Seconds Left',
-              },
-              retries_left: { title: 'Retries Left', type: 'integer' },
-              can_resume: { title: 'Can Resume', type: 'boolean' },
-              creation: { title: 'Creation', type: 'string' },
-              completed_at: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Completed At',
-              },
-            },
-            required: [
-              'name',
-              'account',
-              'source',
-              'provider',
-              'email_address',
-              'status',
-              'stage',
-              'failure',
-              'results',
-              'progress',
-              'messages_found',
-              'messages_read',
-              'messages_written',
-              'seconds_left',
-              'retries_left',
-              'can_resume',
-              'creation',
-              'completed_at',
-            ],
-            title: 'ProviderImport',
-            type: 'object',
-          },
-          Result: {
-            description:
-              'What became of the items of one kind: copied, already in the account, or left behind.',
-            properties: {
-              type: {
-                enum: [
-                  'Mailboxes',
-                  'Emails',
-                  'Calendars',
-                  'Calendar events',
-                  'Address books',
-                  'Contact cards',
-                  'Sieve scripts',
-                ],
-                title: 'Type',
-                type: 'string',
-              },
-              copied: { title: 'Copied', type: 'integer' },
-              skipped: { title: 'Skipped', type: 'integer' },
-              failed: { title: 'Failed', type: 'integer' },
-            },
-            required: ['type', 'copied', 'skipped', 'failed'],
-            title: 'Result',
-            type: 'object',
-          },
-        },
-        properties: {
-          is_available: { title: 'Is Available', type: 'boolean' },
-          rows: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Rows', type: 'array' },
-        },
-        required: ['is_available', 'rows'],
-        title: 'ProviderImports',
-        type: 'object',
-      },
-      'get_provider_imports output',
-    )
-  },
-}
-
-export const operationGetProviderImportHistory: Validators<
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutput
-> = {
-  validateInput(value: unknown): asserts value is GetProviderImportHistoryInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          status: {
-            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
-            title: 'Status',
-            type: 'string',
-          },
-          source: {
-            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-            title: 'Source',
-            type: 'string',
-          },
-          start: { title: 'Start', type: 'integer' },
-          page_length: { title: 'Page Length', type: 'integer' },
-        },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'get_provider_import_history input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is GetProviderImportHistoryOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          ProviderImport: {
-            properties: {
-              name: { title: 'Name', type: 'string' },
-              account: { title: 'Account', type: 'string' },
-              source: {
-                enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-                title: 'Source',
-                type: 'string',
-              },
-              provider: {
-                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
-                title: 'Provider',
-                type: 'string',
-              },
-              email_address: { title: 'Email Address', type: 'string' },
-              status: { title: 'Status', type: 'string' },
-              stage: { title: 'Stage', type: 'string' },
-              failure: { title: 'Failure', type: 'string' },
-              results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
-              progress: { title: 'Progress', type: 'integer' },
-              messages_found: { title: 'Messages Found', type: 'integer' },
-              messages_read: { title: 'Messages Read', type: 'integer' },
-              messages_written: { title: 'Messages Written', type: 'integer' },
-              seconds_left: {
-                anyOf: [{ type: 'integer' }, { type: 'null' }],
-                title: 'Seconds Left',
-              },
-              retries_left: { title: 'Retries Left', type: 'integer' },
-              can_resume: { title: 'Can Resume', type: 'boolean' },
-              creation: { title: 'Creation', type: 'string' },
-              completed_at: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Completed At',
-              },
-            },
-            required: [
-              'name',
-              'account',
-              'source',
-              'provider',
-              'email_address',
-              'status',
-              'stage',
-              'failure',
-              'results',
-              'progress',
-              'messages_found',
-              'messages_read',
-              'messages_written',
-              'seconds_left',
-              'retries_left',
-              'can_resume',
-              'creation',
-              'completed_at',
-            ],
-            title: 'ProviderImport',
-            type: 'object',
-          },
-          Result: {
-            description:
-              'What became of the items of one kind: copied, already in the account, or left behind.',
-            properties: {
-              type: {
-                enum: [
-                  'Mailboxes',
-                  'Emails',
-                  'Calendars',
-                  'Calendar events',
-                  'Address books',
-                  'Contact cards',
-                  'Sieve scripts',
-                ],
-                title: 'Type',
-                type: 'string',
-              },
-              copied: { title: 'Copied', type: 'integer' },
-              skipped: { title: 'Skipped', type: 'integer' },
-              failed: { title: 'Failed', type: 'integer' },
-            },
-            required: ['type', 'copied', 'skipped', 'failed'],
-            title: 'Result',
-            type: 'object',
-          },
-        },
-        properties: {
-          items: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Items', type: 'array' },
-          total: { title: 'Total', type: 'integer' },
-        },
-        required: ['items', 'total'],
-        title: 'ProviderImportPage',
-        type: 'object',
-      },
-      'get_provider_import_history output',
-    )
-  },
-}
-
-export const operationStartProviderImport: Validators<
-  StartProviderImportInput,
-  StartProviderImportOutput
-> = {
-  validateInput(value: unknown): asserts value is StartProviderImportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          source: {
-            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-            title: 'Source',
-            type: 'string',
-          },
-          provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
-            title: 'Provider',
-            type: 'string',
-          },
-          email_address: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Email Address' },
-          password: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Password' },
-          host: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host' },
-          port: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Port' },
-          url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
-          file: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'File' },
-        },
-        required: ['account', 'source'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'start_provider_import input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is StartProviderImportOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Result: {
-            description:
-              'What became of the items of one kind: copied, already in the account, or left behind.',
-            properties: {
-              type: {
-                enum: [
-                  'Mailboxes',
-                  'Emails',
-                  'Calendars',
-                  'Calendar events',
-                  'Address books',
-                  'Contact cards',
-                  'Sieve scripts',
-                ],
-                title: 'Type',
-                type: 'string',
-              },
-              copied: { title: 'Copied', type: 'integer' },
-              skipped: { title: 'Skipped', type: 'integer' },
-              failed: { title: 'Failed', type: 'integer' },
-            },
-            required: ['type', 'copied', 'skipped', 'failed'],
-            title: 'Result',
-            type: 'object',
-          },
-        },
-        properties: {
-          name: { title: 'Name', type: 'string' },
-          account: { title: 'Account', type: 'string' },
-          source: {
-            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-            title: 'Source',
-            type: 'string',
-          },
-          provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
-            title: 'Provider',
-            type: 'string',
-          },
-          email_address: { title: 'Email Address', type: 'string' },
-          status: { title: 'Status', type: 'string' },
-          stage: { title: 'Stage', type: 'string' },
-          failure: { title: 'Failure', type: 'string' },
-          results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
-          progress: { title: 'Progress', type: 'integer' },
-          messages_found: { title: 'Messages Found', type: 'integer' },
-          messages_read: { title: 'Messages Read', type: 'integer' },
-          messages_written: { title: 'Messages Written', type: 'integer' },
-          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
-          retries_left: { title: 'Retries Left', type: 'integer' },
-          can_resume: { title: 'Can Resume', type: 'boolean' },
-          creation: { title: 'Creation', type: 'string' },
-          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
-        },
-        required: [
-          'name',
-          'account',
-          'source',
-          'provider',
-          'email_address',
-          'status',
-          'stage',
-          'failure',
-          'results',
-          'progress',
-          'messages_found',
-          'messages_read',
-          'messages_written',
-          'seconds_left',
-          'retries_left',
-          'can_resume',
-          'creation',
-          'completed_at',
-        ],
-        title: 'ProviderImport',
-        type: 'object',
-      },
-      'start_provider_import output',
-    )
-  },
-}
-
-export const operationResumeProviderImport: Validators<
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput
-> = {
-  validateInput(value: unknown): asserts value is ResumeProviderImportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          name: { title: 'Name', type: 'string' },
-          password: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Password' },
-        },
-        required: ['name'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'resume_provider_import input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ResumeProviderImportOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Result: {
-            description:
-              'What became of the items of one kind: copied, already in the account, or left behind.',
-            properties: {
-              type: {
-                enum: [
-                  'Mailboxes',
-                  'Emails',
-                  'Calendars',
-                  'Calendar events',
-                  'Address books',
-                  'Contact cards',
-                  'Sieve scripts',
-                ],
-                title: 'Type',
-                type: 'string',
-              },
-              copied: { title: 'Copied', type: 'integer' },
-              skipped: { title: 'Skipped', type: 'integer' },
-              failed: { title: 'Failed', type: 'integer' },
-            },
-            required: ['type', 'copied', 'skipped', 'failed'],
-            title: 'Result',
-            type: 'object',
-          },
-        },
-        properties: {
-          name: { title: 'Name', type: 'string' },
-          account: { title: 'Account', type: 'string' },
-          source: {
-            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-            title: 'Source',
-            type: 'string',
-          },
-          provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
-            title: 'Provider',
-            type: 'string',
-          },
-          email_address: { title: 'Email Address', type: 'string' },
-          status: { title: 'Status', type: 'string' },
-          stage: { title: 'Stage', type: 'string' },
-          failure: { title: 'Failure', type: 'string' },
-          results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
-          progress: { title: 'Progress', type: 'integer' },
-          messages_found: { title: 'Messages Found', type: 'integer' },
-          messages_read: { title: 'Messages Read', type: 'integer' },
-          messages_written: { title: 'Messages Written', type: 'integer' },
-          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
-          retries_left: { title: 'Retries Left', type: 'integer' },
-          can_resume: { title: 'Can Resume', type: 'boolean' },
-          creation: { title: 'Creation', type: 'string' },
-          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
-        },
-        required: [
-          'name',
-          'account',
-          'source',
-          'provider',
-          'email_address',
-          'status',
-          'stage',
-          'failure',
-          'results',
-          'progress',
-          'messages_found',
-          'messages_read',
-          'messages_written',
-          'seconds_left',
-          'retries_left',
-          'can_resume',
-          'creation',
-          'completed_at',
-        ],
-        title: 'ProviderImport',
-        type: 'object',
-      },
-      'resume_provider_import output',
-    )
-  },
-}
-
-export const operationCancelProviderImport: Validators<
-  CancelProviderImportInput,
-  CancelProviderImportOutput
-> = {
-  validateInput(value: unknown): asserts value is CancelProviderImportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: { name: { title: 'Name', type: 'string' } },
-        required: ['name'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'cancel_provider_import input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CancelProviderImportOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Result: {
-            description:
-              'What became of the items of one kind: copied, already in the account, or left behind.',
-            properties: {
-              type: {
-                enum: [
-                  'Mailboxes',
-                  'Emails',
-                  'Calendars',
-                  'Calendar events',
-                  'Address books',
-                  'Contact cards',
-                  'Sieve scripts',
-                ],
-                title: 'Type',
-                type: 'string',
-              },
-              copied: { title: 'Copied', type: 'integer' },
-              skipped: { title: 'Skipped', type: 'integer' },
-              failed: { title: 'Failed', type: 'integer' },
-            },
-            required: ['type', 'copied', 'skipped', 'failed'],
-            title: 'Result',
-            type: 'object',
-          },
-        },
-        properties: {
-          name: { title: 'Name', type: 'string' },
-          account: { title: 'Account', type: 'string' },
-          source: {
-            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
-            title: 'Source',
-            type: 'string',
-          },
-          provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
-            title: 'Provider',
-            type: 'string',
-          },
-          email_address: { title: 'Email Address', type: 'string' },
-          status: { title: 'Status', type: 'string' },
-          stage: { title: 'Stage', type: 'string' },
-          failure: { title: 'Failure', type: 'string' },
-          results: { items: { $ref: '#/$defs/Result' }, title: 'Results', type: 'array' },
-          progress: { title: 'Progress', type: 'integer' },
-          messages_found: { title: 'Messages Found', type: 'integer' },
-          messages_read: { title: 'Messages Read', type: 'integer' },
-          messages_written: { title: 'Messages Written', type: 'integer' },
-          seconds_left: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Seconds Left' },
-          retries_left: { title: 'Retries Left', type: 'integer' },
-          can_resume: { title: 'Can Resume', type: 'boolean' },
-          creation: { title: 'Creation', type: 'string' },
-          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
-        },
-        required: [
-          'name',
-          'account',
-          'source',
-          'provider',
-          'email_address',
-          'status',
-          'stage',
-          'failure',
-          'results',
-          'progress',
-          'messages_found',
-          'messages_read',
-          'messages_written',
-          'seconds_left',
-          'retries_left',
-          'can_resume',
-          'creation',
-          'completed_at',
-        ],
-        title: 'ProviderImport',
-        type: 'object',
-      },
-      'cancel_provider_import output',
-    )
   },
 }
 

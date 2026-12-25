@@ -28,16 +28,17 @@
     "
     :empty-state="{ title: __('No imports found.') }"
   >
-    <template #cell="{ column, item }">
+    <template #cell="{ column, row, item }">
       <Badge
         v-if="column.key === 'status'"
-        :theme="getTheme(String(item))"
-        :label="statusLabel(String(item))"
+        :theme="getTheme(row.status)"
+        :label="statusLabel(row.status)"
       />
       <span
         v-else
         class="truncate text-base"
         :class="column.key === 'started' ? 'text-ink-gray-8' : 'text-ink-gray-7'"
+        :title="item ? String(item) : undefined"
       >
         {{ item || '—' }}
       </span>
@@ -54,15 +55,18 @@
 
 <script setup lang="ts">
 import { Badge, Button, FormControl } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 
 import { api, useInfiniteQuery, type InputOf } from '@/api'
+import { useMailSocket } from '@/apps/mail/socket'
+import { userStore } from '@/apps/mail/stores/user'
 import { getTheme } from '@/apps/mail/utils'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import {
-  countedItems,
+  accountName,
+  describeResult,
+  importOrigin,
   SOURCE_OPTIONS,
-  type ProviderImport,
 } from '@/apps/mail/utils/providerImports'
 import { DashboardList, type DashboardListColumn } from '@/platform/dashboard'
 import { translate as __ } from '@/platform/translation'
@@ -84,6 +88,7 @@ const COLUMNS: DashboardListColumn[] = [
   { label: __('Status'), key: 'status' },
   { label: __('What'), key: 'what' },
   { label: __('From'), key: 'from' },
+  { label: __('Into'), key: 'into' },
   { label: __('Result'), key: 'result', width: 2 },
 ]
 
@@ -96,35 +101,27 @@ const imports = useInfiniteQuery(api.mail.providerImports.history, () => ({
   start: 0,
   page_length: 100,
 }))
+const store = userStore()
+const socket = useMailSocket()
+const refresh = () =>
+  void imports
+    .refreshFirst?.(
+      (row) => row.name,
+      (row, last) => row.creation < last.creation,
+    )
+    .catch(() => {})
+socket.on('provider_import_updated', refresh)
+onScopeDispose(() => socket.off('provider_import_updated', refresh))
+
 const rows = computed(() =>
   imports.rows.map((row) => ({
     name: row.name,
     started: formatSystemDateTime(row.creation, 'MMM D, YYYY h:mm A'),
     status: row.status,
     what: SOURCE_OPTIONS.find((option) => option.value === row.source)?.label,
-    from: origin(row),
-    result: result(row),
+    from: importOrigin(row),
+    into: accountName(store.userResource.data?.accounts, row.account),
+    result: describeResult(row),
   })),
 )
-
-function origin(row: ProviderImport) {
-  if (row.source === 'Maildir' || row.source === 'Takeout') return __('Uploaded file')
-  return row.provider === 'Other' ? row.email_address : row.provider
-}
-
-function result(row: ProviderImport) {
-  if (row.status === 'Queued') return __('Waiting to start')
-  if (row.status === 'In Progress') return progress(row)
-  const copied = countedItems(row, 'copied')
-  if (copied) return __('{0} copied', [copied])
-  return row.status === 'Completed' ? __('Nothing new') : ''
-}
-
-function progress(row: ProviderImport) {
-  if (row.stage !== 'Copying' || !row.messages_found) return `${row.progress}%`
-  return __('{0} of {1} messages', [
-    row.messages_written.toLocaleString(),
-    row.messages_found.toLocaleString(),
-  ])
-}
 </script>

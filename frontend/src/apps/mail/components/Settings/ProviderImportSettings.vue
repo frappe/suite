@@ -1,29 +1,54 @@
 <template>
   <div class="flex flex-col gap-5">
+    <FormControl
+      v-if="accountOptions.length > 1 && !isUnavailable"
+      v-model="accountId"
+      :label="__('Import into')"
+      type="select"
+      variant="outline"
+      :options="accountOptions"
+    />
+    <LoadFailed
+      v-if="imports.error && !imports.data"
+      variant="section"
+      :title="__('Could not load your imports')"
+      :retry="() => imports.refetch()"
+    />
+    <div
+      v-else-if="!listing"
+      class="flex justify-center py-6"
+      role="status"
+      :aria-label="__('Loading')"
+    >
+      <LoadingIndicator class="size-5 text-ink-gray-5" />
+    </div>
     <Alert
-      v-if="isUnavailable"
+      v-if="listing && isUnavailable"
       :title="__('Importing from another account isn’t available on this server.')"
     />
-    <div v-else-if="latest && isRunning" class="flex flex-col gap-2" role="status">
-      <p class="text-base text-ink-gray-8">{{ progressText }}</p>
-      <Progress :value="latest.progress" size="md" :aria-label="__('Import progress')" />
-      <p class="text-p-sm text-ink-gray-6">{{ countText }} {{ timeLeftText }}</p>
+    <div v-else-if="running" class="flex flex-col gap-2">
+      <Progress :value="running.progress" size="md" :label="running.step" role="status" />
+      <p class="text-p-sm text-ink-gray-6">{{ running.detail }}</p>
     </div>
-    <template v-else>
-      <Alert v-if="resultText" :title="resultText" theme="red" />
-      <template v-if="!canResume">
+    <Alert v-else-if="failureAlert" :title="failureAlert" theme="red" />
+    <template v-if="listing && !isUnavailable">
+      <div v-show="!running && !isResuming" class="contents">
+        <p v-if="accountOptions.length === 1" class="text-p-sm text-ink-gray-6">
+          {{ __('Everything is copied into {0}.', [nameOf(accountId)]) }}
+        </p>
         <FormControl
           v-model="source.source"
           :label="__('What to import')"
           type="select"
           variant="outline"
-          :options="SOURCE_OPTIONS"
+          :options="sourceOptions"
           required
         />
         <FormControl
           v-if="providerOptions.length"
           v-model="source.provider"
           :label="__('Import from')"
+          :description="googleHint"
           type="select"
           variant="outline"
           :options="providerOptions"
@@ -49,11 +74,12 @@
         />
         <SettingsFileField
           v-if="isFile"
+          :key="`${source.source}:${starts}`"
           :label="__('File')"
           :description="fileHelp"
           accept=".zip,.tgz,.tar.gz"
           :upload="uploadFile"
-          :progress
+          :progress="uploaded"
         />
         <FormControl
           v-else
@@ -65,15 +91,15 @@
           autocomplete="off"
           required
         />
-      </template>
+      </div>
       <FormControl
-        v-if="takesPassword"
+        v-if="takesPassword && !running"
         v-model="source.password"
         :label="__('App password')"
         type="password"
         variant="outline"
         autocomplete="off"
-        :required="!canResume"
+        :required="!isResuming"
       >
         <template #description>
           {{ passwordHelp }}
@@ -88,9 +114,9 @@
           </a>
         </template>
       </FormControl>
-      <ErrorMessage :message="failure" />
     </template>
-    <SettingsDialogActions v-if="!isUnavailable">
+    <ErrorMessage :message="refusal" />
+    <SettingsDialogActions v-if="listing && !isUnavailable">
       <Button :label="__('View history')" href="/mail/imports-exports?tab=import" />
       <Button
         v-if="isRunning"
@@ -98,111 +124,141 @@
         :loading="cancelImport.isPending"
         @click="cancel()"
       />
-      <template v-else>
+      <template v-else-if="isResuming">
+        <Button :label="__('Start a new import')" @click="startOver()" />
         <Button
-          v-if="canResume"
           :label="__('Resume import')"
           variant="solid"
           :loading="resumeImport.isPending"
           :disabled="needsPassword && !source.password"
           @click="resume()"
         />
-        <Button
-          v-else
-          :label="__('Start import')"
-          variant="solid"
-          :loading="startImport.isPending"
-          :disabled="!canStart"
-          @click="start()"
-        />
       </template>
+      <Button
+        v-else
+        :label="__('Start import')"
+        variant="solid"
+        :loading="startImport.isPending"
+        :disabled="!canStart"
+        @click="start()"
+      />
     </SettingsDialogActions>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Alert, Button, ErrorMessage, FormControl, Progress } from 'frappe-ui'
-import { computed, onScopeDispose, reactive, watch, type Component } from 'vue'
+import { Alert, Button, ErrorMessage, FormControl, LoadingIndicator, Progress } from 'frappe-ui'
+import { computed, onScopeDispose, reactive, ref, shallowRef, watch, type Component } from 'vue'
 
-import { api, useMutation, useQuery, type InputOf } from '@/api'
+import { api, useMutation, useQuery, type InputOf, type OutputOf } from '@/api'
+import { uploadArchive } from '@/apps/mail/client/providerImportUpload'
 import GmailLogo from '@/apps/mail/components/Icons/GmailLogo.vue'
 import ICloudLogo from '@/apps/mail/components/Icons/ICloudLogo.vue'
 import YahooLogo from '@/apps/mail/components/Icons/YahooLogo.vue'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import {
-  countedItems,
+  accountName,
+  describeFailure,
+  describeProgress,
   SOURCE_OPTIONS,
-  type ProviderImport,
 } from '@/apps/mail/utils/providerImports'
-import { confirm } from '@/platform/feedback'
+import { confirm, failureText } from '@/platform/feedback'
+import { LoadFailed } from '@/platform/load-failed'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import SettingsFileField from '@/platform/settings/SettingsFileField.vue'
 import { translate as __ } from '@/platform/translation'
-import { useChunkedUpload } from '@/utils/useChunkedUpload'
 
 type Source = Required<Omit<InputOf<typeof api.mail.providerImports.start>, 'account'>>
 type Kind = Source['source']
-type Row = ProviderImport
-
-const NAMED: Record<Kind, Source['provider'][]> = {
-  IMAP: ['Gmail', 'iCloud', 'Yahoo'],
-  CalDAV: ['iCloud', 'Yahoo'],
-  CardDAV: ['iCloud', 'Yahoo'],
-  ManageSieve: [],
-  Maildir: [],
-  Takeout: [],
-}
-const DEFAULT_PORTS: Partial<Record<Kind, number>> = { IMAP: 993, ManageSieve: 4190 }
-const FILES: Kind[] = ['Maildir', 'Takeout']
 
 const store = userStore()
 const socket = useMailSocket()
-const { progress, upload, uploading } = useChunkedUpload()
+const accountId = ref(store.accountId || store.userResource.data?.accounts[0]?.id || '')
+const uploaded = ref(0)
+const uploading = ref(false)
+const isStartingOver = ref(false)
+const starts = ref(0)
 const source = reactive<Source>({
   source: 'IMAP',
-  provider: 'Gmail',
+  provider: 'Other',
   email_address: '',
   password: '',
   host: '',
-  port: 993,
+  port: null,
   url: '',
-  file: '',
+  upload_id: '',
 })
-watch(
-  () => source.source,
-  (kind) => {
-    source.provider = NAMED[kind][0] ?? 'Other'
-    source.port = DEFAULT_PORTS[kind] ?? null
-  },
-)
 
 const imports = useQuery(api.mail.providerImports.list, () =>
-  store.accountId ? { account: store.accountId } : false,
+  accountId.value ? { account: accountId.value } : false,
 )
 const startImport = useMutation(api.mail.providerImports.start, { silent: true })
 const resumeImport = useMutation(api.mail.providerImports.resume, { silent: true })
 const cancelImport = useMutation(api.mail.providerImports.cancel, { silent: true })
 
+const lastListing = shallowRef<OutputOf<typeof api.mail.providerImports.list>>()
+watch(
+  () => imports.data,
+  (data) => {
+    if (data) lastListing.value = data
+  },
+  { immediate: true },
+)
+const listing = computed(() => imports.data ?? lastListing.value)
+
 const refresh = () => void imports.refetch().catch(() => {})
 socket.on('provider_import_updated', refresh)
 onScopeDispose(() => socket.off('provider_import_updated', refresh))
 
+const accounts = computed(() => store.userResource.data?.accounts ?? [])
+const nameOf = (id: string) => accountName(accounts.value, id)
+const accountOptions = computed(() =>
+  accounts.value.map((account) => ({ label: nameOf(account.id), value: account.id })),
+)
+const presets = computed(() => listing.value?.sources ?? [])
+const preset = computed(() => presets.value.find((option) => option.source === source.source))
+const isUpload = (kind: Kind) =>
+  presets.value.some((option) => option.source === kind && option.is_upload)
+const sourceOptions = computed(() =>
+  SOURCE_OPTIONS.filter((option) => presets.value.some((known) => known.source === option.value)),
+)
+watch(
+  () => preset.value?.source,
+  (kind) => {
+    if (!kind) return
+    source.provider = preset.value?.providers[0] ?? 'Other'
+    source.port = preset.value?.default_port ?? null
+    source.upload_id = ''
+  },
+  { immediate: true },
+)
+
 const latest = computed(() => imports.data?.rows[0])
-const isUnavailable = computed(() => imports.data?.is_available === false)
+const isUnavailable = computed(() => listing.value?.is_available === false)
 const isRunning = computed(() => ['Queued', 'In Progress'].includes(latest.value?.status ?? ''))
-const canResume = computed(() => latest.value?.can_resume === true)
+const isResuming = computed(() => latest.value?.can_resume === true && !isStartingOver.value)
 const wasRefused = computed(() => latest.value?.failure === 'Provider Refused')
 const needsPassword = computed(
   () => takesPassword.value && (wasRefused.value || latest.value?.retries_left === 0),
 )
-const failure = computed(
-  () => (startImport.error ?? resumeImport.error ?? cancelImport.error)?.message,
-)
+const refusal = computed(() => {
+  const error = startImport.error ?? resumeImport.error ?? cancelImport.error
+  return error ? failureText(error) : undefined
+})
+watch(isRunning, (running) => {
+  if (!running) cancelImport.reset()
+})
+watch([() => latest.value?.name, () => latest.value?.status], () => (isStartingOver.value = false))
+watch([isResuming, accountId, () => latest.value?.name], () => (source.password = ''))
+watch(accountId, () => {
+  for (const mutation of [startImport, resumeImport, cancelImport]) mutation.reset()
+  refresh()
+})
 
-const isFile = computed(() => FILES.includes(source.source))
+const isFile = computed(() => preset.value?.is_upload === true)
 const takesPassword = computed(
-  () => !FILES.includes(canResume.value && latest.value ? latest.value.source : source.source),
+  () => !isUpload(isResuming.value && latest.value ? latest.value.source : source.source),
 )
 const LOGOS: Partial<Record<Source['provider'], Component>> = {
   Gmail: GmailLogo,
@@ -210,7 +266,7 @@ const LOGOS: Partial<Record<Source['provider'], Component>> = {
   Yahoo: YahooLogo,
 }
 const providerOptions = computed(() => {
-  const named = NAMED[source.source].map((provider) => ({
+  const named = (preset.value?.providers ?? []).map((provider) => ({
     label: provider,
     value: provider,
     icon: LOGOS[provider],
@@ -219,15 +275,17 @@ const providerOptions = computed(() => {
     source.source === 'IMAP' ? __('Another mail server') : __('Another calendar or contacts server')
   return named.length ? [...named, { label: other, value: 'Other', icon: 'lucide-server' }] : []
 })
-const needsHost = computed(
-  () =>
-    source.source === 'ManageSieve' || (source.source === 'IMAP' && source.provider === 'Other'),
-)
-const needsUrl = computed(
-  () => ['CalDAV', 'CardDAV'].includes(source.source) && source.provider === 'Other',
+const isOwnServer = computed(() => !isFile.value && source.provider === 'Other')
+const needsHost = computed(() => isOwnServer.value && preset.value?.default_port != null)
+const needsUrl = computed(() => isOwnServer.value && preset.value?.default_port == null)
+const googleHint = computed(() =>
+  source.source === 'CalDAV' || source.source === 'CardDAV'
+    ? __('To bring calendars and contacts from Google, import a Google Takeout archive.')
+    : undefined,
 )
 const canStart = computed(() => {
-  if (isFile.value) return Boolean(source.file) && !uploading.value
+  if (!imports.data) return false
+  if (isFile.value) return Boolean(source.upload_id) && !uploading.value
   if (needsHost.value && !source.host) return false
   if (needsUrl.value && !source.url) return false
   return Boolean(source.email_address && source.password)
@@ -238,110 +296,25 @@ const fileHelp = computed(() =>
     : __('The .zip or .tgz file from Google Takeout, with your mail, calendars and contacts.'),
 )
 
-async function uploadFile(file: File) {
-  const uploaded = await upload(file, {
-    private: true,
-    upload_endpoint: '/api/method/suite.mail.api.provider_imports.upload_provider_import_file',
-  })
-  source.file = uploaded.file_url
+async function uploadFile(file: File, signal: AbortSignal) {
+  uploading.value = true
+  uploaded.value = 0
+  source.upload_id = ''
+  try {
+    source.upload_id = await uploadArchive(file, signal, (percent) => (uploaded.value = percent))
+  } finally {
+    uploading.value = false
+  }
 }
 
-function origin(row: Row) {
-  if (row.source === 'Maildir') return __('the Maildir archive')
-  if (row.source === 'Takeout') return __('the Google Takeout archive')
-  return row.provider === 'Other' ? row.email_address : row.provider
-}
-
-const READING: Record<Kind, (row: Row) => string> = {
-  IMAP: (row) => __('Step 1 of 2: reading your mail from {0}.', [origin(row)]),
-  CalDAV: (row) => __('Step 1 of 2: reading your calendars from {0}.', [origin(row)]),
-  CardDAV: (row) => __('Step 1 of 2: reading your contacts from {0}.', [origin(row)]),
-  ManageSieve: (row) => __('Step 1 of 2: reading your filters from {0}.', [origin(row)]),
-  Maildir: () => __('Step 1 of 2: reading your Maildir archive.'),
-  Takeout: () => __('Step 1 of 2: reading your Google Takeout archive.'),
-}
-const COPYING: Record<Kind, () => string> = {
-  IMAP: () => __('Step 2 of 2: copying your mail into this account.'),
-  CalDAV: () => __('Step 2 of 2: copying your calendars into this account.'),
-  CardDAV: () => __('Step 2 of 2: copying your contacts into this account.'),
-  ManageSieve: () => __('Step 2 of 2: copying your filters into this account.'),
-  Maildir: () => __('Step 2 of 2: copying your mail into this account.'),
-  Takeout: () => __('Step 2 of 2: copying your mail, calendars and contacts into this account.'),
-}
-const progressText = computed(() => {
+const running = computed(() => {
   const row = latest.value
-  if (row?.stage === 'Reading') return READING[row.source](row)
-  if (row?.stage === 'Copying') return COPYING[row.source]()
-  return __('Your import is waiting to start.')
+  if (!row || !isRunning.value) return undefined
+  return { ...describeProgress(row, nameOf(row.account)), progress: row.progress }
 })
-const countText = computed(() => {
-  const row = latest.value
-  if (!row?.stage) return ''
-  if (!row.messages_found)
-    return row.source === 'IMAP' && row.stage === 'Reading' ? __('Counting your messages.') : ''
-  const found = row.messages_found.toLocaleString()
-  if (row.stage === 'Reading')
-    return __('{0} of {1} messages read.', [row.messages_read.toLocaleString(), found])
-  return __('{0} of {1} messages copied.', [row.messages_written.toLocaleString(), found])
-})
-const timeLeftText = computed(() => {
-  const seconds = latest.value?.seconds_left
-  if (!latest.value?.stage) return ''
-  if (seconds == null)
-    return FILES.includes(latest.value.source)
-      ? __('A large archive can take hours.')
-      : __('A large account can take hours.')
-  if (seconds < 60) return __('Less than a minute left in this step.')
-  const minutes = Math.round(seconds / 60)
-  if (minutes === 1) return __('About a minute left in this step.')
-  if (minutes < 90) return __('About {0} minutes left in this step.', [String(minutes)])
-  return __('About {0} hours left in this step.', [String(Math.round(minutes / 60))])
-})
-const resultText = computed(() => {
-  const row = latest.value
-  if (!row) return ''
-  if (row.status !== 'Failed') return ''
-  if (row.failure === 'Provider Refused') return refusedText(row)
-  if (row.failure === 'File Refused')
-    return __(
-      'That file can’t be imported. Upload a .zip, .tgz or .tar.gz archive with only files and folders inside.',
-    )
-  if (row.failure === 'Incomplete') return incompleteText(row)
-  const next = nextText(row, {
-    retried: __('Suite will carry on in a few minutes.'),
-    resumed: __('Resume to carry on where it stopped.'),
-    restarted: __('Start a new import to carry on: what is already here is skipped.'),
-  })
-  if (row.failure === 'Timed Out') return __('The import ran out of time. {0}', [next])
-  return __('The import stopped. {0}', [next])
-})
-
-function refusedText(row: Row) {
-  if (row.source === 'IMAP')
-    return __(
-      'Couldn’t sign in as {0}. Check the app password, and that IMAP is turned on for the account.',
-      [row.email_address],
-    )
-  return __('Couldn’t sign in as {0}. Check the app password and the server address.', [
-    row.email_address,
-  ])
-}
-
-function incompleteText(row: Row) {
-  const next = nextText(row, {
-    retried: __('Suite will try again in a few minutes.'),
-    resumed: __('Resume to try again.'),
-    restarted: __('Start a new import to try again: what is already here is skipped.'),
-  })
-  const failed = countedItems(row, 'failed')
-  if (!failed) return __('Some of it couldn’t be copied. {0}', [next])
-  return __('{0} couldn’t be copied. {1}', [failed, next])
-}
-
-function nextText(row: Row, next: { retried: string; resumed: string; restarted: string }) {
-  if (row.retries_left) return next.retried
-  return row.can_resume ? next.resumed : next.restarted
-}
+const failureAlert = computed(() =>
+  latest.value && !isStartingOver.value ? describeFailure(latest.value) : '',
+)
 
 const PASSWORD_GUIDES: Partial<Record<Source['provider'], string>> = {
   Gmail: 'https://support.google.com/accounts/answer/185833',
@@ -349,8 +322,8 @@ const PASSWORD_GUIDES: Partial<Record<Source['provider'], string>> = {
   Yahoo: 'https://help.yahoo.com/kb/SLN15241.html',
 }
 const passwordHelp = computed(() => {
-  if (canResume.value && needsPassword.value) return __('Enter it again, or a new one.')
-  if (canResume.value) return __('Only needed if it has changed.')
+  if (isResuming.value && needsPassword.value) return __('Enter it again, or a new one.')
+  if (isResuming.value) return __('Only needed if it has changed.')
   if (source.provider === 'Gmail')
     return __(
       'Not your Google password. Turn on 2-Step Verification, then create an app password in your Google Account under Security.',
@@ -366,15 +339,15 @@ const passwordHelp = computed(() => {
   return __('A password made for other apps, not the one you sign in with.')
 })
 const passwordGuide = computed(() =>
-  canResume.value || isFile.value ? undefined : PASSWORD_GUIDES[source.provider],
+  isResuming.value || isFile.value ? undefined : PASSWORD_GUIDES[source.provider],
 )
 
 async function start() {
   await startImport.run(
     isFile.value
-      ? { account: store.accountId, source: source.source, file: source.file }
+      ? { account: accountId.value, source: source.source, upload_id: source.upload_id }
       : {
-          account: store.accountId,
+          account: accountId.value,
           source: source.source,
           provider: source.provider,
           email_address: source.email_address,
@@ -385,15 +358,19 @@ async function start() {
         },
   )
   source.password = ''
-  source.file = ''
-  refresh()
+  source.upload_id = ''
+  starts.value += 1
 }
 
 async function resume() {
   if (!latest.value) return
   await resumeImport.run({ name: latest.value.name, password: source.password || null })
   source.password = ''
-  refresh()
+}
+
+function startOver() {
+  isStartingOver.value = true
+  resumeImport.reset()
 }
 
 async function cancel() {
@@ -409,6 +386,5 @@ async function cancel() {
   })
   if (!agreed) return
   await cancelImport.run({ name: latest.value.name })
-  refresh()
 }
 </script>

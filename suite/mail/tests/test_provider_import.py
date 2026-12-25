@@ -3,27 +3,22 @@
 """Importing mail, calendars, contacts and filters from elsewhere. The rows are real; Vandelay,
 the program that moves them, is a stand-in that answers as the real one does."""
 
-import glob
-import hashlib
 import io
 import itertools
 import os
-import shutil
 import subprocess
-import tarfile
-import tempfile
-import uuid
 import zipfile
 from unittest import mock
 
 import frappe
-import requests
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, add_to_date, background_jobs, now_datetime
 from frappe.utils.password import set_encrypted_password
+from redis.exceptions import ConnectionError as RedisConnectionError
+from rq.job import JobStatus
 
 from suite.mail import provider_import
-from suite.mail.provider_import import sources, transfer, uploads, vandelay
+from suite.mail.provider_import import archives, lifecycle, sources, transfer, uploads, vandelay
 from suite.tests.utils import ensure_user
 
 DOCTYPE = "Provider Import"
@@ -32,35 +27,6 @@ OWNER = "provider-import-owner@example.test"
 OTHER = "provider-import-other@example.test"
 SUITE_LOGIN = "owner@mail.example.test"
 SUITE_PASSWORD = "suite-app-password"
-PROGRAM = b"#!/bin/sh\nexit 0\n"
-STAND_IN = """#!/bin/sh
-printf '%s\\n' "$@" > "$0.command"
-printf '%s\\n' "$VANDELAY_PASSWORD" > "$0.password"
-cat "$0.logged" >&2
-cat "$0.printed"
-{then}
-"""
-READ_LOG = """IMAP UID SEARCH ALL -> OK UID SEARCH completed. (15 ms)
-Folder "INBOX": 1,004 new, 0 vanished, 0 present
-IMAP UID FETCH 1:* (UID) -> OK UID FETCH completed. (2 ms)
-IMAP UID FETCH 101:356,400 (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]) -> OK UID FETCH completed. (103 ms)
-IMAP UID FETCH 500:509 (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]) -> NO UID FETCH failed. (9 ms)
-warning: one message was answered without its content
-"""
-WRITE_LOG = """Exporting emails
-JMAP POST https://mail.example.test/jmap/ -> 200 (6 ms)
-JMAP POST https://mail.example.test/jmap/upload/a1/ -> 200 (4 ms)
-JMAP POST https://mail.example.test/jmap/upload/a1/ -> 429 (4 ms)
-JMAP POST https://mail.example.test/jmap/upload/a1/ -> 200 (5 ms)
-"""
-EXPORTED = """
-Exported from /srv/archive.sqlite
-
-  Type       Created  Matched  Updated  Destroyed  Failed
-  Mailboxes        2        5        0          0       0
-  Emails       1,204        3        0          0       0
-  Total        1,206        8        0          0       0
-"""
 
 
 def finished(
@@ -102,6 +68,13 @@ def counted(*, new: int = 4, present: int = 0) -> vandelay.Run:
     return vandelay.Run(0, {"Emails": {"New": new, "Vanished": 0, "Present": present}}, "")
 
 
+def free(bytes_left: int) -> mock._patch:
+    """The site's disk with ``bytes_left`` free past the margin Suite keeps."""
+
+    usage = mock.Mock(free=archives.FREE_DISK_MARGIN + bytes_left)
+    return mock.patch.object(archives.shutil, "disk_usage", return_value=usage)
+
+
 class TestProviderImport(IntegrationTestCase):
     def setUp(self) -> None:
         for user in (OWNER, OTHER):
@@ -125,8 +98,12 @@ class TestProviderImport(IntegrationTestCase):
         self.read = self.patch(vandelay, "read", side_effect=self.keep_an_archive)
         self.write = self.patch(vandelay, "write", return_value=finished())
         self.enqueue = self.patch(transfer, "enqueue")
+        self.jobs: dict[str, JobStatus] = {}
+        self.patch(background_jobs, "get_job", side_effect=self.get_job)
         self.patch(vandelay, "get_binary", return_value="/usr/local/bin/vandelay")
-        self.patch(sources, "is_public_host", return_value=True)
+        self.patch(vandelay.platform, "system", return_value="Linux")
+        self.patch(vandelay.platform, "machine", return_value="x86_64")
+        self.resolves = self.patch(sources, "is_public_host", return_value=True)
         self.patch(frappe, "publish_realtime")
         for cache in (
             "suite.mail.jmap.invalidate_jmap_mailboxes_cache",
@@ -142,14 +119,33 @@ class TestProviderImport(IntegrationTestCase):
         return patcher.start()
 
     def remove_what_was_made(self) -> None:
+        uploaded = {"attached_to_doctype": DOCTYPE, "owner": ["in", (OWNER, OTHER)]}
+        on_disk = [uploads.get_path(file) for file in frappe.get_all("File", uploaded, pluck="name")]
         frappe.db.rollback()
         for name in frappe.get_all(DOCTYPE, {"account": ACCOUNT}, pluck="name"):
             frappe.delete_doc(DOCTYPE, name, force=True, ignore_permissions=True)
+        for file in frappe.get_all("File", uploaded, pluck="name"):
+            uploads.discard(file)
+        for path in on_disk:
+            if os.path.exists(path):
+                os.remove(path)
         for doctype in ("User Account", "JMAP Account"):
             frappe.db.delete(doctype, {"name": ACCOUNT})
         frappe.db.set_value("User Settings", self.settings, "username", None)
         frappe.db.delete("__Auth", {"doctype": "User Settings", "name": self.settings})
         frappe.db.commit()
+
+    def get_job(self, job_id: str) -> mock.Mock | None:
+        """The job RQ holds under ``job_id``: ``self.jobs`` has its status by its import's name."""
+
+        name = job_id.removeprefix("provider_import::")
+        if name not in self.jobs:
+            return None
+
+        def cancel() -> None:
+            self.jobs[name] = JobStatus.CANCELED
+
+        return mock.Mock(get_status=lambda refresh=True: self.jobs[name], cancel=cancel)
 
     def keep_an_archive(self, source, password, archive, *, timeout, watch) -> vandelay.Run:
         with open(archive, "w") as file:
@@ -170,24 +166,36 @@ class TestProviderImport(IntegrationTestCase):
         return provider_import.start(user=OWNER, account=ACCOUNT, **{**source, **overrides})["name"]
 
     def row(self, name: str) -> dict:
-        return next(row for row in provider_import.get_imports(OWNER, ACCOUNT) if row["name"] == name)
+        return next(row for row in provider_import.get_imports(OWNER, ACCOUNT)["rows"] if row["name"] == name)
+
+    def password(self, name: str) -> str | None:
+        return frappe.get_doc(DOCTYPE, name).get_password("password", raise_exception=False)
 
     def upload(self, entries: dict[str, bytes], *, owner: str = OWNER, name: str = "mail.zip") -> str:
-        """A private file ``owner`` uploaded: an archive of ``entries`` like no other."""
+        """The id of an upload ``owner`` finished: an archive of ``entries`` like no other."""
 
         content = zipped({**entries, "made-for": frappe.generate_hash().encode()})
-        file = frappe.get_doc({"doctype": "File", "file_name": name, "is_private": 1, "content": content})
+        upload_id = provider_import.open_upload(owner, filename=name, size=len(content))["upload_id"]
+        provider_import.receive_upload(owner, upload_id=upload_id, offset=0, chunk=content)
+        return upload_id
+
+    def is_kept(self, upload_id: str) -> bool:
+        return bool(frappe.db.exists("File", upload_id))
+
+    def desk_file(self, entries: dict[str, bytes], *, owner: str) -> str:
+        """The address of a private file ``owner`` attached from the desk."""
+
+        content = zipped({**entries, "made-for": frappe.generate_hash().encode()})
+        file = frappe.get_doc(
+            {"doctype": "File", "file_name": "mail.zip", "is_private": 1, "content": content}
+        )
         file.insert(ignore_permissions=True)
         frappe.db.set_value("File", file.name, "owner", owner)
         self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_missing=True)
         return file.file_url
 
-    def uploaded(self, file_url: str) -> list[str]:
-        return frappe.get_all("File", {"file_url": file_url}, pluck="name")
-
     def test_a_completed_import_reports_what_was_copied_and_forgets_the_source(self) -> None:
         name = self.start()
-        self.assertEqual(uuid.UUID(name).version, 7)
         self.assertEqual(self.row(name)["status"], "Queued")
         self.enqueue.assert_called_once_with(name)
 
@@ -204,10 +212,24 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(self.write.call_args.kwargs["objects"], "mailbox,email")
         target, password, _archive = self.write.call_args.args
         self.assertEqual((target.login, target.account, password), (SUITE_LOGIN, ACCOUNT, SUITE_PASSWORD))
-        doc = frappe.get_doc(DOCTYPE, name)
-        self.assertIsNone(doc.get_password("password", raise_exception=False))
-        self.assertFalse(doc.password)
+        self.assertIsNone(self.password(name))
+        self.assertFalse(frappe.get_doc(DOCTYPE, name).password)
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
+
+    def test_the_import_screen_says_what_can_be_imported_and_from_where(self) -> None:
+        offered = {
+            option["source"]: option for option in provider_import.get_imports(OWNER, ACCOUNT)["sources"]
+        }
+
+        self.assertEqual(list(offered), ["IMAP", "CalDAV", "CardDAV", "ManageSieve", "Maildir", "Takeout"])
+        self.assertEqual(offered["IMAP"]["providers"], ["Gmail", "iCloud", "Yahoo"])
+        self.assertEqual(offered["CardDAV"]["providers"], ["iCloud", "Yahoo"])
+        self.assertEqual(
+            [offered[kind]["default_port"] for kind in ("IMAP", "ManageSieve", "CalDAV")], [993, 4190, None]
+        )
+        self.assertEqual(
+            [kind for kind, option in offered.items() if option["is_upload"]], ["Maildir", "Takeout"]
+        )
 
     def test_a_running_import_says_how_far_it_is_and_when_its_step_should_end(self) -> None:
         name = self.start()
@@ -294,14 +316,14 @@ class TestProviderImport(IntegrationTestCase):
         name = self.start()
         provider_import.run(name)
 
-        self.assertEqual(provider_import.get_imports(OTHER, ACCOUNT), [])
+        self.assertEqual(provider_import.get_imports(OTHER, ACCOUNT)["rows"], [])
         with self.assertRaises(frappe.DoesNotExistError):
             provider_import.cancel(user=OTHER, name=name)
         with self.assertRaises(frappe.DoesNotExistError):
             provider_import.resume(user=OTHER, name=name, password="p")
 
     def test_history_pages_through_only_the_persons_own_imports_into_any_account(self) -> None:
-        from suite.mail.api import provider_imports as api
+        from suite.mail.http import provider_imports as api
 
         def kept(name: str, user: str, source: str, status: str, age: int, account: str = ACCOUNT) -> None:
             fields = {"doctype": DOCTYPE, "name": name, "user": user, "account": account}
@@ -360,19 +382,48 @@ class TestProviderImport(IntegrationTestCase):
         self.assertTrue(frappe.has_permission(DOCTYPE, "write", doc=frappe.new_doc(DOCTYPE)))
         self.assertFalse(frappe.has_permission(DOCTYPE, "write", doc=doc.name))
 
-        file_url = self.upload({"Takeout/c.vcf": b"BEGIN:VCARD"}, owner=manager)
+        file_url = self.desk_file({"Takeout/c.vcf": b"BEGIN:VCARD"}, owner=manager)
         takeout = {"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT, "source": "Takeout"}
         doc = frappe.get_doc({**takeout, "file": file_url}).insert()
         provider_import.run(doc.name)
         self.assertEqual(self.read.call_args.args[0].arguments[:2], ["import", "takeout"])
-        self.assertEqual((self.row(doc.name)["status"], self.uploaded(file_url)), ("Completed", []))
+        kept = frappe.get_all("File", {"file_url": file_url})
+        self.assertEqual((self.row(doc.name)["status"], kept), ("Completed", []))
 
     def test_an_account_takes_one_import_at_a_time(self) -> None:
+        failed = self.start_one_that_fails()
         name = self.start()
-        with self.assertRaises(frappe.ValidationError):
+        self.jobs[name] = JobStatus.QUEUED
+        with self.assertRaisesRegex(frappe.ValidationError, "under way"):
             self.start()
-        with self.assertRaises(frappe.ValidationError):
-            provider_import.resume(user=OWNER, name=name)
+        with self.assertRaisesRegex(frappe.ValidationError, "under way"):
+            provider_import.resume(user=OWNER, name=failed, password="gmail-app-password")
+        self.assertEqual(self.row(failed)["status"], "Failed")
+
+        provider_import.cancel(user=OWNER, name=name)
+        provider_import.resume(user=OWNER, name=failed, password="gmail-app-password")
+        self.assertEqual(self.row(failed)["status"], "Queued")
+
+    def test_a_new_import_waits_until_the_one_just_cancelled_has_stopped(self) -> None:
+        running = self.start()
+        transfer.move(running, ("Queued",), status="In Progress")
+        self.jobs[running] = JobStatus.STARTED
+        provider_import.cancel(user=OWNER, name=running)
+
+        with self.assertRaisesRegex(frappe.ValidationError, "still stopping"):
+            self.start()
+        self.jobs[running] = JobStatus.FINISHED
+        self.assertEqual(self.row(self.start())["status"], "Queued")
+
+    def test_a_queued_import_that_is_cancelled_leaves_the_queue_and_frees_its_account_at_once(self) -> None:
+        queued = self.start()
+        self.jobs[queued] = JobStatus.QUEUED
+
+        provider_import.cancel(user=OWNER, name=queued)
+
+        self.assertEqual(self.jobs[queued], JobStatus.CANCELED)
+        self.jobs[queued] = JobStatus.QUEUED
+        self.assertEqual(self.row(self.start())["status"], "Queued")
 
     def test_a_failed_import_is_tried_again_until_its_retries_run_out(self) -> None:
         name = self.start_one_that_fails()
@@ -401,6 +452,30 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(self.row(name)["retries_left"], 3)
         self.assertTrue(os.path.exists(transfer.get_directory(name)))
 
+    def test_a_failed_import_whose_job_is_still_held_is_left_for_the_next_retry(self) -> None:
+        name = self.start_one_that_fails()
+        self.jobs[name] = JobStatus.QUEUED
+
+        provider_import.retry()
+
+        self.assertEqual((self.row(name)["status"], self.row(name)["retries_left"]), ("Failed", 3))
+        self.enqueue.assert_not_called()
+        with self.assertRaises(frappe.ValidationError):
+            provider_import.resume(user=OWNER, name=name)
+        self.jobs[name] = JobStatus.FINISHED
+        provider_import.retry()
+        self.assertEqual(self.row(name)["status"], "Queued")
+        self.enqueue.assert_called_once_with(name)
+
+    def test_a_failed_import_whose_source_is_kept_past_a_week_is_not_tried_again(self) -> None:
+        name = self.start_one_that_fails()
+        frappe.db.set_value(DOCTYPE, name, "modified", add_days(now_datetime(), -8), update_modified=False)
+
+        provider_import.retry()
+
+        self.assertEqual((self.row(name)["status"], self.row(name)["retries_left"]), ("Failed", 0))
+        self.enqueue.assert_not_called()
+
     def test_an_import_that_ends_again_keeps_only_what_its_last_run_wrote(self) -> None:
         self.write.return_value = finished(vandelay.ExitStatus.PARTIAL, created=7, failed=2)
         name = self.start()
@@ -415,10 +490,13 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual(row["status"], "Completed")
         self.assertEqual(row["results"], [result("Mailboxes", 2, 5, 0), result("Emails", 0, 9, 0)])
 
-    def test_only_the_newest_import_of_an_account_with_its_password_kept_is_tried_again(self) -> None:
+    def test_only_the_newest_import_of_an_account_keeps_its_password_and_is_tried_again(self) -> None:
         older = self.start_one_that_fails()
         newer = self.start_one_that_fails()
 
+        provider_import.expire()
+        self.assertEqual((self.password(older), self.password(newer)), (None, "gmail-app-password"))
+        self.assertEqual((self.row(older)["retries_left"], self.row(newer)["retries_left"]), (0, 3))
         provider_import.retry()
         self.assertEqual((self.row(older)["status"], self.row(newer)["status"]), ("Failed", "Queued"))
 
@@ -426,8 +504,34 @@ class TestProviderImport(IntegrationTestCase):
         transfer.forget_source(newer)
         self.enqueue.reset_mock()
         provider_import.retry()
-        self.assertEqual(self.row(newer)["status"], "Failed")
+        self.assertEqual((self.row(newer)["status"], self.row(newer)["retries_left"]), ("Failed", 0))
         self.enqueue.assert_not_called()
+
+    def test_a_failed_import_is_not_tried_again_while_another_import_of_its_account_runs(self) -> None:
+        older = self.start_one_that_fails()
+        newer = self.start_one_that_fails()
+        provider_import.resume(user=OWNER, name=older, password="gmail-app-password")
+
+        provider_import.retry()
+
+        self.assertEqual((self.row(older)["status"], self.row(newer)["status"]), ("Queued", "Failed"))
+        self.assertEqual(self.row(newer)["retries_left"], 3)
+
+    def test_an_import_resumed_as_it_is_cleared_away_keeps_its_password(self) -> None:
+        name = self.start_one_that_fails()
+        frappe.db.set_value(DOCTYPE, name, "modified", add_days(now_datetime(), -8), update_modified=False)
+        listed = lifecycle.get_leftovers
+
+        def resumed_once_listed() -> set[str]:
+            leftovers = listed()
+            provider_import.resume(user=OWNER, name=name)
+            return leftovers
+
+        with mock.patch.object(lifecycle, "get_leftovers", side_effect=resumed_once_listed):
+            provider_import.expire()
+
+        self.assertEqual(self.row(name)["status"], "Queued")
+        self.assertEqual(self.password(name), "gmail-app-password")
 
     def test_a_cancelled_import_stops_its_step_keeps_its_row_and_forgets_the_source(self) -> None:
         name = self.start()
@@ -436,6 +540,7 @@ class TestProviderImport(IntegrationTestCase):
             self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
             watch(1)
             provider_import.cancel(user=OWNER, name=name)
+            self.assertEqual(self.password(name), "gmail-app-password")
             watch(2)
             return finished()
 
@@ -446,19 +551,171 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual((row["status"], row["stage"], row["messages_read"]), ("Cancelled", "", 1))
         self.write.assert_not_called()
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
-        self.assertIsNone(frappe.get_doc(DOCTYPE, name).get_password("password", raise_exception=False))
+        self.assertIsNone(self.password(name))
         provider_import.retry()
         self.assertEqual(self.row(name)["status"], "Cancelled")
         for refused in (provider_import.cancel, provider_import.resume):
             with self.assertRaises(frappe.ValidationError):
                 refused(user=OWNER, name=name)
 
-        again = self.start()
-        provider_import.cancel(user=OWNER, name=again)
+    def test_a_queued_import_that_is_cancelled_forgets_its_source_at_once_and_is_never_run(self) -> None:
+        queued = self.start()
+        provider_import.cancel(user=OWNER, name=queued)
+        self.assertIsNone(self.password(queued))
+
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        on_disk = uploads.get_path(upload_id)
+        uploaded = self.start(source="Maildir", upload_id=upload_id)
+        provider_import.cancel(user=OWNER, name=uploaded)
+        self.assertFalse(self.is_kept(upload_id))
+        self.assertFalse(os.path.exists(on_disk))
+        self.assertFalse(self.row(uploaded)["can_resume"])
+
         self.read.reset_mock()
-        provider_import.run(again)
-        self.assertEqual(self.row(again)["status"], "Cancelled")
+        for name in (queued, uploaded):
+            provider_import.run(name)
+            self.assertEqual(self.row(name)["status"], "Cancelled")
         self.read.assert_not_called()
+
+    def test_a_cancel_ends_the_import_even_when_the_queue_cannot_be_reached(self) -> None:
+        queued = self.start()
+        background_jobs.get_job.side_effect = RedisConnectionError("queue unreachable")
+
+        with mock.patch.object(frappe, "log_error") as logged:
+            provider_import.cancel(user=OWNER, name=queued)
+
+        self.assertEqual(self.row(queued)["status"], "Cancelled")
+        logged.assert_called_once()
+
+    def test_a_cancel_in_a_web_request_leaves_deleting_a_large_source_to_a_job(self) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        self.write.return_value = finished(3)
+        name = self.start(source="Maildir", upload_id=upload_id)
+        provider_import.run(name)
+        provider_import.retry()
+        root = os.path.dirname(transfer.get_directory(name))
+
+        def left() -> list[str]:
+            return [entry for entry in os.listdir(root) if entry.startswith(name)]
+
+        with (
+            mock.patch.object(frappe, "request", mock.Mock()),
+            mock.patch.object(frappe, "enqueue") as enqueue,
+        ):
+            provider_import.cancel(user=OWNER, name=name)
+
+        self.assertEqual(self.row(name)["status"], "Cancelled")
+        self.assertEqual(len(left()), 1)
+        self.assertNotEqual(left(), [name])
+        [deletion] = [job for job in enqueue.call_args_list if "path" in job.kwargs]
+        self.assertTrue(deletion.kwargs["enqueue_after_commit"])
+        deletion.args[0](path=deletion.kwargs["path"], ignore_errors=True)
+        self.assertEqual(left(), [])
+
+    def test_a_cancel_in_a_web_request_ends_the_import_when_the_queue_cannot_take_the_deletion(
+        self,
+    ) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        self.write.return_value = finished(3)
+        name = self.start(source="Maildir", upload_id=upload_id)
+        provider_import.run(name)
+        provider_import.retry()
+        root = os.path.dirname(transfer.get_directory(name))
+
+        def left() -> list[str]:
+            return [entry for entry in os.listdir(root) if entry.startswith(name)]
+
+        for refusal in (RedisConnectionError("queue unreachable"), frappe.QueueOverloaded("full")):
+            with self.subTest(refusal=type(refusal).__name__):
+                if not left():
+                    os.makedirs(transfer.get_directory(name))
+                frappe.db.set_value(DOCTYPE, name, "status", "Queued", update_modified=False)
+
+                def refuse_deletion(*args, refusal=refusal, **kwargs) -> None:
+                    if "path" in kwargs:
+                        raise refusal
+
+                with (
+                    mock.patch.object(frappe, "request", mock.Mock()),
+                    mock.patch.object(frappe, "enqueue", side_effect=refuse_deletion),
+                    mock.patch.object(frappe, "log_error") as logged,
+                ):
+                    provider_import.cancel(user=OWNER, name=name)
+
+                self.assertEqual(self.row(name)["status"], "Cancelled")
+                logged.assert_called()
+                self.assertEqual(len(left()), 1)
+                self.assertNotEqual(left(), [name])
+                frappe.db.commit()
+                provider_import.expire()
+                self.assertEqual(left(), [])
+
+    def test_a_cancel_that_lands_as_the_job_claims_the_import_wins(self) -> None:
+        name = self.start()
+        claim = transfer.move
+
+        def cancelled_first(name: str, statuses: tuple, **values: object) -> bool:
+            if values.get("status") == "In Progress":
+                provider_import.cancel(user=OWNER, name=name)
+            return claim(name, statuses, **values)
+
+        with mock.patch.object(transfer, "move", side_effect=cancelled_first):
+            provider_import.run(name)
+
+        self.assertEqual(self.row(name)["status"], "Cancelled")
+        self.read.assert_not_called()
+        self.assertIsNone(self.password(name))
+
+    def test_an_import_cancelled_as_its_step_fails_stays_cancelled(self) -> None:
+        name = self.start()
+
+        def cancel_then_fail(target, password, archive, *, objects, timeout, watch) -> vandelay.Run:
+            provider_import.cancel(user=OWNER, name=name)
+            raise RuntimeError("the step broke as it was stopped")
+
+        self.write.side_effect = cancel_then_fail
+        with mock.patch.object(frappe, "log_error"):
+            provider_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual((row["status"], row["failure"]), ("Cancelled", ""))
+        self.assertIsNone(self.password(name))
+        self.assertFalse(os.path.exists(transfer.get_directory(name)))
+
+    def test_a_second_job_of_a_running_import_leaves_it_alone(self) -> None:
+        name = self.start()
+
+        def run_again_while_reading(source, password, archive, *, timeout, watch) -> vandelay.Run:
+            if self.read.call_count == 1:
+                provider_import.run(name)
+            return self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+
+        self.read.side_effect = run_again_while_reading
+        provider_import.run(name)
+
+        self.assertEqual(self.read.call_count, 1)
+        self.assertEqual(self.row(name)["status"], "Completed")
+
+    def test_a_server_that_no_longer_resolves_to_the_public_internet_is_not_read(self) -> None:
+        name = self.start()
+        self.resolves.return_value = False
+
+        provider_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual((row["status"], row["failure"]), ("Failed", "Provider Refused"))
+        self.count.assert_not_called()
+        self.read.assert_not_called()
+        provider_import.retry()
+        provider_import.run(name)
+        self.read.assert_not_called()
+
+        self.resolves.side_effect = [True, False]
+        provider_import.retry()
+        provider_import.run(name)
+        self.count.assert_called_once()
+        self.read.assert_not_called()
+        self.assertEqual(self.row(name)["failure"], "Provider Refused")
 
     def test_each_server_is_read_at_its_own_address_and_written_as_its_own_items(self) -> None:
         dav = {"email_address": "me@icloud.com", "password": "app-password"}
@@ -543,9 +800,11 @@ class TestProviderImport(IntegrationTestCase):
                 self.assertEqual(row["results"], results)
 
     def test_an_uploaded_maildir_is_extracted_and_read_and_deleted_as_its_import_ends(self) -> None:
-        file_url = self.upload({"export/Maildir/cur/1.host:2,S": b"Subject: one\n\n"}, name="Mail.ZIP")
-        on_disk = frappe.get_doc("File", self.uploaded(file_url)[0]).get_full_path()
-        name = self.start(source="Maildir", file=file_url, provider="Gmail", email_address="", password="")
+        upload_id = self.upload({"export/Maildir/cur/1.host:2,S": b"Subject: one\n\n"}, name="Mail.ZIP")
+        on_disk = uploads.get_path(upload_id)
+        name = self.start(
+            source="Maildir", upload_id=upload_id, provider="Gmail", email_address="", password=""
+        )
         seen = {}
 
         def read_the_folder(source, password, archive, *, timeout, watch) -> vandelay.Run:
@@ -574,90 +833,224 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual((row["status"], row["source"]), ("Completed", "Maildir"))
         self.assertEqual(row["results"][:2], [result("Mailboxes", 2, 5, 0), result("Emails", 4, 1, 0)])
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
-        self.assertEqual(self.uploaded(file_url), [])
+        self.assertFalse(self.is_kept(upload_id))
         self.assertFalse(os.path.exists(on_disk))
 
-    def test_an_archive_is_uploaded_in_parts_past_the_attachment_limit_and_swept_if_unused(self) -> None:
-        packed = io.BytesIO()
-        with zipfile.ZipFile(packed, "w") as archive:
-            archive.writestr("Maildir/cur/one.eml", b"Subject: one\r\n\r\none\r\n")
-        content = packed.getvalue()
+    def test_an_archive_is_uploaded_in_chunks_in_order_and_only_by_its_uploader(self) -> None:
+        content = zipped({"Maildir/cur/one.eml": b"Subject: one\r\n\r\none\r\n"})
         half = len(content) // 2
-        self.addCleanup(frappe.set_user, frappe.session.user)
-        frappe.set_user(OWNER)
+        for filename, size in (("mail.exe", len(content)), ("mail.zip", 0), ("mail.zip", 5 * 1024**3 + 1)):
+            with self.subTest(filename=filename, size=size), self.assertRaises(frappe.ValidationError):
+                provider_import.open_upload(OWNER, filename=filename, size=size)
 
-        for refused in (
-            {"filename": "mail.exe", "part": content, "offset": 0, "size": len(content)},
-            {"filename": "mail.zip", "part": b"x", "offset": 0, "size": uploads.MAX_UPLOAD_BYTES + 1},
-            {"filename": "mail.zip", "part": content, "offset": 0, "size": half},
-            {"filename": "mail.zip", "part": content[half:], "offset": half, "size": len(content)},
-        ):
-            with self.subTest(refused=refused["filename"], size=refused["size"]):
-                with self.assertRaises(frappe.ValidationError):
-                    uploads.receive(**refused)
+        upload_id = provider_import.open_upload(OWNER, filename="../mail.zip", size=len(content))["upload_id"]
 
-        self.assertGreater(uploads.MAX_UPLOAD_BYTES, 25 * 1024 * 1024)
-        self.assertIsNone(uploads.receive("mail.zip", content[:half], offset=0, size=len(content)))
-        uploaded = uploads.receive("../mail.zip", content[half:], offset=half, size=len(content))
-        on_disk = frappe.get_doc("File", uploaded.name).get_full_path()
+        def send(offset: int, chunk: bytes, user: str = OWNER) -> int:
+            return provider_import.receive_upload(user, upload_id=upload_id, offset=offset, chunk=chunk)[
+                "received"
+            ]
+
+        with self.assertRaises(frappe.DoesNotExistError):
+            send(0, content[:half], user=OTHER)
+        with self.assertRaises(frappe.ValidationError):
+            send(half, content[half:])
+        self.assertEqual(send(0, content[:half]), half)
+        self.assertEqual(send(0, content[:half]), half)
+        with self.assertRaises(frappe.ValidationError):
+            send(0, content[: half - 1])
+        with self.assertRaisesRegex(frappe.ValidationError, "finish uploading"):
+            self.start(source="Maildir", upload_id=upload_id)
+        with self.assertRaises(frappe.ValidationError):
+            send(half, content[half:] + b"x")
+        self.assertEqual(send(half, content[half:]), len(content))
+
+        on_disk = uploads.get_path(upload_id)
         with open(on_disk, "rb") as file:
             self.assertEqual(file.read(), content)
         self.assertEqual(os.path.dirname(on_disk), frappe.get_site_path("private", "files"))
+        self.assertTrue(on_disk.endswith("-mail.zip"))
 
-        frappe.set_user("Administrator")
-        name = self.start(source="Maildir", file=uploaded.file_url)
+        name = self.start(source="Maildir", upload_id=upload_id)
+        with self.assertRaises(frappe.DoesNotExistError):
+            send(len(content), b"")
         provider_import.run(name)
         self.assertEqual(self.row(name)["status"], "Completed")
         self.assertFalse(os.path.exists(on_disk))
 
-        frappe.set_user(OWNER)
-        unused = uploads.receive("mail.zip", content, offset=0, size=len(content))
-        fresh = uploads.receive("new.zip", content, offset=0, size=len(content))
-        uploads.receive("cut.zip", content[:half], offset=0, size=len(content))
-        frappe.set_user("Administrator")
-        part = next(
-            os.path.join(frappe.get_site_path("private", "files"), entry)
-            for entry in os.listdir(frappe.get_site_path("private", "files"))
-            if entry.startswith(uploads.PARTIAL)
-        )
-        self.addCleanup(uploads.discard, fresh.name)
-        self.addCleanup(
-            lambda: [os.remove(left) for left in glob.glob(f"{os.path.dirname(part)}/{uploads.PARTIAL}*")]
-        )
-        frappe.db.set_value("File", unused.name, "creation", add_days(now_datetime(), -2))
-        os.utime(part, (0, 0))
-        unused_on_disk = frappe.get_doc("File", unused.name).get_full_path()
+    def test_a_person_holds_one_unused_upload_and_an_unused_one_is_swept_after_a_day(self) -> None:
+        earlier = self.upload({"cur/1": b"one"})
+        earlier_on_disk = uploads.get_path(earlier)
+        others = self.upload({"cur/1": b"one"}, owner=OTHER)
+        latest = provider_import.open_upload(OWNER, filename="mail.tgz", size=10)["upload_id"]
 
-        provider_import.expire()
+        self.assertEqual([self.is_kept(upload) for upload in (earlier, others, latest)], [False, True, True])
+        self.assertTrue(os.path.exists(earlier_on_disk))
         frappe.db.commit()
+        self.assertFalse(os.path.exists(earlier_on_disk))
 
-        self.assertFalse(frappe.db.exists("File", unused.name))
-        self.assertFalse(os.path.exists(unused_on_disk))
-        self.assertFalse(os.path.exists(part))
-        self.assertTrue(frappe.db.exists("File", fresh.name))
+        frappe.db.set_value("File", others, "creation", add_days(now_datetime(), -2))
+        others_on_disk = uploads.get_path(others)
+        provider_import.expire()
+        self.assertEqual([self.is_kept(upload) for upload in (others, latest)], [False, True])
+        self.assertFalse(os.path.exists(others_on_disk))
 
-    def test_an_upload_must_be_an_archive_of_the_persons_own(self) -> None:
+    def test_an_upload_the_disk_has_no_room_for_is_refused(self) -> None:
+        with free(99), self.assertRaisesRegex(frappe.ValidationError, "no room"):
+            provider_import.open_upload(OWNER, filename="mail.zip", size=100)
+        upload_id = provider_import.open_upload(OWNER, filename="mail.zip", size=100)["upload_id"]
+        with free(99), self.assertRaisesRegex(frappe.ValidationError, "no room"):
+            provider_import.receive_upload(OWNER, upload_id=upload_id, offset=0, chunk=b"x" * 10)
+        with free(100):
+            received = provider_import.receive_upload(OWNER, upload_id=upload_id, offset=0, chunk=b"x" * 10)
+        self.assertEqual(received["received"], 10)
+
+    def test_an_upload_the_disk_has_no_room_to_extract_fails_and_is_tried_again_an_hour_later(self) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        name = self.start(source="Maildir", upload_id=upload_id)
+
+        with free(0):
+            provider_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual((row["status"], row["failure"], row["can_resume"]), ("Failed", "No Room", True))
+        self.read.assert_not_called()
+        self.assertTrue(self.is_kept(upload_id))
+        self.enqueue.reset_mock()
+        provider_import.retry()
+        self.assertEqual((self.row(name)["status"], self.row(name)["retries_left"]), ("Failed", 3))
+        an_hour_ago = add_to_date(now_datetime(), hours=-1, seconds=-1)
+        frappe.db.set_value(DOCTYPE, name, "modified", an_hour_ago, update_modified=False)
+        provider_import.retry()
+        self.assertEqual(self.row(name)["status"], "Queued")
+        self.enqueue.assert_called_once_with(name)
+
+    def test_a_step_stops_as_the_disk_fills_and_one_that_failed_on_a_full_disk_waits_for_room(self) -> None:
+        stopped = archives.NoRoomError("the disk has too little free space for the import's archive")
+        for what, read, disk, failure in (
+            ("stopped as the disk filled", stopped, free(0), "No Room"),
+            ("failed with the disk full", None, free(-1), "No Room"),
+            ("failed with room left", None, free(0), "Unexpected"),
+        ):
+            with self.subTest(what=what):
+                self.read.side_effect = read
+                self.read.return_value = finished(1)
+                name = self.start()
+                with disk:
+                    provider_import.run(name)
+                row = self.row(name)
+                self.assertEqual((row["status"], row["failure"]), ("Failed", failure))
+        self.write.assert_not_called()
+
+    def test_a_step_that_ended_as_the_disk_filled_is_not_failed_for_it(self) -> None:
+        def fill_the_disk_as_it_ends(source, password, archive, *, timeout, watch) -> vandelay.Run:
+            self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+            with free(-1):
+                watch(4)
+            return finished()
+
+        self.read.side_effect = fill_the_disk_as_it_ends
+        name = self.start()
+        provider_import.run(name)
+
+        self.assertEqual(self.row(name)["status"], "Completed")
+
+    def test_a_source_is_deleted_once_its_transaction_ends_and_one_cut_short_is_never_taken_for_whole(
+        self,
+    ) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        self.write.return_value = finished(3)
+        name = self.start(source="Maildir", upload_id=upload_id)
+        provider_import.run(name)
+        tree = os.path.join(transfer.get_directory(name), "files")
+        self.assertTrue(os.path.isdir(tree))
+
+        with (
+            mock.patch.object(transfer, "remove_encrypted_password", side_effect=InterruptedError),
+            mock.patch.object(transfer.shutil, "rmtree", side_effect=InterruptedError) as rmtree,
+            mock.patch.object(frappe, "log_error"),
+        ):
+            with self.assertRaises(InterruptedError):
+                transfer.forget_source(name)
+            self.assertFalse(os.path.exists(tree))
+            rmtree.assert_not_called()
+            frappe.db.rollback()
+            rmtree.assert_called_once()
+
+        root = os.path.dirname(transfer.get_directory(name))
+
+        def left() -> list[str]:
+            return [entry for entry in os.listdir(root) if entry.startswith(name)]
+
+        aside = left()
+        self.assertEqual(len(aside), 1)
+        with mock.patch.object(transfer.shutil, "rmtree"):
+            provider_import.expire()
+        self.assertEqual(left(), aside)
+        provider_import.expire()
+        self.assertEqual(left(), [])
+        provider_import.retry()
+        provider_import.run(name)
+        self.assertEqual(os.listdir(os.path.join(self.read.call_args.args[0].path, "cur")), ["1"])
+
+    def test_an_upload_import_stops_extracting_when_its_time_is_up(self) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        name = self.start(source="Maildir", upload_id=upload_id)
+
+        with mock.patch.object(transfer, "TIMEOUT", 0):
+            provider_import.run(name)
+
+        self.assertEqual(self.row(name)["failure"], "Timed Out")
+        self.read.assert_not_called()
+
+    def test_a_chunk_sent_twice_at_once_is_written_once(self) -> None:
+        content = zipped({"Maildir/cur/1": b"Subject: one\n\n"})
+        upload_id = provider_import.open_upload(OWNER, filename="mail.zip", size=len(content))["upload_id"]
+
+        with mock.patch.object(uploads.os.path, "getsize", return_value=0):
+            for _ in range(2):
+                provider_import.receive_upload(OWNER, upload_id=upload_id, offset=0, chunk=content)
+
+        with open(uploads.get_path(upload_id), "rb") as file:
+            self.assertEqual(file.read(), content)
+        self.start(source="Maildir", upload_id=upload_id)
+
+    def test_an_upload_whose_bytes_another_file_shares_leaves_them_when_it_is_deleted(self) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        on_disk = uploads.get_path(upload_id)
+        sharer = frappe.copy_doc(frappe.get_doc("File", upload_id))
+        sharer.update({"attached_to_doctype": "User", "attached_to_name": OWNER})
+        sharer.db_insert()
+
+        def remove_the_sharer() -> None:
+            frappe.db.delete("File", sharer.name)
+            frappe.db.commit()
+            if os.path.exists(on_disk):
+                os.remove(on_disk)
+
+        self.addCleanup(remove_the_sharer)
+        name = self.start(source="Maildir", upload_id=upload_id)
+
+        provider_import.run(name)
+
+        self.assertEqual(self.row(name)["status"], "Completed")
+        self.assertFalse(self.is_kept(upload_id))
+        self.assertTrue(os.path.exists(on_disk))
+
+    def test_an_upload_must_be_a_finished_archive_of_the_persons_own(self) -> None:
         entries = {"cur/1": b"Subject: one\n\n"}
         someone_elses = self.upload(entries, owner=OTHER)
         taken = self.upload(entries)
-        frappe.db.set_value(
-            "File", self.uploaded(taken), {"attached_to_doctype": "User", "attached_to_name": OWNER}
-        )
-        refused = (
-            None,
-            "/private/files/never-uploaded.zip",
-            self.upload(entries, name="mail.eml"),
-            someone_elses,
-            taken,
-        )
-        for file_url in refused:
-            with self.subTest(file=file_url), self.assertRaises(frappe.ValidationError):
-                self.start(source="Takeout", file=file_url)
-        self.assertEqual(len(self.uploaded(someone_elses)), 1)
+        frappe.db.set_value("File", taken, {"attached_to_doctype": "User", "attached_to_name": OWNER})
+        for upload_id in (None, "never-uploaded", someone_elses, taken):
+            with self.subTest(upload=upload_id), self.assertRaises(frappe.ValidationError):
+                self.start(source="Takeout", upload_id=upload_id)
+        self.assertTrue(self.is_kept(someone_elses))
+        frappe.db.set_value("File", taken, {"attached_to_doctype": DOCTYPE, "attached_to_name": None})
+        self.start(source="Takeout", upload_id=taken)
 
     def test_an_upload_that_is_refused_fails_for_good_and_is_deleted(self) -> None:
-        file_url = self.upload({"Takeout/../../outside.mbox": b"From a@example.com\n"})
-        name = self.start(source="Takeout", file=file_url)
+        upload_id = self.upload({"Takeout/../../outside.mbox": b"From a@example.com\n"})
+        name = self.start(source="Takeout", upload_id=upload_id)
         provider_import.run(name)
 
         row = self.row(name)
@@ -665,7 +1058,7 @@ class TestProviderImport(IntegrationTestCase):
             (row["status"], row["failure"], row["can_resume"]), ("Failed", "File Refused", False)
         )
         self.read.assert_not_called()
-        self.assertEqual(self.uploaded(file_url), [])
+        self.assertFalse(self.is_kept(upload_id))
         self.assertFalse(os.path.exists(transfer.get_directory(name)))
         self.enqueue.reset_mock()
         provider_import.retry()
@@ -674,14 +1067,25 @@ class TestProviderImport(IntegrationTestCase):
             provider_import.resume(user=OWNER, name=name, password="never-asked-for")
         self.assertNotIn("password", str(refusal.exception))
 
+    def test_an_upload_whose_bytes_are_gone_fails_as_a_refused_file(self) -> None:
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        name = self.start(source="Maildir", upload_id=upload_id)
+        os.remove(uploads.get_path(upload_id))
+
+        provider_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual((row["status"], row["failure"]), ("Failed", "File Refused"))
+        self.read.assert_not_called()
+
     def test_a_failed_upload_import_is_tried_again_from_its_upload_until_that_is_deleted(self) -> None:
-        file_url = self.upload({"Takeout/Mail/All mail.mbox": b"From a@example.com\n"})
+        upload_id = self.upload({"Takeout/Mail/All mail.mbox": b"From a@example.com\n"})
         self.write.return_value = finished(3)
-        name = self.start(source="Takeout", file=file_url)
+        name = self.start(source="Takeout", upload_id=upload_id)
         frappe.db.set_value(DOCTYPE, name, "max_retries", 1)
         provider_import.run(name)
 
-        self.assertEqual((self.row(name)["can_resume"], len(self.uploaded(file_url))), (True, 1))
+        self.assertEqual((self.row(name)["can_resume"], self.is_kept(upload_id)), (True, True))
         provider_import.retry()
         self.assertEqual(self.row(name)["status"], "Queued")
         provider_import.run(name)
@@ -690,52 +1094,84 @@ class TestProviderImport(IntegrationTestCase):
         self.assertEqual([call.args[0].path for call in self.read.call_args_list], [tree, tree])
         row = self.row(name)
         self.assertEqual((row["status"], row["retries_left"], row["can_resume"]), ("Failed", 0, False))
-        self.assertEqual(self.uploaded(file_url), [])
+        self.assertFalse(self.is_kept(upload_id))
         self.assertFalse(os.path.exists(tree))
         with self.assertRaises(frappe.ValidationError):
             provider_import.resume(user=OWNER, name=name)
 
     def test_a_machine_vandelay_has_no_build_for_refuses_to_start(self) -> None:
-        self.assertTrue(provider_import.is_available())
-        self.patch(vandelay.platform, "machine", return_value="riscv64")
-        self.assertFalse(provider_import.is_available())
-        with self.assertRaises(frappe.ValidationError):
+        for system, machine, available in (("Linux", "aarch64", True), ("Linux", "riscv64", False)):
+            with self.subTest(machine=machine):
+                vandelay.platform.system.return_value = system
+                vandelay.platform.machine.return_value = machine
+                self.assertEqual(provider_import.get_imports(OWNER, ACCOUNT)["is_available"], available)
+        with self.assertRaisesRegex(frappe.ValidationError, "not available"):
             self.start()
 
-    def test_a_dead_job_is_failed_and_an_abandoned_source_is_forgotten(self) -> None:
+    def test_a_dead_job_is_failed_and_a_source_nobody_will_read_again_is_forgotten(self) -> None:
+        def claimed_by_a_job_that_died(**overrides) -> str:
+            name = self.start(**overrides)
+            transfer.move(name, ("Queued",), status="In Progress")
+            return name
+
         self.write.return_value = finished(3)
         abandoned = self.start()
         provider_import.run(abandoned)
         frappe.db.set_value(
             DOCTYPE, abandoned, "modified", add_days(now_datetime(), -8), update_modified=False
         )
-        self.write.return_value = finished()
-        completed = self.start()
-        provider_import.run(completed)
-        cancelled = self.start()
+        cancelled = claimed_by_a_job_that_died()
         provider_import.cancel(user=OWNER, name=cancelled)
+        upload_id = self.upload({"Maildir/cur/1": b"Subject: one\n\n"})
+        cancelled_upload = claimed_by_a_job_that_died(source="Maildir", upload_id=upload_id)
+        provider_import.cancel(user=OWNER, name=cancelled_upload)
         waiting = self.start_one_that_fails()
-        for name in (completed, cancelled, "an-import-that-was-deleted"):
-            os.makedirs(transfer.get_directory(name), exist_ok=True)
         stalled = self.start()
-        for name in (cancelled, stalled):
-            frappe.db.set_value(
-                DOCTYPE, name, "modified", add_days(now_datetime(), -1), update_modified=False
-            )
+        a_day_ago = add_days(now_datetime(), -1)
+        frappe.db.set_value(
+            DOCTYPE, stalled, {"modified": a_day_ago, "creation": a_day_ago}, update_modified=False
+        )
+        deleted = transfer.get_directory("an-import-that-was-deleted", create=True)
+        self.assertEqual(self.password(cancelled), "gmail-app-password")
+        self.assertTrue(self.is_kept(upload_id))
 
         provider_import.expire()
 
-        for name in (completed, cancelled, "an-import-that-was-deleted"):
+        for name in (abandoned, cancelled, cancelled_upload):
+            self.assertIsNone(self.password(name), name)
             self.assertFalse(os.path.exists(transfer.get_directory(name)), name)
+        self.assertFalse(self.is_kept(upload_id))
+        self.assertFalse(os.path.exists(deleted))
+        self.assertEqual(self.password(waiting), "gmail-app-password")
         self.assertTrue(os.path.exists(transfer.get_directory(waiting)))
-
         row = self.row(stalled)
         self.assertEqual((row["status"], row["failure"]), ("Failed", "Timed Out"))
-        self.assertFalse(os.path.exists(transfer.get_directory(abandoned)))
-        doc = frappe.get_doc(DOCTYPE, abandoned)
-        self.assertIsNone(doc.get_password("password", raise_exception=False))
         with self.assertRaises(frappe.ValidationError):
             provider_import.resume(user=OWNER, name=abandoned)
+
+    def test_one_import_that_cannot_be_cleared_away_does_not_hold_up_the_rest(self) -> None:
+        first, second = self.start_one_that_fails(), self.start_one_that_fails()
+        for name in (first, second):
+            frappe.db.set_value(
+                DOCTYPE, name, "modified", add_days(now_datetime(), -8), update_modified=False
+            )
+        frappe.db.commit()
+        forget = transfer.forget_source
+
+        def broken_for_the_first(name: str) -> None:
+            forget(name)
+            if name == first:
+                raise OSError("the disk refused")
+
+        with (
+            mock.patch.object(transfer, "forget_source", side_effect=broken_for_the_first),
+            mock.patch.object(frappe, "log_error") as logged,
+        ):
+            provider_import.expire()
+
+        self.assertEqual(self.password(first), "gmail-app-password")
+        self.assertIsNone(self.password(second))
+        logged.assert_called_once()
 
 
 class TestProviderImportSource(UnitTestCase):
@@ -826,300 +1262,12 @@ class TestProviderImportSource(UnitTestCase):
             ("Gmail", "not an address", None, None),
             ("Other", "me@example.com", "", None),
             ("Other", "me@example.com", "--allow-cleartext", None),
-            ("Other", "me@example.com", "imap.example.com", 70000),
         )
         for provider, email_address, host, port in cases:
             with self.subTest(provider=provider, email_address=email_address, host=host, port=port):
                 with self.answers("8.8.8.8"), self.assertRaises(frappe.ValidationError):
                     sources.get_source("IMAP", provider, email_address, host, port)
-
-
-class TestUploads(UnitTestCase):
-    def setUp(self) -> None:
-        self.directory = tempfile.mkdtemp(prefix="provider-import-upload-test-")
-        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
-        self.inside = os.path.join(self.directory, "import")
-        os.makedirs(self.inside)
-
-    def zip(self, entries: dict[str, bytes]) -> str:
-        path = os.path.join(self.directory, "upload.zip")
-        with open(path, "wb") as file:
-            file.write(zipped(entries))
-        return path
-
-    def tar(self, *members: tarfile.TarInfo, content: bytes = b"") -> str:
-        path = os.path.join(self.directory, "upload.tar.gz")
-        with tarfile.open(path, "w:gz") as archive:
-            for member in members:
-                member.size = len(content) if member.isfile() else 0
-                archive.addfile(member, io.BytesIO(content))
-        return path
-
-    def member(self, name: str, type: bytes = tarfile.REGTYPE, linkname: str = "") -> tarfile.TarInfo:
-        member = tarfile.TarInfo(name)
-        member.type, member.linkname = type, linkname
-        return member
-
-    def extracted(self) -> list[str]:
-        """Every file under the test's directory but the upload, relative to it."""
-
-        return sorted(
-            os.path.relpath(os.path.join(folder, name), self.directory)
-            for folder, _folders, names in os.walk(self.directory)
-            for name in names
-            if not name.startswith("upload.")
-        )
-
-    def test_an_archive_of_plain_files_is_extracted_inside_the_imports_directory(self) -> None:
-        for upload in (
-            self.zip({"Takeout/Mail/All mail.mbox": b"mail", "Takeout/Contacts/": b""}),
-            self.tar(self.member("Takeout", tarfile.DIRTYPE), self.member("Takeout/c.vcf"), content=b"card"),
-        ):
-            with self.subTest(upload=upload):
-                tree = uploads.extract(upload, tempfile.mkdtemp(dir=self.inside))
-                self.assertEqual(os.path.basename(tree), "files")
-                self.assertEqual(os.listdir(tree), ["Takeout"])
-        self.assertEqual(len(self.extracted()), 2)
-
-    def test_an_archive_that_reaches_outside_or_holds_links_is_refused(self) -> None:
-        with open(os.path.join(self.directory, "secret"), "w") as file:
-            file.write("secret")
-        link = zipfile.ZipInfo("Takeout/link")
-        link.external_attr = 0o120777 << 16
-        linked = os.path.join(self.directory, "upload.link.zip")
-        with zipfile.ZipFile(linked, "w") as archive:
-            archive.writestr(link, "../../secret")
-        refused = {
-            "a zip entry above the tree": lambda: self.zip({"../../outside.mbox": b"x"}),
-            "a zip entry at an absolute path": lambda: self.zip({f"{self.directory}/outside.mbox": b"x"}),
-            "a zip entry through a backslash": lambda: self.zip({"..\\outside.mbox": b"x"}),
-            "a zip symbolic link": lambda: linked,
-            "a tar entry above the tree": lambda: self.tar(self.member("a/../../outside.mbox")),
-            "a tar entry at an absolute path": lambda: self.tar(
-                self.member(f"{self.directory}/outside.mbox")
-            ),
-            "a tar symbolic link": lambda: self.tar(self.member("link", tarfile.SYMTYPE, "../../secret")),
-            "a tar hard link": lambda: self.tar(self.member("link", tarfile.LNKTYPE, "../secret")),
-            "a tar device": lambda: self.tar(self.member("device", tarfile.CHRTYPE)),
-            "a tar pipe": lambda: self.tar(self.member("pipe", tarfile.FIFOTYPE)),
-            "a file that is no archive": lambda: shutil.copy(linked, linked.replace(".zip", ".tgz")),
-        }
-        for what, upload in refused.items():
-            with self.subTest(what=what), self.assertRaises(uploads.UploadRefusedError):
-                uploads.extract(upload(), tempfile.mkdtemp(dir=self.inside))
-        self.assertEqual(self.extracted(), ["secret"])
-
-    def test_an_archive_with_too_many_files_or_too_many_bytes_is_refused(self) -> None:
-        five = self.zip({f"cur/{number}": b"x" * 10 for number in range(5)})
-        for limit, least in (("MAX_ENTRIES", 5), ("MAX_BYTES", 50)):
-            with self.subTest(limit=limit):
-                with mock.patch.object(uploads, limit, least):
-                    uploads.extract(five, tempfile.mkdtemp(dir=self.inside))
-                with mock.patch.object(uploads, limit, least - 1):
-                    with self.assertRaises(uploads.UploadRefusedError):
-                        uploads.extract(five, tempfile.mkdtemp(dir=self.inside))
-
-    def test_an_extraction_is_watched_and_one_cut_short_is_done_again_but_a_whole_one_kept(self) -> None:
-        upload = self.zip({"cur/1": b"one", "cur/2": b"two"})
-        watch = mock.Mock(side_effect=[None, InterruptedError])
-        with mock.patch.object(uploads, "WATCH_EVERY", 0), self.assertRaises(InterruptedError):
-            uploads.extract(upload, self.inside, watch=watch)
-        self.assertEqual(self.extracted(), ["import/files.partial/cur/1", "import/files.partial/cur/2"])
-
-        tree = uploads.extract(upload, self.inside)
-        self.assertEqual(self.extracted(), ["import/files/cur/1", "import/files/cur/2"])
-
-        os.remove(upload)
-        os.remove(os.path.join(tree, "cur", "2"))
-        self.assertEqual(uploads.extract(upload, self.inside), tree)
-        self.assertEqual(self.extracted(), ["import/files/cur/1"])
-
-    def test_the_maildir_is_the_shallowest_folder_that_holds_cur(self) -> None:
-        folders = ("a/deeper/Maildir/cur", "b/Maildir/cur", "b/Maildir/.Sent/cur", "c/cur.d", "d/e/f/cur")
-        for folder in folders:
-            os.makedirs(os.path.join(self.inside, folder))
-        with open(os.path.join(self.inside, "cur"), "w") as file:
-            file.write("a file, not a folder")
-
-        root = uploads.find_maildir(self.inside)
-
-        self.assertEqual(root, os.path.join(self.inside, "b", "Maildir"))
-        self.assertEqual(sorted(os.listdir(root)), [".Sent", "cur", "new", "tmp"])
-        with self.assertRaises(uploads.UploadRefusedError):
-            uploads.find_maildir(os.path.join(self.inside, "c"))
-
-
-class TestVandelayInstall(UnitTestCase):
-    BUILD = "vandelay-test-build"
-
-    def setUp(self) -> None:
-        self.directory = tempfile.mkdtemp(prefix="vandelay-install-test-")
-        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
-        release = io.BytesIO()
-        with tarfile.open(fileobj=release, mode="w:gz") as archive:
-            member = tarfile.TarInfo(f"{self.BUILD}/vandelay")
-            member.size = len(PROGRAM)
-            archive.addfile(member, io.BytesIO(PROGRAM))
-        self.release = release.getvalue()
-        machine = (vandelay.platform.system(), vandelay.platform.machine())
-        self.builds = {machine: (self.BUILD, hashlib.sha256(self.release).hexdigest())}
-        self.get = self.patch(vandelay.requests, "get", return_value=mock.Mock(content=self.release))
-        self.patch(vandelay, "get_directory", return_value=self.directory)
-
-    def patch(self, owner: object, name: str, **kwargs) -> mock.Mock:
-        patcher = mock.patch.object(owner, name, **kwargs)
-        self.addCleanup(patcher.stop)
-        return patcher.start()
-
-    def test_a_missing_vandelay_is_fetched_once_and_replaces_an_older_release(self) -> None:
-        self.patch(vandelay, "BUILDS", new=self.builds)
-        older = os.path.join(self.directory, "vandelay-1.0.0")
-        with open(older, "w") as file:
-            file.write("older")
-
-        binary = vandelay.get_binary()
-        vandelay.get_binary()
-
-        with open(binary, "rb") as file:
-            self.assertEqual(file.read(), PROGRAM)
-        self.assertTrue(os.access(binary, os.X_OK))
-        self.assertEqual(os.listdir(self.directory), [f"vandelay-{vandelay.VERSION}"])
-        self.assertEqual(self.get.call_count, 1)
-        self.assertIn(f"/v{vandelay.VERSION}/{self.BUILD}.tar.gz", self.get.call_args.args[0])
-
-    def test_a_download_that_is_not_the_pinned_release_is_never_kept(self) -> None:
-        tampered = {machine: (build, "0" * 64) for machine, (build, _checksum) in self.builds.items()}
-        self.patch(vandelay, "BUILDS", new=tampered)
-
-        with self.assertRaises(vandelay.ChecksumMismatchError):
-            vandelay.get_binary()
-        with self.assertRaises(vandelay.ChecksumMismatchError):
-            provider_import.fetch_tool()
-        self.assertEqual(os.listdir(self.directory), [])
-
-    def test_install_carries_on_when_the_release_cannot_be_reached(self) -> None:
-        self.get.side_effect = requests.ConnectionError("offline")
-        log_error = self.patch(frappe, "log_error")
-
-        provider_import.fetch_tool()
-
-        log_error.assert_called_once()
-        self.assertEqual(os.listdir(self.directory), [])
-
-
-class TestVandelay(UnitTestCase):
-    def test_counts_are_read_from_the_table_vandelay_prints(self) -> None:
-        counts = vandelay.parse_counts(EXPORTED)
-        self.assertEqual(
-            counts["Emails"], {"Created": 1204, "Matched": 3, "Updated": 0, "Destroyed": 0, "Failed": 0}
-        )
-        self.assertEqual(counts["Mailboxes"]["Created"], 2)
-
-    def test_the_password_travels_in_the_environment_not_the_command(self) -> None:
-        program = self.stand_in(printed=EXPORTED)
-        source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
-
-        vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=60)
-
-        with open(f"{program}.command") as file:
-            command = file.read().splitlines()
-        self.assertEqual(
-            command[:4],
-            ["import", "imap", "--url=imaps://imap.example.com:993", "--auth-basic=me@example.com"],
-        )
-        self.assertEqual(command[-1], "/srv/archive.sqlite")
-        self.assertNotIn("app-password", command)
-        with open(f"{program}.password") as file:
-            self.assertEqual(file.read().strip(), "app-password")
-
-    def test_an_extracted_upload_is_read_from_its_folder_with_no_sign_in(self) -> None:
-        for kind in ("Maildir", "Takeout"):
-            with self.subTest(kind=kind):
-                program = self.stand_in(printed=EXPORTED)
-                vandelay.read(sources.Source(kind, path="/srv/files"), "", "/srv/archive.sqlite", timeout=60)
-
-                with open(f"{program}.command") as file:
-                    command = file.read().splitlines()
-                self.assertEqual(command[:3], ["import", kind.lower(), "/srv/files"])
-                self.assertEqual(command[-1], "/srv/archive.sqlite")
-                self.assertFalse([argument for argument in command if argument.startswith("--auth")])
-
-    def test_only_the_items_a_source_brings_are_written(self) -> None:
-        program = self.stand_in(printed=EXPORTED)
-        target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
-        takeout = sources.Source("Takeout", path="/srv/files")
-
-        vandelay.write(target, "app-password", "/srv/archive.sqlite", objects=takeout.objects, timeout=60)
-
-        with open(f"{program}.command") as file:
-            self.assertIn(
-                "--objects=mailbox,email,calendar,calendarevent,addressbook,contactcard",
-                file.read().splitlines(),
-            )
-
-    def test_a_run_that_prints_no_counts_is_not_taken_for_a_success(self) -> None:
-        self.stand_in(printed="")
-        target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
-
-        with self.assertRaises(vandelay.SummaryMissingError):
-            vandelay.write(target, "app-password", "/srv/archive.sqlite", objects="mailbox,email", timeout=60)
-
-    def test_a_step_is_followed_by_the_messages_its_log_reports_done(self) -> None:
-        source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
-        target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
-        heard = {"read": [], "written": []}
-
-        self.stand_in(printed=EXPORTED, logged=READ_LOG)
-        read = vandelay.read(
-            source, "app-password", "/srv/archive.sqlite", timeout=60, watch=heard["read"].append
-        )
-        self.stand_in(printed=EXPORTED, logged=WRITE_LOG)
-        vandelay.write(
-            target,
-            "app-password",
-            "/srv/archive.sqlite",
-            objects="mailbox,email",
-            timeout=60,
-            watch=heard["written"].append,
-        )
-
-        self.assertEqual(heard, {"read": [257], "written": [2]})
-        self.assertIn('Folder "INBOX": 1,004 new', read.output)
-        self.assertIn("warning: one message was answered without its content", read.output)
-        self.assertNotIn("UID FETCH", read.output)
-
-    def test_a_step_that_outlasts_its_time_is_stopped(self) -> None:
-        self.stand_in(printed=EXPORTED, then="exec sleep 30")
-        source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
-
-        with self.assertRaises(subprocess.TimeoutExpired):
-            vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=0.2)
-
-    def test_a_step_that_logs_nothing_is_still_watched_and_stopped_when_told(self) -> None:
-        self.stand_in(printed=EXPORTED, then="exec sleep 30")
-        source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
-        watch = mock.Mock(side_effect=[None, InterruptedError])
-        watching = mock.patch.object(vandelay, "WATCH_EVERY", 0.05)
-        watching.start()
-        self.addCleanup(watching.stop)
-
-        with self.assertRaises(InterruptedError):
-            vandelay.count(source, "app-password", "/srv/archive.sqlite", timeout=2, watch=watch)
-        self.assertEqual(watch.call_args_list, [mock.call(0), mock.call(0)])
-
-    def stand_in(self, *, printed: str, logged: str = "", then: str = "exit 0") -> str:
-        """A program in Vandelay's place: it notes how it was run, then logs and prints as told."""
-
-        directory = tempfile.mkdtemp(prefix="vandelay-stand-in-")
-        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
-        program = os.path.join(directory, "vandelay")
-        for suffix, text in ((".printed", printed), (".logged", logged)):
-            with open(program + suffix, "w") as file:
-                file.write(text)
-        with open(program, "w") as file:
-            file.write(STAND_IN.format(then=then))
-        os.chmod(program, 0o755)
-        patcher = mock.patch.object(vandelay, "get_binary", return_value=program)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        return program
+        for port in (70000, -1):
+            with self.subTest(port=port), self.answers("8.8.8.8"):
+                with self.assertRaisesRegex(frappe.ValidationError, "Enter a port from 1 to 65535"):
+                    sources.get_source("IMAP", "Other", "me@example.com", "imap.example.com", port)

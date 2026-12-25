@@ -2,6 +2,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from suite.mail import exports
 from suite.mail.http import exchanges
 from suite.tests.utils import ensure_user
 
@@ -58,3 +59,8 @@ class TestExchangeHistory(IntegrationTestCase):
             second, [("Contacts Exchange", "history-contacts"), ("Mail Exchange", "history-mail-old")]
         )
         self.assertEqual(self.listed(start=1, page_length=1)[0], [("Calendar Exchange", "history-calendar")])
+
+    def test_a_page_further_back_than_every_kind_is_read_is_refused(self) -> None:
+        self.assertEqual(self.listed(start=exports.MAX_START), ([], 4))
+        with self.assertRaises(frappe.ValidationError):
+            self.listed(start=exports.MAX_START + 1)

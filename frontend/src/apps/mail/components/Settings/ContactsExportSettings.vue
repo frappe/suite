@@ -49,7 +49,7 @@
     :title="__('Export in progress. We’ll email you when it’s ready.')"
   />
   <ErrorMessage :message="exportError" />
-  <SettingsDialogActions v-if="isActive">
+  <SettingsDialogActions>
     <Button :label="exportLinkText" :href="exportHref" />
     <Button
       :label="__('Start export')"
@@ -70,10 +70,6 @@ import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
-
-const { isActive } = defineProps<{
-  isActive: boolean
-}>()
 
 const store = userStore()
 const user = store.userResource

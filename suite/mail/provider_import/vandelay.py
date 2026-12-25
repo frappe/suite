@@ -26,6 +26,7 @@ from enum import IntEnum
 import frappe
 import requests
 
+from suite.mail.provider_import import archives
 from suite.mail.provider_import.sources import Source
 
 VERSION = "2.0.3"
@@ -54,6 +55,7 @@ WATCH_EVERY = 5
 LINES_KEPT = 200
 TRACED = re.compile(r"^(IMAP|JMAP) .* -> ")
 FETCHED = re.compile(r"^IMAP UID FETCH (\S+) \([^)]*BODY\.PEEK\[\][^)]*\) -> OK")
+SPAN = re.compile(r"^(\d+)(?::(\d+))?$")
 UPLOADED = re.compile(r"^JMAP POST \S+/upload/\S+ -> 200 ")
 OUTPUT_KEPT = 4000
 CELL_GAP = re.compile(r"\s{2,}")
@@ -190,13 +192,14 @@ def write(
 
 
 def count_fetched(line: str) -> int:
-    """How many messages a logged line says were fetched: the size of the set it names."""
+    """How many messages a logged line says were fetched: the size of the set it names. A span
+    open at its end, such as ``5:*``, says no size and counts as none."""
 
     fetched = FETCHED.match(line)
     if not fetched:
         return 0
-    spans = (span.split(":") for span in fetched[1].split(","))
-    return sum(int(span[-1]) - int(span[0]) + 1 for span in spans)
+    spans = (SPAN.match(span) for span in fetched[1].split(","))
+    return sum(int(span[2] or span[1]) - int(span[1]) + 1 for span in spans if span)
 
 
 def count_uploaded(line: str) -> int:
@@ -213,15 +216,17 @@ def _run(
 ) -> Run:
     """Runs one step with the password in its environment, where no other process can list it.
 
-    The step is killed when it outlasts ``timeout`` or ``watch`` raises. ``watch`` is called
-    every few seconds for as long as the step runs, whether or not it has moved anything.
+    The step is killed when it outlasts ``timeout``, when ``watch`` raises, or with
+    ``archives.NoRoomError`` when the disk holding ``archive`` fills. ``watch`` is called every
+    few seconds for as long as the step runs, whether or not it has moved anything, and once
+    more when it has ended: a disk that fills then does not fail a step that already ended.
     """
 
     command = [get_binary(), *arguments, "--color=never", f"--threads={THREADS}", archive]
     deadline = time.monotonic() + timeout
     log = Log(count)
     with (
-        tempfile.TemporaryFile("w+") as table,
+        tempfile.TemporaryFile("w+", errors="replace") as table,
         subprocess.Popen(
             command,
             env={**os.environ, "VANDELAY_PASSWORD": password},
@@ -229,6 +234,7 @@ def _run(
             stdout=table,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
         ) as process,
     ):
         timer = threading.Timer(max(timeout, 0), process.kill)
@@ -236,12 +242,7 @@ def _run(
         reader = threading.Thread(target=log.follow, args=(process.stderr,), daemon=True)
         reader.start()
         try:
-            while process.poll() is None:
-                try:
-                    process.wait(WATCH_EVERY)
-                except subprocess.TimeoutExpired:
-                    if watch:
-                        watch(log.done)
+            wait(process, archive, log, watch)
             reader.join()
             if watch:
                 watch(log.done)
@@ -258,6 +259,19 @@ def _run(
     if process.returncode in (ExitStatus.OK, ExitStatus.PARTIAL) and not counts:
         raise SummaryMissingError(printed[-OUTPUT_KEPT:])
     return Run(process.returncode, counts, f"{printed}\n{log.kept}"[-OUTPUT_KEPT:])
+
+
+def wait(process: subprocess.Popen, archive: str, log: Log, watch: Callable[[int], None] | None) -> None:
+    """Waits for ``process`` to end, looking at the disk and calling ``watch`` every few seconds."""
+
+    while process.poll() is None:
+        try:
+            process.wait(WATCH_EVERY)
+        except subprocess.TimeoutExpired:
+            if not archives.has_room(os.path.dirname(archive), 0):
+                raise archives.NoRoomError("the disk has too little free space for the import's archive")
+            if watch:
+                watch(log.done)
 
 
 class Log:

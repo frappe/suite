@@ -90,7 +90,6 @@ const moduleGraphDebtGroups = [
       'mail/components/Settings/MailClientSettings.vue|@/components/CopyControl.vue',
       'mail/components/Settings/MailGeneralSettings.vue|@/components/settings/AppSettingsBody.vue',
       'mail/components/Settings/MailGeneralSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/ProviderImportSettings.vue|@/utils/useChunkedUpload',
       'mail/components/Settings/MailInboxSettings.vue|@/components/settings/AppSettingsBody.vue',
       'mail/components/Settings/MailInboxSettings.vue|@/components/settings/AppSettingsHeader.vue',
       'mail/components/Settings/MailSendingSettings.vue|@/components/settings/AppSettingsBody.vue',

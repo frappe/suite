@@ -59,7 +59,7 @@ const importTask = computed<Task[]>(() =>
         {
           id: 'import',
           title: __('Bring your old mail'),
-          description: __('Import mail and contacts from another account'),
+          description: __('Import mail, calendars, contacts and filters from another account'),
           done: (imports.data?.total ?? 0) > 0,
         },
       ]

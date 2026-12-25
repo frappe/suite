@@ -7,17 +7,25 @@ folder or a Google Takeout. For a server the person gives the name they sign in 
 password. A background job reads the source into an archive on this server, then writes that
 into the Suite account through that person's own sign-in: no admin of either side takes part.
 Items already in the account are skipped, so an import that failed part-way is resumed, never
-started over.
+started over. ADR 0002 records why Vandelay does the reading and writing.
 
-- An import is a ``Provider Import`` row, and inserting one queues it: ``start`` does so
-  for the person, and a System Manager can insert one for anyone from the desk. Both pass the
-  same checks.
-- ``get_imports`` answers what one account's import screen shows; ``get_history`` pages through
-  every import of the person's, whichever account it went into. Neither shows anyone else's.
+- An import is a ``Provider Import`` row. ``start`` queues one for the person; a System Manager
+  can insert one for anyone from the desk, and ``queue`` admits that row with the same checks.
+- ``get_imports`` answers what one account's import screen shows, with the kinds of source a
+  person can choose from; ``get_history`` pages through every import of the person's, whichever
+  account it went into. Neither shows anyone else's.
+- An archive arrives in chunks: ``open_upload`` opens an upload of a declared size and
+  ``receive_upload`` writes each chunk in order, taking the last chunk sent again as received;
+  ``start`` then takes the upload's id. A person holds one upload no import was started from:
+  opening another deletes it. Both refuse with
+  ``frappe.ValidationError`` a type Suite does not extract, a size over 5 GB, a chunk out of
+  order, and a disk that would be left with less than 2 GB free; ``receive_upload`` refuses
+  with ``frappe.DoesNotExistError`` an upload that is not the person's or is in an import.
 - ``start`` and ``resume`` refuse with ``frappe.ValidationError`` when Vandelay has no build for
-  this machine,
-  the account already has an import under way, or the source is malformed; ``frappe.PermissionError``
-  when the account or the import is not the person's own. Neither commits.
+  this machine, the account already has an import queued, running or still stopping, or the
+  source is malformed; ``frappe.PermissionError`` when the account is not the person's own and
+  ``frappe.DoesNotExistError`` when the import is not. Each locks the account's ``JMAP Account``
+  row first. Neither commits.
 - A row under way says how far it is: ``progress`` out of a hundred over the whole import, the
   messages found, read and written, and ``seconds_left`` for the step it is in, which is None
   until that step has a pace to go by. Only a mail server can be counted before it is read: any
@@ -26,49 +34,62 @@ started over.
   folders, calendars and address books it made included. The message counts are for mail alone,
   and stay at nought for any other source.
 - A failed import is queued again by ``retry`` until its ``retries`` reach its ``max_retries``;
-  ``retries_left`` says how many of those remain. Resuming it by hand starts the count over.
-- ``cancel`` ends an import that is queued or running, and commits so its job sees it. Nobody
-  deletes an import from here: a cancelled, failed or completed one stays as a record.
+  ``retries_left`` says how many of those remain, and is nought for an import ``retry`` will
+  not queue again: one whose upload was refused, whose source is gone, that failed over a week
+  ago, or that a newer import of its account came after. Resuming it by hand starts the count
+  over.
+  An import that failed as ``No Room``, the disk too full to extract its upload or to hold its
+  archive, is retried an hour later at the soonest.
+- ``cancel`` ends an import that is queued or running, and commits so its job sees it. A
+  cancelled import stays cancelled whatever its job was doing. Nobody deletes an import from
+  here: a cancelled, failed or completed one stays as a record.
 - The archive, the upload with what was extracted from it, and the encrypted provider password
-  are deleted by the import itself as it completes, is cancelled, fails with no retries left, or
-  its upload is refused. ``expire`` deletes what an import left behind, and what a failed one
-  with retries left still holds after a week. ``can_resume`` says whether a failed import can
-  still be resumed: one from an upload cannot once its upload is deleted.
-- ``run``, ``retry`` and ``expire`` are job entry points: they commit as they go.
+  are deleted as the import completes, is cancelled, fails with no retries left, or its upload
+  is refused. ``expire`` deletes what an import left behind, what a failed one with retries left
+  still holds after a week or once a newer import of its account has started, and an upload no
+  import was started from after a day.
+  ``can_resume`` says whether a failed import can still be resumed: one from an upload cannot
+  once its upload is deleted.
+- The server is looked up again before every run reads it, and a name that no longer resolves
+  only to the public internet fails the run as ``Provider Refused``.
+- ``run``, ``retry`` and ``expire`` are job entry points: they commit as they go, each import on
+  its own.
 """
 
-from typing import Literal, TypedDict, get_args
+from typing import Literal, TypedDict
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import now_datetime, time_diff_in_seconds
 
-from suite.mail.provider_import.sources import FILE_SOURCES, PROVIDERS, Provider, SourceKind
+from suite.mail.provider_import.records import DOCTYPE, RESULT_DOCTYPE, Failure, Result, Stage, Status
+from suite.mail.provider_import.sources import FILE_SOURCES, Provider, SourceKind, SourceOption
 
 __all__ = [
-    "PROVIDERS",
     "Provider",
     "ProviderImport",
     "ProviderImportPage",
     "ProviderImports",
-    "Result",
     "SourceKind",
     "Status",
+    "Upload",
     "cancel",
     "expire",
     "fetch_tool",
+    "fill_source",
+    "forget_source",
     "get_history",
     "get_imports",
-    "is_available",
+    "open_upload",
+    "queue",
+    "receive_upload",
     "resume",
     "retry",
     "run",
     "start",
 ]
 
-DOCTYPE = "Provider Import"
-RESULT_DOCTYPE = "Provider Import Result"
 FIELDS = (
     "name",
     "account",
@@ -87,25 +108,12 @@ FIELDS = (
     "retries",
     "max_retries",
     "creation",
+    "modified",
     "completed_at",
+    "password",
 )
 RESULT_FIELDS = ("parent", "item", "copied", "skipped", "failed")
-
-
-Status = Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
-Item = Literal[
-    "Mailboxes", "Emails", "Calendars", "Calendar events", "Address books", "Contact cards", "Sieve scripts"
-]
-ITEMS: tuple[Item, ...] = get_args(Item)
-
-
-class Result(TypedDict):
-    """What became of the items of one kind: copied, already in the account, or left behind."""
-
-    type: Item
-    copied: int
-    skipped: int
-    failed: int
+MAX_PAGE_LENGTH = 500
 
 
 class ProviderImport(TypedDict):
@@ -114,9 +122,9 @@ class ProviderImport(TypedDict):
     source: SourceKind
     provider: Provider
     email_address: str
-    status: str
-    stage: str
-    failure: str
+    status: Status
+    stage: Stage | Literal[""]
+    failure: Failure | Literal[""]
     results: list[Result]
     progress: int
     messages_found: int
@@ -131,6 +139,7 @@ class ProviderImport(TypedDict):
 
 class ProviderImports(TypedDict):
     is_available: bool
+    sources: list[SourceOption]
     rows: list[ProviderImport]
 
 
@@ -139,12 +148,11 @@ class ProviderImportPage(TypedDict):
     total: int
 
 
-def is_available() -> bool:
-    """Whether this site can import from a provider: Vandelay must have a build for its machine."""
+class Upload(TypedDict):
+    """An upload session, and how many of its bytes Suite holds."""
 
-    from suite.mail.provider_import import vandelay
-
-    return vandelay.is_supported()
+    upload_id: str
+    received: int
 
 
 def fetch_tool() -> None:
@@ -165,11 +173,17 @@ def fetch_tool() -> None:
         frappe.log_error(title="Vandelay was not fetched at install")
 
 
-def get_imports(user: str, account: str) -> list[ProviderImport]:
-    """The person's imports into ``account``, newest first."""
+def get_imports(user: str, account: str) -> ProviderImports:
+    """The person's imports into ``account``, newest first, with what they can import from."""
+
+    from suite.mail.provider_import import sources, vandelay
 
     rows = frappe.get_all(DOCTYPE, {"user": user, "account": account}, FIELDS, order_by="creation desc")
-    return _shape_all(rows)
+    return {
+        "is_available": vandelay.is_supported(),
+        "sources": sources.get_options(),
+        "rows": _shape_all(rows),
+    }
 
 
 def get_history(
@@ -196,9 +210,25 @@ def get_history(
         FIELDS,
         order_by="creation desc, name desc",
         offset=max(start, 0),
-        limit=max(1, min(page_length, 500)),
+        limit=max(1, min(page_length, MAX_PAGE_LENGTH)),
     )
     return {"items": _shape_all(rows), "total": frappe.db.count(DOCTYPE, filters)}
+
+
+def open_upload(user: str, *, filename: str, size: int) -> Upload:
+    """Opens an upload of an archive of ``size`` bytes for ``user`` to import from."""
+
+    from suite.mail.provider_import import uploads
+
+    return {"upload_id": uploads.open_session(user, filename, size), "received": 0}
+
+
+def receive_upload(user: str, *, upload_id: str, offset: int, chunk: bytes) -> Upload:
+    """Writes one chunk of ``user``'s upload at ``offset``."""
+
+    from suite.mail.provider_import import uploads
+
+    return {"upload_id": upload_id, "received": uploads.receive(user, upload_id, offset, chunk)}
 
 
 def start(
@@ -212,21 +242,58 @@ def start(
     host: str | None = None,
     port: int | None = None,
     url: str | None = None,
-    file: str | None = None,
+    upload_id: str | None = None,
 ) -> ProviderImport:
     """Queues an import of ``source`` into ``account``, one of ``user``'s own.
 
     A server takes the name and app password to sign in with, and its ``host`` and ``port`` or
-    its ``url`` when ``provider`` does not name it. An archive takes ``file``, the address of a
-    private file ``user`` uploaded.
+    its ``url`` when ``provider`` does not name it. An archive takes ``upload_id``, of an upload
+    ``user`` finished.
     """
+
+    from suite.mail.provider_import import uploads
 
     doc = frappe.new_doc(DOCTYPE)
     doc.update({"user": user, "account": account, "source": source, "provider": provider})
     doc.update({"email_address": email_address, "password": password})
-    doc.update({"host": host, "port": port, "url": url, "file": file})
+    doc.update({"host": host, "port": port, "url": url})
+    doc.file = uploads.get_url(upload_id) if upload_id else None
+    queue(doc, acting_user=user)
     doc.insert(ignore_permissions=True)
     return _shape(doc)
+
+
+def queue(doc: Document, *, acting_user: str) -> None:
+    """Admits a new ``Provider Import`` row before it is inserted, for ``acting_user``.
+
+    The desk's insert of a row calls this with whoever inserts it; ``start`` with the person.
+    """
+
+    from suite.mail.provider_import import lifecycle
+
+    lifecycle.queue(doc, acting_user=acting_user)
+
+
+def fill_source(doc: Document) -> None:
+    """Checks the source a ``Provider Import`` row names, as its controller validates it, and
+    writes it back as the import reads it: the server a named provider keeps, the sign-in name
+    trimmed, and no password for an upload.
+
+    Refuses with ``frappe.ValidationError`` a malformed source and a server that is not on the
+    public internet.
+    """
+
+    from suite.mail.provider_import import lifecycle
+
+    lifecycle.fill_source(doc)
+
+
+def forget_source(name: str) -> None:
+    """Deletes what import ``name`` holds: its archive, its upload and its provider password."""
+
+    from suite.mail.provider_import import transfer
+
+    transfer.forget_source(name)
 
 
 def resume(*, user: str, name: str, password: str | None = None) -> ProviderImport:
@@ -236,25 +303,10 @@ def resume(*, user: str, name: str, password: str | None = None) -> ProviderImpo
     its upload is gone: the person starts a new one.
     """
 
-    from suite.mail.provider_import import transfer
+    from suite.mail.provider_import import lifecycle
 
-    doc = _own(user, name)
-    if doc.status != "Failed":
-        frappe.throw(_("Only an import that failed can be resumed."))
-    if not is_available():
-        frappe.throw(_("Importing from another account is not available on this server."))
-    if password and doc.source not in FILE_SOURCES:
-        doc.password = password
-    elif not transfer.has_source(doc):
-        frappe.throw(
-            _("Suite no longer has the file. Start a new import and upload it again.")
-            if doc.source in FILE_SOURCES
-            else _("Enter the app password again: Suite no longer has it.")
-        )
-    doc.update({"status": "Queued", "retries": 0})
-    doc.save(ignore_permissions=True)
-    transfer.enqueue(doc.name)
-    return _shape(doc)
+    lifecycle.resume(_own(user, name), password=password)
+    return _shape(frappe.get_doc(DOCTYPE, name))
 
 
 def cancel(*, user: str, name: str) -> ProviderImport:
@@ -263,12 +315,10 @@ def cancel(*, user: str, name: str) -> ProviderImport:
     Mail already copied into the account stays there.
     """
 
-    from suite.mail.provider_import import transfer
+    from suite.mail.provider_import import lifecycle
 
     doc = _own(user, name)
-    if doc.status not in transfer.ACTIVE:
-        frappe.throw(_("Only an import that is running can be cancelled."))
-    transfer.cancel(doc)
+    lifecycle.cancel(doc)
     return _shape(doc)
 
 
@@ -283,18 +333,18 @@ def run(name: str) -> None:
 def retry() -> None:
     """Scheduler job: queues failed imports again while they have retries left."""
 
-    from suite.mail.provider_import import transfer
+    from suite.mail.provider_import import lifecycle, vandelay
 
-    if is_available():
-        transfer.retry()
+    if vandelay.is_supported():
+        lifecycle.retry()
 
 
 def expire() -> None:
-    """Scheduler job: fails imports whose job died and forgets sources left behind."""
+    """Scheduler job: fails imports whose job died and deletes sources and uploads left behind."""
 
-    from suite.mail.provider_import import transfer
+    from suite.mail.provider_import import lifecycle
 
-    transfer.expire()
+    lifecycle.expire()
 
 
 def _own(user: str, name: str) -> Document:
@@ -314,6 +364,16 @@ def _shape_all(rows: list[frappe._dict]) -> list[ProviderImport]:
         for result in frappe.get_all(RESULT_DOCTYPE, filters, RESULT_FIELDS, order_by="idx"):
             results[result.parent].append(result)
     return [_shape(frappe._dict(row, results=results[row.name])) for row in rows]
+
+
+def _get_retries_left(row: Document | frappe._dict) -> int:
+    """How many more times ``retry`` will queue the import: none once it would not be retried."""
+
+    from suite.mail.provider_import import lifecycle, transfer
+
+    if not (lifecycle.awaits_retry(row) and transfer.has_source(row)):
+        return 0
+    return row.get("max_retries") - row.get("retries")
 
 
 def _shape(row: Document | frappe._dict) -> ProviderImport:
@@ -344,9 +404,7 @@ def _shape(row: Document | frappe._dict) -> ProviderImport:
         seconds_left=max(int(time_diff_in_seconds(estimated_end, now_datetime())), 0)
         if estimated_end
         else None,
-        retries_left=max((row.get("max_retries") or 0) - (row.get("retries") or 0), 0)
-        if row.get("status") == "Failed"
-        else 0,
+        retries_left=_get_retries_left(row),
         can_resume=row.get("status") == "Failed"
         and (row.get("source") not in FILE_SOURCES or bool(row.get("file"))),
         creation=str(row.get("creation")),

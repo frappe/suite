@@ -39,6 +39,7 @@
         v-else
         class="truncate text-base"
         :class="column.key === 'started' ? 'text-ink-gray-8' : 'text-ink-gray-7'"
+        :title="item ? String(item) : undefined"
       >
         {{ item || '—' }}
       </span>
@@ -57,7 +58,7 @@
 import { Badge, Button, FormControl } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
-import { api, useInfiniteQuery } from '@/api'
+import { api, useInfiniteQuery, type InputOf } from '@/api'
 import { getTheme } from '@/apps/mail/utils'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import {
@@ -72,7 +73,9 @@ import { statusLabel, statusOptions } from './statuses'
 
 const kind = defineModel<ExchangeKind | 'all'>('kind', { required: true })
 
-const STATUS_OPTIONS = statusOptions([
+type Status = Required<InputOf<typeof api.mail.exchanges.list>>['status']
+
+const STATUS_OPTIONS = statusOptions<Status>([
   'Draft',
   'Queued',
   'In Progress',
@@ -92,7 +95,7 @@ const COLUMNS: DashboardListColumn[] = [
   { label: __('Archive type'), key: 'export_archive_type' },
 ]
 
-const status = ref('All')
+const status = ref<Status | 'All'>('All')
 
 const exports = useInfiniteQuery(api.mail.exchanges.list, () => ({
   doctype: kind.value === 'all' ? undefined : EXCHANGE_KINDS[kind.value].doctype,

@@ -9,6 +9,10 @@ class AccountInput(TypedDict):
     account: str
 
 
+class Empty(TypedDict):
+    """A write that sends nothing but its path."""
+
+
 class UserAccount(TypedDict):
     account: str
     id: str

@@ -5,7 +5,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, TypedDict
 from urllib.parse import urlsplit
 
 import frappe
@@ -34,11 +34,22 @@ OBJECTS: dict[SourceKind, str] = {
     "Takeout": "mailbox,email,calendar,calendarevent,addressbook,contactcard",
 }
 HTTPS_PORT = 443
+MAX_PORT = 65535
 HOST_PATTERN = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
 LOGIN_PATTERN = re.compile(r"^[^\s\x00-\x1f\x7f]{1,254}$")
 URL_PATTERN = re.compile(r"^https://[!-~]+$")
+
+
+class SourceOption(TypedDict):
+    """One kind of source as a person chooses it: the providers Suite knows the server of, the
+    port a server of one's own takes unless told otherwise, and whether it is an upload."""
+
+    source: SourceKind
+    providers: list[Provider]
+    default_port: int | None
+    is_upload: bool
 
 
 @dataclass(frozen=True)
@@ -88,6 +99,18 @@ class Source:
         """The types of item this source brings, as Vandelay names them when it writes."""
 
         return OBJECTS[self.kind]
+
+
+def get_options() -> list[SourceOption]:
+    return [
+        SourceOption(
+            source=kind,
+            providers=list(PRESETS.get(kind, {})),
+            default_port=DEFAULT_PORTS.get(kind),
+            is_upload=kind in FILE_SOURCES,
+        )
+        for kind in SOURCES
+    ]
 
 
 def get_source(
@@ -148,8 +171,10 @@ def get_preset(kind: SourceKind, provider: Provider, login: str) -> Source:
 def get_public_host(kind: SourceKind, host: str | None, port: int | None) -> tuple[str, int]:
     host = (host or "").strip().lower()
     port = int(port or DEFAULT_PORTS[kind])
-    if not HOST_PATTERN.match(host) or not 0 < port < 65536:
+    if not HOST_PATTERN.match(host):
         frappe.throw(_("Enter the name of the server, such as mail.example.com."))
+    if not 0 < port <= MAX_PORT:
+        frappe.throw(_("Enter a port from 1 to {0}.").format(MAX_PORT))
     if not is_public_host(host, port):
         frappe.throw(_("{0} is not a server Suite can reach.").format(host))
     return host, port
@@ -187,3 +212,18 @@ def is_public_host(host: str, port: int) -> bool:
     except OSError:
         return False
     return bool(answers) and all(ipaddress.ip_address(answer[4][0]).is_global for answer in answers)
+
+
+def is_public(source: Source) -> bool:
+    """Whether the server of ``source`` resolves, now, only to addresses on the public internet.
+
+    A name can answer differently from one lookup to the next, so this is asked again right before
+    each run reads the source, not only when the import is made. An upload has no server.
+    """
+
+    if source.is_file:
+        return True
+    if source.url:
+        parts = urlsplit(source.url)
+        return is_public_host(parts.hostname or "", parts.port or HTTPS_PORT)
+    return is_public_host(source.host, source.port)

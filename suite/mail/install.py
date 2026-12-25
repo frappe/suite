@@ -48,8 +48,24 @@ TARGET_RATE_LIMITS = [
     },
 ]
 
+PROVIDER_IMPORT_RATE_LIMITS = [
+    {
+        "method_path": f"suite.mail.http.provider_imports.{handler}",
+        "ip_based": False,
+        "limit": limit,
+        "seconds": 60 * 60,
+    }
+    for handler, limit in (
+        ("start_provider_import", 10),
+        ("resume_provider_import", 10),
+        ("open_provider_import_upload", 20),
+        ("upload_provider_import_chunk", 2000),
+    )
+]
+
 RATE_LIMITS = [
     *TARGET_RATE_LIMITS,
+    *PROVIDER_IMPORT_RATE_LIMITS,
     {"method_path": "suite.mail.api.account.validate_email_assigned", "limit": 20, "seconds": 60},
     {
         "method_path": "suite.mail.api.account.validate_email_assigned",

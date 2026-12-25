@@ -1,0 +1,11 @@
+# Import from other accounts through Vandelay; exchanges only export
+
+Every import into a Suite account, whether from a server the person signs in to elsewhere (IMAP, CalDAV, CardDAV, ManageSieve) or from an archive they upload (a Maildir folder or a Google Takeout), runs through Vandelay, Stalwart's import and export program. Suite runs it as a separate process and keeps one pinned release of it in `bin/` at the app root. A download is kept and run only when its SHA-256 matches the checksum recorded for that release in `suite/mail/provider_import/vandelay.py`. It is fetched when the app is installed and again by the first import that finds it missing; a machine with no published build offers no import.
+
+Vandelay reads each kind of source into a local archive and writes that archive into the account over JMAP with the person's own app password, so no admin of either side takes part. Both steps keep their place in the archive, so an import that stopped resumes without writing anything twice. The Python importers the Mail, Contacts and Calendar Exchanges carried for each file format did a part of this, each its own way, and are removed.
+
+The Mail, Contacts and Calendar Exchanges now only export. A patch cancels the exchange imports still queued or running when a site updates, deletes the files uploaded for them, and removes their working directories.
+
+Imports live in Mail, in `suite/mail/provider_import`, because they write into the person's account on the mail server through the sign-in Mail holds for it. Calendars and contacts live in that same account, so one import brings all of them.
+
+A server import connects from Suite's own network to a server the person names. Suite refuses a name that resolves to an address off the public internet when the import is made, and again right before each run reads the source. Vandelay resolves the name once more itself, so a name whose answer changes in that moment can still reach a private address: outbound network rules on the host are what close that gap. Vandelay 2.0.3 also follows a calendar or contacts server's redirect to another host, http included, without sending the credentials, and has no option to stop it: a server the person runs can point it at a private address, and what that address answers can reach the import's log. The same outbound rules close that gap too.

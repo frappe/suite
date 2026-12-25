@@ -29,6 +29,52 @@ const server = vi.hoisted(() => {
   return state
 })
 vi.hoisted(() => {
+  const account = (id: string, address: string, is_personal: boolean) => ({
+    account: id,
+    id,
+    _name: address,
+    is_personal,
+    in_mail: true,
+    in_calendar: true,
+    jmap_account: id,
+    default_outgoing_email: address,
+    enable_screening: false,
+    block_remote_images: false,
+    on_block_old_mail: 'Keep',
+  })
+  const signedIn = {
+    name: 'leo@example.com',
+    email: 'leo@example.com',
+    full_name: 'Leo',
+    first_name: 'Leo',
+    last_name: null,
+    enabled: 1,
+    user_image: null,
+    user_type: 'System User',
+    username: null,
+    api_key: null,
+    time_zone: 'UTC',
+    system_time_zone: 'UTC',
+    group_by_date: 0,
+    show_reading_pane: 0,
+    undo_send_period: '10',
+    user_settings: '{}',
+    is_suite_admin: false,
+    is_system_manager: false,
+    is_jmap_configured: true,
+    max_attachment_size: 25_000_000,
+    inbox_tabs: [],
+    split_inbox: 0,
+    all_mail_tab: 1,
+    notify_categories: [],
+    notify_unknown_senders: 0,
+    email_classification: false,
+    has_mail_directory: false,
+    accounts: [
+      account('personal', 'leo@example.com', true),
+      account('team', 'sales@example.com', false),
+    ],
+  }
   const answer = (body: unknown) =>
     Promise.resolve(
       new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
@@ -37,12 +83,13 @@ vi.hoisted(() => {
     const request =
       input instanceof Request ? input : new Request(new URL(String(input), 'http://x'), init)
     const url = new URL(request.url)
-    if (url.pathname.endsWith('get_provider_import_history')) {
-      server.askedImports.push(await request.json())
+    if (url.pathname.endsWith('/mail/provider-imports/history')) {
+      server.askedImports.push(Object.fromEntries(url.searchParams))
       return answer({
-        message: { items: server.imports, total: server.total ?? server.imports.length },
+        data: { items: server.imports, total: server.total ?? server.imports.length },
       })
     }
+    if (url.pathname.endsWith('get_user_info')) return answer({ message: signedIn })
     if (url.pathname.endsWith('/mail/exchanges')) {
       server.askedExports.push(Object.fromEntries(url.searchParams))
       return answer({
@@ -51,6 +98,18 @@ vi.hoisted(() => {
     }
     return answer({ message: {} })
   }
+})
+
+vi.mock('@/platform/session', async (original) => {
+  const { ref } = await import('vue')
+  const session = {
+    status: ref('authenticated'),
+    user: ref({ id: 'leo@example.com', fullName: 'Leo', avatar: null }),
+    capabilities: ref({}),
+    onLogout: () => () => {},
+    refresh: async () => {},
+  }
+  return { ...(await original<object>()), useSession: () => session }
 })
 
 const slot = vi.hoisted(() => ({ template: '<div><slot /></div>' }))
@@ -116,6 +175,12 @@ const exported = (doctype: string, name: string, fields: Asked = {}) => ({
   ...fields,
 })
 
+const listeners = new Map<string, () => void>()
+const socket = {
+  on: (event: string, listener: () => void) => void listeners.set(event, listener),
+  off: (event: string) => void listeners.delete(event),
+}
+
 const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => {
   for (const app of apps.splice(0)) app.unmount()
@@ -145,6 +210,7 @@ async function open(path: string) {
   document.body.append(element)
   const app = createApp({ render: () => h(RouterView) })
   app.config.globalProperties.__ = translate
+  app.provide('$socket', socket)
   app.use(createPinia())
   app.use(router)
   apps.push(app)
@@ -203,21 +269,71 @@ it('opens on imports and says what each brought, from where and how far it is', 
         { type: 'Calendar events', copied: 12, skipped: 3, failed: 0 },
       ],
     }),
-    imported('waiting', { status: 'Queued', provider: 'Yahoo' }),
+    imported('waiting', { status: 'Queued', provider: 'Yahoo', account: 'team' }),
   ]
   const { element } = await open('/imports-exports')
 
   await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(4))
   expect(selectedTab(element)).toBe('Import')
-  expect(rowsOf(element).map((cells) => cells.slice(1))).toEqual([
-    ['In progress', 'Mail', 'Gmail', '1,204 of 5,000 messages'],
-    ['In progress', 'A Google Takeout archive', 'Uploaded file', '45%'],
-    ['Completed', 'Calendars', 'leo@dav.example.com', '12 events copied'],
-    ['Queued', 'Mail', 'Yahoo', 'Waiting to start'],
-  ])
+  await vi.waitFor(() =>
+    expect(rowsOf(element).map((cells) => cells.slice(1))).toEqual([
+      ['In progress', 'Mail', 'Gmail', 'leo@example.com', '1,204 of 5,000 messages copied'],
+      ['In progress', 'A Google Takeout archive', 'Uploaded file', 'leo@example.com', '45%'],
+      ['Completed', 'Calendars', 'leo@dav.example.com', 'leo@example.com', '12 events copied'],
+      ['Queued', 'Mail', 'Yahoo', 'sales@example.com', 'Waiting to start'],
+    ]),
+  )
   expect(element.querySelector('[role="row"] a, a[role="row"]')).toBeNull()
-  expect(server.askedImports).toEqual([{ start: 0, page_length: 100 }])
+  expect(server.askedImports).toEqual([{ start: '0', page_length: '100' }])
   expect(server.askedExports).toEqual([])
+})
+
+it('says why an import ended early, with what it brought, and follows a running one as it goes', async () => {
+  server.imports = [
+    imported('refused', { status: 'Failed', failure: 'Provider Refused' }),
+    imported('unreachable', {
+      status: 'Failed',
+      failure: 'Provider Refused',
+      provider: 'Other',
+      email_address: 'leo@mail.example.com',
+    }),
+    imported('file', { status: 'Failed', failure: 'File Refused', source: 'Maildir' }),
+    imported('slow', { status: 'Failed', failure: 'Timed Out' }),
+    imported('full', { status: 'Failed', failure: 'No Room', source: 'Takeout' }),
+    imported('partly', {
+      status: 'Failed',
+      failure: 'Incomplete',
+      results: [{ type: 'Emails', copied: 1204, skipped: 0, failed: 3 }],
+    }),
+    imported('broken', { status: 'Failed', failure: 'Unexpected' }),
+    imported('cancelled', { status: 'Cancelled' }),
+    imported('running', { status: 'In Progress', stage: 'Reading', progress: 10 }),
+  ]
+  const { element } = await open('/imports-exports')
+
+  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(9))
+  expect(rowsOf(element).map((cells) => cells.at(-1))).toEqual([
+    'Couldn’t sign in',
+    'Couldn’t reach the server or sign in',
+    'That file can’t be imported',
+    'The import ran out of time',
+    'Suite doesn’t have space to unpack this archive',
+    '1,204 messages copied. 3 messages couldn’t be copied.',
+    'The import stopped',
+    'Cancelled before anything was copied',
+    '10%',
+  ])
+  expect(
+    element.querySelector('[title="1,204 messages copied. 3 messages couldn’t be copied."]'),
+  ).not.toBeNull()
+
+  server.imports = [imported('running', { status: 'In Progress', stage: 'Reading', progress: 40 })]
+  listeners.get('provider_import_updated')?.()
+  await vi.waitFor(() =>
+    expect(rowsOf(element)).toEqual([
+      [expect.any(String), 'In progress', 'Mail', 'Gmail', 'leo@example.com', '40%'],
+    ]),
+  )
 })
 
 it('asks for only the imports the status and what filters name', async () => {
@@ -233,8 +349,8 @@ it('asks for only the imports the status and what filters name', async () => {
     expect(server.askedImports.at(-1)).toEqual({
       status: 'Failed',
       source: 'CardDAV',
-      start: 0,
-      page_length: 100,
+      start: '0',
+      page_length: '100',
     }),
   )
 })
@@ -252,6 +368,7 @@ it('opens on the exports of the kind the link asks for, each row leading to its 
   ])
   expect(server.askedImports).toEqual([])
   expect(rowsOf(element)[0].slice(1)).toEqual(['Failed', 'Contacts', 'vcf', '.zip'])
+  expect(element.querySelector('[title="Contacts"]')).not.toBeNull()
   expect(element.querySelector('a[href="/contacts-exchanges/CEX-1"]')).not.toBeNull()
 })
 
@@ -295,6 +412,25 @@ it('keeps the tab in the address as the person switches', async () => {
   await vi.waitFor(() => expect(server.askedExports).toHaveLength(1))
   expect(router.currentRoute.value.query).toEqual({ tab: 'export' })
   expect(selectedTab(element)).toBe('Export')
+})
+
+it('follows a running import by asking for the first page alone, keeping the pages after it', async () => {
+  server.imports = [imported('running', { status: 'In Progress', stage: 'Reading', progress: 10 })]
+  server.total = 2
+  const { element } = await open('/imports-exports')
+  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(1))
+  server.imports = [imported('older', { creation: '2026-03-01 10:00:00' })]
+  press(element, 'Load more')
+  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(2))
+  server.askedImports = []
+
+  server.imports = [imported('running', { status: 'In Progress', stage: 'Reading', progress: 40 })]
+  listeners.get('provider_import_updated')?.()
+
+  await vi.waitFor(() =>
+    expect(rowsOf(element).map((cells) => cells.at(-1))).toEqual(['40%', 'Nothing new']),
+  )
+  expect(server.askedImports).toEqual([{ start: '0', page_length: '100' }])
 })
 
 it('loads the next page from where the last one ended', async () => {

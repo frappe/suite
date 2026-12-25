@@ -228,7 +228,7 @@ export type ExchangeListOutputJob = {
 
 export type ExchangeListInput = {
   doctype?: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  status?: string
+  status?: 'Draft' | 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   start?: number
   page_length?: number
 }
@@ -504,6 +504,400 @@ const operationSubscribeMailbox: MutationRef<
   entity: null,
   errors: [],
   loadValidators: async () => (await import('./validators')).operationSubscribeMailbox,
+}
+
+export type GetProviderImportsOutputProviderImport = {
+  name: string
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Copying') | ''
+  failure:
+    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | ''
+  results: Array<GetProviderImportsOutputResult>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
+  retries_left: number
+  can_resume: boolean
+  creation: string
+  completed_at: string | null
+}
+
+export type GetProviderImportsOutputResult = {
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
+export type GetProviderImportsOutputSourceOption = {
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  providers: Array<'Gmail' | 'iCloud' | 'Yahoo' | 'Other'>
+  default_port: number | null
+  is_upload: boolean
+}
+
+export type GetProviderImportsInput = { account: string }
+
+export type GetProviderImportsOutput = {
+  is_available: boolean
+  sources: Array<GetProviderImportsOutputSourceOption>
+  rows: Array<GetProviderImportsOutputProviderImport>
+}
+
+export type GetProviderImportsError = 'BadRequest'
+
+const operationGetProviderImports: QueryRef<
+  GetProviderImportsInput,
+  GetProviderImportsOutput,
+  GetProviderImportsError
+> = {
+  id: 'get_provider_imports',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'providerImports.list',
+  method: 'GET',
+  path: 'provider-imports',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationGetProviderImports,
+}
+
+export type GetProviderImportHistoryOutputProviderImport = {
+  name: string
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Copying') | ''
+  failure:
+    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | ''
+  results: Array<GetProviderImportHistoryOutputResult>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
+  retries_left: number
+  can_resume: boolean
+  creation: string
+  completed_at: string | null
+}
+
+export type GetProviderImportHistoryOutputResult = {
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
+export type GetProviderImportHistoryInput = {
+  status?: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  source?: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  start?: number
+  page_length?: number
+}
+
+export type GetProviderImportHistoryOutput = {
+  items: Array<GetProviderImportHistoryOutputProviderImport>
+  total: number
+}
+
+export type GetProviderImportHistoryError = 'BadRequest'
+
+const operationGetProviderImportHistory: PageRef<
+  GetProviderImportHistoryInput,
+  GetProviderImportHistoryOutputProviderImport,
+  GetProviderImportHistoryError,
+  GetProviderImportHistoryOutput
+> = {
+  id: 'get_provider_import_history',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'providerImports.history',
+  page: { offset: 'start', rows: 'items', total: 'total' },
+  method: 'GET',
+  path: 'provider-imports/history',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationGetProviderImportHistory,
+}
+
+export type StartProviderImportOutputResult = {
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
+export type StartProviderImportInput = {
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider?: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address?: string | null
+  password?: string | null
+  host?: string | null
+  port?: number | null
+  url?: string | null
+  upload_id?: string | null
+}
+
+export type StartProviderImportOutput = {
+  name: string
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Copying') | ''
+  failure:
+    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | ''
+  results: Array<StartProviderImportOutputResult>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
+  retries_left: number
+  can_resume: boolean
+  creation: string
+  completed_at: string | null
+}
+
+export type StartProviderImportError =
+  'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationStartProviderImport: MutationRef<
+  StartProviderImportInput,
+  StartProviderImportOutput,
+  StartProviderImportError
+> = {
+  id: 'start_provider_import',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.start',
+  method: 'POST',
+  path: 'provider-imports',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationStartProviderImport,
+}
+
+export type OpenProviderImportUploadInput = { filename: string; size: number }
+
+export type OpenProviderImportUploadOutput = { upload_id: string; received: number }
+
+export type OpenProviderImportUploadError =
+  'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationOpenProviderImportUpload: MutationRef<
+  OpenProviderImportUploadInput,
+  OpenProviderImportUploadOutput,
+  OpenProviderImportUploadError
+> = {
+  id: 'open_provider_import_upload',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.uploads.create',
+  method: 'POST',
+  path: 'provider-imports/uploads',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationOpenProviderImportUpload,
+}
+
+export type UploadProviderImportChunkInput = {
+  offset: number
+  upload_id: string
+  chunk: unknown
+} & { chunk: Blob }
+
+export type UploadProviderImportChunkOutput = { upload_id: string; received: number }
+
+export type UploadProviderImportChunkError =
+  'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationUploadProviderImportChunk: MutationRef<
+  UploadProviderImportChunkInput,
+  UploadProviderImportChunkOutput,
+  UploadProviderImportChunkError
+> = {
+  id: 'upload_provider_import_chunk',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.uploads.chunk',
+  method: 'PUT',
+  path: 'provider-imports/uploads/{upload_id}/chunk',
+  prefix: '/api/suite/mail/',
+  pathParams: ['upload_id'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
+  body: 'chunk',
+  loadValidators: async () => (await import('./validators')).operationUploadProviderImportChunk,
+}
+
+export type ResumeProviderImportOutputResult = {
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
+export type ResumeProviderImportInput = { password?: string | null; name: string }
+
+export type ResumeProviderImportOutput = {
+  name: string
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Copying') | ''
+  failure:
+    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | ''
+  results: Array<ResumeProviderImportOutputResult>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
+  retries_left: number
+  can_resume: boolean
+  creation: string
+  completed_at: string | null
+}
+
+export type ResumeProviderImportError =
+  'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationResumeProviderImport: MutationRef<
+  ResumeProviderImportInput,
+  ResumeProviderImportOutput,
+  ResumeProviderImportError
+> = {
+  id: 'resume_provider_import',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.resume',
+  method: 'POST',
+  path: 'provider-imports/{name}/resume',
+  prefix: '/api/suite/mail/',
+  pathParams: ['name'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationResumeProviderImport,
+}
+
+export type CancelProviderImportOutputResult = {
+  type:
+    | 'Mailboxes'
+    | 'Emails'
+    | 'Calendars'
+    | 'Calendar events'
+    | 'Address books'
+    | 'Contact cards'
+    | 'Sieve scripts'
+  copied: number
+  skipped: number
+  failed: number
+}
+
+export type CancelProviderImportInput = { name: string }
+
+export type CancelProviderImportOutput = {
+  name: string
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Copying') | ''
+  failure:
+    | ('Provider Refused' | 'File Refused' | 'Incomplete' | 'Timed Out' | 'No Room' | 'Unexpected')
+    | ''
+  results: Array<CancelProviderImportOutputResult>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages_written: number
+  seconds_left: number | null
+  retries_left: number
+  can_resume: boolean
+  creation: string
+  completed_at: string | null
+}
+
+export type CancelProviderImportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
+
+const operationCancelProviderImport: MutationRef<
+  CancelProviderImportInput,
+  CancelProviderImportOutput,
+  CancelProviderImportError
+> = {
+  id: 'cancel_provider_import',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'providerImports.cancel',
+  method: 'POST',
+  path: 'provider-imports/{name}/cancel',
+  prefix: '/api/suite/mail/',
+  pathParams: ['name'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationCancelProviderImport,
 }
 
 export type SaveIdentityInputAddress = { display_name: string | null; email: string }
@@ -4859,329 +5253,6 @@ const operationRenewMemberSuiteLogin: MutationRef<
   loadValidators: async () => (await import('./validators')).operationRenewMemberSuiteLogin,
 }
 
-export type GetProviderImportsOutputProviderImport = {
-  name: string
-  account: string
-  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address: string
-  status: string
-  stage: string
-  failure: string
-  results: Array<GetProviderImportsOutputResult>
-  progress: number
-  messages_found: number
-  messages_read: number
-  messages_written: number
-  seconds_left: number | null
-  retries_left: number
-  can_resume: boolean
-  creation: string
-  completed_at: string | null
-}
-
-export type GetProviderImportsOutputResult = {
-  type:
-    | 'Mailboxes'
-    | 'Emails'
-    | 'Calendars'
-    | 'Calendar events'
-    | 'Address books'
-    | 'Contact cards'
-    | 'Sieve scripts'
-  copied: number
-  skipped: number
-  failed: number
-}
-
-export type GetProviderImportsInput = { account: string }
-
-export type GetProviderImportsOutput = {
-  is_available: boolean
-  rows: Array<GetProviderImportsOutputProviderImport>
-}
-
-export type GetProviderImportsError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
-
-const operationGetProviderImports: QueryRef<
-  GetProviderImportsInput,
-  GetProviderImportsOutput,
-  GetProviderImportsError
-> = {
-  id: 'get_provider_imports',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'providerImports.list',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.provider_imports.get_provider_imports',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationGetProviderImports,
-}
-
-export type GetProviderImportHistoryOutputProviderImport = {
-  name: string
-  account: string
-  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address: string
-  status: string
-  stage: string
-  failure: string
-  results: Array<GetProviderImportHistoryOutputResult>
-  progress: number
-  messages_found: number
-  messages_read: number
-  messages_written: number
-  seconds_left: number | null
-  retries_left: number
-  can_resume: boolean
-  creation: string
-  completed_at: string | null
-}
-
-export type GetProviderImportHistoryOutputResult = {
-  type:
-    | 'Mailboxes'
-    | 'Emails'
-    | 'Calendars'
-    | 'Calendar events'
-    | 'Address books'
-    | 'Contact cards'
-    | 'Sieve scripts'
-  copied: number
-  skipped: number
-  failed: number
-}
-
-export type GetProviderImportHistoryInput = {
-  status?: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
-  source?: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  start?: number
-  page_length?: number
-}
-
-export type GetProviderImportHistoryOutput = {
-  items: Array<GetProviderImportHistoryOutputProviderImport>
-  total: number
-}
-
-export type GetProviderImportHistoryError =
-  'PermissionError' | 'ValidationError' | 'DoesNotExistError'
-
-const operationGetProviderImportHistory: PageRef<
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutputProviderImport,
-  GetProviderImportHistoryError,
-  GetProviderImportHistoryOutput
-> = {
-  id: 'get_provider_import_history',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'providerImports.history',
-  envelope: 'message',
-  page: { offset: 'start', rows: 'items', total: 'total' },
-  method: 'POST',
-  path: '/api/method/suite.mail.api.provider_imports.get_provider_import_history',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationGetProviderImportHistory,
-}
-
-export type StartProviderImportOutputResult = {
-  type:
-    | 'Mailboxes'
-    | 'Emails'
-    | 'Calendars'
-    | 'Calendar events'
-    | 'Address books'
-    | 'Contact cards'
-    | 'Sieve scripts'
-  copied: number
-  skipped: number
-  failed: number
-}
-
-export type StartProviderImportInput = {
-  account: string
-  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider?: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address?: string | null
-  password?: string | null
-  host?: string | null
-  port?: number | null
-  url?: string | null
-  file?: string | null
-}
-
-export type StartProviderImportOutput = {
-  name: string
-  account: string
-  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address: string
-  status: string
-  stage: string
-  failure: string
-  results: Array<StartProviderImportOutputResult>
-  progress: number
-  messages_found: number
-  messages_read: number
-  messages_written: number
-  seconds_left: number | null
-  retries_left: number
-  can_resume: boolean
-  creation: string
-  completed_at: string | null
-}
-
-export type StartProviderImportError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
-
-const operationStartProviderImport: MutationRef<
-  StartProviderImportInput,
-  StartProviderImportOutput,
-  StartProviderImportError
-> = {
-  id: 'start_provider_import',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'providerImports.start',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.provider_imports.start_provider_import',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationStartProviderImport,
-}
-
-export type ResumeProviderImportOutputResult = {
-  type:
-    | 'Mailboxes'
-    | 'Emails'
-    | 'Calendars'
-    | 'Calendar events'
-    | 'Address books'
-    | 'Contact cards'
-    | 'Sieve scripts'
-  copied: number
-  skipped: number
-  failed: number
-}
-
-export type ResumeProviderImportInput = { name: string; password?: string | null }
-
-export type ResumeProviderImportOutput = {
-  name: string
-  account: string
-  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address: string
-  status: string
-  stage: string
-  failure: string
-  results: Array<ResumeProviderImportOutputResult>
-  progress: number
-  messages_found: number
-  messages_read: number
-  messages_written: number
-  seconds_left: number | null
-  retries_left: number
-  can_resume: boolean
-  creation: string
-  completed_at: string | null
-}
-
-export type ResumeProviderImportError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
-
-const operationResumeProviderImport: MutationRef<
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput,
-  ResumeProviderImportError
-> = {
-  id: 'resume_provider_import',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'providerImports.resume',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.provider_imports.resume_provider_import',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationResumeProviderImport,
-}
-
-export type CancelProviderImportOutputResult = {
-  type:
-    | 'Mailboxes'
-    | 'Emails'
-    | 'Calendars'
-    | 'Calendar events'
-    | 'Address books'
-    | 'Contact cards'
-    | 'Sieve scripts'
-  copied: number
-  skipped: number
-  failed: number
-}
-
-export type CancelProviderImportInput = { name: string }
-
-export type CancelProviderImportOutput = {
-  name: string
-  account: string
-  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
-  email_address: string
-  status: string
-  stage: string
-  failure: string
-  results: Array<CancelProviderImportOutputResult>
-  progress: number
-  messages_found: number
-  messages_read: number
-  messages_written: number
-  seconds_left: number | null
-  retries_left: number
-  can_resume: boolean
-  creation: string
-  completed_at: string | null
-}
-
-export type CancelProviderImportError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
-
-const operationCancelProviderImport: MutationRef<
-  CancelProviderImportInput,
-  CancelProviderImportOutput,
-  CancelProviderImportError
-> = {
-  id: 'cancel_provider_import',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'providerImports.cancel',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.provider_imports.cancel_provider_import',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCancelProviderImport,
-}
-
 export type AddIdentityInputAddress = { display_name: string | null; email: string }
 
 export type AddIdentityInput = {
@@ -8533,6 +8604,17 @@ export const api = {
     delete: operationDeleteMailbox,
     empty: operationEmptyUserMailbox,
   },
+  providerImports: {
+    list: operationGetProviderImports,
+    history: operationGetProviderImportHistory,
+    start: operationStartProviderImport,
+    uploads: {
+      create: operationOpenProviderImportUpload,
+      chunk: operationUploadProviderImportChunk,
+    },
+    resume: operationResumeProviderImport,
+    cancel: operationCancelProviderImport,
+  },
   identities: {
     save: operationSaveIdentity,
     list: operationGetIdentities,
@@ -8751,13 +8833,6 @@ export const api = {
     list: operationGetOwnCredentials,
     create: operationCreateOwnCredential,
     revoke: operationRevokeOwnCredential,
-  },
-  providerImports: {
-    list: operationGetProviderImports,
-    history: operationGetProviderImportHistory,
-    start: operationStartProviderImport,
-    resume: operationResumeProviderImport,
-    cancel: operationCancelProviderImport,
   },
   threads: {
     list: operationGetThreads,

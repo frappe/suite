@@ -66,7 +66,7 @@
     :title="__('Export in progress. We’ll email you when it’s ready.')"
   />
   <ErrorMessage :message="exportError" />
-  <SettingsDialogActions v-if="isActive">
+  <SettingsDialogActions>
     <Button :label="exportLinkText" :href="exportHref" />
     <Button
       :label="__('Start export')"
@@ -89,10 +89,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
-
-const { isActive } = defineProps<{
-  isActive: boolean
-}>()
 
 const store = userStore()
 const { mailboxes } = store
