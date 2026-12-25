@@ -41,20 +41,24 @@ export function rememberAnswers(maxCharacters = MAX_CHARACTERS): AnswerMemory {
       const headers = new Headers(init.headers)
       if (known) headers.set('If-None-Match', known.etag)
 
-      const response = await fetcher(url, known ? { ...init, headers } : init)
-      if (known && response?.status === NOT_MODIFIED) {
-        if (isNewest()) remember(url, known)
-        return new Response(known.text, { headers: response.headers })
-      }
+      try {
+        const response = await fetcher(url, known ? { ...init, headers } : init)
+        if (known && response?.status === NOT_MODIFIED) {
+          if (isNewest()) remember(url, known)
+          return new Response(known.text, { headers: response.headers })
+        }
 
-      const etag = response?.status === 200 ? response.headers.get('ETag') : null
-      if (!etag) {
-        if (isNewest()) forget(url)
-        return response
+        const etag = response?.status === 200 ? response.headers.get('ETag') : null
+        if (!etag) {
+          if (isNewest()) forget(url)
+          return response
+        }
+        const text = await response.text()
+        if (isNewest()) remember(url, { etag, text })
+        return new Response(text, { headers: response.headers })
+      } finally {
+        if (isNewest()) newest.delete(url)
       }
-      const text = await response.text()
-      if (isNewest()) remember(url, { etag, text })
-      return new Response(text, { headers: response.headers })
     },
     clear() {
       answers.clear()
