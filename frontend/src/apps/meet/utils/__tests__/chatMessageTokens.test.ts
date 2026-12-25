@@ -103,4 +103,41 @@ describe('tokenizeChatMessage', () => {
       { type: 'link', text: 'https://x.example', url: 'https://x.example/' },
     ])
   })
+
+  it.each([
+    ['Notes: https://example.com/notes.', 'https://example.com/notes', '.'],
+    ['Seen https://example.com/notes?!', 'https://example.com/notes', '?!'],
+    ['(see https://example.com/notes).', 'https://example.com/notes', ').'],
+    ['<https://example.com/notes>', 'https://example.com/notes', '>'],
+    ['“https://example.com/notes”', 'https://example.com/notes', '”'],
+    [
+      '(https://en.wikipedia.org/wiki/Set_(mathematics))',
+      'https://en.wikipedia.org/wiki/Set_(mathematics)',
+      ')',
+    ],
+  ])('leaves the punctuation after the address in %s as text', (message, url, after) => {
+    const tokens = tokenizeChatMessage(message)
+    expect(tokens.slice(-2)).toEqual([
+      { type: 'link', text: url, url },
+      { type: 'text', text: after },
+    ])
+    expect(tokens.map((token) => token.text).join('')).toBe(message)
+  })
+
+  it('links each address in a comma-separated list', () => {
+    expect(tokenizeChatMessage('https://one.io, https://two.io')).toEqual([
+      { type: 'link', text: 'https://one.io', url: 'https://one.io/' },
+      { type: 'text', text: ', ' },
+      { type: 'link', text: 'https://two.io', url: 'https://two.io/' },
+    ])
+  })
+
+  it('keeps punctuation and brackets that belong to the address', () => {
+    for (const url of [
+      'https://en.wikipedia.org/wiki/Set_(mathematics)',
+      'https://example.com/a.b,c;d?q=[1]&t=10:30',
+    ]) {
+      expect(tokenizeChatMessage(url)).toEqual([{ type: 'link', text: url, url }])
+    }
+  })
 })
