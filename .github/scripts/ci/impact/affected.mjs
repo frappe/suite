@@ -17,6 +17,6 @@ for (const [suite, chosen] of Object.entries(tests)) {
   out(`only-${suite}`, JSON.stringify({ all: chosen === null, tests: [...(chosen ?? [])], recorded }))
   console.log(`${suite}: ${chosen === null ? 'all' : chosen.size} of ${recorded.length}`)
 }
-const units = affectedUnits(changed)
+const units = affectedUnits({ units: map.units, changed })
 out('units', units === null ? '*\n' : units.map((file) => `${file}\n`).join(''))
 console.log(`unit test files: ${units === null ? 'all' : units.length}`)

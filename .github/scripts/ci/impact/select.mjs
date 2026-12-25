@@ -16,7 +16,7 @@ const packages = {
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '')
 
-const importersOf = (tracked, { tests = false } = {}) => {
+const importersOf = (tracked) => {
   const known = new Set(tracked)
   const importers = new Map()
   const add = (imported, importer) => {
@@ -25,7 +25,7 @@ const importersOf = (tracked, { tests = false } = {}) => {
   }
   const extensions = ['', '.ts', '.js', '.vue', '.mjs', '/index.ts', '/index.js']
   for (const file of tracked) {
-    if (code.test(file) && /^(frontend|e2e)\//.test(file) && (tests || !unitTest.test(file))) {
+    if (code.test(file) && /^(frontend|e2e)\//.test(file) && !unitTest.test(file)) {
       for (const [, name] of read(file).replace(/^\s*(import|export) type [^;'"]*['"][^'"]*['"]/gm, '').matchAll(/(?:from|import|import\()\s*['"]([^'"]+)['"]/g)) {
         const base = name.startsWith('@/') ? `frontend/src/${name.slice(2)}` : name.startsWith('.') ? path.posix.join(path.posix.dirname(file), name) : (packages[name] ?? null)
         const found = base && extensions.map((extension) => base.split('?')[0] + extension).find((candidate) => known.has(candidate))
@@ -73,7 +73,7 @@ const changedLines = (base, file) =>
   )
 
 export const affected = ({ map, changed, base }) => {
-  const { bundles = {}, ...recorded } = map
+  const { bundles = {}, units, ...recorded } = map
   const suites = Object.keys(recorded)
   const all = changed.find((file) => everything.test(file))
   if (all) return { why: `${all} can reach any test`, tests: Object.fromEntries(suites.map((suite) => [suite, null])) }
@@ -149,12 +149,11 @@ export const affected = ({ map, changed, base }) => {
 const everyUnit =
   /^(package\.json|pnpm-|[^/]+\.(ts|js|json)$|frontend\/src\/test\/|\.github\/)|^(frontend|suite)\/(?!.*\.(vue|ts|js|mjs|md|py|html)$)(?!.*\/(doctype|workspace|report|locale)\/)/
 
-export const affectedUnits = (changed) => {
+export const affectedUnits = ({ units, changed }) => {
   if (changed.some((file) => everyUnit.test(file))) return null
-  const importers = importersOf(git('ls-files', 'frontend').split('\n').filter(Boolean), { tests: true })
-  const reached = new Set(changed)
-  for (const file of reached) for (const importer of importers.get(file) ?? []) reached.add(importer)
-  for (const test of git('grep', '-l', 'import.meta.glob', '--', 'frontend/*.test.ts', 'frontend/*.test.js').split('\n').filter(Boolean))
-    if (changed.some((file) => file.startsWith(`${path.posix.dirname(test)}/`))) reached.add(test)
-  return [...reached].filter((file) => /^frontend\/.*\.test\.[jt]s$/.test(file) && existsSync(file)).sort()
+  const wanted = new Set(changed)
+  const recorded = new Set(Object.keys(units.tests))
+  const reached = Object.entries(units.tests).flatMap(([test, loaded]) => (loaded.some((position) => wanted.has(units.files[position])) ? test : []))
+  const unrecorded = git('ls-files', 'frontend/*.test.ts', 'frontend/*.test.js').split('\n').filter((test) => test && !recorded.has(test))
+  return [...new Set([...reached, ...unrecorded])].filter((test) => existsSync(test)).sort()
 }

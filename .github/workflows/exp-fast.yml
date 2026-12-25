@@ -58,12 +58,6 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
-      - &git
-        uses: actions/cache@v6
-        with:
-          path: .git
-          key: git-v1-${{ github.sha }}
-          restore-keys: git-v1-
       - *checkout
       - *affected
       - parallel:
@@ -82,7 +76,6 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
-      - *git
       - *checkout
       - *affected
       - run: bash .github/scripts/ci/install-node-modules.sh
@@ -95,7 +88,6 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 10
     steps:
-      - *git
       - *checkout
       - *affected
       - id: keys
@@ -229,7 +221,6 @@ jobs:
     runs-on: suite-e2e-drive
     timeout-minutes: 12
     steps:
-      - *git
       - *checkout
       - uses: ./.github/actions/runtime
       - *affected
