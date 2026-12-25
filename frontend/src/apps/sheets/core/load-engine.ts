@@ -1,8 +1,10 @@
 import init, { type InitOutput } from '@ironcalc/wasm'
 import packedEngine from '@ironcalc/wasm/wasm_bg.wasm?gzipped-url'
 
+import { isDecompressionSupported } from '../utils/compress'
+
 export async function loadEngine(): Promise<InitOutput> {
-  if (!packedEngine) return init()
+  if (!packedEngine || !isDecompressionSupported()) return init()
 
   const answer = await fetch(packedEngine)
   if (!answer.ok || !answer.body) {

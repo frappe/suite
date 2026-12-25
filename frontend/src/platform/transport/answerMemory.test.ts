@@ -43,21 +43,36 @@ describe('answers this page already holds', () => {
     expect(sent.map(({ status }) => status)).toEqual([304, 200])
   })
 
-  it('keeps the newer answer when an older question is answered last', async () => {
+  it.each([
+    ['unchanged', () => new Response(null, { status: 304 })],
+    ['refused', () => new Response('no', { status: 403 })],
+  ])('keeps the newer answer when an older question is answered last: %s', async (_name, last) => {
     const { fetcher, sent } = serve({ '/mail': 'new' })
     const answers = rememberAnswers()
     const old = async () => new Response('old', { headers: { ETag: 'W/"old"' } })
     await answers.fetch(old, '/mail', {})
 
-    let answerLate = (_response: Response) => {}
-    const late = new Promise<Response>((resolve) => (answerLate = resolve))
-    const slow = answers.fetch(() => late, '/mail', {})
+    const late = Promise.withResolvers<Response>()
+    const slow = answers.fetch(() => late.promise, '/mail', {})
     await answers.fetch(fetcher, '/mail', {})
-    answerLate(new Response(null, { status: 304 }))
-    expect(await (await slow).text()).toBe('old')
+    late.resolve(last())
+    await slow
 
     await answers.fetch(fetcher, '/mail', {})
     expect(sent.at(-1)?.held).toBe('W/"new"')
+  })
+
+  it('does not take in an answer that arrives after it is cleared', async () => {
+    const { fetcher, sent } = serve({ '/mail': 'one' })
+    const answers = rememberAnswers()
+    const late = Promise.withResolvers<Response>()
+    const slow = answers.fetch(() => late.promise, '/mail', {})
+    answers.clear()
+    late.resolve(new Response('one', { headers: { ETag: 'W/"one"' } }))
+    expect(await (await slow).text()).toBe('one')
+
+    await answers.fetch(fetcher, '/mail', {})
+    expect(sent.at(-1)?.held).toBeNull()
   })
 
   it('holds nothing once it is cleared', async () => {
