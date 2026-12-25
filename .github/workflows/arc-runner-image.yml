@@ -31,7 +31,7 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'publish' }}
+  group: arc-bench-image
   cancel-in-progress: true
 
 permissions:
@@ -62,7 +62,7 @@ jobs:
   publish:
     if: >-
       github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/develop' || inputs.benchmark)
+      inputs.benchmark
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -85,9 +85,9 @@ jobs:
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
-          file: .github/arc/runner/Dockerfile
+          file: .github/arc/runner/Dockerfile.bench
+          build-args: SUITE_SHA=${{ github.sha }}
+          add-hosts: suite.localhost:127.0.0.1
           platforms: linux/amd64
           push: true
           tags: ${{ inputs.benchmark && format('ghcr.io/frappe/suite-actions-runner:benchmark-{0}', github.sha) || 'ghcr.io/frappe/suite-actions-runner:2.338.2' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max

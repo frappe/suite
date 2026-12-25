@@ -32,6 +32,11 @@ stalwart() {
     sudo apt-get update -qq
     sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
   fi
+  # Our runner image has the server and its command.
+  if [[ -f /opt/ci/stalwart.tar ]]; then
+    docker load --quiet --input /opt/ci/stalwart.tar
+    export STALWART_CLI=/opt/ci/bin/stalwart-cli
+  fi
   # Some of GitHub's machines have a service of their own on port 443 of another loopback address.
   STALWART_HTTPS_PORT=127.0.0.1:443 bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"
 }

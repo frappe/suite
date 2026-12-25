@@ -68,7 +68,7 @@ e2e_deps() {
   local seeded="$HOME/pilot/.ci/e2e"
   cd "$GITHUB_WORKSPACE/e2e"
   if cmp -s yarn.lock "$seeded/yarn.lock"; then
-    mv "$seeded/node_modules" .
+    ln -s "$seeded/node_modules" node_modules
   else
     yarn install --frozen-lockfile --non-interactive
   fi
@@ -128,7 +128,7 @@ warm() {
 }
 
 printf '%s\n' "$HOME/pilot/bin" "$HOME/pilot/.ci/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
-echo "127.0.0.1 $site" | sudo tee -a /etc/hosts > /dev/null
+grep -qw "$site" /etc/hosts || echo "127.0.0.1 $site" | sudo tee -a /etc/hosts > /dev/null
 task system
 task suite system
 task queues system

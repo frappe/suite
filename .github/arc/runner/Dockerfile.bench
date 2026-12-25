@@ -1,0 +1,49 @@
+# syntax=docker/dockerfile:1
+# The runner image with what the jobs of one commit would otherwise download or install. Experimental.
+ARG BASE=ghcr.io/frappe/suite-actions-runner:2.338.2
+ARG STALWART=v0.16.27
+
+FROM mariadb:10.6 AS mariadb
+COPY .github/scripts/ci/bench-lib.sh /bench-lib.sh
+RUN bash -euc 'source /bench-lib.sh; unpack_mariadb /out'
+
+FROM quay.io/skopeo/stable:latest AS stalwart
+ARG STALWART
+RUN skopeo copy "docker://docker.io/stalwartlabs/stalwart:$STALWART" "docker-archive:/stalwart.tar:docker.io/stalwartlabs/stalwart:$STALWART"
+
+FROM ${BASE} AS source
+ARG STALWART_CLI=v1.0.12
+ARG SUITE_SHA
+ENV SUITE_SHA=${SUITE_SHA}
+RUN sudo install -d -o runner -g runner /opt/ci /opt/ci/bin /out \
+    && mkdir -p /home/runner/pilot/.ci/mariadb \
+    && sudo apt-get update -qq \
+    && sudo apt-get install -y -qq --no-install-recommends docker-compose-v2 \
+    && sudo rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL "https://github.com/stalwartlabs/cli/releases/download/$STALWART_CLI/stalwart-cli-x86_64-unknown-linux-gnu.tar.xz" \
+        | tar -xJ -C /tmp \
+    && find /tmp -type f -name stalwart-cli -exec mv {} /opt/ci/bin/ \; \
+    && chmod +x /opt/ci/bin/stalwart-cli
+COPY --from=mariadb --chown=runner:runner /out/ /home/runner/pilot/.ci/mariadb/
+RUN git init --quiet --bare /opt/ci/repo.git \
+    && cd /opt/ci/repo.git \
+    && git fetch --quiet --depth 1 https://github.com/frappe/suite "$SUITE_SHA" \
+    && git update-ref refs/heads/baked FETCH_HEAD \
+    && git show baked:.github/scripts/ci/checkout.sh > /opt/ci/checkout.sh \
+    && git show baked:.github/arc/runner/bake.sh > /opt/ci/bake.sh \
+    && npm install --global --force --silent "pnpm@$(git show baked:package.json | jq -r .devEngines.packageManager.version)"
+
+FROM source AS modules
+RUN bash /opt/ci/bake.sh modules
+
+FROM source AS sites
+RUN bash /opt/ci/bake.sh sites
+
+FROM source AS backend
+RUN bash /opt/ci/bake.sh backend
+
+FROM source
+COPY --from=stalwart --chown=runner:runner /stalwart.tar /opt/ci/stalwart.tar
+COPY --from=modules --chown=runner:runner /out/ /
+COPY --from=sites --chown=runner:runner /out/ /
+COPY --from=backend --chown=runner:runner /out/ /
