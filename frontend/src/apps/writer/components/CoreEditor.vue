@@ -8,7 +8,7 @@
         <DocumentTabs v-if="editor && !hasCover()" :editor :editable="!!editable" />
         <div class="relative flex flex-1 min-h-0 min-w-0">
           <div
-            v-show="!hasCover()"
+            v-show="!hasCover() && isEditorSetUp"
             id="editor-scroll-container"
             class="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden"
           >
@@ -69,6 +69,7 @@ import {
   computed,
   inject,
   onBeforeUnmount,
+  onMounted,
   provide,
   ref,
   useSlots,
@@ -135,6 +136,11 @@ const slots = useSlots()
 function hasCover() {
   return !!slots.cover
 }
+
+const isEditorSetUp = ref(false)
+onMounted(() => {
+  isEditorSetUp.value = true
+})
 
 const localContent = ref(props.rawContent ?? '')
 
