@@ -34,6 +34,7 @@ class TestBrowserCache(UnitTestCase):
         self.assertEqual(first.headers["Cache-Control"], "private, no-cache")
         self.assertEqual(again.status_code, 304)
 
+        self.ask(held=first.headers["ETag"])
         with patch.object(mail, "fetch_blob", side_effect=frappe.PermissionError):
             self.assertRaises(frappe.PermissionError, mail.get_attachment, "account", "blob", "photo.png")
 

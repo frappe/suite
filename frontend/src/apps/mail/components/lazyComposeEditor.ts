@@ -1,3 +1,5 @@
+import type { Ref } from 'vue'
+
 import { saveDataEnabled } from '@/platform/data-saver'
 import { whenIdle } from '@/platform/idle'
 import { defineLazyPart } from '@/platform/load-failure/lazyPart'
@@ -7,7 +9,12 @@ const loadEditor = async () =>
 
 export const LazyComposeMailEditor = defineLazyPart(loadEditor)
 
-export function warmComposeEditor(): void {
+export function warmReplyEditor(isMobile: Ref<boolean>): void {
   if (saveDataEnabled()) return
-  whenIdle(() => void loadEditor().catch(() => {}))
+  whenIdle(() => {
+    const load = isMobile.value
+      ? import('@/apps/mail/components/mobile/QuickReply.vue')
+      : loadEditor()
+    load.catch(() => {})
+  })
 }
