@@ -4,7 +4,8 @@
     uv run --no-project --with fonttools==4.60.1 --with brotli==1.1.0 scripts/subset-fonts.py inter
 
 `writer` reads the full TTF of each Writer face, at the path `WRITER_WEIGHTS` names inside the folder,
-and writes `suite/public/drive/fonts/` and `frontend/src/apps/writer/styles/fontFaces.css`. The full
+and writes `suite/public/drive/fonts/`, `frontend/src/apps/writer/styles/fontFaces.css` and
+`scripts/writer-font-coverage.json`, which `subset-fonts.test.mjs` checks the split files against. The full
 files were last in the repository at commit f40ff56774, in `suite/public/drive/fonts/`.
 
 `inter` reads the interface font from the installed frappe-ui, and writes `frontend/src/platform/fonts/`.
@@ -22,7 +23,9 @@ on (small capitals, alternates), which Writer has no control for. Inter keeps th
 interface uses some.
 """
 
+import hashlib
 import io
+import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -34,13 +37,14 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = Path(__file__).resolve().parents[1]
 WRITER_FONTS = ROOT / "suite/public/drive/fonts"
 WRITER_CSS = ROOT / "frontend/src/apps/writer/styles/fontFaces.css"
+WRITER_COVERAGE = ROOT / "scripts/writer-font-coverage.json"
 INTER_SOURCE = ROOT / "node_modules/frappe-ui/src/fonts/Inter"
 INTER_FONTS = ROOT / "frontend/src/platform/fonts"
 
 SCRIPTS = {
     "latin": (
-        "0000-017F 018F 01A0-01A1 01AF-01B0 01CD-01DC 01E6-01E7 0218-021B 0259 02BB-02BC 02C6 02DA 02DC 0300-036F "
-        "1E80-1E85 1E9E 1EA0-1EF9 "
+        "0000-017F 018F 01A0-01A1 01AF-01B0 01CD-01DC 01E6-01E7 01F8-01F9 0218-021B 0259 02BB-02BC 02C6 02DA 02DC 0300-036F "
+        "1E3E-1E3F 1E80-1E85 1E9E 1EA0-1EF9 "
         "2000-200B 2010-2027 202F-205F 20A0-20BF 2122 2191 2193 2212 2215"
     ),
     "latin-ext": "0180-02FF 1D00-1DBF 1E00-1EFF 2C60-2C7F A720-A7FF AB30-AB6F",
@@ -157,7 +161,17 @@ def write_face(sources: Path, path: str, weight: str) -> list[str]:
     return rules
 
 
+def coverage(sources: Path) -> dict[str, str]:
+    """A fingerprint of the characters each full TTF draws, by its path."""
+    found = {}
+    for path in WRITER_WEIGHTS:
+        characters = sorted(TTFont(sources / path).getBestCmap())
+        found[path] = hashlib.sha256(",".join(map(str, characters)).encode()).hexdigest()
+    return found
+
+
 def write_writer(sources: Path) -> None:
+    WRITER_COVERAGE.write_text(json.dumps(coverage(sources), indent=2) + "\n")
     with ProcessPoolExecutor(max_workers=6) as pool:
         faces = pool.map(write_face, [sources] * len(WRITER_WEIGHTS), WRITER_WEIGHTS, WRITER_WEIGHTS.values())
         WRITER_CSS.write_text("".join(rule for rules in faces for rule in rules))
