@@ -9,7 +9,6 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, get_datetime, get_system_timezone
 
-ACTIVE_RECORDING_STATUSES = ("Starting", "Recording", "Interrupted", "Stopping")
 TERMINAL_STATUSES = ("Ready", "Partial", "Failed", "Cancelled", "Captured")
 IMMUTABLE_FIELDS = ("meet_room", "room_owner", "initiated_by", "recorder_job_id", "request_id")
 IMMUTABLE_CONFIGURATION_FIELDS = (
