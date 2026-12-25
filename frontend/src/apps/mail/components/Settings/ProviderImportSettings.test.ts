@@ -1,18 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, reactive } from 'vue'
 
+import GmailLogo from '@/apps/mail/components/Icons/GmailLogo.vue'
+import ICloudLogo from '@/apps/mail/components/Icons/ICloudLogo.vue'
+import YahooLogo from '@/apps/mail/components/Icons/YahooLogo.vue'
 import { requireTestElement } from '@/platform/testing/dom'
 
 import ProviderImportSettings from './ProviderImportSettings.vue'
 
 const state = vi.hoisted(() => {
   const rows: Record<string, unknown>[] = []
+  const options: Record<string, unknown[] | undefined> = {}
   return {
     start: vi.fn(),
     resume: vi.fn(),
     cancel: vi.fn(),
     confirm: vi.fn(),
     listing: { is_available: true, rows },
+    options,
   }
 })
 vi.mock('@/apps/mail/socket', () => ({ useMailSocket: () => ({ on: vi.fn(), off: vi.fn() }) }))
@@ -43,11 +48,16 @@ vi.mock('frappe-ui', () => ({
     setup: (props) => () => h('p', { role: 'status' }, props.title),
   }),
   FormControl: defineComponent({
-    props: { label: { type: String, default: '' }, modelValue: { type: null, default: '' } },
+    props: {
+      label: { type: String, default: '' },
+      modelValue: { type: null, default: '' },
+      options: { type: Array, default: undefined },
+    },
     emits: ['update:modelValue'],
     setup: (props, { emit }) => {
-      return () =>
-        h('input', {
+      return () => {
+        state.options[props.label] = props.options
+        return h('input', {
           'aria-label': props.label,
           value: props.modelValue,
           onInput: (event: Event) => {
@@ -55,6 +65,7 @@ vi.mock('frappe-ui', () => ({
               emit('update:modelValue', event.target.value)
           },
         })
+      }
     },
   }),
   Progress: defineComponent({
@@ -171,6 +182,10 @@ it('links to the history of imports, whether one is running or not', async () =>
 
 it('starts an import from a named provider without sending a server of its own', async () => {
   const root = mount()
+  const icons = state.options['Import from']?.map((option) =>
+    option && typeof option === 'object' && 'icon' in option ? option.icon : undefined,
+  )
+  expect(icons).toEqual([GmailLogo, ICloudLogo, YahooLogo, 'lucide-server'])
   expect(button(root, 'Start import').disabled).toBe(true)
 
   await type(root, 'Email address', 'leo@gmail.com')
@@ -319,18 +334,8 @@ it('says what an import brought and left behind, by type of item', () => {
   const takeout = { ...failed, source: 'Takeout', provider: 'Other', email_address: '', results }
   state.listing.rows = [{ ...takeout, status: 'Completed', failure: '', can_resume: false }]
   const completed = mount()
-  expect(status(completed)).toBe(
-    'Imported 1,204 messages, 12 events, and 80 contacts from the Google Takeout archive. 7 were already here.',
-  )
-  app.unmount()
-
-  const calendars = [
-    { type: 'Calendars', copied: 1, skipped: 0, failed: 0 },
-    { type: 'Calendar events', copied: 0, skipped: 0, failed: 0 },
-  ]
-  const fromICloud = { ...failed, source: 'CalDAV', provider: 'iCloud', results: calendars }
-  state.listing.rows = [{ ...fromICloud, status: 'Completed', failure: '', can_resume: false }]
-  expect(status(mount())).toBe('Nothing new came from iCloud.')
+  expect(status(completed)).toBeUndefined()
+  expect(labels(completed)).toContain('What to import')
   app.unmount()
 
   state.listing.rows = [{ ...takeout, failure: 'Incomplete', retries_left: 0, can_resume: false }]

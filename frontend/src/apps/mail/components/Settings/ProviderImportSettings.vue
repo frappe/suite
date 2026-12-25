@@ -10,7 +10,7 @@
       <p class="text-p-sm text-ink-gray-6">{{ countText }} {{ timeLeftText }}</p>
     </div>
     <template v-else>
-      <Alert v-if="resultText" :title="resultText" :theme="resultTheme" />
+      <Alert v-if="resultText" :title="resultText" theme="red" />
       <template v-if="!canResume">
         <FormControl
           v-model="source.source"
@@ -110,13 +110,15 @@
 
 <script setup lang="ts">
 import { Alert, Button, ErrorMessage, FormControl, Progress } from 'frappe-ui'
-import { computed, onScopeDispose, reactive, watch } from 'vue'
+import { computed, onScopeDispose, reactive, watch, type Component } from 'vue'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
+import GmailLogo from '@/apps/mail/components/Icons/GmailLogo.vue'
+import ICloudLogo from '@/apps/mail/components/Icons/ICloudLogo.vue'
+import YahooLogo from '@/apps/mail/components/Icons/YahooLogo.vue'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import {
-  broughtItems,
   countedItems,
   SOURCE_OPTIONS,
   type ProviderImport,
@@ -190,11 +192,20 @@ const isFile = computed(() => FILES.includes(source.source))
 const takesPassword = computed(
   () => !FILES.includes(canResume.value && latest.value ? latest.value.source : source.source),
 )
+const LOGOS: Partial<Record<Source['provider'], Component>> = {
+  Gmail: GmailLogo,
+  iCloud: ICloudLogo,
+  Yahoo: YahooLogo,
+}
 const providerOptions = computed(() => {
-  const named = NAMED[source.source].map((provider) => ({ label: provider, value: provider }))
+  const named = NAMED[source.source].map((provider) => ({
+    label: provider,
+    value: provider,
+    icon: LOGOS[provider],
+  }))
   const other =
     source.source === 'IMAP' ? __('Another mail server') : __('Another calendar or contacts server')
-  return named.length ? [...named, { label: other, value: 'Other' }] : []
+  return named.length ? [...named, { label: other, value: 'Other', icon: 'lucide-server' }] : []
 })
 const needsHost = computed(
   () =>
@@ -274,15 +285,10 @@ const timeLeftText = computed(() => {
   if (minutes < 90) return __('About {0} minutes left in this step.', [String(minutes)])
   return __('About {0} hours left in this step.', [String(Math.round(minutes / 60))])
 })
-const resultTheme = computed(() => {
-  if (latest.value?.status === 'Failed') return 'red'
-  return 'green'
-})
 const resultText = computed(() => {
   const row = latest.value
   if (!row) return ''
-  if (row.status === 'Cancelled') return ''
-  if (row.status === 'Completed') return completedText(row)
+  if (row.status !== 'Failed') return ''
   if (row.failure === 'Provider Refused') return refusedText(row)
   if (row.failure === 'File Refused')
     return __(
@@ -297,16 +303,6 @@ const resultText = computed(() => {
   if (row.failure === 'Timed Out') return __('The import ran out of time. {0}', [next])
   return __('The import stopped. {0}', [next])
 })
-
-function completedText(row: Row) {
-  const copied = countedItems(row, 'copied')
-  const skipped = broughtItems(row).reduce((sum, result) => sum + result.skipped, 0)
-  const done = copied
-    ? __('Imported {0} from {1}.', [copied, origin(row)])
-    : __('Nothing new came from {0}.', [origin(row)])
-  if (!skipped) return done
-  return __('{0} {1} were already here.', [done, skipped.toLocaleString()])
-}
 
 function refusedText(row: Row) {
   if (row.source === 'IMAP')
