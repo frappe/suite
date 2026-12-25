@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { START_LOCATION, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 
+import { rememberUse } from '@/platform/recent-use'
 import type { SessionUser } from '@/platform/session'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
@@ -122,7 +123,7 @@ describe('first page preload', () => {
     await vi.waitFor(() => expect(home).toHaveBeenCalledTimes(2))
   })
 
-  it('skips areas the signed-in user cannot access and warms only available areas on idle', async () => {
+  it('warms every area the user can access on idle, the ones this browser used lately first', async () => {
     vi.resetModules()
     state.jmap = false
     const freshRouter = await import('./index')
@@ -144,6 +145,7 @@ describe('first page preload', () => {
     freshRouter.preloadPage('/calendar')
     expect(spies.get('calendar')).not.toHaveBeenCalled()
 
+    for (const area of ['meet', 'mail']) rememberUse(`area:${area}`)
     freshRouter.preloadAvailableAreas()
     while (idleQueue.length > 0) {
       const next = idleQueue.shift()!
@@ -153,6 +155,9 @@ describe('first page preload', () => {
     expect(spies.get('home')).toHaveBeenCalledTimes(1)
     expect(spies.get('files')).toHaveBeenCalledTimes(1)
     expect(spies.get('meet')).toHaveBeenCalledTimes(1)
+    const [meetTurn] = spies.get('meet')!.mock.invocationCallOrder
+    const [homeTurn] = spies.get('home')!.mock.invocationCallOrder
+    expect(meetTurn).toBeLessThan(homeTurn)
     expect(spies.get('mail')).not.toHaveBeenCalled()
     expect(spies.get('calendar')).not.toHaveBeenCalled()
     expect(spies.get('people')).not.toHaveBeenCalled()

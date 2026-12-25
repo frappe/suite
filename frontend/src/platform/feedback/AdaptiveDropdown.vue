@@ -56,11 +56,11 @@
 
 <script setup lang="ts">
 import { BottomSheet, Switch } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, h, isVNode, type Component, type VNode } from 'vue'
 
 import { useScreenSize } from '@/composables/useScreenSize'
 import { Dropdown } from '@/platform/feedback'
+import { NamedIcon } from '@/platform/named-icon'
 import { stripShortcutHint } from '@/utils/actionLabel'
 
 interface BaseItem {
@@ -117,7 +117,7 @@ const rowCount = computed(() =>
 const iconOf = (icon: OptionItem['icon']) => {
   if (typeof icon === 'string' && icon.startsWith('lucide-'))
     return h('span', { class: icon, 'aria-hidden': 'true' })
-  if (typeof icon === 'string') return h(FeatherIcon, { name: icon })
+  if (typeof icon === 'string') return h(NamedIcon, { name: icon })
   if (isVNode(icon)) return () => icon
   return icon
 }

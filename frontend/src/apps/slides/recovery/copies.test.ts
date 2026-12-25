@@ -7,7 +7,8 @@ import { openDraftsDb } from '@/apps/slides/utils/drafts'
 import { DRAFTS_DB_NAME, draftsDbName } from '@/apps/slides/utils/slidesCaches'
 import { openSignedInDeviceStore } from '@/platform/collab'
 
-import { copyEntries, discardCopy, downloadCopy, listCopies, oldDraftCopies } from './copies'
+import { discardCopy, downloadCopy, listCopies, oldDraftCopies } from './copies'
+import { copyEntries } from './entries'
 
 const query = vi.hoisted(() => vi.fn())
 vi.mock('@/api', () => ({

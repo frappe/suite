@@ -91,7 +91,7 @@
                         :aria-label="__('Remove {0}', [entry.email])"
                         @click="removeEmail(entry.email)"
                       >
-                        <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
+                        <template #icon><NamedIcon name="x" class="h-4 w-4" /></template>
                       </Button>
                     </span>
                   </div>
@@ -113,7 +113,7 @@
             <div class="px-5 py-2.5">
               <FormControl v-model="recipientSearch" :placeholder="__('Search by email address')">
                 <template #prefix>
-                  <FeatherIcon name="search" class="text-ink-gray-5 w-4" />
+                  <NamedIcon name="search" class="text-ink-gray-5 w-4" />
                 </template>
               </FormControl>
             </div>
@@ -136,7 +136,7 @@
                   :aria-label="__('Remove {0}', [recipient.email])"
                   @click="removeRecipient(recipient.email)"
                 >
-                  <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
+                  <template #icon><NamedIcon name="x" class="h-4 w-4" /></template>
                 </Button>
               </div>
             </div>
@@ -183,7 +183,6 @@ import {
   Tooltip,
   usePageMeta,
 } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -197,6 +196,7 @@ import EditMailingListModal from '@/apps/mail/components/Modals/EditMailingListM
 import { raiseError, raiseToast } from '@/apps/mail/utils'
 import { DEFAULT_PAGE_LENGTH } from '@/apps/mail/utils/paging'
 import { DashboardCard, DashboardLayout, DashboardRowsSkeleton } from '@/platform/dashboard'
+import { NamedIcon } from '@/platform/named-icon'
 import { appPageMeta } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
 

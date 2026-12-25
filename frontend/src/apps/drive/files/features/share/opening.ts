@@ -1,6 +1,7 @@
 import { api, client } from '@/api'
 import { nodeGrants, type GrantList } from '@/apps/drive/client/grants'
 import { canManage, type DriveNode } from '@/apps/drive/client/types'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import type { ImperativeClient } from '@/platform/server-state/types'
 
 export interface ShareReads {
@@ -26,8 +27,10 @@ let preloaded = false
 export function preloadShareDialog(): void {
   if (preloaded || typeof window === 'undefined') return
   preloaded = true
-  const load = () =>
-    void Promise.all([import('./present'), import('./ShareDialog.vue')]).catch(() => undefined)
+  const load = () => {
+    import('./present').catch(handleLoadFailure)
+    import('./ShareDialog.vue').catch(handleLoadFailure)
+  }
   if ('requestIdleCallback' in window) window.requestIdleCallback(load, { timeout: 3000 })
   else setTimeout(load, 1500)
 }

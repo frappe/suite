@@ -28,7 +28,7 @@
             class="flex-1"
           >
             <template #prefix>
-              <FeatherIcon name="search" class="text-ink-gray-5 w-4" />
+              <NamedIcon name="search" class="text-ink-gray-5 w-4" />
             </template>
           </FormControl>
           <AdaptiveDropdown :options="phoneSortOptions" :title="__('Sort by')">
@@ -67,7 +67,7 @@
             class="flex-1"
           >
             <template #prefix>
-              <FeatherIcon name="search" class="text-ink-gray-5 w-4" />
+              <NamedIcon name="search" class="text-ink-gray-5 w-4" />
             </template>
           </FormControl>
           <div class="flex">
@@ -149,13 +149,7 @@
 
 <script setup lang="ts">
 import { Button, FormControl, Select, SettingsRow } from 'frappe-ui'
-import {
-  Icon as FeatherIcon,
-  ListHeader,
-  ListRows,
-  ListSelectBanner,
-  ListView,
-} from 'frappe-ui/experimental'
+import { ListHeader, ListRows, ListSelectBanner, ListView } from 'frappe-ui/experimental'
 import { computed, inject, ref, useTemplateRef } from 'vue'
 
 import { api, useMutation, type InputOf } from '@/api'
@@ -166,6 +160,7 @@ import { getFormattedDate, raiseToast } from '@/apps/mail/utils'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { NamedIcon } from '@/platform/named-icon'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import SettingsDialogRow from '@/platform/settings/SettingsDialogRow.vue'
 import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'

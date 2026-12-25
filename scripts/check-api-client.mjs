@@ -9,6 +9,7 @@ const protocols = new Set([
   'platform/pwa/frappe-push-notification.ts',
   'platform/error-log/index.ts',
   'platform/collab/index.ts',
+  'apps/sheets/core/load-engine.ts',
   'apps/sheets/sync/session/page.ts',
   'apps/drive/client/links.ts',
   'apps/drive/client/uploads.ts',

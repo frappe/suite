@@ -136,7 +136,7 @@ export const cycleTheme = singleton.cycle
 const THEME_TOAST_ID = 'theme-mode'
 
 export async function cycleThemeAndAnnounce(): Promise<void> {
-  const { toast } = await import('@/platform/feedback')
+  const { toast } = await import('@/platform/feedback/onDemand')
   if (!(await singleton.cycle())) {
     toast.error(__('Could not save the theme'), { id: THEME_TOAST_ID })
     return

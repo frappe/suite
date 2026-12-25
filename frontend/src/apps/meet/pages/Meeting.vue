@@ -262,6 +262,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import { appPageMeta } from '@/platform/page-meta'
 import { getCookieSessionUser, useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -933,7 +934,7 @@ onMounted(async () => {
   await routeLoaded
   if (isDisposed) return
   connection.justCreated = ''
-  void import('./Home.vue').catch(() => undefined)
+  import('./Home.vue').catch(handleLoadFailure)
   if (opening.value.mic) void setPreview('mic', true)
   if (opening.value.camera) void setPreview('camera', true)
   if (isJoiningNewMeeting.value) join()

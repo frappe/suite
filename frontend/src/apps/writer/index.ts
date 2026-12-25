@@ -11,5 +11,5 @@ export const writerDocument: DocumentTypeDefinition = {
   focusable: true,
   loadOpeningEditor: async () => (await import('@/apps/writer/opening/OpeningEditor.vue')).default,
   loadUnsavedWork: async () => (await import('@/apps/writer/recovery/UnsavedWork.vue')).default,
-  listUnsavedCopies: async () => (await import('@/apps/writer/recovery/copies')).copyEntries(),
+  listUnsavedCopies: async () => (await import('@/apps/writer/recovery/entries')).copyEntries(),
 }

@@ -1,6 +1,9 @@
 import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
+import { lucideIconsPlugin } from 'frappe-ui/vite/lucideIconsPlugin'
 import { defineConfig } from 'vitest/config'
+
+import { gzippedAsset } from './scripts/vite-gzipped-asset.mjs'
 
 const frontend = path.resolve(__dirname, 'frontend')
 const jsdomVmEnvironment = path.resolve(frontend, 'src/test/jsdom-vm-env.mjs')
@@ -67,7 +70,7 @@ const LEGACY_NATIVE_THREADS = [
 
 export default defineConfig({
   root: frontend,
-  plugins: [vue()],
+  plugins: [vue(), lucideIconsPlugin(), gzippedAsset()],
   resolve: {
     alias: [
       { find: '@', replacement: path.resolve(frontend, 'src') },

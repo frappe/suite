@@ -37,6 +37,7 @@ import {
 } from '@/apps/mail/utils/unifiedFolders'
 import { openAreaSidebar } from '@/platform/area-sidebar'
 import { whenIdle } from '@/platform/idle'
+import { handleLoadFailure } from '@/platform/load-failure/handled'
 import PhoneTabBar from '@/platform/phone-chrome/PhoneTabBar.vue'
 import { useSession } from '@/platform/session'
 import { showSettings } from '@/platform/settings'
@@ -57,7 +58,7 @@ const inFolder = computed(() => !searching.value && !onProfile.value)
 const openProfile = () =>
   void router.push({ name: 'mail-profile', params: { accountId: store.accountId } })
 onMounted(() =>
-  whenIdle(() => void import('@/apps/mail/pages/ProfileView.vue').catch(() => undefined), 3000),
+  whenIdle(() => void import('@/apps/mail/pages/ProfileView.vue').catch(handleLoadFailure), 3000),
 )
 const current = computed(() => {
   const param = route.params.mailbox

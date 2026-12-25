@@ -1,6 +1,7 @@
 import { toast } from 'frappe-ui'
 import { ref } from 'vue'
 
+import { isHandledLoadFailure } from '@/platform/load-failure/handled'
 import { translate as __ } from '@/platform/translation'
 
 const PAGE_BUILD = Number(__SUITE_BUILD__)
@@ -102,6 +103,13 @@ function readHeaders(headers: Headers) {
   }
 }
 
+function onPreloadError(event: Event) {
+  const error = 'payload' in event ? event.payload : null
+  setTimeout(() => {
+    if (!isHandledLoadFailure(error)) showBanner()
+  })
+}
+
 export function watchBuild() {
   if (import.meta.env.DEV) return
 
@@ -117,5 +125,5 @@ export function watchBuild() {
 
   window.fetch = fetchReadingBuild
 
-  window.addEventListener('vite:preloadError', () => showBanner())
+  window.addEventListener('vite:preloadError', onPreloadError)
 }

@@ -289,6 +289,21 @@ class TestSecurityHeaders(UnitTestCase):
                 self.assertNotIn("Content-Security-Policy-Report-Only", headers)
         self.assertIn("Content-Security-Policy-Report-Only", self.answer("/apps").headers)
 
+    def test_only_an_answer_a_browser_runs_carries_the_report_only_policy(self):
+        for mimetype, reported in (
+            ("text/html", True),
+            ("text/javascript", True),
+            ("image/svg+xml", True),
+            ("application/json", False),
+            ("image/png", False),
+            ("application/octet-stream", False),
+        ):
+            with self.subTest(mimetype=mimetype):
+                headers = self.answer("/api/suite/account", Response(b"{}", mimetype=mimetype)).headers
+
+                self.assertEqual("Content-Security-Policy-Report-Only" in headers, reported)
+                self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
+
     def test_the_report_only_policy_allows_what_the_frontend_loads(self):
         reported = directives(
             self.answer("/meet/room", base_url="https://suite.example.test").headers[
@@ -329,4 +344,4 @@ class TestSecurityHeadersOnTheWire(IntegrationTestCase):
         self.assertEqual(response.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
         self.assertEqual(response.headers["Content-Security-Policy"], "frame-ancestors 'self'")
         self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
-        self.assertIn("Content-Security-Policy-Report-Only", response.headers)
+        self.assertNotIn("Content-Security-Policy-Report-Only", response.headers)
