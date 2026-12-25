@@ -146,9 +146,8 @@ for (const [sheet, folder, fileOf] of sheets) {
 test('the Writer fonts draw every character their full files did', () => {
   const [, [sheet, , fileOf]] = sheets
   const drawn = {}
-  for (const { url } of rulesIn(readFileSync(path.join(root, sheet), 'utf8'))) {
-    const [, folder, italic = ''] = url.match(/\/([^/]+)\/[^/]*?(-Italic)?-[a-z-]+\.woff2$/)
-    const characters = (drawn[folder + italic] ??= new Set())
+  for (const { face, url } of rulesIn(readFileSync(path.join(root, sheet), 'utf8'))) {
+    const characters = (drawn[face] ??= new Set())
     for (const character of charactersIn(fileOf(url))) characters.add(character)
   }
   const recorded = JSON.parse(
@@ -156,7 +155,8 @@ test('the Writer fonts draw every character their full files did', () => {
   )
   assert.equal(Object.keys(drawn).length, Object.keys(recorded).length)
   for (const [source, fingerprint] of Object.entries(recorded)) {
-    const face = path.dirname(source) + (source.includes('Italic') ? '-Italic' : '')
+    const family = path.dirname(source).replaceAll('_', ' ')
+    const face = `'${family}' ${source.includes('Italic') ? 'italic' : 'normal'}`
     const characters = [...drawn[face]].sort((a, b) => a - b).join(',')
     assert.equal(createHash('sha256').update(characters).digest('hex'), fingerprint, face)
   }
