@@ -20,14 +20,14 @@ import json
 import re
 import tempfile
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import frappe
 import requests
 from frappe import _
-from frappe.utils import cint, get_system_timezone
+from frappe.utils import cint, get_system_timezone, now_datetime
 
 from suite import drive
 from suite.meet import flock, media_route
@@ -142,7 +142,7 @@ def deliver_event(payload: dict) -> None:
 
 def retry_queued_deliveries() -> None:
     """Re-enqueue durable Queued capture deliveries that stalled or failed transiently."""
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=2)
+    cutoff = now_datetime() - timedelta(minutes=2)
     rows = frappe.get_all(
         "Integration Request",
         filters={
