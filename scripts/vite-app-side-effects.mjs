@@ -10,7 +10,7 @@ const EFFECT_MODULES = [
   'platform/pdf/streamValues.ts',
 ]
 const STYLE = /\.(?:css|scss)(?:\?|$)/
-const BARE_IMPORT = /^\s*(?:import\s+|await\s+import\()['"]([^'"]+)['"]\)?;?\s*$/gm
+const BARE_IMPORT = /^\s*(?:import\s+|(?:await|void)\s+import\()['"]([^'"]+)['"]\)?;?\s*$/gm
 
 export function appSideEffects(sourceRoot) {
   const effectModules = new Set(EFFECT_MODULES.map((file) => path.join(sourceRoot, file)))

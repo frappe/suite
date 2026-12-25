@@ -28,6 +28,7 @@ class TestUnchangedAnswers(TestCase):
 
         self.assertEqual(unchanged.status_code, 304)
         self.assertEqual(sent, b"")
+        self.assertEqual(unchanged.headers["Cache-Control"], "no-store")
         self.assertEqual(unchanged.headers["ETag"], etag)
 
     def test_a_changed_answer_is_sent_whole(self):

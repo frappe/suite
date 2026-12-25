@@ -82,8 +82,28 @@ test('a page that uses one name of an index does not load the rest of it', async
   assert.ok(!code.includes('large part'))
 })
 
+test('a module listed for its effect and a style asked for with a query stay in the build', async (t) => {
+  const output = await bundle(
+    t,
+    {
+      'main.ts': `import './start'\nimport './look.css?kind=page'`,
+      'start.ts': `window.started = 'listed effect'`,
+      'look.css': `.look { color: rgb(1, 2, 3) }`,
+    },
+    (root) => [appSideEffects(root)],
+  )
+
+  const built = output.map((file) => file.code ?? String(file.source)).join('')
+  assert.ok(built.includes('listed effect'))
+  assert.ok(built.includes('.look'))
+})
+
 test('the build refuses to drop a module imported only for its effect', async (t) => {
-  for (const statement of [`import './install'`, `await import('./install')`]) {
+  for (const statement of [
+    `import './install'`,
+    `await import('./install')`,
+    `void import('./install')`,
+  ]) {
     const files = { 'main.ts': statement, 'install.ts': `window.installed = true` }
     await assert.rejects(
       bundle(t, files, (root) => [appSideEffects(root)]),

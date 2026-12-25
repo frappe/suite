@@ -107,7 +107,12 @@ class MediaDisplay {
     const id = mediaNodeId(src, element.getAttribute('data-node'))
     if (!id) return
 
-    const followed: FollowedMedia = { applied: null, nextAddress: null, bytes: null, stop: () => {} }
+    const followed: FollowedMedia = {
+      applied: null,
+      nextAddress: null,
+      bytes: null,
+      stop: () => {},
+    }
     this.shown.set(element, followed)
     this.scope.run(() => {
       const handle = this.media(id)

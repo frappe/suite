@@ -62,6 +62,19 @@ describe('answers this page already holds', () => {
     expect(sent.at(-1)?.held).toBe('W/"new"')
   })
 
+  it('does not take in an answer that a later refusal overtook', async () => {
+    const { fetcher, sent } = serve({ '/mail': 'one' })
+    const answers = rememberAnswers()
+    const late = Promise.withResolvers<Response>()
+    const slow = answers.fetch(() => late.promise, '/mail', {})
+    await answers.fetch(async () => new Response('no', { status: 403 }), '/mail', {})
+    late.resolve(new Response('one', { headers: { ETag: 'W/"one"' } }))
+    await slow
+
+    await answers.fetch(fetcher, '/mail', {})
+    expect(sent.at(-1)?.held).toBeNull()
+  })
+
   it('does not take in an answer that arrives after it is cleared', async () => {
     const { fetcher, sent } = serve({ '/mail': 'one' })
     const answers = rememberAnswers()

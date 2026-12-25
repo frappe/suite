@@ -2042,8 +2042,10 @@ const QuickReply = defineAsyncComponent({
   loader: async () => (await import('@/apps/mail/components/mobile/QuickReply.vue')).default,
   loadingComponent: QuickReplyLoading,
   onError: (_error, _retry, fail) => {
-    closeQuickReply()
-    toast.error(__('Could not open the reply. Check your connection, then reload the page.'))
+    if (!paneGone && quickDraft.value) {
+      closeQuickReply()
+      toast.error(__('Could not open the reply. Check your connection, then reload the page.'))
+    }
     fail()
   },
 })

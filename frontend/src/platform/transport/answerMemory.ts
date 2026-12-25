@@ -12,7 +12,8 @@ export interface AnswerMemory {
 }
 
 export function rememberAnswers(maxCharacters = MAX_CHARACTERS): AnswerMemory {
-  let answers = new Map<string, Answer>()
+  const answers = new Map<string, Answer>()
+  const newest = new Map<string, symbol>()
   let held = 0
 
   function forget(url: string) {
@@ -33,29 +34,31 @@ export function rememberAnswers(maxCharacters = MAX_CHARACTERS): AnswerMemory {
 
   return {
     async fetch(fetcher, url, init) {
-      const asked = answers
-      const known = asked.get(url)
-      const isCurrent = () => answers === asked && asked.get(url) === known
+      const known = answers.get(url)
+      const question = Symbol(url)
+      newest.set(url, question)
+      const isNewest = () => newest.get(url) === question
       const headers = new Headers(init.headers)
       if (known) headers.set('If-None-Match', known.etag)
 
       const response = await fetcher(url, known ? { ...init, headers } : init)
       if (known && response?.status === NOT_MODIFIED) {
-        if (isCurrent()) remember(url, known)
+        if (isNewest()) remember(url, known)
         return new Response(known.text, { headers: response.headers })
       }
 
       const etag = response?.status === 200 ? response.headers.get('ETag') : null
       if (!etag) {
-        if (isCurrent()) forget(url)
+        if (isNewest()) forget(url)
         return response
       }
       const text = await response.text()
-      if (isCurrent()) remember(url, { etag, text })
+      if (isNewest()) remember(url, { etag, text })
       return new Response(text, { headers: response.headers })
     },
     clear() {
-      answers = new Map()
+      answers.clear()
+      newest.clear()
       held = 0
     },
   }

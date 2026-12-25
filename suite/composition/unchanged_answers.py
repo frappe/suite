@@ -22,6 +22,7 @@ def answer_unchanged(request: Request, response: Response | None) -> None:
     """Tag a Suite JSON answer, and empty it when the client already has it."""
     if response is None or not _comparable(request, response):
         return
+    response.headers.setdefault("Cache-Control", "no-store")
     response.add_etag(weak=True)
     response.make_conditional(request)
 
