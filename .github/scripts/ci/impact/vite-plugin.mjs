@@ -3,7 +3,6 @@ import path from 'node:path'
 const root = path.resolve(import.meta.dirname, '../../../..')
 const functions = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
 
-// Repeats what it has said every half second, as several tests can share a page.
 const runtime = `(()=>{const seen=new Set();let queue=[];
 const send=()=>{if(!queue.length)return;if(!navigator.onLine){setTimeout(send,200);return}
 navigator.sendBeacon('/__impact',queue.splice(0).join('\\n'))};
@@ -35,7 +34,6 @@ export const instrument = (code, ast, file) => {
   return edited + code.slice(from)
 }
 
-// Makes every function of Suite's frontend say which file it is in when it runs.
 export default () => ({
   name: 'ci-impact',
   enforce: 'post',

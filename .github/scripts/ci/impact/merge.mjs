@@ -1,4 +1,3 @@
-// merge.mjs <map> <suite> <directory>...: put what a suite's tests ran, as the recorders in those directories wrote it, into the map.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -12,7 +11,6 @@ for (const directory of directories)
   for (const name of readdirSync(directory).filter((name) => name.endsWith('.tsv')))
     for (const line of readFileSync(path.join(directory, name), 'utf8').split('\n')) {
       const [test, file] = line.split('\t')
-      // One that failed may have stopped short, and what runs before the first test belongs to all.
       if (!file || failed.has(test) || test === '*') continue
       if (!ran.has(test)) ran.set(test, new Set())
       ran.get(test).add(file)

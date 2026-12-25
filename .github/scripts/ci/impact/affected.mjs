@@ -1,7 +1,3 @@
-// affected.mjs: write what the commit's change against its first parent can reach into $RUNNER_TEMP:
-//   changed        the changed files
-//   units          the unit test files, one a line
-//   only-<suite>   JSON { all, tests, recorded } for shard.mjs or the backend's module list
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

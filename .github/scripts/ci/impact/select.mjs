@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-// What decides how everything else is built, installed or run, so that no record of what a test ran tells who needs it.
 const everything =
   /^(package\.json|pnpm-|pyproject\.toml|(vite|tailwind|postcss)\.config\.|tsconfig\.json|frontend\/(index\.html|public\/|src\/index\.css)|suite\/(hooks\.py|patches\.txt|modules\.txt)|e2e\/(package\.json|yarn\.lock|shared\/)|e2e\/[^/]+\/(playwright|global-)|\.github\/)/
 const code = /\.([cm]?[jt]sx?|vue)$/
@@ -47,7 +46,6 @@ const importersOf = (tracked, { tests = false } = {}) => {
   return importers
 }
 
-// Whether a line belongs to code that runs when its file loads. Its effect shows in whoever imports the file.
 const runsOnLoad = (file, lines, number) => {
   if (file.endsWith('.vue')) return false
   let at = Math.min(number, lines.length) - 1
@@ -74,12 +72,9 @@ const changedLines = (base, file) =>
     Array.from({ length: Math.max(1, Number(count ?? 1)) }, (_, offset) => Number(first) + offset),
   )
 
-/**
- * The recorded tests that a change can reach: { <suite>: Set of tests, or null for all of them }.
- * `map` is what merge.mjs wrote, `changed` the paths of the change against the commit `base`.
- */
 export const affected = ({ map, changed, base }) => {
-  const suites = Object.keys(map)
+  const { bundles = {}, ...recorded } = map
+  const suites = Object.keys(recorded)
   const all = changed.find((file) => everything.test(file))
   if (all) return { why: `${all} can reach any test`, tests: Object.fromEntries(suites.map((suite) => [suite, null])) }
 
@@ -101,7 +96,7 @@ export const affected = ({ map, changed, base }) => {
     const found = runners.get(file)
     if (!found) return false
     for (const [suite, tests] of found) for (const test of tests) chosen[suite].add(test)
-    why.push(`${reason}: ${[...found].filter(([, tests]) => tests.size).map(([suite, tests]) => `${tests.size} ${suite}`).join(', ')}`)
+    why.push(`${reason}: ${[...found].flatMap(([suite, tests]) => (tests.size ? `${tests.size} ${suite}` : [])).join(', ')}`)
     return true
   }
   const takeImporters = (file) => {
@@ -111,23 +106,9 @@ export const affected = ({ map, changed, base }) => {
       for (const importer of importers.get(queue.shift()) ?? []) {
         if (visited.has(importer)) continue
         visited.add(importer)
-        // A file whose functions no test ran passes on what it imports, as a list of constants does.
         if (!take(importer, `${file} through ${importer}`)) queue.push(importer)
       }
   }
-  const reaches = (file, targets) => {
-    const visited = new Set([file])
-    for (const next of visited) {
-      if (targets.has(next)) return next
-      for (const importer of importers.get(next) ?? []) visited.add(importer)
-    }
-    return null
-  }
-  const entries = new Map(tracked.flatMap((file) => {
-    const [, app, name] = file.match(/^frontend\/src\/apps\/(\w+)\/collab\/(checker|converter)-entry\.ts$/) ?? []
-    return app ? [[file, `suite/${app}/content/dist/${name}.cjs`]] : []
-  }))
-
   for (const file of changed) {
     if (unitTest.test(file)) continue
     if (/^suite\/.*\/test_\w+\.py$/.test(file)) {
@@ -143,7 +124,6 @@ export const affected = ({ map, changed, base }) => {
         for (const test of Object.keys(map[suite].tests)) if ([...specs].some((spec) => test.includes(`${spec.split('/').at(-1)} › `))) chosen[suite].add(test)
       continue
     }
-    // The recorders don't see into the realtime server or the noise filter's worklet.
     if (/^(realtime\/|suite\/public\/noise)/.test(file) && !/\.(test\.js|md)$/.test(file)) {
       for (const suite of ['drive', 'meet']) if (map[suite]) for (const test of Object.keys(map[suite].tests)) chosen[suite].add(test)
       why.push(`${file}: all of drive and meet`)
@@ -151,7 +131,7 @@ export const affected = ({ map, changed, base }) => {
     }
     const ran = take(file, file)
     if (code.test(file) && file.startsWith('frontend/')) {
-      for (const [entry, bundle] of entries) if (reaches(file, new Set([entry]))) take(bundle, `${file} in ${bundle}`)
+      for (const [bundle, modules] of Object.entries(bundles)) if (modules.includes(file)) take(bundle, `${file} in ${bundle}`)
     }
     if (code.test(file) || file.endsWith('.py')) {
       const lines = read(file).split('\n')
@@ -166,17 +146,14 @@ export const affected = ({ map, changed, base }) => {
   return { why: why.join('\n'), tests: chosen }
 }
 
-// What decides how unit tests run, or what they read besides modules.
 const everyUnit =
   /^(package\.json|pnpm-|[^/]+\.(ts|js|json)$|frontend\/src\/test\/|\.github\/)|^(frontend|suite)\/(?!.*\.(vue|ts|js|mjs|md|py|html)$)(?!.*\/(doctype|workspace|report|locale)\/)/
 
-/** The unit test files whose imports reach a changed file, or null for all of them. */
 export const affectedUnits = (changed) => {
   if (changed.some((file) => everyUnit.test(file))) return null
   const importers = importersOf(git('ls-files', 'frontend').split('\n').filter(Boolean), { tests: true })
   const reached = new Set(changed)
   for (const file of reached) for (const importer of importers.get(file) ?? []) reached.add(importer)
-  // A test can also read every file in its folder.
   for (const test of git('grep', '-l', 'import.meta.glob', '--', 'frontend/*.test.ts', 'frontend/*.test.js').split('\n').filter(Boolean))
     if (changed.some((file) => file.startsWith(`${path.posix.dirname(test)}/`))) reached.add(test)
   return [...reached].filter((file) => /^frontend\/.*\.test\.[jt]s$/.test(file) && existsSync(file)).sort()

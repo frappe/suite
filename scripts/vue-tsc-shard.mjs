@@ -1,8 +1,5 @@
-// vue-tsc-shard.mjs <tsconfig> <number>/<count> [changed files]: print what vue-tsc finds in that share of the program's
-// files, or of those that a change to the listed files can affect.
-// Building the program takes a quarter of vue-tsc's time, and every share repeats it; checking takes the rest, and splits.
-import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const require = createRequire(import.meta.url)
@@ -49,13 +46,11 @@ const found = []
 if (number === 1) {
   found.push(
     ...program.getConfigFileParsingDiagnostics(),
-    // TypeScript's own list of extensions lacks the ones the plugin adds, which vue-tsc patches into it.
     ...program.getOptionsDiagnostics().filter(({ code }) => code !== 6054),
     ...program.getSyntacticDiagnostics(),
     ...program.getGlobalDiagnostics(),
   )
 }
-// Neighbours use the same types, so a share takes whole folders, the largest first.
 const folders = new Map()
 const affected = changes && affectedBy(readFileSync(changes, 'utf8').split('\n').filter(Boolean))
 for (const source of program.getSourceFiles()) {
@@ -86,14 +81,19 @@ const host = {
 process.stdout.write(ts.formatDiagnostics(ts.sortAndDeduplicateDiagnostics(found), host))
 process.exitCode = found.length ? 2 : 0
 
-// A file's errors depend on it and on what it imports, directly or not. Returns null where a change can affect every file.
 function affectedBy(changed) {
-  if (changed.some((name) => /(^|\/)(package\.json|pnpm-[^/]*|tsconfig[^/]*)$|\.d\.ts$|^scripts\//.test(name))) return null
+  if (
+    changed.some((name) =>
+      /(^|\/)(package\.json|pnpm-[^/]*|tsconfig[^/]*)$|\.d\.ts$|^scripts\//.test(name),
+    )
+  )
+    return null
   const importers = new Map()
   for (const source of program.getSourceFiles()) {
     if (program.isSourceFileFromExternalLibrary(source)) continue
     for (const literal of source.imports ?? []) {
-      const target = program.getResolvedModuleFromModuleSpecifier(literal, source)?.resolvedModule?.resolvedFileName
+      const target = program.getResolvedModuleFromModuleSpecifier(literal, source)?.resolvedModule
+        ?.resolvedFileName
       if (!target) continue
       if (!importers.has(target)) importers.set(target, [])
       importers.get(target).push(source.fileName)
@@ -102,9 +102,14 @@ function affectedBy(changed) {
   const reached = new Set(changed.map((name) => path.resolve(name)))
   for (const name of reached) {
     const source = program.getSourceFile(name)
-    // A changed module can declare for every file, and one that is gone has importers this program no longer ties to it.
-    if (source ? /declare (global|module)/.test(source.text) : /\/frontend\/.*(?<!\.test)\.([cm]?[jt]sx?|vue)$/.test(name)) return null
+    if (
+      source
+        ? /declare (global|module)/.test(source.text)
+        : /\/frontend\/.*(?<!\.test)\.([cm]?[jt]sx?|vue)$/.test(name)
+    )
+      return null
   }
-  for (const name of reached) for (const importer of importers.get(name) ?? []) reached.add(importer)
+  for (const name of reached)
+    for (const importer of importers.get(name) ?? []) reached.add(importer)
   return reached
 }

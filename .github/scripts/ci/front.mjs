@@ -36,7 +36,6 @@ async function sendAsset(request, response) {
   return true
 }
 
-// The pages of a build that vite-plugin.mjs instrumented say here which files ran.
 async function record(request, response) {
   const files = (await request.setEncoding('utf8').toArray()).join('').split('\n')
   try {

@@ -57,13 +57,13 @@ const pick = (suite, shard, timingsFile) => {
     const [speed, start] = runner.split('@').map(Number)
     return { seconds: 0, speed, start, tests: [] }
   })
-  // affected.mjs says which tests the change can reach. A test that has no record always runs.
   const only = process.env.E2E_ONLY ? read(process.env.E2E_ONLY) : { all: true }
   const wanted = new Set(only.tests)
   const recorded = new Set(only.recorded)
   const ordered = [...collect(suite)]
-    .filter(([test]) => only.all || wanted.has(test) || !recorded.has(test))
-    .map(([test, key]) => ({ test, seconds: timings[key] ?? timings[test] ?? typical }))
+    .flatMap(([test, key]) =>
+      only.all || wanted.has(test) || !recorded.has(test) ? { test, seconds: timings[key] ?? timings[test] ?? typical } : [],
+    )
     .sort((a, b) => b.seconds - a.seconds || (a.test < b.test ? -1 : 1))
   for (const { test, seconds } of ordered) {
     const after = (candidate) => candidate.start + (candidate.seconds + seconds) / candidate.speed

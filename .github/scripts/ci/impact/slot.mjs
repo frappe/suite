@@ -1,11 +1,8 @@
-// slot.mjs <slot>: which E2E tests that slot of the run takes, as suite= and shard= for e2e.sh, after affected.mjs.
-// Every slot reckons the same answer for all of them, so none waits for a job that plans.
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const temp = process.env.RUNNER_TEMP
 const folders = { unified: 'unified-frontend', drive: 'drive-backed-apps', meet: 'meet' }
-// How much faster than one browser on its own each runs the tests, and the second it starts to.
 const slots = [
   { name: 'arm', unified: 2.4, drive: 2.4, start: 40 },
   { name: 'x64-1', unified: 1.8, drive: 1.8, meet: 1.8, start: 40 },
@@ -35,7 +32,6 @@ const visit = (chosen) => {
     return speed ? (total + taking.reduce((sum, one) => sum + one[suite] * one.start, 0)) / speed : Infinity
   }))
   const used = chosen.filter(Boolean).length
-  // A second slot has to win more than the time it takes to bring up its bench is worth.
   if (end < best.end - 1 || (end <= best.end + 1 && used < best.used)) best = { end, used, chosen }
 }
 visit([])

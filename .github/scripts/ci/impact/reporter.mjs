@@ -1,7 +1,6 @@
 import { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-// Tells the recorders which test runs. Its names are those that shard.mjs gives tests.
 export default class {
   onBegin(config) {
     this.root = config.rootDir

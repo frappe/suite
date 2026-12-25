@@ -26,6 +26,7 @@ const UNIFIED_NATIVE_THREADS = [
 const LEGACY_NODE_THREADS = [
   'src/apps/sheets/core/**/*.test.{js,ts}',
   'src/apps/sheets/sync/editor/**/*.test.{js,ts}',
+  'src/apps/sheets/sync/agentRequest.test.ts',
   'src/apps/sheets/sync/everyKind.test.ts',
   'src/apps/sheets/sync/fastFile.test.ts',
   'src/apps/sheets/sync/importedCopy.test.ts',

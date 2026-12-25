@@ -49,7 +49,7 @@ jobs:
       - run: bash .github/scripts/ci/install-node-modules.sh
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: typecheck typecheck_sheets typecheck_e2e
+          CHECKS: typecheck
           TYPECHECK_SHARES: "2"
           TYPECHECK_CHANGED: ${{ runner.temp }}/changed
 
@@ -75,7 +75,7 @@ jobs:
               restore-keys: checks-
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: oxlint eslint untranslated formatting policy bundle_budget
+          CHECKS: oxlint eslint untranslated formatting policy bundle_budget typecheck_sheets typecheck_e2e
       - run: |
           node --test 'realtime/*.test.js'
           for workspace in root e2e; do pnpm knip:$workspace || [[ $? == 1 ]]; done
@@ -125,7 +125,7 @@ jobs:
               if [[ "$(jq .all "$only")" == true ]]; then selection=()
               else
                 # A module without a record always runs.
-                (cd apps/suite && git ls-files 'suite/**/test_*.py') | sed 's#/#.#g; s#\.py$##' | sort > "$RUNNER_TEMP/every"
+                (cd apps/suite && git grep -lE 'def test_' -- 'suite/**/test_*.py') | sed 's#/#.#g; s#\.py$##' | sort > "$RUNNER_TEMP/every"
                 { jq -r '.tests[]' "$only"; jq -r '.recorded[]' "$only" | sort | comm -23 "$RUNNER_TEMP/every" -; } | sort -u | comm -12 - "$RUNNER_TEMP/every" > "$modules"
                 wc -l "$modules"
                 selection=(--module-list-path "$modules")
