@@ -7,6 +7,7 @@ frontend/components.d.ts
 
 # Written by `scripts/subset-fonts.py`, one rule on each line.
 frontend/src/apps/writer/styles/fontFaces.css
+frontend/src/platform/fonts/inter.css
 
 # Build output and dependencies.
 frontend/dist/
