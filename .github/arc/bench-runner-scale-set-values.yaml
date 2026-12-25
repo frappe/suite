@@ -8,8 +8,8 @@ minRunners: 0
 maxRunners: 4
 
 controllerServiceAccount:
-  namespace: arc-system
-  name: arc-controller-gha-rs-controller
+  namespace: arc-ax102-system
+  name: arc-ax102-controller-gha-rs-controller
 
 template:
   metadata:
