@@ -3,8 +3,9 @@ import { Editor, EditorContent } from 'frappe-ui/editor'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, onMounted, useTemplateRef } from 'vue'
 
+import { getAttachmentUrl } from '@/apps/mail/resources'
 import type { ComposeMailData } from '@/apps/mail/types'
-import { raiseToast } from '@/apps/mail/utils'
+import { downloadUrlAsFile, raiseToast } from '@/apps/mail/utils'
 import { CustomImageExtension, mailEditorKit } from '@/apps/mail/utils/text-editor'
 
 import { useComposeMail } from './useComposeMail'
@@ -57,6 +58,7 @@ vi.mock('@/api', async () => {
 })
 vi.mock('@/apps/mail/utils', () => ({
   commitAfterUndo: vi.fn(),
+  downloadUrlAsFile: vi.fn(),
   formatBytes: (bytes: number) => `${bytes} bytes`,
   raiseError: vi.fn(),
   raiseToast: vi.fn(),
@@ -934,5 +936,45 @@ describe("a thread's reply, once sent", () => {
     await composer.saveDraft()
 
     expect(showSent).not.toHaveBeenCalled()
+  })
+})
+
+describe('opening an attachment of the mail being written', () => {
+  const tab = { location: { href: '' }, close: vi.fn() }
+  beforeEach(() => {
+    tab.location.href = ''
+    vi.mocked(getAttachmentUrl).mockReset().mockResolvedValue('blob:attachment')
+    vi.mocked(downloadUrlAsFile).mockReset()
+    vi.spyOn(window, 'open').mockReturnValue(fromPartial(tab))
+  })
+  afterEach(() => vi.mocked(window.open).mockRestore())
+
+  it('downloads a file the browser would show as a page, under its own name', async () => {
+    const composer = compose()
+    for (const type of [
+      'text/html',
+      'image/svg+xml',
+      'application/xhtml+xml',
+      'Text/HTML; charset=utf-8',
+    ]) {
+      await composer.openAttachment('blob-1', type, 'brief.html')
+    }
+
+    expect(window.open).not.toHaveBeenCalled()
+    expect(vi.mocked(getAttachmentUrl).mock.calls.map(([, type]) => type)).toEqual(
+      Array(4).fill('application/octet-stream'),
+    )
+    expect(vi.mocked(downloadUrlAsFile).mock.calls.map(([, name]) => name)).toEqual(
+      Array(4).fill('brief.html'),
+    )
+  })
+
+  it('still opens a PDF in a new tab, as a PDF whatever else its type says', async () => {
+    const composer = compose()
+    await composer.openAttachment('blob-1', 'Application/PDF; name="é.html"', 'brief.pdf')
+
+    expect(getAttachmentUrl).toHaveBeenCalledWith('blob-1', 'application/pdf', 'account')
+    expect(tab.location.href).toBe('blob:attachment')
+    expect(downloadUrlAsFile).not.toHaveBeenCalled()
   })
 })
