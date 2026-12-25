@@ -35,4 +35,9 @@ case "$suite" in
   meet) workers=$((cores / 2)) ;;
 esac
 export PLAYWRIGHT_WORKERS=$workers PLAYWRIGHT_JUNIT_INCLUDE_PROJECT_IN_TEST_NAME=1
-yarn -s playwright test -c "$directory/playwright.config.ts" --workers="$PLAYWRIGHT_WORKERS" --test-list="$RUNNER_TEMP/shard"
+if [[ -n "${IMPACT_DIR:-}" ]]; then
+  # One test at a time, so that whatever runs belongs to it.
+  PLAYWRIGHT_WORKERS=1
+  reporters=(--reporter="list,$here/impact/reporter.mjs")
+fi
+yarn -s playwright test -c "$directory/playwright.config.ts" --workers="$PLAYWRIGHT_WORKERS" --test-list="$RUNNER_TEMP/shard" ${reporters[@]+"${reporters[@]}"}

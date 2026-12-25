@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs'
+import { appendFileSync, createReadStream, readFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
@@ -36,6 +36,18 @@ async function sendAsset(request, response) {
   return true
 }
 
+// The pages of a build that vite-plugin.mjs instrumented say here which files ran.
+async function record(request, response) {
+  const files = (await request.setEncoding('utf8').toArray()).join('').split('\n')
+  try {
+    const test = readFileSync(path.join(process.env.IMPACT_DIR, 'current'), 'utf8')
+    appendFileSync(path.join(process.env.IMPACT_DIR, 'browser.tsv'), files.map((file) => `${test}\t${file}\n`).join(''))
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  response.writeHead(204).end()
+}
+
 function pass(request, response) {
   const upstream = http.request(
     {
@@ -63,6 +75,7 @@ function pass(request, response) {
 const server = http.createServer(async (request, response) => {
   const isAsset = request.method === 'GET' && request.url.startsWith('/assets/') && !request.headers.range
   if (isAsset && (await sendAsset(request, response))) return
+  if (process.env.IMPACT_DIR && request.url === '/__impact') return record(request, response)
   pass(request, response)
 })
 server.keepAliveTimeout = 65_000

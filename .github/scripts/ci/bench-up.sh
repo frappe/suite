@@ -22,6 +22,7 @@ suite() {
   cp -a "$GITHUB_WORKSPACE" "$bench/apps/suite"
   cd "$bench"
   uv pip install --quiet --python env/bin/python -e apps/suite
+  record_impact
   printf 'frappe\nsuite\n' > sites/apps.txt
   mkdir -p sites/assets
   ln -sfn ../../apps/suite/suite/public sites/assets/suite

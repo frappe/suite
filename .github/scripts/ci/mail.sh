@@ -27,6 +27,7 @@ modules="$RUNNER_TEMP/mail-modules"
 (cd apps/suite && { grep -rl StalwartIntegrationTestCase --include='test_*.py' suite; echo suite/mail/tests/test_automation_sieve_compiles.py; }) \
   | sort -u | sed 's#/#.#g; s#\.py$##' > "$modules"
 export TYPE=server
+if [[ -n "${IMPACT_DIR:-}" ]]; then export IMPACT_UNITTEST=1; fi
 run() { pilot frappe --site "$site" run-tests --app suite --module-list-path "$modules" --workers "${WORKERS:-6}" --retries 1 2>&1 | tee "$RUNNER_TEMP/mail-tests.log"; }
 if ! run; then
   # A retry repeats a test but not a class whose setup failed, and setup waits on three services.

@@ -1,0 +1,51 @@
+name: Exp record
+on:
+  push:
+    branches: ["exp/record-**"]
+permissions:
+  contents: read
+jobs:
+  record:
+    name: ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unified, drive, meet, backend, mail]
+    runs-on: suite-e2e-drive
+    timeout-minutes: 40
+    env:
+      IMPACT_DIR: /tmp/impact
+      IMPACT_ROOT: /home/runner/pilot/benches/frappe-bench/apps/suite
+      IMPACT_BUILD: ${{ matrix.suite == 'unified' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/runtime
+      # shard.mjs reads times; with one shard none are needed.
+      - if: matrix.suite == 'unified'
+        run: echo '{}' > "$RUNNER_TEMP/none.json" && python3 .github/scripts/ci/artifact.py put timings "$RUNNER_TEMP/none.json"
+      - if: contains(fromJSON('["unified", "drive", "meet"]'), matrix.suite)
+        run: bash .github/scripts/ci/e2e.sh ${{ matrix.suite }} 1/1@0
+        env:
+          BUILD: ${{ matrix.suite == 'unified' && '1' || '' }}
+          E2E_PROJECTS: ${{ matrix.suite == 'meet' && 'chromium' || '' }}
+      - if: matrix.suite == 'mail'
+        run: bash .github/scripts/ci/mail.sh
+      - if: matrix.suite == 'backend'
+        run: bash .github/scripts/ci/backend.sh
+      - if: matrix.suite == 'backend'
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: IMPACT_UNITTEST=1 pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1 --timings-path /tmp/impact/timings.json
+      - if: ${{ !cancelled() }}
+        run: |
+          wc -l /tmp/impact/*.tsv | tail -1
+          tar -C /tmp/impact -cf - . | zstd -q -o "$RUNNER_TEMP/impact.tar.zst"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: impact-${{ matrix.suite }}
+          path: |
+            ${{ runner.temp }}/impact.tar.zst
+            ${{ runner.temp }}/bench-logs/
+          retention-days: 7

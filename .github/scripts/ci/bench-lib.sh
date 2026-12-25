@@ -53,6 +53,15 @@ wait_for_mariadb() {
   timeout 60 bash -c 'until mariadb --host=127.0.0.1 --port=3306 --user=root -e "SELECT 1" > /dev/null 2>&1; do sleep 0.2; done'
 }
 
+# Have every Python process of the bench record what the tests run, where the job asks for that.
+record_impact() {
+  [[ -n "${IMPACT_DIR:-}" ]] || return 0
+  mkdir -p "$IMPACT_DIR"
+  local packages
+  packages="$("$bench/env/bin/python" -c 'import site; print(site.getsitepackages()[0])')"
+  printf '%s\nimport ci_impact\n' "$GITHUB_WORKSPACE/.github/scripts/ci/impact" > "$packages/ci_impact.pth"
+}
+
 site_config() { jq -er "$2" "$bench/sites/$1/site_config.json"; }
 
 merge_site_config() {
