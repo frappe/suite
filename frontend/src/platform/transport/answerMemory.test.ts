@@ -75,6 +75,22 @@ describe('answers this page already holds', () => {
     expect(sent.at(-1)?.held).toBeNull()
   })
 
+  it('forgets an answer the server withdrew, when a later request was given up', async () => {
+    const { fetcher, sent } = serve({ '/mail': 'one' })
+    const answers = rememberAnswers()
+    await answers.fetch(fetcher, '/mail', {})
+    const late = Promise.withResolvers<Response>()
+    const slow = answers.fetch(() => late.promise, '/mail', {})
+    await expect(
+      answers.fetch(() => Promise.reject(new DOMException('', 'AbortError')), '/mail', {}),
+    ).rejects.toThrow()
+    late.resolve(new Response('no', { status: 403 }))
+    await slow
+
+    await answers.fetch(fetcher, '/mail', {})
+    expect(sent.at(-1)?.held).toBeNull()
+  })
+
   it('does not take in an answer that arrives after it is cleared', async () => {
     const { fetcher, sent } = serve({ '/mail': 'one' })
     const answers = rememberAnswers()

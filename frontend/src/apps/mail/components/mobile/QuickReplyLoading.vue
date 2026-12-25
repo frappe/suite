@@ -17,6 +17,8 @@ import { LoadingIndicator, usePortalTarget } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
 
+defineOptions({ inheritAttrs: false })
+
 const overlayLayer = usePortalTarget()
 const BAR = { paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }
 </script>

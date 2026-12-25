@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { toast } from 'frappe-ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref, type App, type Ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -21,6 +22,7 @@ const quickReply = vi.hoisted(() => ({
   details: { html_body: '', quoted_content: '' },
   reloadMails: () => {},
   failNext: false,
+  beforeFailure: () => {},
 }))
 vi.mock('@/apps/mail/components/mobile/QuickReply.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -44,6 +46,7 @@ vi.mock('@/apps/mail/components/mobile/QuickReply.vue', async () => {
     get default() {
       if (!quickReply.failNext) return QuickReply
       quickReply.failNext = false
+      quickReply.beforeFailure()
       throw new TypeError('Failed to fetch dynamically imported module')
     },
   }
@@ -221,6 +224,7 @@ const replyButton = () => root.querySelector<HTMLElement>('button[label^="Reply"
 
 it('gives the reply button back when the quick reply cannot load, and opens it on the next press', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  const failure = vi.spyOn(toast, 'error')
   quickReply.failNext = true
   query.current.data = [message('trail')]
   await openThread()
@@ -231,9 +235,29 @@ it('gives the reply button back when the quick reply cannot load, and opens it o
   await vi.waitFor(() => expect(quickReply.failNext).toBe(false))
   await new Promise((resolve) => setTimeout(resolve))
   expect(controls().style.display).toBe('')
+  expect(failure).toHaveBeenCalledOnce()
 
   replyButton()!.click()
   await vi.waitFor(() => expect(root.querySelector('[data-quick-reply]')).not.toBeNull())
+})
+
+it('says nothing about a quick reply that cannot load once the reader has left', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const failure = vi.spyOn(toast, 'error').mockClear()
+  quickReply.failNext = true
+  query.current.data = [message('trail')]
+  await openThread()
+  app!.config.errorHandler = () => {}
+  await vi.waitFor(() => expect(replyButton()).toBeDefined())
+  quickReply.beforeFailure = () => {
+    app!.unmount()
+    app = undefined
+  }
+  replyButton()!.click()
+  await vi.waitFor(() => expect(app).toBeUndefined())
+  quickReply.beforeFailure = () => {}
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(failure).not.toHaveBeenCalled()
 })
 
 it('has the thread reload when it is next open, for a reply that saved after the reader left it', async () => {

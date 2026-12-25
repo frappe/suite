@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import init from '@ironcalc/wasm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -20,6 +21,24 @@ it('loads the plain engine in a browser that cannot unpack the small one', async
 
   expect(fetcher).not.toHaveBeenCalled()
   expect(init).toHaveBeenCalledWith()
+})
+
+it('unpacks the small engine, and takes the plain one if that does not start', async () => {
+  vi.stubGlobal('fetch', async () => new Response(gzipSync('engine bytes')))
+  let unpacked: string | undefined
+  vi.mocked(init).mockImplementationOnce(async (source) => {
+    // SAFETY: loadEngine hands init a Response under this name.
+    const { module_or_path } = source as { module_or_path: Response }
+    expect(module_or_path.headers.get('Content-Type')).toBe('application/wasm')
+    unpacked = await module_or_path.text()
+    throw new Error('streaming is broken here')
+  })
+  const { loadEngine } = await import('./load-engine')
+
+  await loadEngine()
+
+  expect(unpacked).toBe('engine bytes')
+  expect(init).toHaveBeenLastCalledWith()
 })
 
 it('downloads the engine once, and again after a failed download', async () => {

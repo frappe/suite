@@ -22,5 +22,5 @@ async function startEngine(): Promise<InitOutput> {
   }
   const engine = answer.body.pipeThrough(new DecompressionStream('gzip'))
   const headers = { 'Content-Type': 'application/wasm' }
-  return init({ module_or_path: new Response(engine, { headers }) })
+  return init({ module_or_path: new Response(engine, { headers }) }).catch(() => init())
 }

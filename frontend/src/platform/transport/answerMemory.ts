@@ -50,7 +50,7 @@ export function rememberAnswers(maxCharacters = MAX_CHARACTERS): AnswerMemory {
 
         const etag = response?.status === 200 ? response.headers.get('ETag') : null
         if (!etag) {
-          if (isNewest()) forget(url)
+          if (isNewest() || answers.get(url) === known) forget(url)
           return response
         }
         const text = await response.text()
