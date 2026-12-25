@@ -10,7 +10,7 @@ const slots = [
   { name: 'box', unified: 4, drive: 3.5, meet: 3.5, start: 48 },
 ]
 const mail = readFileSync(path.join(temp, 'changed'), 'utf8').split('\n').some((file) => /^(suite\/(mail|calendar|suite_core)\/|pyproject\.toml|\.github\/)/.test(file))
-if (mail) slots.pop()
+slots.pop()
 
 const seconds = {}
 for (const [suite, folder] of Object.entries(folders)) {

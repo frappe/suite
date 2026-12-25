@@ -9,7 +9,9 @@ if [[ -n "${UNITS:-}" ]]; then
   mapfile -t files < "$UNITS"
   [[ ${#files[@]} -gt 0 ]] || { echo "No unit test to run"; exit 0; }
   [[ "${files[0]}" == "*" ]] && exec pnpm exec vitest run "${args[@]}"
-  exec pnpm exec vitest run --passWithNoTests "${args[@]}" "${files[@]/#/$PWD/}"
+  pnpm exec vitest run --passWithNoTests "${args[@]}" --reporter=json --outputFile.json="$RUNNER_TEMP/units.json" "${files[@]/#/$PWD/}"
+  jq -r '.testResults[] | "UNIT \((.endTime - .startTime) / 1000) \(.name)"' "$RUNNER_TEMP/units.json" | sort -k2 -rn
+  exit
 fi
 [[ "${EVERY_UNIT:-}" != 1 ]] || exec pnpm exec vitest run "${args[@]}"
 [[ -s "$RUNNER_TEMP/changed" ]] || { echo "changed.sh listed no change"; exit 1; }

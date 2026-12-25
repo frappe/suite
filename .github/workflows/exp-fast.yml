@@ -35,7 +35,7 @@ jobs:
         run: node .github/scripts/ci/impact/affected.mjs
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: python_tools ruff ci_scripts dependencies semgrep
+          CHECKS: python_tools ruff ci_scripts dependencies
 
   types:
     name: Types
@@ -75,10 +75,7 @@ jobs:
               restore-keys: checks-
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: oxlint eslint untranslated formatting policy bundle_budget typecheck_sheets typecheck_e2e
-      - run: |
-          node --test 'realtime/*.test.js'
-          for workspace in root e2e; do pnpm knip:$workspace || [[ $? == 1 ]]; done
+          CHECKS: oxlint eslint untranslated formatting policy bundle_budget typecheck_sheets typecheck_e2e realtime_tests knip
 
   units:
     name: Frontend tests
@@ -112,30 +109,33 @@ jobs:
               key: ${{ steps.keys.outputs.sqlite_site }}
           - uses: actions/cache@v6
             with:
-              path: .mypy_cache
-              key: mypy-${{ github.run_id }}
-              restore-keys: mypy-
+              path: ~/.cache/suite-bundles
+              key: ${{ steps.keys.outputs.exact_bundles }}
       - run: bash .github/scripts/ci/backend.sh
-      - parallel:
-          - name: Tests
-            working-directory: /home/runner/pilot/benches/frappe-bench
-            run: |
-              only="$RUNNER_TEMP/only-backend"
-              modules="$RUNNER_TEMP/modules"
-              if [[ "$(jq .all "$only")" == true ]]; then selection=()
-              else
-                # A module without a record always runs.
-                (cd apps/suite && git grep -lE 'def test_' -- 'suite/**/test_*.py') | sed 's#/#.#g; s#\.py$##' | sort > "$RUNNER_TEMP/every"
-                { jq -r '.tests[]' "$only"; jq -r '.recorded[]' "$only" | sort | comm -23 "$RUNNER_TEMP/every" -; } | sort -u | comm -12 - "$RUNNER_TEMP/every" > "$modules"
-                wc -l "$modules"
-                selection=(--module-list-path "$modules")
-              fi
-              pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1 \
-                --timings-path "$GITHUB_WORKSPACE/.github/scripts/ci/impact/seconds-backend.json" ${selection[@]+"${selection[@]}"}
-          - name: Checks
-            run: bash .github/scripts/ci/backend-checks.sh 1/1
-            env:
-              SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}
+      - name: Tests
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          only="$RUNNER_TEMP/only-backend"
+          modules="$RUNNER_TEMP/modules"
+          if [[ "$(jq .all "$only")" == true ]]; then selection=()
+          else
+            # A module without a record always runs.
+            (cd apps/suite && git grep -lE 'def test_' -- 'suite/**/test_*.py') | sed 's#/#.#g; s#\.py$##' | sort > "$RUNNER_TEMP/every"
+            { jq -r '.tests[]' "$only"; jq -r '.recorded[]' "$only" | sort | comm -23 "$RUNNER_TEMP/every" -; } | sort -u | comm -12 - "$RUNNER_TEMP/every" > "$modules"
+            wc -l "$modules"
+            selection=(--module-list-path "$modules")
+          fi
+          pilot frappe --site test_site run-tests --app suite --workers 10 --retries 1 \
+            --timings-path "$GITHUB_WORKSPACE/.github/scripts/ci/impact/seconds-backend.json" ${selection[@]+"${selection[@]}"}
+      - id: slot
+        run: node .github/scripts/ci/impact/slot.mjs box >> "$GITHUB_OUTPUT"
+      # The mail tests have the box that otherwise runs these.
+      - if: ${{ !cancelled() && steps.slot.outputs.mail }}
+        run: |
+          CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh
+          bash .github/scripts/ci/backend-checks.sh 1/1
+        env:
+          SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}
 
   build:
     name: Build and E2E
@@ -153,14 +153,21 @@ jobs:
       - parallel:
           - run: bash .github/scripts/ci/install-node-modules.sh && bash .github/scripts/ci/share-build.sh
           - &seed
-            if: steps.slot.outputs.suite || matrix.warm
-            uses: actions/cache@v6
+            id: seed
+            if: steps.slot.outputs.suite
+            uses: actions/cache/restore@v6
             with:
               path: ~/pilot
-              key: bench-seed-v1-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
+              key: bench-seed-v2-${{ runner.arch }}-${{ hashFiles('.github/scripts/ci/seed.sh', 'e2e/yarn.lock') }}
       - &bench
         if: steps.slot.outputs.suite
         run: "[[ -d ~/pilot ]] || bash .github/scripts/ci/seed.sh"
+      - &save-bench
+        if: steps.slot.outputs.suite && steps.seed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pilot
+          key: ${{ steps.seed.outputs.cache-primary-key }}
       - &keys
         id: keys
         if: steps.slot.outputs.suite || steps.slot.outputs.mail
@@ -209,6 +216,7 @@ jobs:
       - *slot
       - *seed
       - *bench
+      - *save-bench
       - *keys
       - *caches
       - *e2e
@@ -231,3 +239,19 @@ jobs:
       - *e2e
       - if: steps.slot.outputs.mail
         run: bash .github/scripts/ci/mail.sh
+      - id: site-keys
+        run: bash .github/scripts/ci/site-keys.sh >> "$GITHUB_OUTPUT"
+      - id: site
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/suite-sqlite-site
+          key: ${{ steps.site-keys.outputs.sqlite_site }}
+      - name: Backend checks and Semgrep
+        if: ${{ !steps.slot.outputs.suite && !steps.slot.outputs.mail }}
+        run: |
+          CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh & semgrep=$!
+          bash .github/scripts/ci/backend.sh checks
+          bash .github/scripts/ci/backend-checks.sh 1/1
+          wait $semgrep
+        env:
+          SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}

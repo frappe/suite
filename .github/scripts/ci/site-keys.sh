@@ -14,5 +14,6 @@ echo "mariadb=mariadb-v1-10.6-$(uname -m)-$scripts"
 echo "frappe_site=frappe-site-v1-$frappe-$scripts"
 echo "sites=bench-sites-v1-${1:-suite}-$(uname -m)-$frappe-$scripts-$suite"
 echo "sqlite_site=sqlite-site-v2-$frappe-$suite"
+echo "exact_bundles=bundles-v2-$(node "$(dirname "$0")/impact/bundle-files.mjs" | xargs -d '\n' git ls-files -s -- | sha256sum | cut -c1-16)"
 echo "bundles=bundles-v1-$(git ls-files -s frontend package.json pnpm-lock.yaml pnpm-workspace.yaml 'vite*.config.ts' 'tsconfig*.json' \
   scripts 'suite/*/content/converter-version.json' ':(exclude,glob)frontend/**/*.test.*' | sha256sum | cut -c1-16)"

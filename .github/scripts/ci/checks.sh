@@ -21,14 +21,15 @@ eslint() { settled oxlint; node scripts/lint.mjs; }
 untranslated() { pnpm check:untranslated; }
 formatting() { pnpm format:check; }
 policy() {
-  pnpm check:meet-types
-  node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs
-  pnpm test:anti-slop
-  pnpm check:contract
-  pnpm check:import-boundaries
-  pnpm test:coverage-reporting
-  pnpm check:comments
+  local each running=()
+  for each in "pnpm check:meet-types" "node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs" \
+    "pnpm test:anti-slop" "pnpm check:contract" "pnpm check:import-boundaries" "pnpm test:coverage-reporting" "pnpm check:comments"; do
+    $each & running+=($!)
+  done
+  for each in "${running[@]}"; do wait "$each"; done
 }
+realtime_tests() { node --test 'realtime/*.test.js'; }
+knip() { local workspace; for workspace in root e2e; do pnpm knip:$workspace || [[ $? == 1 ]]; done; }
 build() { bash "$here/share-build.sh"; }
 # The E2E tests load fewer, larger chunks than production does, so the budget needs a build of its own.
 bundle_budget() {
@@ -38,26 +39,35 @@ bundle_budget() {
 python_tools() {
   command -v uv > /dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh > /dev/null; PATH="$HOME/.local/bin:$PATH"; }
   uv venv --quiet --python 3.14 "$tools"
-  uv pip install --quiet --python "$tools/bin/python" semgrep pip-audit "ruff==0.12.3" "coverage~=7.14.1"
-  git clone --quiet --depth 1 https://github.com/frappe/semgrep-rules.git "$rules"
+  uv pip install --quiet --python "$tools/bin/python" pip-audit "ruff==0.12.3" "coverage~=7.14.1"
+}
+semgrep_tools() {
+  uv venv --quiet --python 3.14 "$tools-semgrep" & git clone --quiet --depth 1 https://github.com/frappe/semgrep-rules.git "$rules"
+  wait
+  uv pip install --quiet --python "$tools-semgrep/bin/python" semgrep
 }
 ruff() { "$tools/bin/ruff" format --check .; "$tools/bin/ruff" check .; }
 ci_scripts() { "$tools/bin/python" -m unittest discover .github/scripts -p 'test_*.py'; }
 # The audit refuses to cache under a home directory that others can write, as the box's is.
-dependencies() { chmod go-w "$HOME"; "$tools/bin/pip-audit" --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .; }
+dependencies() {
+  chmod go-w "$HOME"
+  uv pip compile --quiet --python "$tools/bin/python" pyproject.toml --output-file "$RUNNER_TEMP/requirements.txt" > /dev/null
+  "$tools/bin/pip-audit" --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 --no-deps --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
+}
 semgrep() {
   local files
   changed_files '\.(py|html|css|json|ya?ml|[cm]?[jt]sx?|vue)$' > "$RUNNER_TEMP/semgrep-files"
   mapfile -t files < "$RUNNER_TEMP/semgrep-files"
   [[ ${#files[@]} -gt 0 ]] || return 0
-  PATH="$tools/bin:$PATH" "$tools/bin/semgrep" scan --config "$rules/rules" --config r/python.lang.correctness "${files[@]}"
+  PATH="$tools-semgrep/bin:$PATH" "$tools-semgrep/bin/semgrep" scan --config "$rules/rules" --config r/python.lang.correctness "${files[@]}"
 }
 
 # CHECKS names the ones to run, for a run that spreads them over jobs.
 if [[ -n "${CHECKS:-}" ]]; then
   for name in $CHECKS; do
     case "$name" in
-      ruff | ci_scripts | dependencies | semgrep) task "$name" python_tools ;;
+      ruff | ci_scripts | dependencies) task "$name" python_tools ;;
+      semgrep) task "$name" semgrep_tools ;;
       *) task "$name" ;;
     esac
   done
@@ -75,7 +85,9 @@ fi
 TASKS_NICE=10
 if [[ "${PYTHON:-}" == 1 ]]; then
   task python_tools
-  for name in ruff ci_scripts dependencies semgrep; do task "$name" python_tools; done
+  for name in ruff ci_scripts dependencies; do task "$name" python_tools; done
+  task semgrep_tools
+  task semgrep semgrep_tools
 fi
 if [[ "${FRONTEND:-}" == 1 ]]; then
   for name in typecheck_sheets typecheck_e2e oxlint eslint untranslated formatting policy; do task "$name"; done

@@ -46,6 +46,11 @@ bundles() {
     tar -czf "$bundle_cache/bundles.tar.gz" suite/*/content/dist
   else
     tar -xzf "$bundle_cache/bundles.tar.gz"
+    return
+  fi
+  if [[ -n "${BUNDLES_FROM_BUILD:-}" ]]; then
+    mkdir -p "$bundle_cache"
+    tar -czf "$bundle_cache/bundles.tar.gz" suite/*/content/dist
   fi
 }
 
@@ -78,6 +83,7 @@ task suite frappe_head
 task queues system
 if [[ "${1:-}" == checks ]]; then
   task yjs_package suite
+  [[ "${SITE_INSTALLED:-}" != 1 ]] || task new_site suite queues
 else
   task bundles suite
   task new_site suite queues
