@@ -17,14 +17,16 @@ if [[ "$suite" == meet ]]; then
   export BROWSERS= MEET_E2E_BACKEND=flock E2E_CHEAP_VIDEO=1 FLOCK_URL=http://127.0.0.1:7880
   config="$(jq -c '. + {suite_cloud_url: "https://e2e.suite.local", suite_cloud_tenant: "suite.localhost", suite_cloud_secret: "e2e"}' <<< "$config")"
 fi
+# Our box has Chrome, and takes ten seconds to download the shell.
+if [[ -n "${E2E_ONLY:-}" ]] && ! [[ -d "$HOME/pilot/.ci/browsers" ]]; then export BROWSERS=; fi
 SITE_CONFIG="$config" bash "$here/bench-up.sh"
 
 export BASE_URL=$origin BENCH_WEB_URL=$origin BENCH_SITE=suite.localhost CI=true
 export BENCH_PATH="$HOME/pilot/benches/frappe-bench"
 if [[ "$suite" != meet ]]; then
   # The shell is a third cheaper than Chrome, but has no H264, which calls need.
-  E2E_CHROME_PATH="$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)"
-  export E2E_CHROME_PATH
+  E2E_CHROME_PATH="$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome-headless-shell -o -name headless_shell \) 2> /dev/null | head -1 || true)"
+  if [[ -n "$E2E_CHROME_PATH" ]]; then export E2E_CHROME_PATH; else unset E2E_CHROME_PATH; fi
   (cd "$BENCH_PATH/sites" && ../env/bin/python -m frappe.utils.bench_helper frappe --site suite.localhost execute suite.api.account.mark_onboarded)
 fi
 cd "$GITHUB_WORKSPACE/e2e"

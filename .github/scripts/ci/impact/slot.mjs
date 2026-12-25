@@ -10,7 +10,9 @@ const slots = [
   { name: 'arm', unified: 2, drive: 2, start: 52 },
 ]
 const checksSlot = 'x64-2'
-const mail = readFileSync(path.join(temp, 'changed'), 'utf8').split('\n').some((file) => /^(suite\/(mail|calendar|suite_core)\/|pyproject\.toml|\.github\/)/.test(file))
+const changed = readFileSync(path.join(temp, 'changed'), 'utf8').split('\n')
+const backend = changed.some((file) => /^(suite\/|skills\/|pyproject\.toml|\.coveragerc|\.github\/)/.test(file))
+const mail = changed.some((file) => /^(suite\/(mail|calendar|suite_core)\/|pyproject\.toml|\.github\/)/.test(file))
 if (mail) slots.shift()
 
 const seconds = {}
@@ -42,7 +44,7 @@ const share = (open) => {
 }
 const spare = share(slots.filter(({ name }) => name !== checksSlot))
 const whole = share(slots)
-const checksHere = spare.end <= 58 || spare.end <= whole.end + 5
+const checksHere = backend && (spare.end <= 58 || spare.end <= whole.end + 5)
 const { chosen, open } = checksHere ? spare : whole
 const index = open.findIndex(({ name }) => name === process.argv[2])
 const suite = chosen[index]
@@ -52,7 +54,7 @@ if (suite) {
   console.log(`suite=${suite}\nshard=${taking.indexOf(open[index]) + 1}/${taking.map((one) => `${one[suite]}@${(one.start - first) * one[suite]}`).join(',')}`)
 }
 if (mail && process.argv[2] === 'box') console.log('mail=1')
-if (process.argv[2] === (checksHere ? checksSlot : 'backend')) console.log('checks=1')
+if (backend && process.argv[2] === (checksHere ? checksSlot : 'backend')) console.log('checks=1')
 const lintSlot = 'x64-1'
 if (process.argv[2] === (chosen[open.findIndex(({ name }) => name === lintSlot)] ? 'types' : lintSlot)) console.log('lint=1')
 console.error(seconds, chosen, checksHere)

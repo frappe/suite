@@ -73,7 +73,7 @@ jobs:
       - run: bash .github/scripts/ci/install-node-modules.sh
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: policy bundle_budget typecheck_e2e knip
+          CHECKS: policy bundle_budget typecheck_e2e
 
   units:
     name: Frontend tests
@@ -130,7 +130,6 @@ jobs:
       # Where the E2E tests need every runner, these have none of their own.
       - if: ${{ !cancelled() && steps.slot.outputs.checks }}
         run: |
-          CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh
           bash .github/scripts/ci/backend-checks.sh 1/1
         env:
           SITE_INSTALLED: "1"
@@ -199,6 +198,8 @@ jobs:
         run: E2E_ONLY="$RUNNER_TEMP/only-${{ steps.slot.outputs.suite }}" bash .github/scripts/ci/e2e.sh ${{ steps.slot.outputs.suite }} ${{ steps.slot.outputs.shard }}
         env:
           E2E_PROJECTS: ${{ steps.slot.outputs.suite == 'meet' && 'chromium' || '' }}
+      - if: ${{ !cancelled() }}
+        run: CHECKS="semgrep_tools semgrep knip" bash .github/scripts/ci/checks.sh
 
   e2e:
     name: E2E ${{ matrix.slot }}
@@ -230,13 +231,11 @@ jobs:
         with:
           path: ~/.cache/suite-sqlite-site
           key: ${{ steps.keys.outputs.sqlite_site }}
-      - name: Backend checks and Semgrep
+      - name: Backend checks
         if: steps.slot.outputs.checks
         run: |
-          CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh & semgrep=$!
           bash .github/scripts/ci/backend.sh checks
           bash .github/scripts/ci/backend-checks.sh 1/1
-          wait $semgrep
         env:
           SITE_INSTALLED: "1"
 
