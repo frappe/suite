@@ -144,7 +144,7 @@
    "set_only_once": 1
   },
   {
-   "depends_on": "eval:!doc.__islocal && [\"IMAP\", \"Maildir\", \"Takeout\"].includes(doc.source)",
+   "depends_on": "eval:!doc.__islocal && [\"IMAP\", \"Maildir\", \"Takeout\"].includes(doc.source) && [\"Queued\", \"In Progress\"].includes(doc.status)",
    "fieldname": "section_messages",
    "fieldtype": "Section Break",
    "label": "Message Progress"
@@ -333,7 +333,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 18:00:00.000000",
+ "modified": "2026-12-25 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Provider Import",
