@@ -10,10 +10,9 @@ files were last in the repository at commit f40ff56774, in `suite/public/drive/f
 `inter` reads the interface font from the installed frappe-ui, and writes `frontend/src/platform/fonts/`.
 `vite.config.ts` puts its `inter.css` in place of frappe-ui's own. Run it again when frappe-ui updates Inter.
 
-Every character of a source font lands in exactly one file: the first script that lists it. A browser
-applies kerning and places accents only within one file, so a Writer face keeps the letters of European
-languages and Vietnamese together with basic Latin. The interface, which loads on every page, keeps basic
-Latin apart because it is a third smaller.
+Every character of a source font lands in exactly one file: the first of `SCRIPTS` that lists it. A browser
+applies kerning and places accents only within one file, so the letters of European languages and
+Vietnamese stay together with basic Latin. Inter keeps the characters frappe-ui's own rules use it for.
 
 Writer faces keep the OpenType features a browser applies by itself, and lose the ones only CSS turns
 on (small capitals, alternates), which Writer has no control for. Inter keeps them all, because the
@@ -35,18 +34,18 @@ WRITER_CSS = ROOT / "frontend/src/apps/writer/styles/fontFaces.css"
 INTER_SOURCE = ROOT / "node_modules/frappe-ui/src/fonts/Inter"
 INTER_FONTS = ROOT / "frontend/src/platform/fonts"
 
-LATIN = "0000-00FF 0131 0152-0153 02BB-02BC 02C6 02DA 02DC 2000-200B 2010-2027 202F-205F 20A0-20BF 2122 2191 2193 2212 2215"
-EUROPEAN = "0100-017F 01A0-01A1 01AF-01B0 0218-021B 0300-036F 1E80-1E85 1E9E 1EA0-1EF9"
-OTHER_SCRIPTS = {
+SCRIPTS = {
+    "latin": (
+        "0000-017F 01A0-01A1 01AF-01B0 0218-021B 02BB-02BC 02C6 02DA 02DC 0300-036F 1E80-1E85 1E9E 1EA0-1EF9 "
+        "2000-200B 2010-2027 202F-205F 20A0-20BF 2122 2191 2193 2212 2215"
+    ),
     "latin-ext": "0180-02FF 1D00-1DBF 1E00-1EFF 2C60-2C7F A720-A7FF AB30-AB6F",
     "cyrillic": "0400-045F 0490-04FF 2116",
     "greek": "0370-03FF",
     "cyrillic-ext": "0460-052F 1C80-1C8F 2DE0-2DFF A640-A69F",
     "greek-ext": "1F00-1FFF",
 }
-WRITER_SCRIPTS = {"latin": f"{LATIN} {EUROPEAN}", **OTHER_SCRIPTS}
-INTER_SCRIPTS = {"latin": LATIN, "european": EUROPEAN, **OTHER_SCRIPTS}
-INTER_USES = "0000-05FF 0700-1FFF 2000-200B 2010-2027 202F-205F 20A0-20BF 2C00-2FFF"
+FRAPPE_UI_INTER = "0000-05FF 0700-1FFF 2000-200B 2010-2027 202F-205F 20A0-20BF 2C00-2FFF 4E00-9FFF AC00-D7AF"
 REST = "other"
 
 
@@ -80,10 +79,10 @@ def codepoints(ranges: str) -> set[int]:
     return found
 
 
-def by_script(characters: set[int], scripts: dict[str, str]) -> dict[str, set[int]]:
+def by_script(characters: set[int]) -> dict[str, set[int]]:
     left = set(characters)
     split = {}
-    for script, ranges in scripts.items():
+    for script, ranges in SCRIPTS.items():
         split[script] = left & codepoints(ranges)
         left -= split[script]
     split[REST] = left
@@ -141,7 +140,7 @@ def write_face(sources: Path, path: str, weight: str) -> list[str]:
     stem = folder.replace("_", "") + ("-Italic" if style == "italic" else "")
     (WRITER_FONTS / folder).mkdir(parents=True, exist_ok=True)
     rules = []
-    for script, found in by_script(characters, WRITER_SCRIPTS).items():
+    for script, found in by_script(characters).items():
         target = f"{folder}/{stem}-{script}.woff2"
         (WRITER_FONTS / target).write_bytes(subset(source, found, every_feature=False))
         url = f"/assets/suite/drive/fonts/{target}"
@@ -160,8 +159,8 @@ def write_inter() -> None:
     rules = []
     for name, style in (("Inter", "normal"), ("Inter-Italic", "italic")):
         source = (INTER_SOURCE / f"{name}.var.woff2").read_bytes()
-        characters = set(TTFont(io.BytesIO(source)).getBestCmap()) & codepoints(INTER_USES)
-        for script, found in by_script(characters, INTER_SCRIPTS).items():
+        characters = set(TTFont(io.BytesIO(source)).getBestCmap()) & codepoints(FRAPPE_UI_INTER)
+        for script, found in by_script(characters).items():
             target = f"{name}-{script}.woff2"
             (INTER_FONTS / target).write_bytes(subset(source, found, every_feature=True))
             for family in ("InterVar", "Inter"):
