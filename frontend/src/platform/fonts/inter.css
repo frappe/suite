@@ -1,0 +1,40 @@
+@font-face {
+  font-family: 'InterVar';
+  src: url('./Inter-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+2010-2027,
+    U+202F-205F, U+20A0-20BF;
+}
+@font-face {
+  font-family: 'InterVar';
+  src: url('./Inter-Italic-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+2010-2027,
+    U+202F-205F, U+20A0-20BF;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('./Inter-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+2010-2027,
+    U+202F-205F, U+20A0-20BF;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('./Inter-Italic-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+2010-2027,
+    U+202F-205F, U+20A0-20BF;
+}

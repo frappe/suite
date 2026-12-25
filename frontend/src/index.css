@@ -1,4 +1,5 @@
 @import 'frappe-ui/style.css';
+@import './platform/fonts/inter.css';
 
 html,
 body,
