@@ -53,3 +53,10 @@ class ProviderImport(Document):
         from suite.mail.provider_import.transfer import forget_source
 
         forget_source(self.name)
+
+
+def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
+    """An import is written only as it is made: the desk needs write to fill in a new one, and the
+    job alone changes it afterwards."""
+
+    return ptype != "write" or doc.is_new()

@@ -161,6 +161,7 @@ has_permission = {
     "Mailbox": "suite.mail.doctype.mailbox.mailbox.has_permission",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.has_permission",
     "Participant Identity": "suite.mail.doctype.participant_identity.participant_identity.has_permission",
+    "Provider Import": "suite.mail.doctype.provider_import.provider_import.has_permission",
     "Push Subscription": "suite.mail.doctype.push_subscription.push_subscription.has_permission",
     "Quota": "suite.mail.doctype.quota.quota.has_permission",
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.has_permission",

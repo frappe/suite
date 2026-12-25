@@ -356,6 +356,8 @@ class TestProviderImport(IntegrationTestCase):
         provider_import.run(doc.name)
         self.assertEqual(self.row(doc.name)["status"], "Completed")
         self.assertEqual(self.read.call_args.args[1], "gmail-app-password")
+        self.assertTrue(frappe.has_permission(DOCTYPE, "write"))
+        self.assertTrue(frappe.has_permission(DOCTYPE, "write", doc=frappe.new_doc(DOCTYPE)))
         self.assertFalse(frappe.has_permission(DOCTYPE, "write", doc=doc.name))
 
         file_url = self.upload({"Takeout/c.vcf": b"BEGIN:VCARD"}, owner=manager)
