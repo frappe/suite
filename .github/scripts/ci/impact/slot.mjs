@@ -4,10 +4,10 @@ import path from 'node:path'
 const temp = process.env.RUNNER_TEMP
 const folders = { unified: 'unified-frontend', drive: 'drive-backed-apps', meet: 'meet' }
 const slots = [
-  { name: 'box', unified: 4, drive: 3.5, meet: 3.5, start: 36 },
-  { name: 'x64-1', unified: 1.8, drive: 1.8, meet: 1.8, start: 36 },
-  { name: 'x64-2', unified: 1.8, drive: 1.8, meet: 1.8, start: 36 },
-  { name: 'arm', unified: 2.4, drive: 2.4, start: 48 },
+  { name: 'box', unified: 5.5, drive: 4.5, meet: 4, start: 36 },
+  { name: 'x64-1', unified: 1.5, drive: 1.5, meet: 1.5, start: 40 },
+  { name: 'x64-2', unified: 1.5, drive: 1.5, meet: 1.5, start: 40 },
+  { name: 'arm', unified: 2, drive: 2, start: 52 },
 ]
 const checksSlot = 'x64-2'
 const mail = readFileSync(path.join(temp, 'changed'), 'utf8').split('\n').some((file) => /^(suite\/(mail|calendar|suite_core)\/|pyproject\.toml|\.github\/)/.test(file))
@@ -42,7 +42,7 @@ const share = (open) => {
 }
 const spare = share(slots.filter(({ name }) => name !== checksSlot))
 const whole = share(slots)
-const checksHere = spare.end <= 55 || spare.end <= whole.end + 5
+const checksHere = spare.end <= 58 || spare.end <= whole.end + 5
 const { chosen, open } = checksHere ? spare : whole
 const index = open.findIndex(({ name }) => name === process.argv[2])
 const suite = chosen[index]

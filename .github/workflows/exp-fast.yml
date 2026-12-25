@@ -46,9 +46,14 @@ jobs:
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
+          - uses: actions/cache@v6
+            with:
+              path: .cache
+              key: checks-box-${{ github.run_id }}
+              restore-keys: checks-box-
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: typecheck
+          CHECKS: typecheck oxlint eslint formatting untranslated
           TYPECHECK_SHARES: "3"
           TYPECHECK_CHANGED: ${{ runner.temp }}/changed
 
@@ -60,16 +65,10 @@ jobs:
       - *checkout
       - &node
         run: ls -d "$RUNNER_TOOL_CACHE"/node/24.*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-      - parallel:
-          - run: bash .github/scripts/ci/install-node-modules.sh
-          - uses: actions/cache@v6
-            with:
-              path: .cache
-              key: checks-${{ runner.os }}-hosted-${{ github.run_id }}
-              restore-keys: checks-${{ runner.os }}-hosted-
+      - run: bash .github/scripts/ci/install-node-modules.sh
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: oxlint eslint untranslated formatting policy bundle_budget typecheck_sheets typecheck_e2e knip
+          CHECKS: policy bundle_budget typecheck_sheets typecheck_e2e knip
 
   units:
     name: Frontend tests
@@ -129,7 +128,7 @@ jobs:
           CHECKS="semgrep_tools semgrep" bash .github/scripts/ci/checks.sh
           bash .github/scripts/ci/backend-checks.sh 1/1
         env:
-          SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}
+          SITE_INSTALLED: "1"
 
   build:
     name: Build and E2E
@@ -218,7 +217,7 @@ jobs:
       - *e2e
       - id: site
         if: steps.slot.outputs.checks
-        uses: actions/cache/restore@v6
+        uses: actions/cache@v6
         with:
           path: ~/.cache/suite-sqlite-site
           key: ${{ steps.keys.outputs.sqlite_site }}
@@ -230,7 +229,7 @@ jobs:
           bash .github/scripts/ci/backend-checks.sh 1/1
           wait $semgrep
         env:
-          SITE_INSTALLED: ${{ steps.site.outputs.cache-hit == 'true' && '1' || '' }}
+          SITE_INSTALLED: "1"
 
   box:
     name: E2E box or mail

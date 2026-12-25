@@ -83,7 +83,7 @@ task suite frappe_head
 task queues system
 if [[ "${1:-}" == checks ]]; then
   task yjs_package suite
-  [[ "${SITE_INSTALLED:-}" != 1 ]] || task new_site suite queues
+  task new_site suite queues
 else
   task bundles suite
   task new_site suite queues

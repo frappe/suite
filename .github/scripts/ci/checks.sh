@@ -36,12 +36,17 @@ bundle_budget() {
   SUITE_SOURCEMAP=0 SUITE_BUILD_MANIFEST=.vite/bundle-budget-manifest.json pnpm build
   pnpm check:bundle-budget --built
 }
+ensure_uv() {
+  PATH="$HOME/pilot/.ci/bin:$HOME/.local/bin:$PATH"
+  command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh > /dev/null
+}
 python_tools() {
-  command -v uv > /dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh > /dev/null; PATH="$HOME/.local/bin:$PATH"; }
+  ensure_uv
   uv venv --quiet --python 3.14 "$tools"
   uv pip install --quiet --python "$tools/bin/python" pip-audit "ruff==0.12.3" "coverage~=7.14.1"
 }
 semgrep_tools() {
+  ensure_uv
   uv venv --quiet --python 3.14 "$tools-semgrep" & git clone --quiet --depth 1 https://github.com/frappe/semgrep-rules.git "$rules"
   wait
   uv pip install --quiet --python "$tools-semgrep/bin/python" semgrep
@@ -51,6 +56,7 @@ ci_scripts() { "$tools/bin/python" -m unittest discover .github/scripts -p 'test
 # The audit refuses to cache under a home directory that others can write, as the box's is.
 dependencies() {
   chmod go-w "$HOME"
+  ensure_uv
   uv pip compile --quiet --python "$tools/bin/python" pyproject.toml --output-file "$RUNNER_TEMP/requirements.txt" > /dev/null
   "$tools/bin/pip-audit" --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 --no-deps --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
 }

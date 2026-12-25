@@ -24,7 +24,7 @@ yjs() {
 }
 
 install_and_contracts() {
-  # With SITE_INSTALLED=1 nothing that an install reads has changed, so the site that the cache had serves for the contracts.
+  # With SITE_INSTALLED=1 backend.sh made the site, or had it from a cache whose key is everything that an install reads.
   if [[ "${SITE_INSTALLED:-}" == 1 ]]; then site=test_site; else install; fi
   contracts
 }
