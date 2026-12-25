@@ -54,10 +54,10 @@ vi.mock('frappe-ui', () => ({
       options: { type: Array, default: undefined },
     },
     emits: ['update:modelValue'],
-    setup: (props, { emit }) => {
+    setup: (props, { emit, slots }) => {
       return () => {
         state.options[props.label] = props.options
-        return h('input', {
+        const input = h('input', {
           'aria-label': props.label,
           value: props.modelValue,
           onInput: (event: Event) => {
@@ -65,6 +65,7 @@ vi.mock('frappe-ui', () => ({
               emit('update:modelValue', event.target.value)
           },
         })
+        return slots.description ? [input, h('p', slots.description())] : input
       }
     },
   }),
@@ -187,6 +188,17 @@ it('starts an import from a named provider without sending a server of its own',
   )
   expect(icons).toEqual([GmailLogo, ICloudLogo, YahooLogo, 'lucide-server'])
   expect(button(root, 'Start import').disabled).toBe(true)
+  const guide = () => root.querySelector('a[target="_blank"]')?.getAttribute('href')
+  expect(guide()).toBe('https://support.google.com/accounts/answer/185833')
+  for (const [provider, href] of [
+    ['iCloud', 'https://support.apple.com/en-us/102654'],
+    ['Yahoo', 'https://help.yahoo.com/kb/SLN15241.html'],
+    ['Other', undefined],
+    ['Gmail', 'https://support.google.com/accounts/answer/185833'],
+  ]) {
+    await type(root, 'Import from', provider ?? '')
+    expect(guide()).toBe(href)
+  }
 
   await type(root, 'Email address', 'leo@gmail.com')
   await type(root, 'App password', 'abcd efgh ijkl mnop')

@@ -70,12 +70,24 @@
         v-if="takesPassword"
         v-model="source.password"
         :label="__('App password')"
-        :description="passwordHelp"
         type="password"
         variant="outline"
         autocomplete="off"
         :required="!canResume"
-      />
+      >
+        <template #description>
+          {{ passwordHelp }}
+          <a
+            v-if="passwordGuide"
+            class="text-ink-blue-link hover:underline"
+            :href="passwordGuide"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ __('How to create one') }}
+          </a>
+        </template>
+      </FormControl>
       <ErrorMessage :message="failure" />
     </template>
     <SettingsDialogActions v-if="!isUnavailable">
@@ -331,15 +343,31 @@ function nextText(row: Row, next: { retried: string; resumed: string; restarted:
   return row.can_resume ? next.resumed : next.restarted
 }
 
+const PASSWORD_GUIDES: Partial<Record<Source['provider'], string>> = {
+  Gmail: 'https://support.google.com/accounts/answer/185833',
+  iCloud: 'https://support.apple.com/en-us/102654',
+  Yahoo: 'https://help.yahoo.com/kb/SLN15241.html',
+}
 const passwordHelp = computed(() => {
   if (canResume.value && needsPassword.value) return __('Enter it again, or a new one.')
   if (canResume.value) return __('Only needed if it has changed.')
   if (source.provider === 'Gmail')
     return __(
-      'Not your Google password: create an app password in your Google Account, under Security.',
+      'Not your Google password. Turn on 2-Step Verification, then create an app password in your Google Account under Security.',
+    )
+  if (source.provider === 'iCloud')
+    return __(
+      'Not your Apple Account password. Sign in at account.apple.com, open Sign-In and Security, then App-Specific Passwords.',
+    )
+  if (source.provider === 'Yahoo')
+    return __(
+      'Not your Yahoo password. Open Account Security in your Yahoo account, then Generate app password.',
     )
   return __('A password made for other apps, not the one you sign in with.')
 })
+const passwordGuide = computed(() =>
+  canResume.value || isFile.value ? undefined : PASSWORD_GUIDES[source.provider],
+)
 
 async function start() {
   await startImport.run(
