@@ -14,7 +14,8 @@ changed_files() { grep -E "$1" "$changed" | while IFS= read -r file; do if [[ -f
 
 typecheck() { node scripts/typecheck.mjs; }
 typecheck_sheets() { pnpm typecheck:sheets; }
-typecheck_e2e() { cd e2e; yarn install --frozen-lockfile --non-interactive; yarn typecheck; }
+e2e_packages() { cd e2e; yarn install --frozen-lockfile --non-interactive; }
+typecheck_e2e() { e2e_packages; yarn typecheck; }
 oxlint() { pnpm exec oxlint --threads=4 --quiet .; }
 # Without its cache it takes 3 GB, which beside oxlint's 2 GB comes close to what the box gives a runner.
 eslint() { settled oxlint; node scripts/lint.mjs; }
@@ -74,6 +75,8 @@ if [[ -n "${CHECKS:-}" ]]; then
     case "$name" in
       ruff | ci_scripts | dependencies) task "$name" python_tools ;;
       semgrep) task "$name" semgrep_tools ;;
+      # It reads the types that the E2E suites' configuration names.
+      oxlint) task e2e_packages; task oxlint e2e_packages ;;
       *) task "$name" ;;
     esac
   done

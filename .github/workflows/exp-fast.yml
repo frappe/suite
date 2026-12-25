@@ -46,14 +46,19 @@ jobs:
       - parallel:
           - *affected
           - run: bash .github/scripts/ci/install-node-modules.sh
-          - uses: actions/cache@v6
-            with:
-              path: .cache
-              key: checks-box-${{ github.run_id }}
-              restore-keys: checks-box-
+      - &lint-slot
+        id: lint-slot
+        run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot || 'types' }} | grep lint | tee -a "$GITHUB_OUTPUT" || true
+      - &lint-cache
+        if: steps.lint-slot.outputs.lint
+        uses: actions/cache@v6
+        with:
+          path: .cache
+          key: checks-${{ github.run_id }}
+          restore-keys: checks-
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: typecheck oxlint eslint formatting untranslated
+          CHECKS: typecheck typecheck_sheets untranslated ${{ steps.lint-slot.outputs.lint && 'oxlint eslint formatting' || '' }}
           TYPECHECK_SHARES: "3"
           TYPECHECK_CHANGED: ${{ runner.temp }}/changed
 
@@ -68,7 +73,7 @@ jobs:
       - run: bash .github/scripts/ci/install-node-modules.sh
       - run: bash .github/scripts/ci/checks.sh
         env:
-          CHECKS: policy bundle_budget typecheck_sheets typecheck_e2e knip
+          CHECKS: policy bundle_budget typecheck_e2e knip
 
   units:
     name: Frontend tests
@@ -209,6 +214,10 @@ jobs:
       - uses: ./.github/actions/runtime
       - *affected
       - *slot
+      - *lint-slot
+      - *lint-cache
+      - if: steps.lint-slot.outputs.lint
+        run: bash .github/scripts/ci/install-node-modules.sh && CHECKS="oxlint eslint formatting" bash .github/scripts/ci/checks.sh
       - *seed
       - *bench
       - *save-bench

@@ -53,4 +53,6 @@ if (suite) {
 }
 if (mail && process.argv[2] === 'box') console.log('mail=1')
 if (process.argv[2] === (checksHere ? checksSlot : 'backend')) console.log('checks=1')
+const lintSlot = 'x64-1'
+if (process.argv[2] === (chosen[open.findIndex(({ name }) => name === lintSlot)] ? 'types' : lintSlot)) console.log('lint=1')
 console.error(seconds, chosen, checksHere)
