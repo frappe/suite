@@ -140,7 +140,7 @@ watch(openThread, async (name) => {
   const text = spans.find((span) => span.getAttribute('data-thread') === name)
   const tab = text && tabIdAt(instance.state.doc, instance.view.posAtDOM(text, 0))
   if (tab && tab !== (instance.storage.tab.activeTabId ?? FIRST_TAB_ID)) {
-    instance.commands.changeTab(tab, false)
+    instance.commands.changeTab(tab, true, false)
     await nextTick()
   }
 

@@ -158,6 +158,7 @@ describe('commenting from the editor', () => {
     })
     root.querySelector<HTMLElement>('[data-open-comments]')!.click()
     await vi.waitFor(() => expect(root.querySelector('aside li')).not.toBeNull())
+    window.history.replaceState(null, '', '#main')
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
     const before = editor.storage.tab.activeTabId
 
@@ -166,9 +167,10 @@ describe('commenting from the editor', () => {
     const textScrolls = scrolled.mock.contexts.filter(
       (element) => element instanceof HTMLSpanElement,
     )
+    editor.commands.insertContentAt(1, 'x')
 
-    const after = editor.storage.tab.activeTabId
-    expect([before, after, textScrolls.length]).toEqual(['main', 'notes', 1])
+    const after = [editor.storage.tab.activeTabId, window.location.hash]
+    expect([before, ...after, textScrolls.length]).toEqual(['main', 'notes', '#notes', 1])
   })
 
   async function clickWorld(editor: TiptapEditor) {
