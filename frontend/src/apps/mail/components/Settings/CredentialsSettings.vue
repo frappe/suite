@@ -32,7 +32,7 @@
       :description="__(`We’ll contact you here if there’s an issue with your main account.`)"
     />
 
-    <ErrorMessage :message="saveSettings.error?.message" />
+    <ErrorMessage :message="reauthOpen ? undefined : saveSettings.error?.message" />
     <Button
       class="self-end"
       :label="__('Save')"
@@ -42,6 +42,14 @@
       @click="() => save()"
     />
   </div>
+  <ReauthDialog
+    v-model:open="reauthOpen"
+    keeps-page
+    :enrolled="!!security.data?.enrolled"
+    :has-passkey="!!security.data?.passkey_supported && !!security.data.credentials.length"
+    :has-authenticator="!!security.data?.totp_enabled"
+    @verified="save"
+  />
 </template>
 
 <script setup lang="ts">
@@ -50,11 +58,15 @@ import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { raiseToast } from '@/apps/mail/utils'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
 
 const emit = defineEmits<{ saved: [] }>()
 
 const userSettings = useQuery(api.mail.settings.credentials)
+const security = useQuery(api.suite.security.getStatus)
+const reauthOpen = ref(false)
 
 const username = ref('')
 const appPassword = ref('')
@@ -87,7 +99,12 @@ async function save() {
     backup_email: backupEmail.value || null,
   }
   if (appPassword.value) credentials.app_password = appPassword.value
-  await saveSettings.run(credentials)
+  try {
+    await saveSettings.run(credentials)
+  } catch (error) {
+    reauthOpen.value = error instanceof TransportError && error.type === 'FreshProofRequired'
+    return
+  }
   appPassword.value = ''
   raiseToast(__('Login details updated'))
   await userSettings.refetch()

@@ -83,6 +83,8 @@ class RecordRank(IntegrationTestCase):
                     user_record(doctype, self.member),
                     user_record(doctype, self.technical),
                     user_record(doctype, "Administrator"),
+                    suite_admin_members_readable=doctype != "User Settings",
+                    suite_admin_members_listed=doctype != "User Settings",
                 )
 
     def test_a_user_sees_account_records_of_their_rank_and_below_only(self):
@@ -140,16 +142,24 @@ class RecordRank(IntegrationTestCase):
         administrators: str,
         also_open: list[str] | None = None,
         members_readable: bool = True,
+        suite_admin_members_readable: bool | None = None,
+        suite_admin_members_listed: bool = True,
     ) -> None:
         open_to_admin = {members, *(also_open or [])}
+        admin_members_readable = (
+            members_readable if suite_admin_members_readable is None else suite_admin_members_readable
+        )
 
         with self.acting_as(self.admin):
             for name in open_to_admin:
-                self.assertEqual(frappe.has_permission(doctype, "read", doc=name), members_readable)
+                self.assertEqual(frappe.has_permission(doctype, "read", doc=name), admin_members_readable)
             self.assertFalse(frappe.has_permission(doctype, "read", doc=technicals))
             self.assertFalse(frappe.has_permission(doctype, "read", doc=administrators))
             listed = set(frappe.get_list(doctype, pluck="name"))
-            self.assertLessEqual(open_to_admin, listed)
+            if suite_admin_members_listed:
+                self.assertLessEqual(open_to_admin, listed)
+            else:
+                self.assertFalse(open_to_admin & listed)
             self.assertNotIn(technicals, listed)
             self.assertNotIn(administrators, listed)
 

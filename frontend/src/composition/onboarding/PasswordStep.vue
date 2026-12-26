@@ -5,9 +5,9 @@ import { computed, reactive, ref } from 'vue'
 import { api, client, useMutation, useQuery } from '@/api'
 import { toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
-import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 
 import { isEmail } from './onboarding'
 

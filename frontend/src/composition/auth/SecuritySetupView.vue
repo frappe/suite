@@ -131,6 +131,7 @@ import RecoveryCodesDialog from '@/composition/auth/RecoveryCodesDialog.vue'
 import TotpEnrollment from '@/composition/auth/TotpEnrollment.vue'
 import WorkspaceMark from '@/composition/onboarding/WorkspaceMark.vue'
 import { useSession } from '@/platform/session'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 import {
@@ -139,7 +140,6 @@ import {
   isWebAuthnCancelled,
   isWebAuthnSupported,
 } from '@/platform/webauthn'
-import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import SuiteMark from '@/shell/SuiteMark.vue'
 
 const session = useSession()

@@ -224,9 +224,9 @@ import { DashboardLayout, DashboardRowsSkeleton } from '@/platform/dashboard'
 import { confirm, Dropdown, toast } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useSession } from '@/platform/session'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
-import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 
 import { policyImpact } from './policyImpact'
 

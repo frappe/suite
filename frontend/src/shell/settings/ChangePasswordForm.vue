@@ -65,10 +65,10 @@ import { computed, inject, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import { useSession } from '@/platform/session'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
-import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import { SETTINGS_PHONE_PAGE } from '@/shell/settings/settings'
 
 const emit = defineEmits<{ saved: [] }>()

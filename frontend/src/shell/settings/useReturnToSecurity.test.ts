@@ -3,8 +3,8 @@ import { createApp, nextTick, reactive, ref } from 'vue'
 
 import { toast } from '@/platform/feedback'
 import { openSettings, settingsTab, showSettings } from '@/platform/settings'
+import { leaveToSignInAgain, pageToReturnTo } from '@/platform/settings/signInAgain'
 
-import { leaveToSignInAgain, pageToReturnTo } from './signInAgain'
 import { useReturnToSecurity } from './useReturnToSecurity'
 
 const page = vi.hoisted(() => ({ replace: vi.fn(async () => undefined) }))

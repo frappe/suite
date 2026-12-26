@@ -39,6 +39,16 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
         frappe.delete_doc("User Settings", settings, ignore_permissions=True, delete_permanently=True)
 
 
+def _apply_new_password_proof(user: str) -> None:
+    """Let a non-enrolled user's recent password check count for follow-up settings."""
+
+    from suite.suite_core import security
+    from suite.suite_core.security import challenges
+
+    if user and frappe.session.user == user and not security.is_enrolled(user):
+        challenges.grant_fresh_proof(user, method="password")
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=600, user_based=True)
 def update_password(
@@ -87,6 +97,7 @@ def update_password(
     finally:
         frappe.flags.suite_mfa_verified = False
     if user and user != "Guest" and frappe.local.response.get("http_status_code") != 410:
+        _apply_new_password_proof(user)
         notifications.notify_password_changed(user)
     return result
 
@@ -178,6 +189,7 @@ def _replace_temporary_password(
         if security.is_enrolled(user) or security.requires_frappe_2fa(user):
             return "/login"
         frappe.local.login_manager.login_as(user)
+    _apply_new_password_proof(user)
     return "/home"
 
 
