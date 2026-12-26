@@ -24,12 +24,22 @@ const route = useRoute()
 
 const home = computed(() => (isMobile.value && props.phoneHome) || '/home')
 
+const RELOAD_BASE = 'https://suite.invalid'
+
 function safeReloadPath(target: unknown): string {
   if (typeof target !== 'string' || !target.startsWith('/')) return '/home'
   try {
-    const resolved = new URL(target, 'https://suite.invalid')
-    if (resolved.origin !== 'https://suite.invalid') return '/home'
-    return `${resolved.pathname}${resolved.search}${resolved.hash}`
+    const resolved = new URL(target, RELOAD_BASE)
+    if (
+      resolved.origin !== RELOAD_BASE ||
+      !resolved.pathname.startsWith('/') ||
+      resolved.pathname.startsWith('//')
+    ) {
+      return '/home'
+    }
+    const path = `${resolved.pathname}${resolved.search}${resolved.hash}`
+    if (new URL(path, RELOAD_BASE).origin !== RELOAD_BASE) return '/home'
+    return path
   } catch {
     return '/home'
   }

@@ -235,12 +235,21 @@ describe('a page whose code fails to load', () => {
       '/\\evil.example',
       '//evil.example',
       '/\t/evil.example',
+      '/.//evil.example/x',
+      '/.///evil.example',
+      '/a/..//evil.example',
+      '/%2e//evil.example',
+      '/.\\\\evil.example',
+      '/foo/../\\evil.example',
+      '//suite.invalid//evil.example',
       'https://evil.example/phish',
     ]) {
       assign.mockReset()
       await open(router, `/suite/load-error?redirect=${encodeURIComponent(malicious)}`)
       button(root, 'Reload')?.click()
       expect(assign).toHaveBeenCalledWith('/home')
+      const assigned = String(assign.mock.calls[0]?.[0])
+      expect(new URL(assigned, 'https://suite.test').origin).toBe('https://suite.test')
     }
   })
 

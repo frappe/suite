@@ -45,6 +45,11 @@ class UnitTestRateLimit(UnitTestCase):
         self.assertFalse(_ip_matches("10.0.1.1", ["10.0.0.0/24"]))
         self.assertTrue(_ip_matches("2001:0db8::1", ["2001:db8::1"]))
         self.assertFalse(_ip_matches("2001:db8::10", ["2001:db8::1"]))
+        self.assertTrue(_ip_matches("::ffff:10.0.0.1", ["10.0.0.1"]))
+        self.assertTrue(_ip_matches("::ffff:10.0.0.5", ["10.0.0.0/24"]))
+        self.assertFalse(_ip_matches("::ffff:10.0.0.10", ["10.0.0.1"]))
+        self.assertTrue(_ip_matches("10.0.0.5", ["10.0.0."]))
+        self.assertFalse(_ip_matches("10.0.1.5", ["10.0.0."]))
         self.assertFalse(_ip_matches("10.0.0.1", ["not-an-ip", "2001:db8::/32"]))
 
 
@@ -117,8 +122,29 @@ class IntegrationTestRateLimit(IntegrationTestCase):
         self._dispatch(OUTER_PATH, ip="203.0.113.7")
         self.assertEqual(self._counter(OUTER_PATH, ip="203.0.113.7"), 0)
 
+        self._dispatch(OUTER_PATH, ip="::ffff:203.0.113.7")
+        self.assertEqual(self._counter(OUTER_PATH, ip="::ffff:203.0.113.7"), 0)
+
         with self.assertRaises(frappe.RateLimitExceededError):
             self._dispatch(OUTER_PATH, ip="203.0.113.8")
+
+        with self.assertRaises(frappe.RateLimitExceededError):
+            self._dispatch(OUTER_PATH, ip="::ffff:203.0.113.8")
+
+        doc = frappe.get_doc("Rate Limit", {"method_path": OUTER_PATH})
+        doc.allowed_ips = "203.0.114.0/24"
+        doc.blocked_ips = "203.0.115.0/24"
+        doc.save()
+
+        self._dispatch(OUTER_PATH, ip="203.0.114.99")
+        self.assertEqual(self._counter(OUTER_PATH, ip="203.0.114.99"), 0)
+
+        with self.assertRaises(frappe.RateLimitExceededError):
+            self._dispatch(OUTER_PATH, ip="203.0.115.42")
+
+        doc.blocked_ips = "not-an-ip"
+        with self.assertRaisesRegex(frappe.ValidationError, "valid IP address or CIDR"):
+            doc.save()
 
     def _dispatch(self, cmd: str | None, ip: str = PROBE_IP) -> None:
         """Calls probe_outer as a request dispatched under `cmd`."""

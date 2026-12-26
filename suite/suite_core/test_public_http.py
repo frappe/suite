@@ -55,6 +55,8 @@ class AssertPublicHttpUrl(unittest.TestCase):
 
     def test_dns_pointing_at_private_space_blocked(self):
         self._block("https://innocent.example.com/", resolves_to="10.0.0.5")
+        self._block("https://cgnat.example.com/", resolves_to="100.64.0.1")
+        self._allow("https://adjacent-public.example.com/", resolves_to="100.128.0.1")
 
     def test_mixed_resolution_blocked_if_any_ip_private(self):
         with mock.patch(

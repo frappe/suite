@@ -60,11 +60,16 @@ class TestFailedSetupGate(UnitTestCase):
         frappe.form_dict.pop("cmd", None)
         for path in (
             "/api/v1/method/suite.mail.api.mail.get_mailboxes",
+            "/api/v1/method/suite.mail.api.mail.get_mailboxes/",
             "/api/v1/method/suite.calendar.api.get_calendars",
+            "/api/method/suite.mail.api.mail.get_mailboxes",
         ):
             with self.subTest(path=path), self.assertRaises(AccountSetupRequired):
                 set_request(path=path, method="GET")
                 access.authenticated_request()
+
+        set_request(path="/api/v1/method/suite.drive.http.routes.node_children", method="GET")
+        access.authenticated_request()
 
 
 SPAM_SCAN_METHODS = (
