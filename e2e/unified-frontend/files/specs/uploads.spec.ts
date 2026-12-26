@@ -16,8 +16,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-test.describe.configure({ mode: "serial" });
-
 const CHUNK_ROUTE = `**${DRIVE}/uploads/*/chunk*`;
 
 let api: APIRequestContext;
@@ -329,6 +327,7 @@ test("a batch larger than the free space offers to upload what fits", async ({ p
 	await expect(page.getByText("Not enough space", { exact: true })).toBeVisible();
 	await expect(page.getByText(/Needs .+, only .+ free/)).toBeVisible();
 	await expect(page.getByRole("dialog", { name: "Not enough space" })).toHaveCount(0);
+	await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a restore whose folder is in Trash asks for a destination in the same root", async ({ page }) => {

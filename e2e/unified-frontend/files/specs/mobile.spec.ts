@@ -3,7 +3,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { adminApi, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 import { MOBILE_VIEWPORT } from "../../helpers/shell";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 test.use({ viewport: MOBILE_VIEWPORT, hasTouch: true, isMobile: true });
 
 let api: APIRequestContext;

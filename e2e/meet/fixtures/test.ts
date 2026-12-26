@@ -123,6 +123,13 @@ async function joinHostAndGuest(
 		})(),
 		guest.joinAsGuest(meetingId, guestName),
 	]);
+	await Promise.all(
+		[hostPage, guest.page].map((page) =>
+			expect(page.locator("[data-testid^='participant-tile-']")).toHaveCount(2, {
+				timeout: 15_000,
+			}),
+		),
+	);
 }
 
 async function createMeetingViaUi(

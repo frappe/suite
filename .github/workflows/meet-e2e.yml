@@ -307,9 +307,11 @@ jobs:
         working-directory: ${{ github.workspace }}/flock
         run: |
           HOST_IP="$(hostname -I | awk '{print $1}')"
+          # Flock's own ports, from 50000, are among those that Linux gives to outgoing connections.
           FLOCK_DATA_DIR="$PWD/.dev/data" \
           CONTROL_URL="http://127.0.0.1:8020" \
           SERVER_PORT=7880 \
+          RTC_PORT=19000 \
           RTC_LISTEN_IP="$HOST_IP" \
           RTC_ANNOUNCED_IP="$HOST_IP" \
           node packages/server/dist/index.js > "${{ runner.temp }}/flock-gateway.log" 2>&1 &

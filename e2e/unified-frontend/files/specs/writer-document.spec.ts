@@ -13,8 +13,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-test.describe.configure({ mode: "serial" });
-
 let api: APIRequestContext;
 let home: DriveNode;
 let doc: DriveNode;

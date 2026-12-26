@@ -14,6 +14,7 @@ import {
 	leaveNoRoom,
 	logId,
 	logRowCounts,
+	MAX_BACKOFF_MS,
 	openForCollab,
 	pasteText,
 	pushInPieces,
@@ -116,6 +117,7 @@ test.describe("Writer collaboration", () => {
 			test.setTimeout(90_000);
 			const proxy = await bodyLimitProxy(baseURL!, MOD_SECURITY_BODY_LIMIT, bareRefusal);
 			try {
+				await owner.page.clock.install();
 				await owner.page.goto(`${proxy.origin}/d/${node}`);
 				await expect(writerEditor(owner.page)).toBeVisible();
 				const bigPaste = randomBytes(225 * 2 ** 10).toString("base64");
@@ -130,6 +132,7 @@ test.describe("Writer collaboration", () => {
 				expect((await serverBlocks(testApi, node)).includes(bigPaste)).toBe(false);
 
 				proxy.liftLimit();
+				await owner.page.clock.fastForward(MAX_BACKOFF_MS);
 
 				await expect(owner.page.locator('[data-save-state="clean"]')).toBeVisible({
 					timeout: 45_000,
