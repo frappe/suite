@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# together.sh <name> [merge] <pull request>...: replay merged pull requests at once on the benchmark runners, with "merge"
+# together.sh <name> [merge] <pull request, or commit to push as it is>...: replay merged pull requests at once on the benchmark runners, with "merge"
 # beside a copy of develop's CI for a merge. Stops them all as soon as anybody else's CI starts. Needs ssh to the server.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -13,6 +13,7 @@ until [[ "$(others)" == 0 ]]; do sleep 12; done
 tip=$(git rev-parse HEAD) runs=() names=()
 push_replay() { # <pull request> <branch>
   local sha index before after
+  if [[ $1 =~ ^[0-9a-f]{40}$ ]]; then git push -q --force origin "$1:refs/heads/$2" 2> /dev/null; echo "$1"; return; fi
   sha=$(git log origin/develop --merges --format='%H %s' | awk -v p="#$1" '$5==p{print $1; exit}')
   [[ -n "$sha" ]] || sha=$(git log origin/develop --format='%H %s' | grep -m1 "(#$1)" | cut -d' ' -f1)
   index=$(mktemp -u); export GIT_INDEX_FILE=$index
