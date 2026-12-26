@@ -2,7 +2,7 @@
   <div class="flex h-full flex-col items-center overflow-auto bg-surface-base px-4">
     <div class="flex w-full max-w-xs flex-1 flex-col items-center justify-center py-16">
       <WorkspaceMark class="enter" size="lg" :name="workspaceTitle" :logo="workspaceLogo" />
-      <div :key="stepKey" class="flex w-full flex-col items-center">
+      <div :key="step" class="flex w-full flex-col items-center">
         <h1 class="enter mt-8 text-center text-3xl-semibold text-ink-gray-9" style="--delay: 0.06s">
           {{ copy.title }}
         </h1>
@@ -72,6 +72,12 @@
                 :label="__('Password')"
                 variant="outline"
               />
+              <RouterLink
+                to="/mail/reset-password"
+                class="-mt-2 self-end rounded-2 text-sm text-ink-gray-5 hover:text-ink-gray-8 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+              >
+                {{ __('Forgot password?') }}
+              </RouterLink>
               <ErrorMessage :message="errorMessage" />
               <Button
                 class="mt-2 w-full"
@@ -115,7 +121,7 @@
 
           <template v-else-if="step === 'mfa'">
             <Button
-              v-if="activeMfaMode === 'webauthn'"
+              v-if="canVerifyWithPasskey"
               class="w-full"
               size="md"
               variant="solid"
@@ -125,12 +131,21 @@
               autofocus
               @click="verifyWithWebAuthn"
             />
+            <p
+              v-if="canVerifyWithPasskey && codeMethod"
+              class="text-center text-sm text-ink-gray-5"
+              role="separator"
+            >
+              {{ __('or') }}
+            </p>
             <form
-              v-else-if="activeMfaMode === 'totp'"
+              v-if="codeMethod"
+              ref="codeForm"
               class="flex flex-col gap-4"
-              @submit.prevent="submitMfaCode('totp')"
+              @submit.prevent="submitMfaCode(codeMethod)"
             >
               <FormControl
+                v-if="codeMethod === 'totp'"
                 v-model="code"
                 type="text"
                 inputmode="numeric"
@@ -138,21 +153,10 @@
                 :label="__('Authenticator code')"
                 variant="outline"
                 placeholder="000000"
-                autofocus
+                :autofocus="!canVerifyWithPasskey"
               />
-              <ErrorMessage :message="errorMessage" />
-              <Button
-                class="mt-2 w-full"
-                size="md"
-                type="submit"
-                variant="solid"
-                :label="__('Verify')"
-                :disabled="code.trim().length < 6"
-                :loading="verifyCode.isPending"
-              />
-            </form>
-            <form v-else class="flex flex-col gap-4" @submit.prevent="submitMfaCode('recovery')">
               <FormControl
+                v-else
                 v-model="code"
                 type="text"
                 autocomplete="off"
@@ -160,18 +164,30 @@
                 variant="outline"
                 autofocus
               />
+              <button
+                v-if="otherCodeMethod"
+                type="button"
+                class="-mt-2 self-end rounded-2 text-sm text-ink-gray-5 hover:text-ink-gray-8 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                @click="switchCodeMethod(otherCodeMethod)"
+              >
+                {{
+                  otherCodeMethod === 'recovery'
+                    ? __('Use a recovery code')
+                    : __('Use authenticator app')
+                }}
+              </button>
               <ErrorMessage :message="errorMessage" />
               <Button
                 class="mt-2 w-full"
                 size="md"
                 type="submit"
-                variant="solid"
+                :variant="canVerifyWithPasskey ? 'subtle' : 'solid'"
                 :label="__('Verify')"
-                :disabled="code.trim().length < 8"
+                :disabled="code.trim().length < (codeMethod === 'totp' ? 6 : 8)"
                 :loading="verifyCode.isPending"
               />
             </form>
-            <ErrorMessage v-if="activeMfaMode === 'webauthn'" :message="errorMessage" />
+            <ErrorMessage v-else :message="errorMessage" />
           </template>
 
           <Button
@@ -211,41 +227,28 @@
         </div>
 
         <nav
-          v-if="step !== 'signed-in' && (step !== 'primary' || passwordEnabled || emailLinkEnabled)"
+          v-if="step !== 'signed-in' && (step !== 'primary' || emailLinkEnabled)"
           class="enter mt-6 flex flex-wrap items-center justify-center gap-x-1"
           style="--delay: 0.22s"
-          :aria-label="step === 'mfa' ? __('Other ways to verify') : __('Other sign-in options')"
+          :aria-label="__('Other sign-in options')"
         >
-          <template v-if="step === 'primary'">
-            <Button
-              v-if="emailLinkEnabled"
-              class="text-ink-gray-5"
-              variant="ghost"
-              size="sm"
-              :label="__('Email me a sign-in link')"
-              @click="openEmailLink"
-            />
-            <Button
-              v-if="passwordEnabled"
-              class="text-ink-gray-5"
-              variant="ghost"
-              size="sm"
-              :label="__('Forgot password?')"
-              route="/mail/reset-password"
-            />
-          </template>
+          <Button
+            v-if="step === 'primary'"
+            class="text-ink-gray-5"
+            variant="ghost"
+            size="sm"
+            :label="__('Email me a sign-in link')"
+            @click="openEmailLink"
+          />
           <template v-else>
-            <template v-if="step === 'mfa'">
-              <Button
-                v-for="mode in otherMfaModes"
-                :key="mode.value"
-                class="text-ink-gray-5"
-                variant="ghost"
-                size="sm"
-                :label="mode.label"
-                @click="switchMfaMode(mode.value)"
-              />
-            </template>
+            <Button
+              v-if="step === 'mfa' && !codeMethod && mfaMethods.includes('recovery_code')"
+              class="text-ink-gray-5"
+              variant="ghost"
+              size="sm"
+              :label="__('Use a recovery code')"
+              @click="switchCodeMethod('recovery')"
+            />
             <Button
               class="text-ink-gray-5"
               variant="ghost"
@@ -266,14 +269,15 @@
 
 <script setup lang="ts">
 import { Alert, Button, ErrorMessage, FormControl } from 'frappe-ui'
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { api, useMutation, useQuery } from '@/api'
 import { signInDestination } from '@/composition/auth/destination'
 import WorkspaceMark from '@/composition/onboarding/WorkspaceMark.vue'
 import { translate as __ } from '@/platform/translation'
 import { getWebAuthnAssertion, isWebAuthnCancelled, isWebAuthnSupported } from '@/platform/webauthn'
+import { SOCIAL_DESTINATION } from '@/shell/settings/signInAgain'
 import SuiteMark from '@/shell/SuiteMark.vue'
 
 const route = useRoute()
@@ -283,8 +287,6 @@ const emailLink = useMutation(api.suite.security.sendLoginLink, { silent: true }
 const verifyCode = useMutation(api.suite.security.verifyMfaCode, { silent: true })
 const beginWebAuthn = useMutation(api.suite.security.beginWebAuthnLogin, { silent: true })
 const finishWebAuthn = useMutation(api.suite.security.finishWebAuthnLogin, { silent: true })
-
-const SOCIAL_DESTINATION = 'suite-login-destination'
 
 function takeSocialVerification() {
   const params = new URLSearchParams(window.location.hash.slice(1))
@@ -308,8 +310,9 @@ const password = ref('')
 const code = ref('')
 const challengeId = ref(socialVerification.value?.challenge ?? '')
 const mfaMethods = ref<string[]>(socialVerification.value?.methods ?? [])
-type MfaMode = 'webauthn' | 'totp' | 'recovery'
-const chosenMfaMode = ref<MfaMode | null>(null)
+type CodeMethod = 'totp' | 'recovery'
+const chosenCodeMethod = ref<CodeMethod | null>(null)
+const codeForm = useTemplateRef<HTMLFormElement>('codeForm')
 const errorMessage = ref('')
 const signedInNotice = ref('')
 const destinationAfterNotice = ref<string | null>(null)
@@ -326,44 +329,34 @@ const socialProviders = computed(() => config.data?.social_providers ?? [])
 const workspaceTitle = computed(() => config.data?.workspace_name || __('Frappe Suite'))
 const workspaceLogo = computed(() => config.data?.workspace_logo || null)
 
-const availableMfaModes = computed(() => {
-  const modes: { value: MfaMode; label: string }[] = []
-  if (mfaMethods.value.includes('passkey') && canUsePasskey.value) {
-    modes.push({
-      value: 'webauthn',
-      label: __('Use a passkey'),
-    })
-  }
-  if (mfaMethods.value.includes('totp')) {
-    modes.push({
-      value: 'totp',
-      label: __('Use authenticator app'),
-    })
-  }
-  if (mfaMethods.value.includes('recovery_code')) {
-    modes.push({
-      value: 'recovery',
-      label: __('Use a recovery code'),
-    })
-  }
-  return modes
+const canVerifyWithPasskey = computed(
+  () => mfaMethods.value.includes('passkey') && canUsePasskey.value,
+)
+const codeMethod = computed<CodeMethod | null>(() => {
+  if (chosenCodeMethod.value) return chosenCodeMethod.value
+  if (mfaMethods.value.includes('totp')) return 'totp'
+  if (canVerifyWithPasskey.value) return null
+  return mfaMethods.value.includes('recovery_code') ? 'recovery' : null
 })
-const activeMfaMode = computed<MfaMode>(
-  () => chosenMfaMode.value ?? availableMfaModes.value[0]?.value ?? 'recovery',
-)
-const otherMfaModes = computed(() =>
-  availableMfaModes.value.filter((mode) => mode.value !== activeMfaMode.value),
-)
+const otherCodeMethod = computed<CodeMethod | null>(() => {
+  if (codeMethod.value === 'totp')
+    return mfaMethods.value.includes('recovery_code') ? 'recovery' : null
+  return mfaMethods.value.includes('totp') ? 'totp' : null
+})
 
-const stepKey = computed(() => (step.value === 'mfa' ? `mfa-${activeMfaMode.value}` : step.value))
 const copy = computed(() => {
   if (step.value === 'mfa') {
-    const subtitle =
-      activeMfaMode.value === 'webauthn'
-        ? __('Use your passkey to finish signing in.')
-        : activeMfaMode.value === 'totp'
-          ? __('Enter the six-digit code from your authenticator app.')
-          : __('Enter one of the recovery codes you saved.')
+    let subtitle = canVerifyWithPasskey.value
+      ? __('Use your passkey to finish signing in.')
+      : __(
+          'This browser can’t use your passkey. Sign in on a device that can, or ask your admin to reset two-factor authentication.',
+        )
+    if (codeMethod.value === 'totp')
+      subtitle = canVerifyWithPasskey.value
+        ? __('Use your passkey or a code from your authenticator app.')
+        : __('Enter the six-digit code from your authenticator app.')
+    else if (codeMethod.value === 'recovery')
+      subtitle = __('Enter one of the recovery codes you saved.')
     return { title: __('Verify it’s you'), subtitle }
   }
   if (step.value === 'signed-in') {
@@ -452,7 +445,7 @@ async function submitPassword() {
     if (result.status === 'mfa_required') {
       challengeId.value = result.challenge_id ?? ''
       mfaMethods.value = [...result.methods]
-      chosenMfaMode.value = null
+      chosenCodeMethod.value = null
       code.value = ''
       step.value = 'mfa'
       return
@@ -515,7 +508,7 @@ async function verifyWithWebAuthn() {
   }
 }
 
-async function submitMfaCode(method: Exclude<MfaMode, 'webauthn'>) {
+async function submitMfaCode(method: CodeMethod) {
   errorMessage.value = ''
   try {
     const result = await verifyCode.run({
@@ -544,10 +537,12 @@ async function submitMfaCode(method: Exclude<MfaMode, 'webauthn'>) {
   }
 }
 
-function switchMfaMode(mode: MfaMode) {
-  chosenMfaMode.value = mode
+async function switchCodeMethod(method: CodeMethod) {
+  chosenCodeMethod.value = method
   code.value = ''
   errorMessage.value = ''
+  await nextTick()
+  codeForm.value?.querySelector('input')?.focus()
 }
 
 function resetToPrimary() {
@@ -555,6 +550,7 @@ function resetToPrimary() {
   socialVerification.value = null
   challengeId.value = ''
   mfaMethods.value = []
+  chosenCodeMethod.value = null
   code.value = ''
   errorMessage.value = ''
 }

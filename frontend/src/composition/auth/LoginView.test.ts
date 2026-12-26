@@ -6,7 +6,11 @@ import { translationPlugin } from '@/platform/translation'
 
 import LoginView from './LoginView.vue'
 
-const server = vi.hoisted(() => ({ loginPassword: vi.fn(), sendLoginLink: vi.fn() }))
+const server = vi.hoisted(() => ({
+  loginPassword: vi.fn(),
+  sendLoginLink: vi.fn(),
+  verifyMfaCode: vi.fn(),
+}))
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/Alert')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Button')),
@@ -14,7 +18,15 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/FormControl')),
 }))
 vi.mock('@/api', () => ({
-  api: { suite: { security: { loginPassword: 'loginPassword', sendLoginLink: 'sendLoginLink' } } },
+  api: {
+    suite: {
+      security: {
+        loginPassword: 'loginPassword',
+        sendLoginLink: 'sendLoginLink',
+        verifyMfaCode: 'verifyMfaCode',
+      },
+    },
+  },
   useQuery: () => ({
     data: { password_login_enabled: true, email_link_enabled: true, social_providers: [] },
   }),
@@ -100,6 +112,46 @@ function click(label: string) {
     .find((one) => one.textContent?.includes(label))!
     .click()
 }
+
+it('asks for the code on the verify page and swaps it for a recovery code', async () => {
+  server.loginPassword.mockResolvedValue({
+    ...signedIn,
+    status: 'mfa_required',
+    challenge_id: 'pending',
+    methods: ['totp', 'recovery_code'],
+  })
+  server.verifyMfaCode.mockResolvedValue({ ...signedIn, recovery_codes_remaining: 9 })
+  await signIn('maya@example.com')
+  expect(page.querySelector('input[autocomplete="one-time-code"]')).not.toBeNull()
+
+  click('Use a recovery code')
+  await nextTick()
+  const recovery = page.querySelector<HTMLInputElement>('input')!
+  recovery.value = 'abcd-efgh'
+  recovery.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  click('Verify')
+  await vi.waitFor(() =>
+    expect(server.verifyMfaCode).toHaveBeenCalledWith({
+      challenge_id: 'pending',
+      code: 'abcd-efgh',
+      method: 'recovery',
+    }),
+  )
+})
+
+it('asks for no code from someone whose only method this browser cannot use', async () => {
+  server.loginPassword.mockResolvedValue({
+    ...signedIn,
+    status: 'mfa_required',
+    challenge_id: 'pending',
+    methods: ['passkey'],
+  })
+  await signIn('maya@example.com')
+
+  await vi.waitFor(() => expect(page.textContent).toContain('This browser can’t use your passkey'))
+  expect(page.querySelector('input')).toBeNull()
+})
 
 async function askForLink() {
   click('Email me a sign-in link')

@@ -2784,6 +2784,24 @@
             ],
             "title": "CredentialSummary",
             "type": "object"
+          },
+          "SignInProvider": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "provider_name": {
+                "title": "Provider Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "provider_name"
+            ],
+            "title": "SignInProvider",
+            "type": "object"
           }
         },
         "properties": {
@@ -2838,6 +2856,17 @@
           "trusted_sign_in_url": {
             "title": "Trusted Sign In Url",
             "type": "string"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "sign_in_providers": {
+            "items": {
+              "$ref": "#/$defs/SignInProvider"
+            },
+            "title": "Sign In Providers",
+            "type": "array"
           }
         },
         "required": [
@@ -2849,7 +2878,9 @@
           "recovery_codes_remaining",
           "credentials",
           "passkey_supported",
-          "trusted_sign_in_url"
+          "trusted_sign_in_url",
+          "has_password",
+          "sign_in_providers"
         ],
         "title": "AccountSecurityStatus",
         "type": "object"

@@ -207,7 +207,9 @@ const totpDescription = computed(() => {
 })
 const recoveryDescription = computed(() =>
   status.data?.enrolled
-    ? __('{0} single-use codes remaining.', [status.data.recovery_codes_remaining])
+    ? __('Use a code once in place of your passkey or authenticator code. Codes left: {0}.', [
+        status.data.recovery_codes_remaining,
+      ])
     : __('Generated automatically when you add your first method.'),
 )
 

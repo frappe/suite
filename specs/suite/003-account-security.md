@@ -32,8 +32,9 @@ local destination. Never redirect to an external address supplied during sign-in
   Before proof of identity, errors must not disclose accounts or enrolled methods.
 - Accept whatever name Frappe's own login accepts: an email address, `Administrator`, or a
   username or mobile number where the site allows those. LDAP passwords are not accepted here.
-- Offer Frappe's emailed sign-in link where the site allows it. Like a provider, the link vouches
-  for the person, never for their second factor.
+- Offer Frappe's emailed sign-in link where the site allows it, but not on a site with its own mail
+  directory unless passwords are off: the link would land in an inbox the person must sign in to
+  read. Like a provider, the link vouches for the person, never for their second factor.
 - When the site's rule says a password has expired, a password sign-in emails Frappe's reset
   link and goes no further. This comes before the second factor, so no recovery code is spent.
 - Every new sign-in requires the applicable checks. No remembered-device exemption, and no
@@ -56,6 +57,11 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
 - Require fresh proof before adding, replacing or removing a method, changing a password,
   generating codes or turning off 2FA. For enrolled users require a verified passkey
   or password plus an existing factor. A signed-in browser alone is insufficient.
+  Never ask for a password from someone who has none: offer to sign in again with a
+  provider from the login page, and return them to where they were. Offer it first: a stored
+  password may be a random one they never saw. An enrolled person still gives their second
+  factor on that sign-in. A wrong password or code never signs them out.
+  Opening an emailed sign-in link is no proof for someone whose Suite session can read that email.
   For first enrollment, require fresh primary authentication. Proof from the password alone
   stops counting in every session once the person enrolls, also when two sessions enroll at once.
   Proof belongs to one browser session: a request signed with an API key or app token has none.

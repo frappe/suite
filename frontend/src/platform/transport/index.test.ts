@@ -119,6 +119,38 @@ describe('transport', () => {
     })
   })
 
+  it.each([
+    [
+      403,
+      'Function <strong>suite.api.security.security_reauth_verify</strong> is not whitelisted.',
+    ],
+    [403, 'Funktion <strong>frappe.handler.logout</strong> ist nicht freigegeben.'],
+    [417, 'Failed to get method for command suite.api.security.gone with no attribute'],
+  ])('never shows a person the name of a server method (%i, %s)', async (status, refusal) => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      response(
+        { _server_messages: JSON.stringify([JSON.stringify({ message: refusal })]) },
+        status,
+      ),
+    )
+    const client = createTransport({ fetch: fetcher })
+
+    await expect(client.request(getNode, { node: 'n1' })).rejects.toMatchObject({
+      status,
+      message: 'You may be signed out. Reload the page and try again.',
+    })
+  })
+
+  it('leaves a refusal that only names an address as it is', async () => {
+    const message = 'Sign in at https://suite.staging.example.com/login.'
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      response({ _server_messages: JSON.stringify([JSON.stringify({ message })]) }, 403),
+    )
+    const client = createTransport({ fetch: fetcher })
+
+    await expect(client.request(getNode, { node: 'n1' })).rejects.toMatchObject({ message })
+  })
+
   it('classifies errors by errors[0].type instead of status', async () => {
     const client = createTransport({
       fetch: async () => response({ errors: [{ type: 'DriveConflict', message: 'Changed' }] }, 417),

@@ -44,27 +44,11 @@
             :title="__('Requirement')"
             :description="__('Who must sign in with a passkey or authenticator app.')"
           >
-            <div
-              class="inline-flex rounded-8 bg-surface-gray-2 p-0.5"
-              role="group"
+            <TabButtons
+              v-model="selectedPolicy"
+              :options="policyOptions"
               :aria-label="__('Requirement')"
-            >
-              <button
-                v-for="option in policyOptions"
-                :key="option.value"
-                type="button"
-                class="h-6 rounded-6 px-3 text-sm font-medium transition-colors"
-                :class="
-                  selectedPolicy === option.value
-                    ? 'bg-surface-white text-ink-gray-9 shadow-sm'
-                    : 'text-ink-gray-6 hover:text-ink-gray-8'
-                "
-                :aria-pressed="selectedPolicy === option.value"
-                @click="selectedPolicy = option.value"
-              >
-                {{ option.label }}
-              </button>
-            </div>
+            />
           </SettingsRow>
 
           <SettingsRow
@@ -229,6 +213,7 @@ import {
   Select,
   SettingsRow,
   Skeleton,
+  TabButtons,
   Tooltip,
 } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'frappe-ui/list'
@@ -264,7 +249,7 @@ const memberFilter = ref<MemberFilter>('all')
 const reauthOpen = ref(false)
 const pendingAction = ref<(() => Promise<void>) | null>(null)
 
-const policyOptions: readonly { label: string; value: PolicyOption }[] = [
+const policyOptions: { label: string; value: PolicyOption }[] = [
   { label: __('Optional'), value: 'Optional' },
   { label: __('Admins only'), value: 'Admins only' },
   { label: __('Everyone'), value: 'Everyone' },

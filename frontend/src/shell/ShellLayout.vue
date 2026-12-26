@@ -87,14 +87,11 @@
   <slot v-else-if="resolvedFrame === 'none'" />
 
   <SuiteSettingsDialog
-    v-if="session.status.value === 'authenticated' && !route.meta.onboarding"
+    v-if="showsAccountTools"
     v-model:open="showSettings"
     v-model:tab="settingsTab"
   />
-  <SuiteCommandPalette
-    v-if="session.status.value === 'authenticated' && !route.meta.onboarding"
-    :areas="areas"
-  />
+  <SuiteCommandPalette v-if="showsAccountTools" :areas="areas" />
   <ShortcutsDialog v-model:open="shellShortcutsOpen" />
 </template>
 
@@ -125,6 +122,7 @@ import ContentPane from '@/shell/ContentPane.vue'
 import GuestSurface from '@/shell/GuestSurface.vue'
 import MobileNav from '@/shell/MobileNav.vue'
 import Rail from '@/shell/Rail.vue'
+import { useReturnToSecurity } from '@/shell/settings/useReturnToSecurity'
 import { settingsTab, showSettings } from '@/shell/settings/useSettingsDialog'
 import { useTwoFactorReminder } from '@/shell/twoFactorReminder'
 import { describeUnavailable } from '@/shell/unavailable'
@@ -150,6 +148,11 @@ const SuiteSettingsDialog = defineAsyncComponent(
 )
 const SuiteCommandPalette = defineAsyncComponent(() => import('@/shell/SuiteCommandPalette.vue'))
 const session = useSession()
+const showsAccountTools = computed(
+  () =>
+    session.status.value === 'authenticated' && !route.meta.onboarding && route.path !== '/login',
+)
+useReturnToSecurity(showsAccountTools)
 const activeArea = computed(() => props.activeArea)
 const activeNavArea = computed(() => owningAreaId(props.areas, activeArea.value?.id))
 const railShown = computed(() => !railHidden.value)

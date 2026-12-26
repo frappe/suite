@@ -76,6 +76,8 @@ def update_password(
         security.require_fresh_proof(user)
         frappe.flags.suite_mfa_verified = True
     try:
+        if not key and user and user != "Guest":
+            _check_current_password(user, old_password)
         result = update_frappe_password(
             new_password=new_password,
             logout_all_sessions=logout_all_sessions,
@@ -87,6 +89,16 @@ def update_password(
     if user and user != "Guest" and frappe.local.response.get("http_status_code") != 410:
         notifications.notify_password_changed(user)
     return result
+
+
+def _check_current_password(user: str, old_password: str | None) -> None:
+    """Refuse a wrong one without Frappe's AuthenticationError, which ends the session."""
+    from suite.suite_core.security.errors import SecurityError
+
+    try:
+        frappe.local.login_manager.check_password(user, old_password or "")
+    except frappe.AuthenticationError:
+        frappe.throw(_("Incorrect password."), SecurityError)
 
 
 def _reset_password_without_login(
@@ -136,6 +148,8 @@ def _replace_temporary_password(
 
     if not key and security.is_enrolled(user):
         security.require_fresh_proof(user)
+    if not key and user != "Guest":
+        _check_current_password(user, old_password)
     result = _get_user_for_update_password(key, old_password)
     if result.get("message"):
         frappe.local.response.http_status_code = 410

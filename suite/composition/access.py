@@ -60,6 +60,15 @@ _ENROLLMENT_METHODS = frozenset(
         "suite.api.routes.security_totp_confirm",
     }
 )
+_PROVIDER_RETURN_METHODS = "frappe.integrations.oauth2_logins."
+_PROVIDER_SIGN_IN_METHODS = frozenset(
+    {
+        "suite.api.routes.security_login_config_get",
+        "suite.api.routes.security_login_verify_code",
+        "suite.api.routes.security_login_webauthn_begin",
+        "suite.api.routes.security_login_webauthn_finish",
+    }
+)
 _ENROLLMENT_PAGES = frozenset(
     {"/login", "/logout", "/suite/security-setup", "/suite/welcome", "/suite/load-error"}
 )
@@ -80,6 +89,11 @@ def _mail_admin_method(method: str) -> bool:
     return method.startswith("suite.mail.api.admin.")
 
 
+def _signs_in_with_provider(method: str) -> bool:
+    """Someone confirming who they are signs in again while their session is still held back."""
+    return method in _PROVIDER_SIGN_IN_METHODS or method.startswith(_PROVIDER_RETURN_METHODS)
+
+
 def require_access(user: str, *, method: str = "", page: bool = False) -> None:
     """A temporary password gates every site. The suspension and the Mail account gate need a mail
     directory: without one nobody suspends the site and no user owes a Mail account."""
@@ -91,11 +105,11 @@ def require_access(user: str, *, method: str = "", page: bool = False) -> None:
     current = read(user)
     if current.get("must_change_password"):
         require_temporary_valid(user)
-        if method in _PASSWORD_METHODS or page:
+        if method in _PASSWORD_METHODS or _signs_in_with_provider(method) or page:
             return
         frappe.throw(_("Change your temporary password before using Suite"), PasswordChangeRequired)
     if security.is_enrollment_overdue(user):
-        if method in _ENROLLMENT_METHODS or page:
+        if method in _ENROLLMENT_METHODS or _signs_in_with_provider(method) or page:
             return
         frappe.throw(
             _("Set up two-factor authentication or a passkey before using Suite"),
@@ -177,7 +191,8 @@ def login_via_key(key: str) -> None:
                 _("Not Permitted"), security.frappe_2fa_message(), http_status_code=403
             )
             return
-        frappe.flags.suite_first_factor = "email_link"
+        if user and not _reads_mail_in_suite(user):
+            frappe.flags.suite_first_factor = "email_link"
         sign_in(key)
         return
 
@@ -188,6 +203,12 @@ def login_via_key(key: str) -> None:
         user, event="email_link", redirect_to=asked_for._replace(scheme="", netloc="").geturl()
     )
     frappe.local.response.update({"type": "redirect", "location": location})
+
+
+def _reads_mail_in_suite(user: str) -> bool:
+    """Whether a link emailed to this user may land where their Suite session can read it. Opening it
+    then proves nothing more than the session does."""
+    return mail.is_directory_configured() or mail.can_read_mail(user)
 
 
 def on_session_creation(login_manager) -> None:

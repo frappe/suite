@@ -141,6 +141,8 @@ router.beforeEach(async (to, from) => {
   }
 
   if (to.path.startsWith('/admin') && !session.capabilities.value.suiteAdmin) return '/home'
+  const isVerifying = to.path === '/login' && !!new URLSearchParams(to.hash.slice(1)).get('verify')
+  if (isVerifying) return true
   const joining = to.name === 'suite-join'
   if (session.user.value?.must_change_password === true) {
     return to.path === '/suite/welcome' || joining ? true : '/suite/welcome'
