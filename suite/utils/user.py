@@ -96,6 +96,19 @@ def is_outranked_by(user: str, other: str) -> bool:
     return rank(other) > rank(user)
 
 
+def users_outranking(user: str) -> list[str]:
+    """Every user who outranks `user`."""
+
+    caller = rank(user)
+    if caller == ADMINISTRATOR_RANK:
+        return []
+    above = ["Administrator"]
+    if caller == MEMBER_RANK:
+        filters = {"role": "System Manager", "parenttype": "User", "parent": ("!=", "Administrator")}
+        above += frappe.get_all("Has Role", filters, pluck="parent", distinct=True)
+    return above
+
+
 def is_user_enabled(user: str) -> bool:
     """Returns True if the user account is enabled else False."""
 
