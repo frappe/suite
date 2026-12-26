@@ -6,7 +6,7 @@ githubConfigSecret: arc-github-app
 
 runnerScaleSetName: suite-e2e-bench
 minRunners: 0
-maxRunners: 14
+maxRunners: 24
 
 controllerServiceAccount:
   namespace: arc-ax102-system
@@ -45,8 +45,8 @@ template:
           periodSeconds: 1
         resources:
           requests:
-            cpu: 50m
-            memory: 256Mi
+            cpu: 25m
+            memory: 128Mi
           limits:
             cpu: "4"
             memory: 2Gi
@@ -67,10 +67,15 @@ template:
             value: unix:///var/run/docker.sock
           - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
             value: "120"
+          # Before and after each job, the wait for room on the server.
+          - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
+            value: /opt/seats/start.sh
+          - name: ACTIONS_RUNNER_HOOK_JOB_COMPLETED
+            value: /opt/seats/end.sh
         resources:
           requests:
-            cpu: 200m
-            memory: 3Gi
+            cpu: 100m
+            memory: 1Gi
           limits:
             cpu: "10"
             memory: 13Gi
@@ -79,6 +84,10 @@ template:
             mountPath: /var/run
           - name: dshm
             mountPath: /dev/shm
+          - name: seats
+            mountPath: /seats
+          - name: seat-rules
+            mountPath: /opt/seats
     volumes:
       - name: work
         emptyDir:
@@ -92,3 +101,11 @@ template:
         emptyDir:
           medium: Memory
           sizeLimit: 2Gi
+      - name: seats
+        hostPath:
+          path: /var/lib/ci-seats
+          type: Directory
+      - name: seat-rules
+        configMap:
+          name: ci-seats
+          defaultMode: 0555
