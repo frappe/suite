@@ -1,6 +1,8 @@
 """Authenticated access gates shared by browser, API and Drive WebDAV requests."""
 
+import re
 from collections.abc import Mapping
+from contextlib import suppress
 from urllib.parse import unquote, urlparse
 
 import frappe
@@ -68,122 +70,40 @@ _ENROLLMENT_PAGES = frozenset(
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
 _SPAM_SCAN_METHODS = ("suite.mail.api.spamd.", "mail.api.spamd.")
 _MAIL_ACCOUNT_MODULES = frozenset({"Mail", "Calendar"})
-_DOCTYPE_PATH_PREFIXES = (
-    "/api/v2/document/",
-    "/api/v2/doctype/",
-    "/api/v1/resource/",
-    "/api/resource/",
+_DOCTYPE_PATH_RE = re.compile(
+    r"^/api/(?:(?:v[12]/)?resource|v2/(?:document|doctype))/([^/]+)|^/api/v2/method/([^/]+)/[^/]+"
 )
-_DOCTYPE_PARAM_METHODS = frozenset(
-    {
-        "run_doc_method",
-        "frappe.handler.run_doc_method",
-        "runserverobj",
-        "frappe.desk.form.run_method.runserverobj",
-        "bulk_delete",
-        "bulk_update",
-        "frappe.client.get",
-        "frappe.client.get_doc",
-        "frappe.client.get_list",
-        "frappe.client.list_documents",
-        "frappe.client.get_count",
-        "frappe.client.get_value",
-        "frappe.client.get_single_value",
-        "frappe.client.set_value",
-        "frappe.client.insert",
-        "frappe.client.insert_many",
-        "frappe.client.save",
-        "frappe.client.submit",
-        "frappe.client.cancel",
-        "frappe.client.delete",
-        "frappe.client.delete_doc",
-        "frappe.client.rename_doc",
-        "frappe.client.validate_link",
-        "frappe.desk.form.load.getdoc",
-        "frappe.desk.form.load.getdoctype",
-        "frappe.desk.form.save.savedocs",
-        "frappe.desk.form.save.cancel",
-        "frappe.desk.reportview.get",
-        "frappe.desk.reportview.get_count",
-        "frappe.desk.reportview.get_list",
-        "frappe.desk.reportview.delete_items",
-        "frappe.desk.reportview.export_query",
-        "frappe.desk.search.search_link",
-    }
-)
+_GENERIC_DOCTYPE_RPCS = frozenset({"run_doc_method", "runserverobj", "bulk_delete", "bulk_update"})
 
 
-def _doctype_module(doctype: str) -> str | None:
+def _is_mail_doctype(doctype: str) -> bool:
     try:
-        return get_doctype_module(doctype)
+        return get_doctype_module(doctype) in _MAIL_ACCOUNT_MODULES
     except frappe.DoesNotExistError:
-        return None
+        return False
 
 
-def _doctypes_from_payload(value: object) -> list[str]:
-    if isinstance(value, str):
-        stripped = value.strip()
-        if not stripped:
-            return []
-        if stripped[0] in "{[":
-            try:
-                value = frappe.parse_json(stripped)
-            except Exception:
-                return []
-        else:
-            return [stripped]
-    if isinstance(value, dict):
-        dt = value.get("doctype")
-        return [dt] if isinstance(dt, str) and dt else []
-    if isinstance(value, list):
-        found: list[str] = []
-        for item in value:
-            if isinstance(item, dict):
-                dt = item.get("doctype")
-                if isinstance(dt, str) and dt:
-                    found.append(dt)
-        return found
-    return []
-
-
-def _extract_request_target(path: str, form_dict: Mapping[str, object]) -> tuple[str, tuple[str, ...]]:
-    """Extract the logical RPC method name and any referenced DocTypes from a Frappe request."""
+def _request_doctypes(path: str, method: str, form: Mapping[str, object]) -> tuple[str, ...]:
     doctypes: list[str] = []
-    method = ""
-
-    cmd = form_dict.get("cmd")
-    if isinstance(cmd, str) and cmd:
-        method = cmd
-
-    if path.startswith("/api/v2/method/"):
-        segments = [unquote(part) for part in path.removeprefix("/api/v2/method/").split("/") if part]
-        if len(segments) >= 2:
-            doctypes.append(segments[0])
-            if not method:
-                method = f"{segments[0]}/{segments[1]}"
-        elif segments and not method:
-            method = segments[0]
-    elif path.startswith(("/api/v1/method/", "/api/method/")):
-        rest = path.removeprefix("/api/v1/method/").removeprefix("/api/method/")
-        if not method:
-            method = unquote(rest.split("/", 1)[0])
-    else:
-        for prefix in _DOCTYPE_PATH_PREFIXES:
-            if path.startswith(prefix):
-                first = path.removeprefix(prefix).split("/", 1)[0]
-                if first:
-                    doctypes.append(unquote(first))
-                break
-
-    if not method and path:
-        method = path
-
-    if method in _DOCTYPE_PARAM_METHODS:
+    if match := _DOCTYPE_PATH_RE.match(path):
+        doctypes.append(unquote(match.group(1) or match.group(2)))
+    if method.startswith("frappe.") or method in _GENERIC_DOCTYPE_RPCS:
         for key in ("doctype", "dt", "doc", "document", "docs"):
-            if key in form_dict:
-                doctypes.extend(_doctypes_from_payload(form_dict.get(key)))
-
-    return method, tuple(dict.fromkeys(doctypes))
+            value = form.get(key)
+            if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+                with suppress(Exception):
+                    value = frappe.parse_json(value)
+            if isinstance(value, str) and value.strip():
+                doctypes.append(value.strip())
+            elif isinstance(value, dict) and isinstance(dt := value.get("doctype"), str) and dt:
+                doctypes.append(dt)
+            elif isinstance(value, list):
+                doctypes.extend(
+                    dt
+                    for item in value
+                    if isinstance(item, dict) and isinstance(dt := item.get("doctype"), str) and dt
+                )
+    return tuple(dict.fromkeys(doctypes))
 
 
 def _mail_admin_method(method: str) -> bool:
@@ -229,7 +149,7 @@ def require_access(
     if not has_directory:
         return
     is_mail_method = method.startswith(_MAIL_ACCOUNT_METHODS) and not method.startswith(_SPAM_SCAN_METHODS)
-    is_mail_doctype = any(_doctype_module(dt) in _MAIL_ACCOUNT_MODULES for dt in doctypes)
+    is_mail_doctype = any(_is_mail_doctype(dt) for dt in doctypes)
     if not is_mail_method and not is_mail_doctype:
         return
     failed = current.get("status") in ("Setup failed", "Deleted", "Deletion failed")
@@ -245,7 +165,14 @@ def authenticated_request() -> None:
     if not request:
         return
     path = request.path
-    method, doctypes = _extract_request_target(path, frappe.form_dict)
+    cmd = frappe.form_dict.get("cmd")
+    raw_method = cmd if isinstance(cmd, str) and cmd else re.sub(r"^/api/(?:v[12]/)?method/", "", path)
+    method = (
+        raw_method.split("/", 1)[0]
+        if path.startswith(("/api/method/", "/api/v1/method/"))
+        else raw_method.rstrip("/")
+    )
+    doctypes = _request_doctypes(path, method, frappe.form_dict)
     page = request.method == "GET" and not path.startswith(
         ("/api/", "/private/", "/files/", "/backups/", "/f/")
     )
