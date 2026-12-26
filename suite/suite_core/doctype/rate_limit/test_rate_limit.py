@@ -146,6 +146,12 @@ class IntegrationTestRateLimit(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "valid IP address or CIDR"):
             doc.save()
 
+        doc.reload()
+        doc.allowed_ips = "203.0.114.1"
+        doc.blocked_ips = "203.0.114.1/32"
+        with self.assertRaisesRegex(frappe.ValidationError, "both allowed and blocked"):
+            doc.save()
+
     def _dispatch(self, cmd: str | None, ip: str = PROBE_IP) -> None:
         """Calls probe_outer as a request dispatched under `cmd`."""
 

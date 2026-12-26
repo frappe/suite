@@ -47,7 +47,7 @@ def _ip_matches(request_ip: str, entries: list[str]) -> bool:
         if network is not None:
             if addr.version == network.version and addr in network:
                 return True
-        elif candidate.endswith((".", ":")) and normalized_text.startswith(candidate):
+        elif candidate.endswith((".", ":")) and normalized_text.startswith(candidate.lower()):
             return True
     return False
 

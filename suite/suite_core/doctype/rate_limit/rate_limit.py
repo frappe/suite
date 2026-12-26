@@ -1,8 +1,6 @@
 # Copyright (c) 2025, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-import ipaddress
-
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -57,24 +55,29 @@ class RateLimit(Document):
     def validate_allowed_and_blocked_ips(self) -> None:
         """Validate allowed and blocked IPs"""
 
-        allowed_and_blocked_ips = []
+        from suite.utils.rate_limiter import _normalize_network
+
+        seen_networks = set()
         for ip_type in ["allowed_ips", "blocked_ips"]:
             ips = []
+            field_networks = set()
             if getattr(self, ip_type):
                 for raw_ip in getattr(self, ip_type).split("\n"):
                     ip = raw_ip.strip()
-                    if not ip or ip in ips:
+                    if not ip:
                         continue
-                    try:
-                        ipaddress.ip_network(ip, strict=False)
-                    except ValueError:
+                    network = _normalize_network(ip)
+                    if network is None:
                         frappe.throw(
                             _("{0} is not a valid IP address or CIDR range.").format(frappe.bold(ip))
                         )
-                    if ip in allowed_and_blocked_ips:
+                    if network in field_networks:
+                        continue
+                    if network in seen_networks:
                         frappe.throw(_("{0} cannot be both allowed and blocked.").format(frappe.bold(ip)))
                     ips.append(ip)
-                    allowed_and_blocked_ips.append(ip)
+                    field_networks.add(network)
+                    seen_networks.add(network)
             setattr(self, ip_type, "\n".join(ips))
 
     def clear_cache(self) -> None:
