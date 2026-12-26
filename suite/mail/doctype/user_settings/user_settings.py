@@ -159,7 +159,7 @@ class UserSettings(OwnerFromUser, Document):
         if not before or self.flags.get("ignore_permissions") or frappe.flags.in_migrate:
             return
         username_changed = (before.username or None) != (self.username or None)
-        backup_email_changed = (before.backup_email or "").strip().lower() != (self.backup_email or "")
+        backup_email_changed = self._backup_email_changed(before)
         password_changed = self._app_password_changed(before)
         if not (username_changed or backup_email_changed or password_changed):
             return

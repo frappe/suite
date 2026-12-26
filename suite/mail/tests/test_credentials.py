@@ -6,7 +6,7 @@ from suite.mail import directory
 from suite.mail.api import admin
 from suite.mail.api import credentials as api
 from suite.mail.doctype.user_settings.user_settings import UserSettings
-from suite.mail.http.preferences import update_credentials
+from suite.mail.http.preferences import update_credentials, update_preferences
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
 from suite.suite_core.security import challenges
 from suite.suite_core.security.errors import FreshProofRequired
@@ -247,3 +247,16 @@ class TestCredentials(SuiteCloudTestCase):
         for backup_email in ("not-an-email", "first@example.test, second@example.test"):
             with self.subTest(backup_email=backup_email), self.assertRaises(frappe.ValidationError):
                 update_credentials(username=self.member, backup_email=backup_email)
+
+    def test_unchanged_mixed_case_backup_email_does_not_block_preferences(self) -> None:
+        settings_name = frappe.db.get_value("User Settings", {"user": self.member}, "name")
+        frappe.db.set_value("User Settings", settings_name, "backup_email", "Member@Backup.Test")
+        frappe.clear_document_cache("User Settings", settings_name)
+        frappe.set_user(self.member)
+
+        update_preferences(group_by_date=True)
+
+        self.assertEqual(frappe.db.get_value("User Settings", settings_name, "group_by_date"), 1)
+        self.assertEqual(
+            frappe.db.get_value("User Settings", settings_name, "backup_email"), "Member@Backup.Test"
+        )
