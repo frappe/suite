@@ -1,6 +1,4 @@
-import { getCiphersuiteFromName, getCiphersuiteImpl } from 'ts-mls'
-import { signKeyPackage } from 'ts-mls/keyPackage.js'
-import { signLeafNodeKeyPackage } from 'ts-mls/leafNode.js'
+import { encode, getCiphersuiteImpl, keyPackageEncoder } from 'ts-mls'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { bufferToBase64, bytesFromBase64 } from '../utils/media/e2eePrimitives'
@@ -140,13 +138,32 @@ async function changeLeaf(
   { publicPackage, privatePackage }: EpochKeyPackage,
   changes: Partial<EpochKeyPackage['publicPackage']['leafNode']>,
 ) {
-  const { signature } = await getCiphersuiteImpl(
-    getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
-  )
-  const key = privatePackage.signaturePrivateKey
-  const leaf = { ...publicPackage.leafNode, ...changes }
-  const leafNode = await signLeafNodeKeyPackage(leaf, key, signature)
-  return signKeyPackage({ ...publicPackage, leafNode }, key, signature)
+  const { signature } = await getCiphersuiteImpl('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519')
+  const sign = (label: string, content: Uint8Array) => {
+    const name = new TextEncoder().encode(`MLS 1.0 ${label}`)
+    const length = [0x40 | (content.length >> 8), content.length & 0xff]
+    return signature.sign(
+      privatePackage.signaturePrivateKey,
+      Uint8Array.of(name.length, ...name, ...length, ...content),
+    )
+  }
+  const empty = new Uint8Array()
+  const unsigned = { ...publicPackage.leafNode, ...changes, signature: empty }
+  const encoded = encode(keyPackageEncoder, {
+    ...publicPackage,
+    leafNode: unsigned,
+    signature: empty,
+  })
+  const leafNode = {
+    ...unsigned,
+    signature: await sign('LeafNodeTBS', encoded.slice(2 + 2 + 1 + 32, -3)),
+  }
+  const changed = encode(keyPackageEncoder, { ...publicPackage, leafNode, signature: empty })
+  return {
+    ...publicPackage,
+    leafNode,
+    signature: await sign('KeyPackageTBS', changed.slice(0, -1)),
+  }
 }
 
 function leafOf(keyPackage: string) {
@@ -319,6 +336,15 @@ it('still adds and removes people when others offer broken or copied keys', asyn
       senderId,
       signingPubKey: userId,
     })
+  const { state } = await mls.createGenesisEpoch({
+    groupId: 'room',
+    userId: 'zoe',
+    deviceId: 'device',
+    senderId: 4,
+    signingPubKey: 'zoe',
+  })
+  const resigned = await changeLeaf(await packageFor('eve', 5), {})
+  await expect(mls.replaceMembers(state, [resigned], [])).resolves.toBeDefined()
   const broken = (await packageFor('eve', 5)).publicPackage
   broken.signature[0] ^= 1
   const { members } = await server('ann').changes({ after: 0 })
@@ -354,27 +380,18 @@ it('still adds and removes people when others offer broken or copied keys', asyn
   await agreed([ann, cal, dan], ['ann', 'cal', 'dan'])
 })
 
-it('keeps going when a member adds someone with a copied key', async () => {
-  const { join, server, present } = call()
-  const real = server('ann')
-  let paused = Promise.resolve()
-  const ann = join('ann', {
-    async changes(input) {
-      await paused
-      return real.changes(input)
-    },
-  })
+it('starts over when a member leaves behind a change nobody can follow', async () => {
+  const { join, server, present, changed } = call()
+  const ann = join('ann')
   await agreed([ann], ['ann'])
   const mls = new TsMlsEpochProtocolProvider()
-  const packageFor = (userId: string, senderId: number) =>
-    mls.generateKeyPackage({
-      groupId: 'room',
-      userId,
-      deviceId: 'device',
-      senderId,
-      signingPubKey: userId,
-    })
-  const eve = await packageFor('eve', 5)
+  const eve = await mls.generateKeyPackage({
+    groupId: 'room',
+    userId: 'eve',
+    deviceId: 'device',
+    senderId: 5,
+    signingPubKey: 'eve',
+  })
   const eveServer = server('eve')
   present.add('eve')
   await eveServer.offer({
@@ -382,27 +399,26 @@ it('keeps going when a member adds someone with a copied key', async () => {
     key_package: bufferToBase64(mls.encodeKeyPackage(eve.publicPackage)),
   })
   await agreed([ann], ['ann', 'eve'])
-  const { epochs, members } = await eveServer.changes({ after: 0 })
+  const [added] = (await eveServer.changes({ after: 0 })).epochs
   const joined = await mls.joinFromWelcome(
-    mls.decodeWelcome(bytesFromBase64(epochs[0].welcome!)),
+    mls.decodeWelcome(bytesFromBase64(added.welcome!)),
     eve.publicPackage,
     eve.privatePackage,
   )
-  const { hpkePublicKey } = leafOf(members[0].key_package)
-  const signed = await changeLeaf(await packageFor('copy', 6), { hpkePublicKey })
-  const { commit } = await mls.replaceMembers(joined.state, [signed], [])
-  const resume = Promise.withResolvers<void>()
-  paused = resume.promise
-  await eveServer.commit({
-    epoch: epochs[0].epoch + 1,
-    commit: bufferToBase64(mls.encodeCommit(commit)),
+  const { commit } = await mls.replaceMembers(joined.state, [], [])
+  const broken = mls.encodeCommit(commit)
+  broken[broken.length - 1] ^= 1
+  present.delete('eve')
+  const stored = await eveServer.commit({
+    epoch: added.epoch + 1,
+    commit: bufferToBase64(broken),
     joined: [],
   })
+  expect(stored.accepted).toBe(true)
+  changed()
+  await waitFor(() => expect(ann.onLost).toHaveBeenCalledOnce())
   const ben = join('ben')
-  await waitFor(async () => expect((await eveServer.changes({ after: 0 })).members).toHaveLength(3))
-  resume.resolve()
-  await agreed([ann, ben], ['ann', 'ben', 'eve'])
-  expect(ann.onLost).not.toHaveBeenCalled()
+  await agreed([ann, ben], ['ann', 'ben'])
 })
 
 it('settles after many people join and leave', async () => {
