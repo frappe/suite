@@ -7,7 +7,12 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts, holds_account
+from suite.mail.doctype.user_account.user_account import (
+    get_user_jmap_accounts,
+    hide_outranked_accounts,
+    holds_account,
+    outranked_accounts,
+)
 from suite.utils.user import is_suite_admin, is_system_manager
 
 AUTOMATION_FIELDS = ("emails_from", "subject_contains", "match_if", "mark_as_read", "add_star")
@@ -150,10 +155,10 @@ def on_doctype_update() -> None:
 
 def get_permission_query_condition(user: str | None = None) -> str | None:
     user = user or frappe.session.user
-    if is_system_manager(user) or is_suite_admin(user):
-        return ""
-
     accounts = [account for account in get_user_jmap_accounts(user) if holds_account(account, user)]
+    if is_system_manager(user) or is_suite_admin(user):
+        return hide_outranked_accounts(user, "`tabMailbox Settings`.account", keep=accounts)
+
     if not accounts:
         return "1=0"
 
@@ -166,7 +171,7 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
 
     user = user or frappe.session.user
 
-    if is_system_manager(user) or is_suite_admin(user):
+    if (is_system_manager(user) or is_suite_admin(user)) and doc.account not in outranked_accounts(user):
         return True
 
     return holds_account(doc.account, user)

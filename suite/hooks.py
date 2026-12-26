@@ -137,6 +137,12 @@ permission_query_conditions = {
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.get_permission_query_condition",
     "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
+    "Mail Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Contacts Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Calendar Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Mail Signature": "suite.utils.permissions.hide_higher_ranked_users",
+    "User Settings": "suite.utils.permissions.hide_higher_ranked_users",
+    "User Account": "suite.utils.permissions.hide_higher_ranked_users",
 }
 
 has_permission = {
@@ -167,6 +173,12 @@ has_permission = {
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.has_permission",
     "Sieve Script": "suite.mail.doctype.sieve_script.sieve_script.has_permission",
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.has_permission",
+    "Mail Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Contacts Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Calendar Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Mail Signature": "suite.utils.permissions.refuse_higher_ranked_user",
+    "User Settings": "suite.utils.permissions.refuse_higher_ranked_user",
+    "User Account": "suite.utils.permissions.refuse_higher_ranked_user",
 }
 
 override_whitelisted_methods = {

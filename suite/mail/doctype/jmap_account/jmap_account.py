@@ -10,7 +10,9 @@ from suite.mail.doctype.sieve_script.sieve_script import build_automation_sieve,
 from suite.mail.doctype.user_account.user_account import (
     account_apps_cache_key,
     get_user_jmap_accounts,
+    hide_outranked_accounts,
     holds_account,
+    outranked_accounts,
 )
 from suite.mail.jmap import (
     chunked_set,
@@ -548,10 +550,10 @@ def _rename_default_mailboxes(account: str) -> int:
 
 def get_permission_query_condition(user: str | None = None) -> str | None:
     user = user or frappe.session.user
-    if is_system_manager(user) or is_suite_admin(user):
-        return ""
-
     accounts = get_user_jmap_accounts(user)
+    if is_system_manager(user) or is_suite_admin(user):
+        return hide_outranked_accounts(user, "`tabJMAP Account`.name", keep=accounts)
+
     if not accounts:
         return "1=0"
 
@@ -564,7 +566,7 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
 
     user = user or frappe.session.user
 
-    if is_system_manager(user) or is_suite_admin(user):
+    if (is_system_manager(user) or is_suite_admin(user)) and doc.name not in outranked_accounts(user):
         return True
 
     if ptype in {"read", "select"}:

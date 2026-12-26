@@ -11,7 +11,9 @@ from frappe.utils import cint, get_datetime
 from suite.mail.doctype.user_account.user_account import (
     get_user_for_jmap_account,
     get_user_jmap_accounts,
+    hide_outranked_accounts,
     holds_account,
+    outranked_accounts,
 )
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_utc_z
 from suite.mail.utils.html_to_text import html_to_text
@@ -155,10 +157,10 @@ def get_vacation_reply(account: str) -> frappe._dict | None:
 
 def get_permission_query_condition(user: str | None = None) -> str | None:
     user = user or frappe.session.user
-    if is_system_manager(user) or is_suite_admin(user):
-        return ""
-
     accounts = [account for account in get_user_jmap_accounts(user) if holds_account(account, user)]
+    if is_system_manager(user) or is_suite_admin(user):
+        return hide_outranked_accounts(user, "`tabVacation Response`.account", keep=accounts)
+
     if not accounts:
         return "1=0"
 
@@ -169,5 +171,7 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
     if doc.doctype != "Vacation Response" or not doc.get("account"):
         return False
 
+    if doc.account in outranked_accounts(user or frappe.session.user):
+        return False
     user = get_user_for_jmap_account(doc.account, raise_exception=False)
     return bool(user) and holds_account(doc.account, user)

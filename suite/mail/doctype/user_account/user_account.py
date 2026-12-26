@@ -12,7 +12,7 @@ from frappe.utils import get_user_display_id
 from frappe.utils.caching import request_cache
 
 from suite.utils.permissions import OwnerFromUser
-from suite.utils.user import is_administrator, is_system_manager
+from suite.utils.user import is_administrator, is_system_manager, users_outranking
 
 
 class UserAccount(OwnerFromUser, Document):
@@ -101,6 +101,32 @@ def get_account_users(account: str) -> list[str]:
     """Every user who holds the JMAP account: one for a personal account, each member for a shared one."""
 
     return frappe.db.get_all("User Account", {"account": account}, pluck="user")
+
+
+@request_cache
+def outranked_accounts(user: str) -> frozenset[str]:
+    """Personal accounts whose owner outranks `user`."""
+
+    if not (above := users_outranking(user)):
+        return frozenset()
+    JMAP_ACCOUNT = frappe.qb.DocType("JMAP Account")
+    USER_SETTINGS = frappe.qb.DocType("User Settings")
+    return frozenset(
+        frappe.qb.from_(JMAP_ACCOUNT)
+        .join(USER_SETTINGS)
+        .on(Lower(USER_SETTINGS.username) == Lower(JMAP_ACCOUNT["_name"]))
+        .select(JMAP_ACCOUNT.name)
+        .where((JMAP_ACCOUNT.is_personal == 1) & USER_SETTINGS.user.isin(above))
+        .run(pluck=True)
+    )
+
+
+def hide_outranked_accounts(user: str, column: str, keep: list[str]) -> str:
+    """Leave out of `user`'s lists the rows whose `column` is an account in `outranked_accounts`, less `keep`."""
+
+    if accounts := outranked_accounts(user) - set(keep):
+        return f"ifnull({column}, '') not in ({', '.join(frappe.db.escape(account) for account in accounts)})"
+    return ""
 
 
 def is_jmap_account_belongs_to_user(
