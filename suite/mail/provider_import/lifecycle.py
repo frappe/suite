@@ -224,7 +224,8 @@ def get_newest(accounts: Iterable[str]) -> dict[str, datetime]:
         return {}
     table = frappe.qb.DocType(DOCTYPE)
     query = frappe.qb.from_(table).select(table.account, Max(table.creation)).groupby(table.account)
-    return dict(query.where(table.account.isin(accounts)).run())
+    rows = query.where(table.account.isin(accounts)).run()
+    return {account: get_datetime(newest) for account, newest in rows}
 
 
 def awaits_retry(row: frappe._dict | Document, newest: Mapping[str, datetime]) -> bool:
