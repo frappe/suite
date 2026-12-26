@@ -7,7 +7,6 @@ from urllib.parse import unquote, urlparse
 
 import frappe
 from frappe import _
-from frappe.modules.utils import get_doctype_module
 from frappe.rate_limiter import rate_limit
 from frappe.www.login import get_login_with_email_link_ratelimit
 from werkzeug.exceptions import HTTPException
@@ -17,7 +16,7 @@ from suite import mail
 from suite.suite_core import security
 from suite.suite_core.account_state import read, require_temporary_valid
 from suite.suite_core.security.errors import EnrollmentRequired
-from suite.utils.user import is_suite_admin
+from suite.utils.user import is_suite_admin, is_system_manager
 
 
 class PasswordChangeRequired(frappe.PermissionError):
@@ -70,40 +69,84 @@ _ENROLLMENT_PAGES = frozenset(
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
 _SPAM_SCAN_METHODS = ("suite.mail.api.spamd.", "mail.api.spamd.")
 _MAIL_ACCOUNT_MODULES = frozenset({"Mail", "Calendar"})
-_DOCTYPE_PATH_RE = re.compile(
-    r"^/api/(?:(?:v[12]/)?resource|v2/(?:document|doctype))/([^/]+)|^/api/v2/method/([^/]+)/[^/]+"
+_MAIL_ADMIN_DOCTYPES = frozenset(
+    {
+        "Mail Settings",
+        "Mail Account Request",
+        "Mail Client Configuration",
+        "User Settings",
+        "User Account",
+        "Spam Check Log",
+    }
 )
-_GENERIC_DOCTYPE_RPCS = frozenset({"run_doc_method", "runserverobj", "bulk_delete", "bulk_update"})
+_DOCTYPE_PATH_RE = re.compile(
+    r"^/api/(?:(?:v[12]/)?resource|v2/(?:document|doctype|discovery/doctype))/([^/]+)|^/api/v2/method/([^/]+)/[^/]+"
+)
+_GENERIC_RPCS = frozenset({"run_doc_method", "runserverobj", "bulk_delete", "bulk_update", "upload_file"})
 
 
-def _is_mail_doctype(doctype: str) -> bool:
-    try:
-        return get_doctype_module(doctype) in _MAIL_ACCOUNT_MODULES
-    except frappe.DoesNotExistError:
-        return False
+def _doctype_modules() -> dict[str, str]:
+    return (
+        frappe.cache.get_value(
+            "doctype_modules",
+            generator=lambda: dict(frappe.qb.from_("DocType").select("name", "module").run()),
+        )
+        or {}
+    )
 
 
-def _request_doctypes(path: str, method: str, form: Mapping[str, object]) -> tuple[str, ...]:
+def _is_mail_method(method: str) -> bool:
+    return method.startswith(_MAIL_ACCOUNT_METHODS) and not method.startswith(_SPAM_SCAN_METHODS)
+
+
+def _parse_json_like(value: object) -> object:
+    if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+        with suppress(Exception):
+            return frappe.parse_json(value)
+    return value
+
+
+def _extract_target(
+    path: str, method: str, form: Mapping[str, object]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     doctypes: list[str] = []
+    methods: list[str] = [method] if method else []
+
     if match := _DOCTYPE_PATH_RE.match(path):
         doctypes.append(unquote(match.group(1) or match.group(2)))
-    if method.startswith("frappe.") or method in _GENERIC_DOCTYPE_RPCS:
-        for key in ("doctype", "dt", "doc", "document", "docs"):
-            value = form.get(key)
-            if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
-                with suppress(Exception):
-                    value = frappe.parse_json(value)
-            if isinstance(value, str) and value.strip():
-                doctypes.append(value.strip())
-            elif isinstance(value, dict) and isinstance(dt := value.get("doctype"), str) and dt:
-                doctypes.append(dt)
-            elif isinstance(value, list):
-                doctypes.extend(
-                    dt
-                    for item in value
-                    if isinstance(item, dict) and isinstance(dt := item.get("doctype"), str) and dt
-                )
-    return tuple(dict.fromkeys(doctypes))
+
+    clean_path = path.rstrip("/")
+    if clean_path in ("/api/v2/mcp", "/printview") or method.startswith("frappe.") or method in _GENERIC_RPCS:
+        sources: list[Mapping[str, object]] = [form]
+        if clean_path == "/api/v2/mcp":
+            params = _parse_json_like(form.get("params"))
+            if isinstance(params, dict) and isinstance(args := params.get("arguments"), dict):
+                sources.append(args)
+                if isinstance(nested_args := args.get("args"), dict):
+                    sources.append(nested_args)
+        for src in sources:
+            for key in ("doctype", "dt", "reference_doctype", "doc", "document", "docs"):
+                val = _parse_json_like(src.get(key))
+                if isinstance(val, str):
+                    if key in ("doctype", "dt", "reference_doctype") and val.strip():
+                        doctypes.append(val.strip())
+                elif isinstance(val, dict):
+                    if isinstance(dt := val.get("doctype"), str) and dt.strip():
+                        doctypes.append(dt.strip())
+                    doctypes.extend(k for k in val if isinstance(k, str) and k)
+                elif isinstance(val, list):
+                    doctypes.extend(
+                        dt.strip()
+                        for item in val
+                        if isinstance(item, dict)
+                        and isinstance(dt := item.get("doctype"), str)
+                        and dt.strip()
+                    )
+            for key in ("method", "query", "tree_method"):
+                if isinstance(nested := src.get(key), str) and nested.strip():
+                    methods.append(nested.strip())
+
+    return tuple(dict.fromkeys(methods)), tuple(dict.fromkeys(doctypes))
 
 
 def _mail_admin_method(method: str) -> bool:
@@ -124,6 +167,7 @@ def require_access(
     *,
     method: str = "",
     page: bool = False,
+    methods: tuple[str, ...] = (),
     doctypes: tuple[str, ...] = (),
 ) -> None:
     """A temporary password gates every site. The suspension and the Mail account gate need a mail
@@ -148,14 +192,22 @@ def require_access(
         )
     if not has_directory:
         return
-    is_mail_method = method.startswith(_MAIL_ACCOUNT_METHODS) and not method.startswith(_SPAM_SCAN_METHODS)
-    is_mail_doctype = any(_is_mail_doctype(dt) for dt in doctypes)
-    if not is_mail_method and not is_mail_doctype:
+    all_methods = methods or ((method,) if method else ())
+    mail_methods = [m for m in all_methods if _is_mail_method(m)]
+    modules = _doctype_modules() if doctypes else {}
+    mail_doctypes = [dt for dt in doctypes if modules.get(dt) in _MAIL_ACCOUNT_MODULES]
+    if not mail_methods and not mail_doctypes:
         return
     failed = current.get("status") in ("Setup failed", "Deleted", "Deletion failed")
     account = frappe.db.get_value("User Settings", {"user": user}, "username")
     if failed or not account:
-        if is_suite_admin(user) and is_mail_method and not is_mail_doctype and _mail_admin_method(method):
+        admin_methods_ok = all(_mail_admin_method(m) for m in mail_methods)
+        admin_doctypes_ok = all(dt in _MAIL_ADMIN_DOCTYPES for dt in mail_doctypes)
+        if (
+            (is_suite_admin(user) or (is_system_manager(user) and not mail_methods))
+            and admin_methods_ok
+            and admin_doctypes_ok
+        ):
             return
         frappe.throw(_("Complete business Mail account setup before using Mail"), AccountSetupRequired)
 
@@ -172,12 +224,12 @@ def authenticated_request() -> None:
         if path.startswith(("/api/method/", "/api/v1/method/"))
         else raw_method.rstrip("/")
     )
-    doctypes = _request_doctypes(path, method, frappe.form_dict)
+    methods, doctypes = _extract_target(path, method, frappe.form_dict)
     page = request.method == "GET" and not path.startswith(
         ("/api/", "/private/", "/files/", "/backups/", "/f/")
     )
     user = frappe.session.user
-    require_access(user, method=method, page=page, doctypes=doctypes)
+    require_access(user, method=method, page=page, methods=methods, doctypes=doctypes)
     setup = path in _ENROLLMENT_PAGES or path == "/join" or path.startswith("/join/")
     if page and not setup and security.is_enrollment_overdue(user):
         raise HTTPException(response=redirect("/suite/security-setup"))

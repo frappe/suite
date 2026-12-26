@@ -87,6 +87,9 @@ class TestFailedSetupGate(UnitTestCase):
             "Mail Message": "Mail",
             "Mail Exchange": "Mail",
             "Mail Signature": "Mail",
+            "Mail Settings": "Mail",
+            "Mail Account Request": "Mail",
+            "User Settings": "Mail",
             "Calendar": "Calendar",
             "Booking Page": "Calendar",
             "Calendar Exchange": "Calendar",
@@ -95,14 +98,8 @@ class TestFailedSetupGate(UnitTestCase):
             "File": "Core",
         }
 
-        def fake_module(dt: str) -> str:
-            if dt not in modules:
-                raise frappe.DoesNotExistError
-            return modules[dt]
-
-        self.enterContext(patch("frappe.modules.utils.get_doctype_module", side_effect=fake_module))
-        if hasattr(access, "get_doctype_module"):
-            self.enterContext(patch.object(access, "get_doctype_module", side_effect=fake_module))
+        self.enterContext(patch.object(access, "_doctype_modules", return_value=modules))
+        self.enterContext(patch.object(access, "is_system_manager", return_value=False))
         frappe.session.user = USER
 
         refused = (
@@ -112,12 +109,18 @@ class TestFailedSetupGate(UnitTestCase):
             ("/api/v2/document/Mail Message/m1", "GET", {}),
             ("/api/v2/document/Mail Message/m1/method/submit/", "POST", {}),
             ("/api/v2/doctype/Booking Page/count", "GET", {}),
+            ("/api/v2/discovery/doctype/Mail Message", "GET", {}),
             ("/api/resource/Mail Message/m1", "GET", {}),
             ("/api/v1/resource/Booking Page/bp1", "GET", {}),
             (
                 "/api/v2/method/run_doc_method",
                 "POST",
                 {"document": '{"doctype": "Mail Exchange", "name": "ex1"}', "method": "cancel_exchange"},
+            ),
+            (
+                "/api/method/run_doc_method",
+                "POST",
+                {"dt": "Mail Exchange", "dn": "ex1", "method": "cancel_exchange"},
             ),
             (
                 "/api/method/frappe.client.get_value",
@@ -127,28 +130,168 @@ class TestFailedSetupGate(UnitTestCase):
             (
                 "/api/v2/method/bulk_delete",
                 "POST",
-                {"docs": '[{"doctype": "Mail Signature", "name": "sig1"}]'},
+                {"docs": [{"doctype": "Mail Signature", "name": "sig1"}]},
             ),
+            (
+                "/api/v2/method/bulk_update",
+                "POST",
+                {"docs": [{"doctype": "Mail Signature", "name": "sig1", "title": "x"}]},
+            ),
+            (
+                "/api/method/frappe.utils.print_format.download_multi_pdf",
+                "POST",
+                {"doctype": '{"Mail Message": ["m1"]}'},
+            ),
+            (
+                "/api/method/frappe.utils.print_format.download_multi_pdf_async",
+                "POST",
+                {"doctype": {"Mail Message": ["m1"]}},
+            ),
+            (
+                "/api/method/runserverobj",
+                "POST",
+                {"docs": '{"doctype": "Mail Message", "name": "m1"}'},
+            ),
+            (
+                "/",
+                "POST",
+                {
+                    "cmd": "frappe.desk.form.save.savedocs",
+                    "doc": '{"doctype": "Mail Message", "name": "m1"}',
+                },
+            ),
+            (
+                "/api/v2/method/upload_file",
+                "POST",
+                {"doctype": "Mail Message", "docname": "m1"},
+            ),
+            (
+                "/api/v2/method/upload_file",
+                "POST",
+                {"method": "suite.mail.api.mail.sync_changes"},
+            ),
+            (
+                "/api/method/frappe.model.mapper.make_mapped_doc",
+                "POST",
+                {"method": "suite.mail.api.mail.get_mailboxes", "source_name": "acct"},
+            ),
+            (
+                "/api/method/frappe.desk.search.search_link",
+                "GET",
+                {"doctype": "User", "query": "suite.mail.api.mail.get_mailboxes"},
+            ),
+            (
+                "/api/method/frappe.desk.form.utils.add_comment",
+                "POST",
+                {"reference_doctype": "Mail Message", "reference_name": "m1"},
+            ),
+            (
+                "/api/v2/mcp",
+                "POST",
+                {"params": {"name": "get_document", "arguments": {"doctype": "Mail Message", "name": "m1"}}},
+            ),
+            (
+                "/api/v2/mcp/",
+                "POST",
+                {
+                    "params": {
+                        "name": "call_method",
+                        "arguments": {"method": "suite.mail.api.mail.get_mailboxes"},
+                    }
+                },
+            ),
+            (
+                "/api/v2/mcp",
+                "POST",
+                {
+                    "params": {
+                        "name": "call_method",
+                        "arguments": {
+                            "method": "frappe.client.get_value",
+                            "args": {"doctype": "Mail Message"},
+                        },
+                    }
+                },
+            ),
+            ("/printview", "GET", {"doctype": "Mail Message", "name": "m1"}),
+            ("/api/v2/document/Mail Settings/Mail Settings", "GET", {}),
         )
+        self.addCleanup(frappe.clear_messages)
         for path, verb, form in refused:
-            with self.subTest(refused_path=path), self.assertRaises(AccountSetupRequired):
+            with self.subTest(refused_path=path, form=form), self.assertRaises(AccountSetupRequired):
                 frappe.form_dict.clear()
                 frappe.form_dict.update(form)
                 set_request(path=path, method=verb)
                 access.authenticated_request()
 
+        frappe.clear_messages()
         allowed = (
             ("/api/v2/document/Meet Room/room-1/method/approve_join_request", "POST", {}),
             ("/api/resource/Drive Node/n1", "GET", {}),
             ("/api/method/frappe.client.get", "GET", {"doctype": "File", "name": "f1"}),
+            ("/api/v2/method/upload_file", "POST", {"doctype": "Drive Node", "docname": "n1"}),
             ("/api/resource/NoSuchDocType/x", "GET", {}),
+            (
+                "/api/v2/mcp",
+                "POST",
+                {"params": {"name": "get_document", "arguments": {"doctype": "Drive Node", "name": "n1"}}},
+            ),
+            (
+                "/api/v2/mcp",
+                "POST",
+                {
+                    "params": {
+                        "name": "call_method",
+                        "arguments": {"method": "suite.mail.api.spamd.scan"},
+                    }
+                },
+            ),
+            ("/printview", "GET", {"doctype": "Drive Node", "name": "n1"}),
         )
         for path, verb, form in allowed:
-            with self.subTest(allowed_path=path):
+            with self.subTest(allowed_path=path, form=form):
                 frappe.form_dict.clear()
                 frappe.form_dict.update(form)
                 set_request(path=path, method=verb)
                 access.authenticated_request()
+
+        self.assertEqual(frappe.get_message_log(), [])
+
+        for role_patch in (
+            patch.object(access, "is_suite_admin", return_value=True),
+            patch.object(access, "is_system_manager", return_value=True),
+        ):
+            with role_patch:
+                for path, form in (
+                    ("/api/v2/document/Mail Settings/Mail Settings", {}),
+                    ("/api/v2/document/User Settings/u2", {}),
+                    (
+                        "/api/method/frappe.desk.form.load.getdoc",
+                        {"doctype": "Mail Settings", "name": "Mail Settings"},
+                    ),
+                    ("/api/method/frappe.desk.reportview.get", {"doctype": "Mail Account Request"}),
+                ):
+                    frappe.form_dict.clear()
+                    frappe.form_dict.update(form)
+                    set_request(path=path, method="GET")
+                    access.authenticated_request()
+
+                with self.assertRaises(AccountSetupRequired):
+                    frappe.form_dict.clear()
+                    set_request(path="/api/v2/document/Mail Message/m1", method="GET")
+                    access.authenticated_request()
+
+        with patch.object(access, "is_system_manager", return_value=True):
+            with self.assertRaises(AccountSetupRequired):
+                frappe.form_dict.clear()
+                set_request(path="/api/method/suite.mail.api.admin.list_accounts", method="GET")
+                access.authenticated_request()
+
+        for special_user in ("Guest", "Administrator"):
+            frappe.session.user = special_user
+            frappe.form_dict.clear()
+            set_request(path="/api/v2/document/Mail Message/m1", method="GET")
+            access.authenticated_request()
 
 
 SPAM_SCAN_METHODS = (
@@ -327,3 +470,13 @@ class TestUnreachableSuiteCloud(IntegrationTestCase):
 
         self.assertEqual(frappe.get_message_log(), [])
         self.assertFalse(frappe.flags.mute_messages)
+
+    def test_doctype_gate_uses_real_module_lookup_without_stray_messages(self):
+        frappe.set_user(self.user)
+        set_request(path="/api/resource/NoSuchDocType/x", method="GET")
+        access.authenticated_request()
+        self.assertEqual(frappe.get_message_log(), [])
+
+        with self.assertRaises(AccountSetupRequired):
+            set_request(path="/api/v2/document/Mail Message/m1", method="GET")
+            access.authenticated_request()
