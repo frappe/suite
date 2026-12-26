@@ -159,13 +159,15 @@ def _extract_target(
                     if key == "doctype":
                         doctypes.extend(k for k in val if isinstance(k, str) and k)
                 elif isinstance(val, list):
-                    doctypes.extend(
-                        dt.strip()
-                        for item in val
-                        if isinstance(item, dict)
-                        and isinstance(dt := item.get("doctype"), str)
-                        and dt.strip()
-                    )
+                    for item in val:
+                        if isinstance(item, str) and item.strip():
+                            doctypes.append(item.strip())
+                        elif (
+                            isinstance(item, dict)
+                            and isinstance(dt := item.get("doctype"), str)
+                            and dt.strip()
+                        ):
+                            doctypes.append(dt.strip())
             for key in ("method", "query", "tree_method"):
                 if isinstance(nested := src.get(key), str) and nested.strip():
                     methods.append(nested.strip())

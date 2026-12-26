@@ -29,6 +29,7 @@ class TestFailedSetupGate(UnitTestCase):
         self.enterContext(patch.object(mail, "provider_health", return_value={"suspended": False}))
         self.enterContext(patch.object(access, "read", return_value={"status": "Setup failed"}))
         self.enterContext(patch.object(access, "is_suite_admin", return_value=False))
+        self.enterContext(patch.object(access, "is_system_manager", return_value=False))
         self.enterContext(patch.object(access.security, "is_enrollment_overdue", return_value=False))
         self.enterContext(patch.object(frappe.db, "get_value", return_value=None))
 
@@ -108,7 +109,6 @@ class TestFailedSetupGate(UnitTestCase):
         }
 
         self.enterContext(patch.object(access, "_doctype_modules", return_value=modules))
-        self.enterContext(patch.object(access, "is_system_manager", return_value=False))
         frappe.session.user = USER
 
         refused = (
@@ -254,6 +254,16 @@ class TestFailedSetupGate(UnitTestCase):
                 "POST",
                 {"doc": '{"document_type": "Mail Message"}'},
             ),
+            (
+                "/api/method/frappe.core.doctype.data_export.exporter.export_data",
+                "POST",
+                {"doctype": ["Mail Message"], "with_data": 1},
+            ),
+            (
+                "/api/method/frappe.core.doctype.data_export.exporter.export_data",
+                "POST",
+                {"doctype": '["Mail Message"]', "with_data": 1},
+            ),
             ("/api/v2/document/Mail Settings/Mail Settings", "GET", {}),
             ("/api/v2/document/JMAP Account/acct-1", "GET", {}),
         )
@@ -372,6 +382,7 @@ class TestSpamScanWithoutMailAccount(UnitTestCase):
         )
         self.enterContext(patch.object(access, "read", return_value={}))
         self.enterContext(patch.object(access, "is_suite_admin", return_value=False))
+        self.enterContext(patch.object(access, "is_system_manager", return_value=False))
         self.enterContext(patch.object(access.security, "is_enrollment_overdue", return_value=False))
         self.enterContext(patch.object(frappe.db, "get_value", return_value=None))
 
