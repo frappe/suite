@@ -8,6 +8,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import frappe
+from frappe.core.doctype.system_settings.system_settings import clear_system_settings_cache
 from frappe.tests import IntegrationTestCase
 
 from suite import drive
@@ -132,10 +133,10 @@ class TestMediaPlatformRecording(IntegrationTestCase):
 
     def use_site_zone(self, zone):
         original = frappe.db.get_single_value("System Settings", "time_zone")
-        self.addCleanup(frappe.clear_cache, doctype="System Settings")
+        self.addCleanup(clear_system_settings_cache)
         self.addCleanup(frappe.db.set_single_value, "System Settings", "time_zone", original)
         frappe.db.set_single_value("System Settings", "time_zone", zone)
-        frappe.clear_cache(doctype="System Settings")
+        clear_system_settings_cache()
 
     def recordings(self):
         folders = frappe.get_all(
