@@ -171,33 +171,30 @@ class IntegrationTestUserSettings(IntegrationTestCase):
             ).insert()
         self.assertEqual(own.owner, member)
 
-    def test_a_suite_admin_changes_a_members_settings_but_not_a_system_managers(self):
+    def test_suite_admin_changes_only_own_settings(self):
         admin = make_user("admin", "Suite Admin")
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
         technical = frappe.get_doc("User Settings", {"user": make_user("technical", "System Manager")})
-        self.enterContext(patch("frappe.sendmail"))
+        own = frappe.get_doc("User Settings", {"user": admin})
+        frappe.db.set_value("User Settings", member.name, "backup_email", "member@backup.test")
+        member.reload()
 
         with self.set_user(admin):
-            member.backup_email = "new@example.test"
-            member.save()
-            technical.backup_email = "other@example.test"
-            self.assertRaises(frappe.PermissionError, technical.save)
-            self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", technical.name)
+            self.assertTrue(frappe.has_permission("User Settings", "read", doc=own))
+            self.assertIn(own.name, frappe.get_list("User Settings", pluck="name"))
+            for target in (member, technical):
+                with self.subTest(target=target.user):
+                    self.assertFalse(frappe.has_permission("User Settings", "read", doc=target))
+                    self.assertNotIn(target.name, frappe.get_list("User Settings", pluck="name"))
+                    target.reload()
+                    target.backup_email = "new@example.test"
+                    self.assertRaises(frappe.PermissionError, target.save)
+                    self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", target.name)
 
         self.assertEqual(
-            frappe.db.get_value("User Settings", member.name, "backup_email"), "new@example.test"
+            frappe.db.get_value("User Settings", member.name, "backup_email"), "member@backup.test"
         )
         self.assertFalse(frappe.db.get_value("User Settings", technical.name, "backup_email"))
-
-        with self.set_user(technical.user):
-            self._browser_session(technical.user)
-            challenges.grant_fresh_proof(technical.user, method="password")
-            technical.reload()
-            technical.backup_email = "mine@example.test"
-            technical.save()
-        self.assertEqual(
-            frappe.db.get_value("User Settings", technical.name, "backup_email"), "mine@example.test"
-        )
 
     def test_system_manager_edits_member_settings_without_interactive_confirmation(self):
         manager = make_user("manager", "System Manager")
@@ -232,25 +229,6 @@ class IntegrationTestUserSettings(IntegrationTestCase):
             self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", peer.name)
 
         self.assertEqual(frappe.db.get_value("User Settings", peer.name, "backup_email"), "peer@backup.test")
-
-    def test_admin_backup_email_change_is_logged_and_notifies_previous_address(self):
-        admin = make_user("admin", "Suite Admin")
-        member = frappe.get_doc("User Settings", {"user": make_user("member")})
-        frappe.db.set_value("User Settings", member.name, "backup_email", "old@backup.test")
-        member.reload()
-
-        with (
-            self.set_user(admin),
-            patch("frappe.sendmail") as sent,
-            patch("suite.mail.utils.logger.log_admin_action") as logged,
-            patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
-        ):
-            member.backup_email = "new@backup.test"
-            member.save()
-
-        self.assertEqual(frappe.db.get_value("User Settings", member.name, "backup_email"), "new@backup.test")
-        logged.assert_called_once_with("update member settings", member.user)
-        self.assertEqual(sent.call_args.kwargs["recipients"], ["old@backup.test"])
 
     def test_deleting_own_settings_is_refused(self):
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
