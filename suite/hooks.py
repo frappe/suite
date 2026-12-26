@@ -140,6 +140,9 @@ permission_query_conditions = {
     "Mail Exchange": "suite.utils.permissions.hide_higher_ranked_users",
     "Contacts Exchange": "suite.utils.permissions.hide_higher_ranked_users",
     "Calendar Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Mail Signature": "suite.utils.permissions.hide_higher_ranked_users",
+    "User Settings": "suite.utils.permissions.hide_higher_ranked_users",
+    "User Account": "suite.utils.permissions.hide_higher_ranked_users",
 }
 
 has_permission = {
@@ -173,6 +176,9 @@ has_permission = {
     "Mail Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
     "Contacts Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
     "Calendar Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Mail Signature": "suite.utils.permissions.refuse_higher_ranked_user",
+    "User Settings": "suite.utils.permissions.refuse_higher_ranked_user",
+    "User Account": "suite.utils.permissions.refuse_higher_ranked_user",
 }
 
 override_whitelisted_methods = {
