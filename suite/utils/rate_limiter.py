@@ -1,3 +1,4 @@
+import ipaddress
 from functools import wraps
 
 import frappe
@@ -5,6 +6,24 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 
 from suite.suite_core.doctype.rate_limit.rate_limit import get_rate_limits
+
+
+def _ip_matches(request_ip: str, entries: list[str]) -> bool:
+    try:
+        addr = ipaddress.ip_address(request_ip.strip())
+    except ValueError:
+        return any(request_ip.strip() == entry.strip() for entry in entries if entry and entry.strip())
+    for entry in entries:
+        candidate = entry.strip()
+        if not candidate:
+            continue
+        try:
+            network = ipaddress.ip_network(candidate, strict=False)
+        except ValueError:
+            continue
+        if addr.version == network.version and addr in network:
+            return True
+    return False
 
 
 def dynamic_rate_limit() -> callable:
@@ -38,9 +57,9 @@ def dynamic_rate_limit() -> callable:
                     continue
 
                 if request_ip:
-                    if any(request_ip.startswith(prefix) for prefix in rl["allowed_ips"]):
+                    if _ip_matches(request_ip, rl["allowed_ips"]):
                         continue
-                    elif any(request_ip.startswith(prefix) for prefix in rl["blocked_ips"]):
+                    elif _ip_matches(request_ip, rl["blocked_ips"]):
                         frappe.throw(
                             _(
                                 "Access denied: Your IP address ({0}) is blocked due to explicit IP restrictions."

@@ -48,6 +48,9 @@ class AssertPublicHttpUrl(unittest.TestCase):
         self._block("http://10.1.2.3/", resolves_to="10.1.2.3")
         self._block("http://192.168.0.10/", resolves_to="192.168.0.10")
         self._block("http://169.254.169.254/", resolves_to="169.254.169.254")
+        self._block("http://100.64.0.1/", resolves_to="100.64.0.1")
+        self._block("http://100.100.100.200/", resolves_to="100.100.100.200")
+        self._block("http://[::ffff:100.64.0.1]/", resolves_to="::ffff:100.64.0.1")
         self._block("http://[::1]/", resolves_to="::1")
 
     def test_dns_pointing_at_private_space_blocked(self):

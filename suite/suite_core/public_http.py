@@ -115,7 +115,8 @@ def _resolve_public(url: str) -> tuple[str, str, int, str, str]:
         ip = str(info[4][0])
         addr = ipaddress.ip_address(ip)
         if (
-            addr.is_private
+            not addr.is_global
+            or addr.is_private
             or addr.is_loopback
             or addr.is_link_local
             or addr.is_multicast

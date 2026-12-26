@@ -229,6 +229,21 @@ describe('a page whose code fails to load', () => {
     expect(assign).toHaveBeenCalledWith('/broken?tab=2')
   })
 
+  it('refuses off-origin redirect query values on reload', async () => {
+    const { router, root } = mountRouter(new TypeError('Failed to fetch'))
+    for (const malicious of [
+      '/\\evil.example',
+      '//evil.example',
+      '/\t/evil.example',
+      'https://evil.example/phish',
+    ]) {
+      assign.mockReset()
+      await open(router, `/suite/load-error?redirect=${encodeURIComponent(malicious)}`)
+      button(root, 'Reload')?.click()
+      expect(assign).toHaveBeenCalledWith('/home')
+    }
+  })
+
   it('reloads once by itself when a deploy removed its chunk, then says so', async () => {
     const stale = new TypeError(
       'Failed to fetch dynamically imported module: https://suite.test/assets/Page-1a2b.js',
