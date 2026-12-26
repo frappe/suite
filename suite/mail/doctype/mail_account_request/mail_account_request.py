@@ -33,7 +33,6 @@ from suite.utils.user import is_suite_admin, is_system_manager
 
 OTP_TTL_SECONDS = 10 * 60
 PLACEHOLDER_DOMAIN = "identity.test"
-SUITE_MARK = "assets/suite/frontend/pwa/suite/apple-icon-180.png"
 
 
 def _lines(value: str | None) -> list[str]:
@@ -403,7 +402,7 @@ class MailAccountRequest(Document):
                 "template": "account_invitation",
                 "args": {
                     "workspace_name": workspace,
-                    "logo_embed": invitation["workspace_logo"] or SUITE_MARK,
+                    "logo_embed": invitation["workspace_logo"] or suite_email.SUITE_MARK,
                     "heading": heading,
                     "description": _(
                         "Accept the invitation to set up your {0} account with your own name and password."

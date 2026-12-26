@@ -1,0 +1,28 @@
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f3f3; margin: 0; padding: 0;">
+	<tr>
+		<td align="center" style="padding: 32px 16px;">
+			<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width: 600px; max-width: 600px;">
+				<tr>
+					<td align="center" style="padding: 8px 0 26px;">
+						<table role="presentation" cellpadding="0" cellspacing="0">
+							<tr>
+								<td style="vertical-align: middle; padding-right: 9px;">
+									<img embed="{{ logo_embed }}" height="28" alt="" style="display: block; border: 0; height: 28px; max-width: 160px;" />
+								</td>
+								<td style="vertical-align: middle; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 19px; font-weight: 600; color: #171717; letter-spacing: -0.01em;">{{ (workspace_name or "Suite") | e }}</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+				<tr>
+					<td align="center" style="background-color: #ffffff; border: 1px solid #ededed; border-radius: 16px; padding: 36px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;">
+						{% block content %}{% endblock %}
+					</td>
+				</tr>
+				<tr>
+					<td align="center" style="padding: 18px 8px 4px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 13px; color: #7c7c7c;">{{ footer | e }}</td>
+				</tr>
+			</table>
+		</td>
+	</tr>
+</table>
