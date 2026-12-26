@@ -1,13 +1,12 @@
 <template>
-  <div class="flex h-full justify-center overflow-auto bg-surface-base px-4 pt-16 pb-14 sm:pt-24">
-    <div class="flex w-full max-w-sm flex-col gap-7">
-      <div class="flex items-center justify-between">
-        <SuiteMark :size="32" />
-        <Button variant="ghost" :label="__('Sign out')" @click="signOut" />
-      </div>
-
-      <div class="enter flex flex-col gap-8">
-        <div class="flex flex-col gap-2">
+  <div class="flex h-full flex-col items-center overflow-auto bg-surface-base px-4">
+    <div
+      class="enter flex w-full flex-1 flex-col items-center justify-center py-16"
+      :class="totpChallenge ? 'max-w-sm' : 'max-w-xs'"
+    >
+      <WorkspaceMark size="lg" :name="workspaceName" :logo="workspace.data?.workspace_logo" />
+      <div class="mt-8 flex w-full flex-col gap-8">
+        <div class="flex flex-col gap-2 text-center">
           <h1 class="text-3xl-semibold text-ink-gray-9">{{ __('Secure your account') }}</h1>
           <p class="text-p-base text-ink-gray-6">
             {{
@@ -100,7 +99,18 @@
 
         <ErrorMessage :message="errorMessage" />
       </div>
+      <Button
+        class="mt-6 text-ink-gray-5"
+        variant="ghost"
+        size="sm"
+        :label="__('Sign out')"
+        @click="signOut"
+      />
     </div>
+    <footer class="flex items-center gap-2 pb-6 text-sm text-ink-gray-5">
+      <SuiteMark :size="18" />
+      {{ __('Frappe Suite') }}
+    </footer>
 
     <ReauthDialog v-model:open="reauthOpen" :enrolled="false" @verified="onReauthVerified" />
 
@@ -119,6 +129,7 @@ import { computed, ref } from 'vue'
 import { api, useMutation, useQuery } from '@/api'
 import RecoveryCodesDialog from '@/composition/auth/RecoveryCodesDialog.vue'
 import TotpEnrollment from '@/composition/auth/TotpEnrollment.vue'
+import WorkspaceMark from '@/composition/onboarding/WorkspaceMark.vue'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -132,6 +143,8 @@ import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import SuiteMark from '@/shell/SuiteMark.vue'
 
 const session = useSession()
+const workspace = useQuery(api.suite.site.workspace)
+const workspaceName = computed(() => workspace.data?.workspace_name || __('Frappe Suite'))
 
 const status = useQuery(api.suite.security.getStatus)
 const beginRegister = useMutation(api.suite.security.beginPasskeyRegister, { silent: true })
