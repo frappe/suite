@@ -107,6 +107,28 @@ class TestSignIn(IntegrationTestCase):
         with self.assertRaises(SecurityError):
             recovery_codes.consume(self.user, first_codes[0])
 
+    def test_authenticator_setup_names_the_address_people_sign_in_at(self) -> None:
+        """A sibling site can share the workspace name and passkey domain, but not its codes."""
+        frappe.db.set_single_value(
+            "Suite Settings",
+            {
+                "workspace_name": "Example",
+                "webauthn_rp_id": "example.com",
+                "webauthn_allowed_origins": "https://suite.example.com:8443",
+            },
+        )
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=True),
+            patch("suite.suite_core.security.totp._render_qr_svg_data_uri", return_value="") as qr,
+        ):
+            earlier = totp.begin_setup(self.user)
+            latest = totp.begin_setup(self.user)
+            entry = pyotp.parse_uri(qr.call_args.args[0])
+            self.assertEqual((entry.issuer, entry.name), ("suite.example.com", USER))
+            with self.assertRaisesRegex(SecurityError, r"suite\.example\.com"):
+                totp.confirm_setup(self.user, latest["challenge_id"], pyotp.TOTP(earlier["secret"]).now())
+            totp.confirm_setup(self.user, latest["challenge_id"], entry.now())
+
     def test_an_admin_reset_closes_everything_before_it_ends_sessions(self) -> None:
         """Deleting a session commits, so whatever is still open then stays open if the rest fails."""
         self._enroll_authenticator()

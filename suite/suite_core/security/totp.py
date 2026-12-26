@@ -6,6 +6,7 @@ import base64
 import io
 import time
 from typing import TypedDict
+from urllib.parse import urlparse
 
 import frappe
 import pyotp
@@ -37,11 +38,10 @@ def begin_setup(user: str) -> TotpSetupChallenge:
     """Create a pending TOTP secret without replacing any currently active authenticator."""
     challenges.require_fresh_proof(user)
     secret = pyotp.random_base32()
-    site_policy = policy.get_site_policy()
     account_label = frappe.db.get_value("User", user, "email") or user
     otpauth_uri = pyotp.TOTP(secret).provisioning_uri(
         name=account_label,
-        issuer_name=site_policy["rp_name"],
+        issuer_name=_authenticator_entry_name(),
     )
     qr_svg_data_uri = _render_qr_svg_data_uri(otpauth_uri)
     challenge_id = challenges.create_challenge(
@@ -65,7 +65,10 @@ def confirm_setup(user: str, challenge_id: str, code: str) -> TotpConfirmResult:
     matched_step = _match_totp_step(secret, cleaned)
     if matched_step is None:
         frappe.throw(
-            _("That verification code is not valid. Check your authenticator app and try again."),
+            _(
+                "That code doesn't match this QR code. Use the entry you just added for {0}. "
+                "Codes from an earlier QR code won't work."
+            ).format(_authenticator_entry_name()),
             SecurityError,
         )
 
@@ -160,6 +163,15 @@ def clear(user: str) -> None:
             user,
             {"totp_confirmed": 0, "totp_last_used_step": 0},
         )
+
+
+def _authenticator_entry_name() -> str:
+    """The address people sign in at, which tells this site apart from others in an authenticator app.
+
+    A workspace name or passkey domain can be shared with another site that has its own codes.
+    """
+    site_policy = policy.get_site_policy()
+    return urlparse(site_policy["trusted_sign_in_url"]).hostname or site_policy["rp_id"]
 
 
 def _match_totp_step(secret: str, code: str, *, now_ts: float | None = None) -> int | None:
