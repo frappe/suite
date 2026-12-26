@@ -126,6 +126,7 @@ import GuestSurface from '@/shell/GuestSurface.vue'
 import MobileNav from '@/shell/MobileNav.vue'
 import Rail from '@/shell/Rail.vue'
 import { settingsTab, showSettings } from '@/shell/settings/useSettingsDialog'
+import { useTwoFactorReminder } from '@/shell/twoFactorReminder'
 import { describeUnavailable } from '@/shell/unavailable'
 import UnavailableSurface from '@/shell/UnavailableSurface.vue'
 import { isMobile } from '@/shell/useIsMobile'
@@ -186,6 +187,7 @@ const resolvedFrame = computed<ShellFrame | null>(() => {
   if (session.status.value === 'guest' && route.meta.allowGuest !== true) return null
   return route.meta.frame ?? 'none'
 })
+useTwoFactorReminder(() => resolvedFrame.value === 'shell')
 const scrollOwner = computed<ScrollOwner>(() =>
   route.meta.scroll === 'content' ? 'content' : 'shell',
 )

@@ -5,6 +5,7 @@ import { defineComponent, h, ref } from 'vue'
 
 import type { AreaDefinition } from '@/platform/contracts'
 import type { Session } from '@/platform/session'
+import { settingsTab, showSettings } from '@/platform/settings'
 import { shellShortcutsOpen } from '@/platform/shortcuts'
 import { accountSheetAreas, useAccountMenu } from '@/shell/accountMenu'
 
@@ -18,6 +19,9 @@ vi.mock('@/platform/session', () => ({
       capabilities,
     }),
 }))
+
+const account = vi.hoisted(() => ({ data: { security_enrollment_deadline: '' } }))
+vi.mock('@/api', () => ({ api: { suite: { account: {} } }, useQuery: () => account }))
 
 const icon = defineComponent({ setup: () => () => h('span') })
 const areas: AreaDefinition[] = [
@@ -82,6 +86,8 @@ function menuOption(options: DropdownOptions, label: string) {
 afterEach(() => {
   capabilities.value = { jmap: true, systemManager: false }
   shellShortcutsOpen.value = false
+  account.data.security_enrollment_deadline = ''
+  showSettings.value = false
 })
 
 describe('account menu', () => {
@@ -96,6 +102,16 @@ describe('account menu', () => {
     const menu = useAccountMenu()
 
     expect(rows(menu.value).flat()).not.toContain('Open Desk')
+  })
+
+  it('offers 2FA setup to someone who owes it, and opens it in Settings', () => {
+    account.data.security_enrollment_deadline = '2027-01-10T09:00:00'
+    const menu = useAccountMenu()
+
+    expect(rows(menu.value)[1]).toEqual(['Set up 2FA', 'Keyboard shortcuts'])
+    menuOption(menu.value, 'Set up 2FA').onClick?.(new Event('click'))
+
+    expect([showSettings.value, settingsTab.value]).toEqual([true, 'account.security'])
   })
 
   it('opens the shortcuts list from Keyboard shortcuts', () => {

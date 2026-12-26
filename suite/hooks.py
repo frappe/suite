@@ -23,6 +23,7 @@ app_include_js = ["ff_integration.bundle.js"]
 email_css = ["/assets/suite/mail/css/email.css"]
 
 website_route_rules = [
+    {"from_route": "/login", "to_route": "suite"},
     {"from_route": "/suite/<path:app_path>", "to_route": "suite"},
     {"from_route": "/home", "to_route": "suite"},
     {"from_route": "/d/<path:app_path>", "to_route": "suite"},
@@ -169,6 +170,7 @@ has_permission = {
 }
 
 override_whitelisted_methods = {
+    "frappe.www.login.login_via_key": "suite.composition.access.login_via_key",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
     "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",
@@ -196,6 +198,7 @@ doc_events = {
             "suite.composition.users.after_insert",
         ],
         "on_update": [
+            "suite.composition.users.on_security_user_update",
             "suite.mail.events.delete_push_subscriptions_on_disable",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
@@ -207,7 +210,11 @@ doc_events = {
             "suite.composition.users.on_trash",
             "suite.mail.email_suggestions.clear_directory_addresses",
         ],
-        "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
+        "before_rename": ["suite.composition.users.before_rename"],
+        "after_rename": [
+            "suite.composition.users.after_rename",
+            "suite.mail.email_suggestions.clear_directory_addresses",
+        ],
     },
     "Activity Log": {
         "after_insert": ["suite.suite_core.ended_sessions.after_activity_logged"],
@@ -246,6 +253,8 @@ on_login = [
     "suite.composition.access.on_login",
     "suite.mail.doctype.push_subscription.push_subscription.on_login",
 ]
+on_social_login = ["suite.composition.access.on_social_login"]
+on_session_creation = ["suite.composition.access.on_session_creation"]
 auth_hooks = ["suite.composition.access.authenticated_request"]
 before_login = ["suite.composition.access.before_login"]
 
@@ -359,6 +368,8 @@ ignore_links_on_delete = [
     "Mail Sync History",
     "Mailbox Settings",
     "User Settings",
+    "Suite Security Credential",
+    "Suite Security Factor",
 ]
 
 default_log_clearing_doctypes = {"Mail Queue": 3, "Spam Check Log": 7}
@@ -374,6 +385,7 @@ ALLOWED_PATHS = [
     "/api/method/frappe.realtime.can_subscribe_doctype",
     "/api/method/frappe.realtime.has_permission",
     "/api/method/frappe.www.login.login_via_frappe",
+    "/api/method/frappe.www.login.login_via_key",
     "/api/method/frappe.integrations.oauth2.authorize",
     "/api/method/frappe.integrations.oauth2.approve",
     "/api/method/frappe.integrations.oauth2.get_token",
@@ -418,6 +430,7 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/method/suite.slides.api.",
     "/api/suite/sheets/",
     "/api/method/suite.sheets.api.",
+    "/api/suite/security/",
     "/dav/",
 ]
 

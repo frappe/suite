@@ -54,6 +54,8 @@ vi.mock('frappe-ui', async () => {
   }
 })
 
+vi.mock('@/api', () => ({ api: { suite: { account: {} } }, useQuery: () => ({ data: null }) }))
+
 const icon = defineComponent({ setup: () => () => h('span') })
 const area = (id: string, label: string, to = `/${id}`) => ({
   id,

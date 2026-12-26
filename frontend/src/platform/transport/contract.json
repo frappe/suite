@@ -2092,6 +2092,1639 @@
       "bytes": false
     },
     {
+      "id": "security_login_config_get",
+      "kind": "query",
+      "publicName": "security.loginConfig",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "security/login-config",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          }
+        },
+        "title": "LoginConfigQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "SocialLoginProvider": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "provider_name": {
+                "title": "Provider Name",
+                "type": "string"
+              },
+              "auth_url": {
+                "title": "Auth Url",
+                "type": "string"
+              },
+              "icon": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Icon"
+              }
+            },
+            "required": [
+              "name",
+              "provider_name",
+              "auth_url",
+              "icon"
+            ],
+            "title": "SocialLoginProvider",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "workspace_name": {
+            "title": "Workspace Name",
+            "type": "string"
+          },
+          "workspace_logo": {
+            "title": "Workspace Logo",
+            "type": "string"
+          },
+          "password_login_enabled": {
+            "title": "Password Login Enabled",
+            "type": "boolean"
+          },
+          "login_label": {
+            "title": "Login Label",
+            "type": "string"
+          },
+          "email_link_enabled": {
+            "title": "Email Link Enabled",
+            "type": "boolean"
+          },
+          "passkey_supported": {
+            "title": "Passkey Supported",
+            "type": "boolean"
+          },
+          "trusted_sign_in_url": {
+            "title": "Trusted Sign In Url",
+            "type": "string"
+          },
+          "social_providers": {
+            "items": {
+              "$ref": "#/$defs/SocialLoginProvider"
+            },
+            "title": "Social Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "workspace_name",
+          "workspace_logo",
+          "password_login_enabled",
+          "login_label",
+          "email_link_enabled",
+          "passkey_supported",
+          "trusted_sign_in_url",
+          "social_providers"
+        ],
+        "title": "LoginConfig",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_login_password",
+      "kind": "mutation",
+      "publicName": "security.loginPassword",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/login/password",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "usr": {
+            "title": "Usr",
+            "type": "string"
+          },
+          "pwd": {
+            "title": "Pwd",
+            "type": "string"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          }
+        },
+        "required": [
+          "usr",
+          "pwd"
+        ],
+        "title": "PasswordLoginInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "status": {
+            "enum": [
+              "authenticated",
+              "mfa_required",
+              "password_expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          },
+          "challenge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge Id"
+          },
+          "methods": {
+            "items": {
+              "enum": [
+                "passkey",
+                "totp",
+                "recovery_code"
+              ],
+              "type": "string"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "recovery_codes_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes Remaining"
+          },
+          "enrollment_required": {
+            "title": "Enrollment Required",
+            "type": "boolean"
+          },
+          "grace_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Deadline"
+          }
+        },
+        "required": [
+          "status",
+          "redirect_to",
+          "challenge_id",
+          "methods",
+          "recovery_codes_remaining",
+          "enrollment_required",
+          "grace_deadline"
+        ],
+        "title": "LoginResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_login_email_link",
+      "kind": "mutation",
+      "publicName": "security.sendLoginLink",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/login/email-link",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailLinkInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_login_verify_code",
+      "kind": "mutation",
+      "publicName": "security.verifyMfaCode",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/login/verify-code",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "totp",
+              "recovery"
+            ],
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "code",
+          "method"
+        ],
+        "title": "VerifyCodeInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "status": {
+            "enum": [
+              "authenticated",
+              "mfa_required",
+              "password_expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          },
+          "challenge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge Id"
+          },
+          "methods": {
+            "items": {
+              "enum": [
+                "passkey",
+                "totp",
+                "recovery_code"
+              ],
+              "type": "string"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "recovery_codes_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes Remaining"
+          },
+          "enrollment_required": {
+            "title": "Enrollment Required",
+            "type": "boolean"
+          },
+          "grace_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Deadline"
+          }
+        },
+        "required": [
+          "status",
+          "redirect_to",
+          "challenge_id",
+          "methods",
+          "recovery_codes_remaining",
+          "enrollment_required",
+          "grace_deadline"
+        ],
+        "title": "LoginResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_login_webauthn_begin",
+      "kind": "mutation",
+      "publicName": "security.beginWebAuthnLogin",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/login/webauthn/begin",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "challenge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge Id"
+          }
+        },
+        "title": "BeginMfaWebAuthnInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "options"
+        ],
+        "title": "BeginWebAuthnResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_login_webauthn_finish",
+      "kind": "mutation",
+      "publicName": "security.finishWebAuthnLogin",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/login/webauthn/finish",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          },
+          "mfa": {
+            "title": "Mfa",
+            "type": "boolean"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ],
+        "title": "FinishWebAuthnLoginInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "status": {
+            "enum": [
+              "authenticated",
+              "mfa_required",
+              "password_expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
+          },
+          "challenge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge Id"
+          },
+          "methods": {
+            "items": {
+              "enum": [
+                "passkey",
+                "totp",
+                "recovery_code"
+              ],
+              "type": "string"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "recovery_codes_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes Remaining"
+          },
+          "enrollment_required": {
+            "title": "Enrollment Required",
+            "type": "boolean"
+          },
+          "grace_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Deadline"
+          }
+        },
+        "required": [
+          "status",
+          "redirect_to",
+          "challenge_id",
+          "methods",
+          "recovery_codes_remaining",
+          "enrollment_required",
+          "grace_deadline"
+        ],
+        "title": "LoginResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_status_get",
+      "kind": "query",
+      "publicName": "security.getStatus",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "security/status",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "CredentialSummary": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "last_used_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Last Used At"
+              }
+            },
+            "required": [
+              "name",
+              "label",
+              "created_at",
+              "last_used_at"
+            ],
+            "title": "CredentialSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "enrolled": {
+            "title": "Enrolled",
+            "type": "boolean"
+          },
+          "subject_to_policy": {
+            "title": "Subject To Policy",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "enrolled",
+              "overdue",
+              "in_grace",
+              "optional"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "grace_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Deadline"
+          },
+          "totp_enabled": {
+            "title": "Totp Enabled",
+            "type": "boolean"
+          },
+          "recovery_codes_remaining": {
+            "title": "Recovery Codes Remaining",
+            "type": "integer"
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/$defs/CredentialSummary"
+            },
+            "title": "Credentials",
+            "type": "array"
+          },
+          "passkey_supported": {
+            "title": "Passkey Supported",
+            "type": "boolean"
+          },
+          "trusted_sign_in_url": {
+            "title": "Trusted Sign In Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enrolled",
+          "subject_to_policy",
+          "state",
+          "grace_deadline",
+          "totp_enabled",
+          "recovery_codes_remaining",
+          "credentials",
+          "passkey_supported",
+          "trusted_sign_in_url"
+        ],
+        "title": "AccountSecurityStatus",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_reauth_webauthn_begin",
+      "kind": "mutation",
+      "publicName": "security.beginReauthWebAuthn",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/reauth/webauthn/begin",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "options"
+        ],
+        "title": "BeginWebAuthnResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_reauth_verify",
+      "kind": "mutation",
+      "publicName": "security.reauthVerify",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/reauth/verify",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "method": {
+            "enum": [
+              "password",
+              "webauthn"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          },
+          "recovery_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Code"
+          },
+          "challenge_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge Id"
+          },
+          "credential": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "title": "ReauthVerifyInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_webauthn_register_begin",
+      "kind": "mutation",
+      "publicName": "security.beginPasskeyRegister",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/webauthn/register/begin",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "options"
+        ],
+        "title": "BeginWebAuthnResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_webauthn_register_finish",
+      "kind": "mutation",
+      "publicName": "security.finishPasskeyRegister",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/webauthn/register/finish",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ],
+        "title": "FinishRegisterWebAuthnInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "CredentialSummary": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "last_used_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Last Used At"
+              }
+            },
+            "required": [
+              "name",
+              "label",
+              "created_at",
+              "last_used_at"
+            ],
+            "title": "CredentialSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "credential": {
+            "$ref": "#/$defs/CredentialSummary"
+          },
+          "recovery_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes"
+          }
+        },
+        "required": [
+          "credential",
+          "recovery_codes"
+        ],
+        "title": "FinishRegisterResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_credential_rename",
+      "kind": "mutation",
+      "publicName": "security.renameCredential",
+      "page": null,
+      "envelope": "data",
+      "method": "PATCH",
+      "path": "security/webauthn/credentials/{credential}",
+      "pathParams": [
+        "credential"
+      ],
+      "query": null,
+      "body": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "RenameCredentialInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_factor_remove",
+      "kind": "mutation",
+      "publicName": "security.removeFactor",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/factors/remove",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "credential",
+              "totp",
+              "all"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "credential": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RemoveFactorInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_totp_begin",
+      "kind": "mutation",
+      "publicName": "security.beginTotpSetup",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/totp/begin",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          },
+          "qr_svg_data_uri": {
+            "title": "Qr Svg Data Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "secret",
+          "qr_svg_data_uri"
+        ],
+        "title": "TotpSetupChallenge",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_totp_confirm",
+      "kind": "mutation",
+      "publicName": "security.confirmTotpSetup",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/totp/confirm",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "code"
+        ],
+        "title": "ConfirmTotpInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "totp_enabled": {
+            "title": "Totp Enabled",
+            "type": "boolean"
+          },
+          "recovery_codes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes"
+          }
+        },
+        "required": [
+          "totp_enabled",
+          "recovery_codes"
+        ],
+        "title": "TotpConfirmResult",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_recovery_codes_regenerate",
+      "kind": "mutation",
+      "publicName": "security.regenerateRecoveryCodes",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/recovery-codes/regenerate",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "title": "RecoveryCodesOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_admin_policy_get",
+      "kind": "query",
+      "publicName": "security.adminGetPolicy",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "security/admin/policy",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "AdminUserSecurityRow": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              },
+              "is_admin": {
+                "title": "Is Admin",
+                "type": "boolean"
+              },
+              "enabled": {
+                "title": "Enabled",
+                "type": "boolean"
+              },
+              "state": {
+                "enum": [
+                  "enrolled",
+                  "overdue",
+                  "in_grace",
+                  "optional"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "enrolled_methods_count": {
+                "title": "Enrolled Methods Count",
+                "type": "integer"
+              },
+              "grace_deadline": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Grace Deadline"
+              },
+              "grace_days_used": {
+                "title": "Grace Days Used",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "email",
+              "full_name",
+              "is_admin",
+              "enabled",
+              "state",
+              "enrolled_methods_count",
+              "grace_deadline",
+              "grace_days_used"
+            ],
+            "title": "AdminUserSecurityRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "policy": {
+            "enum": [
+              "Optional",
+              "Admins only",
+              "Everyone"
+            ],
+            "title": "Policy",
+            "type": "string"
+          },
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/$defs/AdminUserSecurityRow"
+            },
+            "title": "Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "policy",
+          "grace_days",
+          "users"
+        ],
+        "title": "AdminPolicyOverview",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_admin_policy_patch",
+      "kind": "mutation",
+      "publicName": "security.adminUpdatePolicy",
+      "page": null,
+      "envelope": "data",
+      "method": "PATCH",
+      "path": "security/admin/policy",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "policy": {
+            "enum": [
+              "Optional",
+              "Admins only",
+              "Everyone"
+            ],
+            "title": "Policy",
+            "type": "string"
+          },
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "policy",
+          "grace_days"
+        ],
+        "title": "UpdatePolicyInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "security_admin_user_reset",
+      "kind": "mutation",
+      "publicName": "security.adminResetUser",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "security/admin/users/{user:path}/reset",
+      "pathParams": [
+        "user"
+      ],
+      "query": null,
+      "body": {
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OkOutput",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "AuthenticationError",
+        "PermissionError",
+        "DoesNotExistError",
+        "SecurityError",
+        "ChallengeExpired",
+        "ChallengeInvalid",
+        "CredentialConflict",
+        "FreshProofRequired",
+        "LastMethodRequired",
+        "RateLimited"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "get_preferences",
       "kind": "query",
       "publicName": "preferences.get",
@@ -2448,6 +4081,21 @@
                 "title": "Must Change Password",
                 "type": "boolean"
               },
+              "security_enrollment_required": {
+                "title": "Security Enrollment Required",
+                "type": "boolean"
+              },
+              "security_enrollment_deadline": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Security Enrollment Deadline"
+              },
               "setup_required": {
                 "title": "Setup Required",
                 "type": "boolean"
@@ -2476,6 +4124,8 @@
               "is_mail_server_configured",
               "is_mail_directory_configured",
               "must_change_password",
+              "security_enrollment_required",
+              "security_enrollment_deadline",
               "setup_required",
               "needs_welcome",
               "get_started_hidden",
@@ -2628,6 +4278,21 @@
             "title": "Must Change Password",
             "type": "boolean"
           },
+          "security_enrollment_required": {
+            "title": "Security Enrollment Required",
+            "type": "boolean"
+          },
+          "security_enrollment_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Enrollment Deadline"
+          },
           "setup_required": {
             "title": "Setup Required",
             "type": "boolean"
@@ -2656,6 +4321,8 @@
           "is_mail_server_configured",
           "is_mail_directory_configured",
           "must_change_password",
+          "security_enrollment_required",
+          "security_enrollment_deadline",
           "setup_required",
           "needs_welcome",
           "get_started_hidden",
@@ -3985,7 +5652,8 @@
       },
       "errors": [
         "AuthenticationError",
-        "ValidationError"
+        "ValidationError",
+        "FreshProofRequired"
       ],
       "entity": null,
       "nodeParams": [],

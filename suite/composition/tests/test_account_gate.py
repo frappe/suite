@@ -29,6 +29,7 @@ class TestFailedSetupGate(UnitTestCase):
         self.enterContext(patch.object(mail, "provider_health", return_value={"suspended": False}))
         self.enterContext(patch.object(access, "read", return_value={"status": "Setup failed"}))
         self.enterContext(patch.object(access, "is_suite_admin", return_value=False))
+        self.enterContext(patch.object(access.security, "is_enrollment_overdue", return_value=False))
         self.enterContext(patch.object(frappe.db, "get_value", return_value=None))
 
     def test_drive_and_writer_stay_open(self):
@@ -61,6 +62,7 @@ class TestSpamScanWithoutMailAccount(UnitTestCase):
         )
         self.enterContext(patch.object(access, "read", return_value={}))
         self.enterContext(patch.object(access, "is_suite_admin", return_value=False))
+        self.enterContext(patch.object(access.security, "is_enrollment_overdue", return_value=False))
         self.enterContext(patch.object(frappe.db, "get_value", return_value=None))
 
     def test_spam_scanning_is_open(self):

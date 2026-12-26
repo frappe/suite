@@ -74,6 +74,11 @@ class TestWebDAVSettings(IntegrationTestCase):
         self._set_global(1)
         with patch("frappe.twofactor.should_run_2fa", return_value=True), self.set_user(USER):
             self.assertTrue(webdav_access()["two_factor_blocked"])
+        with (
+            patch("suite.suite_core.security.webdav_password_blocked", return_value=True),
+            self.set_user(USER),
+        ):
+            self.assertTrue(webdav_access()["two_factor_blocked"])
 
     def test_the_site_switch_is_admin_only(self):
         with self.set_user(USER), self.assertRaises(DriveForbidden):

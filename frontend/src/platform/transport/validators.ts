@@ -55,6 +55,44 @@ import type {
   PeopleGetOutput,
   PeopleLookupInput,
   PeopleLookupOutput,
+  SecurityAdminPolicyGetInput,
+  SecurityAdminPolicyGetOutput,
+  SecurityAdminPolicyPatchInput,
+  SecurityAdminPolicyPatchOutput,
+  SecurityAdminUserResetInput,
+  SecurityAdminUserResetOutput,
+  SecurityCredentialRenameInput,
+  SecurityCredentialRenameOutput,
+  SecurityFactorRemoveInput,
+  SecurityFactorRemoveOutput,
+  SecurityLoginConfigGetInput,
+  SecurityLoginConfigGetOutput,
+  SecurityLoginEmailLinkInput,
+  SecurityLoginEmailLinkOutput,
+  SecurityLoginPasswordInput,
+  SecurityLoginPasswordOutput,
+  SecurityLoginVerifyCodeInput,
+  SecurityLoginVerifyCodeOutput,
+  SecurityLoginWebauthnBeginInput,
+  SecurityLoginWebauthnBeginOutput,
+  SecurityLoginWebauthnFinishInput,
+  SecurityLoginWebauthnFinishOutput,
+  SecurityReauthVerifyInput,
+  SecurityReauthVerifyOutput,
+  SecurityReauthWebauthnBeginInput,
+  SecurityReauthWebauthnBeginOutput,
+  SecurityRecoveryCodesRegenerateInput,
+  SecurityRecoveryCodesRegenerateOutput,
+  SecurityStatusGetInput,
+  SecurityStatusGetOutput,
+  SecurityTotpBeginInput,
+  SecurityTotpBeginOutput,
+  SecurityTotpConfirmInput,
+  SecurityTotpConfirmOutput,
+  SecurityWebauthnRegisterBeginInput,
+  SecurityWebauthnRegisterBeginOutput,
+  SecurityWebauthnRegisterFinishInput,
+  SecurityWebauthnRegisterFinishOutput,
   SharedDrivesListInput,
   SharedDrivesListOutput,
   SignupPostInput,
@@ -1089,6 +1127,863 @@ export const operationAccountSessionsRevoke: Validators<
   },
 }
 
+export const operationSecurityLoginConfigGet: Validators<
+  SecurityLoginConfigGetInput,
+  SecurityLoginConfigGetOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginConfigGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_config_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginConfigGetOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          SocialLoginProvider: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              provider_name: { title: 'Provider Name', type: 'string' },
+              auth_url: { title: 'Auth Url', type: 'string' },
+              icon: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Icon' },
+            },
+            required: ['name', 'provider_name', 'auth_url', 'icon'],
+            title: 'SocialLoginProvider',
+            type: 'object',
+          },
+        },
+        properties: {
+          workspace_name: { title: 'Workspace Name', type: 'string' },
+          workspace_logo: { title: 'Workspace Logo', type: 'string' },
+          password_login_enabled: { title: 'Password Login Enabled', type: 'boolean' },
+          login_label: { title: 'Login Label', type: 'string' },
+          email_link_enabled: { title: 'Email Link Enabled', type: 'boolean' },
+          passkey_supported: { title: 'Passkey Supported', type: 'boolean' },
+          trusted_sign_in_url: { title: 'Trusted Sign In Url', type: 'string' },
+          social_providers: {
+            items: { $ref: '#/$defs/SocialLoginProvider' },
+            title: 'Social Providers',
+            type: 'array',
+          },
+        },
+        required: [
+          'workspace_name',
+          'workspace_logo',
+          'password_login_enabled',
+          'login_label',
+          'email_link_enabled',
+          'passkey_supported',
+          'trusted_sign_in_url',
+          'social_providers',
+        ],
+        title: 'LoginConfig',
+        type: 'object',
+      },
+      'security_login_config_get output',
+    )
+  },
+}
+
+export const operationSecurityLoginPassword: Validators<
+  SecurityLoginPasswordInput,
+  SecurityLoginPasswordOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginPasswordInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          usr: { title: 'Usr', type: 'string' },
+          pwd: { title: 'Pwd', type: 'string' },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+        },
+        required: ['usr', 'pwd'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_password input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginPasswordOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          status: {
+            enum: ['authenticated', 'mfa_required', 'password_expired'],
+            title: 'Status',
+            type: 'string',
+          },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+          challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
+          methods: {
+            items: { enum: ['passkey', 'totp', 'recovery_code'], type: 'string' },
+            title: 'Methods',
+            type: 'array',
+          },
+          recovery_codes_remaining: {
+            anyOf: [{ type: 'integer' }, { type: 'null' }],
+            title: 'Recovery Codes Remaining',
+          },
+          enrollment_required: { title: 'Enrollment Required', type: 'boolean' },
+          grace_deadline: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Grace Deadline',
+          },
+        },
+        required: [
+          'status',
+          'redirect_to',
+          'challenge_id',
+          'methods',
+          'recovery_codes_remaining',
+          'enrollment_required',
+          'grace_deadline',
+        ],
+        title: 'LoginResult',
+        type: 'object',
+      },
+      'security_login_password output',
+    )
+  },
+}
+
+export const operationSecurityLoginEmailLink: Validators<
+  SecurityLoginEmailLinkInput,
+  SecurityLoginEmailLinkOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginEmailLinkInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          email: { title: 'Email', type: 'string' },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+        },
+        required: ['email'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_email_link input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginEmailLinkOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_login_email_link output',
+    )
+  },
+}
+
+export const operationSecurityLoginVerifyCode: Validators<
+  SecurityLoginVerifyCodeInput,
+  SecurityLoginVerifyCodeOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginVerifyCodeInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          code: { title: 'Code', type: 'string' },
+          method: { enum: ['totp', 'recovery'], title: 'Method', type: 'string' },
+        },
+        required: ['challenge_id', 'code', 'method'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_verify_code input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginVerifyCodeOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          status: {
+            enum: ['authenticated', 'mfa_required', 'password_expired'],
+            title: 'Status',
+            type: 'string',
+          },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+          challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
+          methods: {
+            items: { enum: ['passkey', 'totp', 'recovery_code'], type: 'string' },
+            title: 'Methods',
+            type: 'array',
+          },
+          recovery_codes_remaining: {
+            anyOf: [{ type: 'integer' }, { type: 'null' }],
+            title: 'Recovery Codes Remaining',
+          },
+          enrollment_required: { title: 'Enrollment Required', type: 'boolean' },
+          grace_deadline: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Grace Deadline',
+          },
+        },
+        required: [
+          'status',
+          'redirect_to',
+          'challenge_id',
+          'methods',
+          'recovery_codes_remaining',
+          'enrollment_required',
+          'grace_deadline',
+        ],
+        title: 'LoginResult',
+        type: 'object',
+      },
+      'security_login_verify_code output',
+    )
+  },
+}
+
+export const operationSecurityLoginWebauthnBegin: Validators<
+  SecurityLoginWebauthnBeginInput,
+  SecurityLoginWebauthnBeginOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginWebauthnBeginInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_webauthn_begin input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginWebauthnBeginOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          options: { additionalProperties: true, title: 'Options', type: 'object' },
+        },
+        required: ['challenge_id', 'options'],
+        title: 'BeginWebAuthnResult',
+        type: 'object',
+      },
+      'security_login_webauthn_begin output',
+    )
+  },
+}
+
+export const operationSecurityLoginWebauthnFinish: Validators<
+  SecurityLoginWebauthnFinishInput,
+  SecurityLoginWebauthnFinishOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityLoginWebauthnFinishInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          credential: { additionalProperties: true, title: 'Credential', type: 'object' },
+          mfa: { title: 'Mfa', type: 'boolean' },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+        },
+        required: ['challenge_id', 'credential'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_login_webauthn_finish input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityLoginWebauthnFinishOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          status: {
+            enum: ['authenticated', 'mfa_required', 'password_expired'],
+            title: 'Status',
+            type: 'string',
+          },
+          redirect_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Redirect To' },
+          challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
+          methods: {
+            items: { enum: ['passkey', 'totp', 'recovery_code'], type: 'string' },
+            title: 'Methods',
+            type: 'array',
+          },
+          recovery_codes_remaining: {
+            anyOf: [{ type: 'integer' }, { type: 'null' }],
+            title: 'Recovery Codes Remaining',
+          },
+          enrollment_required: { title: 'Enrollment Required', type: 'boolean' },
+          grace_deadline: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Grace Deadline',
+          },
+        },
+        required: [
+          'status',
+          'redirect_to',
+          'challenge_id',
+          'methods',
+          'recovery_codes_remaining',
+          'enrollment_required',
+          'grace_deadline',
+        ],
+        title: 'LoginResult',
+        type: 'object',
+      },
+      'security_login_webauthn_finish output',
+    )
+  },
+}
+
+export const operationSecurityStatusGet: Validators<
+  SecurityStatusGetInput,
+  SecurityStatusGetOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityStatusGetInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'security_status_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityStatusGetOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          CredentialSummary: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              label: { title: 'Label', type: 'string' },
+              created_at: { title: 'Created At', type: 'string' },
+              last_used_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Last Used At',
+              },
+            },
+            required: ['name', 'label', 'created_at', 'last_used_at'],
+            title: 'CredentialSummary',
+            type: 'object',
+          },
+        },
+        properties: {
+          enrolled: { title: 'Enrolled', type: 'boolean' },
+          subject_to_policy: { title: 'Subject To Policy', type: 'boolean' },
+          state: {
+            enum: ['enrolled', 'overdue', 'in_grace', 'optional'],
+            title: 'State',
+            type: 'string',
+          },
+          grace_deadline: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Grace Deadline',
+          },
+          totp_enabled: { title: 'Totp Enabled', type: 'boolean' },
+          recovery_codes_remaining: { title: 'Recovery Codes Remaining', type: 'integer' },
+          credentials: {
+            items: { $ref: '#/$defs/CredentialSummary' },
+            title: 'Credentials',
+            type: 'array',
+          },
+          passkey_supported: { title: 'Passkey Supported', type: 'boolean' },
+          trusted_sign_in_url: { title: 'Trusted Sign In Url', type: 'string' },
+        },
+        required: [
+          'enrolled',
+          'subject_to_policy',
+          'state',
+          'grace_deadline',
+          'totp_enabled',
+          'recovery_codes_remaining',
+          'credentials',
+          'passkey_supported',
+          'trusted_sign_in_url',
+        ],
+        title: 'AccountSecurityStatus',
+        type: 'object',
+      },
+      'security_status_get output',
+    )
+  },
+}
+
+export const operationSecurityReauthWebauthnBegin: Validators<
+  SecurityReauthWebauthnBeginInput,
+  SecurityReauthWebauthnBeginOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityReauthWebauthnBeginInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'security_reauth_webauthn_begin input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityReauthWebauthnBeginOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          options: { additionalProperties: true, title: 'Options', type: 'object' },
+        },
+        required: ['challenge_id', 'options'],
+        title: 'BeginWebAuthnResult',
+        type: 'object',
+      },
+      'security_reauth_webauthn_begin output',
+    )
+  },
+}
+
+export const operationSecurityReauthVerify: Validators<
+  SecurityReauthVerifyInput,
+  SecurityReauthVerifyOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityReauthVerifyInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          method: { enum: ['password', 'webauthn'], title: 'Method', type: 'string' },
+          password: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Password' },
+          totp_code: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Totp Code' },
+          recovery_code: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Recovery Code' },
+          challenge_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Challenge Id' },
+          credential: {
+            anyOf: [{ additionalProperties: true, type: 'object' }, { type: 'null' }],
+            title: 'Credential',
+          },
+        },
+        required: ['method'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_reauth_verify input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityReauthVerifyOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_reauth_verify output',
+    )
+  },
+}
+
+export const operationSecurityWebauthnRegisterBegin: Validators<
+  SecurityWebauthnRegisterBeginInput,
+  SecurityWebauthnRegisterBeginOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityWebauthnRegisterBeginInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'security_webauthn_register_begin input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityWebauthnRegisterBeginOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          options: { additionalProperties: true, title: 'Options', type: 'object' },
+        },
+        required: ['challenge_id', 'options'],
+        title: 'BeginWebAuthnResult',
+        type: 'object',
+      },
+      'security_webauthn_register_begin output',
+    )
+  },
+}
+
+export const operationSecurityWebauthnRegisterFinish: Validators<
+  SecurityWebauthnRegisterFinishInput,
+  SecurityWebauthnRegisterFinishOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityWebauthnRegisterFinishInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          credential: { additionalProperties: true, title: 'Credential', type: 'object' },
+        },
+        required: ['challenge_id', 'credential'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_webauthn_register_finish input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityWebauthnRegisterFinishOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          CredentialSummary: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              label: { title: 'Label', type: 'string' },
+              created_at: { title: 'Created At', type: 'string' },
+              last_used_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Last Used At',
+              },
+            },
+            required: ['name', 'label', 'created_at', 'last_used_at'],
+            title: 'CredentialSummary',
+            type: 'object',
+          },
+        },
+        properties: {
+          credential: { $ref: '#/$defs/CredentialSummary' },
+          recovery_codes: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            title: 'Recovery Codes',
+          },
+        },
+        required: ['credential', 'recovery_codes'],
+        title: 'FinishRegisterResult',
+        type: 'object',
+      },
+      'security_webauthn_register_finish output',
+    )
+  },
+}
+
+export const operationSecurityCredentialRename: Validators<
+  SecurityCredentialRenameInput,
+  SecurityCredentialRenameOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityCredentialRenameInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { label: { title: 'Label', type: 'string' }, credential: { type: 'string' } },
+        required: ['label', 'credential'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_credential_rename input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityCredentialRenameOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_credential_rename output',
+    )
+  },
+}
+
+export const operationSecurityFactorRemove: Validators<
+  SecurityFactorRemoveInput,
+  SecurityFactorRemoveOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityFactorRemoveInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          kind: { enum: ['credential', 'totp', 'all'], title: 'Kind', type: 'string' },
+          credential: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Credential' },
+        },
+        required: ['kind'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_factor_remove input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityFactorRemoveOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_factor_remove output',
+    )
+  },
+}
+
+export const operationSecurityTotpBegin: Validators<
+  SecurityTotpBeginInput,
+  SecurityTotpBeginOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityTotpBeginInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'security_totp_begin input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityTotpBeginOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          secret: { title: 'Secret', type: 'string' },
+          qr_svg_data_uri: { title: 'Qr Svg Data Uri', type: 'string' },
+        },
+        required: ['challenge_id', 'secret', 'qr_svg_data_uri'],
+        title: 'TotpSetupChallenge',
+        type: 'object',
+      },
+      'security_totp_begin output',
+    )
+  },
+}
+
+export const operationSecurityTotpConfirm: Validators<
+  SecurityTotpConfirmInput,
+  SecurityTotpConfirmOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityTotpConfirmInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          challenge_id: { title: 'Challenge Id', type: 'string' },
+          code: { title: 'Code', type: 'string' },
+        },
+        required: ['challenge_id', 'code'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_totp_confirm input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityTotpConfirmOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          totp_enabled: { title: 'Totp Enabled', type: 'boolean' },
+          recovery_codes: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            title: 'Recovery Codes',
+          },
+        },
+        required: ['totp_enabled', 'recovery_codes'],
+        title: 'TotpConfirmResult',
+        type: 'object',
+      },
+      'security_totp_confirm output',
+    )
+  },
+}
+
+export const operationSecurityRecoveryCodesRegenerate: Validators<
+  SecurityRecoveryCodesRegenerateInput,
+  SecurityRecoveryCodesRegenerateOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityRecoveryCodesRegenerateInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'security_recovery_codes_regenerate input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityRecoveryCodesRegenerateOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          recovery_codes: { items: { type: 'string' }, title: 'Recovery Codes', type: 'array' },
+        },
+        required: ['recovery_codes'],
+        title: 'RecoveryCodesOutput',
+        type: 'object',
+      },
+      'security_recovery_codes_regenerate output',
+    )
+  },
+}
+
+export const operationSecurityAdminPolicyGet: Validators<
+  SecurityAdminPolicyGetInput,
+  SecurityAdminPolicyGetOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityAdminPolicyGetInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'security_admin_policy_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityAdminPolicyGetOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          AdminUserSecurityRow: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
+              full_name: { title: 'Full Name', type: 'string' },
+              is_admin: { title: 'Is Admin', type: 'boolean' },
+              enabled: { title: 'Enabled', type: 'boolean' },
+              state: {
+                enum: ['enrolled', 'overdue', 'in_grace', 'optional'],
+                title: 'State',
+                type: 'string',
+              },
+              enrolled_methods_count: { title: 'Enrolled Methods Count', type: 'integer' },
+              grace_deadline: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Grace Deadline',
+              },
+              grace_days_used: { title: 'Grace Days Used', type: 'integer' },
+            },
+            required: [
+              'name',
+              'email',
+              'full_name',
+              'is_admin',
+              'enabled',
+              'state',
+              'enrolled_methods_count',
+              'grace_deadline',
+              'grace_days_used',
+            ],
+            title: 'AdminUserSecurityRow',
+            type: 'object',
+          },
+        },
+        properties: {
+          policy: {
+            enum: ['Optional', 'Admins only', 'Everyone'],
+            title: 'Policy',
+            type: 'string',
+          },
+          grace_days: { title: 'Grace Days', type: 'integer' },
+          users: { items: { $ref: '#/$defs/AdminUserSecurityRow' }, title: 'Users', type: 'array' },
+        },
+        required: ['policy', 'grace_days', 'users'],
+        title: 'AdminPolicyOverview',
+        type: 'object',
+      },
+      'security_admin_policy_get output',
+    )
+  },
+}
+
+export const operationSecurityAdminPolicyPatch: Validators<
+  SecurityAdminPolicyPatchInput,
+  SecurityAdminPolicyPatchOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityAdminPolicyPatchInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          policy: {
+            enum: ['Optional', 'Admins only', 'Everyone'],
+            title: 'Policy',
+            type: 'string',
+          },
+          grace_days: { title: 'Grace Days', type: 'integer' },
+        },
+        required: ['policy', 'grace_days'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_admin_policy_patch input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityAdminPolicyPatchOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_admin_policy_patch output',
+    )
+  },
+}
+
+export const operationSecurityAdminUserReset: Validators<
+  SecurityAdminUserResetInput,
+  SecurityAdminUserResetOutput
+> = {
+  validateInput(value: unknown): asserts value is SecurityAdminUserResetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { user: { type: 'string' } },
+        required: ['user'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'security_admin_user_reset input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SecurityAdminUserResetOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'OkOutput',
+        type: 'object',
+      },
+      'security_admin_user_reset output',
+    )
+  },
+}
+
 export const operationGetPreferences: Validators<GetPreferencesInput, GetPreferencesOutput> = {
   validateInput(value: unknown): asserts value is GetPreferencesInput {
     assertSchema(
@@ -1243,6 +2138,14 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
                 type: 'boolean',
               },
               must_change_password: { title: 'Must Change Password', type: 'boolean' },
+              security_enrollment_required: {
+                title: 'Security Enrollment Required',
+                type: 'boolean',
+              },
+              security_enrollment_deadline: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Security Enrollment Deadline',
+              },
               setup_required: { title: 'Setup Required', type: 'boolean' },
               needs_welcome: { title: 'Needs Welcome', type: 'boolean' },
               get_started_hidden: { title: 'Get Started Hidden', type: 'boolean' },
@@ -1259,6 +2162,8 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
               'is_mail_server_configured',
               'is_mail_directory_configured',
               'must_change_password',
+              'security_enrollment_required',
+              'security_enrollment_deadline',
               'setup_required',
               'needs_welcome',
               'get_started_hidden',
@@ -1329,6 +2234,11 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
           is_mail_server_configured: { title: 'Is Mail Server Configured', type: 'boolean' },
           is_mail_directory_configured: { title: 'Is Mail Directory Configured', type: 'boolean' },
           must_change_password: { title: 'Must Change Password', type: 'boolean' },
+          security_enrollment_required: { title: 'Security Enrollment Required', type: 'boolean' },
+          security_enrollment_deadline: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Security Enrollment Deadline',
+          },
           setup_required: { title: 'Setup Required', type: 'boolean' },
           needs_welcome: { title: 'Needs Welcome', type: 'boolean' },
           get_started_hidden: { title: 'Get Started Hidden', type: 'boolean' },
@@ -1345,6 +2255,8 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
           'is_mail_server_configured',
           'is_mail_directory_configured',
           'must_change_password',
+          'security_enrollment_required',
+          'security_enrollment_deadline',
           'setup_required',
           'needs_welcome',
           'get_started_hidden',

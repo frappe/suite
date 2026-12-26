@@ -45,6 +45,28 @@ from suite.api.preferences import (
     languages,
     update_preferences,
 )
+from suite.api.security import ROUTES as SECURITY_ROUTES
+from suite.api.security import (
+    security_admin_policy_get,
+    security_admin_policy_patch,
+    security_admin_user_reset,
+    security_credential_rename,
+    security_factor_remove,
+    security_login_config_get,
+    security_login_email_link,
+    security_login_password,
+    security_login_verify_code,
+    security_login_webauthn_begin,
+    security_login_webauthn_finish,
+    security_reauth_verify,
+    security_reauth_webauthn_begin,
+    security_recovery_codes_regenerate,
+    security_status_get,
+    security_totp_begin,
+    security_totp_confirm,
+    security_webauthn_register_begin,
+    security_webauthn_register_finish,
+)
 from suite.api.sessions import ROUTES as SESSIONS_ROUTES
 from suite.api.sessions import (
     account_sessions_list,
@@ -54,6 +76,7 @@ from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
 from suite.suite_core import frappe_account
 from suite.suite_core.push import PushResult, subscribe, unsubscribe
+from suite.suite_core.security.errors import FreshProofRequired
 from suite.suite_core.utils import public_links_allowed
 from suite.utils.user import GUEST_ROLE, generate_user_keys
 
@@ -77,6 +100,8 @@ class Account(TypedDict):
     is_mail_server_configured: bool
     is_mail_directory_configured: bool
     must_change_password: bool
+    security_enrollment_required: bool
+    security_enrollment_deadline: str | None
     setup_required: bool
     needs_welcome: bool
     get_started_hidden: bool
@@ -311,6 +336,7 @@ CONTRACT_ROUTES = (
         errors=(
             frappe.AuthenticationError,
             frappe.ValidationError,
+            FreshProofRequired,
         ),
     ),
     Route(
@@ -335,6 +361,7 @@ ROUTES = (
     *ERROR_ROUTES,
     *FRAPPE_ACCOUNT_ROUTES,
     *SESSIONS_ROUTES,
+    *SECURITY_ROUTES,
     Route(
         "GET",
         "preferences",
@@ -477,14 +504,18 @@ def account_get() -> Account | None:
         frappe.local.response["data"] = None
         return None
     from suite import mail
+    from suite.suite_core import security
     from suite.suite_core.account_state import read
 
     lifecycle = read(row["name"])
+    deadline = security.grace_deadline(row["name"])
     suite_guest = row["name"] != "Administrator" and GUEST_ROLE in row.get("roles", [])
     configured = mail.is_directory_configured() and row["name"] != "Administrator" and not suite_guest
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
+        "security_enrollment_required": security.is_enrollment_overdue(row["name"]),
+        "security_enrollment_deadline": deadline.isoformat() if deadline else None,
         "setup_required": bool(
             configured
             and (

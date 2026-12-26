@@ -30,6 +30,7 @@ export const routes: RouteRecordRaw[] = [
         component: loadUsersPage,
       },
       { path: 'storage', name: 'admin-storage', component: () => import('./StorageView.vue') },
+      { path: 'security', name: 'admin-security', component: () => import('./SecurityView.vue') },
       { path: 'settings', name: 'admin-settings', component: () => import('./SettingsView.vue') },
       ...mail.routes,
     ],
