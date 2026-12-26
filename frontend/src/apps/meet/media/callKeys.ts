@@ -107,8 +107,7 @@ export function createCallKeys(options: {
       try {
         const keyPackage = mls.decodeKeyPackage(bytesFromBase64(key_package))
         const claimed = mls.memberOf(keyPackage)
-        const usable = keyPackage.leafNode.capabilities.credentials.includes('basic')
-        if (usable && claimed.userId === participant && claimed.senderId === sender_id)
+        if (claimed.userId === participant && claimed.senderId === sender_id)
           return [{ ...claimed, keyPackage, keyed }]
       } catch {}
       return []

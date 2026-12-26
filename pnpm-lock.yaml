@@ -264,11 +264,11 @@ importers:
         specifier: 0.1.1671057942
         version: 0.1.1671057942
       '@noble/ciphers':
-        specifier: 2.1.1
-        version: 2.1.1
+        specifier: 2.5.0
+        version: 2.5.0
       '@noble/hashes':
-        specifier: ^2.2.0
-        version: 2.2.0
+        specifier: ^2.5.1
+        version: 2.5.1
       '@sentry/vue':
         specifier: ^10.0.0
         version: 10.67.0(pinia@3.0.4(typescript@6.0.3)(vue@3.5.39(typescript@6.0.3)))(vue@3.5.39(typescript@6.0.3))
@@ -379,7 +379,7 @@ importers:
         version: 6.2.5
       jsdom:
         specifier: ^29.1.1
-        version: 29.1.1(@noble/hashes@2.2.0)
+        version: 29.1.1(@noble/hashes@2.5.1)
       jszip:
         specifier: ^3.10.1
         version: 3.10.2
@@ -432,8 +432,8 @@ importers:
         specifier: ^6.3.7
         version: 6.3.7
       ts-mls:
-        specifier: ^1.6.4
-        version: 1.6.4(@noble/ciphers@2.1.1)
+        specifier: ^2.0.1
+        version: 2.0.1(@noble/ciphers@2.5.0)(@noble/hashes@2.5.1)
       turndown:
         specifier: ^7.2.2
         version: 7.2.4
@@ -560,7 +560,7 @@ importers:
         version: 1.3.0(supports-color@11.0.0)(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))(workbox-build@7.4.1(supports-color@11.0.0))(workbox-window@7.4.1)
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.4)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))
+        version: 5.1.2(@types/node@26.6.4)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))
       vue-tsc:
         specifier: ^3.3.11
         version: 3.3.11(typescript@6.0.3)
@@ -1509,12 +1509,12 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  '@hpke/common@1.10.1':
-    resolution: {integrity: sha512-moJwhmtLtuxiUzzNp1jpfBfx8yefKoO9D/RCR9dmwrnc7qjJqId1rEtQz+lSlU5cabX8daToMSx/7HayXOiaFw==}
+  '@hpke/common@1.13.0':
+    resolution: {integrity: sha512-PqaJR89RWJQmt/WOGuBLrcrtXtEMbWu91XIbxDjKDTDgKvqvhlxOzQ9BAf9a0Q+yqqbTtQ0pK6KUyVi2WMehbA==}
     engines: {node: '>=16.0.0'}
 
-  '@hpke/core@1.9.0':
-    resolution: {integrity: sha512-pFxWl1nNJeQCSUFs7+GAblHvXBCjn9EPN65vdKlYQil2aURaRxfGMO6vBKGqm1YHTKwiAxJQNEI70PbSowMP9Q==}
+  '@hpke/core@1.10.1':
+    resolution: {integrity: sha512-VZOk0rHC4vPsbW/fIRz7Q2IviSl0+9dRhP9yi/PmkKVKjj4vZDs1ufkN47twBFLZmiw37YFtTqBrxKAI7dlOrg==}
     engines: {node: '>=16.0.0'}
 
   '@humanfs/core@0.19.2':
@@ -1742,12 +1742,12 @@ packages:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
 
-  '@noble/ciphers@2.1.1':
-    resolution: {integrity: sha512-bysYuiVfhxNJuldNXlFEitTVdNnYUc+XNJZd7Qm2a5j1vZHgY+fazadNFWFaMK/2vye0JVlxV3gHmC0WDfAOQw==}
+  '@noble/ciphers@2.5.0':
+    resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
     engines: {node: '>= 20.19.0'}
 
-  '@noble/hashes@2.2.0':
-    resolution: {integrity: sha512-IYqDGiTXab6FniAgnSdZwgWbomxpy9FtYvLKs7wCUs2a8RkITG+DFGO1DM9cr+E3/RgADRpFjrKVaJ1z6sjtEg==}
+  '@noble/hashes@2.5.1':
+    resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
     engines: {node: '>= 20.19.0'}
 
   '@nodelib/fs.scandir@2.1.5':
@@ -5408,17 +5408,17 @@ packages:
   ts-interface-checker@0.1.13:
     resolution: {integrity: sha512-Y/arvbn+rrz3JCKl9C4kVNfTfSm2/mEp5FSz5EsZSANGPSlQrpRI5M4PKF+mJnE52jOO90PnPSc3Ur3bTQw0gA==}
 
-  ts-mls@1.6.4:
-    resolution: {integrity: sha512-BFb9qJ3V1+HIuifC+MtnlROEj3oc6NEzA7Ig1/LAmANDRhNay7UCnwkzijzHH9cav5wf1BoJw8KQ2mXiEhPy1Q==}
-    deprecated: ts-mls 1.x is deprecated. Please upgrade to ts-mls 2.x.
+  ts-mls@2.0.1:
+    resolution: {integrity: sha512-bMs2ZT0X48blmXVzRwulHw7opS2w51Gcut1pBl86jrKfrzJqqAwRfx+kzMChoQKhkE9UNMKfXqNAItD1HFFeEw==}
     peerDependencies:
-      '@hpke/chacha20poly1305': 1.8.0
-      '@hpke/dhkem-x448': 1.8.0
-      '@hpke/hybridkem-x-wing': 0.7.0
-      '@hpke/ml-kem': 0.3.0
-      '@noble/ciphers': 2.1.1
-      '@noble/curves': 2.0.1
-      '@noble/post-quantum': 0.5.2
+      '@hpke/chacha20poly1305': 1.8.1
+      '@hpke/dhkem-x448': 1.8.1
+      '@hpke/hybridkem-x-wing': 0.7.1
+      '@hpke/ml-kem': 0.3.1
+      '@noble/ciphers': 2.5.0
+      '@noble/curves': 2.5.1
+      '@noble/hashes': 2.5.1
+      '@noble/post-quantum': 0.8.0
     peerDependenciesMeta:
       '@hpke/chacha20poly1305':
         optional: true
@@ -5429,6 +5429,8 @@ packages:
       '@hpke/ml-kem':
         optional: true
       '@noble/curves':
+        optional: true
+      '@noble/hashes':
         optional: true
       '@noble/post-quantum':
         optional: true
@@ -6996,9 +6998,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@exodus/bytes@1.15.1(@noble/hashes@2.2.0)':
+  '@exodus/bytes@1.15.1(@noble/hashes@2.5.1)':
     optionalDependencies:
-      '@noble/hashes': 2.2.0
+      '@noble/hashes': 2.5.1
 
   '@fast-csv/format@4.3.5':
     dependencies:
@@ -7376,11 +7378,11 @@ snapshots:
       protobufjs: 7.6.4
       yargs: 17.7.3
 
-  '@hpke/common@1.10.1': {}
+  '@hpke/common@1.13.0': {}
 
-  '@hpke/core@1.9.0':
+  '@hpke/core@1.10.1':
     dependencies:
-      '@hpke/common': 1.10.1
+      '@hpke/common': 1.13.0
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -7604,9 +7606,9 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@noble/ciphers@2.1.1': {}
+  '@noble/ciphers@2.5.0': {}
 
-  '@noble/hashes@2.2.0': {}
+  '@noble/hashes@2.5.1': {}
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
@@ -8546,7 +8548,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 5.1.2(@types/node@26.6.4)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))
+      vitest: 5.1.2(@types/node@26.6.4)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))
 
   '@vitest/istanbul-lib-coverage@2.1.1': {}
 
@@ -9123,10 +9125,10 @@ snapshots:
 
   csstype@3.2.3: {}
 
-  data-urls@7.0.0(@noble/hashes@2.2.0):
+  data-urls@7.0.0(@noble/hashes@2.5.1):
     dependencies:
       whatwg-mimetype: 5.0.0
-      whatwg-url: 16.0.1(@noble/hashes@2.2.0)
+      whatwg-url: 16.0.1(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -9892,9 +9894,9 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  html-encoding-sniffer@6.0.0(@noble/hashes@2.2.0):
+  html-encoding-sniffer@6.0.0(@noble/hashes@2.5.1):
     dependencies:
-      '@exodus/bytes': 1.15.1(@noble/hashes@2.2.0)
+      '@exodus/bytes': 1.15.1(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -10102,17 +10104,17 @@ snapshots:
 
   js-tokens@9.0.1: {}
 
-  jsdom@29.1.1(@noble/hashes@2.2.0):
+  jsdom@29.1.1(@noble/hashes@2.5.1):
     dependencies:
       '@asamuzakjp/css-color': 5.1.11
       '@asamuzakjp/dom-selector': 7.1.1
       '@bramus/specificity': 2.4.2
       '@csstools/css-syntax-patches-for-csstree': 1.1.5(css-tree@3.2.1)
-      '@exodus/bytes': 1.15.1(@noble/hashes@2.2.0)
+      '@exodus/bytes': 1.15.1(@noble/hashes@2.5.1)
       css-tree: 3.2.1
-      data-urls: 7.0.0(@noble/hashes@2.2.0)
+      data-urls: 7.0.0(@noble/hashes@2.5.1)
       decimal.js: 10.6.0
-      html-encoding-sniffer: 6.0.0(@noble/hashes@2.2.0)
+      html-encoding-sniffer: 6.0.0(@noble/hashes@2.5.1)
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.5.1
       parse5: 8.0.1
@@ -10123,7 +10125,7 @@ snapshots:
       w3c-xmlserializer: 5.0.0
       webidl-conversions: 8.0.1
       whatwg-mimetype: 5.0.0
-      whatwg-url: 16.0.1(@noble/hashes@2.2.0)
+      whatwg-url: 16.0.1(@noble/hashes@2.5.1)
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - '@noble/hashes'
@@ -11391,10 +11393,12 @@ snapshots:
 
   ts-interface-checker@0.1.13: {}
 
-  ts-mls@1.6.4(@noble/ciphers@2.1.1):
+  ts-mls@2.0.1(@noble/ciphers@2.5.0)(@noble/hashes@2.5.1):
     dependencies:
-      '@hpke/core': 1.9.0
-      '@noble/ciphers': 2.1.1
+      '@hpke/core': 1.10.1
+      '@noble/ciphers': 2.5.0
+    optionalDependencies:
+      '@noble/hashes': 2.5.1
 
   tslib@2.3.0: {}
 
@@ -11683,7 +11687,7 @@ snapshots:
       terser: 5.48.0
       yaml: 2.9.0
 
-  vitest@5.1.2(@types/node@26.6.4)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0)):
+  vitest@5.1.2(@types/node@26.6.4)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))
@@ -11702,7 +11706,7 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.4
       '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
-      jsdom: 29.1.1(@noble/hashes@2.2.0)
+      jsdom: 29.1.1(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - msw
 
@@ -11784,9 +11788,9 @@ snapshots:
 
   whatwg-mimetype@5.0.0: {}
 
-  whatwg-url@16.0.1(@noble/hashes@2.2.0):
+  whatwg-url@16.0.1(@noble/hashes@2.5.1):
     dependencies:
-      '@exodus/bytes': 1.15.1(@noble/hashes@2.2.0)
+      '@exodus/bytes': 1.15.1(@noble/hashes@2.5.1)
       tr46: 6.0.0
       webidl-conversions: 8.0.1
     transitivePeerDependencies:
