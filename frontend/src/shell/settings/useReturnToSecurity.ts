@@ -4,8 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { openSettings } from '@/platform/settings'
+import { CONFIRMING_USER, forgetSignInAgain, OPENS_SECURITY } from '@/platform/settings/signInAgain'
 import { translate as __ } from '@/platform/translation'
-import { CONFIRMING_USER, forgetSignInAgain, OPENS_SECURITY } from '@/shell/settings/signInAgain'
 
 export function useReturnToSecurity(canOpen: Readonly<Ref<boolean>>): void {
   const route = useRoute()

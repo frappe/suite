@@ -12,7 +12,7 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/FormControl')),
 }))
 vi.mock('@/platform/feedback', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/shell/settings/ReauthDialog.vue', async () => {
+vi.mock('@/platform/settings/ReauthDialog.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({

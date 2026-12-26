@@ -20,7 +20,7 @@ vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({ accountId: 'personal', userResource: { data: { api_key: '' } } }),
 }))
 vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn(), copyToClipBoard: vi.fn() }))
-vi.mock('@/shell/settings/ReauthDialog.vue', async () => {
+vi.mock('@/platform/settings/ReauthDialog.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({

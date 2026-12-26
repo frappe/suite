@@ -275,9 +275,9 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, useMutation, useQuery } from '@/api'
 import { signInDestination } from '@/composition/auth/destination'
 import WorkspaceMark from '@/composition/onboarding/WorkspaceMark.vue'
+import { SOCIAL_DESTINATION } from '@/platform/settings/signInAgain'
 import { translate as __ } from '@/platform/translation'
 import { getWebAuthnAssertion, isWebAuthnCancelled, isWebAuthnSupported } from '@/platform/webauthn'
-import { SOCIAL_DESTINATION } from '@/shell/settings/signInAgain'
 import SuiteMark from '@/shell/SuiteMark.vue'
 
 const route = useRoute()

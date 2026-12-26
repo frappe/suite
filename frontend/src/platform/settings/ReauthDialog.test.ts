@@ -48,7 +48,7 @@ vi.mock('@/api', () => ({
   useMutation: (method: keyof typeof server) => ({ run: server[method] }),
 }))
 const left = vi.hoisted(() => vi.fn())
-vi.mock('@/shell/settings/signInAgain', () => ({
+vi.mock('@/platform/settings/signInAgain', () => ({
   leaveToSignInAgain: left,
   pageToReturnTo: () => '/home?open-security=1',
 }))

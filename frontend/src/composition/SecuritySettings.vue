@@ -171,6 +171,7 @@ import RecoveryCodesDialog from '@/composition/auth/RecoveryCodesDialog.vue'
 import TotpEnrollment from '@/composition/auth/TotpEnrollment.vue'
 import { confirm, prompt, toast } from '@/platform/feedback'
 import { onSettingsSectionAsked } from '@/platform/settings'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import SettingsSection from '@/platform/settings/SettingsSection.vue'
 import { translate as __ } from '@/platform/translation'
@@ -181,7 +182,6 @@ import {
   isWebAuthnCancelled,
   isWebAuthnSupported,
 } from '@/platform/webauthn'
-import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 import SettingsTabContent from '@/shell/settings/SettingsTabContent.vue'
 import SettingsTabHeader from '@/shell/settings/SettingsTabHeader.vue'
 

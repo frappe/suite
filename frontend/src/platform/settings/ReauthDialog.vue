@@ -134,9 +134,13 @@ import { computed, ref, useId, watch } from 'vue'
 
 import { api, client, useMutation, useQuery } from '@/api'
 import { useSession } from '@/platform/session'
+import {
+  forgetSignInAgain,
+  leaveToSignInAgain,
+  pageToReturnTo,
+} from '@/platform/settings/signInAgain'
 import { translate as __ } from '@/platform/translation'
 import { getWebAuthnAssertion, isWebAuthnCancelled, isWebAuthnSupported } from '@/platform/webauthn'
-import { forgetSignInAgain, leaveToSignInAgain, pageToReturnTo } from '@/shell/settings/signInAgain'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{

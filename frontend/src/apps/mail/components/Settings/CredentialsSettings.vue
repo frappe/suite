@@ -58,9 +58,9 @@ import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { raiseToast } from '@/apps/mail/utils'
+import ReauthDialog from '@/platform/settings/ReauthDialog.vue'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
-import ReauthDialog from '@/shell/settings/ReauthDialog.vue'
 
 const emit = defineEmits<{ saved: [] }>()
 
