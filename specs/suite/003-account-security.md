@@ -54,6 +54,8 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
   to another account. Removing it stops Suite accepting it immediately.
 - To set up an authenticator, show a QR code and manual secret. Confirm with a valid
   code. Keep an existing authenticator working until its replacement is confirmed.
+  Name the entry after the address people sign in at, not the workspace or passkey domain,
+  so codes for another site aren't mistaken for this one's.
 - Require fresh proof before adding, replacing or removing a method, changing a password,
   generating codes or turning off 2FA. For enrolled users require a verified passkey
   or password plus an existing factor. A signed-in browser alone is insufficient.
