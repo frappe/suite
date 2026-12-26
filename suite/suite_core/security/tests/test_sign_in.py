@@ -521,13 +521,17 @@ class TestSignIn(IntegrationTestCase):
         self.assertEqual(result["status"], "authenticated")
 
     def test_a_sign_in_link_is_not_offered_where_it_lands_in_a_suite_inbox(self) -> None:
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        set_request(method="GET", path="/api/suite/security/login/config")
+        frappe.local.form_dict = frappe._dict()
         for has_directory, passwords_off, offered in ((0, 0, True), (1, 0, False), (1, 1, True)):
             with (
                 self.subTest(has_directory=has_directory, passwords_off=passwords_off),
-                patch("suite.mail.is_directory_configured", return_value=bool(has_directory)),
+                patch.object(access.mail, "is_directory_configured", return_value=bool(has_directory)),
                 _system_settings(login_with_email_link=1, disable_user_pass_login=passwords_off),
             ):
-                self.assertIs(security.login_config()["email_link_enabled"], offered)
+                config = execute_cmd("suite.api.security.security_login_config_get")
+                self.assertIs(config["email_link_enabled"], offered)
 
     def _open_email_link(self) -> str:
         """Follow a link Frappe emailed, and return where it leads."""
@@ -564,22 +568,16 @@ class TestSignIn(IntegrationTestCase):
     def test_an_emailed_link_proves_nothing_where_the_session_can_read_it(self) -> None:
         self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
         self.addCleanup(frappe.flags.pop, "suite_first_factor", None)
-        for has_directory, own_mailbox, shares_mailbox, proves in (
-            (False, False, False, True),
-            (True, False, False, False),
-            (False, True, False, False),
-            (False, False, True, False),
+        for has_directory, reads_mail, proves in (
+            (False, False, True),
+            (True, False, False),
+            (False, True, False),
         ):
             frappe.flags.pop("suite_first_factor", None)
-            if shares_mailbox:
-                frappe.get_doc(
-                    {"doctype": "User Account", "name": "team", "account": "team", "user": self.user}
-                ).db_insert()
-            frappe.local.request_cache.clear()
             with (
-                self.subTest(directory=has_directory, own=own_mailbox, shared=shares_mailbox),
-                patch("suite.mail.utils.user.can_use_mail", return_value=own_mailbox),
-                patch("suite.mail.is_directory_configured", return_value=has_directory),
+                self.subTest(has_directory=has_directory, reads_mail=reads_mail),
+                patch.object(access.mail, "is_directory_configured", return_value=has_directory),
+                patch.object(access.mail, "can_read_mail", return_value=reads_mail),
                 patch.object(frappe.local, "login_manager", create=True),
             ):
                 self._open_email_link()

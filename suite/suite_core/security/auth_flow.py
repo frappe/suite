@@ -114,7 +114,9 @@ def _configured_social_providers(redirect_to: str | None = None) -> list[SocialL
     return result
 
 
-def login_config(origin: str | None = None, redirect_to: str | None = None) -> LoginConfig:
+def login_config(
+    origin: str | None = None, redirect_to: str | None = None, *, hosts_mailboxes: bool
+) -> LoginConfig:
     """Public sign-in configuration for the Suite login page."""
     cfg = policy.get_site_policy()
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
@@ -125,21 +127,19 @@ def login_config(origin: str | None = None, redirect_to: str | None = None) -> L
         "workspace_logo": workspace_logo,
         "password_login_enabled": _password_login_is_enabled(),
         "login_label": _login_label(),
-        "email_link_enabled": _email_link_is_offered(),
+        "email_link_enabled": _email_link_is_offered(hosts_mailboxes),
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
         "social_providers": _configured_social_providers(redirect_to=redirect_to),
     }
 
 
-def _email_link_is_offered() -> bool:
+def _email_link_is_offered(hosts_mailboxes: bool) -> bool:
     """On a site with its own mailboxes the link lands in an inbox the person must sign in to read,
     so it is offered there only when passwords are off."""
-    from suite import mail
-
     if not cint(frappe.get_system_settings("login_with_email_link")):
         return False
-    return not (mail.is_directory_configured() and _password_login_is_enabled())
+    return not (hosts_mailboxes and _password_login_is_enabled())
 
 
 def _password_login_is_enabled() -> bool:

@@ -7,6 +7,7 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
+from suite import mail
 from suite.api.account import forget_logged_in_users, get_logged_in_user
 from suite.calendar.doctype.calendar_event.mailing_lists import expand_mailing_list_participants
 from suite.mail.api import admin
@@ -63,6 +64,17 @@ class TestMailAndCalendarNeedOnlyTheJmapServer(SiteConnectionTestCase):
             self.connect(jmap=False, suite_cloud=True)
             self.assertFalse(get_logged_in_user()["is_jmap_configured"])
             self.assertFalse(get_user_info()["is_jmap_configured"])
+
+    def test_a_user_reads_mail_through_their_own_or_a_shared_account(self) -> None:
+        user = frappe.generate_hash()
+        self.connect(jmap=True, suite_cloud=False)
+        self.assertFalse(mail.can_read_mail(user))
+        with patch("suite.mail.utils.user.is_jmap_configured", return_value=True):
+            self.assertTrue(mail.can_read_mail(user))
+
+        frappe.get_doc({"doctype": "User Account", "name": user, "account": "team", "user": user}).db_insert()
+        frappe.local.request_cache.clear()
+        self.assertTrue(mail.can_read_mail(user))
 
     def test_the_launcher_follows_a_change_of_the_jmap_url_at_once(self) -> None:
         frappe.set_user("Administrator")

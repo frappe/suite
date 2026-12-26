@@ -6,6 +6,7 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 import frappe
 
+from suite import mail
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.suite_core import security
 from suite.suite_core.security.errors import (
@@ -122,7 +123,7 @@ _MANAGE_ERRORS = (
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def security_login_config_get(redirect_to: str | None = None) -> security.LoginConfig:
-    return security.login_config(redirect_to=redirect_to)
+    return security.login_config(redirect_to=redirect_to, hosts_mailboxes=mail.is_directory_configured())
 
 
 @frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"], rate_limit=None)
