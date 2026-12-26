@@ -1,3 +1,12 @@
-budget 999
-merge_budget 999
+budget 32
+merge_budget 9
 merge_patience 300
+Exp-fast/types 5
+Exp-fast/units 5
+Exp-fast/box 5
+Exp-fast/backend 4
+Exp-fast/lint 4
+Suite-CI/backend 5
+Suite-CI/mail-live 2
+Drive-Backed-Apps-E2E-Tests/e2e 3
+Meet-E2E-Tests/e2e 4
