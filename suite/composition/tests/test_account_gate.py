@@ -84,17 +84,26 @@ class TestFailedSetupGate(UnitTestCase):
 
         modules = {
             "Address Book": "Mail",
+            "JMAP Account": "Mail",
             "Mail Message": "Mail",
             "Mail Exchange": "Mail",
             "Mail Signature": "Mail",
             "Mail Settings": "Mail",
+            "Mail Sync History": "Mail",
             "Mail Account Request": "Mail",
+            "Mail Client Configuration": "Mail",
+            "Spam Check Log": "Mail",
+            "User Account": "Mail",
             "User Settings": "Mail",
             "Calendar": "Calendar",
+            "Calendar Event": "Calendar",
             "Booking Page": "Calendar",
             "Calendar Exchange": "Calendar",
             "Meet Room": "Meet",
             "Drive Node": "Drive",
+            "Writer Document": "Writer",
+            "Spreadsheet": "Sheets",
+            "Presentation": "Slides",
             "File": "Core",
         }
 
@@ -214,7 +223,39 @@ class TestFailedSetupGate(UnitTestCase):
                 },
             ),
             ("/printview", "GET", {"doctype": "Mail Message", "name": "m1"}),
+            ("/printview.html", "GET", {"doctype": "Mail Signature", "name": "s1"}),
+            ("/printpreview", "GET", {"doctype": "Mail Message", "name": "m1"}),
+            ("/printpreview.html", "GET", {"doctype": "Mail Message", "name": "m1"}),
+            ("/Mail Signature/s1", "GET", {}),
+            ("/Mail%20Message/m1", "GET", {}),
+            ("/Booking Page/bp1", "GET", {}),
+            (
+                "/api/method/frappe.www.printview.get_html_and_style",
+                "GET",
+                {"doc": "Mail Signature", "name": "s1"},
+            ),
+            (
+                "/api/method/frappe.desk.calendar.update_event",
+                "POST",
+                {"args": '{"doctype": "Calendar Event", "name": "e1"}'},
+            ),
+            (
+                "/api/method/frappe.desk.form.assign_to.add",
+                "POST",
+                {"args": {"doctype": "Mail Message", "name": "m1"}},
+            ),
+            (
+                "/api/method/frappe.model.mapper.map_docs",
+                "POST",
+                {"target_doc": '{"doctype": "Mail Message"}'},
+            ),
+            (
+                "/api/method/frappe.desk.doctype.number_card.number_card.get_result",
+                "POST",
+                {"doc": '{"document_type": "Mail Message"}'},
+            ),
             ("/api/v2/document/Mail Settings/Mail Settings", "GET", {}),
+            ("/api/v2/document/JMAP Account/acct-1", "GET", {}),
         )
         self.addCleanup(frappe.clear_messages)
         for path, verb, form in refused:
@@ -228,7 +269,15 @@ class TestFailedSetupGate(UnitTestCase):
         allowed = (
             ("/api/v2/document/Meet Room/room-1/method/approve_join_request", "POST", {}),
             ("/api/resource/Drive Node/n1", "GET", {}),
+            ("/api/v2/document/Writer Document/w1", "GET", {}),
+            ("/api/resource/Spreadsheet/s1", "GET", {}),
+            ("/api/v2/document/Presentation/p1", "GET", {}),
             ("/api/method/frappe.client.get", "GET", {"doctype": "File", "name": "f1"}),
+            (
+                "/api/method/frappe.desk.form.save.savedocs",
+                "POST",
+                {"doc": '{"doctype": "Drive Node", "Calendar": "ignored"}'},
+            ),
             ("/api/v2/method/upload_file", "POST", {"doctype": "Drive Node", "docname": "n1"}),
             ("/api/resource/NoSuchDocType/x", "GET", {}),
             (
@@ -247,6 +296,8 @@ class TestFailedSetupGate(UnitTestCase):
                 },
             ),
             ("/printview", "GET", {"doctype": "Drive Node", "name": "n1"}),
+            ("/mail/inbox", "GET", {}),
+            ("/calendar/week", "GET", {}),
         )
         for path, verb, form in allowed:
             with self.subTest(allowed_path=path, form=form):
@@ -265,6 +316,14 @@ class TestFailedSetupGate(UnitTestCase):
                 for path, form in (
                     ("/api/v2/document/Mail Settings/Mail Settings", {}),
                     ("/api/v2/document/User Settings/u2", {}),
+                    ("/api/v2/document/User Account/ua1", {}),
+                    ("/api/v2/document/Spam Check Log/scl1", {}),
+                    ("/api/v2/document/Mail Client Configuration/mcc1", {}),
+                    ("/api/v2/document/Mail Sync History/msh1", {}),
+                    (
+                        "/api/method/frappe.desk.search.search_link",
+                        {"doctype": "JMAP Account", "reference_doctype": "User Account"},
+                    ),
                     (
                         "/api/method/frappe.desk.form.load.getdoc",
                         {"doctype": "Mail Settings", "name": "Mail Settings"},

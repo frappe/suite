@@ -71,18 +71,31 @@ _SPAM_SCAN_METHODS = ("suite.mail.api.spamd.", "mail.api.spamd.")
 _MAIL_ACCOUNT_MODULES = frozenset({"Mail", "Calendar"})
 _MAIL_ADMIN_DOCTYPES = frozenset(
     {
-        "Mail Settings",
+        "JMAP Account",
         "Mail Account Request",
         "Mail Client Configuration",
-        "User Settings",
-        "User Account",
+        "Mail Settings",
+        "Mail Sync History",
         "Spam Check Log",
+        "User Account",
+        "User Settings",
     }
 )
 _DOCTYPE_PATH_RE = re.compile(
     r"^/api/(?:(?:v[12]/)?resource|v2/(?:document|doctype|discovery/doctype))/([^/]+)|^/api/v2/method/([^/]+)/[^/]+"
 )
 _GENERIC_RPCS = frozenset({"run_doc_method", "runserverobj", "bulk_delete", "bulk_update", "upload_file"})
+_DOCTYPE_KEYS = (
+    "doctype",
+    "dt",
+    "reference_doctype",
+    "document_type",
+    "doc",
+    "document",
+    "docs",
+    "target_doc",
+    "chart",
+)
 
 
 def _doctype_modules() -> dict[str, str]:
@@ -111,29 +124,40 @@ def _extract_target(
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     doctypes: list[str] = []
     methods: list[str] = [method] if method else []
+    clean_path = "/" + path.strip("/ ").removesuffix(".html")
 
     if match := _DOCTYPE_PATH_RE.match(path):
         doctypes.append(unquote(match.group(1) or match.group(2)))
+    elif not path.startswith("/api/"):
+        parts = clean_path.lstrip("/").split("/")
+        if len(parts) >= 2 and parts[0]:
+            doctypes.append(unquote(parts[0]))
 
-    clean_path = path.rstrip("/")
-    if clean_path in ("/api/v2/mcp", "/printview") or method.startswith("frappe.") or method in _GENERIC_RPCS:
+    if (
+        clean_path in ("/api/v2/mcp", "/printview", "/printpreview")
+        or method.startswith("frappe.")
+        or method in _GENERIC_RPCS
+    ):
         sources: list[Mapping[str, object]] = [form]
         if clean_path == "/api/v2/mcp":
             params = _parse_json_like(form.get("params"))
             if isinstance(params, dict) and isinstance(args := params.get("arguments"), dict):
                 sources.append(args)
-                if isinstance(nested_args := args.get("args"), dict):
-                    sources.append(nested_args)
+        for src in list(sources):
+            nested_args = _parse_json_like(src.get("args"))
+            if isinstance(nested_args, dict):
+                sources.append(nested_args)
         for src in sources:
-            for key in ("doctype", "dt", "reference_doctype", "doc", "document", "docs"):
+            for key in _DOCTYPE_KEYS:
                 val = _parse_json_like(src.get(key))
-                if isinstance(val, str):
-                    if key in ("doctype", "dt", "reference_doctype") and val.strip():
-                        doctypes.append(val.strip())
+                if isinstance(val, str) and val.strip():
+                    doctypes.append(val.strip())
                 elif isinstance(val, dict):
-                    if isinstance(dt := val.get("doctype"), str) and dt.strip():
-                        doctypes.append(dt.strip())
-                    doctypes.extend(k for k in val if isinstance(k, str) and k)
+                    for dt_key in ("doctype", "document_type"):
+                        if isinstance(dt := val.get(dt_key), str) and dt.strip():
+                            doctypes.append(dt.strip())
+                    if key == "doctype":
+                        doctypes.extend(k for k in val if isinstance(k, str) and k)
                 elif isinstance(val, list):
                     doctypes.extend(
                         dt.strip()
