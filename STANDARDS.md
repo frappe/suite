@@ -177,7 +177,7 @@ suite/<product>/
   `ruff check .` both fail CI, at the version pinned in
   `.pre-commit-config.yaml` and `suite-linter.yml`.
 - mypy type-checks `suite/drive` and `suite/composition` (`[tool.mypy]` in
-  `pyproject.toml`; run `mypy` from the app directory inside a bench). Tests
+  `pyproject.toml`; `suite/AGENTS.md` has the command). Tests
   and patches are excluded. **Target:** an empty `ignore_errors` module list.
   Remove a module from it when `mypy` reports nothing there; never add one.
 - Annotate every signature: `-> None`, `str | None`, keyword-only arguments
@@ -193,7 +193,7 @@ suite/<product>/
 ### Tests
 
 - `suite/<product>/tests/test_<module>.py`, run with
-  `bench --site <test-site> run-tests --module suite.<product>.tests.test_<module>`.
+  `pilot frappe --site <test-site> run-tests --module suite.<product>.tests.test_<module>`.
 - `IntegrationTestCase` when the test needs the site; `UnitTestCase` when the
   boundary under test can be stubbed (`suite/drive/http/tests/test_routes.py`
   patches the workflow to test the refusal mapping).
@@ -409,8 +409,8 @@ frontend/src/
 
 ## Checks
 
-Frontend commands and `knip` run from the repository root; Python commands
-run from the app directory inside a bench. A count baseline lives under
+Every command runs from the repository root, which `pilot dev setup` links
+into its bench. A count baseline lives under
 `baselines/` and is rewritten by the check's
 `--update-baseline` flag.
 
@@ -418,10 +418,10 @@ run from the app directory inside a bench. A count baseline lives under
 |---|---|---|
 | Python format | `ruff format --check .` | enforced |
 | Python lint | `ruff check .` | enforced |
-| Python types | `mypy` (`suite/drive`, `suite/composition`) | module list in `pyproject.toml` only shrinks |
-| Architecture (imports, Drive table writes) | `bench --site <site> run-tests --module suite.tests.test_architecture` | exact baseline |
-| Backend tests | `bench --site <site> run-tests --app suite` | enforced |
-| HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
+| Python types | mypy, with the command in `suite/AGENTS.md` (`suite/drive`, `suite/composition`) | module list in `pyproject.toml` only shrinks |
+| Architecture (imports, Drive table writes) | `pilot frappe --site <site> run-tests --module suite.tests.test_architecture` | exact baseline |
+| Backend tests | `pilot frappe --site <site> run-tests --app suite` | enforced |
+| HTTP contract, Python to JSON | `pilot frappe --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
 | HTTP contract, JSON to TypeScript | `pnpm check:contract` | enforced |
 | Frontend format | `pnpm format:check` | enforced once the first reformat lands; `continue-on-error` until then |
 | Frontend lint | `pnpm lint` | oxlint errors enforced; ESLint errors: count baseline; warnings advisory |
