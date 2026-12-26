@@ -1491,6 +1491,15 @@ export const operationSecurityStatusGet: Validators<
             title: 'CredentialSummary',
             type: 'object',
           },
+          SignInProvider: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              provider_name: { title: 'Provider Name', type: 'string' },
+            },
+            required: ['name', 'provider_name'],
+            title: 'SignInProvider',
+            type: 'object',
+          },
         },
         properties: {
           enrolled: { title: 'Enrolled', type: 'boolean' },
@@ -1513,6 +1522,12 @@ export const operationSecurityStatusGet: Validators<
           },
           passkey_supported: { title: 'Passkey Supported', type: 'boolean' },
           trusted_sign_in_url: { title: 'Trusted Sign In Url', type: 'string' },
+          has_password: { title: 'Has Password', type: 'boolean' },
+          sign_in_providers: {
+            items: { $ref: '#/$defs/SignInProvider' },
+            title: 'Sign In Providers',
+            type: 'array',
+          },
         },
         required: [
           'enrolled',
@@ -1524,6 +1539,8 @@ export const operationSecurityStatusGet: Validators<
           'credentials',
           'passkey_supported',
           'trusted_sign_in_url',
+          'has_password',
+          'sign_in_providers',
         ],
         title: 'AccountSecurityStatus',
         type: 'object',

@@ -12,6 +12,8 @@ from frappe import _
 from frappe.utils import now_datetime
 from frappe.utils.password import get_encryption_key
 
+from suite.suite_core.security.errors import SecurityError
+
 RECOVERY_CODE_COUNT = 10
 _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -92,7 +94,7 @@ def consume(user: str, code: str) -> int:
     """Atomically verify and consume one unused recovery code; return remaining count."""
     normalized = _normalize(code or "")
     if len(normalized) != 8:
-        frappe.throw(_("Invalid recovery code."), frappe.AuthenticationError)
+        frappe.throw(_("Invalid recovery code."), SecurityError)
 
     row = frappe.db.get_value(
         "Suite Security Factor",
@@ -102,7 +104,7 @@ def consume(user: str, code: str) -> int:
         for_update=True,
     )
     if not row or not row.recovery_codes_json:
-        frappe.throw(_("Invalid recovery code."), frappe.AuthenticationError)
+        frappe.throw(_("Invalid recovery code."), SecurityError)
 
     entries = _parse_entries(row.recovery_codes_json)
     matched_index: int | None = None
@@ -117,7 +119,7 @@ def consume(user: str, code: str) -> int:
             break
 
     if matched_index is None:
-        frappe.throw(_("Invalid recovery code."), frappe.AuthenticationError)
+        frappe.throw(_("Invalid recovery code."), SecurityError)
 
     entries[matched_index]["used_at"] = now_datetime().isoformat()
     frappe.db.set_value(

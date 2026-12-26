@@ -42,7 +42,7 @@ const account = {
     {
       id: 'account.security',
       label: () => __('Security'),
-      icon: 'lucide-shield-check',
+      icon: 'lucide-key-round',
       keywords: () => __('2fa, mfa, passkey, security key, totp, authenticator, recovery'),
       body: () => import('@/composition/SecuritySettings.vue'),
       sections: [

@@ -1,11 +1,11 @@
 <template>
-  <Dialog v-model:open="open" :title="__('Confirm it’s you')" size="sm" icon="lucide-shield-check">
+  <Dialog v-model:open="open" :title="__('Confirm it’s you')" size="sm" icon="lucide-key-round">
     <div class="flex flex-col gap-5">
       <p class="text-p-base text-ink-gray-6">
         {{ __('Verify your identity before changing account security.') }}
       </p>
 
-      <template v-if="hasPasskey && isWebAuthnSupported()">
+      <template v-if="canUsePasskey">
         <Button
           class="w-full"
           variant="solid"
@@ -15,21 +15,47 @@
           :loading="passkeyBusy"
           @click="verifyWithPasskey"
         />
-        <div class="flex items-center gap-3 text-sm text-ink-gray-5" role="separator">
-          <span class="h-px flex-1 bg-outline-gray-2" aria-hidden="true" />
-          {{ __('or use your password') }}
-          <span class="h-px flex-1 bg-outline-gray-2" aria-hidden="true" />
-        </div>
       </template>
 
-      <form :id="formId" class="flex flex-col gap-4" @submit.prevent="verifyWithPassword">
+      <div v-if="providers.length" class="flex flex-col gap-2">
+        <Button
+          v-for="provider in providers"
+          :key="provider.name"
+          class="w-full"
+          size="md"
+          :variant="canUsePasskey ? 'outline' : 'solid'"
+          :label="__('Sign in again with {0}', [provider.provider_name])"
+          :loading="leaving"
+          @click="signInAgain(provider.name)"
+        />
+        <p class="text-center text-p-sm text-ink-gray-5">
+          {{ __('You’ll come back here to finish.') }}
+        </p>
+      </div>
+
+      <div
+        v-if="hasPassword && (canUsePasskey || providers.length)"
+        class="flex items-center gap-3 text-sm text-ink-gray-5"
+        role="separator"
+      >
+        <span class="h-px flex-1 bg-outline-gray-2" aria-hidden="true" />
+        {{ __('or use your password') }}
+        <span class="h-px flex-1 bg-outline-gray-2" aria-hidden="true" />
+      </div>
+
+      <form
+        v-if="hasPassword"
+        :id="formId"
+        class="flex flex-col gap-4"
+        @submit.prevent="verifyWithPassword"
+      >
         <FormControl
           v-model="password"
           type="password"
           :label="__('Password')"
           autocomplete="current-password"
           variant="outline"
-          autofocus
+          :autofocus="!providers.length"
         />
         <FormControl
           v-if="enrolled && factor === 'totp'"
@@ -61,17 +87,29 @@
           "
           @click="useRecoveryCode = !useRecoveryCode"
         />
-        <ErrorMessage :message="localError" />
       </form>
+
+      <p
+        v-if="status.data && !hasPassword && !canUsePasskey && !providers.length"
+        class="text-p-base text-ink-gray-6"
+      >
+        {{
+          __(
+            'Sign out and sign in again, then make this change within five minutes. If you’re still asked to confirm, contact your admin.',
+          )
+        }}
+      </p>
+      <ErrorMessage :message="localError || status.error?.message" />
     </div>
     <template #actions>
       <div class="flex justify-end gap-2">
         <Button :label="__('Cancel')" @click="open = false" />
         <Button
+          v-if="hasPassword"
           type="submit"
           :form="formId"
           :label="__('Confirm')"
-          variant="solid"
+          :variant="canUsePasskey || providers.length ? 'subtle' : 'solid'"
           :disabled="!password"
           :loading="passwordBusy"
         />
@@ -81,18 +119,22 @@
 </template>
 
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { Button, Dialog, ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, ref, useId, watch } from 'vue'
 
-import { api, useMutation } from '@/api'
+import { api, client, useMutation, useQuery } from '@/api'
+import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { getWebAuthnAssertion, isWebAuthnCancelled, isWebAuthnSupported } from '@/platform/webauthn'
+import { forgetSignInAgain, leaveToSignInAgain, pageToReturnTo } from '@/shell/settings/signInAgain'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{
   enrolled: boolean
   hasPasskey?: boolean
   hasAuthenticator?: boolean
+  keepsPage?: boolean
 }>()
 const emit = defineEmits<{ verified: [] }>()
 
@@ -103,6 +145,16 @@ const recoveryCode = ref('')
 const localError = ref('')
 const passkeyBusy = ref(false)
 const passwordBusy = ref(false)
+
+const leaving = ref(false)
+
+const session = useSession()
+const status = useQuery(api.suite.security.getStatus)
+const canUsePasskey = computed(() => props.hasPasskey && isWebAuthnSupported())
+const hasPassword = computed(() => status.data?.has_password === true)
+const providers = computed(() =>
+  props.keepsPage && hasPassword.value ? [] : (status.data?.sign_in_providers ?? []),
+)
 
 const useRecoveryCode = ref(false)
 const factor = computed(() =>
@@ -119,7 +171,14 @@ watch(open, (isOpen) => {
     recoveryCode.value = ''
     useRecoveryCode.value = false
     localError.value = ''
+    leaving.value = false
   }
+})
+
+useEventListener(window, 'pageshow', (event) => {
+  if (!event.persisted) return
+  leaving.value = false
+  forgetSignInAgain()
 })
 
 async function verifyWithPasskey() {
@@ -142,6 +201,23 @@ async function verifyWithPasskey() {
     }
   } finally {
     passkeyBusy.value = false
+  }
+}
+
+async function signInAgain(name: string) {
+  const user = session.user.value?.id
+  if (!user || leaving.value) return
+  localError.value = ''
+  leaving.value = true
+  try {
+    const destination = pageToReturnTo()
+    const config = await client.query(api.suite.security.loginConfig, { redirect_to: destination })
+    const provider = config.social_providers.find((one) => one.name === name)
+    if (!provider) throw new Error(__('This way to sign in is not available right now.'))
+    leaveToSignInAgain(provider.auth_url, destination, user)
+  } catch (error) {
+    leaving.value = false
+    localError.value = error instanceof Error ? error.message : __('Could not verify it’s you')
   }
 }
 

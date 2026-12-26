@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const {
   name,
@@ -11,6 +11,14 @@ const {
   size?: 'md' | 'lg'
 }>()
 
+const logoFailed = ref(false)
+watch(
+  () => logo,
+  () => {
+    logoFailed.value = false
+  },
+)
+
 const initial = computed(() => name.trim().charAt(0).toUpperCase())
 const box = computed(() =>
   size === 'lg' ? 'size-16 rounded-5 text-2xl' : 'size-8 rounded-[8px] text-base',
@@ -19,12 +27,13 @@ const box = computed(() =>
 
 <template>
   <img
-    v-if="logo"
+    v-if="logo && !logoFailed"
     :src="logo"
     :alt="__('{0} logo', [name])"
     class="shrink-0 object-contain"
     :class="box"
     draggable="false"
+    @error="logoFailed = true"
   />
   <div
     v-else

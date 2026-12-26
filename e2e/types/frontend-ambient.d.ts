@@ -8,4 +8,5 @@ interface ImportMeta {
 
 interface Window {
 	csrf_token?: string;
+	translatedMessages?: Record<string, string>;
 }

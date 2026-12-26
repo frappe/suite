@@ -21,13 +21,23 @@
       >
         <li v-for="code in codes" :key="code" class="select-all text-center">{{ code }}</li>
       </ol>
-      <div class="flex flex-wrap gap-2">
-        <Button :label="__('Copy')" icon-left="lucide-copy" @click="copyCodes" />
-        <Button :label="__('Download')" icon-left="lucide-download" @click="downloadCodes" />
-      </div>
     </div>
     <template #actions>
-      <div class="flex justify-end">
+      <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
+        <div class="flex gap-2">
+          <Button
+            class="max-sm:flex-1"
+            :label="__('Copy')"
+            icon-left="lucide-copy"
+            @click="copyCodes"
+          />
+          <Button
+            class="max-sm:flex-1"
+            :label="__('Download')"
+            icon-left="lucide-download"
+            @click="downloadCodes"
+          />
+        </div>
         <Button :label="__('I’ve saved these codes')" variant="solid" @click="done" />
       </div>
     </template>

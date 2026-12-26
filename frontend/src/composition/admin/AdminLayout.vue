@@ -61,7 +61,7 @@ const groups = computed(() => [
   {
     label: __('Settings'),
     items: [
-      { to: '/admin/security', label: __('Security'), icon: 'lucide-shield-check' },
+      { to: '/admin/security', label: __('Security'), icon: 'lucide-key-round' },
       { to: '/admin/settings', label: __('General'), icon: 'lucide-settings' },
     ],
   },

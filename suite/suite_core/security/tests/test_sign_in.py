@@ -21,6 +21,7 @@ from suite.suite_core.security.errors import (
     EnrollmentRequired,
     FreshProofRequired,
     RateLimited,
+    SecurityError,
 )
 from suite.suite_core.security.tests.software_key import SoftwareKey
 
@@ -95,7 +96,7 @@ class TestSignIn(IntegrationTestCase):
         secret, first_codes = self._enroll_authenticator()
         self.assertEqual(len(first_codes), 10)
         self.assertEqual(recovery_codes.consume(self.user, first_codes[1]), 9)
-        with self.assertRaises(frappe.AuthenticationError):
+        with self.assertRaises(SecurityError):
             recovery_codes.consume(self.user, first_codes[1])
         stored = frappe.db.get_value("Suite Security Factor", self.user, "recovery_codes_json")
         self.assertNotIn(first_codes[0].replace("-", ""), stored)
@@ -103,7 +104,7 @@ class TestSignIn(IntegrationTestCase):
         recovery_codes.generate_and_store(self.user)
 
         self.assertTrue(totp.verify_code(self.user, self._next_code(secret)))
-        with self.assertRaises(frappe.AuthenticationError):
+        with self.assertRaises(SecurityError):
             recovery_codes.consume(self.user, first_codes[0])
 
     def test_an_admin_reset_closes_everything_before_it_ends_sessions(self) -> None:
@@ -185,10 +186,42 @@ class TestSignIn(IntegrationTestCase):
         self.assertFalse(challenges.has_fresh_proof(self.user, sid="another-browser"))
         self.assertTrue(challenges.has_fresh_proof(self.user))
 
+    def test_a_wrong_password_at_reauthentication_keeps_the_session(self) -> None:
+        """Frappe clears the session cookies of a request that fails with its AuthenticationError."""
+        with self.assertRaises(SecurityError) as refused:
+            security.reauth_verify(self.user, method="password", password="not-it")
+        self.assertNotIsInstance(refused.exception, frappe.AuthenticationError)
+        self.assertFalse(challenges.has_fresh_proof(self.user))
+
+    def test_status_says_how_a_person_without_a_password_can_confirm(self) -> None:
+        self.assertTrue(security.account_security_status(self.user)["has_password"])
+        frappe.db.delete("__Auth", {"doctype": "User", "name": self.user, "fieldname": "password"})
+        providers = [frappe._dict(name="google", provider_name="Google")]
+
+        with patch("suite.suite_core.security.auth_flow._usable_providers", return_value=providers):
+            status = security.account_security_status(self.user)
+
+        self.assertFalse(status["has_password"])
+        self.assertEqual(status["sign_in_providers"], [{"name": "google", "provider_name": "Google"}])
+
+    def test_a_wrong_code_after_a_provider_sign_in_keeps_the_session(self) -> None:
+        self._enroll_authenticator()
+        challenge_id = security.password_login(USER, PASSWORD)["challenge_id"]
+        for method, code in (("totp", "000000"), ("recovery", "AAAA-AAAA")):
+            with self.subTest(method=method), self.assertRaises(SecurityError):
+                security.verify_mfa_code(challenge_id, code, method)
+
+    def test_a_password_confirms_nobody_where_passwords_are_off(self) -> None:
+        with _system_settings(disable_user_pass_login=1):
+            self.assertFalse(security.account_security_status(self.user)["has_password"])
+            with self.assertRaises(SecurityError):
+                security.reauth_verify(self.user, method="password", password=PASSWORD)
+        self.assertFalse(challenges.has_fresh_proof(self.user))
+
     def test_guessing_recovery_codes_at_reauthentication_is_limited(self) -> None:
         _secret, codes = self._enroll_authenticator()
         for _guess in range(challenges.RATE_LIMIT_MAX_ATTEMPTS):
-            with self.assertRaises(frappe.AuthenticationError):
+            with self.assertRaises(SecurityError):
                 security.reauth_verify(
                     self.user, method="password", password=PASSWORD, recovery_code="AAAA-AAAA"
                 )
@@ -234,6 +267,8 @@ class TestSignIn(IntegrationTestCase):
             with self.assertRaises(security.FreshProofRequired):
                 update_password(**change)
             challenges.grant_fresh_proof(self.user, method="totp")
+            with self.assertRaises(SecurityError):
+                update_password(**change | {"old_password": "not-it"})
             update_password(**change)
 
         self.assertEqual(check_password(self.user, "harbor-Sunrise-77"), self.user)
@@ -375,6 +410,24 @@ class TestSignIn(IntegrationTestCase):
             with self.assertRaises(security.EnrollmentRequired):
                 access.require_access(self.user, method="suite.api.routes.site_get")
 
+    def test_someone_held_back_can_still_confirm_with_a_provider(self) -> None:
+        steps = (
+            "suite.api.routes.security_login_config_get",
+            "frappe.integrations.oauth2_logins.login_via_frappe",
+            "suite.api.routes.security_login_verify_code",
+        )
+        for overdue in (True, False):
+            if not overdue:
+                write_account_state(
+                    self.user,
+                    must_change_password=1,
+                    temporary_expires_at=add_to_date(now_datetime(), hours=1),
+                )
+            with patch("suite.composition.access.security.is_enrollment_overdue", return_value=overdue):
+                for method in steps:
+                    with self.subTest(overdue=overdue, method=method):
+                        access.require_access(self.user, method=method)
+
     def test_renaming_a_user_keeps_their_second_factor(self) -> None:
         secret, codes = self._enroll_authenticator()
         waiting = security.password_login(USER, PASSWORD)["challenge_id"]
@@ -467,6 +520,19 @@ class TestSignIn(IntegrationTestCase):
             result = execute_cmd("suite.api.security.security_login_password")
         self.assertEqual(result["status"], "authenticated")
 
+    def test_a_sign_in_link_is_not_offered_where_it_lands_in_a_suite_inbox(self) -> None:
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        set_request(method="GET", path="/api/suite/security/login/config")
+        frappe.local.form_dict = frappe._dict()
+        for has_directory, passwords_off, offered in ((0, 0, True), (1, 0, False), (1, 1, True)):
+            with (
+                self.subTest(has_directory=has_directory, passwords_off=passwords_off),
+                patch.object(access.mail, "is_directory_configured", return_value=bool(has_directory)),
+                _system_settings(login_with_email_link=1, disable_user_pass_login=passwords_off),
+            ):
+                config = execute_cmd("suite.api.security.security_login_config_get")
+                self.assertIs(config["email_link_enabled"], offered)
+
     def _open_email_link(self) -> str:
         """Follow a link Frappe emailed, and return where it leads."""
         link = _generate_temporary_login_link(USER, 10, get_url("/drive?tab=1"))
@@ -498,6 +564,24 @@ class TestSignIn(IntegrationTestCase):
         with patch.object(frappe.local, "login_manager", create=True) as manager:
             self._open_email_link()
         manager.login_as.assert_called_once_with(self.user)
+
+    def test_an_emailed_link_proves_nothing_where_the_session_can_read_it(self) -> None:
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        self.addCleanup(frappe.flags.pop, "suite_first_factor", None)
+        for has_directory, reads_mail, proves in (
+            (False, False, True),
+            (True, False, False),
+            (False, True, False),
+        ):
+            frappe.flags.pop("suite_first_factor", None)
+            with (
+                self.subTest(has_directory=has_directory, reads_mail=reads_mail),
+                patch.object(access.mail, "is_directory_configured", return_value=has_directory),
+                patch.object(access.mail, "can_read_mail", return_value=reads_mail),
+                patch.object(frappe.local, "login_manager", create=True),
+            ):
+                self._open_email_link()
+                self.assertIs(bool(frappe.flags.get("suite_first_factor")), proves)
 
     def test_an_emailed_link_is_refused_where_frappe_would_ask_for_its_own_code(self) -> None:
         self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))

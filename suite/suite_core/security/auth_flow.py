@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict
 
 import frappe
 from frappe import _
@@ -53,6 +53,11 @@ class LoginResult(TypedDict):
     grace_deadline: str | None
 
 
+class SignInProvider(TypedDict):
+    name: str
+    provider_name: str
+
+
 class AccountSecurityStatus(TypedDict):
     enrolled: bool
     subject_to_policy: bool
@@ -63,10 +68,13 @@ class AccountSecurityStatus(TypedDict):
     credentials: list[webauthn.CredentialSummary]
     passkey_supported: bool
     trusted_sign_in_url: str
+    has_password: bool
+    sign_in_providers: list[SignInProvider]
 
 
-def _configured_social_providers(redirect_to: str | None = None) -> list[SocialLoginProvider]:
-    from frappe.utils.oauth import get_oauth2_authorize_url, get_oauth_keys
+def _usable_providers() -> list[Any]:
+    """The enabled providers whose settings are complete enough to sign in with."""
+    from frappe.utils.oauth import get_oauth_keys
     from frappe.utils.password import get_decrypted_password
 
     providers = frappe.get_all(
@@ -75,16 +83,24 @@ def _configured_social_providers(redirect_to: str | None = None) -> list[SocialL
         fields=["name", "client_id", "base_url", "provider_name", "icon"],
         order_by="name",
     )
-    safe_dest = policy.safe_redirect_path(redirect_to) if redirect_to else None
-    result: list[SocialLoginProvider] = []
+    usable = []
     for provider in providers:
         if not (provider.client_id and provider.base_url):
             continue
         client_secret = get_decrypted_password(
             "Social Login Key", provider.name, "client_secret", raise_exception=False
         )
-        if not client_secret or not get_oauth_keys(provider.name):
-            continue
+        if client_secret and get_oauth_keys(provider.name):
+            usable.append(provider)
+    return usable
+
+
+def _configured_social_providers(redirect_to: str | None = None) -> list[SocialLoginProvider]:
+    from frappe.utils.oauth import get_oauth2_authorize_url
+
+    safe_dest = policy.safe_redirect_path(redirect_to) if redirect_to else None
+    result: list[SocialLoginProvider] = []
+    for provider in _usable_providers():
         raw_icon = (provider.icon or "").strip()
         icon = raw_icon if raw_icon.startswith(("/", "https://", "http://")) else None
         result.append(
@@ -98,7 +114,9 @@ def _configured_social_providers(redirect_to: str | None = None) -> list[SocialL
     return result
 
 
-def login_config(origin: str | None = None, redirect_to: str | None = None) -> LoginConfig:
+def login_config(
+    origin: str | None = None, redirect_to: str | None = None, *, hosts_mailboxes: bool
+) -> LoginConfig:
     """Public sign-in configuration for the Suite login page."""
     cfg = policy.get_site_policy()
     resolved_origin = (origin or policy.request_origin() or "").strip().rstrip("/")
@@ -109,11 +127,19 @@ def login_config(origin: str | None = None, redirect_to: str | None = None) -> L
         "workspace_logo": workspace_logo,
         "password_login_enabled": _password_login_is_enabled(),
         "login_label": _login_label(),
-        "email_link_enabled": bool(cint(frappe.get_system_settings("login_with_email_link"))),
+        "email_link_enabled": _email_link_is_offered(hosts_mailboxes),
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
         "social_providers": _configured_social_providers(redirect_to=redirect_to),
     }
+
+
+def _email_link_is_offered(hosts_mailboxes: bool) -> bool:
+    """On a site with its own mailboxes the link lands in an inbox the person must sign in to read,
+    so it is offered there only when passwords are off."""
+    if not cint(frappe.get_system_settings("login_with_email_link")):
+        return False
+    return not (hosts_mailboxes and _password_login_is_enabled())
 
 
 def _password_login_is_enabled() -> bool:
@@ -252,12 +278,12 @@ def verify_mfa_code(challenge_id: str, code: str, method: MfaCodeMethod) -> Logi
     if method == "recovery":
         try:
             remaining = recovery_codes.consume(user, code)
-        except frappe.AuthenticationError:
+        except SecurityError:
             notifications.record_event(event, user, "failed")
             raise
     elif not totp.verify_code(user, code):
         notifications.record_event(event, user, "failed")
-        frappe.throw(_("Invalid verification code."), frappe.AuthenticationError)
+        frappe.throw(_("Invalid verification code."), SecurityError)
 
     challenges.consume_challenge(challenge_id, purpose="mfa_login", user=user)
     challenges.clear_rate_limit(bucket, user)
@@ -338,7 +364,10 @@ def reauth_verify(
     credential: dict | None = None,
     origin: str | None = None,
 ) -> None:
-    """Grant fresh step-up proof from a passkey alone, or a password plus a code once enrolled."""
+    """Grant fresh step-up proof from a passkey alone, or a password plus a code once enrolled.
+
+    A wrong answer is a SecurityError: Frappe ends the session of a request that fails with its own
+    AuthenticationError."""
     challenges.require_browser_session(user)
     if method == "webauthn":
         webauthn.verify_authentication(
@@ -351,17 +380,19 @@ def reauth_verify(
         challenges.grant_fresh_proof(user, method="reauth_webauthn")
         return
 
+    if not _password_login_is_enabled():
+        frappe.throw(_("Login with username and password is not allowed."), SecurityError)
     challenges.count_attempt("reauth", user)
     try:
         check_password(user, password or "", delete_tracker_cache=False)
     except frappe.AuthenticationError:
-        frappe.throw(_("Incorrect password."), frappe.AuthenticationError)
+        frappe.throw(_("Incorrect password."), SecurityError)
 
     enrolled = policy.is_enrolled(user)
     if enrolled:
         if totp_code:
             if not totp.verify_code(user, totp_code):
-                frappe.throw(_("Invalid verification code."), frappe.AuthenticationError)
+                frappe.throw(_("Invalid verification code."), SecurityError)
         elif recovery_code:
             remaining = recovery_codes.consume(user, recovery_code)
             notifications.notify_recovery_code_used(user, remaining)
@@ -423,7 +454,31 @@ def account_security_status(user: str, *, origin: str | None = None) -> AccountS
         "credentials": webauthn.list_credentials(user),
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
+        "has_password": _password_login_is_enabled() and _has_password(user),
+        "sign_in_providers": _sign_in_providers(),
     }
+
+
+def _has_password(user: str) -> bool:
+    """Whether one is stored. Frappe stores a random one for an account made by a provider sign-in,
+    so the person may not know it."""
+    auth = frappe.qb.Table("__Auth")
+    return bool(
+        frappe.qb.from_(auth)
+        .select(auth.name)
+        .where((auth.doctype == "User") & (auth.name == user) & (auth.fieldname == "password"))
+        .where((auth.encrypted == 0) & auth.password.isnotnull() & (auth.password != ""))
+        .run()
+    )
+
+
+def _sign_in_providers() -> list[SignInProvider]:
+    """The providers the login page offers. Which of them a user has an account with is unknown:
+    Frappe matches by email, and gives every user a `frappe` social login row of its own."""
+    return [
+        {"name": provider.name, "provider_name": provider.provider_name or provider.name}
+        for provider in _usable_providers()
+    ]
 
 
 def _check_account_can_sign_in(user: str) -> None:

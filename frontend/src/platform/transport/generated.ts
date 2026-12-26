@@ -933,6 +933,8 @@ export type SecurityStatusGetOutputCredentialSummary = {
   last_used_at: string | null
 }
 
+export type SecurityStatusGetOutputSignInProvider = { name: string; provider_name: string }
+
 export type SecurityStatusGetInput = Record<string, never>
 
 export type SecurityStatusGetOutput = {
@@ -945,6 +947,8 @@ export type SecurityStatusGetOutput = {
   credentials: Array<SecurityStatusGetOutputCredentialSummary>
   passkey_supported: boolean
   trusted_sign_in_url: string
+  has_password: boolean
+  sign_in_providers: Array<SecurityStatusGetOutputSignInProvider>
 }
 
 export type SecurityStatusGetError = never

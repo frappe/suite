@@ -1,3 +1,5 @@
+import { translate as __ } from '@/platform/translation/translate'
+
 import { rememberAnswers, type AnswerMemory } from './answerMemory'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -582,6 +584,9 @@ function decodeSuccess(body: unknown, envelope?: 'message'): unknown {
   return body
 }
 
+const NAMES_A_METHOD = /(?:^|[^\w/@.])(?:suite|frappe)(?:\.\w+){3,}\b/
+const REFUSAL_NAMES_A_METHOD = /(?:^|[^\w/@.])(?:suite|frappe)(?:\.\w+){2,}\b/
+
 function decodeError(body: unknown, status: number, fallback: string): PlatformError {
   const envelope = isRecord(body) ? body : {}
   const first = Array.isArray(envelope.errors) ? envelope.errors[0] : envelope.error
@@ -590,7 +595,10 @@ function decodeError(body: unknown, status: number, fallback: string): PlatformE
     stringValue(first?.message) ??
     serverMessage(envelope._server_messages) ??
     (typeof envelope.message === 'string' ? envelope.message : null)
-  const message = written ?? stringValue(fallback) ?? 'Request failed'
+  const message =
+    written && (status === 403 ? REFUSAL_NAMES_A_METHOD : NAMES_A_METHOD).test(written)
+      ? __('You may be signed out. Reload the page and try again.')
+      : (written ?? stringValue(fallback) ?? 'Request failed')
   const fromServer = written !== null
   if (isRecord(first)) return { ...first, type, message, status, fromServer }
   return { type, message, status, fromServer }

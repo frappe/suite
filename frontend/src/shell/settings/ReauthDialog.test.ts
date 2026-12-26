@@ -9,6 +9,16 @@ const server = vi.hoisted(() => ({
   beginReauthWebAuthn: vi.fn(async () => ({ challenge_id: 'challenge', options: {} })),
   reauthVerify: vi.fn(async () => ({ ok: true })),
 }))
+interface Security {
+  has_password: boolean
+  sign_in_providers: { name: string; provider_name: string }[]
+}
+interface Status {
+  data: Security
+}
+const status = vi.hoisted((): Status => ({
+  data: { has_password: true, sign_in_providers: [] },
+}))
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Dialog')),
@@ -18,10 +28,32 @@ vi.mock('frappe-ui', async () => ({
 vi.mock('@/api', () => ({
   api: {
     suite: {
-      security: { beginReauthWebAuthn: 'beginReauthWebAuthn', reauthVerify: 'reauthVerify' },
+      security: {
+        beginReauthWebAuthn: 'beginReauthWebAuthn',
+        reauthVerify: 'reauthVerify',
+        getStatus: 'getStatus',
+        loginConfig: 'loginConfig',
+      },
     },
   },
+  client: {
+    query: async (_method: string, input: { redirect_to: string }) => ({
+      social_providers: [
+        { name: 'google', auth_url: 'https://google.example' },
+        { name: 'frappe', auth_url: `https://frappe.example?back=${input.redirect_to}` },
+      ],
+    }),
+  },
+  useQuery: () => status,
   useMutation: (method: keyof typeof server) => ({ run: server[method] }),
+}))
+const left = vi.hoisted(() => vi.fn())
+vi.mock('@/shell/settings/signInAgain', () => ({
+  leaveToSignInAgain: left,
+  pageToReturnTo: () => '/home?open-security=1',
+}))
+vi.mock('@/platform/session', () => ({
+  useSession: () => ({ user: { value: { id: 'person@example.com' } } }),
 }))
 vi.mock('@/platform/webauthn', () => ({
   isWebAuthnSupported: () => true,
@@ -34,9 +66,10 @@ afterEach(() => {
   app?.unmount()
   document.body.innerHTML = ''
   vi.clearAllMocks()
+  status.data = { has_password: true, sign_in_providers: [] }
 })
 
-async function open(hasPasskey: boolean) {
+async function open(hasPasskey: boolean, enrolled = true, keepsPage = false) {
   const verified = vi.fn()
   const root = document.createElement('div')
   document.body.append(root)
@@ -45,14 +78,15 @@ async function open(hasPasskey: boolean) {
     render: () =>
       h(ReauthDialog, {
         open: isOpen.value,
-        enrolled: true,
+        enrolled,
+        keepsPage,
         hasPasskey,
         onVerified: verified,
       }),
   }).use(translationPlugin)
   app.mount(root)
   isOpen.value = true
-  await vi.waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull())
+  await vi.waitFor(() => expect(button('Cancel')).toBeDefined())
   return verified
 }
 
@@ -97,3 +131,25 @@ it('confirms with a passkey alone for someone who has one', async () => {
     credential: { id: 'touched' },
   })
 })
+
+it.each([false, true])(
+  'offers another sign-in instead of a password to someone who has none (keeps page: %s)',
+  async (keepsPage) => {
+    status.data = {
+      has_password: false,
+      sign_in_providers: [{ name: 'frappe', provider_name: 'Frappe' }],
+    }
+    await open(false, false, keepsPage)
+
+    expect(document.querySelector('input')).toBeNull()
+    expect(button('Confirm')).toBeUndefined()
+    button('Sign in again with Frappe')!.click()
+    await vi.waitFor(() =>
+      expect(left).toHaveBeenCalledExactlyOnceWith(
+        'https://frappe.example?back=/home?open-security=1',
+        '/home?open-security=1',
+        'person@example.com',
+      ),
+    )
+  },
+)
