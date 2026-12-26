@@ -107,8 +107,8 @@ class TestWhoMayImport(IntegrationTestCase):
         metadata = json.dumps({"mailboxIds": {"inbox": True}})
         formats = {
             "Mail Exchange": ("eml", metadata),
-            "Contacts Exchange": ("vcf", ""),
-            "Calendar Exchange": ("ics", ""),
+            "Contacts Exchange": ("vcf", None),
+            "Calendar Exchange": ("ics", None),
         }
         return [
             frappe.new_doc(
