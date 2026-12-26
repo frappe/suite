@@ -7,10 +7,11 @@ import {
   type Transaction,
 } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { Image as StockImage, Video as StockVideo } from 'frappe-ui/editor'
+import { Video as StockVideo } from 'frappe-ui/editor'
 
 import { isReceived } from './received-content-guard'
 import { stockPlugin } from './stock-plugin'
+import { WriterImage } from './writer-image'
 
 interface Size {
   width: number
@@ -240,7 +241,7 @@ function withoutBackfill(stock: Plugin) {
   return new Plugin(spec)
 }
 
-export const Image = StockImage.extend({
+export const Image = WriterImage.extend({
   addProseMirrorPlugins() {
     const stock = stockPlugin(this.parent)
     return [withoutBackfill(stock), healSizes(this.name, measureImage)]
