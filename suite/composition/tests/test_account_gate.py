@@ -71,6 +71,85 @@ class TestFailedSetupGate(UnitTestCase):
         set_request(path="/api/v1/method/suite.drive.http.routes.node_children", method="GET")
         access.authenticated_request()
 
+    def test_doctype_mounts_and_generic_client_methods_are_refused_for_mail_and_calendar(self):
+        previous_request = getattr(frappe.local, "request", None)
+        previous_user = getattr(frappe.session, "user", None)
+        previous_form = dict(frappe.form_dict)
+        self.addCleanup(setattr, frappe.session, "user", previous_user)
+        self.addCleanup(lambda: (frappe.form_dict.clear(), frappe.form_dict.update(previous_form)))
+        if previous_request is None:
+            self.addCleanup(lambda: hasattr(frappe.local, "request") and delattr(frappe.local, "request"))
+        else:
+            self.addCleanup(setattr, frappe.local, "request", previous_request)
+
+        modules = {
+            "Address Book": "Mail",
+            "Mail Message": "Mail",
+            "Mail Exchange": "Mail",
+            "Mail Signature": "Mail",
+            "Calendar": "Calendar",
+            "Booking Page": "Calendar",
+            "Calendar Exchange": "Calendar",
+            "Meet Room": "Meet",
+            "Drive Node": "Drive",
+            "File": "Core",
+        }
+
+        def fake_module(dt: str) -> str:
+            if dt not in modules:
+                raise frappe.DoesNotExistError
+            return modules[dt]
+
+        self.enterContext(patch("frappe.modules.utils.get_doctype_module", side_effect=fake_module))
+        if hasattr(access, "get_doctype_module"):
+            self.enterContext(patch.object(access, "get_doctype_module", side_effect=fake_module))
+        frappe.session.user = USER
+
+        refused = (
+            ("/api/v2/method/Address Book/fetch_address_books", "GET", {}),
+            ("/api/v2/method/Address%20Book/fetch_address_books", "GET", {}),
+            ("/api/v2/method/Calendar/get_events", "GET", {}),
+            ("/api/v2/document/Mail Message/m1", "GET", {}),
+            ("/api/v2/document/Mail Message/m1/method/submit/", "POST", {}),
+            ("/api/v2/doctype/Booking Page/count", "GET", {}),
+            ("/api/resource/Mail Message/m1", "GET", {}),
+            ("/api/v1/resource/Booking Page/bp1", "GET", {}),
+            (
+                "/api/v2/method/run_doc_method",
+                "POST",
+                {"document": '{"doctype": "Mail Exchange", "name": "ex1"}', "method": "cancel_exchange"},
+            ),
+            (
+                "/api/method/frappe.client.get_value",
+                "POST",
+                {"doctype": "Calendar Exchange", "filters": {}},
+            ),
+            (
+                "/api/v2/method/bulk_delete",
+                "POST",
+                {"docs": '[{"doctype": "Mail Signature", "name": "sig1"}]'},
+            ),
+        )
+        for path, verb, form in refused:
+            with self.subTest(refused_path=path), self.assertRaises(AccountSetupRequired):
+                frappe.form_dict.clear()
+                frappe.form_dict.update(form)
+                set_request(path=path, method=verb)
+                access.authenticated_request()
+
+        allowed = (
+            ("/api/v2/document/Meet Room/room-1/method/approve_join_request", "POST", {}),
+            ("/api/resource/Drive Node/n1", "GET", {}),
+            ("/api/method/frappe.client.get", "GET", {"doctype": "File", "name": "f1"}),
+            ("/api/resource/NoSuchDocType/x", "GET", {}),
+        )
+        for path, verb, form in allowed:
+            with self.subTest(allowed_path=path):
+                frappe.form_dict.clear()
+                frappe.form_dict.update(form)
+                set_request(path=path, method=verb)
+                access.authenticated_request()
+
 
 SPAM_SCAN_METHODS = (
     "suite.mail.api.spamd.scan",
