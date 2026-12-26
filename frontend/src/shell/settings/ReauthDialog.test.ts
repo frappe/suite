@@ -86,7 +86,7 @@ async function open(hasPasskey: boolean, enrolled = true, keepsPage = false) {
   }).use(translationPlugin)
   app.mount(root)
   isOpen.value = true
-  await vi.waitFor(() => expect(button('Cancel')).toBeDefined())
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Confirm it’s you'))
   return verified
 }
 
@@ -98,8 +98,8 @@ function button(label: string) {
 
 it('confirms with the password and a recovery code', async () => {
   const verified = await open(false)
-  expect(button('Verify with passkey')).toBeUndefined()
-  expect(button('Use an authenticator code instead')).toBeUndefined()
+  expect(button('Continue with passkey')).toBeUndefined()
+  expect(button('Use an authenticator code')).toBeUndefined()
 
   const [password, code] = document.querySelectorAll('input')
   for (const [input, value] of [
@@ -122,7 +122,7 @@ it('confirms with the password and a recovery code', async () => {
 
 it('confirms with a passkey alone for someone who has one', async () => {
   const verified = await open(true)
-  button('Verify with passkey')!.click()
+  button('Continue with passkey')!.click()
 
   await vi.waitFor(() => expect(verified).toHaveBeenCalled())
   expect(server.reauthVerify).toHaveBeenCalledExactlyOnceWith({
@@ -153,3 +153,34 @@ it.each([false, true])(
     )
   },
 )
+
+it('shows the passkey alone and keeps the other ways one step away', async () => {
+  status.data = {
+    has_password: true,
+    sign_in_providers: [{ name: 'frappe', provider_name: 'Frappe' }],
+  }
+  await open(true)
+  expect(button('Continue with passkey')).toBeDefined()
+  expect(button('Sign in again with Frappe')).toBeUndefined()
+  expect(document.querySelector('input')).toBeNull()
+
+  button('Try another way')!.click()
+  await nextTick()
+  expect(button('Sign in again with Frappe')).toBeDefined()
+  button('Password and code')!.click()
+  await nextTick()
+  expect(document.querySelector('input[type="password"]')).not.toBeNull()
+  expect(button('Continue with passkey')).toBeUndefined()
+
+  button('Try another way')!.click()
+  await nextTick()
+  button('Passkey')!.click()
+  await nextTick()
+  expect(button('Continue with passkey')).toBeDefined()
+})
+
+it('offers no other way to someone who has only one', async () => {
+  await open(false)
+  expect(document.querySelector('input[type="password"]')).not.toBeNull()
+  expect(button('Try another way')).toBeUndefined()
+})
