@@ -42,6 +42,35 @@ class TestFailedSetupGate(UnitTestCase):
             with self.subTest(method=method), self.assertRaises(AccountSetupRequired):
                 require_access(USER, method=method)
 
+    def test_v1_method_paths_are_refused(self):
+        previous_request = getattr(frappe.local, "request", None)
+        previous_user = getattr(frappe.session, "user", None)
+        previous_cmd = frappe.form_dict.get("cmd")
+        self.addCleanup(setattr, frappe.session, "user", previous_user)
+        if previous_cmd is None:
+            self.addCleanup(frappe.form_dict.pop, "cmd", None)
+        else:
+            self.addCleanup(frappe.form_dict.__setitem__, "cmd", previous_cmd)
+        if previous_request is None:
+            self.addCleanup(lambda: hasattr(frappe.local, "request") and delattr(frappe.local, "request"))
+        else:
+            self.addCleanup(setattr, frappe.local, "request", previous_request)
+
+        frappe.session.user = USER
+        frappe.form_dict.pop("cmd", None)
+        for path in (
+            "/api/v1/method/suite.mail.api.mail.get_mailboxes",
+            "/api/v1/method/suite.mail.api.mail.get_mailboxes/",
+            "/api/v1/method/suite.calendar.api.get_calendars",
+            "/api/method/suite.mail.api.mail.get_mailboxes",
+        ):
+            with self.subTest(path=path), self.assertRaises(AccountSetupRequired):
+                set_request(path=path, method="GET")
+                access.authenticated_request()
+
+        set_request(path="/api/v1/method/suite.drive.http.routes.node_children", method="GET")
+        access.authenticated_request()
+
 
 SPAM_SCAN_METHODS = (
     "suite.mail.api.spamd.scan",

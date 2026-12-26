@@ -55,16 +55,29 @@ class RateLimit(Document):
     def validate_allowed_and_blocked_ips(self) -> None:
         """Validate allowed and blocked IPs"""
 
-        allowed_and_blocked_ips = []
+        from suite.utils.rate_limiter import _normalize_network
+
+        seen_networks = set()
         for ip_type in ["allowed_ips", "blocked_ips"]:
             ips = []
+            field_networks = set()
             if getattr(self, ip_type):
-                for ip in getattr(self, ip_type).split("\n"):
-                    if ip and ip not in ips:
-                        if ip in allowed_and_blocked_ips:
-                            frappe.throw(_("{0} cannot be both allowed and blocked.").format(frappe.bold(ip)))
-                        ips.append(ip)
-                        allowed_and_blocked_ips.append(ip)
+                for raw_ip in getattr(self, ip_type).split("\n"):
+                    ip = raw_ip.strip()
+                    if not ip:
+                        continue
+                    network = _normalize_network(ip)
+                    if network is None:
+                        frappe.throw(
+                            _("{0} is not a valid IP address or CIDR range.").format(frappe.bold(ip))
+                        )
+                    if network in field_networks:
+                        continue
+                    if network in seen_networks:
+                        frappe.throw(_("{0} cannot be both allowed and blocked.").format(frappe.bold(ip)))
+                    ips.append(ip)
+                    field_networks.add(network)
+                    seen_networks.add(network)
             setattr(self, ip_type, "\n".join(ips))
 
     def clear_cache(self) -> None:

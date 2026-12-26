@@ -118,7 +118,9 @@ def authenticated_request() -> None:
     if not request:
         return
     path = request.path
-    method = frappe.form_dict.get("cmd") or path.removeprefix("/api/v2/method/").removeprefix("/api/method/")
+    method = frappe.form_dict.get("cmd") or path.removeprefix("/api/v2/method/").removeprefix(
+        "/api/v1/method/"
+    ).removeprefix("/api/method/")
     page = request.method == "GET" and not path.startswith(
         ("/api/", "/private/", "/files/", "/backups/", "/f/")
     )
