@@ -455,6 +455,8 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
         media_route.close_endpoint(call, target, slot["endpoint"])
         del slots[target]
         chat_history.History(call["id"]).rotate(remove_hand=subject(target))
+        if not target.startswith("guest_"):
+            room.remove_member(target)
     elif action == "ban" and target.startswith("guest_"):
         room.ban_guest(target)
         return {"ok": True}

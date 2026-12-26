@@ -86,7 +86,11 @@ const validate_guest = async (socket, payload) => {
 	}
 
 	try {
-		const body = new URLSearchParams(payload);
+		const body = new URLSearchParams({
+			guest_id: payload.guest_id,
+			meeting_id: payload.meeting_id,
+			guest_session_token: payload.guest_session_token,
+		});
 		const response = await socket.frappe_request(
 			"/api/v2/method/suite.meet.api.meeting.validate_guest_session",
 			{},
