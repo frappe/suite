@@ -1,0 +1,55 @@
+name: Bake runner image
+# The runner image with the packages, sites and browser that CI jobs would otherwise install. Each merge asks whether what it
+# holds has changed, and only then bakes it again. Our server fetches the tag `baked` every few minutes.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # The newest merge waits for the running bake instead of stopping it, or merges in a row would never finish one.
+  group: baked-runner-image
+env:
+  IMAGE: ghcr.io/frappe/suite-actions-runner
+  BASE: ghcr.io/frappe/suite-actions-runner:2.338.2
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - id: key
+        run: |
+          BASE_DIGEST="$(docker buildx imagetools inspect "$BASE" --format '{{.Manifest.Digest}}')"
+          key="$(BASE_DIGEST="$BASE_DIGEST" bash .github/arc/runner/bake-key.sh)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$IMAGE:baked-$key" > /dev/null 2>&1; then
+            echo "Nothing in the image has changed."
+            docker buildx imagetools create --tag "$IMAGE:baked" "$IMAGE:baked-$key"
+          else
+            echo "bake=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.bake
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: .github/arc/runner/Dockerfile.bench
+          build-args: SUITE_SHA=${{ github.sha }}
+          add-hosts: suite.localhost:127.0.0.1
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:baked-${{ steps.key.outputs.key }}
+            ${{ env.IMAGE }}:baked
