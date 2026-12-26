@@ -1,3 +1,4 @@
+import ipaddress
 from functools import wraps
 
 import frappe
@@ -5,6 +6,50 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 
 from suite.suite_core.doctype.rate_limit.rate_limit import get_rate_limits
+
+
+def _normalize_ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        addr = ipaddress.ip_address(value.strip())
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped
+    return addr
+
+
+def _normalize_network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+    try:
+        network = ipaddress.ip_network(value, strict=False)
+    except ValueError:
+        return None
+    if (
+        isinstance(network, ipaddress.IPv6Network)
+        and network.prefixlen >= 96
+        and network.network_address.ipv4_mapped is not None
+    ):
+        return ipaddress.IPv4Network(
+            (network.network_address.ipv4_mapped, network.prefixlen - 96), strict=False
+        )
+    return network
+
+
+def _ip_matches(request_ip: str, entries: list[str]) -> bool:
+    addr = _normalize_ip(request_ip)
+    if addr is None:
+        return any(request_ip.strip() == entry.strip() for entry in entries if entry and entry.strip())
+    normalized_text = str(addr)
+    for entry in entries:
+        candidate = entry.strip()
+        if not candidate:
+            continue
+        network = _normalize_network(candidate)
+        if network is not None:
+            if addr.version == network.version and addr in network:
+                return True
+        elif candidate.endswith((".", ":")) and normalized_text.startswith(candidate.lower()):
+            return True
+    return False
 
 
 def dynamic_rate_limit() -> callable:
@@ -38,9 +83,9 @@ def dynamic_rate_limit() -> callable:
                     continue
 
                 if request_ip:
-                    if any(request_ip.startswith(prefix) for prefix in rl["allowed_ips"]):
+                    if _ip_matches(request_ip, rl["allowed_ips"]):
                         continue
-                    elif any(request_ip.startswith(prefix) for prefix in rl["blocked_ips"]):
+                    elif _ip_matches(request_ip, rl["blocked_ips"]):
                         frappe.throw(
                             _(
                                 "Access denied: Your IP address ({0}) is blocked due to explicit IP restrictions."

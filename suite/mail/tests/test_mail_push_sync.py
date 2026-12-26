@@ -31,6 +31,12 @@ OWN = "me@example.test"
 COLLEAGUE = "colleague@example.test"
 
 
+def setUpModule() -> None:
+    holding = mock.patch.object(mail_message, "holds_account", return_value=True)
+    holding.start()
+    unittest.addModuleCleanup(holding.stop)
+
+
 def _server() -> FakeJMAPServer:
     return FakeJMAPServer(
         capabilities={CORE: {}, MAIL: {}},

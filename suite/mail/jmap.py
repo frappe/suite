@@ -34,7 +34,7 @@ from jmap.core.session import Session
 from jmap.defaults import default_registry
 from jmap.models.responses import SetResponse
 
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account, holds_account
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils import get_config, log_mail_error
 from suite.mail.utils.logger import count_jmap_response
@@ -781,32 +781,40 @@ def get_set_error_message(
 
 
 def get_cached_identities(account: str) -> list[dict]:
-    """Raw identity objects for the account, TTL-cached across requests."""
+    """Raw identity objects for the account, TTL-cached across requests for those who hold it."""
 
     client = get_account_client(account)
-    if value := _lookup_cache.get(("identities", account)):
+    holds = holds_account(account, client.user)
+    value = holds and _lookup_cache.get(("identities", account))
+    if value:
         return value
 
     with client.batch() as b:
         h = b.submission.identity.get()
 
     value = [i.to_wire() for i in h.result.items]
-    _lookup_cache[("identities", account)] = value
+    if holds:
+        _lookup_cache[("identities", account)] = value
+
     return value
 
 
 def get_cached_mailboxes(account: str) -> list[dict]:
-    """Raw mailbox objects for the account, TTL-cached across requests."""
+    """Raw mailbox objects for the account, TTL-cached across requests for those who hold it."""
 
     client = get_account_client(account)
-    if value := _lookup_cache.get(("mailboxes", account)):
+    holds = holds_account(account, client.user)
+    value = holds and _lookup_cache.get(("mailboxes", account))
+    if value:
         return value
 
     with client.batch() as b:
         h = b.mail.mailbox.get()
 
     value = [m.to_wire() for m in h.result.items]
-    _lookup_cache[("mailboxes", account)] = value
+    if holds:
+        _lookup_cache[("mailboxes", account)] = value
+
     return value
 
 

@@ -6,8 +6,9 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.meet import flock, media_route
-from suite.meet.api.media import enter, route
+from suite.meet.api.media import control, enter, route
 from suite.meet.api.meeting import create
+from suite.meet.api.test_helpers import clear_rate_limits
 from suite.tests.utils import ensure_user
 
 CLIENT = flock.FlockClient(
@@ -276,3 +277,69 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             frappe.db.commit()
             with self.assertRaises(frappe.PermissionError):
                 enter(meeting_id, uuid4().hex, **proof)
+
+    def test_removing_authenticated_member_revokes_restricted_room_approval_and_cohost(self):
+        host = "remove-member-host@example.com"
+        member = "remove-member-target@example.com"
+        for email in (host, member):
+            ensure_user(email)
+            frappe.get_doc("User", email).add_roles("Suite User")
+
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user(host)
+        meeting_id = create(meeting_type="restricted", allow_guest=False)
+        room = frappe.get_doc("Meet Room", meeting_id)
+        room.add_user_to_table("members", member, save=True, ignore_permissions=True)
+        room.promote_to_cohost(member)
+
+        host_conn = uuid4().hex
+        member_conn = uuid4().hex
+        call = {
+            "id": "e" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {
+                host: {"connection": host_conn, "endpoint": "e-host"},
+                member: {"connection": member_conn, "endpoint": "e-member"},
+            },
+        }
+        media_route.save(room, call)
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True, ignore_permissions=True)
+
+        with patch("suite.meet.media_route.close_endpoint"):
+            control(meeting_id, call["id"], host_conn, "remove", member)
+        frappe.db.commit()
+
+        room.reload()
+        self.assertNotIn(member, room.get_members())
+        self.assertNotIn(member, room.get_co_hosts())
+        self.assertFalse(room.is_host_or_cohost(member))
+        self.assertFalse(room.is_user_approved(member))
+
+        frappe.set_user(member)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc("Meet Room", meeting_id).check_permission("read")
+
+        observed = {**call, "status": "active"}
+        with (
+            patch("suite.meet.media_route.platform", return_value=observed),
+            patch("suite.meet.api.media.chat_history_for"),
+            patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
+        ):
+            self.assertEqual(route(meeting_id)["participants"], [])
+            rejoin = enter(meeting_id, uuid4().hex)
+        self.assertEqual(rejoin["status"], "waiting")
+        room.reload()
+        self.assertIn(member, room.get_waiting_room())
+        self.assertNotIn(member, room.get_members())
+
+    def test_clear_rate_limits_only_allows_post(self):
+        self.assertEqual(
+            tuple(frappe.allowed_http_methods_for_whitelisted_func.get(clear_rate_limits) or ()),
+            ("POST",),
+        )

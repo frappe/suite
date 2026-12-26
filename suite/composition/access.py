@@ -1,6 +1,9 @@
 """Authenticated access gates shared by browser, API and Drive WebDAV requests."""
 
-from urllib.parse import urlparse
+import re
+from collections.abc import Mapping
+from contextlib import suppress
+from urllib.parse import unquote, urlparse
 
 import frappe
 from frappe import _
@@ -13,7 +16,7 @@ from suite import mail
 from suite.suite_core import security
 from suite.suite_core.account_state import read, require_temporary_valid
 from suite.suite_core.security.errors import EnrollmentRequired
-from suite.utils.user import is_suite_admin
+from suite.utils.user import is_suite_admin, is_system_manager
 
 
 class PasswordChangeRequired(frappe.PermissionError):
@@ -74,6 +77,111 @@ _ENROLLMENT_PAGES = frozenset(
 )
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
 _SPAM_SCAN_METHODS = ("suite.mail.api.spamd.", "mail.api.spamd.")
+_MAIL_ACCOUNT_MODULES = frozenset({"Mail", "Calendar"})
+_MAIL_ADMIN_DOCTYPES = frozenset(
+    {
+        "JMAP Account",
+        "Mail Account Request",
+        "Mail Client Configuration",
+        "Mail Settings",
+        "Mail Sync History",
+        "Spam Check Log",
+        "User Account",
+        "User Settings",
+    }
+)
+_DOCTYPE_PATH_RE = re.compile(
+    r"^/api/(?:(?:v[12]/)?resource|v2/(?:document|doctype|discovery/doctype))/([^/]+)|^/api/v2/method/([^/]+)/[^/]+"
+)
+_GENERIC_RPCS = frozenset({"run_doc_method", "runserverobj", "bulk_delete", "bulk_update", "upload_file"})
+_DOCTYPE_KEYS = (
+    "doctype",
+    "dt",
+    "reference_doctype",
+    "document_type",
+    "doc",
+    "document",
+    "docs",
+    "target_doc",
+    "chart",
+)
+
+
+def _doctype_modules() -> dict[str, str]:
+    return (
+        frappe.cache.get_value(
+            "doctype_modules",
+            generator=lambda: dict(frappe.qb.from_("DocType").select("name", "module").run()),
+        )
+        or {}
+    )
+
+
+def _is_mail_method(method: str) -> bool:
+    return method.startswith(_MAIL_ACCOUNT_METHODS) and not method.startswith(_SPAM_SCAN_METHODS)
+
+
+def _parse_json_like(value: object) -> object:
+    if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+        with suppress(Exception):
+            return frappe.parse_json(value)
+    return value
+
+
+def _extract_target(
+    path: str, method: str, form: Mapping[str, object]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    doctypes: list[str] = []
+    methods: list[str] = [method] if method else []
+    clean_path = "/" + path.strip("/ ").removesuffix(".html")
+
+    if match := _DOCTYPE_PATH_RE.match(path):
+        doctypes.append(unquote(match.group(1) or match.group(2)))
+    elif not path.startswith("/api/"):
+        parts = clean_path.lstrip("/").split("/")
+        if len(parts) >= 2 and parts[0]:
+            doctypes.append(unquote(parts[0]))
+
+    if (
+        clean_path in ("/api/v2/mcp", "/printview", "/printpreview")
+        or method.startswith("frappe.")
+        or method in _GENERIC_RPCS
+    ):
+        sources: list[Mapping[str, object]] = [form]
+        if clean_path == "/api/v2/mcp":
+            params = _parse_json_like(form.get("params"))
+            if isinstance(params, dict) and isinstance(args := params.get("arguments"), dict):
+                sources.append(args)
+        for src in list(sources):
+            nested_args = _parse_json_like(src.get("args"))
+            if isinstance(nested_args, dict):
+                sources.append(nested_args)
+        for src in sources:
+            for key in _DOCTYPE_KEYS:
+                val = _parse_json_like(src.get(key))
+                if isinstance(val, str) and val.strip():
+                    doctypes.append(val.strip())
+                elif isinstance(val, dict):
+                    for dt_key in ("doctype", "document_type"):
+                        if isinstance(dt := val.get(dt_key), str) and dt.strip():
+                            doctypes.append(dt.strip())
+                    if key == "doctype":
+                        doctypes.extend(k for k in val if isinstance(k, str) and k)
+                elif isinstance(val, list):
+                    for item in val:
+                        if isinstance(item, str) and item.strip():
+                            doctypes.append(item.strip())
+                        elif (
+                            isinstance(item, dict)
+                            and isinstance(dt := item.get("doctype"), str)
+                            and dt.strip()
+                        ):
+                            doctypes.append(dt.strip())
+            for key in ("method", "query", "tree_method"):
+                if isinstance(nested := src.get(key), str) and nested.strip():
+                    methods.append(nested.strip())
+
+    return tuple(dict.fromkeys(methods)), tuple(dict.fromkeys(doctypes))
 
 
 def _mail_admin_method(method: str) -> bool:
@@ -94,7 +202,14 @@ def _signs_in_with_provider(method: str) -> bool:
     return method in _PROVIDER_SIGN_IN_METHODS or method.startswith(_PROVIDER_RETURN_METHODS)
 
 
-def require_access(user: str, *, method: str = "", page: bool = False) -> None:
+def require_access(
+    user: str,
+    *,
+    method: str = "",
+    page: bool = False,
+    methods: tuple[str, ...] = (),
+    doctypes: tuple[str, ...] = (),
+) -> None:
     """A temporary password gates every site. The suspension and the Mail account gate need a mail
     directory: without one nobody suspends the site and no user owes a Mail account."""
     if user in ("Guest", "Administrator"):
@@ -117,12 +232,22 @@ def require_access(user: str, *, method: str = "", page: bool = False) -> None:
         )
     if not has_directory:
         return
-    if not method.startswith(_MAIL_ACCOUNT_METHODS) or method.startswith(_SPAM_SCAN_METHODS):
+    all_methods = methods or ((method,) if method else ())
+    mail_methods = [m for m in all_methods if _is_mail_method(m)]
+    modules = _doctype_modules() if doctypes else {}
+    mail_doctypes = [dt for dt in doctypes if modules.get(dt) in _MAIL_ACCOUNT_MODULES]
+    if not mail_methods and not mail_doctypes:
         return
     failed = current.get("status") in ("Setup failed", "Deleted", "Deletion failed")
     account = frappe.db.get_value("User Settings", {"user": user}, "username")
     if failed or not account:
-        if is_suite_admin(user) and _mail_admin_method(method):
+        admin_methods_ok = all(_mail_admin_method(m) for m in mail_methods)
+        admin_doctypes_ok = all(dt in _MAIL_ADMIN_DOCTYPES for dt in mail_doctypes)
+        if (
+            (is_suite_admin(user) or (is_system_manager(user) and not mail_methods))
+            and admin_methods_ok
+            and admin_doctypes_ok
+        ):
             return
         frappe.throw(_("Complete business Mail account setup before using Mail"), AccountSetupRequired)
 
@@ -132,12 +257,19 @@ def authenticated_request() -> None:
     if not request:
         return
     path = request.path
-    method = frappe.form_dict.get("cmd") or path.removeprefix("/api/v2/method/").removeprefix("/api/method/")
+    cmd = frappe.form_dict.get("cmd")
+    raw_method = cmd if isinstance(cmd, str) and cmd else re.sub(r"^/api/(?:v[12]/)?method/", "", path)
+    method = (
+        raw_method.split("/", 1)[0]
+        if path.startswith(("/api/method/", "/api/v1/method/"))
+        else raw_method.rstrip("/")
+    )
+    methods, doctypes = _extract_target(path, method, frappe.form_dict)
     page = request.method == "GET" and not path.startswith(
         ("/api/", "/private/", "/files/", "/backups/", "/f/")
     )
     user = frappe.session.user
-    require_access(user, method=method, page=page)
+    require_access(user, method=method, page=page, methods=methods, doctypes=doctypes)
     setup = path in _ENROLLMENT_PAGES or path == "/join" or path.startswith("/join/")
     if page and not setup and security.is_enrollment_overdue(user):
         raise HTTPException(response=redirect("/suite/security-setup"))
