@@ -12,6 +12,7 @@ import frappe
 import httpx
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import validate_email_address
 from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 
@@ -124,14 +125,87 @@ class UserSettings(OwnerFromUser, Document):
         self.name = str(uuid7())
 
     def validate(self) -> None:
+        self.validate_backup_email()
+        self.validate_credentials_change()
         if not self.username or frappe.flags.in_migrate:
             return
 
         self.validate_jmap_settings()
 
+    def validate_backup_email(self) -> None:
+        """Validate and normalize the recovery address."""
+
+        if not self.backup_email:
+            self.backup_email = None
+            return
+        self.backup_email = self.backup_email.strip().lower()
+        validate_email_address(self.backup_email, throw=True)
+
+    def validate_credentials_change(self) -> None:
+        """Require fresh proof and keep a provisioned mail address under server control."""
+
+        before = self.get_doc_before_save()
+        if not before or self.flags.get("ignore_permissions") or frappe.flags.in_migrate:
+            return
+        username_changed = (before.username or None) != (self.username or None)
+        backup_email_changed = (before.backup_email or "").strip().lower() != (self.backup_email or "")
+        password_changed = self._app_password_changed(before)
+        if not (username_changed or backup_email_changed or password_changed):
+            return
+        if username_changed:
+            self.validate_username_change(before)
+        from suite.suite_core import security
+
+        security.require_fresh_proof(frappe.session.user)
+
+    def validate_username_change(self, before: UserSettings) -> None:
+        """Refuse changing or clearing an administrator-provisioned mail address."""
+
+        previous = (before.username or "").strip()
+        if not previous:
+            return
+        requested = (self.username or "").strip()
+        if requested == previous:
+            return
+        from suite import mail
+        from suite.suite_core.account_state import read
+
+        if mail.is_directory_configured() or read(self.user).get("account"):
+            frappe.throw(
+                _("Your Mail address is set by your administrator and cannot be changed here."),
+                frappe.PermissionError,
+            )
+
+    def _app_password_changed(self, before: UserSettings) -> bool:
+        value = self.get("app_password")
+        if not value or self.is_dummy_password(value):
+            return False
+        return value != before.get_password("app_password", raise_exception=False)
+
     def on_update(self) -> None:
+        before = self.get_doc_before_save()
         if client := self.client:
             sync_jmap_accounts(self.user, client.session.raw.get("accounts") or {})
+        if before:
+            self._record_credential_change(before)
+
+    def _record_credential_change(self, before: UserSettings) -> None:
+        if frappe.flags.in_migrate or frappe.flags.in_install:
+            return
+        actor = frappe.session.user
+        if actor not in ("", "Guest", self.user) and not self.flags.get("ignore_permissions"):
+            from suite.mail.utils.logger import log_admin_action
+
+            log_admin_action("update member settings", self.user)
+        old_email = (before.backup_email or "").strip().lower()
+        new_email = (self.backup_email or "").strip().lower()
+        if old_email == new_email:
+            return
+        from suite.suite_core.security import notifications
+
+        notifications.record_event("backup_email_changed", self.user, "ok")
+        if old_email:
+            notifications.notify_backup_email_changed(self.user, old_email)
 
     @frappe.whitelist(methods=["POST"])
     def sync_accounts(self) -> None:

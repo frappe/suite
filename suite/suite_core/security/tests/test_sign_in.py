@@ -12,6 +12,7 @@ from frappe.www.login import _generate_temporary_login_link
 from werkzeug.exceptions import HTTPException
 
 from suite.composition import access
+from suite.mail import events
 from suite.suite_core import security
 from suite.suite_core.account_state import write as write_account_state
 from suite.suite_core.security import challenges, policy, recovery_codes, totp
@@ -535,6 +536,23 @@ class TestSignIn(IntegrationTestCase):
             update_password(new_password=PASSWORD, key=key)
         key = frappe.get_doc("User", self.user)._reset_password().split("key=")[1]
         self.assertEqual(update_password(new_password="harbor-Sunrise-77", key=key), "/login")
+
+    def test_ending_a_temporary_password_lets_onboarding_save_the_backup_email(self) -> None:
+        write_account_state(
+            self.user, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=1)
+        )
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user(self.user)
+        frappe.session.sid = "a-browser"
+        challenges.clear_fresh_proof(self.user)
+        manager = frappe._dict(check_password=check_password)
+        with (
+            patch.object(frappe.local, "login_manager", manager, create=True),
+            patch("suite.suite_core.security.notifications.notify_password_changed"),
+        ):
+            events.update_password(new_password="harbor-Sunrise-77", old_password=PASSWORD)
+
+        self.assertTrue(challenges.has_fresh_proof(self.user))
 
     def test_an_expired_reset_link_does_not_report_a_changed_password(self) -> None:
         method = "frappe.core.doctype.user.user.update_password"

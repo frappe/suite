@@ -217,10 +217,18 @@ def revoke_suite_logins(client, email: str, ids: list[str]) -> None:
             log_mail_error(title=f"Could not revoke an earlier Suite app password of {email}")
 
 
+def _account_address(user: str) -> str | None:
+    """The user's configured mail address, else the account recorded when provisioning."""
+
+    from suite.suite_core.account_state import read
+
+    return get_account_email(user) or read(user).get("account")
+
+
 def delete_account(user: str) -> None:
     """Deletes the user's mail account (no-op if they have none)."""
 
-    if email := get_account_email(user):
+    if email := _account_address(user):
         delete_account_by_email(email)
 
 
@@ -234,7 +242,7 @@ def delete_account_by_email(email: str) -> None:
 def set_account_enabled(user: str, enabled: bool) -> None:
     """Locks or unlocks the user's mail account; a locked one keeps receiving mail."""
 
-    if email := get_account_email(user):
+    if email := _account_address(user):
         get_client().call("mail.accounts.set_account_enabled", email=email, enabled=bool(enabled))
 
 

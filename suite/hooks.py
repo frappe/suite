@@ -141,7 +141,7 @@ permission_query_conditions = {
     "Contacts Exchange": "suite.utils.permissions.hide_higher_ranked_users",
     "Calendar Exchange": "suite.utils.permissions.hide_higher_ranked_users",
     "Mail Signature": "suite.utils.permissions.hide_higher_ranked_users",
-    "User Settings": "suite.utils.permissions.hide_higher_ranked_users",
+    "User Settings": "suite.utils.permissions.hide_user_settings_records",
     "User Account": "suite.utils.permissions.hide_higher_ranked_users",
 }
 
@@ -177,7 +177,7 @@ has_permission = {
     "Contacts Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
     "Calendar Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
     "Mail Signature": "suite.utils.permissions.refuse_higher_ranked_user",
-    "User Settings": "suite.utils.permissions.refuse_higher_ranked_user",
+    "User Settings": "suite.utils.permissions.refuse_user_settings_access",
     "User Account": "suite.utils.permissions.refuse_higher_ranked_user",
 }
 

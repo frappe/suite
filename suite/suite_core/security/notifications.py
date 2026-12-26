@@ -85,21 +85,44 @@ def notify_password_changed(user: str) -> None:
     )
 
 
-def _notify(user: str, *, heading: str, description: str, if_not_you: str, method: str | None = None) -> None:
+def notify_backup_email_changed(user: str, old_email: str) -> None:
+    _notify(
+        user,
+        heading=_("Your backup email was changed"),
+        description=_(
+            "The backup email address for your Suite account was changed. Password reset links and security notices will now go to the new address."
+        ),
+        if_not_you=_("If you did not make this change, tell your admin right away and change your password."),
+        recipient=old_email,
+    )
+
+
+def _notify(
+    user: str,
+    *,
+    heading: str,
+    description: str,
+    if_not_you: str,
+    method: str | None = None,
+    recipient: str | None = None,
+) -> None:
     """Send a best-effort security notice to the account owner."""
     if not user or user in ("Guest", "Administrator"):
         return
     account = frappe.db.get_value("User", user, ["email", "time_zone"], as_dict=True)
-    if not account or not account.email:
+    if not account:
+        return
+    address = recipient or account.email
+    if not address:
         return
     try:
         settings = frappe.get_cached_doc("Suite Settings")
         workspace = settings.workspace_name or ""
-        details = [(_("Account"), account.email), (_("When"), _now_in(account.time_zone))]
+        details = [(_("Account"), account.email or user), (_("When"), _now_in(account.time_zone))]
         if method:
             details.insert(0, (_("Method"), method))
         frappe.sendmail(
-            recipients=[account.email],
+            recipients=[address],
             subject=f"{heading} · {workspace or _('Suite')}",
             template="security_notice",
             args={

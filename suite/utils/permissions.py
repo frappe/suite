@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING
 import frappe
 from frappe import _
 
-from suite.utils.user import ADMINISTRATOR_RANK, MEMBER_RANK, is_outranked_by, rank
+from suite.utils.user import (
+    ADMINISTRATOR_RANK,
+    MEMBER_RANK,
+    is_outranked_by,
+    is_suite_admin,
+    is_system_manager,
+    rank,
+)
 
 if TYPE_CHECKING:
     from frappe.model.document import Document as _Record
@@ -99,3 +106,43 @@ def hide_higher_ranked_users(user: str | None, doctype: str) -> str:
         )
 
     return f"({condition})"
+
+
+def _is_peer_suite_admin(actor: str, target: str | None) -> bool:
+    return bool(
+        target
+        and actor != target
+        and not is_system_manager(actor)
+        and is_suite_admin(actor)
+        and is_suite_admin(target)
+    )
+
+
+def refuse_user_settings_access(doc: _Record, ptype: str | None = None, user: str | None = None) -> bool:
+    """Deny Suite Admins peer settings and deny deleting settings outside system administration."""
+
+    actor = user or frappe.session.user
+    target = doc.get("user")
+    if target and is_outranked_by(actor, target):
+        return False
+    if target and _is_peer_suite_admin(actor, target):
+        return False
+    if ptype == "delete" and actor != "Administrator" and not is_system_manager(actor):
+        return False
+    return True
+
+
+def hide_user_settings_records(user: str | None, doctype: str) -> str:
+    """Keep peer Suite Admins' settings out of a Suite Admin's lists."""
+
+    actor = user or frappe.session.user
+    condition = hide_higher_ranked_users(actor, doctype)
+    if not is_system_manager(actor) and is_suite_admin(actor):
+        column = f"`tab{doctype}`.`user`"
+        peer = (
+            f"({column} = {frappe.db.escape(actor)} or not exists ("
+            "select 1 from `tabHas Role` where `tabHas Role`.`parenttype` = 'User'"
+            f" and `tabHas Role`.`parent` = {column} and `tabHas Role`.`role` = 'Suite Admin'))"
+        )
+        condition = f"({condition} and {peer})" if condition else peer
+    return condition

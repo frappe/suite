@@ -1,11 +1,15 @@
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import frappe
 
 from suite.mail import directory
 from suite.mail.api import admin
 from suite.mail.api import credentials as api
+from suite.mail.doctype.user_settings.user_settings import UserSettings
+from suite.mail.http.preferences import update_credentials
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
+from suite.suite_core.security import challenges
+from suite.suite_core.security.errors import FreshProofRequired
 from suite.tests.utils import ensure_user
 
 
@@ -161,3 +165,53 @@ class TestCredentials(SuiteCloudTestCase):
         with self.assertRaises(frappe.ValidationError):
             api.create_own_credential("api_key", "   ")
         self.assertEqual(api.get_own_credentials("api_key"), [])
+
+    def test_changing_a_backup_email_needs_fresh_proof_and_notifies_the_old_address(self) -> None:
+        old_backup = "cred-member@backup.test"
+        frappe.set_user(self.member)
+        self.assertEqual(
+            frappe.db.get_value("User Settings", {"user": self.member}, "backup_email"), old_backup
+        )
+
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=False),
+            self.assertRaises(FreshProofRequired),
+        ):
+            update_credentials(username=self.member, backup_email="new@backup.test")
+        self.assertEqual(
+            frappe.db.get_value("User Settings", {"user": self.member}, "backup_email"), old_backup
+        )
+
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=True),
+            patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
+            patch("frappe.sendmail") as sent,
+        ):
+            update_credentials(username=self.member, backup_email="new@backup.test")
+
+        self.assertEqual(
+            frappe.db.get_value("User Settings", {"user": self.member}, "backup_email"),
+            "new@backup.test",
+        )
+        sent.assert_called_once()
+        self.assertEqual(sent.call_args.kwargs["recipients"], [old_backup])
+
+    def test_a_member_cannot_replace_or_clear_the_mail_address_through_credentials(self) -> None:
+        frappe.set_user(self.member)
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=True),
+            patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
+        ):
+            for username in (None, "", "someone-else@acme.test"):
+                with self.subTest(username=username), self.assertRaises(frappe.PermissionError):
+                    update_credentials(username=username, backup_email="cred-member@backup.test")
+
+        self.assertEqual(frappe.db.get_value("User Settings", {"user": self.member}, "username"), self.member)
+
+    def test_a_member_cannot_set_an_invalid_backup_email(self) -> None:
+        frappe.set_user(self.member)
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=True),
+            self.assertRaises(frappe.ValidationError),
+        ):
+            update_credentials(username=self.member, backup_email="not-an-email")

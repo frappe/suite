@@ -39,6 +39,25 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
         frappe.delete_doc("User Settings", settings, ignore_permissions=True, delete_permanently=True)
 
 
+def _has_mail_account(user: str) -> bool:
+    """Whether the user still has a mail account, by settings or the provisioned account record."""
+
+    from suite.mail.utils.user import get_account_email
+    from suite.suite_core.account_state import read
+
+    return bool(get_account_email(user) or read(user).get("account"))
+
+
+def _apply_new_password_proof(user: str) -> None:
+    """Let a non-enrolled user's recent password check count for follow-up settings."""
+
+    from suite.suite_core import security
+    from suite.suite_core.security import challenges
+
+    if user and frappe.session.user == user and not security.is_enrolled(user):
+        challenges.grant_fresh_proof(user, method="password")
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=600, user_based=True)
 def update_password(
@@ -87,6 +106,7 @@ def update_password(
     finally:
         frappe.flags.suite_mfa_verified = False
     if user and user != "Guest" and frappe.local.response.get("http_status_code") != 410:
+        _apply_new_password_proof(user)
         notifications.notify_password_changed(user)
     return result
 
@@ -178,6 +198,7 @@ def _replace_temporary_password(
         if security.is_enrolled(user) or security.requires_frappe_2fa(user):
             return "/login"
         frappe.local.login_manager.login_as(user)
+    _apply_new_password_proof(user)
     return "/home"
 
 
@@ -191,7 +212,7 @@ def delete_push_subscriptions_on_disable(doc: Document, method: str | None = Non
 
     if doc.flags.in_insert or doc.enabled or not doc.has_value_changed("enabled"):
         return
-    if not is_jmap_configured(doc.name):
+    if not _has_mail_account(doc.name):
         return
 
     from suite.mail.doctype.push_subscription.push_subscription import delete_site_push_subscriptions
@@ -235,7 +256,7 @@ def apply_disabled_account_role(doc: Document, method: str | None = None) -> Non
         or doc.enabled
         or not doc.has_value_changed("enabled")
         or not mailroom.is_configured()
-        or not is_jmap_configured(doc.name)
+        or not _has_mail_account(doc.name)
     ):
         return
 
@@ -250,7 +271,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
         or not doc.enabled
         or not doc.has_value_changed("enabled")
         or not mailroom.is_configured()
-        or not is_jmap_configured(doc.name)
+        or not _has_mail_account(doc.name)
     ):
         return
 
@@ -258,7 +279,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
 
 
 def delete_account(doc: Document, method: str | None = None) -> None:
-    if not mailroom.is_configured() or not is_jmap_configured(doc.name):
+    if not mailroom.is_configured() or not _has_mail_account(doc.name):
         return
 
     user = doc.name
