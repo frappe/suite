@@ -6,6 +6,7 @@ import { createRelativePositionFromTypeIndex, XmlElement, XmlText, type Doc } fr
 
 import type { DocumentThread } from '@/apps/drive'
 import { encodeAnchor } from '@/apps/writer/collab/anchors'
+import { tabIdAt } from '@/apps/writer/extensions/tabs'
 
 import { realEditors } from './writer-surface-fakes'
 import {
@@ -167,10 +168,19 @@ describe('commenting from the editor', () => {
     const textScrolls = scrolled.mock.contexts.filter(
       (element) => element instanceof HTMLSpanElement,
     )
+    const caret = tabIdAt(editor.state.doc, editor.state.selection.from)
+    const editorFocused = editor.view.dom.contains(document.activeElement)
     editor.commands.insertContentAt(1, 'x')
 
     const after = [editor.storage.tab.activeTabId, window.location.hash]
-    expect([before, ...after, textScrolls.length]).toEqual(['main', 'notes', '#notes', 1])
+    expect([before, ...after, caret, editorFocused, textScrolls.length]).toEqual([
+      'main',
+      'notes',
+      '#notes',
+      'notes',
+      false,
+      1,
+    ])
   })
 
   async function clickWorld(editor: TiptapEditor) {

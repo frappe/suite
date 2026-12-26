@@ -136,12 +136,14 @@ watch(openThread, async (name) => {
     return
   }
 
-  const spans = [...instance.view.dom.querySelectorAll('[data-thread]')]
-  const text = spans.find((span) => span.getAttribute('data-thread') === name)
-  const tab = text && tabIdAt(instance.state.doc, instance.view.posAtDOM(text, 0))
-  if (tab && tab !== (instance.storage.tab.activeTabId ?? FIRST_TAB_ID)) {
-    instance.commands.changeTab(tab, true, false)
-    await nextTick()
+  const place = places.value.get(name)
+  const resolved = props.threads.find((thread) => thread.name === name)?.resolved
+  if (place?.kind === 'text' && !resolved) {
+    const tab = tabIdAt(instance.state.doc, place.from)
+    if (tab !== (instance.storage.tab.activeTabId ?? FIRST_TAB_ID)) {
+      instance.chain().setTextSelection(place.from).changeTab(tab, true, false).run()
+      await nextTick()
+    }
   }
 
   showThread(instance.view, name)
