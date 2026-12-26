@@ -1967,13 +1967,14 @@ def _fetch_changes_lock(user: str, account: str) -> str:
 
 
 def _announce(user: str, account: str, event: str, *message) -> None:
-    """Tell the open tabs of every user of the account, not only of the user whose fetch ran.
+    """Tell the open tabs of every user who holds the account, not only of the user whose fetch ran.
 
     The sync state is the account's: once one member's fetch moves it on, no other member's fetch
     sees these changes again, so a shared mailbox's other members hear them now or never.
     """
 
-    for member in dict.fromkeys([user, *get_account_users(account)]):
+    holders = [member for member in get_account_users(account) if holds_account(account, member)]
+    for member in dict.fromkeys([user, *holders]):
         frappe.publish_realtime(event, *message, user=member)
 
 

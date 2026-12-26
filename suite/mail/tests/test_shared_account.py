@@ -4,16 +4,19 @@ from unittest import mock
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, now_datetime
 
-from suite.mail import classification, conversations, kept_queries, kept_threads
+from suite.mail import classification, conversations, kept_queries, kept_threads, reminders
 from suite.mail.api import contacts as contacts_api
 from suite.mail.api import mail as mail_api
 from suite.mail.doctype.mail_message import mail_message
+from suite.mail.doctype.mail_reminder.mail_reminder import reminder_name
 from suite.mail.doctype.user_account.user_account import holds_account
 from suite.mail.doctype.user_settings.test_user_settings import make_user
 from suite.mail.doctype.vacation_response.vacation_response import get_vacation_response
 from suite.mail.email_suggestions import get_directory_addresses
 from suite.mail.store import Entity, get_blob_store, get_data_store
+from suite.mail.utils.dt import to_utc_z
 
 SETTINGS_DOCTYPES = ("JMAP Account", "Mailbox Settings", "Screened Email Address", "Vacation Response")
 INBOX = {
@@ -113,8 +116,57 @@ class SharedAccount(IntegrationTestCase):
 
         with self.signed_in(self.colleague):
             self.assertTrue(frappe.has_permission("JMAP Account", "read", doc=self.account))
+            colleague_doc = frappe.get_doc("JMAP Account", self.account)
+            self.assertEqual(colleague_doc.total_cached_mail_messages, 0)
+            self.assertEqual(colleague_doc.total_cached_blobs, 0)
+            self.assertEqual(colleague_doc.total_cached_contact_cards, 0)
             with self.assertRaises(frappe.PermissionError):
                 mail_api.screen_email_address(self.account, "news@example.test")
+            with self.assertRaises(frappe.PermissionError):
+                mail_api.junk_senders_inbox_mail(self.account, ["news@example.test"])
+
+        with self.signed_in(self.owner):
+            owner_doc = frappe.get_doc("JMAP Account", self.account)
+            self.assertEqual(owner_doc.total_cached_mail_messages, 1)
+            self.assertEqual(owner_doc.total_cached_blobs, 1)
+            self.assertEqual(owner_doc.total_cached_contact_cards, 1)
+
+    def test_reminders_and_announcements_stay_with_account_holders(self):
+        due = add_to_date(now_datetime(), hours=2)
+        name = reminder_name(self.account, "t1", reminders.NO_REPLY)
+        frappe.get_doc(
+            {
+                "doctype": "Mail Reminder",
+                "name": name,
+                "kind": reminders.NO_REPLY,
+                "status": reminders.WAITING,
+                "due_at": due,
+                "user": self.owner,
+                "account": self.account,
+                "thread_id": "t1",
+                "email_id": "m1",
+            }
+        ).db_insert()
+        self.addCleanup(frappe.db.delete, "Mail Reminder", {"account": self.account})
+
+        with self.signed_in(self.owner):
+            self.assertEqual(reminders.get_no_reply(self.account, "t1"), to_utc_z(due))
+
+        with self.signed_in(self.colleague):
+            self.assertIsNone(reminders.get_no_reply(self.account, "t1"))
+            threads = [{"thread_id": "t1"}]
+            reminders.add_reply_reminders(self.account, threads)
+            self.assertNotIn("remind_at", threads[0])
+            with self.assertRaises(frappe.PermissionError):
+                reminders.cancel_no_reply(self.account, "t1")
+            with self.assertRaises(frappe.PermissionError):
+                reminders.snooze(self.account, ["m1"], to_utc_z(due))
+
+        self.assertTrue(frappe.db.exists("Mail Reminder", name))
+
+        with mock.patch.object(frappe, "publish_realtime") as publish:
+            mail_message._announce(self.owner, self.account, "new_mail_created", ["inbox"])
+        self.assertEqual([call.kwargs["user"] for call in publish.call_args_list], [self.owner])
 
     def test_sync_by_a_linked_user(self):
         told = mock.Mock(created=[], updated=[], destroyed=["m1"], new_state="s2", has_more_changes=False)
