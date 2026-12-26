@@ -19,6 +19,10 @@ function scoped(load: () => Promise<BodyModule>) {
   }
 }
 
+export const loadCalendarExport = scoped(
+  () => import('@/apps/calendar/components/Settings/ExportSettings.vue'),
+)
+
 export const calendarSettings = {
   label: () => __('Calendar'),
   area: 'calendar',
@@ -65,17 +69,6 @@ export const calendarSettings = {
       onPhone: false,
       body: scoped(() => import('@/apps/calendar/components/Settings/AdvancedSettings.vue')),
       sections: [
-        {
-          id: 'import',
-          label: () => __('Import'),
-          description: () => __('Bring events in from a file.'),
-        },
-        {
-          id: 'export',
-          label: () => __('Export'),
-          description: () => __('Download a copy of your events.'),
-          keywords: () => __('download, backup'),
-        },
         {
           id: 'client-setup',
           label: () => __('Calendar client setup'),

@@ -186,3 +186,9 @@ suite.sheets.patches.retry_sheets_a_stale_converter_left
 suite.suite_core.patches.make_suite_users_system_users
 # Sheets: imports wait in their own table, not in sheets_data and a moved content log.
 suite.sheets.patches.move_waiting_imports
+# The exchange imports are gone: drop their rate limits, which name methods that no longer exist.
+suite.mail.patches.remove_exchange_import_rate_limits
+# The exchange imports are gone: cancel those left running, and delete their uploads and working files.
+suite.mail.patches.end_exchange_imports
+# Starting, resuming and uploading for an import from another account are rate limited.
+suite.mail.patches.add_provider_import_rate_limits

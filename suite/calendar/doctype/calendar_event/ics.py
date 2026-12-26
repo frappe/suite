@@ -3,8 +3,8 @@
 
 """Builds iMIP-ready iCalendar payloads for event invitation emails.
 
-Reuses the JSCalendar -> VEVENT conversion from Calendar Exchange so invites and the
-export feature stay in sync. The only extra work here is wrapping the components in a
+Reuses the JSCalendar -> VEVENT conversion in `suite.calendar.jscalendar` so invites and
+the export feature stay in sync. The only extra work here is wrapping the components in a
 VCALENDAR with the right iTIP METHOD (REQUEST for invites/updates, CANCEL for removals).
 """
 
@@ -14,11 +14,7 @@ from datetime import UTC, datetime
 from frappe.utils import cint
 from icalendar import Calendar
 
-from suite.calendar.doctype.calendar_exchange.calendar_exchange import (
-    _build_components,
-    _parse_local_datetime,
-    jscalendar_to_vevent,
-)
+from suite.calendar.jscalendar import build_components, jscalendar_to_vevent, parse_local_datetime
 
 PRODID = "-//Frappe Mail//Calendar Invite//EN"
 
@@ -52,7 +48,7 @@ def build_event_ics(
         _stamp_outgoing(component, method)
         cal.add_component(component)
     else:
-        for component in _build_components(event):
+        for component in build_components(event):
             if method == "CANCEL":
                 _mark_cancelled(component)
             if attendee_email:
@@ -93,7 +89,7 @@ def _instance_component(event: dict, recurrence_id: str, method: str):
     _apply_override(base, (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {})
     component = jscalendar_to_vevent(base)
 
-    instance_dt = _parse_local_datetime(recurrence_id, event.get("timeZone"))
+    instance_dt = parse_local_datetime(recurrence_id, event.get("timeZone"))
     if instance_dt:
         component.add("recurrence-id", instance_dt.date() if event.get("showWithoutTime") else instance_dt)
 

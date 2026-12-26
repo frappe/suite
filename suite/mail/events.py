@@ -31,6 +31,14 @@ def delete_user_accounts(doc: Document, method: str | None = None) -> None:
         frappe.delete_doc("User Account", account, ignore_permissions=True, delete_permanently=True)
 
 
+def delete_provider_imports(doc: Document, method: str | None = None) -> None:
+    """Delete the user's provider imports, with what each holds, when the user is deleted."""
+
+    from suite.mail import provider_import
+
+    provider_import.forget_user(doc.name)
+
+
 def delete_user_settings(doc: Document, method: str | None = None) -> None:
     """Delete User Settings when the user is deleted."""
 

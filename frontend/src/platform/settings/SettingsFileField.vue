@@ -4,6 +4,13 @@
     <input :id="inputId" ref="input" type="file" class="hidden" :accept @change="onPicked" />
     <div class="flex items-center gap-2">
       <Button class="shrink-0" :label="buttonLabel" :loading="isUploading" @click="openPicker" />
+      <Button
+        v-if="isUploading"
+        class="shrink-0"
+        :label="__('Cancel upload')"
+        variant="ghost"
+        @click="controller?.abort()"
+      />
       <span class="truncate text-base" :class="nameInk">{{ shownName }}</span>
     </div>
     <p v-if="description" class="text-p-sm text-ink-gray-6">{{ description }}</p>
@@ -13,7 +20,7 @@
 
 <script setup lang="ts">
 import { Button, ErrorMessage, FormLabel } from 'frappe-ui'
-import { computed, ref, useId, useTemplateRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, useId, useTemplateRef } from 'vue'
 
 import { failureText } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
@@ -22,15 +29,17 @@ const props = defineProps<{
   label: string
   description?: string
   accept?: string
-  upload: (file: File) => Promise<unknown>
+  upload: (file: File, signal: AbortSignal) => Promise<unknown>
   progress?: number
 }>()
 
 const inputId = useId()
 const input = useTemplateRef<HTMLInputElement>('input')
 const fileName = ref('')
-const isUploading = ref(false)
+const controller = shallowRef<AbortController>()
+const isUploading = computed(() => controller.value !== undefined)
 const error = ref<string>()
+onScopeDispose(() => controller.value?.abort())
 
 const buttonLabel = computed(() => {
   if (isUploading.value) {
@@ -61,17 +70,17 @@ async function onPicked() {
   }
 
   input.value.value = ''
-  const uploadedName = fileName.value
+  const current = new AbortController()
   fileName.value = file.name
   error.value = undefined
-  isUploading.value = true
+  controller.value = current
   try {
-    await props.upload(file)
+    await props.upload(file, current.signal)
   } catch (failure) {
-    fileName.value = uploadedName
-    error.value = reasonOf(failure)
+    fileName.value = ''
+    if (!current.signal.aborted) error.value = reasonOf(failure)
   } finally {
-    isUploading.value = false
+    controller.value = undefined
   }
 }
 </script>

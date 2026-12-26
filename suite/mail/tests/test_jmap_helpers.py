@@ -18,7 +18,6 @@ from suite.mail.jmap import (
     get_across_accounts,
     get_email_state,
     get_max_delayed_send,
-    upload_blobs,
 )
 from suite.mail.tests.test_jmap_client import API, CORE, PERSONAL, SHARED, _client, _server, _watch
 
@@ -134,58 +133,13 @@ class ChunkedSet(unittest.TestCase):
 
 
 class Blobs(unittest.TestCase):
-    """upload_blobs and download_blobs move several blobs at once."""
+    """download_blobs moves several blobs at once."""
 
     def setUp(self):
         self.server = _server()
         self.client = _client(self.server)
         self.threads: list[int] = []
         self.server.intercept = lambda request: self.threads.append(threading.get_ident())
-
-    def test_uploads_come_back_in_input_order_whatever_order_they_finish_in(self):
-        store, storing, last_stored = self.server.store_blob, threading.Lock(), threading.Event()
-
-        def store_first_blob_last(content: bytes, content_type: str) -> str:
-            if content == b"first":
-                last_stored.wait(timeout=5)
-            with storing:
-                blob_id = store(content, content_type)
-            if content == b"third":
-                last_stored.set()
-            return blob_id
-
-        self.server.store_blob = store_first_blob_last
-        blobs = [(b"first", "text/plain"), (b"second", "image/png"), (b"third", None)]
-
-        results = upload_blobs(self.client, blobs)
-
-        stored = [self.server.blobs[result.blob_id] for result in results]
-        self.assertEqual(
-            stored,
-            [(b"first", "text/plain"), (b"second", "image/png"), (b"third", "application/octet-stream")],
-        )
-        self.assertEqual([result.size for result in results], [5, 6, 5])
-        self.assertGreater(results[0].blob_id, results[2].blob_id)
-
-    def test_uploads_go_to_the_named_account_else_to_the_clients_own(self):
-        http = _watch(self.server)
-
-        upload_blobs(self.client, [(b"a", None), (b"b", None)])
-        upload_blobs(self.client, [(b"c", None), (b"d", None)], account_id=SHARED)
-
-        self.assertEqual(
-            http, [("POST", f"/jmap/upload/{PERSONAL}/")] * 2 + [("POST", f"/jmap/upload/{SHARED}/")] * 2
-        )
-
-    def test_a_single_upload_is_made_on_the_callers_thread(self):
-        results = upload_blobs(self.client, [(b"only", "text/plain")])
-
-        self.assertEqual(self.server.blobs[results[0].blob_id], (b"only", "text/plain"))
-        self.assertEqual(self.threads, [threading.get_ident()])
-
-    def test_no_blobs_to_upload_makes_no_request(self):
-        self.assertEqual(upload_blobs(self.client, []), [])
-        self.assertEqual(self.threads, [])
 
     def test_downloads_come_back_keyed_by_blob_id(self):
         report, photo = self.server.store_blob(b"report"), self.server.store_blob(b"photo")

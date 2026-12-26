@@ -519,29 +519,6 @@ def get_user_for_reset_password_key(key: str) -> str | None:
 
 @frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
-def create_mail_import(
-    account: str,
-    format: Literal["eml", "jmap", "mbox", "maildir", "maildir-nested"],
-    file: str,
-    mailbox: str | None = None,
-    seen: bool = False,
-) -> None:
-    """Creates mail exchange of operation import"""
-
-    doc = frappe.new_doc("Mail Exchange")
-    doc.user = frappe.session.user
-    doc.account = account
-    doc.operation = "Import"
-    doc.import_format = format
-    doc.import_file = file
-    if format in ["eml", "maildir", "mbox"] and mailbox:
-        doc.import_metadata = json.dumps({"mailboxIds": {mailbox: True}, "keywords": {"$seen": seen}})
-    doc.insert()
-    doc.submit()
-
-
-@frappe.whitelist(methods=["POST"])
-@dynamic_rate_limit()
 def create_mail_export(
     account: str,
     format: Literal["jmap", "mbox", "maildir", "maildir-nested"],
@@ -564,28 +541,6 @@ def create_mail_export(
         filter = {k: v for k, v in filter.items() if v}
         if filter:
             doc.export_filter = json.dumps(normalize_filter(filter))
-    doc.insert()
-    doc.submit()
-
-
-@frappe.whitelist(methods=["POST"])
-@dynamic_rate_limit()
-def create_calendar_import(
-    account: str,
-    format: Literal["ics", "jmap"],
-    file: str,
-    calendar: str | None = None,
-) -> None:
-    """Creates calendar exchange of operation import"""
-
-    doc = frappe.new_doc("Calendar Exchange")
-    doc.user = frappe.session.user
-    doc.account = account
-    doc.operation = "Import"
-    doc.import_format = format
-    doc.import_file = file
-    if calendar:
-        doc.import_metadata = json.dumps({"calendarIds": {calendar: True}})
     doc.insert()
     doc.submit()
 
@@ -633,28 +588,6 @@ def normalize_calendar_filter(filter: dict) -> dict:
             normalized[key] = normalize_utc_z(value)
 
     return normalized
-
-
-@frappe.whitelist(methods=["POST"])
-@dynamic_rate_limit()
-def create_contacts_import(
-    account: str,
-    format: Literal["vcf", "jmap"],
-    file: str,
-    address_book: str | None = None,
-) -> None:
-    """Creates contacts exchange of operation import"""
-
-    doc = frappe.new_doc("Contacts Exchange")
-    doc.user = frappe.session.user
-    doc.account = account
-    doc.operation = "Import"
-    doc.import_format = format
-    doc.import_file = file
-    if address_book:
-        doc.import_metadata = json.dumps({"addressBookIds": {address_book: True}})
-    doc.insert()
-    doc.submit()
 
 
 @frappe.whitelist(methods=["POST"])

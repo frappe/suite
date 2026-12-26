@@ -515,7 +515,7 @@ def _event_times(event: dict, page: LoadedPage | None) -> tuple[datetime, dateti
 
 
 def _meet_url(event: dict) -> str | None:
-    from suite.calendar.doctype.calendar_exchange.calendar_exchange import is_conference_link
+    from suite.calendar.jscalendar import is_conference_link
 
     return next(
         (

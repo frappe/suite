@@ -50,6 +50,34 @@ const account = {
         { id: 'mail', label: () => __('Mail storage') },
       ],
     },
+    {
+      id: 'account.import-export',
+      label: () => __('Import and export'),
+      icon: 'lucide-arrow-down-up',
+      condition: () => useSession().capabilities.value.jmap,
+      onPhone: false,
+      body: () => import('@/composition/ImportExportSettings.vue'),
+      sections: [
+        {
+          id: 'import',
+          label: () => __('Import from another account'),
+          description: () =>
+            __(
+              'Copy your mail, calendars, contacts and filters from another account, or from a Maildir or Google Takeout archive.',
+            ),
+          keywords: () =>
+            __(
+              'migrate, move, imap, caldav, carddav, sieve, maildir, takeout, google, app password',
+            ),
+        },
+        {
+          id: 'export',
+          label: () => __('Export'),
+          description: () => __('Download a copy of your mail, contacts or calendar.'),
+          keywords: () => __('download, backup, events'),
+        },
+      ],
+    },
   ],
 } as const
 

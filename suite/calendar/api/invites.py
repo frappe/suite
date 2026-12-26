@@ -11,7 +11,7 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
     format_calendar_event,
     get_calendar_events,
 )
-from suite.calendar.doctype.calendar_exchange.calendar_exchange import SERVER_MANAGED_KEYS
+from suite.calendar.jscalendar import SERVER_MANAGED_KEYS
 from suite.mail.jmap import (
     SuiteJMAPClient,
     format_set_error,

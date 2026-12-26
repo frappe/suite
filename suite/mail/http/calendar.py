@@ -1,4 +1,4 @@
-"""Mail-owned calendar exchange and participant identity contracts."""
+"""Mail-owned calendar export and participant identity contracts."""
 
 from typing import Literal, NotRequired, TypedDict
 
@@ -6,19 +6,13 @@ import frappe
 from frappe.client import get_value
 
 from suite.composition.http import Route
-from suite.mail.api.account import create_calendar_export, create_calendar_import
+from suite.mail.api.account import create_calendar_export
 from suite.mail.doctype.participant_identity.participant_identity import (
     add_participant_identity,
     bulk_delete,
     update_participant_identity,
 )
 from suite.mail.http.shapes import AccountInput
-
-
-class CalendarImport(AccountInput):
-    format: Literal["ics", "jmap"]
-    file: str
-    calendar: NotRequired[str | None]
 
 
 class CalendarExportFilter(TypedDict, total=False):
@@ -39,7 +33,7 @@ class CalendarExport(AccountInput):
 class ExchangeFilters(TypedDict):
     user: str
     account: NotRequired[str]
-    operation: Literal["Import", "Export"]
+    operation: Literal["Export"]
     status: tuple[Literal["in"], list[Literal["Queued", "In Progress"]]]
 
 
@@ -68,20 +62,6 @@ class DeleteIdentities(TypedDict):
 
 
 CONTRACT_ROUTES = (
-    Route(
-        "POST",
-        "/api/method/suite.mail.api.account.create_calendar_import",
-        "create_calendar_import",
-        kind="mutation",
-        public_name="calendar.import",
-        body=CalendarImport,
-        output=type(None),
-        envelope="message",
-        errors=(
-            frappe.PermissionError,
-            frappe.ValidationError,
-        ),
-    ),
     Route(
         "POST",
         "/api/method/suite.mail.api.account.create_calendar_export",

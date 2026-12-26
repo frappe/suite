@@ -161,6 +161,7 @@ has_permission = {
     "Mailbox": "suite.mail.doctype.mailbox.mailbox.has_permission",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.has_permission",
     "Participant Identity": "suite.mail.doctype.participant_identity.participant_identity.has_permission",
+    "Provider Import": "suite.mail.doctype.provider_import.provider_import.has_permission",
     "Push Subscription": "suite.mail.doctype.push_subscription.push_subscription.has_permission",
     "Quota": "suite.mail.doctype.quota.quota.has_permission",
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.has_permission",
@@ -170,6 +171,7 @@ has_permission = {
 
 override_whitelisted_methods = {
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
+    "frappe.client.get_password": "suite.mail.framework.get_password",
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
     "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",
     "mail.api.outbound.send": "suite.mail.api.outbound.send",
@@ -259,15 +261,18 @@ scheduler_events = {
         "suite.drive.jobs.sweep_unused_document_media",
         "suite.mail.doctype.jmap_account.jmap_account.delete_orphaned_jmap_accounts",
         "suite.mail.store.quota.enforce_message_cache_quotas",
-        "suite.mail.doctype.mail_exchange.mail_exchange.clean_import_export_directories",
+        "suite.mail.doctype.mail_exchange.mail_exchange.clean_mail_export_directories",
         "suite.mail.api.outbound.clean_abandoned_chunked_uploads",
         "suite.mail.doctype.push_subscription.push_subscription.renew_expiring_push_subscriptions",
-        "suite.mail.doctype.contacts_exchange.contacts_exchange.clean_contacts_import_export_directories",
-        "suite.calendar.doctype.calendar_exchange.calendar_exchange.clean_calendar_import_export_directories",
+        "suite.mail.doctype.contacts_exchange.contacts_exchange.clean_contacts_export_directories",
+        "suite.calendar.doctype.calendar_exchange.calendar_exchange.clean_calendar_export_directories",
     ],
     "daily_long": [
         "suite.mail.reminders.return_unheld",
         "suite.sheets.sync.copy_jobs.trim_old_changes",
+    ],
+    "hourly_long": [
+        "suite.mail.provider_import.expire",
     ],
     "hourly": [
         "suite.content.jobs.trim_logs",
@@ -294,6 +299,7 @@ scheduler_events = {
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
+            "suite.mail.provider_import.retry",
             "suite.meet.media_recording.retry_queued_deliveries",
             "suite.meet.summary.retry_queued_summaries",
         ],
@@ -326,7 +332,7 @@ before_request = [
     "suite.composition.redirects.handle_before_request",
 ]
 
-streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/"]
+streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/", "/api/suite/mail/provider-imports/uploads/"]
 
 fixtures = [
     {"dt": "Role", "filters": [["role_name", "like", "Drive %"]]},

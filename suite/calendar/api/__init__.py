@@ -33,10 +33,10 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
 from suite.calendar.doctype.calendar_event.fields import KNOWN_TRIGGERS, EventFields, Lower
 from suite.calendar.doctype.calendar_event.guest_copy import refuse_organiser_changes, refuse_unless_organiser
 from suite.calendar.doctype.calendar_event.mailing_lists import expand_mailing_list_participants
-from suite.calendar.doctype.calendar_exchange.calendar_exchange import _build_recurrence_rule
 from suite.calendar.external import EXTERNAL_ACCOUNT
 from suite.calendar.external import calendar_rows as external_calendar_rows
 from suite.calendar.external import events_in_window as external_events
+from suite.calendar.jscalendar import build_recurrence_rule
 from suite.mail import account_owner
 from suite.mail.jmap import (
     format_method_error,
@@ -1212,7 +1212,7 @@ def _occurrences_before(rule: dict, start: str, recurrence_id: str) -> int | Non
     """
 
     try:
-        recur = _build_recurrence_rule(rule)
+        recur = build_recurrence_rule(rule)
         if not recur:
             return None
 

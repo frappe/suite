@@ -23,7 +23,7 @@ interface ServerState {
   domains: Domain[]
   invitations: number
   people: Person[]
-  imports: number
+  imports: string[]
   logo: string
   update: ReturnType<typeof vi.fn>
   settings: ReturnType<typeof vi.fn>
@@ -38,7 +38,7 @@ const server = vi.hoisted<ServerState>(() => ({
   domains: [],
   invitations: 0,
   people: [],
-  imports: 0,
+  imports: [],
   logo: '',
   update: vi.fn(),
   settings: vi.fn(),
@@ -46,7 +46,7 @@ const server = vi.hoisted<ServerState>(() => ({
 
 vi.mock('@/api', async () => {
   const { reactive } = await import('vue')
-  const data = new Map<string, () => unknown>([
+  const data = new Map<string, (input: unknown) => unknown>([
     [
       'onboarding_get',
       () => ({
@@ -67,7 +67,16 @@ vi.mock('@/api', async () => {
         ],
       }),
     ],
-    ['exchange_list', () => ({ items: [], total: server.imports })],
+    [
+      'get_provider_import_history',
+      (input) => {
+        const asked = input && typeof input === 'object' && 'status' in input ? input.status : null
+        return {
+          items: [],
+          total: server.imports.filter((status) => !asked || status === asked).length,
+        }
+      },
+    ],
   ])
   return {
     api: (await import('@/composition/api')).api,
@@ -75,7 +84,7 @@ vi.mock('@/api', async () => {
       const enabled = typeof params !== 'function' || params() !== false
       return reactive({
         status: enabled ? 'success' : 'pending',
-        data: enabled ? data.get(reference.id)?.() : undefined,
+        data: enabled ? data.get(reference.id)?.(params?.()) : undefined,
         refetch: vi.fn(),
       })
     },
@@ -112,7 +121,7 @@ afterEach(() => {
     domains: [],
     invitations: 0,
     people: [],
-    imports: 0,
+    imports: [],
     logo: '',
   })
   server.update.mockReset()
@@ -127,6 +136,7 @@ describe('Get started on Home', () => {
       { id: 'd2', name: 'acme.com', is_verified: false },
     ]
     server.invitations = 2
+    server.imports = ['Failed', 'In Progress']
     server.logo = '/files/logo.png'
     const root = mount()
 
@@ -154,7 +164,7 @@ describe('Get started on Home', () => {
   it('gives someone who joined only their own tasks', () => {
     server.admin = false
     server.avatar = '/files/me.png'
-    server.imports = 1
+    server.imports = ['Failed', 'Completed']
     const root = mount()
 
     expect(titles(root)).toEqual(['Add a profile photo (done)', 'Bring your old mail (done)'])
@@ -172,7 +182,7 @@ describe('Get started on Home', () => {
     server.admin = false
     const root = mount()
     task(root, 'Bring your old mail').click()
-    expect(server.settings).toHaveBeenCalledWith('mail.import-export', 'import')
+    expect(server.settings).toHaveBeenCalledWith('account.import-export', 'import')
   })
 
   it('leaves the old mail task out on a phone', () => {

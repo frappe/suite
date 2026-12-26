@@ -981,33 +981,6 @@ def chunk_dict(d: dict, size: int) -> Iterator[dict]:
         yield {k: d[k] for k in keys[i : i + size]}
 
 
-def upload_blobs(
-    client: SuiteJMAPClient,
-    blobs: list[tuple[bytes, str | None]],
-    account_id: str | None = None,
-) -> list[UploadResult]:
-    """Uploads (content, content_type) pairs concurrently; results keep input order."""
-
-    if not blobs:
-        return []
-
-    if len(blobs) == 1:
-        content, content_type = blobs[0]
-        return [client.upload(content, content_type=content_type, account_id=account_id)]
-
-    results: list = [None] * len(blobs)
-    max_workers = client.capabilities.limits.max_concurrent_upload
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = {
-            executor.submit(client.upload, content, content_type=content_type, account_id=account_id): i
-            for i, (content, content_type) in enumerate(blobs)
-        }
-        for future in as_completed(futures):
-            results[futures[future]] = future.result()
-
-    return results
-
-
 def download_blobs(
     client: SuiteJMAPClient,
     blobs: list[tuple[str, str | None]],

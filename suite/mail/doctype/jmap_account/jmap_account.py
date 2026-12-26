@@ -265,8 +265,12 @@ def delete_orphaned_jmap_accounts() -> None:
     """Delete JMAP Accounts that are no longer linked to any user.
 
     JMAP Account settings are shared by account ID across every user with access, so a JMAP
-    Account is only orphaned once the last user's User Account link is gone.
+    Account is only orphaned once the last user's User Account link is gone. The imports into an
+    account go with it. Each account is deleted and committed on its own: one that cannot be
+    deleted is logged and left for the next run.
     """
+
+    from suite.mail import provider_import
 
     linked_accounts = frappe.db.get_all("User Account", distinct=True, pluck="account")
     orphaned_accounts = frappe.db.get_all(
@@ -274,7 +278,13 @@ def delete_orphaned_jmap_accounts() -> None:
     )
 
     for account in orphaned_accounts:
-        frappe.delete_doc("JMAP Account", account, ignore_permissions=True, delete_permanently=True)
+        try:
+            provider_import.forget_account(account)
+            frappe.delete_doc("JMAP Account", account, ignore_permissions=True, delete_permanently=True)
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Orphaned JMAP Account {account} could not be deleted")
 
 
 def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
