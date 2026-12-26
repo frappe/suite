@@ -18,8 +18,11 @@ ADDRESS_FIELDS = ("from", "to", "cc", "bcc")
 class EmailSuggestions:
     """Recipient suggestions for one JMAP account, taken from the cheapest source that has any."""
 
-    def __init__(self, account: str) -> None:
+    def __init__(self, account: str, local: bool = True) -> None:
+        """`local` is False for someone the account is only shared with: its address index is not theirs."""
+
         self.account = account
+        self.local = local
 
     def get_suggestions(self, text: str | None, limit: int = 10) -> list[dict]:
         """Return up to `limit` {name, email} addresses matching `text`, most relevant first; with no
@@ -34,7 +37,8 @@ class EmailSuggestions:
         query = (text or "").strip()
         if not query:
             return self.get_recent_suggestions(limit)
-        if self.is_recent_miss(query):
+
+        if self.local and self.is_recent_miss(query):
             return []
 
         if suggestions := self.get_local_suggestions(query, limit):
@@ -47,13 +51,16 @@ class EmailSuggestions:
             log_mail_error(_("Failed to look up email suggestions"), format_method_error(e))
             return []
 
-        if not suggestions:
+        if self.local and not suggestions:
             frappe.cache.set_value(self.get_miss_key(query), True, expires_in_sec=MISS_TTL)
 
         return suggestions
 
     def get_recent_suggestions(self, limit: int) -> list[dict]:
         """With nothing typed: the people the account last sent mail to, most recent first."""
+
+        if not self.local:
+            return []
 
         recent = get_email_address_index(self.account).get_recent_addresses(limit)
         sent_to = {(address.get("email") or "").lower() for address in recent}
@@ -66,7 +73,10 @@ class EmailSuggestions:
     def get_local_suggestions(self, query: str, limit: int) -> list[dict]:
         """Directory users and accounts merged with the address index, ranked as one list."""
 
-        hits = get_email_address_index(self.account).get_email_address_hits(query)
+        hits: list[dict] = []
+        if self.local:
+            hits = get_email_address_index(self.account).get_email_address_hits(query)
+
         directory = [
             address for address in get_directory_addresses() if matches_email_address(query, address)
         ]
@@ -110,7 +120,9 @@ class EmailSuggestions:
             if matches_email_address(query, address)
         ]
         addresses = _deduplicate(addresses)
-        self.index_addresses(addresses)
+        if self.local:
+            self.index_addresses(addresses)
+
         return rank_email_addresses(query, addresses, limit)
 
     def index_addresses(self, addresses: list[dict]) -> None:

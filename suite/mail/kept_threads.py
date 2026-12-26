@@ -23,6 +23,7 @@ from typing import NotRequired, TypedDict
 
 from frappe.utils import create_batch
 
+from suite.mail.doctype.user_account.user_account import reader_holds_account
 from suite.mail.store import Entity, get_data_store
 
 LONG = 100
@@ -42,14 +43,17 @@ class Kept(TypedDict):
 def held(account: str, thread_ids: list[str]) -> dict[str, Kept]:
     """The conversations of `thread_ids` that are kept, by thread id."""
 
-    if not thread_ids:
+    if not thread_ids or not reader_holds_account(account):
         return {}
     kept = get_data_store(account).get_many(Entity.KEPT_THREAD, thread_ids)
     return {thread_id: value for thread_id, value in kept.items() if value}
 
 
 def keep(account: str, threads: dict[str, Kept]) -> None:
-    """Keep `threads`, read today, and let go of those left without mail."""
+    """Keep `threads`, read today, and let go of those left without mail, for those who hold the account."""
+
+    if not reader_holds_account(account):
+        return
 
     today = _today()
     with_mail = {
