@@ -137,9 +137,9 @@ class UserSettings(OwnerFromUser, Document):
     def sync_accounts(self) -> None:
         """Reconcile the user's JMAP Account documents and User Account links with the JMAP server."""
 
-        self.check_permission("write")
+        settings = self._saved_for_edit()
 
-        client = self.client
+        client = settings.client
         if not client:
             frappe.throw(
                 _(
@@ -147,7 +147,7 @@ class UserSettings(OwnerFromUser, Document):
                 )
             )
 
-        sync_jmap_accounts(self.user, client.session.raw.get("accounts") or {})
+        sync_jmap_accounts(settings.user, client.session.raw.get("accounts") or {})
 
     def validate_jmap_settings(self) -> None:
         """Validate the JMAP settings by connecting to the JMAP server."""
@@ -169,7 +169,17 @@ class UserSettings(OwnerFromUser, Document):
     def clear_jmap_session(self) -> None:
         """Clears the JMAP session for the user."""
 
-        clear_jmap_session(self.user)
+        clear_jmap_session(self._saved_for_edit().user)
+
+    def _saved_for_edit(self) -> UserSettings:
+        """Return the saved settings after checking write permission."""
+
+        if self.is_new():
+            frappe.throw_permission_error()
+
+        settings = frappe.get_doc(self.doctype, self.name)
+        settings.check_permission("write")
+        return settings
 
     @frappe.whitelist()
     def show_app_password(self) -> str:

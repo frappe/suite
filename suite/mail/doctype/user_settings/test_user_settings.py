@@ -87,13 +87,38 @@ class IntegrationTestUserSettings(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             settings.sync_accounts()
 
-    def test_sync_accounts_only_by_someone_who_can_edit_the_settings(self):
+    def test_actions_by_another_user(self):
         owner = make_user("owner")
         stranger = make_user("stranger")
         settings = frappe.get_doc("User Settings", {"user": owner})
 
-        with self.set_user(stranger), self.assertRaises(frappe.PermissionError):
-            settings.sync_accounts()
+        with self.set_user(stranger):
+            for method in ("sync_accounts", "clear_jmap_session"):
+                with self.subTest(method=method), self.assertRaises(frappe.PermissionError):
+                    getattr(settings, method)()
+
+    def test_actions_use_saved_settings(self):
+        colleague = make_user("colleague")
+        member = make_user("member")
+        own = frappe.get_doc("User Settings", {"user": member})
+        account_id = frappe.generate_hash(length=8)
+        member_accounts = {account_id: {"name": member, "isPersonal": True, "isReadOnly": False}}
+        frappe.cache.hset("jmap:sessions", colleague, {"state": "colleague"})
+        self.addCleanup(frappe.cache.hdel, "jmap:sessions", colleague)
+
+        new_settings = {"doctype": "User Settings", "__islocal": 1, "owner": member, "user": colleague}
+        own_for_colleague = {**own.as_dict(), "user": colleague}
+
+        with self.set_user(member), jmap_server_reporting(member_accounts):
+            for method in ("sync_accounts", "clear_jmap_session"):
+                with self.subTest(method=method):
+                    with self.assertRaises(frappe.PermissionError):
+                        getattr(frappe.get_doc(new_settings), method)()
+                    getattr(frappe.get_doc(own_for_colleague), method)()
+
+        self.assertEqual(frappe.cache.hget("jmap:sessions", colleague), {"state": "colleague"})
+        self.assertFalse(frappe.db.exists("User Account", {"user": colleague, "account": account_id}))
+        self.assertTrue(frappe.db.exists("User Account", {"user": member, "account": account_id}))
 
     def test_settings_are_created_for_oneself_only(self):
         member = make_user("member")
