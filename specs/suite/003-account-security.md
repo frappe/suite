@@ -59,7 +59,8 @@ controls and active sessions are in Account → Profile. Recommend a passkey. Ex
   or password plus an existing factor. A signed-in browser alone is insufficient.
   Never ask for a password from someone who has none: offer to sign in again with a
   provider from the login page, and return them to where they were. Offer it first: a stored
-  password may be a random one they never saw. An enrolled person still gives their second
+  password may be a random one they never saw. Show one way to confirm at a time, a passkey they
+  already have before any other, with the rest behind "Try another way". An enrolled person still gives their second
   factor on that sign-in. A wrong password or code never signs them out.
   Opening an emailed sign-in link is no proof for someone whose Suite session can read that email.
   For first enrollment, require fresh primary authentication. Proof from the password alone
