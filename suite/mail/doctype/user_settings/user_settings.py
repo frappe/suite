@@ -125,12 +125,19 @@ class UserSettings(OwnerFromUser, Document):
         self.name = str(uuid7())
 
     def validate(self) -> None:
-        self.validate_backup_email()
+        if self._backup_email_changed():
+            self.validate_backup_email()
         self.validate_credentials_change()
         if not self.username or frappe.flags.in_migrate:
             return
 
         self.validate_jmap_settings()
+
+    def _backup_email_changed(self, before: UserSettings | None = None) -> bool:
+        before = before or self.get_doc_before_save()
+        if not before:
+            return True
+        return (before.backup_email or "") != (self.backup_email or "")
 
     def validate_backup_email(self) -> None:
         """Validate and normalize the recovery address."""
@@ -139,6 +146,10 @@ class UserSettings(OwnerFromUser, Document):
             self.backup_email = None
             return
         self.backup_email = self.backup_email.strip().lower()
+        if any(char in self.backup_email for char in ",;") or any(
+            char.isspace() for char in self.backup_email
+        ):
+            frappe.throw(_("Enter one valid email address."))
         validate_email_address(self.backup_email, throw=True)
 
     def validate_credentials_change(self) -> None:
@@ -154,9 +165,10 @@ class UserSettings(OwnerFromUser, Document):
             return
         if username_changed:
             self.validate_username_change(before)
-        from suite.suite_core import security
+        if frappe.session.user == self.user:
+            from suite.suite_core import security
 
-        security.require_fresh_proof(frappe.session.user)
+            security.require_fresh_proof(frappe.session.user)
 
     def validate_username_change(self, before: UserSettings) -> None:
         """Refuse changing or clearing an administrator-provisioned mail address."""
@@ -168,9 +180,8 @@ class UserSettings(OwnerFromUser, Document):
         if requested == previous:
             return
         from suite import mail
-        from suite.suite_core.account_state import read
 
-        if mail.is_directory_configured() or read(self.user).get("account"):
+        if mail.is_directory_configured():
             frappe.throw(
                 _("Your Mail address is set by your administrator and cannot be changed here."),
                 frappe.PermissionError,
@@ -204,8 +215,19 @@ class UserSettings(OwnerFromUser, Document):
         from suite.suite_core.security import notifications
 
         notifications.record_event("backup_email_changed", self.user, "ok")
-        if old_email:
-            notifications.notify_backup_email_changed(self.user, old_email)
+        notifications.notify_backup_email_changed(
+            self.user, old_email or self._previous_reset_recipient(before)
+        )
+
+    def _previous_reset_recipient(self, before: UserSettings) -> str:
+        """Where a reset link would have gone before this change."""
+
+        address = (frappe.db.get_value("User", self.user, "email") or self.user).strip()
+        from suite.mail.doctype.mail_account_request.mail_account_request import PLACEHOLDER_DOMAIN
+
+        if address.endswith(f"@{PLACEHOLDER_DOMAIN}"):
+            return (before.username or "").strip() or address
+        return address
 
     @frappe.whitelist(methods=["POST"])
     def sync_accounts(self) -> None:

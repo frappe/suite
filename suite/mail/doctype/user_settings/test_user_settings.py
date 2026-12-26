@@ -83,48 +83,37 @@ class IntegrationTestUserSettings(IntegrationTestCase):
         doc.undo_send_period = "7"
         self.assertRaises(frappe.ValidationError, doc.save)
 
-    def test_a_member_cannot_change_backup_email_without_fresh_proof(self):
+    def _browser_session(self, user: str) -> None:
+        previous_sid = getattr(frappe.session, "sid", None)
+        self.addCleanup(setattr, frappe.session, "sid", previous_sid)
+        self.addCleanup(challenges.clear_fresh_proof, user)
+        frappe.session.sid = "a-browser"
+        challenges.clear_fresh_proof(user)
+
+    def test_backup_email_change_requires_fresh_proof(self):
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
         frappe.db.set_value("User Settings", member.name, "backup_email", "old@backup.test")
         member.reload()
 
-        with (
-            self.set_user(member.user),
-            patch.object(challenges, "has_fresh_proof", return_value=False),
-            self.assertRaises(FreshProofRequired),
-        ):
-            member.backup_email = "attacker@backup.test"
-            member.save()
+        with self.set_user(member.user):
+            self._browser_session(member.user)
+            with self.assertRaises(FreshProofRequired):
+                member.backup_email = "other@backup.test"
+                member.save()
 
         self.assertEqual(frappe.db.get_value("User Settings", member.name, "backup_email"), "old@backup.test")
 
-    def test_disabling_or_deleting_a_user_still_reaches_the_recorded_mailbox(self):
-        from unittest.mock import Mock, call
+    def test_unrelated_save_keeps_legacy_backup_email(self):
+        member = frappe.get_doc("User Settings", {"user": make_user("member")})
+        frappe.db.set_value("User Settings", member.name, "backup_email", "legacy-invalid")
+        member.reload()
 
-        from suite.mail import directory, mailroom
+        with self.set_user(member.user):
+            member.undo_send_period = "30"
+            member.save()
 
-        member = make_user("member")
-        write_account_state(member, account="member@acme.test", status="Active")
-        user = frappe.get_doc("User", member)
-        user.enabled = 0
-        client = Mock()
-
-        with (
-            patch.object(mailroom, "is_configured", return_value=True),
-            patch.object(directory, "get_client", return_value=client),
-        ):
-            from suite.mail import events
-
-            events.apply_disabled_account_role(user)
-            events.delete_account(user)
-
-        self.assertEqual(
-            client.call.call_args_list,
-            [
-                call("mail.accounts.set_account_enabled", email="member@acme.test", enabled=False),
-                call("mail.accounts.delete_account", email="member@acme.test"),
-            ],
-        )
+        self.assertEqual(frappe.db.get_value("User Settings", member.name, "backup_email"), "legacy-invalid")
+        self.assertEqual(frappe.db.get_value("User Settings", member.name, "undo_send_period"), "30")
 
     def test_sync_accounts_needs_jmap_credentials(self):
         user = make_user("sync")
@@ -186,12 +175,12 @@ class IntegrationTestUserSettings(IntegrationTestCase):
         admin = make_user("admin", "Suite Admin")
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
         technical = frappe.get_doc("User Settings", {"user": make_user("technical", "System Manager")})
-        self.enterContext(patch.object(challenges, "has_fresh_proof", return_value=True))
+        self.enterContext(patch("frappe.sendmail"))
 
         with self.set_user(admin):
             member.backup_email = "new@example.test"
             member.save()
-            technical.backup_email = "attacker@example.test"
+            technical.backup_email = "other@example.test"
             self.assertRaises(frappe.PermissionError, technical.save)
             self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", technical.name)
 
@@ -201,6 +190,8 @@ class IntegrationTestUserSettings(IntegrationTestCase):
         self.assertFalse(frappe.db.get_value("User Settings", technical.name, "backup_email"))
 
         with self.set_user(technical.user):
+            self._browser_session(technical.user)
+            challenges.grant_fresh_proof(technical.user, method="password")
             technical.reload()
             technical.backup_email = "mine@example.test"
             technical.save()
@@ -208,30 +199,14 @@ class IntegrationTestUserSettings(IntegrationTestCase):
             frappe.db.get_value("User Settings", technical.name, "backup_email"), "mine@example.test"
         )
 
-    def test_a_suite_admin_cannot_change_or_delete_another_admins_settings(self):
-        admin = make_user("admin", "Suite Admin")
-        peer = frappe.get_doc("User Settings", {"user": make_user("peer", "Suite Admin")})
-        frappe.db.set_value("User Settings", peer.name, "backup_email", "peer@backup.test")
-
-        with self.set_user(admin):
-            self.assertFalse(frappe.has_permission("User Settings", "read", doc=peer))
-            self.assertNotIn(peer.name, frappe.get_list("User Settings", pluck="name"))
-            peer.reload()
-            peer.backup_email = "attacker@example.test"
-            self.assertRaises(frappe.PermissionError, peer.save)
-            self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", peer.name)
-
-        self.assertEqual(frappe.db.get_value("User Settings", peer.name, "backup_email"), "peer@backup.test")
-
-    def test_a_suite_admin_change_to_a_members_backup_email_is_logged_and_notifies_the_old_one(self):
-        admin = make_user("admin", "Suite Admin")
+    def test_system_manager_edits_member_settings_without_interactive_confirmation(self):
+        manager = make_user("manager", "System Manager")
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
         frappe.db.set_value("User Settings", member.name, "backup_email", "old@backup.test")
         member.reload()
 
         with (
-            self.set_user(admin),
-            patch.object(challenges, "has_fresh_proof", return_value=True),
+            self.set_user(manager),
             patch("frappe.sendmail") as sent,
             patch("suite.mail.utils.logger.log_admin_action") as logged,
             patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
@@ -243,7 +218,41 @@ class IntegrationTestUserSettings(IntegrationTestCase):
         logged.assert_called_once_with("update member settings", member.user)
         self.assertEqual(sent.call_args.kwargs["recipients"], ["old@backup.test"])
 
-    def test_a_member_cannot_delete_their_settings(self):
+    def test_peer_suite_admin_settings_are_protected(self):
+        admin = make_user("admin", "Suite Admin")
+        peer = frappe.get_doc("User Settings", {"user": make_user("peer", "Suite Admin")})
+        frappe.db.set_value("User Settings", peer.name, "backup_email", "peer@backup.test")
+
+        with self.set_user(admin):
+            self.assertFalse(frappe.has_permission("User Settings", "read", doc=peer))
+            self.assertNotIn(peer.name, frappe.get_list("User Settings", pluck="name"))
+            peer.reload()
+            peer.backup_email = "other@example.test"
+            self.assertRaises(frappe.PermissionError, peer.save)
+            self.assertRaises(frappe.PermissionError, frappe.delete_doc, "User Settings", peer.name)
+
+        self.assertEqual(frappe.db.get_value("User Settings", peer.name, "backup_email"), "peer@backup.test")
+
+    def test_admin_backup_email_change_is_logged_and_notifies_previous_address(self):
+        admin = make_user("admin", "Suite Admin")
+        member = frappe.get_doc("User Settings", {"user": make_user("member")})
+        frappe.db.set_value("User Settings", member.name, "backup_email", "old@backup.test")
+        member.reload()
+
+        with (
+            self.set_user(admin),
+            patch("frappe.sendmail") as sent,
+            patch("suite.mail.utils.logger.log_admin_action") as logged,
+            patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
+        ):
+            member.backup_email = "new@backup.test"
+            member.save()
+
+        self.assertEqual(frappe.db.get_value("User Settings", member.name, "backup_email"), "new@backup.test")
+        logged.assert_called_once_with("update member settings", member.user)
+        self.assertEqual(sent.call_args.kwargs["recipients"], ["old@backup.test"])
+
+    def test_deleting_own_settings_is_refused(self):
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
 
         with self.set_user(member.user):
@@ -251,7 +260,7 @@ class IntegrationTestUserSettings(IntegrationTestCase):
 
         self.assertTrue(frappe.db.exists("User Settings", member.name))
 
-    def test_a_member_cannot_clear_or_replace_their_managed_mail_address(self):
+    def test_managed_mail_address_is_preserved(self):
         member = frappe.get_doc("User Settings", {"user": make_user("member")})
         frappe.db.set_value(
             "User Settings",
@@ -262,7 +271,6 @@ class IntegrationTestUserSettings(IntegrationTestCase):
 
         with (
             self.set_user(member.user),
-            patch.object(challenges, "has_fresh_proof", return_value=True),
             patch("suite.mail.is_directory_configured", return_value=True),
             patch.object(UserSettings, "validate_jmap_settings"),
             patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
@@ -276,22 +284,25 @@ class IntegrationTestUserSettings(IntegrationTestCase):
 
         self.assertEqual(frappe.db.get_value("User Settings", member.name, "username"), "member@acme.test")
 
-    def test_a_self_hosted_member_can_update_their_manual_mail_address(self):
-        member = frappe.get_doc("User Settings", {"user": make_user("member")})
-        frappe.db.set_value("User Settings", member.name, "username", "manual@example.test")
-        member.reload()
+    def test_self_hosted_member_updates_manual_mail_address(self):
+        member = make_user("member")
+        write_account_state(member, account="legacy@example.test", status="Active")
+        settings = frappe.get_doc("User Settings", {"user": member})
+        frappe.db.set_value("User Settings", settings.name, "username", "manual@example.test")
+        settings.reload()
 
         with (
-            self.set_user(member.user),
-            patch.object(challenges, "has_fresh_proof", return_value=True),
+            self.set_user(member),
             patch("suite.mail.is_directory_configured", return_value=False),
             patch.object(UserSettings, "validate_jmap_settings"),
             patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
         ):
-            member.username = None
-            member.save()
+            self._browser_session(member)
+            challenges.grant_fresh_proof(member, method="password")
+            settings.username = None
+            settings.save()
 
-        self.assertIsNone(frappe.db.get_value("User Settings", member.name, "username"))
+        self.assertIsNone(frappe.db.get_value("User Settings", settings.name, "username"))
 
     def test_sync_accounts_mirrors_the_servers_account_list(self):
         user = make_user("sync")

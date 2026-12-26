@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.auth import CookieManager, LoginManager
-from frappe.utils import set_request
+from frappe.utils import add_to_date, now_datetime, set_request
 from frappe.utils.logging import connection_for
 from frappe.utils.password import check_password, update_password
 
@@ -18,7 +18,9 @@ from suite.mail.api.account import (
     set_reset_password_key,
 )
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
+from suite.suite_core.account_state import write as write_account_state
 from suite.suite_core.administration import update_user
+from suite.suite_core.security import challenges
 from suite.suite_core.suite_email import EmailNotSentError
 
 OLD_PASSWORD = "a-strong-password-9"
@@ -150,6 +152,27 @@ class TestResetPassword(SuiteCloudTestCase):
         send_reset_password_link(self.email)
 
         self.assertEqual(self.fake.emails[sent_before:], [])
+
+    def test_ending_a_temporary_password_lets_onboarding_save_the_backup_email(self) -> None:
+        write_account_state(
+            self.email, must_change_password=1, temporary_expires_at=add_to_date(now_datetime(), hours=1)
+        )
+        previous_user = frappe.session.user
+        previous_sid = getattr(frappe.session, "sid", None)
+        self.addCleanup(frappe.set_user, previous_user)
+        self.addCleanup(setattr, frappe.session, "sid", previous_sid)
+        self.addCleanup(challenges.clear_fresh_proof, self.email)
+        frappe.set_user(self.email)
+        frappe.session.sid = "a-browser"
+        challenges.clear_fresh_proof(self.email)
+        manager = frappe._dict(check_password=check_password)
+        with (
+            patch.object(frappe.local, "login_manager", manager, create=True),
+            patch("suite.suite_core.security.notifications.notify_password_changed"),
+        ):
+            events.update_password(new_password="harbor-Sunrise-77", old_password=OLD_PASSWORD)
+
+        self.assertTrue(challenges.has_fresh_proof(self.email))
 
     def test_only_an_admin_sees_why_a_reset_email_was_not_sent(self) -> None:
         self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))

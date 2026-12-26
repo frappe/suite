@@ -39,15 +39,6 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
         frappe.delete_doc("User Settings", settings, ignore_permissions=True, delete_permanently=True)
 
 
-def _has_mail_account(user: str) -> bool:
-    """Whether the user still has a mail account, by settings or the provisioned account record."""
-
-    from suite.mail.utils.user import get_account_email
-    from suite.suite_core.account_state import read
-
-    return bool(get_account_email(user) or read(user).get("account"))
-
-
 def _apply_new_password_proof(user: str) -> None:
     """Let a non-enrolled user's recent password check count for follow-up settings."""
 
@@ -212,7 +203,7 @@ def delete_push_subscriptions_on_disable(doc: Document, method: str | None = Non
 
     if doc.flags.in_insert or doc.enabled or not doc.has_value_changed("enabled"):
         return
-    if not _has_mail_account(doc.name):
+    if not is_jmap_configured(doc.name):
         return
 
     from suite.mail.doctype.push_subscription.push_subscription import delete_site_push_subscriptions
@@ -256,7 +247,7 @@ def apply_disabled_account_role(doc: Document, method: str | None = None) -> Non
         or doc.enabled
         or not doc.has_value_changed("enabled")
         or not mailroom.is_configured()
-        or not _has_mail_account(doc.name)
+        or not is_jmap_configured(doc.name)
     ):
         return
 
@@ -271,7 +262,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
         or not doc.enabled
         or not doc.has_value_changed("enabled")
         or not mailroom.is_configured()
-        or not _has_mail_account(doc.name)
+        or not is_jmap_configured(doc.name)
     ):
         return
 
@@ -279,7 +270,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
 
 
 def delete_account(doc: Document, method: str | None = None) -> None:
-    if not mailroom.is_configured() or not _has_mail_account(doc.name):
+    if not mailroom.is_configured() or not is_jmap_configured(doc.name):
         return
 
     user = doc.name

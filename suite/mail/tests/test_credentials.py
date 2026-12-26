@@ -166,24 +166,29 @@ class TestCredentials(SuiteCloudTestCase):
             api.create_own_credential("api_key", "   ")
         self.assertEqual(api.get_own_credentials("api_key"), [])
 
-    def test_changing_a_backup_email_needs_fresh_proof_and_notifies_the_old_address(self) -> None:
+    def _browser_session(self, user: str) -> None:
+        previous_sid = getattr(frappe.session, "sid", None)
+        self.addCleanup(setattr, frappe.session, "sid", previous_sid)
+        self.addCleanup(challenges.clear_fresh_proof, user)
+        frappe.session.sid = "a-browser"
+        challenges.clear_fresh_proof(user)
+
+    def test_backup_email_change_confirms_and_notifies_previous_address(self) -> None:
         old_backup = "cred-member@backup.test"
         frappe.set_user(self.member)
+        self._browser_session(self.member)
         self.assertEqual(
             frappe.db.get_value("User Settings", {"user": self.member}, "backup_email"), old_backup
         )
 
-        with (
-            patch.object(challenges, "has_fresh_proof", return_value=False),
-            self.assertRaises(FreshProofRequired),
-        ):
+        with self.assertRaises(FreshProofRequired):
             update_credentials(username=self.member, backup_email="new@backup.test")
         self.assertEqual(
             frappe.db.get_value("User Settings", {"user": self.member}, "backup_email"), old_backup
         )
 
+        challenges.grant_fresh_proof(self.member, method="password")
         with (
-            patch.object(challenges, "has_fresh_proof", return_value=True),
             patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
             patch("frappe.sendmail") as sent,
         ):
@@ -196,22 +201,49 @@ class TestCredentials(SuiteCloudTestCase):
         sent.assert_called_once()
         self.assertEqual(sent.call_args.kwargs["recipients"], [old_backup])
 
-    def test_a_member_cannot_replace_or_clear_the_mail_address_through_credentials(self) -> None:
+    def test_backup_email_change_notifies_reset_recipient_when_previous_is_empty(self) -> None:
+        settings_name = frappe.db.get_value("User Settings", {"user": self.member}, "name")
+        frappe.db.set_value("User Settings", settings_name, "backup_email", None)
+        frappe.clear_document_cache("User Settings", settings_name)
         frappe.set_user(self.member)
+        self._browser_session(self.member)
+        challenges.grant_fresh_proof(self.member, method="password")
+
         with (
-            patch.object(challenges, "has_fresh_proof", return_value=True),
             patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None),
+            patch("frappe.sendmail") as sent,
         ):
+            update_credentials(username=self.member, backup_email="new@backup.test")
+
+        sent.assert_called_once()
+        self.assertEqual(sent.call_args.kwargs["recipients"], [self.member])
+
+    def test_api_key_requests_cannot_change_backup_email(self) -> None:
+        challenges.grant_fresh_proof(self.member, method="password", sid="a-browser")
+        self.addCleanup(challenges.clear_fresh_proof, self.member, sid="a-browser")
+        frappe.set_user(self.member)
+        previous_sid = getattr(frappe.session, "sid", None)
+        self.addCleanup(setattr, frappe.session, "sid", previous_sid)
+        frappe.session.sid = self.member
+
+        with self.assertRaises(FreshProofRequired):
+            update_credentials(username=self.member, backup_email="new@backup.test")
+
+    def test_credentials_update_preserves_managed_mail_address(self) -> None:
+        frappe.set_user(self.member)
+        self._browser_session(self.member)
+        challenges.grant_fresh_proof(self.member, method="password")
+        with patch.object(UserSettings, "client", new_callable=PropertyMock, return_value=None):
             for username in (None, "", "someone-else@acme.test"):
                 with self.subTest(username=username), self.assertRaises(frappe.PermissionError):
                     update_credentials(username=username, backup_email="cred-member@backup.test")
 
         self.assertEqual(frappe.db.get_value("User Settings", {"user": self.member}, "username"), self.member)
 
-    def test_a_member_cannot_set_an_invalid_backup_email(self) -> None:
+    def test_invalid_backup_email_is_refused(self) -> None:
         frappe.set_user(self.member)
-        with (
-            patch.object(challenges, "has_fresh_proof", return_value=True),
-            self.assertRaises(frappe.ValidationError),
-        ):
-            update_credentials(username=self.member, backup_email="not-an-email")
+        self._browser_session(self.member)
+        challenges.grant_fresh_proof(self.member, method="password")
+        for backup_email in ("not-an-email", "first@example.test, second@example.test"):
+            with self.subTest(backup_email=backup_email), self.assertRaises(frappe.ValidationError):
+                update_credentials(username=self.member, backup_email=backup_email)
