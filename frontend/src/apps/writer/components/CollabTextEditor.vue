@@ -20,7 +20,7 @@
 <script setup lang="ts">
 import { TextSelection } from '@tiptap/pm/state'
 import { toast } from 'frappe-ui'
-import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 
 import type { DocumentThread } from '@/apps/drive'
 import { writerBinding } from '@/apps/writer/collab/binding'
@@ -36,6 +36,7 @@ import { withUploads } from '@/apps/writer/collab/saving'
 import { withinTenSeconds } from '@/apps/writer/collab/timeout'
 import { ThreadsAfterUndo } from '@/apps/writer/collab/undone-anchors'
 import { PasteSizeGuard } from '@/apps/writer/extensions/paste-size-guard'
+import { FIRST_TAB_ID, tabIdAt } from '@/apps/writer/extensions/tabs'
 import { OpeningHandover } from '@/apps/writer/opening/openingEditor'
 import type {
   EditorFile,
@@ -129,10 +130,21 @@ watch([() => props.threads, () => props.draftAnchors, openThread, () => props.li
   }
 })
 
-watch(openThread, (name) => {
-  if (name && editor.value) {
-    showThread(editor.value.view, name)
+watch(openThread, async (name) => {
+  const instance = editor.value
+  if (!name || !instance) {
+    return
   }
+
+  const spans = [...instance.view.dom.querySelectorAll('[data-thread]')]
+  const text = spans.find((span) => span.getAttribute('data-thread') === name)
+  const tab = text && tabIdAt(instance.state.doc, instance.view.posAtDOM(text, 0))
+  if (tab && tab !== (instance.storage.tab.activeTabId ?? FIRST_TAB_ID)) {
+    instance.commands.changeTab(tab, false)
+    await nextTick()
+  }
+
+  showThread(instance.view, name)
 })
 
 function commentOnSelection() {
