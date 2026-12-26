@@ -739,14 +739,29 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
 
     answer = acc.answer()
     deciding = acc.winners()
+    target_node = chain[-1]
+    has_ancestor_link = any(row.node != target_node and row.principal.startswith("$LINK:") for row in rows)
+    caller_roles = chain_roles(node, principals) if has_ancestor_link else {}
+
+    def _is_redacted(row: Mapping) -> bool:
+        return (
+            row.node != target_node and row.principal.startswith("$LINK:") and caller_roles[row.node] < MANAGE
+        )
+
     out = []
-    for row in sorted(rows, key=lambda candidate: (-depth[candidate.node], candidate.principal)):
+    for row in sorted(
+        rows,
+        key=lambda candidate: (
+            -depth[candidate.node],
+            "$LINK" if _is_redacted(candidate) else candidate.principal,
+        ),
+    ):
         held = row.principal in subject.all()
         out.append(
             {
                 "node": row.node,
                 "depth": depth[row.node],
-                "principal": row.principal,
+                "principal": "$LINK" if _is_redacted(row) else row.principal,
                 "role": row.role,
                 "expires_on": row.expires_on,
                 "pass": 1 if row.principal in subject.own else 2,
