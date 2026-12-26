@@ -92,11 +92,14 @@ class JMAPAccount(Document):
 
         return self.flags.get("user") or frappe.session.user
 
+    def _can_view_cache(self) -> bool:
+        return bool(self.name) and not self.flags.in_delete and has_permission(self, "write")
+
     @property
     def has_cached_jmap_identities(self) -> int:
         """Check if there are cached JMAP identities for the account."""
 
-        if self.flags.in_delete or not self.name:
+        if not self._can_view_cache():
             return 0
 
         return cint(has_cached_identities(self.name))
@@ -105,7 +108,7 @@ class JMAPAccount(Document):
     def has_cached_jmap_mailboxes(self) -> int:
         """Check if there are cached JMAP mailboxes for the account."""
 
-        if self.flags.in_delete or not self.name:
+        if not self._can_view_cache():
             return 0
 
         return cint(has_cached_mailboxes(self.name))
@@ -114,11 +117,17 @@ class JMAPAccount(Document):
     def total_cached_blobs(self) -> int:
         """Get the total number of cached blobs for the account."""
 
+        if not self._can_view_cache():
+            return 0
+
         return get_blob_store(self.name).count()
 
     @property
     def total_cached_mail_messages(self) -> int:
         """Get the total number of cached mail messages for the account."""
+
+        if not self._can_view_cache():
+            return 0
 
         return get_data_store(self.name).count(Entity.EMAIL)
 
@@ -126,11 +135,17 @@ class JMAPAccount(Document):
     def message_cache_size_mb(self) -> float:
         """Get the size of the account's cached mail messages in MB."""
 
+        if not self._can_view_cache():
+            return 0.0
+
         return flt(get_data_store(self.name).get_total_value_size(Entity.EMAIL) / BYTES_PER_MB, 1)
 
     @property
     def total_cached_contact_cards(self) -> int:
         """Get the total number of cached contact cards for the account."""
+
+        if not self._can_view_cache():
+            return 0
 
         return get_data_store(self.name).count(Entity.CONTACT_CARD)
 

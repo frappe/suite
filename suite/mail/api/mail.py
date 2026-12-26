@@ -3290,7 +3290,7 @@ def junk_senders_inbox_mail(account: str, from_emails: list[str]) -> list[str]:
     """Move these senders' Inbox mail to Junk — the rest of a blocked sender's mail, when asked to.
     Their mail in other folders is left alone. Returns the ids moved, for an undo."""
 
-    is_jmap_account_belongs_to_user(account, raise_exception=True)
+    holds_account(account, raise_exception=True)
     if ids := _inbox_ids_from(account, from_emails):
         set_spam_status(account, ids, True)
     return ids
