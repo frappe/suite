@@ -23,7 +23,7 @@ untranslated() { pnpm check:untranslated; }
 formatting() { pnpm format:check; }
 policy() {
   local each running=()
-  for each in "pnpm check:meet-types" "node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs" \
+  for each in "pnpm check:meet-types" "node --test suite/meet/type-policy/check.test.mjs .github/scripts/comment-policy.test.mjs .github/scripts/ci/impact/slot.test.mjs" \
     "pnpm test:anti-slop" "pnpm check:contract" "pnpm check:import-boundaries" "pnpm test:coverage-reporting" "pnpm check:comments" \
     "pnpm test:fonts" "pnpm test:build-plugins"; do
     $each & running+=($!)

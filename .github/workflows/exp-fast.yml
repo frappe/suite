@@ -1,6 +1,6 @@
 name: Exp fast
 # Every job works out for itself which tests the change can reach, so none waits for a plan. All of them run on our server:
-# seven jobs, of which the E2E ones that the change leaves without tests end at once.
+# eight jobs, of which the E2E ones that the change leaves without tests end at once.
 on:
   push:
     branches: ["exp/fast", "exp/fast-*"]
@@ -124,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slot: [box, two, three]
+        slot: [box, two, three, mail]
     runs-on: suite-e2e-bench
     timeout-minutes: 12
     steps:
@@ -132,6 +132,8 @@ jobs:
       - uses: ./.github/actions/runtime
       - *affected
       - id: slot
+        # Named, bash also fails when the script before the pipe does.
+        shell: bash
         run: node .github/scripts/ci/impact/slot.mjs ${{ matrix.slot }} | tee -a "$GITHUB_OUTPUT"
       - id: keys
         if: steps.slot.outputs.suite || steps.slot.outputs.mail || steps.slot.outputs.checks
