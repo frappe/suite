@@ -129,6 +129,28 @@ class TestSignIn(IntegrationTestCase):
                 totp.confirm_setup(self.user, latest["challenge_id"], pyotp.TOTP(earlier["secret"]).now())
             totp.confirm_setup(self.user, latest["challenge_id"], entry.now())
 
+    def test_security_emails_carry_the_workspace_and_what_changed(self) -> None:
+        frappe.db.set_single_value("Suite Settings", "workspace_name", "<b>Acme</b>")
+        frappe.db.set_value("User", self.user, "time_zone", "Asia/Tokyo")
+        with (
+            patch.object(challenges, "has_fresh_proof", return_value=True),
+            patch("suite.suite_core.security.sessions.revoke_other_sessions"),
+            patch("frappe.sendmail") as sent,
+        ):
+            self._enroll_authenticator()
+            security.disable_mfa(self.user)
+
+        added, turned_off = [
+            frappe.get_template(f"templates/emails/{call.kwargs['template']}.html").render(
+                call.kwargs["args"]
+            )
+            for call in sent.call_args_list
+        ]
+        for expected in ("&lt;b&gt;Acme", "Authenticator app", USER, "Asia/Tokyo"):
+            self.assertIn(expected, added)
+        self.assertNotIn("<b>Acme", added)
+        self.assertIn("Two-factor authentication turned off", turned_off)
+
     def test_an_admin_reset_closes_everything_before_it_ends_sessions(self) -> None:
         """Deleting a session commits, so whatever is still open then stays open if the rest fails."""
         self._enroll_authenticator()

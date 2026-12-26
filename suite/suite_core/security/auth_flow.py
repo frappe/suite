@@ -424,7 +424,7 @@ def disable_mfa(user: str) -> None:
     recovery_codes.clear_codes(user)
     sessions.revoke_other_sessions(user)
     notifications.record_event("mfa_disabled", user, "ok")
-    notifications.notify_method_removed(user, _("Two-factor authentication"))
+    notifications.notify_mfa_disabled(user)
 
 
 def regenerate_recovery_codes(user: str) -> list[str]:
