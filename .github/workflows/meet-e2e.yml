@@ -102,6 +102,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  FLOCK_REF: d3052f819fe3b794dfa75ab20a1ac350a3527e2c
+
 jobs:
   e2e:
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'suite-e2e-meet' }}
@@ -129,7 +132,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: frappe/flock
-          ref: d3052f819fe3b794dfa75ab20a1ac350a3527e2c
+          ref: ${{ env.FLOCK_REF }}
           path: flock
           persist-credentials: false
 
@@ -139,9 +142,12 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: |
-            flock/.dev/ci-control
+            flock/.dev
             flock/node_modules
-          key: meet-flock-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flock/yarn.lock', 'flock/scripts/ci-control-setup.sh', 'flock/scripts/control-requirements.lock') }}
+            flock/packages/*/dist
+            flock/packages/*/node_modules
+            flock/workers/*/dist
+          key: meet-flock-v2-${{ runner.environment }}-${{ runner.arch }}-${{ env.FLOCK_REF }}-${{ hashFiles('.github/scripts/e2e-flock.sh') }}
 
       - name: Setup Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -205,36 +211,53 @@ jobs:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
               path: /home/runner/.cache/e2e-sites/meet.localhost
 
+      - name: Ensure E2E frontend assets
+        id: assets
+        background: true
+        env:
+          ASSETS_HIT: ${{ steps.e2e-assets-cache.outputs.cache-hit }}
+        run: bash .github/scripts/e2e-ensure-assets.sh
+
+      - name: Configure Site for E2E
+        id: site
+        background: true
+        env:
+          E2E_SITE: meet.localhost
+          SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
+          SITE_EXTRA_JSON: '{"ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_secret":"e2e"}'
+          POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
+          ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && '1' || '0' }}
+        run: bash .github/scripts/e2e-configure-site.sh
+
       - name: Wait for the Flock caches
         wait: flock-cache
 
-      - parallel:
-          - name: Ensure E2E frontend assets
-            env:
-              ASSETS_HIT: ${{ steps.e2e-assets-cache.outputs.cache-hit }}
-            run: bash .github/scripts/e2e-ensure-assets.sh
+      - name: Prepare Flock
+        if: steps.flock-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ github.workspace }}/flock
+        run: bash ../.github/scripts/e2e-flock.sh prepare
 
-          - name: Configure Site for E2E
-            env:
-              E2E_SITE: meet.localhost
-              SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
-              SITE_EXTRA_JSON: '{"ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_secret":"e2e"}'
-              POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
-              ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && '1' || '0' }}
-            run: bash .github/scripts/e2e-configure-site.sh
+      - name: Save Flock caches
+        if: steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            flock/.dev
+            flock/node_modules
+            flock/packages/*/dist
+            flock/packages/*/node_modules
+            flock/workers/*/dist
+          key: ${{ steps.flock-cache.outputs.cache-primary-key }}
 
-          - name: Setup Flock for E2E
-            working-directory: ${{ github.workspace }}/flock
-            env:
-              MEDIASOUP_WORKER_BIN: ${{ github.workspace }}/flock/node_modules/mediasoup/worker/out/Release/mediasoup-worker
-              ONNXRUNTIME_NODE_INSTALL: skip
-            run: |
-              bash scripts/ci-control-setup.sh
-              if [[ "${{ steps.flock-cache.outputs.cache-hit }}" != "true" || ! -x "$MEDIASOUP_WORKER_BIN" || ! -d node_modules/.bin ]]; then
-                yarn install --frozen-lockfile --non-interactive --check-files --ignore-engines
-                ./scripts/fetch-mediasoup.sh
-              fi
-              yarn --ignore-engines build
+      - name: Start Flock's control service
+        working-directory: ${{ github.workspace }}/flock
+        run: bash ../.github/scripts/e2e-flock.sh start
+
+      - name: Wait for the frontend assets
+        wait: assets
+
+      - name: Wait for the site
+        wait: site
 
       - parallel:
           - name: Save built frontend assets cache
@@ -288,15 +311,6 @@ jobs:
         working-directory: ${{ github.workspace }}/e2e
         run: yarn playwright install-deps chromium
 
-      - name: Save Flock caches
-        if: steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            flock/.dev/ci-control
-            flock/node_modules
-          key: meet-flock-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flock/yarn.lock', 'flock/scripts/ci-control-setup.sh', 'flock/scripts/control-requirements.lock') }}
-
       - name: Wait for the test site
         id: start-frappe
         run: |
@@ -314,6 +328,7 @@ jobs:
           RTC_PORT=19000 \
           RTC_LISTEN_IP="$HOST_IP" \
           RTC_ANNOUNCED_IP="$HOST_IP" \
+          MEDIASOUP_WORKER_BIN="$PWD/node_modules/mediasoup/worker/out/Release/mediasoup-worker" \
           node packages/server/dist/index.js > "${{ runner.temp }}/flock-gateway.log" 2>&1 &
           echo "Waiting for Flock gateway..."
           if ! timeout 30 bash -c 'until curl -sf http://127.0.0.1:7880/health | grep -q "\"ready\":true"; do sleep 1; done'; then
@@ -332,7 +347,7 @@ jobs:
 
       - name: Run E2E Tests
         working-directory: ${{ github.workspace }}/e2e
-        run: yarn test:meet ${{ github.event_name == 'pull_request' && '--project=chromium' || '' }}
+        run: yarn test:meet --workers=${{ runner.environment == 'self-hosted' && 4 || 2 }} ${{ github.event_name == 'pull_request' && '--project=chromium' || '' }}
         env:
           BASE_URL: http://meet.localhost:8000
           FLOCK_URL: http://127.0.0.1:7880
