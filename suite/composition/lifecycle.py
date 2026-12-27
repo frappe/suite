@@ -96,10 +96,14 @@ def after_sync() -> None:
 
 
 def online_expand() -> None:
-    """Make the tables the new release needs from its first request, while the old release still serves."""
+    """Make the tables the new release needs from its first request, while the old release still serves.
+
+    Rows that `after_migrate` would refuse are refused here, as by then the new release already serves."""
     from suite.content import ensure_tables as ensure_content_tables
+    from suite.drive.framework import validate_content_registry
     from suite.sheets.sync.tables import ensure_tables as ensure_sync_tables
 
+    _run("drive.validate_content_registry", validate_content_registry)
     _run("content.ensure_tables", ensure_content_tables)
     _run("sheets.sync.ensure_tables", ensure_sync_tables)
 
