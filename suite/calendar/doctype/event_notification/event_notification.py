@@ -128,7 +128,7 @@ def _get_total_cache_key(account: str) -> str:
     return f"{account}:event_notifications:total"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete(names: JSONList[str]) -> None:
     """Deletes multiple event notifications given their names."""
 
@@ -185,7 +185,7 @@ def get_event_notifications(account: str, ids: list[str]) -> list[dict]:
     return [notifications[id] for id in ids if id in notifications]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_event_notifications(account: str, ids: list[str]) -> None:
     """Deletes event notifications for the specified account and ID(s)."""
 
