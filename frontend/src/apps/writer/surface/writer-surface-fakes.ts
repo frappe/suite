@@ -158,6 +158,7 @@ export async function fakeCoreEditor() {
   const { default: Document } = await import('@tiptap/extension-document')
   const { default: Paragraph } = await import('@tiptap/extension-paragraph')
   const { default: Text } = await import('@tiptap/extension-text')
+  const { TabsExtension } = await import('@/apps/writer/extensions/tabs')
   return {
     default: define({
       props: {
@@ -166,7 +167,7 @@ export async function fakeCoreEditor() {
         editable: Boolean,
       },
       setup(props, { expose, slots }) {
-        const extensions = [Document, Paragraph, Text, ...props.extensions]
+        const extensions = [Document, Paragraph, Text, TabsExtension, ...props.extensions]
         const editor = shallowRef(new Editor({ extensions, content: props.rawContent }))
         watchEffect(() => editor.value.setEditable(props.editable))
         expose({ editor })

@@ -180,7 +180,7 @@ defineExpose({ startEdit })
     </p>
     <p
       v-if="row.quote"
-      class="ml-7 line-clamp-3 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-p-sm text-ink-gray-7"
+      class="ml-[9px] line-clamp-3 border-l-2 border-[color:var(--ink-amber-4)] pl-2 text-p-sm text-ink-gray-7"
       :class="quoteClass"
     >
       {{ row.quote }}
