@@ -10,7 +10,7 @@ from datetime import datetime
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import add_to_date, now_datetime
+from frappe.utils import add_to_date, cint, now_datetime
 
 from suite.mail.provider_import import archives, disk, uploads, vandelay
 from suite.mail.provider_import.holdings import forget_source, get_directory
@@ -195,12 +195,14 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
 
     password = doc.get_password("password", raise_exception=False) or ""
     held = doc.messages_read or 0
+    threads = get_read_threads()
     if source.is_counted:
         require_public(source)
         counted = vandelay.count(
             source,
             password,
             path,
+            threads=threads,
             timeout=deadline - time.monotonic(),
             watch=lambda _moved: stop_if_cancelled(doc),
         )
@@ -213,6 +215,7 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
         source,
         password,
         path,
+        threads=threads,
         timeout=deadline - time.monotonic(),
         watch=follow(doc, "messages_read") if source.is_counted else lambda _moved: stop_if_cancelled(doc),
     )
@@ -246,6 +249,7 @@ def write_into_account(doc: Document, source: Source, path: str, deadline: float
             settings.get_password("app_password"),
             path,
             objects=source.objects,
+            threads=get_write_threads(doc.user),
             timeout=deadline - time.monotonic(),
             watch=follow(doc, "messages_written"),
         )
@@ -256,6 +260,25 @@ def write_into_account(doc: Document, source: Source, path: str, deadline: float
     if written.status == vandelay.ExitStatus.OK:
         note(doc, messages_written=doc.messages_read)
     return written
+
+
+def get_read_threads() -> int:
+    """How many workers a count or read of the source runs: Mail Settings' number."""
+
+    from suite.mail.utils import get_config
+
+    return cint(get_config("provider_import_read_threads"))
+
+
+def get_write_threads(user: str) -> int:
+    """How many messages a write uploads at once: Mail Settings' number, but never more than the
+    mail server lets one account upload at once."""
+
+    from suite.mail.jmap import get_jmap_client
+    from suite.mail.utils import get_config
+
+    allowed = get_jmap_client(user, ignore_permissions=True).capabilities.limits.max_concurrent_upload
+    return min(cint(get_config("provider_import_write_threads")), allowed)
 
 
 def follow(doc: Document, moving: str) -> Callable[[int], None]:

@@ -51,7 +51,6 @@ BUILDS: dict[tuple[str, str], tuple[str, str]] = {
     ),
 }
 DOWNLOAD_TIMEOUT = (10, 120)
-THREADS = 4
 WATCH_EVERY = 5
 LINES_KEPT = 200
 TRACED = re.compile(r"^(IMAP|JMAP) .* -> ")
@@ -158,27 +157,45 @@ def install(binary: str) -> None:
 
 
 def count(
-    source: Source, password: str, archive: str, *, timeout: float, watch: Callable[[int], None] | None = None
+    source: Source,
+    password: str,
+    archive: str,
+    *,
+    threads: int,
+    timeout: float,
+    watch: Callable[[int], None] | None = None,
 ) -> Run:
     """Counts the folders and messages a read of ``source`` would bring, without reading them."""
 
-    return run_step([*source.arguments, "--dry-run"], password, archive, timeout, watch=watch)
+    return run_step(
+        [*source.arguments, "--dry-run"], password, archive, timeout, watch=watch, threads=threads
+    )
 
 
 def read(
-    source: Source, password: str, archive: str, *, timeout: float, watch: Callable[[int], None] | None = None
+    source: Source,
+    password: str,
+    archive: str,
+    *,
+    threads: int,
+    timeout: float,
+    watch: Callable[[int], None] | None = None,
 ) -> Run:
-    """Reads what ``source`` holds into ``archive``.
+    """Reads what ``source`` holds into ``archive`` with ``threads`` workers.
 
     ``watch`` hears how many messages this run has read so far, every few seconds and at the end.
     Only a source that is counted logs them: any other is heard as nothing read until it ends.
     """
 
     if source.is_over_http:
-        return run_step(source.arguments, password, archive, timeout, watch=watch, is_proxied=True)
+        return run_step(
+            source.arguments, password, archive, timeout, watch=watch, is_proxied=True, threads=threads
+        )
     if not source.is_counted:
-        return run_step(source.arguments, password, archive, timeout, watch=watch)
-    return run_step([*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch)
+        return run_step(source.arguments, password, archive, timeout, watch=watch, threads=threads)
+    return run_step(
+        [*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch, threads=threads
+    )
 
 
 def write(
@@ -187,10 +204,12 @@ def write(
     archive: str,
     *,
     objects: str,
+    threads: int,
     timeout: float,
     watch: Callable[[int], None] | None = None,
 ) -> Run:
-    """Writes the ``objects`` of ``archive`` into ``target``, skipping what is there.
+    """Writes the ``objects`` of ``archive`` into ``target``, skipping what is there, uploading
+    ``threads`` messages at once.
 
     ``watch`` hears how many messages this run has copied so far, every few seconds and at the end.
     """
@@ -205,7 +224,7 @@ def write(
     ]
     if not target.verify_ssl:
         arguments.append("--allow-invalid-certs")
-    return run_step(arguments, password, archive, timeout, count_uploaded, watch)
+    return run_step(arguments, password, archive, timeout, count_uploaded, watch, threads=threads)
 
 
 def count_fetched(line: str) -> int:
@@ -232,6 +251,7 @@ def run_step(
     watch: Callable[[int], None] | None = None,
     *,
     is_proxied: bool = False,
+    threads: int,
 ) -> Run:
     """Runs one step with the password in its environment, where no other process can list it.
 
@@ -244,7 +264,7 @@ def run_step(
     more when it has ended: a disk that fills then does not fail a step that already ended.
     """
 
-    command = [get_binary(), *arguments, "--color=never", f"--threads={THREADS}", archive]
+    command = [get_binary(), *arguments, "--color=never", f"--threads={threads}", archive]
     deadline = time.monotonic() + timeout
     log = Log(count)
     environment = {**os.environ, "VANDELAY_PASSWORD": password}

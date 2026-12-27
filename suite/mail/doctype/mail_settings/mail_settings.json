@@ -54,6 +54,8 @@
   "max_email_sync",
   "max_message_payload_size_mb",
   "max_push_notifications",
+  "provider_import_read_threads",
+  "provider_import_write_threads",
   "column_break_cazi",
   "process_pending_emails_batch_size",
   "process_pending_emails_max_batch_size",
@@ -385,6 +387,22 @@
    "description": "Most new messages announced by push notifications per sync; any beyond that arrive silently."
   },
   {
+   "default": "4",
+   "description": "How many workers an import uses to read from the other account or archive. Providers limit the connections one account may open, and IMAP never uses more than 8.",
+   "fieldname": "provider_import_read_threads",
+   "fieldtype": "Int",
+   "label": "Provider Import Read Threads",
+   "non_negative": 1
+  },
+  {
+   "default": "16",
+   "description": "How many messages an import uploads at once while writing into an account. Never more than the mail server allows each account.",
+   "fieldname": "provider_import_write_threads",
+   "fieldtype": "Int",
+   "label": "Provider Import Write Threads",
+   "non_negative": 1
+  },
+  {
    "fieldname": "column_break_cazi",
    "fieldtype": "Column Break"
   },
@@ -499,7 +517,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-25 11:56:10.813712",
+ "modified": "2026-12-27 18:01:28.236629",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",
