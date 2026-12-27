@@ -111,7 +111,7 @@ def webdav_access() -> dict:
     While it is on, everyone also gets the connection details. The API secret
     is never read here.
     """
-    from frappe.twofactor import should_run_2fa
+    from suite.drive.webdav.auth import _requires_two_factor
 
     user = frappe.session.user
     admin = is_drive_admin()
@@ -125,7 +125,7 @@ def webdav_access() -> dict:
             "server_url": frappe.utils.get_url("/dav/"),
             "username": get_user_display_id(user),
             "enabled_for_user": user_webdav_enabled(user),
-            "two_factor_blocked": bool(should_run_2fa(user)),
+            "two_factor_blocked": _requires_two_factor(user),
             "api_key": frappe.db.get_value("User", user, "api_key"),
         }
     return access

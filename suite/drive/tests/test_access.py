@@ -240,9 +240,9 @@ class TestGeneralDenyAcrossSurfaces(UnitTestCase):
 
     def test_explain_marks_the_link_and_not_the_deny_it_passed(self):
         self.patched_rows(self.row("far", "$GENERAL", NONE), self.row("near", self.LINK, COMMENT))
+        manager = Principals("Administrator", ("Administrator",), ("$PUBLIC",), is_system=True)
 
-        with patch("suite.drive._core.access.require"):
-            answer = explain(self.node, self.principals, subject=self.principals)
+        answer = explain(self.node, manager, subject=self.principals)
 
         self.assertEqual(answer["role"], COMMENT)
         self.assertEqual([row["principal"] for row in answer["rows"] if row["winner"]], [self.LINK])

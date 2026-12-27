@@ -526,7 +526,7 @@ const attachedFiles = computed<ComposeAttachment[]>(() =>
 const uploadingFiles = computed(() => fileUploads.value.filter((upload) => upload.isUploading))
 const openFile = (file: ComposeAttachment) =>
   file.blob_id
-    ? openAttachment(file.blob_id, file.type)
+    ? openAttachment(file.blob_id, file.type, nameOf(file))
     : window.open(file.file_url ?? undefined, '_blank')
 
 const showContactsModal = ref(false)

@@ -187,7 +187,14 @@ class FakeMailServer:
         of here, before and after: they name states of another server than this one.
         """
 
-        from suite.mail import conversation_actions, conversations, filing, kept_queries, reminders
+        from suite.mail import (
+            conversation_actions,
+            conversations,
+            filing,
+            kept_queries,
+            kept_threads,
+            reminders,
+        )
         from suite.mail.api import mail as mail_api
         from suite.mail.doctype.mail_message import mail_message
         from suite.mail.jmap import account_view
@@ -196,12 +203,23 @@ class FakeMailServer:
         client = self.client()
         view = account_view(client, ACCOUNT)
         with ExitStack() as stack:
-            for module in (mail_message, conversations, mail_api, conversation_actions, filing, reminders):
+            for module in (
+                mail_message,
+                conversations,
+                mail_api,
+                conversation_actions,
+                filing,
+                reminders,
+                kept_queries,
+                kept_threads,
+            ):
                 for name, value in {
                     "get_account_client": mock.Mock(return_value=view),
                     "get_jmap_client": mock.Mock(return_value=client),
                     "get_cached_mailboxes": mock.Mock(return_value=self.mailboxes),
                     "get_user_for_jmap_account": mock.Mock(return_value=USER),
+                    "holds_account": mock.Mock(return_value=True),
+                    "reader_holds_account": mock.Mock(return_value=True),
                     "enqueue_job": mock.Mock(),
                 }.items():
                     if hasattr(module, name):

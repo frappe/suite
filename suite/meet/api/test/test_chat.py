@@ -13,9 +13,9 @@ class AlternateCallTestCase(IntegrationTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
         self.addCleanup(frappe.set_user, "Administrator")
+        prev_allow_guest = frappe.db.get_single_value("Meet Settings", "allow_guest")
         frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
         frappe.clear_document_cache("Meet Settings", "Meet Settings")
-        self.addCleanup(frappe.clear_document_cache, "Meet Settings", "Meet Settings")
 
         self.host = "alternate-chat-host@example.com"
         if not frappe.db.exists("User", self.host):
@@ -42,6 +42,18 @@ class AlternateCallTestCase(IntegrationTestCase):
         media_route.save(room, self.call)
         history = History(self.call_id)
         media.chat_access(room, self.call, self.host, None)
+        frappe.db.commit()
+
+        def _cleanup_room():
+            frappe.set_user("Administrator")
+            frappe.db.rollback()
+            if frappe.db.exists("Meet Room", self.room):
+                frappe.delete_doc("Meet Room", self.room, force=True, ignore_permissions=True)
+            frappe.db.set_single_value("Meet Settings", "allow_guest", prev_allow_guest)
+            frappe.clear_document_cache("Meet Settings", "Meet Settings")
+            frappe.db.commit()
+
+        self.addCleanup(_cleanup_room)
         self.addCleanup(history.clear)
 
     def make_guest(self, *, admitted=True, connected=True):
@@ -52,6 +64,7 @@ class AlternateCallTestCase(IntegrationTestCase):
             self.call["connections"][lease.guest_id] = {"connection": connection, "endpoint": uuid4().hex}
             room = frappe.get_doc("Meet Room", self.room)
             media_route.save(room, self.call)
+            frappe.db.commit()
             if admitted:
                 media.chat_access(room, self.call, lease.guest_id, lease)
         return {

@@ -136,7 +136,9 @@ def _challenge(message: str) -> AuthRequired:
 def _requires_two_factor(user: str) -> bool:
     from frappe.twofactor import should_run_2fa
 
-    return bool(should_run_2fa(user))
+    from suite.suite_core.security import webdav_password_blocked
+
+    return bool(should_run_2fa(user)) or webdav_password_blocked(user)
 
 
 def _api_key_user(api_key: str) -> frappe._dict | None:

@@ -212,7 +212,14 @@ def sessions_post(node: str) -> Response:
 @suspect_limit
 def suspect_post(node: str) -> Response:
     """Report a row the tab couldn't apply."""
-    return respond_or_refuse(lambda: content.report_suspect(authorized(node, drive.READ), node, json_body()))
+
+    def report() -> tuple[int, dict]:
+        app = authorized(node, drive.READ)
+        if frappe.session.user == "Guest":
+            return 200, {"verdict": "clean", "judged": 0}
+        return content.report_suspect(app, node, json_body())
+
+    return respond_or_refuse(report)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])

@@ -2,8 +2,6 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 
 import { adminApi, createFolder, getNode, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 
-test.describe.configure({ mode: "serial" });
-
 let api: APIRequestContext;
 let home: DriveNode;
 let destination: DriveNode;

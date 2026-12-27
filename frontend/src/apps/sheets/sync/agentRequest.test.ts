@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { agentRequest, type AgentRequest } from './agentRequest'
 import { openCopy, type SavedCopy } from './copy'
@@ -8,6 +8,23 @@ import { packedFiles } from './nextCopy'
 import type { Step } from './steps'
 import { emptyCopy, MAIN, set, TestWorkbook } from './test-workbook'
 import { APPLY_VERSION } from './version'
+
+const opened = vi.hoisted(() => vi.fn())
+
+vi.mock('./asked', async (importOriginal) => {
+  const asked = await importOriginal<typeof import('./asked')>()
+  return {
+    ...asked,
+    askedSheet: (...args: Parameters<typeof asked.askedSheet>) => {
+      const sheet = asked.askedSheet(...args)
+      const open = () => {
+        opened()
+        return sheet.open()
+      }
+      return { ...sheet, open }
+    },
+  }
+})
 
 function partsWith(count: number, lastRow = Math.ceil(count / 20) - 1): Uint8Array[] {
   const workbook = new TestWorkbook()
@@ -340,12 +357,12 @@ describe('agentRequest on a saved copy that is slow to open', () => {
   }, 120_000)
 
   it('refuses a values read and a typed read by their size before it opens the sheet', async () => {
-    const started = performance.now()
+    opened.mockClear()
     const values = await agentRequest({ revs: revsOf(...changes), kind: 'values' }, parts)
     const read = await agentRequest({ revs: revsOf(...changes), kind: 'read' }, parts)
 
     expect(values).toEqual({ refused: { reason: 'too_many_values' } })
     expect(read).toEqual({ refused: { reason: 'too_large' } })
-    expect(performance.now() - started).toBeLessThan(8000)
+    expect(opened).not.toHaveBeenCalled()
   }, 120_000)
 })

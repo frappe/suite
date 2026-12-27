@@ -116,10 +116,12 @@ def book(
     now = now or datetime.now(UTC)
     if page.verifies_email:
         codes.check(page.name, booker.email, code)
+    frappe.db.rollback()
+    _hold(page)
+    if page.verifies_email:
+        codes.check(page.name, booker.email, code)
     if upcoming(page.name, booker.email, now) >= MAX_UPCOMING:
         frappe.throw(_("This time cannot be booked. Contact the host."), BookingRefused)
-
-    _hold(page)
     if not _is_free(page, start, now):
         frappe.throw(_("That time was just taken. Pick another."), BookingSlotTaken)
 
@@ -127,11 +129,11 @@ def book(
     event_id, room = _make_event(page, host, booker, start)
     try:
         _keep(page, host, booker, made, event_id, room)
+        if page.verifies_email:
+            codes.spend(page.name, booker.email)
     except Exception:
         _unmake_event(host, event_id)
         raise
-    if page.verifies_email:
-        codes.spend(page.name, booker.email)
     return made
 
 

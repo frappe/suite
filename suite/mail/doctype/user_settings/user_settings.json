@@ -282,14 +282,12 @@
    "write": 1
   },
   {
-   "delete": 1,
    "read": 1,
    "role": "Suite Admin",
    "write": 1
   },
   {
    "create": 1,
-   "delete": 1,
    "if_owner": 1,
    "read": 1,
    "role": "Suite User",

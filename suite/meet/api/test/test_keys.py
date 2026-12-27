@@ -13,6 +13,7 @@ class TestCallKeys(AlternateCallTestCase):
         super().setUp()
         self.call["encrypted"] = True
         media_route.save(frappe.get_doc("Meet Room", self.room), self.call)
+        frappe.db.commit()
 
     def offer(self, member, sender_id):
         return keys.offer(**member, sender_id=sender_id, key_package=f"package-{sender_id}")["accepted"]
@@ -86,5 +87,6 @@ class TestCallKeys(AlternateCallTestCase):
 
         self.call["encrypted"] = False
         media_route.save(frappe.get_doc("Meet Room", self.room), self.call)
+        frappe.db.commit()
         with self.assertRaises(frappe.PermissionError):
             keys.offer(*host, sender_id=9, key_package=uuid4().hex)

@@ -77,18 +77,36 @@ def suite_guests(users: Iterable[str]) -> set[str]:
     )
 
 
+MEMBER_RANK = 0
+SYSTEM_MANAGER_RANK = 1
+ADMINISTRATOR_RANK = 2
+
+
+def rank(user: str) -> int:
+    """Rank Administrator above System Managers, and them above everyone else, Suite Admins included."""
+    if is_administrator(user):
+        return ADMINISTRATOR_RANK
+
+    return SYSTEM_MANAGER_RANK if "System Manager" in frappe.get_roles(user) else MEMBER_RANK
+
+
 def is_outranked_by(user: str, other: str) -> bool:
-    """Returns True if `other` is a technical identity that `user` has no authority over.
-
-    Administrator is above System Managers, who are above everyone else, Suite Admins included.
-    """
-
-    def rank(name: str) -> int:
-        if is_administrator(name):
-            return 2
-        return int("System Manager" in frappe.get_roles(name))
+    """Answer whether `other` is a technical identity that `user` has no authority over."""
 
     return rank(other) > rank(user)
+
+
+def users_outranking(user: str) -> list[str]:
+    """Every user who outranks `user`."""
+
+    caller = rank(user)
+    if caller == ADMINISTRATOR_RANK:
+        return []
+    above = ["Administrator"]
+    if caller == MEMBER_RANK:
+        filters = {"role": "System Manager", "parenttype": "User", "parent": ("!=", "Administrator")}
+        above += frappe.get_all("Has Role", filters, pluck="parent", distinct=True)
+    return above
 
 
 def is_user_enabled(user: str) -> bool:

@@ -200,6 +200,7 @@ class RecordAccess(MessageCacheQuotaTestCase):
         with (
             mock.patch.object(mail_message, "get_data_store", return_value=self.store),
             mock.patch.object(mail_message, "get_user_for_jmap_account"),
+            mock.patch.object(mail_message, "holds_account", return_value=True),
             mock.patch.object(mail_message, "get_cached_mailboxes", return_value=[]),
             mock.patch.object(mail_message.classification, "is_enabled", return_value=False),
         ):

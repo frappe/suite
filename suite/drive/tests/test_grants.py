@@ -1457,8 +1457,9 @@ class TestInheritedGrantsPasswordsAndShareEmail(_GrantFixture):
                 }
             ).insert(ignore_permissions=True)
         manager = Principals(MANAGER, (MANAGER,), ("$PUBLIC",))
+        outsider = Principals(OUTSIDER, (OUTSIDER,), ("$PUBLIC",))
 
-        answer = grants_for(leaf.name, manager, inherited=True)
+        answer = grants_for(leaf.name, manager, inherited=True, resolve_subject=lambda: outsider)
         link = next(row for row in answer["inherited"] if row["grant"]["principal"].startswith("$LINK"))
         self.assertTrue(link["redacted"])
         self.assertEqual(
@@ -1472,18 +1473,42 @@ class TestInheritedGrantsPasswordsAndShareEmail(_GrantFixture):
             },
         )
         self.assertEqual((link["source_node"], link["source_title"]), (self.folder.name, "Folder"))
+        explain_link = next(
+            row
+            for row in answer["explain"]["rows"]
+            if row["node"] == self.folder.name and row["role"] == READ
+        )
+        self.assertEqual(explain_link["principal"], "$LINK")
+        self.assertFalse(explain_link["held"])
         self.assertNotIn(token, repr(answer))
         self.assertNotIn(OUTSIDER, repr(answer))
+
+        holder = Principals(OUTSIDER, (OUTSIDER,), ("$PUBLIC", f"$LINK:{token}"))
+        explained_holder = explain(leaf, manager, subject=holder)
+        holder_link = next(
+            row for row in explained_holder["rows"] if row["node"] == self.folder.name and row["role"] == READ
+        )
+        self.assertEqual(holder_link["principal"], "$LINK")
+        self.assertTrue(holder_link["held"])
+        self.assertTrue(holder_link["winner"])
+        self.assertEqual(explained_holder["role"], READ)
+        self.assertNotIn(token, repr(explained_holder))
 
         frappe.get_doc(
             {"doctype": "Drive Grant", "node": self.folder.name, "principal": MANAGER, "role": MANAGE}
         ).insert(ignore_permissions=True)
-        answer = grants_for(leaf.name, manager, inherited=True)
+        answer = grants_for(leaf.name, manager, inherited=True, resolve_subject=lambda: outsider)
         link = next(row for row in answer["inherited"] if row["grant"]["principal"].startswith("$LINK"))
         self.assertFalse(link["redacted"])
         self.assertEqual(link["grant"]["principal"], f"$LINK:{token}")
         self.assertEqual(link["grant"]["url"], f"/l/{token}")
         self.assertEqual(link["grant"]["sent_to"], OUTSIDER)
+        explain_link = next(
+            row
+            for row in answer["explain"]["rows"]
+            if row["node"] == self.folder.name and row["role"] == READ
+        )
+        self.assertEqual(explain_link["principal"], f"$LINK:{token}")
 
 
 GROUP_OWNER = "drive-group-owner@example.com"

@@ -111,7 +111,7 @@ test("dropping a file on a folder row uploads into that folder, not the open fol
 	expect(content.ok()).toBe(true);
 	expect(await content.text()).toBe("Dropped file content\n");
 	await row.getByText(destination.title, { exact: true }).click();
-	await expect(page.getByText("dropped.txt", { exact: true })).toBeVisible();
+	await expect(page.locator("[data-node]").getByText("dropped.txt", { exact: true })).toBeVisible();
 });
 
 test("a file moves from My files to Organization files and back through the picker", async ({ page }) => {

@@ -49,6 +49,14 @@ def personal_account(user: str) -> str | None:
     return get_user_personal_jmap_account(user)
 
 
+def can_read_mail(user: str) -> bool:
+    """Whether the user can open any mailbox in Suite, their own or a shared one."""
+    from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
+    from suite.mail.utils.user import can_use_mail
+
+    return can_use_mail(user) or bool(get_user_jmap_accounts(user))
+
+
 def account_owner(account: str) -> str | None:
     """The enabled user who owns a personal mail account, or None when there is none to act as.
 

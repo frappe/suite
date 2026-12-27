@@ -344,6 +344,27 @@ class TestDownloads(IntegrationTestCase):
             {"doctype": "Drive Download", "fieldname": "blob", "issingle": 0}, blob_reference_columns()
         )
 
+    def test_a_guest_folder_download_keeps_nested_subfolder_links_and_strips_dummy_tokens(self):
+        child = create_folder(self.admin, self.folder, "Restricted")
+        self.make_file(child, "secret.txt", b"nested secret")
+        folder_link = grant(self.folder, "$LINK", READ, self.admin)["principal"]
+        grant(child, folder_link, NONE, self.admin)
+        child_link = grant(child, "$LINK", READ, self.admin)["principal"]
+        dummy = "$LINK:DummyToken123456789012"
+        guest = Principals("Guest", (), ("$PUBLIC", folder_link, child_link, dummy))
+
+        asked = downloads.start(guest, [self.folder])
+        recorded = frappe.parse_json(asked.links)["links"]
+        self.assertEqual(recorded, sorted([folder_link, child_link]))
+        self.assertNotIn(dummy, recorded)
+
+        downloads.build(asked.name, downloads._holder(guest, asked))
+        ready = downloads.get(guest, asked.name)
+        self.assertEqual(ready.status, "Ready")
+        files = self.zipped(ready.name, guest)
+        self.assertEqual(files["Shared/report.txt"], b"confidential report")
+        self.assertEqual(files["Shared/Restricted/secret.txt"], b"nested secret")
+
 
 class Zeros:
     """A stream of `size` zero bytes that never holds more than one block."""

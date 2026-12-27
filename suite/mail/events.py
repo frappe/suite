@@ -6,6 +6,7 @@ from frappe.core.doctype.user.user import _get_user_for_update_password
 from frappe.core.doctype.user.user import update_password as update_frappe_password
 from frappe.model.document import Document
 from frappe.rate_limiter import rate_limit
+from frappe.utils import cint
 from frappe.utils.data import sha256_hash
 
 from suite.mail import mailroom
@@ -46,12 +47,25 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
         frappe.delete_doc("User Settings", settings, ignore_permissions=True, delete_permanently=True)
 
 
+def _apply_new_password_proof(user: str) -> None:
+    """Let a non-enrolled user's recent password check count for follow-up settings."""
+
+    from suite.suite_core import security
+    from suite.suite_core.security import challenges
+
+    if user and frappe.session.user == user and not security.is_enrolled(user):
+        challenges.grant_fresh_proof(user, method="password")
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=600, user_based=True)
 def update_password(
     new_password: str, logout_all_sessions: int = 0, key: str | None = None, old_password: str | None = None
 ) -> Any:
     """Frappe's update_password, except that the user's own password ends a temporary one.
+
+    Frappe signs the user in again after a change. An enrolled user has just proven their second
+    factor by then, so that sign-in counts as verified.
 
     The new password stays in Suite: the mail server never takes it."""
 
@@ -63,21 +77,86 @@ def update_password(
     if len(new_password) > MAX_PASSWORD_SIZE:
         frappe.throw(_("Password size exceeded the maximum allowed size."))
 
+    from suite.suite_core import security
     from suite.suite_core.account_state import read
+    from suite.suite_core.security import notifications
 
     user = (
         frappe.db.get_value("User", {"reset_password_key": sha256_hash(key)}) if key else frappe.session.user
     )
     if user and read(user).get("must_change_password"):
-        return _replace_temporary_password(user, new_password, key, old_password)
+        return _replace_temporary_password(user, new_password, key, old_password, logout_all_sessions)
 
-    return update_frappe_password(
-        new_password=new_password, logout_all_sessions=logout_all_sessions, key=key, old_password=old_password
-    )
+    if user and key and security.is_enrolled(user):
+        return _reset_password_without_login(user, new_password, key, logout_all_sessions)
+
+    if not key and user and user != "Guest" and security.is_enrolled(user):
+        security.require_fresh_proof(user)
+        frappe.flags.suite_mfa_verified = True
+    try:
+        if not key and user and user != "Guest":
+            _check_current_password(user, old_password)
+        result = update_frappe_password(
+            new_password=new_password,
+            logout_all_sessions=logout_all_sessions,
+            key=key,
+            old_password=old_password,
+        )
+    finally:
+        frappe.flags.suite_mfa_verified = False
+    if user and user != "Guest" and frappe.local.response.get("http_status_code") != 410:
+        _apply_new_password_proof(user)
+        notifications.notify_password_changed(user)
+    return result
+
+
+def _check_current_password(user: str, old_password: str | None) -> None:
+    """Refuse a wrong one without Frappe's AuthenticationError, which ends the session."""
+    from suite.suite_core.security.errors import SecurityError
+
+    try:
+        frappe.local.login_manager.check_password(user, old_password or "")
+    except frappe.AuthenticationError:
+        frappe.throw(_("Incorrect password."), SecurityError)
+
+
+def _reset_password_without_login(
+    user: str, new_password: str, key: str, logout_all_sessions: int = 0
+) -> str:
+    """Apply a password reset for an MFA-enrolled user without auto-signing them in."""
+    from frappe.core.doctype.user.user import handle_password_test_fail, test_password_strength
+    from frappe.utils import today
+    from frappe.utils.password import is_password_reused
+    from frappe.utils.password import update_password as set_local_password
+
+    from suite.suite_core.security import notifications
+
+    result = _get_user_for_update_password(key, None)
+    if result.get("message"):
+        frappe.local.response.http_status_code = 410
+        return result.message
+    feedback = test_password_strength(new_password).get("feedback")
+    if feedback and not feedback.get("password_policy_validation_passed", False):
+        handle_password_test_fail(feedback)
+    if is_password_reused(user, new_password):
+        frappe.throw(
+            _("New password cannot be the same as your current password. Please choose a different password.")
+        )
+    frappe.get_doc("User", user).validate_reset_password()
+    logout = cint(logout_all_sessions) or cint(frappe.get_system_settings("logout_on_password_reset"))
+    set_local_password(user, new_password, logout_all_sessions=bool(logout))
+    frappe.db.set_value("User", user, {"reset_password_key": "", "last_password_reset_date": today()})
+    notifications.record_event("password_reset", user, "ok")
+    notifications.notify_password_changed(user)
+    return "/login"
 
 
 def _replace_temporary_password(
-    user: str, new_password: str, key: str | None, old_password: str | None
+    user: str,
+    new_password: str,
+    key: str | None,
+    old_password: str | None,
+    logout_all_sessions: int = 0,
 ) -> Any:
     """The user's own password ends the temporary one. With a mail directory, the Mail account is
     unlocked last."""
@@ -87,6 +166,13 @@ def _replace_temporary_password(
     from frappe.utils.password import check_password
     from frappe.utils.password import update_password as set_local_password
 
+    from suite.suite_core import security
+    from suite.suite_core.security import notifications
+
+    if not key and security.is_enrolled(user):
+        security.require_fresh_proof(user)
+    if not key and user != "Guest":
+        _check_current_password(user, old_password)
     result = _get_user_for_update_password(key, old_password)
     if result.get("message"):
         frappe.local.response.http_status_code = 410
@@ -100,7 +186,8 @@ def _replace_temporary_password(
     feedback = test_password_strength(new_password).get("feedback")
     if feedback and not feedback.get("password_policy_validation_passed", False):
         handle_password_test_fail(feedback)
-    set_local_password(user, new_password)
+    logout = cint(logout_all_sessions) or cint(frappe.get_system_settings("logout_on_password_reset"))
+    set_local_password(user, new_password, logout_all_sessions=False)
     frappe.db.set_value("User", user, {"reset_password_key": "", "last_password_reset_date": today()})
     if mailroom.is_configured():
         from suite.mail.account_lifecycle import complete_password_change
@@ -110,8 +197,16 @@ def _replace_temporary_password(
         from suite.suite_core.account_state import end_temporary_password
 
         end_temporary_password(user, allow_expired=bool(key))
+    if logout:
+        from frappe.sessions import clear_sessions
+
+        clear_sessions(user, keep_current=frappe.session.user == user, force=True)
+    notifications.notify_password_changed(user)
     if frappe.session.user == "Guest":
+        if security.is_enrolled(user) or security.requires_frappe_2fa(user):
+            return "/login"
         frappe.local.login_manager.login_as(user)
+    _apply_new_password_proof(user)
     return "/home"
 
 

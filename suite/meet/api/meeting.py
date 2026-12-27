@@ -104,6 +104,8 @@ def create(
 @dynamic_rate_limit()
 def get_public_meeting_preview(meeting_id: str) -> dict:
     """Return title-only data for the meeting preview."""
+    if not frappe.db.exists("Meet Room", meeting_id):
+        frappe.throw(_("Access denied"), frappe.PermissionError)
     meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
     settings = frappe.get_cached_doc("Meet Settings")
     is_public = bool(settings.allow_guest and meeting.allow_guest)

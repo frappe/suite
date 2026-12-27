@@ -194,7 +194,7 @@
                   class="bg-surface-gray-2 text-ink-gray-6 flex cursor-pointer items-center rounded-4 p-2.5"
                   :href="file.file_url"
                   target="_blank"
-                  @click="openAttachment(file.blob_id, file.type)"
+                  @click="openAttachment(file.blob_id, file.type, file.filename)"
                 >
                   <span class="mr-1 truncate font-medium">
                     {{ file.file_name || file.filename || file.name }}

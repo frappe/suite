@@ -44,6 +44,7 @@ describe('the Account tabs', () => {
     expect(accountTabs()).toEqual([
       'account.profile',
       'account.preferences',
+      'account.security',
       'account.storage',
       'account.import-export',
     ])
@@ -51,6 +52,11 @@ describe('the Account tabs', () => {
   })
   it('leave Import and export out for someone without mail', () => {
     capabilities.value = { jmap: false }
-    expect(accountTabs()).toEqual(['account.profile', 'account.preferences', 'account.storage'])
+    expect(accountTabs()).toEqual([
+      'account.profile',
+      'account.preferences',
+      'account.security',
+      'account.storage',
+    ])
   })
 })

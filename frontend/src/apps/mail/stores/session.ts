@@ -21,6 +21,10 @@ export const sessionStore = defineStore('mail-session', () => {
     loginError.value = null
     try {
       await platformSession.login(usr, pwd)
+      if (platformSession.user.value?.security_enrollment_required) {
+        await router.replace('/suite/security-setup')
+        return
+      }
       reset()
       await loadUser()
       if (platformSession.user.value?.id === 'Administrator') window.location.replace('/app')
@@ -45,7 +49,7 @@ export const sessionStore = defineStore('mail-session', () => {
     session.user = null
     reset()
     raiseToast(__('You have been signed out. Sign in again.'), 'error')
-    if (router.currentRoute.value.name !== 'mail-login') router.replace({ name: 'mail-login' })
+    router.replace('/login?redirect-to=/mail')
   }
 
   return {

@@ -24,17 +24,13 @@
       :active="accountActive"
       @click="$emit('open-account')"
     >
-      <Avatar :image="session.user.value?.avatar ?? undefined" :label="accountLabel" size="md" />
+      <AccountAvatar :label="accountLabel" size="md" />
     </FrappeMobileNavItem>
   </FrappeMobileNav>
 </template>
 
 <script setup lang="ts">
-import {
-  Avatar,
-  MobileNav as FrappeMobileNav,
-  MobileNavItem as FrappeMobileNavItem,
-} from 'frappe-ui'
+import { MobileNav as FrappeMobileNav, MobileNavItem as FrappeMobileNavItem } from 'frappe-ui'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -42,6 +38,7 @@ import { hasAreaSidebar, openAreaSidebar } from '@/platform/area-sidebar'
 import { owningAreaId, type AreaDefinition } from '@/platform/contracts'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
+import AccountAvatar from '@/shell/AccountAvatar.vue'
 import { useAreaProgress } from '@/shell/areaProgress'
 import AreaProgressDot from '@/shell/AreaProgressDot.vue'
 import { ICON_DOT_HOST } from '@/shell/iconDot'

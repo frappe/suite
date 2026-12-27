@@ -7,11 +7,12 @@ from uuid import uuid7
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder.functions import Lower
 from frappe.utils import get_user_display_id
 from frappe.utils.caching import request_cache
 
 from suite.utils.permissions import OwnerFromUser
-from suite.utils.user import is_administrator, is_system_manager
+from suite.utils.user import is_administrator, is_system_manager, users_outranking
 
 
 class UserAccount(OwnerFromUser, Document):
@@ -102,6 +103,32 @@ def get_account_users(account: str) -> list[str]:
     return frappe.db.get_all("User Account", {"account": account}, pluck="user")
 
 
+@request_cache
+def outranked_accounts(user: str) -> frozenset[str]:
+    """Personal accounts whose owner outranks `user`."""
+
+    if not (above := users_outranking(user)):
+        return frozenset()
+    JMAP_ACCOUNT = frappe.qb.DocType("JMAP Account")
+    USER_SETTINGS = frappe.qb.DocType("User Settings")
+    return frozenset(
+        frappe.qb.from_(JMAP_ACCOUNT)
+        .join(USER_SETTINGS)
+        .on(Lower(USER_SETTINGS.username) == Lower(JMAP_ACCOUNT["_name"]))
+        .select(JMAP_ACCOUNT.name)
+        .where((JMAP_ACCOUNT.is_personal == 1) & USER_SETTINGS.user.isin(above))
+        .run(pluck=True)
+    )
+
+
+def hide_outranked_accounts(user: str, column: str, keep: list[str]) -> str:
+    """Leave out of `user`'s lists the rows whose `column` is an account in `outranked_accounts`, less `keep`."""
+
+    if accounts := outranked_accounts(user) - set(keep):
+        return f"ifnull({column}, '') not in ({', '.join(frappe.db.escape(account) for account in accounts)})"
+    return ""
+
+
 def is_jmap_account_belongs_to_user(
     account: str, user: str | None = None, raise_exception: bool = False
 ) -> bool:
@@ -118,6 +145,50 @@ def is_jmap_account_belongs_to_user(
         )
 
     return exists
+
+
+def holds_account(account: str, user: str | None = None, raise_exception: bool = False) -> bool:
+    """Whether the whole account is the user's: their own, or a team's that no one signs in as."""
+
+    user = user or frappe.session.user
+    holds = account_held_by(account, user)
+
+    if raise_exception and not holds:
+        is_jmap_account_belongs_to_user(account, user, raise_exception=True)
+        frappe.throw(
+            _("Only the owner of JMAP account {0} can do this.").format(frappe.bold(account)),
+            frappe.PermissionError,
+        )
+
+    return holds
+
+
+def reader_holds_account(account: str) -> bool:
+    """Whether the user `get_account_client` reads the account as holds it."""
+
+    user = get_user_for_jmap_account(account)
+    return bool(user) and holds_account(account, user)
+
+
+@request_cache
+def account_held_by(account: str, user: str) -> bool:
+    """`holds_account` for a named user, cached; a personal account with no owner found is held by no one."""
+
+    if not is_jmap_account_belongs_to_user(account, user):
+        return False
+
+    name, is_personal = frappe.db.get_value("JMAP Account", account, ["_name", "is_personal"]) or (None, 0)
+    USER_SETTINGS = frappe.qb.DocType("User Settings")
+    owners = (
+        frappe.qb.from_(USER_SETTINGS)
+        .select(USER_SETTINGS.user)
+        .where(Lower(USER_SETTINGS.username) == (name or "").lower())
+        .run(pluck=True)
+    )
+    if name and owners:
+        return user in owners
+
+    return not is_personal
 
 
 def get_user_personal_jmap_account(user: str | None = None, raise_exception: bool = False) -> str | None:

@@ -6,7 +6,7 @@ import frappe
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.doctype.address_book.address_book import fetch_address_books
 from suite.mail.doctype.contact_card.contact_card import bulk_add_contact_cards, fetch_contact_cards
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account, holds_account
 from suite.mail.jmap import get_default_address_book_id
 from suite.mail.store import Entity, get_data_store
 
@@ -76,7 +76,9 @@ def get_contacts(account: str, filter: dict | None = None, limit: int = 50) -> l
 def get_contacts_from_cache(account: str, limit: int = 1000) -> list[dict]:
     """Returns all contact cards for the given account from the cache."""
 
-    get_user_for_jmap_account(account, raise_exception=True)
+    user = get_user_for_jmap_account(account, raise_exception=True)
+    if not holds_account(account, user):
+        return []
 
     store = get_data_store(account)
     data = store.scan(Entity.CONTACT_CARD, prefix="", limit=limit)

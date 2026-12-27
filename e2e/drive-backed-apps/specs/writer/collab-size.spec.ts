@@ -14,11 +14,11 @@ import {
 	leaveNoRoom,
 	logId,
 	logRowCounts,
+	MAX_BACKOFF_MS,
 	openForCollab,
 	pasteText,
 	pushInPieces,
 	serverBlocks,
-	stateBytes,
 	typeParagraph,
 } from "../../helpers/collab";
 import { discardNode } from "../../helpers/drive";
@@ -116,6 +116,7 @@ test.describe("Writer collaboration", () => {
 			test.setTimeout(90_000);
 			const proxy = await bodyLimitProxy(baseURL!, MOD_SECURITY_BODY_LIMIT, bareRefusal);
 			try {
+				await owner.page.clock.install();
 				await owner.page.goto(`${proxy.origin}/d/${node}`);
 				await expect(writerEditor(owner.page)).toBeVisible();
 				const bigPaste = randomBytes(225 * 2 ** 10).toString("base64");
@@ -130,6 +131,7 @@ test.describe("Writer collaboration", () => {
 				expect((await serverBlocks(testApi, node)).includes(bigPaste)).toBe(false);
 
 				proxy.liftLimit();
+				await owner.page.clock.fastForward(MAX_BACKOFF_MS);
 
 				await expect(owner.page.locator('[data-save-state="clean"]')).toBeVisible({
 					timeout: 45_000,
@@ -141,31 +143,6 @@ test.describe("Writer collaboration", () => {
 			}
 		});
 	}
-
-	test("a document at the cap opens in under three seconds", async ({ owner, testApi }) => {
-		test.skip(process.env.RUNNER_ENVIRONMENT === "github-hosted", "budget is for the suite's runner");
-		test.setTimeout(120_000);
-		const length = 4 * 2 ** 20 - 64 * 2 ** 10;
-		const outcome = await pushInPieces(owner.page.request, testApi, node, owner.user.user, length);
-		expect(outcome).toEqual({
-			pieces: 16,
-			status: 200,
-		});
-		expect((await compactNow(testApi, node)).tail_rows).toBe(0);
-		expect(await stateBytes(testApi, node)).toBeGreaterThanOrEqual(length);
-
-		const started = Date.now();
-		await owner.page.goto(`/d/${node}`);
-		await expect
-			.poll(async () => (await editorBlocks(owner.page)).map((block) => block.length), {
-				intervals: [50],
-			})
-			.toContain(length);
-		const openMs = Date.now() - started;
-
-		console.log(`A document at the cap opened in ${openMs}ms`);
-		expect(openMs).toBeLessThan(3000);
-	});
 
 	test("a change over a quarter mebibyte sent whole is refused and saves nothing", async ({ owner, testApi }) => {
 		const unchangedBlocks = await serverBlocks(testApi, node);

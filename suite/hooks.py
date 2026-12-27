@@ -23,6 +23,7 @@ app_include_js = ["ff_integration.bundle.js"]
 email_css = ["/assets/suite/mail/css/email.css"]
 
 website_route_rules = [
+    {"from_route": "/login", "to_route": "suite"},
     {"from_route": "/suite/<path:app_path>", "to_route": "suite"},
     {"from_route": "/home", "to_route": "suite"},
     {"from_route": "/d/<path:app_path>", "to_route": "suite"},
@@ -136,6 +137,12 @@ permission_query_conditions = {
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.get_permission_query_condition",
     "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
+    "Mail Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Contacts Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Calendar Exchange": "suite.utils.permissions.hide_higher_ranked_users",
+    "Mail Signature": "suite.utils.permissions.hide_higher_ranked_users",
+    "User Settings": "suite.utils.permissions.hide_user_settings_records",
+    "User Account": "suite.utils.permissions.hide_higher_ranked_users",
 }
 
 has_permission = {
@@ -167,9 +174,17 @@ has_permission = {
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.has_permission",
     "Sieve Script": "suite.mail.doctype.sieve_script.sieve_script.has_permission",
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.has_permission",
+    "Mail Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Contacts Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Calendar Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
+    "Mail Signature": "suite.utils.permissions.refuse_higher_ranked_user",
+    "User Settings": "suite.utils.permissions.refuse_user_settings_access",
+    "User Account": "suite.utils.permissions.refuse_higher_ranked_user",
 }
 
 override_whitelisted_methods = {
+    "frappe.www.login.login_via_key": "suite.composition.access.login_via_key",
+    "frappe.www.login.send_login_link": "suite.composition.access.send_login_link",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
     "frappe.client.get_password": "suite.mail.framework.get_password",
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
@@ -198,6 +213,7 @@ doc_events = {
             "suite.composition.users.after_insert",
         ],
         "on_update": [
+            "suite.composition.users.on_security_user_update",
             "suite.mail.events.delete_push_subscriptions_on_disable",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
@@ -209,7 +225,11 @@ doc_events = {
             "suite.composition.users.on_trash",
             "suite.mail.email_suggestions.clear_directory_addresses",
         ],
-        "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
+        "before_rename": ["suite.composition.users.before_rename"],
+        "after_rename": [
+            "suite.composition.users.after_rename",
+            "suite.mail.email_suggestions.clear_directory_addresses",
+        ],
     },
     "Activity Log": {
         "after_insert": ["suite.suite_core.ended_sessions.after_activity_logged"],
@@ -248,6 +268,8 @@ on_login = [
     "suite.composition.access.on_login",
     "suite.mail.doctype.push_subscription.push_subscription.on_login",
 ]
+on_social_login = ["suite.composition.access.on_social_login"]
+on_session_creation = ["suite.composition.access.on_session_creation"]
 auth_hooks = ["suite.composition.access.authenticated_request"]
 before_login = ["suite.composition.access.before_login"]
 
@@ -365,6 +387,8 @@ ignore_links_on_delete = [
     "Mail Sync History",
     "Mailbox Settings",
     "User Settings",
+    "Suite Security Credential",
+    "Suite Security Factor",
 ]
 
 default_log_clearing_doctypes = {"Mail Queue": 3, "Spam Check Log": 7}
@@ -380,6 +404,7 @@ ALLOWED_PATHS = [
     "/api/method/frappe.realtime.can_subscribe_doctype",
     "/api/method/frappe.realtime.has_permission",
     "/api/method/frappe.www.login.login_via_frappe",
+    "/api/method/frappe.www.login.login_via_key",
     "/api/method/frappe.integrations.oauth2.authorize",
     "/api/method/frappe.integrations.oauth2.approve",
     "/api/method/frappe.integrations.oauth2.get_token",
@@ -424,6 +449,7 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/method/suite.slides.api.",
     "/api/suite/sheets/",
     "/api/method/suite.sheets.api.",
+    "/api/suite/security/",
     "/dav/",
 ]
 

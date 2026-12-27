@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING
 import frappe
 from frappe import _
 
-from suite.utils.user import is_outranked_by
+from suite.utils.user import (
+    ADMINISTRATOR_RANK,
+    MEMBER_RANK,
+    is_outranked_by,
+    is_suite_admin,
+    is_system_manager,
+    rank,
+)
 
 if TYPE_CHECKING:
     from frappe.model.document import Document as _Record
@@ -77,3 +84,55 @@ class OwnerFromUser(_Record):
             frappe.throw(
                 _("You do not have permission to change this user's records"), frappe.PermissionError
             )
+
+
+def refuse_higher_ranked_user(doc: _Record, ptype: str | None = None, user: str | None = None) -> bool:
+    """Deny ``user`` a record whose ``user`` field outranks them; Frappe still honours a read share."""
+    return not doc.get("user") or not is_outranked_by(user or frappe.session.user, doc.get("user"))
+
+
+def hide_higher_ranked_users(user: str | None, doctype: str) -> str:
+    """Leave out of ``user``'s lists the records that ``refuse_higher_ranked_user`` denies them."""
+    caller_rank = rank(user or frappe.session.user)
+    if caller_rank == ADMINISTRATOR_RANK:
+        return ""
+
+    column = f"`tab{doctype}`.`user`"
+    condition = f"coalesce({column}, '') != 'Administrator'"
+    if caller_rank == MEMBER_RANK:
+        condition += (
+            " and not exists (select 1 from `tabHas Role` where `tabHas Role`.`parenttype` = 'User'"
+            f" and `tabHas Role`.`parent` = {column} and `tabHas Role`.`role` = 'System Manager')"
+        )
+
+    return f"({condition})"
+
+
+def _is_non_system_suite_admin(actor: str, target: str | None) -> bool:
+    return bool(target and actor != target and not is_system_manager(actor) and is_suite_admin(actor))
+
+
+def refuse_user_settings_access(doc: _Record, ptype: str | None = None, user: str | None = None) -> bool:
+    """Keep Suite Admin access to their own settings and system managers to others."""
+
+    actor = user or frappe.session.user
+    target = doc.get("user")
+    if target and is_outranked_by(actor, target):
+        return False
+    if target and _is_non_system_suite_admin(actor, target):
+        return False
+    if ptype == "delete" and actor != "Administrator" and not is_system_manager(actor):
+        return False
+    return True
+
+
+def hide_user_settings_records(user: str | None, doctype: str) -> str:
+    """Keep other users' settings out of a Suite Admin's lists."""
+
+    actor = user or frappe.session.user
+    condition = hide_higher_ranked_users(actor, doctype)
+    if not is_system_manager(actor) and is_suite_admin(actor):
+        column = f"`tab{doctype}`.`user`"
+        own = f"{column} = {frappe.db.escape(actor)}"
+        condition = f"({condition} and {own})" if condition else own
+    return condition

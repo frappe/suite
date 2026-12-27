@@ -55,7 +55,7 @@ class TestMoveWaitingImports(IntegrationTestCase):
         self.assertIsNone(imports.waited_workbook(started))
 
     def test_an_old_body_that_cant_be_read_is_logged_and_left(self):
-        broken = self.sheet("not a workbook")
+        broken = self.sheet(encode_sheets_data("not a workbook"))
 
         move_waiting_imports.execute()
 

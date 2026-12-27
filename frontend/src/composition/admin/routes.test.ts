@@ -27,6 +27,7 @@ describe('Suite Admin routes', () => {
       'users',
       'users/invitations',
       'storage',
+      'security',
       'settings',
       'mail',
     ])

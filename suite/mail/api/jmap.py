@@ -18,7 +18,7 @@ from suite.mail.doctype.push_subscription.push_subscription import (
     read_jmap_push,
     verify_push_subscription,
 )
-from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
+from suite.mail.doctype.user_account.user_account import holds_account, is_jmap_account_belongs_to_user
 from suite.mail.jmap import invalidate_jmap_identities_cache, invalidate_jmap_mailboxes_cache
 from suite.mail.utils.logger import PushLogger, get_push_logger
 from suite.utils.rate_limiter import dynamic_rate_limit
@@ -148,12 +148,14 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
                 enqueue_fetch_changes(user, account, state, ctx=ctx)
 
             elif entity == "Mailbox":
-                logger.debug("invalidating-mailbox-cache", entity=entity, state=state)
-                invalidate_jmap_mailboxes_cache(account)
+                if holds_account(account, user):
+                    logger.debug("invalidating-mailbox-cache", entity=entity, state=state)
+                    invalidate_jmap_mailboxes_cache(account)
 
             elif entity == "Identity":
-                logger.debug("invalidating-identity-cache", entity=entity, state=state)
-                invalidate_jmap_identities_cache(account)
+                if holds_account(account, user):
+                    logger.debug("invalidating-identity-cache", entity=entity, state=state)
+                    invalidate_jmap_identities_cache(account)
 
             elif entity != "CalendarEventNotification":
                 logger.warning("unhandled-state-change-entity", entity=entity)

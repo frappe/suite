@@ -3,6 +3,7 @@ import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 
 import { openSettings, settingsSection } from '@/platform/settings'
 import { requireTestElement } from '@/platform/testing/dom'
+import { TransportError } from '@/platform/transport'
 
 import MailAdvancedSettings from './MailAdvancedSettings.vue'
 
@@ -19,6 +20,27 @@ vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({ accountId: 'personal', userResource: { data: { api_key: '' } } }),
 }))
 vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn(), copyToClipBoard: vi.fn() }))
+vi.mock('@/platform/settings/ReauthDialog.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      props: { open: Boolean },
+      emits: ['verified', 'update:open'],
+      setup:
+        (props, { emit }) =>
+        () =>
+          props.open
+            ? h('button', {
+                id: 'verify',
+                onClick: () => {
+                  emit('update:open', false)
+                  emit('verified')
+                },
+              })
+            : null,
+    }),
+  }
+})
 vi.mock('./PushSubscriptionSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./AutomationSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/apps/mail/components/CredentialList.vue', () => ({ default: { render: () => null } }))
@@ -29,7 +51,18 @@ vi.mock('@/platform/session', async (importOriginal) => ({
 vi.mock('@/api', async () => {
   const { api } = await import('@/apps/mail/client/generated')
   return {
-    api: { mail: api, suite: { account: { generateKeys: { id: 'generate_keys' } } } },
+    api: {
+      mail: api,
+      suite: {
+        account: { generateKeys: { id: 'generate_keys' } },
+        security: {
+          getStatus: { id: 'status' },
+          beginReauthWebAuthn: { id: 'begin_reauth_webauthn' },
+          reauthVerify: { id: 'reauth_verify' },
+          loginConfig: { id: 'login_config' },
+        },
+      },
+    },
     useQuery: (reference: { id: string }) => {
       state.asked.add(reference.id)
       if (reference.id !== 'credentials') {
@@ -211,6 +244,26 @@ it('keeps Login details open, with the reason, when the save is refused', async 
   const root = mount()
   await saveNewUsername(await openLoginDetails(root))
   expect(root.querySelector('dialog')?.textContent).toContain('Wrong app password')
+})
+it('confirms who the user is before retrying a save that needs fresh proof', async () => {
+  state.save
+    .mockRejectedValueOnce(
+      new TransportError({
+        type: 'FreshProofRequired',
+        status: 403,
+        message: 'Confirm your identity',
+      }),
+    )
+    .mockResolvedValueOnce(undefined)
+  const root = mount()
+  await saveNewUsername(await openLoginDetails(root))
+  await vi.waitFor(() => expect(root.querySelector('#verify')).not.toBeNull())
+
+  root.querySelector<HTMLButtonElement>('#verify')!.click()
+
+  await vi.waitFor(() => expect(root.querySelector('dialog')).toBeNull())
+  expect(state.save).toHaveBeenCalledTimes(2)
+  expect(state.save).toHaveBeenLastCalledWith({ username: 'maya.k', backup_email: null })
 })
 it.each([
   ['login-details', 'Login details'],

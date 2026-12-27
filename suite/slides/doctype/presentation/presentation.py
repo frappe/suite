@@ -401,6 +401,8 @@ def get_updated_json(presentation: str, elements: list[dict]):
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @read_limit
 def is_composite_presentation(name: str):
+    if not frappe.db.exists("Presentation", name) or not frappe.has_permission("Presentation", "read", name):
+        return False
     return is_composite(name)
 
 

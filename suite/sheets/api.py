@@ -2,6 +2,7 @@ from typing import Literal
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from suite import drive
 from suite.content import jobs, log
@@ -14,9 +15,11 @@ from suite.sheets.sync import imports
 from suite.sheets.sync.systems import system_of
 
 MAX_TITLE_LEN = 280
+read_limit = rate_limit(limit=300, seconds=60, ip_based=True, user_based=True)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def get_sheet(name: str, compressed: int = 0) -> dict:
     """Answer the workbook of a sheet that is not on the new sync: the one it waits for, or its old body."""
     sheets_drive.require_sheet(name)
@@ -37,7 +40,8 @@ def get_sheet(name: str, compressed: int = 0) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def get_conversion(name: str) -> dict:
     """Answer whether the sheet is converted, waits for its conversion, or was refused; the reason for System Managers.
 

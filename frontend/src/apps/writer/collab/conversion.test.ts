@@ -85,6 +85,16 @@ describe('convertLegacy', () => {
     expect(result.from).toBe('yjs')
   })
 
+  it('keeps the address of an image named only by digits as it was written', () => {
+    const name = '0065001669'
+    const html = `<p><img src="${name}"></p>`
+
+    const result = convert({ content: null, html, collab: 0, ycomments: null })
+
+    const image = { type: 'image', attrs: { src: name, align: 'left' } }
+    expect(bodyOf(result.state)).toEqual(page(paragraph(image)))
+  })
+
   it("keeps Drive's top-level block image in a paragraph with all it stored (R332)", () => {
     const attrs = { src: SRC, alt: 'Sales chart', title: 'Q3', caption: 'Revenue' }
     const doc = legacyDoc(yParagraph('one'), yAtom('image', attrs))

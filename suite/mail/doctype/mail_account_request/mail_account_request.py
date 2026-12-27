@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import (
     add_to_date,
     cint,
+    escape_html,
     flt,
     get_datetime,
     get_url,
@@ -33,7 +34,6 @@ from suite.utils.user import is_suite_admin, is_system_manager
 
 OTP_TTL_SECONDS = 10 * 60
 PLACEHOLDER_DOMAIN = "identity.test"
-SUITE_MARK = "assets/suite/frontend/pwa/suite/apple-icon-180.png"
 
 
 def _lines(value: str | None) -> list[str]:
@@ -144,7 +144,15 @@ class MailAccountRequest(Document):
             return
 
         self.backup_email = self.backup_email.strip().lower()
-        validate_email_address(self.backup_email, throw=True)
+        if (
+            any(ch in self.backup_email for ch in ',;\r\n<>"')
+            or any(ch.isspace() for ch in self.backup_email)
+            or validate_email_address(self.backup_email, throw=True) != self.backup_email
+        ):
+            frappe.throw(
+                _("{0} is not a valid Email Address").format(escape_html(self.backup_email)),
+                frappe.InvalidEmailAddressError,
+            )
         if self.backup_email == (self.account or "").strip().lower():
             frappe.throw(
                 _("Send the invitation to an existing contact address, not the new business account.")
@@ -403,7 +411,7 @@ class MailAccountRequest(Document):
                 "template": "account_invitation",
                 "args": {
                     "workspace_name": workspace,
-                    "logo_embed": invitation["workspace_logo"] or SUITE_MARK,
+                    "logo_embed": invitation["workspace_logo"] or suite_email.SUITE_MARK,
                     "heading": heading,
                     "description": _(
                         "Accept the invitation to set up your {0} account with your own name and password."

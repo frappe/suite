@@ -89,6 +89,27 @@ test("guest_subscribe validates structured proof before joining", async () => {
 	assert.deepEqual(acknowledgement, { ok: true, status: "pending" });
 });
 
+test("guest handlers strip unexpected payload keys from validation requests", async () => {
+	const polluted = {
+		...subscription,
+		cmd: "logout",
+		extra: "injected",
+	};
+
+	for (const event of ["guest_subscribe", "guest_unsubscribe"]) {
+		const fixture = createSocket();
+		await fixture.handlers.get(event)(polluted, () => {});
+
+		assert.ok(fixture.requests.length >= 1);
+		for (const req of fixture.requests) {
+			const params = req.requestOptions.body;
+			assert.equal(params.toString(), new URLSearchParams(subscription).toString());
+			assert.equal(params.has("cmd"), false);
+			assert.equal(params.has("extra"), false);
+		}
+	}
+});
+
 test("guest_subscribe rejects missing proof", async () => {
 	const fixture = createSocket();
 	let acknowledgement;

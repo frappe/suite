@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
-import router from '@/apps/mail/router'
 import type { UserAccount } from '@/apps/mail/types'
 import { useSession } from '@/platform/session'
 
@@ -124,7 +123,7 @@ export const userStore = defineStore('mail-user', () => {
     () => userQuery.error,
     (error) => {
       if (error && 'type' in error && error.type === 'AuthenticationError')
-        void router.push({ name: 'mail-login' })
+        window.location.assign('/login?redirect-to=/mail')
     },
   )
 

@@ -70,6 +70,11 @@ WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 AGENT_HEADER = "X-Frappe-Agent"
 AGENT_NAME_LENGTH = 140
 DRIVE_METHOD_PREFIX = "/api/v2/method/suite.drive."
+DRIVE_METHOD_PREFIXES = (
+    DRIVE_METHOD_PREFIX,
+    "/api/v1/method/suite.drive.",
+    "/api/method/suite.drive.",
+)
 
 
 def isolate_drive_writes() -> None:
@@ -81,7 +86,7 @@ def isolate_drive_writes() -> None:
     request = getattr(frappe.local, "request", None)
     if request is None or request.method not in WRITE_METHODS:
         return
-    if request.path.startswith(DRIVE_METHOD_PREFIX):
+    if request.path.startswith(DRIVE_METHOD_PREFIXES):
         begin_drive_write()
 
 

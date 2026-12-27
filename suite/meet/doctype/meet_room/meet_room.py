@@ -250,6 +250,29 @@ class MeetRoom(Document):
                 self.allow_controlled_update("waiting_room")
                 return
 
+    def remove_member(self, user: str) -> bool:
+        """Remove an authenticated participant from members and co-hosts."""
+        if not self.is_host_or_cohost(frappe.session.user):
+            frappe.throw(_("Only hosts and co-hosts can remove participants"), frappe.PermissionError)
+        if not user or user == self.owner:
+            return False
+
+        changed = []
+        for fieldname in ("members", "co_hosts"):
+            rows = [row for row in self.get(fieldname) or [] if row.user == user]
+            if not rows:
+                continue
+            for row in rows:
+                self.remove(row)
+            changed.append(fieldname)
+
+        if not changed:
+            return False
+
+        self.allow_controlled_update(*changed)
+        self.save()
+        return True
+
     def approve_user(self, user, save=True):
         """Approve a user from waiting room to join the meeting"""
         if not self.is_host_or_cohost(frappe.session.user):

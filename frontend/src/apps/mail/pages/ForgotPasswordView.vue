@@ -28,9 +28,9 @@
   </form>
 
   <div class="mt-6 text-center">
-    <router-link class="text-center text-base-medium hover:underline" :to="{ name: 'mail-login' }">
+    <a class="text-center text-base-medium hover:underline" href="/login">
       {{ sent ? __('Back to log in') : __('Remember your password? Log in.') }}
-    </router-link>
+    </a>
   </div>
 </template>
 <script setup lang="ts">

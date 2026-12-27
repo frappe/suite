@@ -11,6 +11,8 @@ from typing import Any, Protocol
 
 import frappe
 
+SUITE_MARK = "assets/suite/frontend/pwa/suite/apple-icon-180.png"
+
 
 class EmailProvider(Protocol):
     """The provider contract wired by suite_email_provider."""

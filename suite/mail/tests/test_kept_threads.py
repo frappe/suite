@@ -2,9 +2,11 @@
 # For license information, please see license.txt
 
 from datetime import UTC, datetime, timedelta
+from unittest import mock
 
 from frappe.tests import UnitTestCase
 
+from suite.mail import kept_threads
 from suite.mail.kept_queries import is_keepable
 from suite.mail.kept_threads import (
     KEPT_FOR_DAYS,
@@ -32,6 +34,7 @@ def conversation(size: int, state: str = "s1") -> Kept:
 
 class Keeping(UnitTestCase):
     def setUp(self) -> None:
+        self.enterContext(mock.patch.object(kept_threads, "reader_holds_account", return_value=True))
         self.addCleanup(get_data_store(ACCOUNT).delete_all, Entity.KEPT_THREAD)
 
     def test_a_conversation_of_one_message_is_kept(self):
@@ -48,6 +51,7 @@ class Keeping(UnitTestCase):
 
 class LettingGo(UnitTestCase):
     def setUp(self) -> None:
+        self.enterContext(mock.patch.object(kept_threads, "reader_holds_account", return_value=True))
         self.addCleanup(get_data_store(ACCOUNT).delete_all, Entity.KEPT_THREAD)
 
     def read_days_ago(self, thread_id: str, days: int | None) -> None:

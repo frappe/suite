@@ -247,13 +247,18 @@ def enter(
     if frappe.session.user != "Guest" and not room.can_join(frappe.session.user):
         media_route.access_denied()
 
+    client_ip = str(getattr(frappe.local, "request_ip", None) or "unknown")
     if frappe.session.user == "Guest":
         if guest_name:
             valid, message = validate_guest_name(guest_name)
             if not valid:
                 frappe.throw(_(message))
+            if guest_access.resume_for_join(room.name, guest_id, guest_session_token) is None:
+                guest_access.check_fresh_join_rate_limit(client_ip)
         elif not guest_id or not guest_session_token:
             media_route.access_denied()
+        else:
+            guest_access.authorize(room.name, guest_id, guest_session_token, statuses={"admitted", "pending"})
 
     frappe.db.rollback()
     room.recording_policy_lock()
@@ -261,6 +266,8 @@ def enter(
     if frappe.session.user == "Guest":
         if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
             media_route.access_denied()
+        if not guest_name:
+            guest_access.authorize(room.name, guest_id, guest_session_token, statuses={"admitted", "pending"})
     elif not room.can_join(frappe.session.user):
         media_route.access_denied()
     call = media_route.open_call(room, call_id)
@@ -308,6 +315,10 @@ def renew(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ):
+    room = room_doc(meeting_id)
+    call = current_call(room, call_id)
+    admitted_connection(room, call, connection_id, guest_id, guest_session_token)
+    frappe.db.rollback()
     room = room_doc(meeting_id, lock=True)
     call = current_call(room, call_id)
     user, lease, _ = admitted_connection(room, call, connection_id, guest_id, guest_session_token)
@@ -323,6 +334,12 @@ def leave(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ):
+    room = room_doc(meeting_id)
+    call = media_route.load(room)
+    if not call or call["id"] != call_id or call["state"] != "active":
+        return {"ok": True}
+    identity(room, guest_id=guest_id, guest_session_token=guest_session_token)
+    frappe.db.rollback()
     room = room_doc(meeting_id, lock=True)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] != "active":
@@ -455,6 +472,8 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
         media_route.close_endpoint(call, target, slot["endpoint"])
         del slots[target]
         chat_history.History(call["id"]).rotate(remove_hand=subject(target))
+        if not target.startswith("guest_"):
+            room.remove_member(target)
     elif action == "ban" and target.startswith("guest_"):
         room.ban_guest(target)
         return {"ok": True}

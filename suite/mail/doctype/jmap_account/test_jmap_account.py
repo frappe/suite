@@ -43,7 +43,11 @@ class IntegrationTestJMAPAccount(IntegrationTestCase):
         return frappe.db.get_value("JMAP Account", account_id, "message_cache_quota_mb")
 
     def member_of(self, account_id: str):
-        return mock.patch.object(jmap_account, "get_user_jmap_accounts", return_value=[account_id])
+        return mock.patch.multiple(
+            jmap_account,
+            get_user_jmap_accounts=mock.Mock(return_value=[account_id]),
+            holds_account=mock.Mock(return_value=True),
+        )
 
     def test_quota_patch_gives_an_account_at_zero_the_default(self):
         self.insert_account("quota-patch-zero", 0)

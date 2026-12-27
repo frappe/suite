@@ -50,7 +50,9 @@ class TestWriterSwitch(IntegrationTestCase):
 
     def test_a_fresh_install_turns_writer_on(self):
         remove_writers_row()
-        frappe.db.delete("Writer Document", {"node": ["is", "not set"]})
+        for path in frappe.get_hooks("drive_content_types"):
+            spec = frappe.get_attr(path)
+            frappe.db.delete(spec.doctype, {spec.node_field: ["is", "not set"]})
 
         with (
             patch("suite.mail.install.after_install"),

@@ -126,11 +126,13 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "One IP address or CIDR range per line (e.g. 203.0.113.1 or 10.0.0.0/24).",
    "fieldname": "allowed_ips",
    "fieldtype": "Small Text",
    "label": "Allowed IPs"
   },
   {
+   "description": "One IP address or CIDR range per line (e.g. 203.0.113.1 or 10.0.0.0/24).",
    "fieldname": "blocked_ips",
    "fieldtype": "Small Text",
    "label": "Blocked IPs"

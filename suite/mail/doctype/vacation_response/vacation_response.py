@@ -8,7 +8,13 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, get_datetime
 
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account, get_user_jmap_accounts
+from suite.mail.doctype.user_account.user_account import (
+    get_user_for_jmap_account,
+    get_user_jmap_accounts,
+    hide_outranked_accounts,
+    holds_account,
+    outranked_accounts,
+)
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_utc_z
 from suite.mail.utils.html_to_text import html_to_text
 from suite.utils.user import is_suite_admin, is_system_manager
@@ -71,9 +77,19 @@ class VacationResponse(Document):
 def get_vacation_response(account: str) -> dict:
     """Returns the vacation response settings for the given account."""
 
-    get_user_for_jmap_account(account, raise_exception=True)
-    fields = ["enabled", "from_date", "to_date", "subject", "text_body", "html_body", "creation", "modified"]
-    vr = frappe.db.get_value("Vacation Response", account, fields, as_dict=True) or {}
+    vr: dict = {}
+    if holds_account(account, get_user_for_jmap_account(account, raise_exception=True)):
+        fields = [
+            "enabled",
+            "from_date",
+            "to_date",
+            "subject",
+            "text_body",
+            "html_body",
+            "creation",
+            "modified",
+        ]
+        vr = frappe.db.get_value("Vacation Response", account, fields, as_dict=True) or {}
 
     return {
         "account": account,
@@ -141,10 +157,10 @@ def get_vacation_reply(account: str) -> frappe._dict | None:
 
 def get_permission_query_condition(user: str | None = None) -> str | None:
     user = user or frappe.session.user
+    accounts = [account for account in get_user_jmap_accounts(user) if holds_account(account, user)]
     if is_system_manager(user) or is_suite_admin(user):
-        return ""
+        return hide_outranked_accounts(user, "`tabVacation Response`.account", keep=accounts)
 
-    accounts = get_user_jmap_accounts(user)
     if not accounts:
         return "1=0"
 
@@ -155,4 +171,7 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
     if doc.doctype != "Vacation Response" or not doc.get("account"):
         return False
 
-    return bool(get_user_for_jmap_account(doc.account, raise_exception=False))
+    if doc.account in outranked_accounts(user or frappe.session.user):
+        return False
+    user = get_user_for_jmap_account(doc.account, raise_exception=False)
+    return bool(user) and holds_account(doc.account, user)

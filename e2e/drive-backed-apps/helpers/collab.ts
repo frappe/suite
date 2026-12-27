@@ -108,6 +108,10 @@ export function releaseDocument(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "release", node);
 }
 
+export function forgetReport(testApi: APIRequestContext, node: string) {
+	return callTestHook<CollabState>(testApi, "forget_report", node);
+}
+
 export async function quarantineLast(testApi: APIRequestContext, node: string, why: string): Promise<CollabState> {
 	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.quarantine_last", {
 		form: { node, why },
@@ -174,6 +178,8 @@ function blockTexts(editor: Element): string[] {
 
 	return [...editor.children].map(textWithoutCarets);
 }
+
+export const MAX_BACKOFF_MS = 30_000;
 
 export async function expectSaved(page: Page): Promise<void> {
 	await expect(page.locator('[data-save-state="clean"]')).toBeVisible();

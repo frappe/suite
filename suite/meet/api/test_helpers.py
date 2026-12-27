@@ -34,10 +34,10 @@ def provision_host() -> dict[str, str]:
     return {"email": E2E_HOST_EMAIL, "password": E2E_HOST_PASSWORD}
 
 
-@whitelist_for_tests()
+@whitelist_for_tests(methods=["POST"])
 def clear_rate_limits() -> None:
     """Clear Meet API rate-limit buckets shared by E2E browser contexts."""
-    frappe.cache.delete_keys("rl:suite.meet.api.meeting.*")
+    frappe.cache.delete_keys("rl:suite.meet.api.*")
 
 
 def configure_flock_backend(flock_url: str, flock_project: str, flock_secret: str) -> None:

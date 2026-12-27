@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import IO
+from urllib.parse import urlparse
 from uuid import uuid4
 
 import frappe
@@ -842,7 +843,17 @@ def create_link(principals: Principals, parent: str, title: str, *, url: str) ->
     """Create a URL link below an authorized active container."""
     if not isinstance(url, str) or not url.strip():
         frappe.throw(_("A Drive link URL is required"), frappe.ValidationError)
-    return _create_empty_node(principals, parent, title, kind="link", url=url)
+    cleaned = url.strip()
+    if "\r" in cleaned or "\n" in cleaned:
+        frappe.throw(_("A Drive link URL cannot contain line breaks"), frappe.ValidationError)
+    try:
+        parsed = urlparse(cleaned)
+        host = parsed.hostname
+    except ValueError:
+        frappe.throw(_("A Drive link URL must be a valid http:// or https:// URL"), frappe.ValidationError)
+    if parsed.scheme.lower() not in ("http", "https") or not host:
+        frappe.throw(_("A Drive link URL must start with http:// or https://"), frappe.ValidationError)
+    return _create_empty_node(principals, parent, title, kind="link", url=cleaned)
 
 
 def create_empty_file(principals: Principals, parent: str, title: str) -> str:
@@ -1555,6 +1566,13 @@ def _move(
     savepoint = f"drive_move_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
+        if retained_transfer and not principals.is_admin:
+            raise DriveForbidden(
+                _("Retained transfers require an Admin and a disabled user's archived Personal Root")
+            )
+        if not retained_transfer:
+            require(_node(node_id), EDIT, principals)
+            require(_node(destination_id), UPLOAD, principals)
         current, destination, subtree = _lock_move_rows(node_id, destination_id)
         if retained_transfer:
             source = root_for_node(current, for_update=True)
@@ -1567,8 +1585,8 @@ def _move(
                 raise DriveForbidden(
                     _("Retained transfers require an Admin and a disabled user's archived Personal Root")
                 )
-        reject_illegal_root_operation(current, "move")
         source_link = require(current, EDIT, principals)
+        reject_illegal_root_operation(current, "move")
         if current.state != "Active" and not retained_transfer:
             raise DriveForbidden(_("A trashed Drive node must be restored, not moved"))
         if expect_parent_node is not None and current.parent_node != expect_parent_node:
@@ -1687,8 +1705,8 @@ def preview_move(principals: Principals, node_id: str, destination_id: str) -> d
     conflicts and quota to the move.
     """
     current = _node(node_id)
-    reject_illegal_root_operation(current, "move")
     require(current, EDIT, principals)
+    reject_illegal_root_operation(current, "move")
     destination = _node(destination_id)
     destination_link = require(destination, UPLOAD, principals)
     before_chain = chain_ids(current)
@@ -1714,9 +1732,10 @@ def _trash(principals: Principals, node_id: str) -> dict:
     savepoint = f"drive_trash_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
+        require(_node(node_id), EDIT, principals)
         current = _lock_node(node_id)
-        reject_illegal_root_operation(current, "trash")
         via_link = require(current, EDIT, principals)
+        reject_illegal_root_operation(current, "trash")
         if current.state != "Active":
             raise DriveConflict(_("The Drive node is already trashed"))
         subtree = _subtree(current)
@@ -1756,13 +1775,19 @@ def _restore(principals: Principals, node_id: str, *, parent_node: str | None) -
     savepoint = f"drive_restore_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
+        preview = _node(node_id)
+        if preview.state == "Trashed" and preview.trash_root == preview.name and preview.trashed_at:
+            _require_restore_actor(preview, principals)
+        else:
+            require(preview, EDIT, principals)
         current = _lock_node(node_id)
         reject_illegal_root_operation(current, "restore")
         if current.state != "Trashed" or current.trash_root != current.name or not current.trashed_at:
+            require(current, EDIT, principals)
             raise DriveConflict(_("Only a trash root can be restored"))
+        via_link = _require_restore_actor(current, principals)
         subtree = _subtree(current)
         _validate_subtree(current, subtree)
-        via_link = _require_restore_actor(current, principals)
 
         original_available = _original_parent_available(current)
         if original_available:
@@ -1778,6 +1803,7 @@ def _restore(principals: Principals, node_id: str, *, parent_node: str | None) -
                     _("Choose an active destination before restoring this node")
                 )
             destination = _node(parent_node)
+            require(destination, UPLOAD, principals)
             if root_id(destination) == current.root:
                 destination = _node(parent_node, for_update=True)
             reparented_to = destination.name

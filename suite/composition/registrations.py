@@ -16,6 +16,7 @@ SUITE_RESOURCES = (
     "admin",
     "onboarding",
     "errors",
+    "security",
 )
 
 

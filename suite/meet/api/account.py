@@ -2,16 +2,20 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.utils.caching import redis_cache
+from frappe.rate_limiter import rate_limit
+
+from suite.suite_core.security import safe_redirect_path
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
-@redis_cache(ttl=10 * 60)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@rate_limit(limit=180, seconds=60, ip_based=True, user_based=True)
 def oauth_providers(redirect_url: str = "") -> list[dict]:
     from frappe.utils.html_utils import get_icon_html
     from frappe.utils.oauth import get_oauth2_authorize_url, get_oauth_keys
     from frappe.utils.password import get_decrypted_password
 
+    suffix = safe_redirect_path(redirect_url, default="") if redirect_url else ""
+    safe_dest = safe_redirect_path(f"/meet{suffix}", default="/meet")
     out = []
     providers = frappe.get_all(
         "Social Login Key",
@@ -37,7 +41,7 @@ def oauth_providers(redirect_url: str = "") -> list[dict]:
                 {
                     "name": provider.name,
                     "provider_name": provider.provider_name,
-                    "auth_url": get_oauth2_authorize_url(provider.name, f"/meet{redirect_url}"),
+                    "auth_url": get_oauth2_authorize_url(provider.name, safe_dest),
                     "icon": icon,
                 }
             )

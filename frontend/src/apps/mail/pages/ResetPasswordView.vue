@@ -48,7 +48,8 @@ watch(
 )
 const resetPassword = useMutation(api.suite.account.resetPassword, { silent: true })
 async function reset() {
-  await resetPassword.run({ key: requestKey, new_password: password.value })
-  window.location.reload()
+  const next = await resetPassword.run({ key: requestKey, new_password: password.value })
+  if (next === '/login') window.location.assign(next)
+  else window.location.reload()
 }
 </script>

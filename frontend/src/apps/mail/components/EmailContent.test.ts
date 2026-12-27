@@ -664,6 +664,31 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(css).toContain('.card { background-color: #ffffff; color: #1f2328; }')
   })
 
+  it.each([
+    [
+      'dark rules left out',
+      '@media (prefers-color-scheme: dark){}/style>',
+      '@media (prefers-color-scheme: dark){}h1>Header note',
+    ],
+    [
+      'light rules unwrapped',
+      '@media (prefers-color-scheme: light){/style>}',
+      '@media (prefers-color-scheme: light){h1>Header note}',
+    ],
+  ])('keeps a stylesheet in one piece with its %s', async (_, first, second) => {
+    for (const value of ['light', 'dark'] as const) {
+      theme.value = value
+      const root = mount(`<style>p { margin: 1px } <${first}<${second}</style><p>Hello</p>`)
+      await nextTick()
+
+      const doc = rendered(root)
+      expect(doc.querySelector('h1')).toBeNull()
+      expect(doc.querySelector('p')!.textContent).toBe('Hello')
+      expect(stylesheets(doc)).toContain('p { margin: 1px }')
+      expect(stylesheets(doc)).toContain('Header note')
+    }
+  })
+
   it('says a message is adapted to the dark theme, and recolours it', async () => {
     theme.value = 'dark'
     const adaptable = vi.fn()

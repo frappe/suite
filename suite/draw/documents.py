@@ -12,8 +12,9 @@ from suite.draw.content import APP
 
 
 def read(node: str) -> DrawingBody:
+    if drive.check(node, drive.READ) != "Drawing":
+        raise DrawingNotFound(_("The drawing could not be found."))
     document = frappe.get_doc("Drawing", _drawing_name(node))
-    document.drive_check(drive.READ)
     body = _body(document)
     if not content.find(APP, node):
         body["conversion"] = _conversion(document.name, node, document.content)

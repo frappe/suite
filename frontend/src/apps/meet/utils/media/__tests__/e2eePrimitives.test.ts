@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  bufferToBase64,
-  bytesFromBase64,
-  encodeInfo,
-  INFO_CHAT,
-  INFO_FRAME_AT,
-  INFO_POLL,
-} from '../e2eePrimitives'
+import { bufferToBase64, bytesFromBase64, encodeInfo, INFO_FRAME_AT } from '../e2eePrimitives'
 
 describe('e2eePrimitives: base64 codec', () => {
   it('round-trips a Uint8Array through bufferToBase64 and bytesFromBase64', () => {
@@ -38,12 +31,6 @@ describe('e2eePrimitives: base64 codec', () => {
 })
 
 describe('e2eePrimitives: HKDF info-string domain separators', () => {
-  it("all info strings share the 'meet-e2ee|' security prefix", () => {
-    expect(INFO_FRAME_AT(3, 'video', 17).startsWith('meet-e2ee|')).toBe(true)
-    expect(INFO_POLL.startsWith('meet-e2ee|')).toBe(true)
-    expect(INFO_CHAT.startsWith('meet-e2ee|')).toBe(true)
-  })
-
   it('INFO_FRAME_AT encodes senderId, mediaType, and generation', () => {
     expect(INFO_FRAME_AT(3, 'video', 17)).toBe('meet-e2ee|frame|3|video|17')
   })

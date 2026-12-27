@@ -4,7 +4,7 @@ import { Mark as PMMark, type Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { builtMarks } from '@tiptap/y-tiptap'
-import { Code, CodeBlock, Heading, Image, ImageGroup, RichTextKit, Video } from 'frappe-ui/editor'
+import { Code, CodeBlock, Heading, ImageGroup, RichTextKit, Video } from 'frappe-ui/editor'
 
 import { BlockLayout } from '@/apps/writer/extensions/block-layout'
 import {
@@ -19,6 +19,7 @@ import { HeadingAnchors } from '@/apps/writer/extensions/heading-anchors'
 import OldComment from '@/apps/writer/extensions/old-comment'
 import { PageBreakExtension } from '@/apps/writer/extensions/page-break'
 import { isReceived } from '@/apps/writer/extensions/received-content-guard'
+import { WriterImage } from '@/apps/writer/extensions/writer-image'
 
 function renderTabId(attrs: Record<string, unknown>) {
   if (!attrs.id) {
@@ -269,7 +270,7 @@ export function writerSchema() {
       image: false,
       video: false,
     }),
-    Image,
+    WriterImage,
     ImageGroup,
     Video,
     Heading,

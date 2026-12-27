@@ -1,0 +1,16 @@
+{% extends "templates/emails/_workspace_base.html" %}
+
+{% block content %}
+<h2 style="margin: 0 0 10px; font-size: 19px; color: #171717;">{{ heading | e }}</h2>
+<p style="font-size: 14px; line-height: 1.5; color: #444444; max-width: 400px; margin: 0 auto 24px;">{{ description | e }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8f8f8; border-radius: 10px; margin: 0 0 24px;">
+	{% for label, value in details %}
+	<tr>
+		<td align="left" style="padding: {{ "14px" if loop.first else "5px" }} 8px {{ "14px" if loop.last else "5px" }} 18px; font-size: 13px; color: #7c7c7c; white-space: nowrap; vertical-align: top;">{{ label | e }}</td>
+		<td align="right" style="padding: {{ "14px" if loop.first else "5px" }} 18px {{ "14px" if loop.last else "5px" }} 8px; font-size: 13px; color: #171717; vertical-align: top;">{{ value | e }}</td>
+	</tr>
+	{% endfor %}
+</table>
+<a class="btn" href="{{ link }}" style="display: inline-block; padding: 12px 24px; font-size: 14px; color: #ffffff; background-color: #171717; text-decoration: none; border-radius: 8px; border: 0; margin: 0;">{{ button | e }}</a>
+<p style="font-size: 13px; line-height: 1.5; color: #444444; max-width: 400px; margin: 24px auto 0;"><strong style="color: #171717;">{{ _("Didn’t expect this?") }}</strong> {{ if_not_you | e }}</p>
+{% endblock %}
