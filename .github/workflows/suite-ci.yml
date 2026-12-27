@@ -829,7 +829,8 @@ jobs:
         if: steps.frontend-changes.outputs.run == '1' && github.event_name == 'pull_request'
         run: |
           cores=$(bash .github/scripts/effective-cpus.sh)
-          export VITEST_MAX_WORKERS=$((cores <= 4 ? cores + cores / 2 : (cores > 8 ? 8 : cores)))
+          # A larger runner shares its server with the E2E jobs, which time how fast a page opens.
+          export VITEST_MAX_WORKERS=$((cores <= 4 ? cores + cores / 2 : 4))
           bash .github/scripts/run-affected-frontend-tests.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}"
 
       - name: Test
