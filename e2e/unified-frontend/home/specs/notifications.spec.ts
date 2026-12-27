@@ -10,8 +10,6 @@ import {
 import { adminApi, createFolder, DRIVE, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 import { failRequest } from "../../helpers/shell";
 
-test.describe.configure({ mode: "serial" });
-
 let api: APIRequestContext;
 let folder: DriveNode;
 let seeded: string[] = [];

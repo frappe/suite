@@ -72,7 +72,13 @@ const config = defineConfig({
 		{
 			name: "chromium",
 			use: browser,
-			testIgnore: /collab-gates\.spec\.ts/,
+			testIgnore: /(collab-gates|open-time)\.spec\.ts/,
+		},
+		{
+			name: "open-time",
+			use: browser,
+			testMatch: /open-time\.spec\.ts/,
+			dependencies: ["collab-gates", "chromium"],
 		},
 	],
 	globalSetup: "./global-setup.ts",
