@@ -687,14 +687,12 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - &frontend-clone
-        name: Clone
+      - name: Clone
         uses: actions/checkout@v7
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
-      - &frontend-changes
-        name: Check frontend changes
+      - name: Check frontend changes
         id: frontend-changes
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
@@ -714,14 +712,12 @@ jobs:
           echo "run=$run_frontend" >> $GITHUB_OUTPUT
           echo "Run frontend: $run_frontend"
 
-      - &frontend-pnpm
-        name: Setup pnpm
+      - name: Setup pnpm
         if: steps.frontend-changes.outputs.run == '1'
         uses: pnpm/action-setup@v6
 
       - parallel:
-          - &frontend-node
-            name: Setup Node
+          - name: Setup Node
             if: steps.frontend-changes.outputs.run == '1'
             uses: actions/setup-node@v7
             with:
@@ -743,8 +739,7 @@ jobs:
                 frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-
 
       - parallel:
-          - &frontend-install
-            name: Install pnpm dependencies
+          - name: Install pnpm dependencies
             if: steps.frontend-changes.outputs.run == '1'
             run: pnpm install --frozen-lockfile
 
@@ -753,8 +748,7 @@ jobs:
             working-directory: e2e
             run: corepack yarn install --frozen-lockfile --non-interactive
 
-      - &frontend-site
-        name: Prepare frontend test results and site config
+      - name: Prepare frontend test results and site config
         if: steps.frontend-changes.outputs.run == '1'
         run: |
           mkdir -p frontend/test-results "$GITHUB_WORKSPACE/../../sites"
@@ -802,35 +796,11 @@ jobs:
               pnpm test:coverage-reporting
               pnpm test:build-plugins
 
-      - name: Upload Policy Evidence
-        if: always() && steps.frontend-changes.outputs.run == '1'
-        uses: actions/upload-artifact@v7
-        with:
-          name: suite-frontend-policy-evidence
-          path: frontend/test-results/
-          if-no-files-found: warn
-          retention-days: 30
-
-  frontend-tests:
-    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-24.04-arm' }}
-    name: Frontend Tests
-    timeout-minutes: 15
-
-    steps:
-      - *frontend-clone
-      - *frontend-changes
-      - *frontend-pnpm
-      - *frontend-node
-      - *frontend-install
-      - *frontend-site
-
       - name: Test affected files
         if: steps.frontend-changes.outputs.run == '1' && github.event_name == 'pull_request'
         run: |
           cores=$(bash .github/scripts/effective-cpus.sh)
-          # A larger runner shares its server with the E2E jobs, which time how fast a page opens.
-          export VITEST_MAX_WORKERS=$((cores <= 4 ? cores + cores / 2 : 4))
+          export VITEST_MAX_WORKERS=$((cores <= 4 ? cores + cores / 2 : 6))
           bash .github/scripts/run-affected-frontend-tests.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}"
 
       - name: Test
