@@ -36,6 +36,7 @@ from frappe.utils import get_datetime, now_datetime
 
 from suite.drive._core import archive
 from suite.drive._core import nodes as node_core
+from suite.drive._core.access import chain_ids
 from suite.drive._core.changes import emit_for_users
 from suite.drive._core.errors import (
     DriveConflict,
@@ -43,7 +44,7 @@ from suite.drive._core.errors import (
     DriveNotFound,
     rollback_savepoint,
 )
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Principals, ticket_ok
 
 DOWNLOAD_TTL = timedelta(hours=24)
 BUILD_TIMEOUT_SECONDS = 60 * 60
@@ -94,27 +95,42 @@ def start(principals: Principals, nodes: Sequence[str]) -> frappe._dict:
         raise DriveConflict(_("Select at least one item to download"))
     own = without_links(principals)
     page = principals.user == "Guest" or not _all_readable(own, [row.name for row in selected])
-    links = _link_credentials(principals) if page else None
-    builder = principals if page else own
-    selection = _selection(selected, links)
-    if reused := _reusable(builder, selection):
-        return reused
-    _check_preparing(principals.user, links)
-    row = frappe.get_doc(
-        {
-            "doctype": "Drive Download",
-            "requester": principals.user,
-            "title": _zip_title(principals, selected),
-            "status": "Preparing",
-            "delivery": "Page" if page else "Inbox",
-            "nodes": json.dumps([node.name for node in selected]),
-            "selection": selection,
-            "links": links,
-            "expires_at": now_datetime() + DOWNLOAD_TTL,
-        }
-    ).insert(ignore_permissions=True)
-    frappe.db.after_commit.add(lambda: queue_build(row.name, builder))
-    return get(principals, row.name)
+    builder = _active_links(principals, selected) if page else own
+    links = _link_credentials(builder) if page else None
+    link_scope = _link_scope(builder) if page else None
+    selection = _selection(selected, link_scope)
+    savepoint = f"drive_download_start_{uuid4().hex[:12]}"
+    frappe.db.savepoint(savepoint)
+    try:
+        frappe.db.get_value("User", principals.user, "name", for_update=True)
+        if reused := _reusable(builder, selection):
+            frappe.db.release_savepoint(savepoint)
+            return reused
+        _check_preparing(principals.user, link_scope)
+        download_name = (
+            frappe.get_doc(
+                {
+                    "doctype": "Drive Download",
+                    "requester": principals.user,
+                    "title": _zip_title(principals, selected),
+                    "status": "Preparing",
+                    "delivery": "Page" if page else "Inbox",
+                    "nodes": json.dumps([node.name for node in selected]),
+                    "selection": selection,
+                    "links": links,
+                    "expires_at": now_datetime() + DOWNLOAD_TTL,
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+    except Exception as exc:
+        rollback_savepoint(savepoint, exc)
+        raise
+    else:
+        frappe.db.release_savepoint(savepoint)
+    frappe.db.after_commit.add(lambda: queue_build(download_name, builder))
+    return get(principals, download_name)
 
 
 def get(principals: Principals, download: str) -> frappe._dict:
@@ -270,6 +286,97 @@ def _all_readable(principals: Principals, nodes: Sequence[str]) -> bool:
     return bool(nodes) and len(node_core._readable_rows(rows, principals)) == len(set(nodes))
 
 
+ACTIVE_LINK_GRANTS_SQL = """
+SELECT principal, password_hash
+FROM `tabDrive Grant`
+WHERE node IN %(chain)s
+  AND principal IN %(principals)s
+  AND role > 0
+  AND (expires_on IS NULL OR expires_on > %(now)s)
+"""
+
+ACTIVE_DESCENDANT_LINK_GRANTS_SQL = """
+SELECT g.principal, g.password_hash
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE n.root = %(root)s
+  AND n.state = 'Active'
+  AND n.path LIKE %(prefix)s
+  AND NOT EXISTS (
+      {document_ancestor}
+  )
+  AND g.principal IN %(principals)s
+  AND g.role > 0
+  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+"""
+
+
+def _active_links(principals: Principals, selected: Sequence[frappe._dict]) -> Principals:
+    """Keep only link credentials on the selected nodes' ancestry chains or folder subtrees."""
+    link_principals = [principal for principal in principals.open if principal.startswith("$LINK:")]
+    if not link_principals or not selected:
+        return principals.without_links()
+    chain = tuple({node_id for row in selected for node_id in chain_ids(row) if node_id})
+    if not chain:
+        return principals.without_links()
+    now = now_datetime()
+    principal_tuple = tuple(link_principals)
+    rows = list(
+        frappe.db.sql(
+            ACTIVE_LINK_GRANTS_SQL,
+            {"chain": chain, "principals": principal_tuple, "now": now},
+            as_dict=True,
+        )
+    )
+    descendant_sql = ACTIVE_DESCENDANT_LINK_GRANTS_SQL.format(
+        document_ancestor=node_core.document_ancestor_sql("n.path")
+    )
+    for row in selected:
+        if row.kind == "folder":
+            rows.extend(
+                frappe.db.sql(
+                    descendant_sql,
+                    {
+                        "root": row.root,
+                        "prefix": f"{row.path or '/'}{row.name}/%",
+                        "principals": principal_tuple,
+                        "now": now,
+                    },
+                    as_dict=True,
+                )
+            )
+    presented = set(link_principals)
+    hashes_by_principal: dict[str, set[str]] = {}
+    for row in rows:
+        if row.principal in presented and row.password_hash:
+            hashes_by_principal.setdefault(row.principal, set()).add(row.password_hash)
+    kept_tickets = tuple(
+        (principal, exp, mac)
+        for principal, exp, mac in principals.link_tickets
+        if any(
+            ticket_ok(principal.removeprefix("$LINK:"), pw_hash, exp, mac)
+            for pw_hash in hashes_by_principal.get(principal, ())
+        )
+    )
+    unlocked = {principal for principal, _, _ in kept_tickets}
+    valid_open = {
+        row.principal
+        for row in rows
+        if row.principal in presented and (not row.password_hash or row.principal in unlocked)
+    }
+    kept_open = tuple(
+        principal
+        for principal in principals.open
+        if not principal.startswith("$LINK:") or principal in valid_open
+    )
+    return dataclasses.replace(principals, open=kept_open, link_tickets=kept_tickets)
+
+
+def _link_scope(principals: Principals) -> tuple[str, ...]:
+    """Canonical authorizing link principals for dedup and concurrency counting, without ticket expiry."""
+    return tuple(sorted(principal for principal in principals.open if principal.startswith("$LINK:")))
+
+
 def _link_credentials(principals: Principals) -> str:
     """The share links a request presented, as the JSON a Page download keeps."""
     links = sorted(principal for principal in principals.open if principal.startswith("$LINK:"))
@@ -289,9 +396,9 @@ def _holder(principals: Principals, row: frappe._dict) -> Principals:
     )
 
 
-def _selection(selected: list[frappe._dict], links: str | None) -> str:
+def _selection(selected: list[frappe._dict], link_scope: tuple[str, ...] | None) -> str:
     """A digest of what a download holds and the links it may be read with."""
-    key = json.dumps({"nodes": sorted(row.name for row in selected), "links": links})
+    key = json.dumps({"nodes": sorted(row.name for row in selected), "links": list(link_scope or ())})
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -314,15 +421,19 @@ def _reusable(principals: Principals, selection: str) -> frappe._dict | None:
     row = rows[0]
     if is_stalled(row):
         return None
-    if row.status == "Ready" and not _all_readable(principals, frappe.parse_json(row.members) or []):
+    if row.status == "Ready":
+        members = frappe.parse_json(row.members) or []
+        if not _all_readable(principals, members) or not _all_readable(_holder(principals, row), members):
+            return None
+    elif row.links and not _all_readable(_holder(principals, row), frappe.parse_json(row.nodes) or []):
         return None
     return row
 
 
-def _check_preparing(requester: str, links: str | None) -> None:
+def _check_preparing(requester: str, link_scope: tuple[str, ...] | None) -> None:
     """Refuse a new download while the requester has too many being prepared.
 
-    Every Guest is one requester, so Guests are counted per set of links.
+    Every Guest is one requester, so Guests are counted per canonical set of authorizing links.
     """
     filters: dict[str, object] = {
         "requester": requester,
@@ -330,8 +441,12 @@ def _check_preparing(requester: str, links: str | None) -> None:
         "creation": [">=", now_datetime() - STALLED_AFTER],
     }
     if requester == "Guest":
-        filters["links"] = links
-    if frappe.db.count("Drive Download", filters) >= MAX_PREPARING_DOWNLOADS:
+        rows = frappe.get_all("Drive Download", filters=filters, pluck="links")
+        want = list(link_scope or ())
+        count = sum(1 for raw in rows if (frappe.parse_json(raw) or {}).get("links", []) == want)
+    else:
+        count = frappe.db.count("Drive Download", filters)
+    if count >= MAX_PREPARING_DOWNLOADS:
         raise DriveConflict(
             _("{0} downloads are already being prepared. Try again when one is ready.").format(
                 MAX_PREPARING_DOWNLOADS

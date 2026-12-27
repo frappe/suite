@@ -87,6 +87,7 @@ def edit(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@dynamic_rate_limit()
 def history(
     meeting_id: str,
     call_id: str,
@@ -152,6 +153,7 @@ def send(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@dynamic_rate_limit()
 def react(
     meeting_id: str,
     call_id: str,
@@ -191,6 +193,7 @@ def react(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@dynamic_rate_limit()
 def pin(
     meeting_id: str,
     call_id: str,

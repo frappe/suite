@@ -5,6 +5,7 @@ import time
 from dataclasses import asdict, dataclass
 
 import frappe
+from frappe import _
 
 PENDING_TTL = 30 * 60
 LEASE_TTL = 24 * 60 * 60
@@ -92,6 +93,15 @@ def create_lease(room_id: str, guest_name: str, *, admitted: bool) -> tuple[Gues
     return lease, session_token
 
 
+def check_fresh_join_rate_limit(ip_address: str) -> None:
+    raw = frappe.cache.get(_fresh_join_rate_key(ip_address))
+    if raw is not None and int(raw) >= FRESH_JOIN_RATE_LIMIT:
+        frappe.throw(
+            _("Too many guest join attempts. Please try again later."),
+            frappe.RateLimitExceededError,
+        )
+
+
 def enforce_fresh_join_rate_limit(ip_address: str) -> None:
     count = frappe.cache.eval(
         _INCREMENT_WITH_EXPIRY,
@@ -101,7 +111,7 @@ def enforce_fresh_join_rate_limit(ip_address: str) -> None:
     )
     if count > FRESH_JOIN_RATE_LIMIT:
         frappe.throw(
-            "Too many guest join attempts. Please try again later.",
+            _("Too many guest join attempts. Please try again later."),
             frappe.RateLimitExceededError,
         )
 

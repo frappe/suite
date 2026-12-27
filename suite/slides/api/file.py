@@ -103,7 +103,7 @@ def validate_media_file(src: str, presentation: str | None = None) -> None:
         if frappe.has_permission("Presentation", "read", presentation) and is_template_media(src):
             return
 
-    if not _files_at_exact_url([src], ["name"]):
+    if frappe.session.user != "Guest" and not _files_at_exact_url([src], ["name"]):
         raise NotFound
 
     raise Forbidden(_("You don't have permission to access this file"))

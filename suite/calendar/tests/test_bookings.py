@@ -130,6 +130,7 @@ class TestBookings(IntegrationTestCase):
             ).db_insert()
 
     def setUp(self):
+        self.addCleanup(frappe.db.commit)
         self.addCleanup(frappe.db.delete, "Booking", {"host": HOST})
         self.addCleanup(frappe.db.delete, "Meet Room", {"owner": HOST})
         Clock.at = MONDAY
@@ -187,12 +188,13 @@ class TestBookings(IntegrationTestCase):
                     **settings,
                 }
             ).insert()
+        frappe.db.commit()
         self.addCleanup(frappe.delete_doc, "Booking Page", page.name, force=True, ignore_permissions=True)
         return slug
 
     def book(self, start: datetime, slug: str = "intro-call", address: str = BOOKER, **fields) -> dict:
         with self.set_user("Guest"):
-            return routes.booking_page_book(
+            made = routes.booking_page_book(
                 slug=slug,
                 start=iso(start),
                 time_zone="Asia/Kolkata",
@@ -200,6 +202,8 @@ class TestBookings(IntegrationTestCase):
                 email=address,
                 **fields,
             )
+        frappe.db.commit()
+        return made
 
     def question(self, slug: str, index: int = 0) -> str:
         return frappe.get_doc("Booking Page", {"slug": slug}).questions[index].name

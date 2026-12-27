@@ -77,7 +77,7 @@ def update_password(
         frappe.db.get_value("User", {"reset_password_key": sha256_hash(key)}) if key else frappe.session.user
     )
     if user and read(user).get("must_change_password"):
-        return _replace_temporary_password(user, new_password, key, old_password)
+        return _replace_temporary_password(user, new_password, key, old_password, logout_all_sessions)
 
     if user and key and security.is_enrolled(user):
         return _reset_password_without_login(user, new_password, key, logout_all_sessions)
@@ -144,7 +144,11 @@ def _reset_password_without_login(
 
 
 def _replace_temporary_password(
-    user: str, new_password: str, key: str | None, old_password: str | None
+    user: str,
+    new_password: str,
+    key: str | None,
+    old_password: str | None,
+    logout_all_sessions: int = 0,
 ) -> Any:
     """The user's own password ends the temporary one. With a mail directory, the Mail account is
     unlocked last."""
@@ -174,7 +178,8 @@ def _replace_temporary_password(
     feedback = test_password_strength(new_password).get("feedback")
     if feedback and not feedback.get("password_policy_validation_passed", False):
         handle_password_test_fail(feedback)
-    set_local_password(user, new_password)
+    logout = cint(logout_all_sessions) or cint(frappe.get_system_settings("logout_on_password_reset"))
+    set_local_password(user, new_password, logout_all_sessions=False)
     frappe.db.set_value("User", user, {"reset_password_key": "", "last_password_reset_date": today()})
     if mailroom.is_configured():
         from suite.mail.account_lifecycle import complete_password_change
@@ -184,6 +189,10 @@ def _replace_temporary_password(
         from suite.suite_core.account_state import end_temporary_password
 
         end_temporary_password(user, allow_expired=bool(key))
+    if logout:
+        from frappe.sessions import clear_sessions
+
+        clear_sessions(user, keep_current=frappe.session.user == user, force=True)
     notifications.notify_password_changed(user)
     if frappe.session.user == "Guest":
         if security.is_enrolled(user) or security.requires_frappe_2fa(user):

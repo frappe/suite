@@ -78,14 +78,26 @@ def resolve_rsvp(token: str) -> dict:
         return _result(False, _("Invalid Response"), _("This response link is not valid."))
 
     status = response[0]
+    event = None
 
     try:
         client = _guest_calendar_client(payload["a"])
-        result = jmap_events.set_participation_status(client, payload["e"], payload["u"], status)
-        if not result.not_updated:
-            _notify_organizer(payload, status)
-            _sync_participant_calendars(payload, status)
-        frappe.db.commit()
+        existing = _fetch_event(client, payload["e"])
+        current_status = (
+            ((existing.get("participants") or {}).get(payload["u"]) or {}).get("participationStatus")
+            if existing
+            else None
+        )
+        if current_status == status:
+            event = existing
+            not_updated = False
+        else:
+            result = jmap_events.set_participation_status(client, payload["e"], payload["u"], status)
+            not_updated = bool(result.not_updated)
+            if not not_updated:
+                _notify_organizer(payload, status)
+                _sync_participant_calendars(payload, status)
+            frappe.db.commit()
     except Exception:
         log_error("Calendar", title=_("Calendar RSVP failed"))
         return _result(
@@ -94,7 +106,7 @@ def resolve_rsvp(token: str) -> dict:
             _("We couldn't record your response. The event may no longer exist."),
         )
 
-    if result.not_updated:
+    if not_updated:
         return _result(
             False,
             _("Something Went Wrong"),
@@ -102,14 +114,14 @@ def resolve_rsvp(token: str) -> dict:
         )
 
     state, heading, sub = _confirmation_copy(payload["r"])
-    event = _fetch_event(client, payload["e"])
+    event = event or _fetch_event(client, payload["e"])
     return {
         "success": True,
         "state": state,
         "title": heading,
         "message": sub,
         "event_title": escape_html((event or {}).get("title") or ""),
-        "event_when": _format_event_when(event) if event else "",
+        "event_when": escape_html(_format_event_when(event)) if event else "",
     }
 
 

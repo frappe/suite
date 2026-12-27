@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from typing import Literal
 
 import frappe
@@ -105,10 +106,16 @@ def _require_signup_domain(domain: str) -> None:
 def resend_otp(account_request: str) -> None:
     """Resend OTP to the user"""
 
-    account_request = frappe.get_doc("Mail Account Request", account_request)
-    account_request.set_otp()
-    account_request.save(ignore_permissions=True)
-    account_request.send_verification_email()
+    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
+        frappe.throw(_("Signup is disabled."))
+
+    doc = frappe.get_doc("Mail Account Request", account_request)
+    if doc.is_verified or doc.invited_by:
+        frappe.throw(_("Verification code cannot be resent for this request."), frappe.PermissionError)
+    doc.validate_expired()
+    doc.set_otp()
+    doc.save(ignore_permissions=True)
+    doc.send_verification_email()
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
@@ -513,8 +520,23 @@ def get_user_for_reset_password_key(key: str) -> str | None:
     """Return the address of the user a reset password key belongs to, or their ID if they have none."""
 
     hashed_key = sha256_hash(key)
-    user = frappe.db.get_value("User", {"reset_password_key": hashed_key})
-    return get_own_address(user) if user else None
+    row = frappe.db.get_value(
+        "User",
+        {"reset_password_key": hashed_key},
+        ["name", "last_reset_password_key_generated_on"],
+        as_dict=True,
+    )
+    if not row:
+        return None
+    expiry = cint(frappe.get_system_settings("reset_password_link_expiry_duration"))
+    if (
+        expiry
+        and row.last_reset_password_key_generated_on
+        and now_datetime()
+        > get_datetime(row.last_reset_password_key_generated_on) + timedelta(seconds=expiry)
+    ):
+        return None
+    return get_own_address(row.name)
 
 
 @frappe.whitelist(methods=["POST"])

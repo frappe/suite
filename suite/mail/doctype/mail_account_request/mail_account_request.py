@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import (
     add_to_date,
     cint,
+    escape_html,
     flt,
     get_datetime,
     get_url,
@@ -143,7 +144,15 @@ class MailAccountRequest(Document):
             return
 
         self.backup_email = self.backup_email.strip().lower()
-        validate_email_address(self.backup_email, throw=True)
+        if (
+            any(ch in self.backup_email for ch in ',;\r\n<>"')
+            or any(ch.isspace() for ch in self.backup_email)
+            or validate_email_address(self.backup_email, throw=True) != self.backup_email
+        ):
+            frappe.throw(
+                _("{0} is not a valid Email Address").format(escape_html(self.backup_email)),
+                frappe.InvalidEmailAddressError,
+            )
         if self.backup_email == (self.account or "").strip().lower():
             frappe.throw(
                 _("Send the invitation to an existing contact address, not the new business account.")

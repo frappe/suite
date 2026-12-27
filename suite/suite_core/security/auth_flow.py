@@ -142,6 +142,16 @@ def _email_link_is_offered(hosts_mailboxes: bool) -> bool:
     return not (hosts_mailboxes and _password_login_is_enabled())
 
 
+def send_email_login_link(email: str, *, redirect_to: str | None = None, hosts_mailboxes: bool) -> None:
+    """Send a one-time email login link when the site offers it, with a local-only redirect target."""
+    if not _email_link_is_offered(hosts_mailboxes):
+        return
+    from frappe.www.login import send_login_link
+
+    safe_dest = policy.safe_redirect_path(redirect_to) if redirect_to else None
+    send_login_link(email, safe_dest)
+
+
 def _password_login_is_enabled() -> bool:
     return not cint(frappe.get_system_settings("disable_user_pass_login"))
 
