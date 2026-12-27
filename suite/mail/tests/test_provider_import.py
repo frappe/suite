@@ -173,7 +173,7 @@ class TestProviderImport(IntegrationTestCase):
 
         return mock.Mock(get_status=lambda refresh=True: self.jobs[name], cancel=cancel)
 
-    def keep_an_archive(self, source, password, archive, *, timeout, watch) -> vandelay.Run:
+    def keep_an_archive(self, source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
         with open(archive, "w") as file:
             file.write("archive")
         return finished()
@@ -243,20 +243,28 @@ class TestProviderImport(IntegrationTestCase):
         self.assertFalse(frappe.get_doc(DOCTYPE, name).password)
         self.assertFalse(os.path.exists(holdings.get_directory(name)))
 
-    def test_an_import_writes_as_many_messages_at_once_as_mail_settings_and_the_server_allow(self) -> None:
-        kept = frappe.db.get_single_value("Mail Settings", "provider_import_write_threads")
-        self.addCleanup(self.set_write_threads, kept)
-        for setting, allowed, expected in ((16, 40, 16), (16, 4, 4), (2, 40, 2)):
-            with self.subTest(setting=setting, allowed=allowed):
-                self.set_write_threads(setting)
+    def test_an_import_reads_and_writes_with_mail_settings_threads_and_writes_no_more_than_allowed(
+        self,
+    ) -> None:
+        kept = frappe.get_cached_doc("Mail Settings")
+        self.addCleanup(
+            self.set_threads, kept.provider_import_read_threads, kept.provider_import_write_threads
+        )
+        for reads, writes, allowed, written in ((6, 16, 40, 16), (6, 16, 4, 4), (2, 2, 40, 2)):
+            with self.subTest(reads=reads, writes=writes, allowed=allowed):
+                self.set_threads(reads, writes)
                 self.mail_server.capabilities.limits.max_concurrent_upload = allowed
 
                 provider_import.run(self.start())
 
-                self.assertEqual(self.write.call_args.kwargs["threads"], expected)
+                self.assertEqual(self.count.call_args.kwargs["threads"], reads)
+                self.assertEqual(self.read.call_args.kwargs["threads"], reads)
+                self.assertEqual(self.write.call_args.kwargs["threads"], written)
 
-    def set_write_threads(self, threads: int) -> None:
-        frappe.db.set_single_value("Mail Settings", "provider_import_write_threads", threads)
+    def set_threads(self, reads: int, writes: int) -> None:
+        frappe.db.set_single_value(
+            "Mail Settings", {"provider_import_read_threads": reads, "provider_import_write_threads": writes}
+        )
         frappe.clear_document_cache("Mail Settings")
         frappe.local.request_cache.clear()
 
@@ -279,7 +287,7 @@ class TestProviderImport(IntegrationTestCase):
         name = self.start()
         seen = {}
 
-        def read_two_of_four(source, password, archive, *, timeout, watch) -> vandelay.Run:
+        def read_two_of_four(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
             watch(2)
             seen["reading"] = self.row(name)
             return finished(created=4)
@@ -347,7 +355,7 @@ class TestProviderImport(IntegrationTestCase):
         name = self.start()
         seen = {}
 
-        def read_three_of_four(source, password, archive, *, timeout, watch) -> vandelay.Run:
+        def read_three_of_four(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
             watch(3)
             seen["reading"] = self.row(name)
             return finished(created=3)
@@ -387,8 +395,8 @@ class TestProviderImport(IntegrationTestCase):
         running = self.start()
         directory = holdings.get_directory(running)
 
-        def deleted_as_it_reads(source, password, archive, *, timeout, watch) -> vandelay.Run:
-            self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+        def deleted_as_it_reads(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
+            self.keep_an_archive(source, password, archive, threads=threads, timeout=timeout, watch=watch)
             provider_import.forget_account(ACCOUNT)
             frappe.db.commit()
             watch(1)
@@ -681,8 +689,8 @@ class TestProviderImport(IntegrationTestCase):
     def test_a_cancelled_import_stops_its_step_keeps_its_row_and_forgets_the_source(self) -> None:
         name = self.start()
 
-        def cancel_while_reading(source, password, archive, *, timeout, watch) -> vandelay.Run:
-            self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+        def cancel_while_reading(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
+            self.keep_an_archive(source, password, archive, threads=threads, timeout=timeout, watch=watch)
             watch(1)
             provider_import.cancel(user=OWNER, name=name)
             self.assertEqual(self.password(name), "gmail-app-password")
@@ -830,10 +838,12 @@ class TestProviderImport(IntegrationTestCase):
     def test_a_second_job_of_a_running_import_leaves_it_alone(self) -> None:
         name = self.start()
 
-        def run_again_while_reading(source, password, archive, *, timeout, watch) -> vandelay.Run:
+        def run_again_while_reading(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
             if self.read.call_count == 1:
                 provider_import.run(name)
-            return self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+            return self.keep_an_archive(
+                source, password, archive, threads=threads, timeout=timeout, watch=watch
+            )
 
         self.read.side_effect = run_again_while_reading
         provider_import.run(name)
@@ -959,7 +969,7 @@ class TestProviderImport(IntegrationTestCase):
                 name = self.start(**started)
                 seen = {}
 
-                def read_items(source, password, archive, *, timeout, watch, name=name, read=read):
+                def read_items(source, password, archive, *, threads, timeout, watch, name=name, read=read):
                     watch(0)
                     seen["reading"] = self.row(name)
                     return without_mail(**read)
@@ -996,10 +1006,12 @@ class TestProviderImport(IntegrationTestCase):
         self.assertTrue(self.row(name)["is_upload"])
         seen = {}
 
-        def read_the_folder(source, password, archive, *, timeout, watch) -> vandelay.Run:
+        def read_the_folder(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
             seen["folders"] = sorted(os.listdir(source.path))
             seen["arguments"] = source.arguments
-            return self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+            return self.keep_an_archive(
+                source, password, archive, threads=threads, timeout=timeout, watch=watch
+            )
 
         def write_some(target, password, archive, *, objects, threads, timeout, watch) -> vandelay.Run:
             seen["found"] = self.row(name)["messages_found"]
@@ -1140,8 +1152,8 @@ class TestProviderImport(IntegrationTestCase):
         self.write.assert_not_called()
 
     def test_a_step_that_ended_as_the_disk_filled_is_not_failed_for_it(self) -> None:
-        def fill_the_disk_as_it_ends(source, password, archive, *, timeout, watch) -> vandelay.Run:
-            self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
+        def fill_the_disk_as_it_ends(source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
+            self.keep_an_archive(source, password, archive, threads=threads, timeout=timeout, watch=watch)
             with free(-1):
                 watch(4)
             return finished()

@@ -55,6 +55,7 @@ class MailSettings(Document):
         process_pending_emails_batch_size: DF.Int
         process_pending_emails_max_batch_size: DF.Int
         process_pending_emails_timeout: DF.Int
+        provider_import_read_threads: DF.Int
         provider_import_write_threads: DF.Int
         scan_message_timeout: DF.Int
         server_url: DF.Data | None
@@ -74,8 +75,7 @@ class MailSettings(Document):
 
     def validate(self) -> None:
         if not frappe.flags.in_migrate:
-            if cint(self.provider_import_write_threads) < 1:
-                frappe.throw(_("Provider Import Write Threads must be at least 1."))
+            self.validate_provider_import_threads()
             self.validate_jmap_push_subscription_keys()
             mailroom.prepare_settings(self)
 
@@ -99,6 +99,11 @@ class MailSettings(Document):
 
         accounts = frappe.get_all("JMAP Account", pluck="name")
         enqueue_automation_sieve_rebuilds(accounts, job_id_prefix="rebuild-category-sieves")
+
+    def validate_provider_import_threads(self) -> None:
+        for field in ("provider_import_read_threads", "provider_import_write_threads"):
+            if cint(self.get(field)) < 1:
+                frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(field))))
 
     def validate_jmap_push_subscription_keys(self) -> None:
         """Validates site-level JMAP push subscription encryption keys."""

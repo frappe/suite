@@ -135,7 +135,7 @@ class TestVandelay(UnitTestCase):
         program = self.stand_in(printed=EXPORTED)
         source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
 
-        vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=60)
+        vandelay.read(source, "app-password", "/srv/archive.sqlite", threads=4, timeout=60)
 
         with open(f"{program}.command") as file:
             command = file.read().splitlines()
@@ -152,13 +152,15 @@ class TestVandelay(UnitTestCase):
         for kind in ("Maildir", "Takeout"):
             with self.subTest(kind=kind):
                 program = self.stand_in(printed=EXPORTED)
-                vandelay.read(sources.Source(kind, path="/srv/files"), "", "/srv/archive.sqlite", timeout=60)
+                vandelay.read(
+                    sources.Source(kind, path="/srv/files"), "", "/srv/archive.sqlite", threads=6, timeout=60
+                )
 
                 with open(f"{program}.command") as file:
                     command = file.read().splitlines()
                 self.assertEqual(command[:3], ["import", kind.lower(), "/srv/files"])
                 self.assertEqual(command[-1], "/srv/archive.sqlite")
-                self.assertIn("--threads=4", command)
+                self.assertIn("--threads=6", command)
                 self.assertFalse([argument for argument in command if argument.startswith("--auth")])
 
     def test_only_the_items_a_source_brings_are_written_as_many_at_once_as_asked(self) -> None:
@@ -191,7 +193,7 @@ class TestVandelay(UnitTestCase):
 
         self.stand_in(printed=EXPORTED, logged=READ_LOG)
         read = vandelay.read(
-            source, "app-password", "/srv/archive.sqlite", timeout=60, watch=heard["read"].append
+            source, "app-password", "/srv/archive.sqlite", threads=4, timeout=60, watch=heard["read"].append
         )
         self.stand_in(printed=EXPORTED, logged=WRITE_LOG)
         vandelay.write(
@@ -214,7 +216,7 @@ class TestVandelay(UnitTestCase):
         source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
 
         with self.assertRaises(subprocess.TimeoutExpired):
-            vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=0.2)
+            vandelay.read(source, "app-password", "/srv/archive.sqlite", threads=4, timeout=0.2)
 
     def test_a_step_that_logs_nothing_is_still_watched_and_stopped_when_told(self) -> None:
         self.stand_in(printed=EXPORTED, then="exec sleep 30")
@@ -225,7 +227,7 @@ class TestVandelay(UnitTestCase):
         self.addCleanup(watching.stop)
 
         with self.assertRaises(InterruptedError):
-            vandelay.count(source, "app-password", "/srv/archive.sqlite", timeout=2, watch=watch)
+            vandelay.count(source, "app-password", "/srv/archive.sqlite", threads=4, timeout=2, watch=watch)
         self.assertEqual(watch.call_args_list, [mock.call(0), mock.call(0)])
 
     def test_a_step_is_stopped_once_the_disk_holding_its_archive_fills(self) -> None:
@@ -242,7 +244,7 @@ class TestVandelay(UnitTestCase):
             mock.patch.object(disk.shutil, "disk_usage", return_value=full),
             self.assertRaises(disk.NoRoomError),
         ):
-            vandelay.read(source, "app-password", archive, timeout=2)
+            vandelay.read(source, "app-password", archive, threads=4, timeout=2)
 
     def test_a_log_line_that_cannot_be_counted_or_read_is_passed_over(self) -> None:
         logged = (
@@ -255,7 +257,9 @@ class TestVandelay(UnitTestCase):
         source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
         heard = []
 
-        read = vandelay.read(source, "app-password", "/srv/archive.sqlite", timeout=10, watch=heard.append)
+        read = vandelay.read(
+            source, "app-password", "/srv/archive.sqlite", threads=4, timeout=10, watch=heard.append
+        )
 
         self.assertEqual((read.status, heard), (0, [6]))
         self.assertIn("a folder named \ufffd\ufffd could not be read", read.output)
@@ -266,8 +270,8 @@ class TestVandelay(UnitTestCase):
         imap = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
         target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
         steps = {
-            "dav": lambda: vandelay.read(dav, "app-password", "/srv/archive.sqlite", timeout=60),
-            "imap": lambda: vandelay.read(imap, "app-password", "/srv/archive.sqlite", timeout=60),
+            "dav": lambda: vandelay.read(dav, "app-password", "/srv/archive.sqlite", threads=4, timeout=60),
+            "imap": lambda: vandelay.read(imap, "app-password", "/srv/archive.sqlite", threads=4, timeout=60),
             "write": lambda: vandelay.write(
                 target, "app-password", "/srv/archive.sqlite", objects="mailbox,email", threads=4, timeout=60
             ),
@@ -378,7 +382,7 @@ class TestVandelaySignIn(UnitTestCase):
             "--allow-cleartext",
             "--max-retries=0",
         ]
-        return vandelay.run_step(arguments, "app-password", archive, 60)
+        return vandelay.run_step(arguments, "app-password", archive, 60, threads=4)
 
     def test_only_a_server_that_refuses_the_sign_in_is_told_from_one_not_reached(self) -> None:
         with socket.create_server(("127.0.0.1", 0)) as closed:
@@ -523,7 +527,12 @@ class TestEgress(UnitTestCase):
         arguments = ["import", "caldav", f"--url=http://{outside.address}/dav/", "--auth-basic=me"]
 
         read = vandelay.run_step(
-            [*arguments, "--allow-cleartext", "--max-retries=0"], "app-password", archive, 60, is_proxied=True
+            [*arguments, "--allow-cleartext", "--max-retries=0"],
+            "app-password",
+            archive,
+            60,
+            is_proxied=True,
+            threads=4,
         )
 
         self.assertEqual(read.status, vandelay.ExitStatus.CONNECTION)

@@ -27,11 +27,16 @@ class IntegrationTestMailSettings(IntegrationTestCase):
     Use this class for testing interactions between multiple components.
     """
 
-    def test_an_import_must_write_at_least_one_message_at_a_time(self):
-        settings = frappe.get_doc("Mail Settings")
-        settings.provider_import_write_threads = 0
-        with self.assertRaisesRegex(frappe.ValidationError, "at least 1"):
-            settings.save()
+    def test_an_import_must_read_and_write_with_at_least_one_worker(self):
+        for field, label in (
+            ("provider_import_read_threads", "Provider Import Read Threads"),
+            ("provider_import_write_threads", "Provider Import Write Threads"),
+        ):
+            with self.subTest(field=field):
+                settings = frappe.get_doc("Mail Settings")
+                settings.set(field, 0)
+                with self.assertRaisesRegex(frappe.ValidationError, f"{label} must be at least 1"):
+                    settings.save()
 
     def test_turning_classification_on_or_off_rebuilds_every_automation_script(self):
         """The automation Sieve script marks mail with its category only while mail is classified,
