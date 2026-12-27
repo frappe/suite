@@ -33,7 +33,6 @@ import {
 import { currentSlide } from '@/apps/slides/stores/slide'
 import { extensions, patchEmptyParagraphs } from '@/apps/slides/stores/tiptapSetup'
 import { throttleToFrame } from '@/apps/slides/utils/helpers'
-import { sanitizeSlideHTML } from '@/apps/slides/utils/sanitizeSlideHTML'
 
 /** @type {import('vue').Ref<Editor | null>} */
 export const activeEditor = ref(null)
@@ -499,9 +498,7 @@ export const useTextEditor = () => {
       (edit) => edit.oldContent !== edit.newContent && canGrow(edit.element, edit.anchor),
     )
     const widths = measureHTMLList(
-      growing.flatMap((e) =>
-        e.oldWidth == null ? [sanitizeSlideHTML(e.oldContent), e.newContent] : [e.newContent],
-      ),
+      growing.flatMap((e) => (e.oldWidth == null ? [e.oldContent, e.newContent] : [e.newContent])),
     ).map((size) => size.elementWidth)
 
     growing.forEach((edit) => {

@@ -25,6 +25,7 @@ import { cloneObj, generateUniqueId } from '../utils/helpers'
 import { keepOrigins } from '../utils/magicMove'
 import { fileUploadHandler, getAttachmentUrl, MEDIA_UPLOAD_ENDPOINT } from '../utils/mediaUploads'
 import { getMinSizeForElement } from '../utils/resize'
+import { sanitizeSlideHTML } from '../utils/sanitizeSlideHTML'
 import { shareTableWidth } from '../utils/tableWidths'
 import { getElementDiv } from './elementRegistry'
 import { commandHistory } from './historyMeta'
@@ -402,7 +403,7 @@ const createMeasuringDiv = (html) => {
     position: 'absolute',
     visibility: 'hidden',
   })
-  tempTextElement.innerHTML = html
+  tempTextElement.innerHTML = sanitizeSlideHTML(html || '')
 
   return tempTextElement
 }
