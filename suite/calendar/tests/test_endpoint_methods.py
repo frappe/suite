@@ -1,12 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-"""Mutating Calendar endpoints accept POST only.
-
-Calendar writes go to JMAP, which a request-level rollback does not undo, so a GET
-must be refused before a handler runs. Genuinely read-only endpoints keep accepting
-GET.
-"""
+"""Mutating Calendar endpoints accept POST; read-only endpoints accept GET."""
 
 from __future__ import annotations
 

@@ -97,6 +97,37 @@ class MutatingSheetsEndpointsAcceptPostOnly(unittest.TestCase):
                 allowed = frappe.allowed_http_methods_for_whitelisted_func.get(endpoint) or ()
                 self.assertIn("GET", allowed)
 
+    def test_ai_assist_is_limited_to_thirty_requests_a_minute(self):
+        frappe.cache.delete_keys("rl:suite.sheets.api.ai_assist")
+        self.addCleanup(frappe.cache.delete_keys, "rl:suite.sheets.api.ai_assist")
+
+        missing = object()
+        previous_request = getattr(frappe.local, "request", missing)
+        previous_user = frappe.session.user
+        previous_headers = getattr(frappe.local, "response_headers", missing)
+        try:
+            frappe.local.request = SimpleNamespace(method="POST")
+            frappe.session.user = "ai-assist-limit@example.test"
+            if previous_headers is missing:
+                frappe.local.response_headers = {}
+
+            for _request in range(30):
+                with self.assertRaises(TypeError):
+                    api.ai_assist()
+
+            with self.assertRaises(frappe.RateLimitExceededError):
+                api.ai_assist()
+        finally:
+            frappe.session.user = previous_user
+            if previous_request is missing:
+                del frappe.local.request
+            else:
+                frappe.local.request = previous_request
+            if previous_headers is missing:
+                del frappe.local.response_headers
+            else:
+                frappe.local.response_headers = previous_headers
+
 
 if __name__ == "__main__":
     unittest.main()
