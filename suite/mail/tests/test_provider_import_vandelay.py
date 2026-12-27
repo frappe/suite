@@ -158,27 +158,31 @@ class TestVandelay(UnitTestCase):
                     command = file.read().splitlines()
                 self.assertEqual(command[:3], ["import", kind.lower(), "/srv/files"])
                 self.assertEqual(command[-1], "/srv/archive.sqlite")
+                self.assertIn("--threads=4", command)
                 self.assertFalse([argument for argument in command if argument.startswith("--auth")])
 
-    def test_only_the_items_a_source_brings_are_written(self) -> None:
+    def test_only_the_items_a_source_brings_are_written_as_many_at_once_as_asked(self) -> None:
         program = self.stand_in(printed=EXPORTED)
         target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
         takeout = sources.Source("Takeout", path="/srv/files")
 
-        vandelay.write(target, "app-password", "/srv/archive.sqlite", objects=takeout.objects, timeout=60)
+        vandelay.write(
+            target, "app-password", "/srv/archive.sqlite", objects=takeout.objects, threads=12, timeout=60
+        )
 
         with open(f"{program}.command") as file:
-            self.assertIn(
-                "--objects=mailbox,email,calendar,calendarevent,addressbook,contactcard",
-                file.read().splitlines(),
-            )
+            command = file.read().splitlines()
+        self.assertIn("--objects=mailbox,email,calendar,calendarevent,addressbook,contactcard", command)
+        self.assertIn("--threads=12", command)
 
     def test_a_run_that_prints_no_counts_is_not_taken_for_a_success(self) -> None:
         self.stand_in(printed="")
         target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", True)
 
         with self.assertRaises(vandelay.SummaryMissingError):
-            vandelay.write(target, "app-password", "/srv/archive.sqlite", objects="mailbox,email", timeout=60)
+            vandelay.write(
+                target, "app-password", "/srv/archive.sqlite", objects="mailbox,email", threads=4, timeout=60
+            )
 
     def test_a_step_is_followed_by_the_messages_its_log_reports_done(self) -> None:
         source = sources.Source("IMAP", "me@example.com", "imap.example.com", 993)
@@ -195,6 +199,7 @@ class TestVandelay(UnitTestCase):
             "app-password",
             "/srv/archive.sqlite",
             objects="mailbox,email",
+            threads=4,
             timeout=60,
             watch=heard["written"].append,
         )
@@ -264,7 +269,7 @@ class TestVandelay(UnitTestCase):
             "dav": lambda: vandelay.read(dav, "app-password", "/srv/archive.sqlite", timeout=60),
             "imap": lambda: vandelay.read(imap, "app-password", "/srv/archive.sqlite", timeout=60),
             "write": lambda: vandelay.write(
-                target, "app-password", "/srv/archive.sqlite", objects="mailbox,email", timeout=60
+                target, "app-password", "/srv/archive.sqlite", objects="mailbox,email", threads=4, timeout=60
             ),
         }
         heard = {}

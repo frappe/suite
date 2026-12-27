@@ -193,3 +193,5 @@ suite.mail.patches.remove_exchange_import_rate_limits
 suite.mail.patches.end_exchange_imports
 # Starting, resuming and uploading for an import from another account are rate limited.
 suite.mail.patches.add_provider_import_rate_limits
+# An import writes into an account with as many uploads at once as Mail Settings allows.
+suite.mail.patches.set_provider_import_write_threads

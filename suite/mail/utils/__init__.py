@@ -29,6 +29,7 @@ CONFIG_KEYS = [
     "max_mailing_list_participants",
     "max_message_payload_size_mb",
     "max_push_notifications",
+    "provider_import_write_threads",
     "process_pending_emails_batch_size",
     "process_pending_emails_max_batch_size",
     "scan_message_timeout",

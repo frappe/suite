@@ -6,6 +6,7 @@ import base64
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
 from jmap.push import PushKeyPair
 
 from suite.mail import mailroom
@@ -54,6 +55,7 @@ class MailSettings(Document):
         process_pending_emails_batch_size: DF.Int
         process_pending_emails_max_batch_size: DF.Int
         process_pending_emails_timeout: DF.Int
+        provider_import_write_threads: DF.Int
         scan_message_timeout: DF.Int
         server_url: DF.Data | None
         show_calendar_client_config: DF.Check
@@ -72,6 +74,8 @@ class MailSettings(Document):
 
     def validate(self) -> None:
         if not frappe.flags.in_migrate:
+            if cint(self.provider_import_write_threads) < 1:
+                frappe.throw(_("Provider Import Write Threads must be at least 1."))
             self.validate_jmap_push_subscription_keys()
             mailroom.prepare_settings(self)
 

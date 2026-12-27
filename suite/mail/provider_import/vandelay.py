@@ -51,7 +51,7 @@ BUILDS: dict[tuple[str, str], tuple[str, str]] = {
     ),
 }
 DOWNLOAD_TIMEOUT = (10, 120)
-THREADS = 4
+READ_THREADS = 4
 WATCH_EVERY = 5
 LINES_KEPT = 200
 TRACED = re.compile(r"^(IMAP|JMAP) .* -> ")
@@ -187,10 +187,12 @@ def write(
     archive: str,
     *,
     objects: str,
+    threads: int,
     timeout: float,
     watch: Callable[[int], None] | None = None,
 ) -> Run:
-    """Writes the ``objects`` of ``archive`` into ``target``, skipping what is there.
+    """Writes the ``objects`` of ``archive`` into ``target``, skipping what is there, uploading
+    ``threads`` messages at once.
 
     ``watch`` hears how many messages this run has copied so far, every few seconds and at the end.
     """
@@ -205,7 +207,7 @@ def write(
     ]
     if not target.verify_ssl:
         arguments.append("--allow-invalid-certs")
-    return run_step(arguments, password, archive, timeout, count_uploaded, watch)
+    return run_step(arguments, password, archive, timeout, count_uploaded, watch, threads=threads)
 
 
 def count_fetched(line: str) -> int:
@@ -232,6 +234,7 @@ def run_step(
     watch: Callable[[int], None] | None = None,
     *,
     is_proxied: bool = False,
+    threads: int = READ_THREADS,
 ) -> Run:
     """Runs one step with the password in its environment, where no other process can list it.
 
@@ -244,7 +247,7 @@ def run_step(
     more when it has ended: a disk that fills then does not fail a step that already ended.
     """
 
-    command = [get_binary(), *arguments, "--color=never", f"--threads={THREADS}", archive]
+    command = [get_binary(), *arguments, "--color=never", f"--threads={threads}", archive]
     deadline = time.monotonic() + timeout
     log = Log(count)
     environment = {**os.environ, "VANDELAY_PASSWORD": password}

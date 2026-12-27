@@ -18,7 +18,7 @@ from frappe.utils.password import set_encrypted_password
 from redis.exceptions import ConnectionError as RedisConnectionError
 from rq.job import JobStatus
 
-from suite.mail import provider_import
+from suite.mail import jmap, provider_import
 from suite.mail.provider_import import (
     archives,
     disk,
@@ -120,6 +120,9 @@ class TestProviderImport(IntegrationTestCase):
         self.count = self.patch(vandelay, "count", return_value=counted())
         self.read = self.patch(vandelay, "read", side_effect=self.keep_an_archive)
         self.write = self.patch(vandelay, "write", return_value=finished())
+        self.mail_server = mock.Mock()
+        self.mail_server.capabilities.limits.max_concurrent_upload = 40
+        self.patch(jmap, "get_jmap_client", return_value=self.mail_server)
         self.enqueue = self.patch(transfer, "enqueue")
         self.jobs: dict[str, JobStatus] = {}
         self.patch(background_jobs, "get_job", side_effect=self.get_job)
@@ -240,6 +243,23 @@ class TestProviderImport(IntegrationTestCase):
         self.assertFalse(frappe.get_doc(DOCTYPE, name).password)
         self.assertFalse(os.path.exists(holdings.get_directory(name)))
 
+    def test_an_import_writes_as_many_messages_at_once_as_mail_settings_and_the_server_allow(self) -> None:
+        kept = frappe.db.get_single_value("Mail Settings", "provider_import_write_threads")
+        self.addCleanup(self.set_write_threads, kept)
+        for setting, allowed, expected in ((16, 40, 16), (16, 4, 4), (2, 40, 2)):
+            with self.subTest(setting=setting, allowed=allowed):
+                self.set_write_threads(setting)
+                self.mail_server.capabilities.limits.max_concurrent_upload = allowed
+
+                provider_import.run(self.start())
+
+                self.assertEqual(self.write.call_args.kwargs["threads"], expected)
+
+    def set_write_threads(self, threads: int) -> None:
+        frappe.db.set_single_value("Mail Settings", "provider_import_write_threads", threads)
+        frappe.clear_document_cache("Mail Settings")
+        frappe.local.request_cache.clear()
+
     def test_the_import_screen_says_what_can_be_imported_and_from_where(self) -> None:
         offered = {
             option["source"]: option for option in provider_import.get_imports(OWNER, ACCOUNT)["sources"]
@@ -264,7 +284,9 @@ class TestProviderImport(IntegrationTestCase):
             seen["reading"] = self.row(name)
             return finished(created=4)
 
-        def write_three_of_five(target, password, archive, *, objects, timeout, watch) -> vandelay.Run:
+        def write_three_of_five(
+            target, password, archive, *, objects, threads, timeout, watch
+        ) -> vandelay.Run:
             seen["read"] = self.row(name)
             watch(3)
             seen["copying"] = self.row(name)
@@ -330,7 +352,7 @@ class TestProviderImport(IntegrationTestCase):
             seen["reading"] = self.row(name)
             return finished(created=3)
 
-        def write_the_archive(target, password, archive, *, objects, timeout, watch) -> vandelay.Run:
+        def write_the_archive(target, password, archive, *, objects, threads, timeout, watch) -> vandelay.Run:
             seen["read"] = self.row(name)
             return finished(created=4)
 
@@ -792,7 +814,7 @@ class TestProviderImport(IntegrationTestCase):
     def test_an_import_cancelled_as_its_step_fails_stays_cancelled(self) -> None:
         name = self.start()
 
-        def cancel_then_fail(target, password, archive, *, objects, timeout, watch) -> vandelay.Run:
+        def cancel_then_fail(target, password, archive, *, objects, threads, timeout, watch) -> vandelay.Run:
             provider_import.cancel(user=OWNER, name=name)
             raise RuntimeError("the step broke as it was stopped")
 
@@ -943,7 +965,7 @@ class TestProviderImport(IntegrationTestCase):
                     return without_mail(**read)
 
                 def write_items(
-                    target, password, archive, *, objects, timeout, watch, name=name, written=written
+                    target, password, archive, *, objects, threads, timeout, watch, name=name, written=written
                 ):
                     watch(0)
                     seen["copying"] = self.row(name)
@@ -979,7 +1001,7 @@ class TestProviderImport(IntegrationTestCase):
             seen["arguments"] = source.arguments
             return self.keep_an_archive(source, password, archive, timeout=timeout, watch=watch)
 
-        def write_some(target, password, archive, *, objects, timeout, watch) -> vandelay.Run:
+        def write_some(target, password, archive, *, objects, threads, timeout, watch) -> vandelay.Run:
             seen["found"] = self.row(name)["messages_found"]
             watch(2)
             seen["copying"] = self.row(name)

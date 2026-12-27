@@ -8,7 +8,11 @@ import os
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.mail.patches import add_provider_import_rate_limits, end_exchange_imports
+from suite.mail.patches import (
+    add_provider_import_rate_limits,
+    end_exchange_imports,
+    set_provider_import_write_threads,
+)
 
 LIMITED = {
     "suite.mail.http.provider_imports.start_provider_import": 10,
@@ -35,6 +39,17 @@ class TestProviderImportPatches(IntegrationTestCase):
 
         self.assertEqual(self.limits(), {path: (limit, 3600, 0) for path, limit in LIMITED.items()})
         self.assertEqual(frappe.db.count("Rate Limit", {"method_path": ["in", list(LIMITED)]}), 4)
+
+    def test_an_existing_site_gets_the_default_write_threads_and_keeps_its_own(self) -> None:
+        field = "provider_import_write_threads"
+        frappe.db.delete("Singles", {"doctype": "Mail Settings", "field": field})
+
+        set_provider_import_write_threads.execute()
+        self.assertEqual(frappe.db.get_single_value("Mail Settings", field), 16)
+
+        frappe.db.set_single_value("Mail Settings", field, 7)
+        set_provider_import_write_threads.execute()
+        self.assertEqual(frappe.db.get_single_value("Mail Settings", field), 7)
 
     def test_exchange_imports_left_behind_are_ended_and_their_files_deleted(self) -> None:
         made = []
