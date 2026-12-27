@@ -35,7 +35,8 @@ def execute() -> None:
 
 
 def update_sessions(user: str) -> None:
-    """Store the new type in the user's sessions, which copied it at sign-in. Desk and realtime read the copy."""
+    """Store the new type in the user's sessions, which copied it at sign-in. Desk and realtime read the copy.
+    A session whose data can't be read signs nobody in, so it stays as it is."""
     sessions = frappe.qb.DocType("Sessions")
     for sid, stored in (
         frappe.qb.from_(sessions)
@@ -43,7 +44,9 @@ def update_sessions(user: str) -> None:
         .where(sessions.user == user)
         .run()
     ):
-        data = frappe.parse_json(stored or "{}")
+        data = read_session(stored)
+        if data is None:
+            continue
         data["user_type"] = "System User"
         frappe.qb.update(sessions).set(sessions.sessiondata, frappe.as_json(data, indent=None)).where(
             sessions.sid == sid
@@ -51,3 +54,12 @@ def update_sessions(user: str) -> None:
         if cached := frappe.cache.hget("session", sid):
             cached["user_type"] = "System User"
             frappe.cache.hset("session", sid, cached)
+
+
+def read_session(stored: str | None) -> dict | None:
+    """Answer a session's stored data, or None when it is not a JSON object."""
+    try:
+        data = frappe.parse_json(stored or "{}")
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
