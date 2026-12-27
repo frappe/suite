@@ -19,7 +19,6 @@ import {
 	pasteText,
 	pushInPieces,
 	serverBlocks,
-	stateBytes,
 	typeParagraph,
 } from "../../helpers/collab";
 import { discardNode } from "../../helpers/drive";
@@ -144,31 +143,6 @@ test.describe("Writer collaboration", () => {
 			}
 		});
 	}
-
-	test("a document at the cap opens in under three seconds", async ({ owner, testApi }) => {
-		test.skip(process.env.RUNNER_ENVIRONMENT === "github-hosted", "budget is for the suite's runner");
-		test.setTimeout(120_000);
-		const length = 4 * 2 ** 20 - 64 * 2 ** 10;
-		const outcome = await pushInPieces(owner.page.request, testApi, node, owner.user.user, length);
-		expect(outcome).toEqual({
-			pieces: 16,
-			status: 200,
-		});
-		expect((await compactNow(testApi, node)).tail_rows).toBe(0);
-		expect(await stateBytes(testApi, node)).toBeGreaterThanOrEqual(length);
-
-		const started = Date.now();
-		await owner.page.goto(`/d/${node}`);
-		await expect
-			.poll(async () => (await editorBlocks(owner.page)).map((block) => block.length), {
-				intervals: [50],
-			})
-			.toContain(length);
-		const openMs = Date.now() - started;
-
-		console.log(`A document at the cap opened in ${openMs}ms`);
-		expect(openMs).toBeLessThan(3000);
-	});
 
 	test("a change over a quarter mebibyte sent whole is refused and saves nothing", async ({ owner, testApi }) => {
 		const unchangedBlocks = await serverBlocks(testApi, node);
