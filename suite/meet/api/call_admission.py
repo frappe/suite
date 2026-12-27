@@ -33,9 +33,14 @@ def admit(
     lock: bool = False,
 ) -> Admission:
     _redact_guest_proof_from_request()
-    room = media.room_doc(meeting_id, lock=lock)
+    room = media.room_doc(meeting_id)
     call = media.current_call(room, call_id)
     user, lease, _ = media.admitted_connection(room, call, connection_id, guest_id, guest_session_token)
+    if lock:
+        frappe.db.rollback()
+        room = media.room_doc(meeting_id, lock=True)
+        call = media.current_call(room, call_id)
+        user, lease, _ = media.admitted_connection(room, call, connection_id, guest_id, guest_session_token)
     name = lease.guest_name if lease else frappe.get_cached_value("User", user, "full_name") or user
     history = media.chat_history_for(room, call, lease)
     participant = media_route.subject(user)

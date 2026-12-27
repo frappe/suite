@@ -73,14 +73,20 @@ def dynamic_rate_limit() -> callable:
                 return fn(*args, **kwargs)
 
             request_ip = frappe.local.request_ip
-            wrapped_fn = fn
+            matched: list[dict] = []
+            saved_keys: dict[str, str] = {}
 
             for rl in rate_limits:
                 if rl["ignore_in_developer_mode"] and frappe.conf.developer_mode:
                     continue
 
-                if rl["value"] and frappe.form_dict.get(rl["key"]) != rl["value"]:
-                    continue
+                rl_key = rl["key"]
+                raw_value = frappe.form_dict.get(rl_key) if rl_key else None
+                if rl["value"]:
+                    candidate = raw_value.strip().lower() if isinstance(raw_value, str) else raw_value
+                    expected = rl["value"].strip().lower() if isinstance(rl["value"], str) else rl["value"]
+                    if candidate != expected:
+                        continue
 
                 if request_ip:
                     if _ip_matches(request_ip, rl["allowed_ips"]):
@@ -93,20 +99,44 @@ def dynamic_rate_limit() -> callable:
                             frappe.RateLimitExceededError,
                         )
 
+                if rl_key and rl_key not in saved_keys and isinstance(raw_value, str):
+                    saved_keys[rl_key] = raw_value
+                matched.append(rl)
+
+            if saved_keys:
+                original_fn = fn
+
+                @wraps(fn)
+                def restore_and_call(*inner_args, **inner_kwargs):
+                    for key_name, original_value in saved_keys.items():
+                        frappe.form_dict[key_name] = original_value
+                    return original_fn(*inner_args, **inner_kwargs)
+
+                wrapped_fn = restore_and_call
+            else:
+                wrapped_fn = fn
+
+            for rl in matched:
+                rl_key = rl["key"]
                 wrapped_fn = rate_limit(
-                    key=rl["key"],
+                    key=rl_key,
                     limit=rl["limit"],
                     seconds=rl["seconds"],
                     methods=rl["methods"],
                     ip_based=rl["ip_based"],
-                    user_based=not rl["key"] and not rl["ip_based"],
+                    endpoint=method_path,
+                    user_based=not rl_key and not rl["ip_based"],
                 )(wrapped_fn)
 
             previous_cmd = frappe.form_dict.cmd
             frappe.form_dict.cmd = method_path
+            for key_name, original_value in saved_keys.items():
+                frappe.form_dict[key_name] = original_value.strip().lower()
             try:
                 return wrapped_fn(*args, **kwargs)
             finally:
+                for key_name, original_value in saved_keys.items():
+                    frappe.form_dict[key_name] = original_value
                 frappe.form_dict.cmd = previous_cmd
 
         wrapper._is_dynamic_rate_limited = True

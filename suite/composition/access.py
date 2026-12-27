@@ -305,6 +305,15 @@ def on_social_login(user: str, provider: str | None = None, claims: dict | None 
     frappe.flags.suite_first_factor = "social_login"
 
 
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=get_login_with_email_link_ratelimit, seconds=60 * 60)
+def send_login_link(email: str, redirect_to: str | None = None) -> None:
+    """Gate Frappe's direct email login-link endpoint behind Suite's mailbox policy."""
+    security.send_email_login_link(
+        email, redirect_to=redirect_to, hosts_mailboxes=mail.is_directory_configured()
+    )
+
+
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=get_login_with_email_link_ratelimit, seconds=60 * 60)
 def login_via_key(key: str) -> None:

@@ -74,6 +74,7 @@ from suite.composition.http import ORIGINAL_PATH
 EMBED_FRAME_ANCESTORS_KEY = "embed_frame_ancestors"
 ORIGIN = re.compile(r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*(?::[0-9]{1,5})?")
 EMBEDDABLE_ROOTS = ("/drive", "/d", "/api/method", "/api/suite/drive")
+NON_EMBEDDABLE_PREFIXES = ("/api/method/frappe.", "/api/method/login", "/api/method/logout")
 DESK_ROOTS = ("/app", "/desk")
 POLICY_TYPES = frozenset(
     ("text/html", "application/xhtml+xml", "image/svg+xml", "text/javascript", "application/javascript")
@@ -117,7 +118,11 @@ def apply_security_headers(request: Request, response: Response | None) -> None:
 
     path = request.environ.get(ORIGINAL_PATH, request.path)
     origins = _embed_frame_ancestors()
-    embeddable = bool(origins) and (_within(path, EMBEDDABLE_ROOTS) or _is_drive_pdf(path, response))
+    embeddable = (
+        bool(origins)
+        and not _blocked_embed(path)
+        and (_within(path, EMBEDDABLE_ROOTS) or _is_drive_pdf(path, response))
+    )
     if not embeddable:
         _default("X-Frame-Options", "SAMEORIGIN", response, pending)
     if owns_framing:
@@ -182,6 +187,10 @@ def _is_secure(request: Request) -> bool:
 
 def _within(path: str, roots: tuple[str, ...]) -> bool:
     return any(path == root or path.startswith(f"{root}/") for root in roots)
+
+
+def _blocked_embed(path: str) -> bool:
+    return any(path == prefix or path.startswith(prefix) for prefix in NON_EMBEDDABLE_PREFIXES)
 
 
 def _present(name: str, response: Response, pending: Headers) -> bool:

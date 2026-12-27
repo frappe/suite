@@ -183,6 +183,7 @@ has_permission = {
 
 override_whitelisted_methods = {
     "frappe.www.login.login_via_key": "suite.composition.access.login_via_key",
+    "frappe.www.login.send_login_link": "suite.composition.access.send_login_link",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
     "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",

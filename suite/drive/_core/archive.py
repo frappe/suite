@@ -6,6 +6,7 @@ import tempfile
 import zipfile
 from contextlib import closing
 from typing import IO
+from urllib.parse import urlparse
 
 import frappe
 from frappe import _
@@ -77,7 +78,13 @@ def _document(principals: Principals, row: frappe._dict) -> tuple[IO[bytes], str
 
 
 def _shortcut(url: str | None) -> IO[bytes]:
-    return io.BytesIO(f"[InternetShortcut]\nURL={url or ''}\n".encode())
+    cleaned = (url or "").replace("\r", "").replace("\n", "").strip()
+    try:
+        parsed = urlparse(cleaned)
+        safe_url = cleaned if parsed.scheme.lower() in ("http", "https") and parsed.hostname else ""
+    except ValueError:
+        safe_url = ""
+    return io.BytesIO(f"[InternetShortcut]\nURL={safe_url}\n".encode())
 
 
 def _file_blobs(members: list[frappe._dict]) -> dict[str, frappe._dict]:

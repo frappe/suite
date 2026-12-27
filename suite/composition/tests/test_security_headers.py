@@ -334,6 +334,16 @@ class TestSecurityHeaders(UnitTestCase):
                 reported = directives(headers["Content-Security-Policy-Report-Only"])
                 self.assertEqual(reported["connect-src"], connect)
 
+    def test_oauth_and_frappe_methods_stay_site_only_when_embed_origins_are_configured(self):
+        self.embed()
+        for path in (
+            "/api/method/frappe.integrations.oauth2.authorize",
+            "/api/method/login",
+            "/api/method/logout",
+        ):
+            with self.subTest(path=path):
+                self.assertSiteOnly(self.answer(path).headers)
+
 
 class TestSecurityHeadersOnTheWire(IntegrationTestCase):
     def test_an_api_answer_leaves_frappe_with_the_site_headers_and_the_default_frame_policy(self):

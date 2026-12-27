@@ -15,6 +15,8 @@ saved through the call its editor makes.
 """
 
 import json
+import unittest
+from unittest.mock import patch
 from urllib.parse import quote
 
 import frappe
@@ -23,6 +25,7 @@ from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
 
 from suite import drive
+from suite.drive import framework as drive_framework
 from suite.drive._core import content
 from suite.drive._core.access import grant
 from suite.drive._core.nodes import purge, update
@@ -110,3 +113,31 @@ class TestShareLinkOpensContentDocuments(IntegrationTestCase):
         for doctype in ("Sheet", "Presentation"):
             with self.subTest(doctype):
                 self.assertIn(self._open(doctype, code).status_code, REFUSED)
+
+
+class TestDriveWriteIsolation(unittest.TestCase):
+    def test_isolate_drive_writes_covers_v2_v1_and_unversioned_method_mounts(self):
+        cases = (
+            ("POST", "/api/v2/method/suite.drive.http.routes.download_start", True),
+            ("POST", "/api/v1/method/suite.drive.http.routes.download_start", True),
+            ("POST", "/api/method/suite.drive.http.routes.download_start", True),
+            ("GET", "/api/v2/method/suite.drive.http.routes.download_start", False),
+            ("POST", "/api/v1/method/suite.mail.api.mail.send", False),
+        )
+        missing = object()
+        previous = getattr(frappe.local, "request", missing)
+        try:
+            for method, path, expected in cases:
+                with (
+                    self.subTest(method=method, path=path),
+                    patch.object(drive_framework, "begin_drive_write") as begin_write,
+                ):
+                    frappe.local.request = frappe._dict(method=method, path=path)
+                    drive_framework.isolate_drive_writes()
+                    self.assertEqual(begin_write.call_count, int(expected))
+        finally:
+            if previous is missing:
+                if hasattr(frappe.local, "request"):
+                    delattr(frappe.local, "request")
+            else:
+                frappe.local.request = previous

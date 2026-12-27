@@ -489,7 +489,7 @@ def edit_comment(principals: Principals, comment: str, text: str) -> frappe._dic
     try:
         lock_tree_to_share(principals, _comment(comment).node, text)
         comment_row, node = _locked_comment(comment)
-        via_link = require(node, READ, principals)
+        via_link = require(node, COMMENT if principals.user == "Guest" else READ, principals)
         _require_document(node)
         _require_active(node)
         _require_author(principals, comment_row, via_link)
@@ -540,7 +540,7 @@ def delete_comment(principals: Principals, comment: str) -> None:
     frappe.db.savepoint(savepoint)
     try:
         comment_row, node = _locked_comment(comment)
-        via_link = require(node, READ, principals)
+        via_link = require(node, COMMENT if principals.user == "Guest" else READ, principals)
         _require_document(node)
         _require_active(node)
         if not can_share(node, principals):

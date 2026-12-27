@@ -64,6 +64,14 @@ class TestLocalSignup(IntegrationTestCase):
     def test_an_address_elsewhere_or_a_site_that_is_closed_invites_nobody(self):
         with self.open_signup("elsewhere.test"), self.set_user("Guest"):
             self.assertRaisesRegex(BadRequest, "not open to this email", signup_post, self.email)
+        with self.open_signup(), self.set_user("Guest"):
+            for bad in (
+                f"attacker@evil.test,{self.email}",
+                f"attacker@evil.test\n{self.email}",
+                f"Attacker <{self.email}>",
+            ):
+                with self.subTest(email=bad):
+                    self.assertRaises(BadRequest, signup_post, bad)
         with self.set_user("Guest"):
             self.assertRaisesRegex(BadRequest, "Signup is disabled", signup_post, self.email)
         with self.open_signup(), self.set_user("Guest"):

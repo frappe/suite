@@ -227,6 +227,8 @@ def current(
 ) -> ContentShare | None:
     """Answer the share on the stage, with its token, to an admitted participant."""
     _redact_guest_proof_from_request()
+    if not frappe.db.exists("Meet Room", meeting_id):
+        frappe.throw(_("You are not in this meeting"), frappe.PermissionError)
     room = frappe.get_doc("Meet Room", meeting_id)
     _participant(room, guest_id, guest_session_token)
     active = _active(room.name)
@@ -307,7 +309,7 @@ def _participant(room: MeetRoom, guest_id: str | None, guest_session_token: str 
     if frappe.session.user != "Guest":
         return _signed_in_participant(room)
     if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
-        frappe.throw(_("Guests can't join this meeting"), frappe.PermissionError)
+        frappe.throw(_("You are not in this meeting"), frappe.PermissionError)
     lease = guest_access.authorize(room.name, guest_id or "", guest_session_token, statuses={"admitted"})
     return lease.guest_id
 
