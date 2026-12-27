@@ -109,6 +109,23 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
 
         self.assertEqual(frappe.cache.hget("session", sid), {"user": member, "user_type": "System User"})
 
+    def test_a_session_that_cannot_be_read_does_not_stop_the_others(self) -> None:
+        damaged = ["{'user_type': 'Website User'}", '{"user_type": "Web', "[]", "null"]
+        member = make_user(sessions=len(damaged) + 1)
+        table = frappe.qb.DocType("Sessions")
+        sids = frappe.qb.from_(table).select(table.sid).where(table.user == member).run(pluck=True)
+        for sid, stored in zip(sids, damaged, strict=False):
+            frappe.qb.update(table).set(table.sessiondata, stored).where(table.sid == sid).run()
+
+        execute()
+
+        self.assertEqual(user_type(member), "System User")
+        kept = frappe.qb.from_(table).select(table.sessiondata).where(table.user == member).run(pluck=True)
+        self.assertCountEqual([row for row in kept if row in damaged], damaged)
+        self.assertEqual(
+            [json.loads(row)["user_type"] for row in kept if row not in damaged], ["System User"]
+        )
+
     def test_retry_finishes_a_run_that_died_between_users(self) -> None:
         members = [make_user(sessions=1) for _ in range(2)]
 
