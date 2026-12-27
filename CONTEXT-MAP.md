@@ -36,6 +36,9 @@ Not charted yet: Writer, Sheets, Slides, Calendar, Suite Core.
   Recording Session runs, and counts as that root's usage.
 - **Mail → Drive**: compose attachments land in one Drive folder that all
   users may add to, and stay there.
+- **Mail → Calendar**: an import from another account, which Mail owns, also brings calendars and
+  events, writing them into the person's account on the mail server where Calendar reads them.
+  Calendar keeps its own export, which Mail lists with its own on the Imports and exports page.
 - **Calendar → Meet**: a scheduled event's remaining time sets the Recording
   Estimate shown before a Recording Session starts.
 - **Suite Core → Mail**: Core routes first-party notifications through Mail's Suite Cloud provider

@@ -39,14 +39,14 @@ function showPage() {
   app = createApp({
     render: () => [
       h(SettingsDialogRow, {
-        title: 'Import',
-        action: 'Import',
-        section: 'mail.import-export.import',
+        title: 'Rules',
+        action: 'Edit',
+        section: 'mail.advanced.rules',
       }),
       h(SettingsDialogRow, {
-        title: 'Export',
-        action: 'Export',
-        section: 'mail.import-export.export',
+        title: 'Client setup',
+        action: 'Show',
+        section: 'mail.advanced.client-setup',
       }),
     ],
   })
@@ -62,29 +62,29 @@ beforeEach(() => {
 afterEach(() => app.unmount())
 
 it('opens the dialog of the section Settings was opened on, and no other', () => {
-  openSettings('mail.import-export', 'export')
-  expect(showPage()()).toEqual(['Export'])
+  openSettings('mail.advanced', 'client-setup')
+  expect(showPage()()).toEqual(['Client setup'])
 })
 it('opens a section asked for while its page is showing', async () => {
   const opened = showPage()
   expect(opened()).toEqual([])
-  openSettings('mail.import-export', 'import')
+  openSettings('mail.advanced', 'rules')
   await nextTick()
-  expect(opened()).toEqual(['Import'])
+  expect(opened()).toEqual(['Rules'])
 })
 it('opens a section once: its page shown again later stays closed', () => {
-  openSettings('mail.import-export', 'export')
+  openSettings('mail.advanced', 'client-setup')
   showPage()
   app.unmount()
   expect(showPage()()).toEqual([])
 })
 it('leaves closed the section of the same name on another tab', () => {
-  openSettings('calendar.advanced', 'import')
+  openSettings('calendar.advanced', 'client-setup')
   expect(showPage()()).toEqual([])
 })
 it('opens no section when Settings is opened on a tab alone', () => {
-  openSettings('mail.import-export', 'import')
-  openSettings('mail.import-export')
+  openSettings('mail.advanced', 'rules')
+  openSettings('mail.advanced')
   expect(showPage()()).toEqual([])
 })
 

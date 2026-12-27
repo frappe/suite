@@ -14,8 +14,6 @@ vi.mock('@/platform/session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/platform/session')>()),
   useSession: () => ({ user: { value: { is_mail_directory_configured: state.directory } } }),
 }))
-vi.mock('./ImportSettings.vue', () => ({ default: { render: () => null } }))
-vi.mock('./ExportSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/api', () => ({
   api: { mail: { calendar: { clientConfig: { id: 'client_config' } } } },
   useQuery: () => reactive({ data: state.config }),
@@ -74,8 +72,8 @@ afterEach(() => app.unmount())
 it('leaves out Calendar client setup on a site with no CalDAV server', () => {
   const root = mount()
   expect(root.textContent).not.toContain('Calendar client setup')
-  expect(root.textContent).toContain('Import')
-  expect(root.textContent).toContain('Export')
+  expect(root.textContent).not.toContain('Import')
+  expect(root.textContent).not.toContain('Export')
 })
 it('shows the CalDAV details once Calendar client setup is opened', async () => {
   state.config = {
@@ -116,12 +114,11 @@ it('asks for the mail account password where the site has no Mailroom', () => {
   expect(dialog.textContent).toContain('Use your mail account password for authentication.')
   expect(dialog.textContent).not.toContain('app password')
 })
-it.each([
-  ['import', 'Import'],
-  ['export', 'Export'],
-  ['client-setup', 'Calendar client setup'],
-] as const)('opens %s when Settings is opened on it', (section, title) => {
-  state.config = { server_url: 'https://dav.example.com', calendar_url: '', username: '' }
-  openSettings('calendar.advanced', section)
-  expect(mount().querySelector('dialog')?.getAttribute('aria-label')).toBe(title)
-})
+it.each([['client-setup', 'Calendar client setup']] as const)(
+  'opens %s when Settings is opened on it',
+  (section, title) => {
+    state.config = { server_url: 'https://dav.example.com', calendar_url: '', username: '' }
+    openSettings('calendar.advanced', section)
+    expect(mount().querySelector('dialog')?.getAttribute('aria-label')).toBe(title)
+  },
+)

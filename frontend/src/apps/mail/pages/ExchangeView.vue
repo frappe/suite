@@ -62,7 +62,11 @@ import CopyCode from '@/apps/mail/components/CopyCode.vue'
 import type { UserResource } from '@/apps/mail/types'
 import { formatBytes, getTheme, raiseError } from '@/apps/mail/utils'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
-import { EXCHANGE_KINDS, type ExchangeKind } from '@/apps/mail/utils/exchangeKinds'
+import {
+  EXCHANGE_KINDS,
+  exportHistoryRoute,
+  type ExchangeKind,
+} from '@/apps/mail/utils/exchangeKinds'
 import { DashboardSkeletonText } from '@/platform/dashboard'
 
 const { id, kind } = defineProps<{ id: string; kind: ExchangeKind }>()
@@ -83,14 +87,13 @@ watch(
     else if (status === 'success' && !data?.operation)
       raiseError(__('This exchange was not found.'))
     else return
-    router.replace({ name: kindOf.value.listRoute })
+    router.replace(exportHistoryRoute(kind))
   },
 )
 
 const operationDetails = computed(() => {
   const data = exchange.data
-  const format = data?.operation === 'Import' ? data.import_format : data?.export_format
-  return `${(format ?? '').toUpperCase()} · ${formatSystemDateTime(data?.started_at, 'MMM D, YYYY [at] h:mm A')}`
+  return `${(data?.export_format ?? '').toUpperCase()} · ${formatSystemDateTime(data?.started_at, 'MMM D, YYYY [at] h:mm A')}`
 })
 
 const attachment = useQuery(api.mail.exchanges.attachment, () => ({
@@ -106,14 +109,8 @@ const dropdownOptions = computed(() => [
   },
 ])
 
-const breadcrumbs = computed(() => {
-  const operation = exchange.data?.operation
-  return [
-    {
-      label: kindOf.value.listLabel(),
-      route: { name: kindOf.value.listRoute, query: operation ? { operation } : {} },
-    },
-    { label: id },
-  ]
-})
+const breadcrumbs = computed(() => [
+  { label: __('Imports and exports'), route: exportHistoryRoute(kind) },
+  { label: id },
+])
 </script>

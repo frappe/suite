@@ -34,9 +34,7 @@ class MailSettings(Document):
         enable_jmap_push_encryption: DF.Check
         exchange_export_batch_size: DF.Int
         exchange_export_timeout: DF.Int
-        exchange_import_timeout: DF.Int
         exchange_max_export: DF.Int
-        exchange_max_import: DF.Int
         expand_mailing_list_participants: DF.Check
         jmap_push_auth: DF.Password | None
         jmap_push_p256dh: DF.Data | None

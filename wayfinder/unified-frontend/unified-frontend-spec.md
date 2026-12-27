@@ -1073,8 +1073,7 @@ behavior comes from [Drive §5], [Drive §8], [Drive §9.5] and [Drive §11].
 - No other product needs a browser upload queue. Mail posts whole files to
   its own endpoint. Meet recordings arrive from the recorder. Slides images
   and the workspace logo use frappe-ui `<FileUploader>` [T007].
-- `utils/useChunkedUpload.ts` stays legacy debt. It is not a platform module
-  [T013].
+- Mail's provider-import archive upload, `apps/mail/client/providerImportUpload.ts`, sends an archive in sequential chunks through generated references and resends a chunk lost in transit. It is a Mail workflow, not a platform module or an upload queue [T013].
 
 ### 6.2 Chunks, lifetime and resume
 

@@ -1,60 +1,60 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick } from 'vue'
+import { createApp, defineComponent, h, reactive, type Component } from 'vue'
 
-import { requireTestElement } from '@/platform/testing/dom'
+import { translate } from '@/platform/translation'
 
-import ExportSettings from './ExportSettings.vue'
+import ContactsExportSettings from './ContactsExportSettings.vue'
+import MailExportSettings from './MailExportSettings.vue'
 
-type Tab = { label: string; value: string }
-vi.mock('frappe-ui', () => ({
-  TabButtons: defineComponent(
-    (props: { options?: Tab[] }, { emit }) =>
-      () =>
-        props.options?.map((tab) =>
-          h('button', { onClick: () => emit('update:modelValue', tab.value) }, tab.label),
-        ),
-    { props: ['options'], emits: ['update:modelValue'] },
-  ),
+vi.mock('@/apps/mail/socket', () => ({ useMailSocket: () => ({ on: vi.fn(), off: vi.fn() }) }))
+vi.mock('@/apps/mail/stores/user', () => ({
+  userStore: () => ({
+    accountId: 'personal',
+    mailboxes: { data: [] },
+    userResource: { data: { name: 'leo@example.com' } },
+  }),
 }))
-function form(name: string) {
+vi.mock('@/api', async () => {
+  const { api } = await import('@/apps/mail/client/generated')
+  const { fakeMutation } = await import('@/platform/testing/mutations')
   return {
-    default: defineComponent({
-      props: { isActive: Boolean },
-      setup: (props) => () => h('form', { 'data-form': name, 'data-active': props.isActive }),
+    api: { mail: api },
+    useQuery: () => reactive({ data: undefined, isFetching: false, error: null }),
+    useMutation: () => fakeMutation(vi.fn(), vi.fn()),
+  }
+})
+vi.mock('frappe-ui', () => {
+  const slot = { template: '<div><slot /></div>' }
+  return {
+    Alert: slot,
+    ErrorMessage: slot,
+    FormControl: slot,
+    SettingsRow: slot,
+    Switch: slot,
+    Button: defineComponent({
+      props: { label: { type: String, default: '' }, href: { type: String, default: undefined } },
+      setup: (props) => () => h(props.href ? 'a' : 'button', { href: props.href }, props.label),
     }),
   }
-}
-
-vi.mock('./MailExportSettings.vue', () => form('mail'))
-vi.mock('./ContactsExportSettings.vue', () => form('contacts'))
+})
 
 let app: ReturnType<typeof createApp>
-function mount() {
-  const root = document.createElement('div')
-  app = createApp(ExportSettings)
-  app.config.globalProperties.__ = (text: string) => text
-  app.mount(root)
-  return root
-}
-
-function active(root: HTMLElement) {
-  return Array.from(root.querySelectorAll<HTMLElement>('[data-active="true"]')).map(
-    (shown) => shown.dataset.form,
-  )
-}
-
 afterEach(() => app.unmount())
 
-it('gives the dialog the buttons of the tab on show, and of no other', async () => {
-  window.__ = (text: string) => text
-  const root = mount()
-  expect(root.querySelectorAll('form')).toHaveLength(2)
-  expect(active(root)).toEqual(['mail'])
+it.each([
+  ['mail', MailExportSettings, '/mail/imports-exports?tab=export&kind=mail'],
+  ['contacts', ContactsExportSettings, '/mail/imports-exports?tab=export&kind=contacts'],
+] satisfies [string, Component, string][])(
+  'the %s export form links to the history of exports of its kind',
+  (_kind, form, href) => {
+    const root = document.createElement('div')
+    app = createApp({ render: () => h(form) })
+    app.config.globalProperties.__ = translate
+    app.mount(root)
 
-  const contacts = Array.from(root.querySelectorAll('button')).find(
-    (button) => button.textContent === 'Contacts',
-  )
-  requireTestElement(contacts, HTMLButtonElement).click()
-  await nextTick()
-  expect(active(root)).toEqual(['contacts'])
-})
+    const history = Array.from(root.querySelectorAll('a')).find(
+      (link) => link.textContent === 'View history',
+    )
+    expect(history?.getAttribute('href')).toBe(href)
+  },
+)

@@ -8,9 +8,7 @@ from frappe import _
 from suite.composition.http import Route
 from suite.mail.api.account import (
     create_contacts_export,
-    create_contacts_import,
     create_mail_export,
-    create_mail_import,
     get_calendar_client_config,
     get_identities,
     get_mail_client_config,
@@ -218,7 +216,6 @@ from suite.mail.http.calendar import (
     add_participant_identity,
     bulk_delete,
     create_calendar_export,
-    create_calendar_import,
     get_value,
     update_participant_identity,
 )
@@ -255,6 +252,16 @@ from suite.mail.http.preferences import (
     update_credentials,
     update_preferences,
     update_regional_preferences,
+)
+from suite.mail.http.provider_imports import ROUTES as PROVIDER_IMPORT_ROUTES
+from suite.mail.http.provider_imports import (
+    cancel_provider_import,
+    get_provider_import_history,
+    get_provider_imports,
+    open_provider_import_upload,
+    resume_provider_import,
+    start_provider_import,
+    upload_provider_import_chunk,
 )
 from suite.mail.http.push import CONTRACT_ROUTES as PUSH_CONTRACT_ROUTES
 from suite.mail.http.push import ROUTES as PUSH_ROUTES
@@ -625,6 +632,7 @@ ROUTES += PREFERENCE_ROUTES
 
 CONTRACT_ROUTES += ADMIN_ACTION_CONTRACT_ROUTES
 CONTRACT_ROUTES += CREDENTIAL_CONTRACT_ROUTES
+ROUTES += PROVIDER_IMPORT_ROUTES
 
 
 ROUTES += IDENTITY_ROUTES

@@ -11,9 +11,6 @@
   "user",
   "account",
   "operation",
-  "import_format",
-  "import_metadata",
-  "import_file",
   "export_format",
   "export_archive_type",
   "column_break_julx",
@@ -85,12 +82,13 @@
    "fieldtype": "Column Break"
   },
   {
+   "default": "Export",
    "fieldname": "operation",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Operation",
-   "options": "\nImport\nExport",
+   "options": "Export",
    "reqd": 1,
    "search_index": 1
   },
@@ -162,24 +160,6 @@
    "read_only": 1
   },
   {
-   "default": "ics",
-   "depends_on": "eval: doc.operation == \"Import\"",
-   "fieldname": "import_format",
-   "fieldtype": "Select",
-   "label": "Format",
-   "mandatory_depends_on": "eval: doc.operation == \"Import\"",
-   "options": "ics\njmap"
-  },
-  {
-   "depends_on": "eval: doc.operation == \"Import\"",
-   "description": "Supported: <code>.ics</code>, <code>.zip</code>, <code>.tgz</code>, <code>.tar.gz</code>",
-   "fieldname": "import_file",
-   "fieldtype": "Attach",
-   "label": "File",
-   "mandatory_depends_on": "eval: doc.operation == \"Import\"",
-   "no_copy": 1
-  },
-  {
    "collapsible": 1,
    "collapsible_depends_on": "eval: doc.docstatus == 0",
    "fieldname": "section_break_ovtu",
@@ -235,13 +215,6 @@
    "label": "Deduplicate by UID"
   },
   {
-   "depends_on": "eval: doc.operation == \"Import\"",
-   "description": "Optional. Target calendar to import events into. Example: <code>{\"calendarIds\": {\"a\": true}}</code>",
-   "fieldname": "import_metadata",
-   "fieldtype": "JSON",
-   "label": "Metadata"
-  },
-  {
    "fieldname": "column_break_julx",
    "fieldtype": "Column Break"
   },
@@ -277,7 +250,7 @@
  "is_submittable": 1,
  "links": [],
  "max_attachments": 1,
- "modified": "2026-09-23 16:00:00.000000",
+ "modified": "2026-12-25 11:56:10.813712",
  "modified_by": "Administrator",
  "module": "Calendar",
  "name": "Calendar Exchange",

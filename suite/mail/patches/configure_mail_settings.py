@@ -8,7 +8,6 @@ CONFIG_KEY_FIELD_MAP = {
     "spamd_hybrid_scanning_threshold": None,
     "gravatar_default_avatar": "default_gravatar",
     "exchange_max_export": None,
-    "exchange_max_import": None,
     "exchange_export_batch_size": None,
     "max_email_sync": None,
     "max_message_payload_size": "max_message_payload_size_mb",
@@ -18,7 +17,6 @@ CONFIG_KEY_FIELD_MAP = {
     "scan_message_timeout": None,
     "process_pending_emails_timeout": None,
     "exchange_export_timeout": None,
-    "exchange_import_timeout": None,
 }
 
 

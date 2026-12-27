@@ -65,6 +65,31 @@ describe('mail route matching', () => {
     expect([detail.name, detail.params.reportId]).toEqual(['mail-tls-report', 'c1-tls1'])
   })
 
+  it('the history links in settings open the one page for imports and exports', () => {
+    const router = makeRouter()
+    for (const link of [
+      '/mail/imports-exports?tab=import',
+      '/mail/imports-exports?tab=export&kind=mail',
+    ])
+      expect(router.resolve(link).name, link).toBe('mail-imports-exports')
+  })
+
+  it('each old exchange list opens the exports of its kind on the new page', () => {
+    const router = makeRouter()
+    for (const [path, kind] of [
+      ['/mail/mail-exchanges', 'mail'],
+      ['/mail/contacts-exchanges?operation=Export', 'contacts'],
+      ['/mail/calendar-exchanges', 'calendar'],
+    ]) {
+      const landed = resolveFollowingRedirect(router, path)
+      expect([landed.name, landed.query], path).toEqual([
+        'mail-imports-exports',
+        { tab: 'export', kind },
+      ])
+    }
+    expect(router.resolve('/mail/mail-exchanges/MEX-1').name).toBe('mail-exchange')
+  })
+
   it('account-scoped routes still resolve', () => {
     expect(makeRouter().resolve('/mail/account/ih/mailbox/a').name).toBe('mail-mailbox')
   })

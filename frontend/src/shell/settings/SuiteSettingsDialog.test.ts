@@ -108,13 +108,13 @@ vi.mock('frappe-ui', () => {
 })
 
 const hasServers: Ref<boolean> = ref(true)
-const ImportExportPage = defineComponent({
+const ExportPage = defineComponent({
   setup() {
     return () =>
       h(SettingsDialogRow, {
-        title: 'Import',
-        action: 'Import',
-        section: 'mail.import-export.import',
+        title: 'Export mail',
+        action: 'Export',
+        section: 'account.import-export.export',
       })
   },
 })
@@ -149,13 +149,13 @@ const mail: SettingsGroup = {
       sections: [{ id: 'auto-reply', label: () => 'Auto-reply', keywords: () => 'vacation' }],
     },
     {
-      id: 'mail.import-export',
-      label: () => 'Import and export',
+      id: 'account.import-export',
+      label: () => 'Export',
       icon: '',
-      body: () => Promise.resolve(ImportExportPage),
+      body: () => Promise.resolve(ExportPage),
       sections: [
-        { id: 'import', label: () => 'Import' },
-        { id: 'export', label: () => 'Export' },
+        { id: 'export', label: () => 'Export mail' },
+        { id: 'export-contacts', label: () => 'Export contacts' },
       ],
     },
     {
@@ -248,13 +248,13 @@ it('shows a section found by another word for it, and opens it when picked', asy
 it('opens the first section found when Enter is pressed', async () => {
   await mount()
   await search('port')
-  expect(sidebar()).toEqual(['tab Import and export', 'button Import', 'button Export'])
+  expect(sidebar()).toEqual(['tab Export', 'button Export mail', 'button Export contacts'])
   expect(openDialogs()).toEqual([])
   searchBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
   await nextTick()
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(shownTab()).toBe('mail.import-export')
-  expect(openDialogs()).toEqual(['Import'])
+  expect(shownTab()).toBe('account.import-export')
+  expect(openDialogs()).toEqual(['Export mail'])
 })
 it('walks from the search box down the tabs and found sections, and back, on the arrow keys', async () => {
   await mount()
@@ -265,11 +265,11 @@ it('walks from the search box down the tabs and found sections, and back, on the
     return row(requireTestElement(document.activeElement, HTMLElement))
   })
   expect(walked).toEqual([
-    'tab Import and export',
-    'button Import',
-    'button Export',
-    'button Export',
-    'button Import',
+    'tab Export',
+    'button Export mail',
+    'button Export contacts',
+    'button Export contacts',
+    'button Export mail',
   ])
 
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) {
@@ -330,7 +330,7 @@ it('says so when nothing is found', async () => {
   expect(sidebar()).toEqual(['p No settings match your search.'])
 })
 it('starts the next open with nothing searched for', async () => {
-  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced']
+  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Export', 'tab Advanced']
   await mount()
   expect(sidebar()).toEqual(unfilteredTabs)
   await search('vacation')
@@ -342,7 +342,7 @@ it('starts the next open with nothing searched for', async () => {
   expect(sidebar()).toEqual(unfilteredTabs)
 })
 it('keeps the selected tab when another group changes and falls back when its own group disappears', async () => {
-  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced']
+  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Export', 'tab Advanced']
   await mount()
   await pick('Sending')
   hasCalendar.value = true

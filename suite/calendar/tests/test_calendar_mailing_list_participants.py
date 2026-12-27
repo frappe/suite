@@ -18,8 +18,8 @@ from suite.calendar.doctype.calendar_event.mailing_lists import (
     _max_participants,
     expand_mailing_list_participants,
 )
-from suite.calendar.doctype.calendar_exchange.calendar_exchange import jscalendar_to_vevent
 from suite.calendar.jmap_events import participants_map
+from suite.calendar.jscalendar import jscalendar_to_vevent
 from suite.mail.api.admin import add_mailing_list_recipients, get_mailing_list
 from suite.mail.directory import clear_mailing_list_index
 from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name

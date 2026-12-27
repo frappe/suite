@@ -135,6 +135,16 @@ _Avoid_: Trash, Remove
 Getting rid of a draft.
 _Avoid_: Delete, Trash
 
+### Bringing mail in and taking it out
+
+**Import from another account**:
+Copying a person's mail, calendars, contacts or filters into one of their accounts, from a server they sign in to elsewhere or from an archive they upload: a Maildir folder or a Google Takeout. What is already in the account is skipped, so an import that stopped carries on where it left off. In code it is a Provider Import.
+_Avoid_: Migration, Exchange (for an import)
+
+**Export**:
+Taking a copy of an account's mail, contacts or calendars out of Suite as an archive to download. In code an export is a Mail, Contacts or Calendar Exchange; an exchange never imports.
+_Avoid_: Backup, Exchange (in the product)
+
 ## Flagged Ambiguities
 
 - **Unknown sender, Screener, accept and block**: the product still uses all of

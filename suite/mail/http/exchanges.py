@@ -1,23 +1,16 @@
-"""Named reads for the user's import and export jobs."""
+"""Named reads for the user's export jobs."""
 
 from typing import Literal, NotRequired, TypedDict, cast
 
 import frappe
 from frappe.client import get_value
 
-from suite.composition.http import Route
+from suite.composition.http import BadRequest, Route, refusals_as_bad_request
+from suite.mail import exports
 from suite.mail.api import account
+from suite.mail.exports import ExchangeType, ExportStatus
 from suite.mail.http.calendar import ExchangeFilters, ExchangeName
 from suite.mail.http.shapes import AccountInput
-
-ExchangeType = Literal["Mail Exchange", "Contacts Exchange", "Calendar Exchange"]
-
-
-class MailImport(AccountInput):
-    format: Literal["eml", "jmap", "mbox", "maildir", "maildir-nested"]
-    file: str
-    mailbox: NotRequired[str | None]
-    seen: NotRequired[bool]
 
 
 class MailFilter(TypedDict, total=False):
@@ -34,12 +27,6 @@ class MailExport(AccountInput):
     sort: Literal["Received At (ASC)", "Received At (DESC)"]
     limit: NotRequired[int | None]
     filter: NotRequired[MailFilter | None]
-
-
-class ContactsImport(AccountInput):
-    format: Literal["vcf", "jmap"]
-    file: str
-    address_book: NotRequired[str | None]
 
 
 class ContactsFilter(TypedDict, total=False):
@@ -67,21 +54,20 @@ class JobInput(TypedDict):
 
 
 class JobListInput(TypedDict):
-    doctype: ExchangeType
-    operation: Literal["Import", "Export"]
-    status: NotRequired[str]
+    doctype: NotRequired[ExchangeType]
+    status: NotRequired[ExportStatus]
     start: NotRequired[int]
     page_length: NotRequired[int]
 
 
 class Job(TypedDict):
+    doctype: ExchangeType
     name: str
     status: str
     operation: str
     started_at: str | None
     completed_at: str | None
     output: str | None
-    import_format: str | None
     export_format: str | None
     export_archive_type: str | None
 
@@ -99,6 +85,7 @@ class Attachment(TypedDict):
 
 
 FIELDS = tuple(Job.__annotations__)
+COLUMNS = tuple(field for field in FIELDS if field != "doctype")
 
 
 @frappe.whitelist(methods=["GET"])
@@ -122,21 +109,19 @@ def exchange_attachment(doctype: ExchangeType, name: str) -> Attachment | None:
 
 
 @frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
 def exchange_list(
-    doctype: ExchangeType, operation: str, status: str = "", start: int = 0, page_length: int = 100
+    doctype: ExchangeType | None = None,
+    status: ExportStatus | None = None,
+    start: int = 0,
+    page_length: int = 100,
 ) -> JobPage:
-    filters = {"user": frappe.session.user, "operation": operation}
-    if status:
-        filters["status"] = status
-    rows = frappe.get_list(
-        doctype,
-        fields=list(FIELDS),
-        filters=filters,
-        order_by="creation desc",
-        start=max(start, 0),
-        page_length=max(1, min(page_length, 500)),
+    """One page of the person's exports, newest first: of one kind, or of every kind together."""
+
+    rows, total = exports.get_exports(
+        frappe.session.user, COLUMNS, doctype=doctype, status=status, start=start, page_length=page_length
     )
-    return {"items": rows, "total": frappe.db.count(doctype, filters)}
+    return {"items": cast(list[Job], rows), "total": total}
 
 
 ROUTES = (
@@ -167,6 +152,7 @@ ROUTES = (
         query=JobListInput,
         output=JobPage,
         page={"offset": "start", "rows": "items", "total": "total"},
+        errors=(BadRequest,),
     ),
 )
 CONTRACT_ROUTES = (
@@ -183,9 +169,7 @@ CONTRACT_ROUTES = (
             errors=(frappe.PermissionError, frappe.ValidationError),
         )
         for handler, public_name, body in (
-            (account.create_mail_import, "exchanges.importMail", MailImport),
             (account.create_mail_export, "exchanges.exportMail", MailExport),
-            (account.create_contacts_import, "exchanges.importContacts", ContactsImport),
             (account.create_contacts_export, "exchanges.exportContacts", ContactsExport),
         )
     ),

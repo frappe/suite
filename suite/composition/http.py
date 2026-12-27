@@ -33,7 +33,8 @@ def refusals_as_bad_request[F: Callable[..., Any]](handler: F) -> F:
     """Answer a business rule's plain ValidationError (Frappe's 417) as a 400 with its message.
 
     Shared rules raise ValidationError wherever they run; a route answers with the statuses its
-    contract declares, so it names BadRequest and lets this translate.
+    contract declares, so it names BadRequest and lets this translate. A refusal of any status is
+    answered without a traceback, as ``refuse`` answers one.
     """
 
     @wraps(handler)
@@ -41,6 +42,7 @@ def refusals_as_bad_request[F: Callable[..., Any]](handler: F) -> F:
         try:
             return handler(*args, **kwargs)
         except frappe.ValidationError as error:
+            frappe.local.flags.disable_traceback = True
             if getattr(error, "http_status_code", None) != frappe.ValidationError.http_status_code:
                 raise
             refusal = BadRequest(*error.args)

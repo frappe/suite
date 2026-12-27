@@ -1,0 +1,310 @@
+"""The work of one provider import's job: read from the source, write into the account, and say
+how far it is while it runs."""
+
+import contextlib
+import os
+import subprocess
+import time
+from collections.abc import Callable
+from datetime import datetime
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import add_to_date, now_datetime
+
+from suite.mail.provider_import import archives, disk, uploads, vandelay
+from suite.mail.provider_import.holdings import forget_source, get_directory
+from suite.mail.provider_import.records import DOCTYPE, ITEMS, Result
+from suite.mail.provider_import.sources import (
+    FILE_SOURCES,
+    LookupFailedError,
+    PrivateAddressError,
+    Source,
+    require_public,
+)
+from suite.mail.provider_import.states import Outcome, finish, move, record
+
+TIMEOUT = 6 * 60 * 60
+JOB_GRACE = 5 * 60
+ENDED = (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL)
+HALFWAY = 50
+ALMOST_DONE = 99
+
+
+class Cancelled(Exception):
+    """The import was cancelled, or deleted, while it ran."""
+
+
+def get_job_id(name: str) -> str:
+    return f"provider_import::{name}"
+
+
+def has_job(name: str) -> bool:
+    """Whether a job of the import is queued or running."""
+
+    from frappe.utils.background_jobs import is_job_enqueued
+
+    return is_job_enqueued(get_job_id(name))
+
+
+def is_job_running(name: str) -> bool:
+    """Whether a worker is running a job of the import now."""
+
+    from frappe.utils.background_jobs import get_job_status
+    from rq.job import JobStatus
+
+    return get_job_status(get_job_id(name)) == JobStatus.STARTED
+
+
+def drop_job(name: str) -> None:
+    """Takes the import's job out of the queue, unless a worker has started it already."""
+
+    from frappe.utils.background_jobs import get_job
+    from rq.exceptions import InvalidJobOperation
+    from rq.job import JobStatus
+
+    job = get_job(get_job_id(name))
+    if job and job.get_status() == JobStatus.QUEUED:
+        with contextlib.suppress(InvalidJobOperation):
+            job.cancel()
+
+
+def enqueue(name: str) -> None:
+    frappe.enqueue(
+        "suite.mail.provider_import.run",
+        queue="long",
+        timeout=TIMEOUT + JOB_GRACE,
+        job_id=get_job_id(name),
+        deduplicate=True,
+        enqueue_after_commit=True,
+        name=name,
+    )
+
+
+def run(name: str) -> None:
+    """Carries out the import, unless something else moved it out of the queue first.
+
+    An import cancelled while it runs ends as cancelled whatever the step was doing then.
+    """
+
+    claimed = move(
+        name,
+        ("Queued",),
+        status="In Progress",
+        stage="Reading",
+        started_at=now_datetime(),
+        failure="",
+        estimated_end=None,
+    )
+    if not claimed:
+        return
+    doc = frappe.get_doc(DOCTYPE, name)
+    record(doc)
+    try:
+        outcome = transfer(doc, time.monotonic() + TIMEOUT)
+        stop_if_cancelled(doc)
+    except Cancelled:
+        outcome = None
+    except (subprocess.TimeoutExpired, TimeoutError):
+        outcome = Outcome(failure="Timed Out")
+    except disk.NoRoomError as refusal:
+        outcome = Outcome(failure="No Room", log=str(refusal))
+    except archives.UploadRefusedError as refusal:
+        outcome = Outcome(failure="File Refused", log=str(refusal))
+    except LookupFailedError as failure:
+        outcome = Outcome(failure="Unreachable", log=f"the server name {failure} did not resolve")
+    except PrivateAddressError as refusal:
+        outcome = Outcome(failure="Address Refused", log=f"{refusal} resolves off the public internet")
+    except Exception:
+        frappe.db.rollback()
+        frappe.log_error(title="Mail provider import failed", reference_doctype=DOCTYPE, reference_name=name)
+        outcome = Outcome(failure="Unexpected")
+    if outcome is None or not finish(doc, outcome):
+        forget_source(name)
+        frappe.db.commit()
+
+
+def transfer(doc: Document, deadline: float) -> Outcome:
+    directory = get_directory(doc.name, create=True)
+    path = os.path.join(directory, "archive.sqlite")
+    source = prepare_source(doc, directory, deadline)
+    read = read_from_source(doc, source, path, deadline)
+    if read.status == vandelay.ExitStatus.CONNECTION:
+        return Outcome(
+            failure="Provider Refused" if read.is_sign_in_refused else "Unreachable", log=read.output
+        )
+    if read.status not in ENDED:
+        return get_failure(directory, read)
+
+    written = write_into_account(doc, source, path, deadline)
+    if written.status not in ENDED:
+        return get_failure(directory, written)
+    partial = vandelay.ExitStatus.PARTIAL in (read.status, written.status)
+    return Outcome(
+        failure="Incomplete" if partial else None,
+        results=get_results(read, written),
+        log=f"{read.output}\n{written.output}" if partial else "",
+    )
+
+
+def prepare_source(doc: Document, directory: str, deadline: float) -> Source:
+    """What the import reads. An upload is extracted first, unless an earlier run already did."""
+
+    if doc.source not in FILE_SOURCES:
+        return Source(doc.source, doc.email_address, doc.host or "", doc.port or 0, doc.url or "")
+    upload = uploads.get_attached_path(doc.name)
+    tree = archives.extract(upload, directory, watch=lambda: stop_if_cancelled(doc), deadline=deadline)
+    if doc.source == "Maildir":
+        tree = archives.find_maildir(tree, deadline=deadline)
+    return Source(doc.source, path=tree)
+
+
+def get_failure(directory: str, step: vandelay.Run) -> Outcome:
+    """How a step that failed ends the import: for want of room when the disk is full now, which
+    is the likeliest reason it failed then."""
+
+    if not disk.has_room(directory, 0):
+        return Outcome(failure="No Room", log=step.output)
+    return Outcome(failure="Unexpected", log=step.output)
+
+
+def get_results(read: vandelay.Run, written: vandelay.Run) -> tuple[Result, ...]:
+    """What became of each kind of item the write reported, with what the read left behind."""
+
+    return tuple(
+        Result(
+            type=item,
+            copied=written.count(item, "Created"),
+            skipped=written.count(item, "Matched"),
+            failed=read.count(item, "Failed") + written.count(item, "Failed"),
+        )
+        for item in ITEMS
+        if item in written.counts
+    )
+
+
+def read_from_source(doc: Document, source: Source, path: str, deadline: float) -> vandelay.Run:
+    """Reads the source into the archive, after counting its messages when it can be counted.
+
+    The count is what the progress of the whole import is measured against. A count the provider
+    refuses is returned as it is: the read would be refused the same way. Once read, the messages
+    found are those the read brought: a counted source may bring fewer than it was counted with,
+    and one that cannot be counted says how many only then. The server is looked up again
+    before each step, so a name that has come to point inside Suite's network is not read.
+    """
+
+    password = doc.get_password("password", raise_exception=False) or ""
+    held = doc.messages_read or 0
+    if source.is_counted:
+        require_public(source)
+        counted = vandelay.count(
+            source,
+            password,
+            path,
+            timeout=deadline - time.monotonic(),
+            watch=lambda _moved: stop_if_cancelled(doc),
+        )
+        if counted.status not in ENDED:
+            return counted
+        held = counted.count("Emails", "Present")
+        note(doc, messages_found=held + counted.count("Emails", "New"), messages_read=held)
+    require_public(source)
+    read = vandelay.read(
+        source,
+        password,
+        path,
+        timeout=deadline - time.monotonic(),
+        watch=follow(doc, "messages_read") if source.is_counted else lambda _moved: stop_if_cancelled(doc),
+    )
+    if read.status in ENDED:
+        held += read.count("Emails", "Fetched")
+        note(doc, messages_found=held, messages_read=held, estimated_end=None)
+    return read
+
+
+def write_into_account(doc: Document, source: Source, path: str, deadline: float) -> vandelay.Run:
+    """Writes the archive into the account with new-mail notices held back, then has Suite read
+    the account afresh: the mail arrived around Suite's own cache. A write that ends whole has
+    written every message read."""
+
+    from suite.mail.doctype.push_subscription.push_subscription import (
+        freeze_jmap_push_notifications,
+        unfreeze_jmap_push_notifications,
+    )
+    from suite.mail.jmap import invalidate_jmap_mailboxes_cache
+    from suite.mail.utils import get_config
+    from suite.mail.utils.user import clear_sync_state
+
+    settings = frappe.get_doc("User Settings", {"user": doc.user})
+    url, verify_ssl = get_config(("server_url", "verify_ssl"))
+    target = vandelay.Target(url, settings.username, doc.account, bool(verify_ssl))
+    record(doc, stage="Copying", progress=max(doc.progress or 0, HALFWAY))
+    freeze_jmap_push_notifications(doc.user)
+    try:
+        written = vandelay.write(
+            target,
+            settings.get_password("app_password"),
+            path,
+            objects=source.objects,
+            timeout=deadline - time.monotonic(),
+            watch=follow(doc, "messages_written"),
+        )
+    finally:
+        unfreeze_jmap_push_notifications(doc.user)
+        invalidate_jmap_mailboxes_cache(doc.account)
+        clear_sync_state(doc.account, type="email")
+    if written.status == vandelay.ExitStatus.OK:
+        note(doc, messages_written=doc.messages_read)
+    return written
+
+
+def follow(doc: Document, moving: str) -> Callable[[int], None]:
+    """What a running step calls with the messages it has moved, to record how far the import is.
+
+    ``moving`` is the count the step adds to: an import that is resumed carries on from what its
+    earlier run recorded. The time left is for the step alone, at the pace it has kept so far:
+    how fast the next step goes is not known until it starts. A cancelled import stops the step.
+    """
+
+    started = time.monotonic()
+    first = doc.get(moving) or 0
+    told = 0
+
+    def watch(moved: int) -> None:
+        nonlocal told
+        stop_if_cancelled(doc)
+        if moved == told:
+            return
+        told = moved
+        done = min(first + moved, doc.messages_found)
+        left = (doc.messages_found - done) * (time.monotonic() - started) / moved
+        ends_at = add_to_date(now_datetime(), seconds=round(left)) if left else None
+        note(doc, **{moving: done}, estimated_end=ends_at)
+
+    return watch
+
+
+def note(doc: Document, **values: int | datetime | None) -> None:
+    """Records ``values`` with how far they put the import.
+
+    Every message is read once and written once, so the whole import is twice the messages found.
+    An import with no messages to go by stays where its step put it. Only an import that
+    completed is at a hundred percent. The progress never goes down, even as the messages found
+    shrink to those read: a message counted and then deleted at the source is not brought.
+    """
+
+    found, read, written = (
+        values.get(count, doc.get(count)) or 0
+        for count in ("messages_found", "messages_read", "messages_written")
+    )
+    progress = min(HALFWAY * (read + written) // found, ALMOST_DONE) if found else doc.progress
+    record(doc, progress=max(progress or 0, doc.progress or 0), **values)
+
+
+def stop_if_cancelled(doc: Document) -> None:
+    """Raises ``Cancelled`` once the import is cancelled or deleted. Commits, to read the row as it
+    is now."""
+
+    frappe.db.commit()
+    if frappe.db.get_value(DOCTYPE, doc.name, "status") in (None, "Cancelled"):
+        raise Cancelled

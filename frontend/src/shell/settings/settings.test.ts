@@ -53,8 +53,8 @@ describe('settings groups', () => {
       tabs: [
         { id: 'mail.general', label: () => 'General', icon: 'lucide-circle', body },
         {
-          id: 'mail.import-export',
-          label: () => 'Import',
+          id: 'mail.export',
+          label: () => 'Export',
           icon: 'lucide-circle',
           body,
           onPhone: false,
@@ -65,7 +65,7 @@ describe('settings groups', () => {
       visibleSettingsGroups([mail], { phone }).flatMap((g) => g.tabs.map((tab) => tab.id))
 
     expect(ids(true)).toEqual(['mail.general'])
-    expect(ids(false)).toEqual(['mail.general', 'mail.import-export'])
+    expect(ids(false)).toEqual(['mail.general', 'mail.export'])
   })
 
   it('opens the requested tab when the user may see it, else the first tab', () => {

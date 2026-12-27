@@ -66,7 +66,7 @@
     :title="__('Export in progress. We’ll email you when it’s ready.')"
   />
   <ErrorMessage :message="exportError" />
-  <SettingsDialogActions v-if="isActive">
+  <SettingsDialogActions>
     <Button :label="exportLinkText" :href="exportHref" />
     <Button
       :label="__('Start export')"
@@ -89,10 +89,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
-
-const { isActive } = defineProps<{
-  isActive: boolean
-}>()
 
 const store = userStore()
 const { mailboxes } = store
@@ -168,8 +164,8 @@ const ongoingExport = useQuery(api.mail.exchanges.ongoing, () =>
       }
     : false,
 )
-const onExchangeCompleted = (payload: { action: 'Import' | 'Export' }) => {
-  if (payload.action === 'Export') ongoingExport.refetch().catch(() => {})
+const onExchangeCompleted = () => {
+  ongoingExport.refetch().catch(() => {})
 }
 socket.on('mail_exchange_completed', onExchangeCompleted)
 onScopeDispose(() => socket.off('mail_exchange_completed', onExchangeCompleted))
@@ -181,7 +177,7 @@ const isExportBlocked = computed(
 const exportError = computed(() => createMailExport.error?.message)
 const exportHref = computed(() => {
   if (ongoingExport.data?.name) return `/mail/mail-exchanges/${ongoingExport.data.name}`
-  return '/mail/mail-exchanges?operation=Export'
+  return '/mail/imports-exports?tab=export&kind=mail'
 })
 const exportLinkText = computed(() => {
   if (ongoingExport.data?.name) return __('Track status')

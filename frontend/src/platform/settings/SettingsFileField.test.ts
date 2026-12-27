@@ -27,7 +27,7 @@ vi.mock('frappe-ui', () => ({
 }))
 vi.mock('@/platform/feedback', () => ({ failureText: (error: Error) => error.message }))
 
-const upload = vi.fn<(file: File) => Promise<void>>()
+const upload = vi.fn<(file: File, signal: AbortSignal) => Promise<void>>()
 let app: ReturnType<typeof createApp>
 function mount() {
   const root = document.createElement('div')
@@ -57,17 +57,17 @@ it('says no file is chosen until one is picked', () => {
 it('uploads the picked file and names it beside the button', async () => {
   const root = mount()
   const file = await pick(root, 'march.eml')
-  expect(upload).toHaveBeenCalledWith(file)
+  expect(upload).toHaveBeenCalledWith(file, expect.any(AbortSignal))
   expect(root.querySelector('span')?.textContent).toBe('march.eml')
   expect(root.querySelector('[role="alert"]')).toBeNull()
 })
-it('says why an upload was refused under the field, still naming the file uploaded before', async () => {
+it('says why an upload was refused under the field, naming no file since the one before is replaced', async () => {
   const root = mount()
   await pick(root, 'march.eml')
   upload.mockRejectedValue(new Error('File is too large to upload.'))
   await pick(root, 'huge.eml')
   expect(root.querySelector('[role="alert"]')?.textContent).toBe('File is too large to upload.')
-  expect(root.querySelector('span')?.textContent).toBe('march.eml')
+  expect(root.querySelector('span')?.textContent).toBe('No file chosen')
 })
 it('drops the refusal once a file uploads', async () => {
   const root = mount()
@@ -76,4 +76,36 @@ it('drops the refusal once a file uploads', async () => {
   await pick(root, 'march.eml')
   expect(root.querySelector('[role="alert"]')).toBeNull()
   expect(root.querySelector('span')?.textContent).toBe('march.eml')
+})
+it('stops an upload on Cancel upload, naming no file and saying nothing went wrong', async () => {
+  const root = mount()
+  await pick(root, 'march.eml')
+  upload.mockImplementation(
+    (_file, signal) =>
+      new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      ),
+  )
+  await pick(root, 'huge.eml')
+  const cancel = Array.from(root.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Cancel upload',
+  )
+  requireTestElement(cancel, HTMLButtonElement).click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(upload.mock.lastCall?.[1].aborted).toBe(true)
+  expect(root.querySelector('span')?.textContent).toBe('No file chosen')
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+  expect(Array.from(root.querySelectorAll('button'), (button) => button.textContent)).toEqual([
+    'Choose file',
+  ])
+})
+it('stops an upload when the field goes away', async () => {
+  const root = mount()
+  upload.mockImplementation(() => new Promise(() => {}))
+  await pick(root, 'huge.eml')
+  app.unmount()
+  expect(upload.mock.lastCall?.[1].aborted).toBe(true)
+  app = createApp({ render: () => null })
+  app.mount(document.createElement('div'))
 })

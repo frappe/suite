@@ -21,6 +21,19 @@ function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } =
   }
 }
 
+export const loadProviderImport = scoped(
+  () => import('@/apps/mail/components/Settings/ProviderImportSettings.vue'),
+  { socket: true },
+)
+export const loadMailExport = scoped(
+  () => import('@/apps/mail/components/Settings/MailExportSettings.vue'),
+  { socket: true },
+)
+export const loadContactsExport = scoped(
+  () => import('@/apps/mail/components/Settings/ContactsExportSettings.vue'),
+  { socket: true },
+)
+
 export const mailSettings = {
   label: () => __('Mail'),
   area: 'mail',
@@ -172,28 +185,6 @@ export const mailSettings = {
           label: () => __('Unknown senders'),
           description: () => __('Notify of mail from senders you haven’t accepted yet.'),
           keywords: () => __('screener'),
-        },
-      ],
-    },
-    {
-      id: 'mail.import-export',
-      label: () => __('Import and export'),
-      icon: 'lucide-arrow-down-up',
-      onPhone: false,
-      body: scoped(() => import('@/apps/mail/components/Settings/MailImportExportSettings.vue'), {
-        socket: true,
-      }),
-      sections: [
-        {
-          id: 'import',
-          label: () => __('Import'),
-          description: () => __('Bring in mail or contacts from a file.'),
-        },
-        {
-          id: 'export',
-          label: () => __('Export'),
-          description: () => __('Download a copy of your mail or contacts.'),
-          keywords: () => __('download, backup'),
         },
       ],
     },

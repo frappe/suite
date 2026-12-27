@@ -10,6 +10,7 @@ from frappe.utils import validate_email_address
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
+from suite.mail import provider_import
 from suite.mail.directory import (
     get_active_domain_names,
     issue_suite_login,
@@ -272,6 +273,7 @@ def forget_local_account(user: str) -> None:
             continue
         for doctype in LOCAL_ACCOUNT_DOCTYPES:
             frappe.db.delete(doctype, {"account": account})
+        provider_import.forget_account(account)
         frappe.delete_doc("JMAP Account", account, ignore_permissions=True, delete_permanently=True)
         for base_path in (get_data_base_path(), get_blob_base_path(), get_search_base_path()):
             destroy_namespace(base_path, get_account_namespace(account))

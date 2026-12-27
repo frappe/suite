@@ -6,6 +6,7 @@ import { api, useQuery } from '@/api'
 import CalendarIcon from '@/apps/calendar/AreaIcon.vue'
 import { calendarPaletteSearch } from '@/apps/calendar/paletteSearch'
 import { showEventReminder, type EventReminder } from '@/apps/calendar/reminders'
+import { loadCalendarExport } from '@/apps/calendar/settings'
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 import type { AreaDefinition } from '@/platform/contracts'
 import { presentDialog } from '@/platform/dialog-host'
@@ -117,6 +118,7 @@ export function installEventReminders({
 }
 
 export { calendarSettings } from '@/apps/calendar/settings'
+export const CalendarExport = defineAsyncComponent(loadCalendarExport)
 
 export const loadBookingPage = () => import('@/apps/calendar/booking/pages/BookingPage.vue')
 export const loadBookingManagePage = () =>

@@ -31,11 +31,7 @@ from suite.calendar.doctype.calendar_event.invite_templates import (
     DEFAULT_TEMPLATES,
     template_path,
 )
-from suite.calendar.doctype.calendar_exchange.calendar_exchange import (
-    _parse_duration,
-    _parse_local_datetime,
-    is_conference_link,
-)
+from suite.calendar.jscalendar import is_conference_link, parse_duration, parse_local_datetime
 from suite.mail.doctype.mail_queue.mail_queue import MailQueue
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import get_account_client, get_participant_identities
@@ -549,7 +545,7 @@ def _address(participant: dict) -> str:
 def _format_when(event: dict) -> str:
     """Formats the event date and time slot in its own time zone."""
 
-    start = _parse_local_datetime(event.get("start"), event.get("timeZone"))
+    start = parse_local_datetime(event.get("start"), event.get("timeZone"))
     if not start:
         return ""
 
@@ -559,7 +555,7 @@ def _format_when(event: dict) -> str:
     date_format = "%A, %d %b %Y"
     time_format = "%I:%M %p"
     formatted_start = start.strftime(f"{date_format}, {time_format}")
-    duration = _parse_duration(event.get("duration"), start)
+    duration = parse_duration(event.get("duration"), start)
     if not duration or duration.total_seconds() <= 0:
         return formatted_start
 
@@ -605,7 +601,7 @@ def _rsvp_expiry(event: dict) -> int:
     expires is a standing replay of participation-status changes on the organizer's calendar.
     """
 
-    start = _parse_local_datetime(event.get("start"), event.get("timeZone") or get_system_timezone())
+    start = parse_local_datetime(event.get("start"), event.get("timeZone") or get_system_timezone())
     if start and start.tzinfo is None:
         start = start.replace(tzinfo=ZoneInfo(get_system_timezone()))
 

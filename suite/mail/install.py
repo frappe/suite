@@ -5,9 +5,12 @@ from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 
 def after_install() -> None:
+    from suite.mail import provider_import
+
     add_rate_limits()
     create_new_folder("Frappe Mail", "Home")
     generate_jmap_push_keys()
+    provider_import.fetch_tool()
 
 
 def after_migrate() -> None:
@@ -45,8 +48,24 @@ TARGET_RATE_LIMITS = [
     },
 ]
 
+PROVIDER_IMPORT_RATE_LIMITS = [
+    {
+        "method_path": f"suite.mail.http.provider_imports.{handler}",
+        "ip_based": False,
+        "limit": limit,
+        "seconds": 60 * 60,
+    }
+    for handler, limit in (
+        ("start_provider_import", 10),
+        ("resume_provider_import", 10),
+        ("open_provider_import_upload", 20),
+        ("upload_provider_import_chunk", 2000),
+    )
+]
+
 RATE_LIMITS = [
     *TARGET_RATE_LIMITS,
+    *PROVIDER_IMPORT_RATE_LIMITS,
     {"method_path": "suite.mail.api.account.validate_email_assigned", "limit": 20, "seconds": 60},
     {
         "method_path": "suite.mail.api.account.validate_email_assigned",
@@ -65,11 +84,8 @@ RATE_LIMITS = [
         "limit": 20,
         "seconds": 60 * 60,
     },
-    {"method_path": "suite.mail.api.account.create_mail_import", "limit": 10, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.account.create_mail_export", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.account.create_calendar_import", "limit": 10, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.account.create_calendar_export", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.account.create_contacts_import", "limit": 10, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.account.create_contacts_export", "limit": 10, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.auth.validate", "limit": 60, "seconds": 60},
     {"method_path": "suite.mail.api.admin.add_domain", "limit": 20, "seconds": 60 * 60},

@@ -49,7 +49,6 @@
   "advanced_tab",
   "limits_section",
   "exchange_max_export",
-  "exchange_max_import",
   "exchange_export_batch_size",
   "column_break_rvxs",
   "max_email_sync",
@@ -60,7 +59,6 @@
   "process_pending_emails_max_batch_size",
   "timeouts_seconds_section",
   "exchange_export_timeout",
-  "exchange_import_timeout",
   "column_break_ahml",
   "scan_message_timeout",
   "column_break_wvdy",
@@ -351,14 +349,6 @@
    "description": "Most items one export job may contain, for mail, contacts and calendars alike."
   },
   {
-   "default": "1000",
-   "fieldname": "exchange_max_import",
-   "fieldtype": "Int",
-   "label": "Exchange Max Import",
-   "reqd": 1,
-   "description": "Most items one import job may contain, for mail, contacts and calendars alike."
-  },
-  {
    "default": "500",
    "fieldname": "exchange_export_batch_size",
    "fieldtype": "Int",
@@ -426,14 +416,6 @@
    "label": "Mail Exchange Export Timeout",
    "reqd": 1,
    "description": "Seconds an export job may run before the background worker stops it."
-  },
-  {
-   "default": "3600",
-   "fieldname": "exchange_import_timeout",
-   "fieldtype": "Int",
-   "label": "Mail Exchange Import Timeout",
-   "reqd": 1,
-   "description": "Seconds an import job may run before the background worker stops it."
   },
   {
    "fieldname": "column_break_ahml",
@@ -517,7 +499,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-05 12:00:00.000000",
+ "modified": "2026-12-25 11:56:10.813712",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",

@@ -55,8 +55,8 @@ export const registration: OwnerRegistration = {
       return {
         effects: { matches: matchingAccount, invalidates: ['mail.get_unsubscribe_options'] },
       }
-    if (reference.id === 'create_calendar_import' || reference.id === 'create_calendar_export')
-      return { effects: { invalidates: ['mail.ongoing_calendar_exchange'] } }
+    if (reference.id === 'create_calendar_export')
+      return { effects: { invalidates: ['mail.ongoing_calendar_exchange', 'mail.exchange_list'] } }
     if (
       [
         'add_participant_identity',
@@ -114,14 +114,7 @@ export const registration: OwnerRegistration = {
     if (reference.id === 'set_signature')
       return { effects: { invalidates: ['mail.get_identities'] } }
     if (reference.id === 'screen_email_address') return screeningPolicy(false)
-    if (
-      [
-        'create_mail_import',
-        'create_mail_export',
-        'create_contacts_import',
-        'create_contacts_export',
-      ].includes(reference.id)
-    )
+    if (['create_mail_export', 'create_contacts_export'].includes(reference.id))
       return { effects: { invalidates: ['mail.ongoing_exchange', 'mail.exchange_list'] } }
     if (reference.id === 'update_preferences')
       return {
@@ -217,6 +210,13 @@ export const registration: OwnerRegistration = {
     )
       return {
         effects: { invalidates: ['mail.get_own_credentials', 'mail.get_member_credentials'] },
+      }
+    if (reference.publicName?.startsWith('providerImports.uploads.')) return { effects: 'none' }
+    if (reference.kind === 'mutation' && reference.publicName?.startsWith('providerImports.'))
+      return {
+        effects: {
+          invalidates: ['mail.get_provider_imports', 'mail.get_provider_import_history'],
+        },
       }
     if (reference.kind === 'mutation' && reference.publicName?.startsWith('admin.')) {
       if (reference.id === 'change_member_password') return { effects: 'none' }

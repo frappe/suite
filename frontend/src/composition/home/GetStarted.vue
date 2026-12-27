@@ -38,10 +38,8 @@ const invites = useQuery(api.mail.admin.invites.list, () =>
 const people = useQuery(api.suite.people.list, () =>
   admin.value && !hasMailDirectory.value ? {} : false,
 )
-const imports = useQuery(api.mail.exchanges.list, () =>
-  hasMail.value
-    ? { doctype: 'Mail Exchange', operation: 'Import', status: 'Completed', page_length: 1 }
-    : false,
+const imports = useQuery(api.mail.providerImports.history, () =>
+  hasMail.value ? { status: 'Completed', page_length: 1 } : false,
 )
 
 const suppliedDomain = computed(() => onboarding.data?.supplied_domain ?? '')
@@ -61,7 +59,7 @@ const importTask = computed<Task[]>(() =>
         {
           id: 'import',
           title: __('Bring your old mail'),
-          description: __('Import mail and contacts from another account'),
+          description: __('Import mail, calendars, contacts and filters from another account'),
           done: (imports.data?.total ?? 0) > 0,
         },
       ]
@@ -149,10 +147,7 @@ const dialogOpen = computed({
 })
 
 function openTask(task: Task): void {
-  if (task.id === 'import') {
-    return openSettings('mail.import-export', 'import')
-  }
-
+  if (task.id === 'import') return openSettings('account.import-export', 'import')
   if (task.id === 'photo') return openSettings('account.profile')
   active.value = task.id
 }

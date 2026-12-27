@@ -3,22 +3,6 @@
   <AppSettingsBody>
     <div>
       <SettingsDialogRow
-        :title="__('Import')"
-        section="calendar.advanced.import"
-        :description="__('Bring events in from a file.')"
-        :action="__('Import')"
-      >
-        <ImportSettings />
-      </SettingsDialogRow>
-      <SettingsDialogRow
-        :title="__('Export')"
-        section="calendar.advanced.export"
-        :description="__('Download a copy of your events.')"
-        :action="__('Export')"
-      >
-        <ExportSettings />
-      </SettingsDialogRow>
-      <SettingsDialogRow
         v-if="config.server_url"
         :title="__('Calendar client setup')"
         section="calendar.advanced.client-setup"
@@ -63,8 +47,6 @@ import { Button } from 'frappe-ui'
 import { computed } from 'vue'
 
 import { api, useQuery } from '@/api'
-import ExportSettings from '@/apps/calendar/components/Settings/ExportSettings.vue'
-import ImportSettings from '@/apps/calendar/components/Settings/ImportSettings.vue'
 import CopyControl from '@/components/CopyControl.vue'
 import AppSettingsBody from '@/components/settings/AppSettingsBody.vue'
 import AppSettingsHeader from '@/components/settings/AppSettingsHeader.vue'
