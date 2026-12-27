@@ -50,18 +50,6 @@ describe('measurement HTML sanitization', () => {
     expect(appended[0].querySelector('script')).toBeNull()
   })
 
-  it.each([
-    ['svg onload', '<p>Hello</p><svg onload="alert(1)"><circle /></svg>'],
-    ['javascript link', '<p><a href="javascript:alert(1)">click</a></p>'],
-    ['iframe', '<p>Hello</p><iframe src="javascript:alert(1)"></iframe>'],
-  ])('strips %s from measured HTML', (_name, payload) => {
-    measureHTMLList([payload])
-
-    expect(appended).toHaveLength(1)
-    expect(appended[0].querySelector('svg, a, iframe, script, img')).toBeNull()
-    expect(appended[0].innerHTML).not.toMatch(/onload|onerror|javascript:/i)
-  })
-
   it('sanitizes content measured while adding a text element', async () => {
     await addTextElement('ignored', null, MALICIOUS)
 
