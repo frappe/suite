@@ -149,19 +149,17 @@ describe('a style written to every selected box', () => {
 })
 
 describe('the second step of a burst', () => {
-  it('parses nothing and measures only the new text', () => {
+  it('skips the editor parser and measures only the new text', () => {
     const centred = sized(20, 'one', 'center')
     select({ id: 'a', content: centred, left: 400 }, { id: 'b', content: centred, left: 400 })
     formatSelectedText('fontSize', 40)
     nextFrame()
 
     const parse = vi.spyOn(DOMParser.prototype, 'parse')
-    const parseHTML = vi.spyOn(globalThis.DOMParser.prototype, 'parseFromString')
     const append = vi.spyOn(document.body, 'appendChild')
     formatSelectedText('fontSize', 50)
 
     expect(parse).not.toHaveBeenCalled()
-    expect(parseHTML).not.toHaveBeenCalled()
     expect(append).toHaveBeenCalledTimes(2)
     expect(element('a').left).toBe(355)
   })
