@@ -152,7 +152,7 @@ def validate_calendar_name_format(name: str) -> None:
         frappe.throw(_("Calendar name must be in the format 'account|id'."))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete(names: JSONList[str]) -> None:
     """Deletes multiple calendars given their names."""
 
@@ -167,7 +167,7 @@ def bulk_delete(names: JSONList[str]) -> None:
     frappe.msgprint(_("Calendars deleted successfully."), alert=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def add_calendar(
     account: str,
@@ -225,7 +225,7 @@ def get_calendar(account: str, id: str) -> dict:
     )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def update_calendar(
     account: str,
@@ -260,7 +260,7 @@ def update_calendar(
         frappe.throw(_(format_set_error(response.not_updated.get(id))), title=title)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def delete_calendars(account: str, ids: list[str], remove_events: bool = True) -> None:
     """Deletes calendars for the specified account and ID(s)."""

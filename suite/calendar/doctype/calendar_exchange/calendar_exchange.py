@@ -183,7 +183,7 @@ class CalendarExchange(OwnerFromUser, Document):
         )
         self._get_logger().debug("export-enqueued", job_id=job_id, format=self.export_format)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def retry(self) -> None:
         """Retry the export."""
 
