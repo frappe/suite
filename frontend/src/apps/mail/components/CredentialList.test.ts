@@ -20,7 +20,8 @@ interface Call {
 
 const server = vi.hoisted(() => {
   const calls: Call[] = []
-  return { rows: new Map<string, Row[]>(), calls, made: 0 }
+  const reads: Promise<Response>[] = []
+  return { rows: new Map<string, Row[]>(), calls, reads, made: 0 }
 })
 vi.hoisted(() => {
   const respond = (message: Row[] | (Row & { secret: string }) | null) =>
@@ -30,6 +31,8 @@ vi.hoisted(() => {
     const name = url.split('?')[0].split('.').pop() ?? ''
     const body: Record<string, unknown> = JSON.parse(String(init?.body ?? '{}'))
     server.calls.push({ name, body })
+    const read = name.startsWith('get_') ? server.reads.shift() : undefined
+    if (read) return read
     const key = `${String(body.member_id ?? 'me')}|${String(body.kind)}`
     const rows = server.rows.get(key) ?? []
     server.rows.set(key, rows)
@@ -70,6 +73,7 @@ vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn(), copyToClipBoard: vi.f
 vi.mock('@/apps/mail/utils/datetime', () => ({ formatDateTime: (value: string) => value }))
 const passThrough = vi.hoisted(() => ({ template: '<div><slot /></div>' }))
 vi.mock('frappe-ui', () => ({
+  Skeleton: defineComponent({ template: '<div />' }),
   Button: defineComponent({ props: ['label'], template: '<button>{{ label }}</button>' }),
   Dialog: defineComponent({
     props: ['open', 'title', 'actions'],
@@ -107,6 +111,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   server.rows.clear()
   server.calls.length = 0
+  server.reads.length = 0
   feedback.confirm.mockReset()
 })
 
@@ -213,5 +218,37 @@ describe('Credentials', () => {
       name: 'revoke_member_credential',
       body: { member_id: 'maya@acme.test', kind: 'api_key', id: 'key-1' },
     })
+  })
+
+  it('says why the list did not load, and calls it empty only once a retry finds nothing', async () => {
+    const refusal = 'Mailroom does not accept requests from this server’s address.'
+    const first = Promise.withResolvers<Response>()
+    const second = Promise.withResolvers<Response>()
+    server.reads.push(first.promise, second.promise)
+    const element = mount({ kind: 'api_key' })
+    await vi.waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(element.querySelector('[role="row"]')).toBeNull()
+    expect(element.textContent).not.toContain('No API keys yet.')
+
+    first.resolve(
+      new Response(
+        JSON.stringify({
+          _server_messages: JSON.stringify([JSON.stringify({ message: refusal })]),
+        }),
+        { status: 403 },
+      ),
+    )
+    await vi.waitFor(() =>
+      expect(element.querySelector('[role="alert"]')?.textContent).toContain(refusal),
+    )
+    expect(element.textContent).not.toContain('No API keys yet.')
+
+    button(element, 'Retry').click()
+    await vi.waitFor(() => expect(server.calls).toHaveLength(2))
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain(refusal)
+
+    second.resolve(new Response(JSON.stringify({ message: [] })))
+    await vi.waitFor(() => expect(element.textContent).toContain('No API keys yet.'))
+    expect(element.querySelector('[role="alert"]')).toBeNull()
   })
 })
