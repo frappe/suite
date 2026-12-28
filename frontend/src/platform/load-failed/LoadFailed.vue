@@ -38,19 +38,18 @@ async function onRetry() {
         : 'flex items-center gap-3'
     "
   >
-    <div v-if="variant === 'page'" class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
-      <span class="lucide-cloud-off size-6" aria-hidden="true" />
+    <template v-if="variant === 'page'">
+      <div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
+        <span class="lucide-cloud-off size-6" aria-hidden="true" />
+      </div>
+      <p class="text-base-medium text-ink-gray-8">{{ title }}</p>
+    </template>
+    <div v-else class="flex min-w-0 flex-1 items-start gap-3 text-p-sm text-ink-gray-6">
+      <span class="flex h-[1lh] shrink-0 items-center" aria-hidden="true">
+        <span class="lucide-circle-alert size-4 text-ink-red-4" />
+      </span>
+      <p class="min-w-0">{{ title }}</p>
     </div>
-    <span v-else class="lucide-circle-alert size-4 shrink-0 text-ink-red-4" aria-hidden="true" />
-    <p
-      :class="
-        variant === 'page'
-          ? 'text-base-medium text-ink-gray-8'
-          : 'min-w-0 flex-1 text-p-sm text-ink-gray-6'
-      "
-    >
-      {{ title }}
-    </p>
     <Button
       :size="variant === 'section' ? 'sm' : 'md'"
       :icon-left="variant === 'page' ? 'lucide-refresh-cw' : undefined"
