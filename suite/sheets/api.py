@@ -70,7 +70,7 @@ def get_conversion(name: str) -> dict:
     return answer
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_sheet(title: str = "", parent: str = "") -> str:
     parent_node = parent or _home_folder()
     node = drive.create_document(parent_node, _clean_title(title), content_doctype=DOCTYPE)
@@ -116,7 +116,7 @@ def get_ai_settings() -> dict:
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_ai_settings(api_key: str = "", enabled: int = 0, model: str = "") -> dict:
     if "System Manager" not in frappe.get_roles():
         frappe.throw("Not permitted to change AI settings", frappe.PermissionError)
@@ -136,7 +136,8 @@ MAX_CONTEXT_CELLS = 2000
 MAX_CONTEXT_VALUE_LEN = 500
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=60, ip_based=False, user_based=True)
 def ai_assist(
     name: str, prompt: str, selection: str, cells: str = "", date_order: Literal["dmy", "mdy"] = "mdy"
 ) -> dict:

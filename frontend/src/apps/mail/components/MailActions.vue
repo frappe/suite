@@ -57,12 +57,11 @@
 
 <script lang="ts" setup>
 import { Button, toast } from 'frappe-ui'
-import { h, inject, type VNode } from 'vue'
+import { inject, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, type InputOf } from '@/api'
 import { useScreener } from '@/apps/mail/composables/useScreener'
-import { FLAGGED_STAR_STYLE } from '@/apps/mail/constants'
 import type { BodyView, ComposeMailData, Identity, Mail, ScreenedAddress } from '@/apps/mail/types'
 import {
   afterLanding,
@@ -78,6 +77,7 @@ import { mailCopies, mailCopyIds } from '@/apps/mail/utils/mailCopies'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { StarredIcon } from '@/platform/starred-icon'
 import { translate as __ } from '@/platform/translation'
 
 const {
@@ -145,12 +145,7 @@ const primaryActions = (mail: Mail): MailAction[] => [
     label: __('Unstar'),
     star: true,
     onClick: () => emit('setFlagged', mailCopyIds(mail), false),
-    icon: () =>
-      h('span', {
-        class: 'lucide-star',
-        style: FLAGGED_STAR_STYLE,
-        'aria-hidden': 'true',
-      }),
+    icon: StarredIcon,
     condition: !!mail.flagged && !hideStar,
   },
   {
@@ -176,7 +171,7 @@ const primaryActions = (mail: Mail): MailAction[] => [
 interface MailAction {
   label: string
   onClick: () => void
-  icon: string | (() => VNode)
+  icon: string | Component
   condition?: boolean | (() => boolean)
   star?: boolean
 }
@@ -215,12 +210,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
       {
         label: __('Unstar'),
         onClick: () => emit('setFlagged', mailCopyIds(mail), false),
-        icon: () =>
-          h('span', {
-            class: 'lucide-star',
-            style: FLAGGED_STAR_STYLE,
-            'aria-hidden': 'true',
-          }),
+        icon: StarredIcon,
         condition: () => !!mail.flagged,
       },
       {

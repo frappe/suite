@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { refDebounced } from '@vueuse/core'
-import { Avatar, Combobox, FormControl, toast, type ComboboxEmits } from 'frappe-ui'
+import {
+  Avatar,
+  Combobox,
+  FormControl,
+  toast,
+  type ComboboxCustomOption,
+  type ComboboxEmits,
+} from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
@@ -94,13 +101,63 @@ const isAdded = (email: string) =>
     (participant) => participant.email.toLowerCase() === email.toLowerCase(),
   )
 
-const options = computed<ContactOption[]>(() =>
+const matches = computed<ContactOption[]>(() =>
   searchText.value
-    ? (contacts.value || []).filter(
+    ? contacts.value.filter(
         (option) => !normalizedExcludedEmails.value.includes(option.email.toLowerCase()),
       )
     : [],
 )
+
+const splitAddresses = (text: string) =>
+  text
+    .split(',')
+    .map((address) => address.trim())
+    .filter(Boolean)
+
+const typedAddresses = computed(() => splitAddresses(searchText.value))
+const isTypedValid = computed(
+  () => typedAddresses.value.length > 0 && typedAddresses.value.every(isEmail),
+)
+const isTypedListed = computed(() => {
+  if (typedAddresses.value.length !== 1) return false
+  const typed = typedAddresses.value[0].toLowerCase()
+  return (
+    normalizedExcludedEmails.value.includes(typed) ||
+    matches.value.some((option) => option.email.toLowerCase() === typed)
+  )
+})
+
+const typedOption = computed<ComboboxCustomOption | null>(() => {
+  if (!typedAddresses.value.length || isTypedListed.value) return null
+  if (!isTypedValid.value && (matches.value.length || searchPending.value)) return null
+  return {
+    type: 'custom',
+    key: 'typed-address',
+    label: searchText.value.trim(),
+    description: isTypedValid.value ? undefined : __('Not a valid email address'),
+    disabled: !isTypedValid.value,
+    onClick: () => {
+      justSelectedOption.value = true
+      addParticipants(typedAddresses.value.map((email) => ({ email })))
+    },
+  }
+})
+const options = computed(() =>
+  typedOption.value ? [typedOption.value, ...matches.value] : matches.value,
+)
+
+const inlineMatches = computed<ContactOption[]>(() =>
+  isTypedValid.value && typedAddresses.value.length === 1 && !isTypedListed.value
+    ? [toOption({ email: typedAddresses.value[0] }), ...matches.value]
+    : matches.value,
+)
+const inlineEmptyText = computed(() => {
+  if (searchPending.value) return __('Loading...')
+  return isTypedValid.value
+    ? __('No matches. Press Enter to add this address.')
+    : __('Not a valid email address')
+})
 
 const isSearching = computed(() => !!searchText.value)
 
@@ -114,7 +171,7 @@ const suggested = computed<ContactOption[]>(() =>
     .slice(0, SUGGESTED)
     .map(toOption),
 )
-const rows = computed(() => (isSearching.value ? options.value : suggested.value))
+const rows = computed(() => (isSearching.value ? inlineMatches.value : suggested.value))
 
 const addParticipants = (contacts: ContactSuggestion[]) => {
   const added: typeof participants.value = []
@@ -159,7 +216,7 @@ const handleParticipantEnter = (e?: Event) => {
   const target = e?.target
   const input = target instanceof HTMLInputElement ? target : undefined
   const text = input ? input.value : searchText.value
-  addParticipants(text.split(',').map((email) => ({ email })))
+  addParticipants(splitAddresses(text).map((email) => ({ email })))
 
   if (input) input.value = ''
   searchText.value = ''
@@ -190,6 +247,7 @@ const removeParticipant = (email: string) => {
         :class="quiet && '[&_[data-slot=chevron]]:hidden !bg-transparent !outline-none'"
         :options="options"
         :filterable="false"
+        :loading="searchPending && !options.length"
         :placeholder="placeholder"
         :variant="quiet ? 'ghost' : undefined"
         @update:query="handleInput($event)"
@@ -246,10 +304,8 @@ const removeParticipant = (email: string) => {
             {{ __('Added') }}
           </span>
         </button>
-        <p v-if="isSearching && !options.length" class="px-2 py-1.5 text-p-sm text-ink-gray-5">
-          {{
-            searchPending ? __('Loading...') : __('No matches. Press Enter to add this address.')
-          }}
+        <p v-if="isSearching && !rows.length" class="px-2 py-1.5 text-p-sm text-ink-gray-5">
+          {{ inlineEmptyText }}
         </p>
       </div>
     </div>

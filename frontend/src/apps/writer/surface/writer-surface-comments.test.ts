@@ -6,6 +6,7 @@ import { createRelativePositionFromTypeIndex, XmlElement, XmlText, type Doc } fr
 
 import type { DocumentThread } from '@/apps/drive'
 import { encodeAnchor } from '@/apps/writer/collab/anchors'
+import { tabIdAt } from '@/apps/writer/extensions/tabs'
 
 import { realEditors } from './writer-surface-fakes'
 import {
@@ -146,6 +147,42 @@ describe('commenting from the editor', () => {
     expect([pointed, textClass(), textScrolls.length]).toEqual(['is-lit', 'is-open', 1])
   })
 
+  it('switches to the tab that holds the text of an opened thread', async () => {
+    const { root, editor } = await openedOnText((doc) => {
+      const tab = new XmlElement('tab')
+      tab.setAttribute('id', 'notes')
+      const paragraph = new XmlElement('paragraph')
+      paragraph.insert(0, [new XmlText('hello world')])
+      tab.insert(0, [paragraph])
+      doc.getXmlFragment('default').push([tab])
+      return [threadOnWorld(doc, paragraph)]
+    })
+    root.querySelector<HTMLElement>('[data-open-comments]')!.click()
+    await vi.waitFor(() => expect(root.querySelector('aside li')).not.toBeNull())
+    window.history.replaceState(null, '', '#main')
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const before = editor.storage.tab.activeTabId
+
+    root.querySelector<HTMLElement>('aside li button')!.click()
+    await settled()
+    const textScrolls = scrolled.mock.contexts.filter(
+      (element) => element instanceof HTMLSpanElement,
+    )
+    const caret = tabIdAt(editor.state.doc, editor.state.selection.from)
+    const editorFocused = editor.view.dom.contains(document.activeElement)
+    editor.commands.insertContentAt(1, 'x')
+
+    const after = [editor.storage.tab.activeTabId, window.location.hash]
+    expect([before, ...after, caret, editorFocused, textScrolls.length]).toEqual([
+      'main',
+      'notes',
+      '#notes',
+      'notes',
+      false,
+      1,
+    ])
+  })
+
   async function clickWorld(editor: TiptapEditor) {
     await vi.waitFor(() => expect(editor.view.dom.querySelector('[data-thread]')).not.toBeNull())
     const world = editor.view.dom.querySelector('[data-thread]')!
@@ -212,10 +249,8 @@ function buttonNamed(root: Element, label: string) {
   return buttons.find((button) => button.textContent?.trim() === label)!
 }
 
-function threadOnWorld(doc: Doc) {
-  const text = fromPartial<XmlText>(
-    fromPartial<XmlElement>(doc.getXmlFragment('default').get(0)).get(0),
-  )
+function threadOnWorld(doc: Doc, block = doc.getXmlFragment('default').get(0)) {
+  const text = fromPartial<XmlText>(fromPartial<XmlElement>(block).get(0))
   const from = createRelativePositionFromTypeIndex(text, 6, 0)
   const to = createRelativePositionFromTypeIndex(text, 11, -1)
   const comment = {

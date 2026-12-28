@@ -7,9 +7,14 @@ import type { Thread } from '@/apps/mail/types'
 
 const BOXES = vi.hoisted(() => ({ inbox: 'in', archive: 'ar', trash: 'tr', sent: 'se' }))
 
-vi.mock('frappe-ui', async (importOriginal) => {
-  const { defineComponent } = await import('vue')
-  const { Button } = await importOriginal<typeof import('frappe-ui')>()
+vi.mock('frappe-ui', async () => {
+  const { defineComponent, h } = await import('vue')
+  const Button = defineComponent({
+    setup:
+      (_props, { slots }) =>
+      () =>
+        h('button', slots.icon?.()),
+  })
   const passthrough = () =>
     defineComponent({
       setup:
@@ -43,6 +48,31 @@ const thread = (boxes: string[], fields: Partial<Thread> = {}) =>
     mailboxes: boxes.map((id) => ({ mailbox_id: id })),
     ...fields,
   })
+
+describe('a starred and pinned row', () => {
+  it.each([
+    ['desktop', false],
+    ['phone', true],
+  ])('draws its star and pin as inline SVG on %s', (_screen, isMobile) => {
+    screen.isMobile.value = isMobile
+    const el = document.createElement('div')
+    const app = createApp({
+      render: () =>
+        h(MailRowActions, {
+          isHovered: false,
+          threads: [thread([BOXES.inbox], { flagged: 1, pinned: 1 })],
+          pinnable: true,
+        }),
+    })
+    app.config.globalProperties.__ = (text: string) => text
+    app.mount(el)
+    const drawn = (label: string) => el.querySelector(`button[aria-label="${label}"] svg path`)
+    expect(drawn('Unstar')).not.toBeNull()
+    expect(drawn('Unpin')).not.toBeNull()
+    app.unmount()
+    screen.isMobile.value = false
+  })
+})
 
 describe('a pinned row at rest', () => {
   const atRest = (fields: Partial<Thread>, isMobile = false) => {

@@ -24,12 +24,7 @@
       @click.stop.prevent="emit('setPinned', !pinned)"
     >
       <template #icon>
-        <span
-          v-if="pinned"
-          class="lucide-pin icon pinned"
-          :style="PINNED_PIN_STYLE"
-          aria-hidden="true"
-        />
+        <PinnedIcon v-if="pinned" class="icon pinned" />
         <span v-else class="lucide-pin icon text-ink-gray-5" aria-hidden="true" />
       </template>
     </Button>
@@ -43,7 +38,7 @@
     @click.stop.prevent="emit('setPinned', false)"
   >
     <template #icon>
-      <span class="lucide-pin h-5 w-5" :style="PINNED_PIN_STYLE" aria-hidden="true" />
+      <PinnedIcon class="h-5 w-5" />
     </template>
   </Button>
   <Tooltip v-if="starrable && !isMobile" :text="flagged ? __('Unstar') : __('Star')">
@@ -54,12 +49,8 @@
       @click.stop.prevent="emit('setFlagged', !flagged)"
     >
       <template #icon>
-        <span
-          class="lucide-star icon text-ink-gray-5"
-          :class="{ flagged }"
-          :style="flagged ? FLAGGED_STAR_STYLE : ''"
-          aria-hidden="true"
-        />
+        <StarredIcon v-if="flagged" class="icon flagged" />
+        <span v-else class="lucide-star icon text-ink-gray-5" aria-hidden="true" />
       </template>
     </Button>
   </Tooltip>
@@ -72,12 +63,8 @@
     @click.stop.prevent="emit('setFlagged', !flagged)"
   >
     <template #icon>
-      <span
-        class="lucide-star text-ink-gray-5 h-5 w-5"
-        :class="{ flagged }"
-        :style="flagged ? FLAGGED_STAR_STYLE : ''"
-        aria-hidden="true"
-      />
+      <StarredIcon v-if="flagged" class="flagged h-5 w-5" />
+      <span v-else class="lucide-star text-ink-gray-5 h-5 w-5" aria-hidden="true" />
     </template>
   </Button>
 </template>
@@ -86,11 +73,12 @@
 import { Button, Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 
+import PinnedIcon from '@/apps/mail/components/PinnedIcon.vue'
 import { useRowActions, type RowActionKey } from '@/apps/mail/composables/useRowActions'
-import { FLAGGED_STAR_STYLE, PINNED_PIN_STYLE } from '@/apps/mail/constants'
 import type { Thread } from '@/apps/mail/types'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { onlyDrafts } from '@/apps/mail/utils/threadSummary'
+import { StarredIcon } from '@/platform/starred-icon'
 
 const {
   isHovered,

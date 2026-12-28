@@ -116,12 +116,7 @@
               @click="emit('setPinned', !pinned, pinFolder)"
             >
               <template #icon>
-                <span
-                  v-if="pinned"
-                  class="lucide-pin icon"
-                  :style="PINNED_PIN_STYLE"
-                  aria-hidden="true"
-                />
+                <PinnedIcon v-if="pinned" class="icon" />
                 <span v-else class="lucide-pin icon" aria-hidden="true" />
               </template>
             </Button>
@@ -201,11 +196,12 @@ import { computed, h, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import LockedActions from '@/apps/mail/components/LockedActions.vue'
+import PinnedIcon from '@/apps/mail/components/PinnedIcon.vue'
 import ReminderMenu from '@/apps/mail/components/ReminderMenu.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import ThreadActionsOutline from '@/apps/mail/components/ThreadActionsOutline.vue'
 import ThreadButtonOutline from '@/apps/mail/components/ThreadButtonOutline.vue'
-import { FOLDER_ICON_COLOR_MAP, PINNED_PIN_STYLE } from '@/apps/mail/constants'
+import { FOLDER_ICON_COLOR_MAP } from '@/apps/mail/constants'
 import { takesPins } from '@/apps/mail/stores/user'
 import type { Mail, MailboxData } from '@/apps/mail/types'
 import { getIcon, getMailboxName, isMac } from '@/apps/mail/utils'

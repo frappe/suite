@@ -19,7 +19,7 @@ declare module '@tiptap/core' {
   }
   interface Commands<ReturnType> {
     tab: {
-      changeTab: (tabId: string, changed?: boolean) => ReturnType
+      changeTab: (tabId: string, changed?: boolean, focus?: boolean) => ReturnType
       reorderTab: (tabId: string, newIndex: number) => ReturnType
       renameTab: (tabId: string, newLabel: string, refocus?: boolean) => ReturnType
       deleteTab: (tabId: string) => ReturnType
@@ -261,7 +261,7 @@ export const TabsExtension = TabNode.extend({
   addCommands() {
     return {
       changeTab:
-        (tabId: string, changed: boolean = true) =>
+        (tabId: string, changed: boolean = true, focus: boolean = changed) =>
         ({ tr, dispatch }) => {
           if (this.editor.view.dom) {
             this.editor.view.dom.setAttribute('data-active-tab', tabId || '')
@@ -271,8 +271,10 @@ export const TabsExtension = TabNode.extend({
             dispatch(tr)
           }
 
-          if (changed) {
+          if (focus) {
             this.editor.commands.focusTab(tabId)
+          }
+          if (changed) {
             window.history.replaceState(null, '', '#' + tabId)
           }
           this.editor.view.dom.dispatchEvent(
