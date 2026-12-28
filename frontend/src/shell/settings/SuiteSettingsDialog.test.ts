@@ -40,6 +40,7 @@ vi.mock('frappe-ui', () => {
     },
   })
   return {
+    useDismissOnBack: () => {},
     Avatar: { render: () => null },
     Button: { render: () => null },
     Dialog: Object.assign(Dialog, { Close: { render: () => null } }),

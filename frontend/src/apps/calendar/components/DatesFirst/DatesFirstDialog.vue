@@ -47,13 +47,12 @@
 
 <script setup lang="ts">
 import { BottomSheet, Dialog } from 'frappe-ui'
-import { computed, ref, useTemplateRef, watchEffect } from 'vue'
+import { useTemplateRef, watchEffect } from 'vue'
 
 import DatesFirstForm from '@/apps/calendar/components/DatesFirst/DatesFirstForm.vue'
 import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
 import type { EditedEvent } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
 import type { CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
-import { useHistoryEntry } from '@/platform/history-entry'
 import { useKeyboardInsets } from '@/platform/keyboard-insets'
 import { useScreenSize } from '@/platform/phone-width'
 
@@ -79,24 +78,6 @@ const form = useTemplateRef('form')
 const saved = () => {
   emit('saved')
   open.value = false
-}
-
-const asking = ref(false)
-useHistoryEntry(
-  computed({
-    get: () => isMobile.value && open.value && !asking.value,
-    set: (to) => {
-      if (!to) void closeFromBack()
-    },
-  }),
-)
-async function closeFromBack() {
-  asking.value = true
-  try {
-    if ((await form.value?.canLeave()) ?? true) open.value = false
-  } finally {
-    asking.value = false
-  }
 }
 
 const { height: visibleHeight, bottom: keyboardHeight } = useKeyboardInsets()

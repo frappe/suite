@@ -1,5 +1,15 @@
 import { createPinia } from 'pinia'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import {
   createMemoryHistory,
@@ -24,6 +34,8 @@ beforeAll(() => {
 vi.mock('frappe-ui', async () => {
   const { default: Combobox } =
     await import('../../../../../node_modules/frappe-ui/src/components/Combobox/Combobox.vue')
+  const { useDismissOnBack } =
+    await import('../../../../../node_modules/frappe-ui/src/composables/useDismissOnBack')
   const { defineComponent, h, Teleport, watch } = await import('vue')
   const passthrough = defineComponent({
     inheritAttrs: false,
@@ -33,6 +45,7 @@ vi.mock('frappe-ui', async () => {
         h('div', slots.default?.()),
   })
   return {
+    useDismissOnBack,
     Button: defineComponent({
       props: { label: String, disabled: Boolean },
       emits: ['click'],
@@ -106,6 +119,10 @@ vi.mock('frappe-ui', async () => {
       props: { open: Boolean, title: String, dismissible: { type: Boolean, default: true } },
       emits: ['update:open', 'after-leave'],
       setup: (props, { slots, emit }) => {
+        useDismissOnBack(
+          () => props.open,
+          () => props.dismissible && emit('update:open', false),
+        )
         watch(
           () => props.open,
           (open) => {
@@ -283,6 +300,8 @@ const draft: NewEventDraft = {
 let app: App | undefined
 let screenWidth = 1024
 const renderErrors = new Array<unknown>()
+let pushed: MockInstance<Router['push']>
+let replaced: MockInstance<Router['replace']>
 let router: Router
 let open: (draft: NewEventDraft) => Promise<CreatedEvent | undefined>
 const page = document.createElement('div')
@@ -311,8 +330,8 @@ beforeEach(async () => {
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
   })
   await router.push('/mail/inbox/thread-1')
-  vi.spyOn(router, 'push')
-  vi.spyOn(router, 'replace')
+  pushed = vi.spyOn(router, 'push')
+  replaced = vi.spyOn(router, 'replace')
   vi.resetModules()
   window.innerWidth = screenWidth
   renderErrors.length = 0
@@ -406,8 +425,8 @@ describe("Calendar's new-event form opened over another area's page", () => {
     expect(guestCount()).toBe('2')
     expect(page.textContent).toBe('The mail')
     expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
-    expect(router.push).not.toHaveBeenCalled()
-    expect(router.replace).not.toHaveBeenCalled()
+    expect(pushed).not.toHaveBeenCalled()
+    expect(replaced).not.toHaveBeenCalled()
 
     expect(server.writes).toEqual([])
     await click(button('Send invites'))
@@ -444,7 +463,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     })
     if (typeof toast === 'string') return
     toast.action.onClick()
-    expect(router.push).toHaveBeenCalledWith({
+    expect(pushed).toHaveBeenCalledWith({
       path: '/calendar/account/acc/2026/11/19',
       query: { event: 'evt-1' },
     })
