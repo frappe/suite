@@ -15,52 +15,52 @@
   "mail_tenant",
   "mail_tenant_secret",
   "mail_connection_source",
-  "mail_client_config_section",
-  "show_mail_client_config",
-  "column_break_mccs",
-  "show_calendar_client_config",
-  "mail_client_configurations_section",
-  "mail_client_configurations",
-  "spamassassin_section",
-  "spamd_host",
-  "spamd_port",
-  "column_break_njvq",
-  "spamd_scanning_mode",
-  "spamd_hybrid_scanning_threshold",
-  "classification_section",
-  "enable_email_classification",
-  "accounts_tab",
-  "defaults_section",
-  "enable_gravatar",
-  "default_gravatar",
-  "event_invites_tab",
-  "event_invites_section",
-  "custom_event_invites",
-  "column_break_sbzt",
-  "expand_mailing_list_participants",
-  "max_mailing_list_participants",
-  "jmap_push_tab",
   "section_break_qvpk",
   "enable_jmap_push_encryption",
   "column_break_wpvf",
   "jmap_push_auth",
   "jmap_push_private_key",
   "jmap_push_p256dh",
+  "mail_tab",
+  "mail_client_config_section",
+  "show_mail_client_config",
+  "column_break_mccs",
+  "show_calendar_client_config",
+  "mail_client_configurations_section",
+  "mail_client_configurations",
+  "classification_section",
+  "enable_email_classification",
+  "defaults_section",
+  "enable_gravatar",
+  "column_break_gravatar",
+  "default_gravatar",
+  "spamassassin_section",
+  "spamd_host",
+  "spamd_port",
+  "scan_message_timeout",
+  "column_break_njvq",
+  "spamd_scanning_mode",
+  "spamd_hybrid_scanning_threshold",
+  "event_invites_tab",
+  "event_invites_section",
+  "custom_event_invites",
+  "column_break_invites",
+  "expand_mailing_list_participants",
+  "max_mailing_list_participants",
   "advanced_tab",
   "limits_section",
-  "column_break_rvxs",
   "max_email_sync",
-  "max_message_payload_size_mb",
   "max_push_notifications",
+  "column_break_rvxs",
+  "max_message_payload_size_mb",
+  "imports_section",
   "provider_import_read_threads",
+  "column_break_imports",
   "provider_import_write_threads",
-  "column_break_cazi",
+  "processing_section",
   "process_pending_emails_batch_size",
   "process_pending_emails_max_batch_size",
-  "timeouts_seconds_section",
-  "column_break_ahml",
-  "scan_message_timeout",
-  "column_break_wvdy",
+  "column_break_cazi",
   "process_pending_emails_timeout",
   "logs_section",
   "log_level",
@@ -73,7 +73,7 @@
   {
    "fieldname": "config_tab",
    "fieldtype": "Tab Break",
-   "label": "Mail Server"
+   "label": "Connection"
   },
   {
    "fieldname": "jmap_section",
@@ -81,7 +81,7 @@
    "label": "Mail Server"
   },
   {
-   "description": "URL of the mail cluster. Mailroom supplies it once connected.",
+   "description": "JMAP URL of the mail server. Set by Mailroom once connected.",
    "fieldname": "server_url",
    "fieldtype": "Data",
    "label": "JMAP URL",
@@ -95,18 +95,19 @@
   },
   {
    "default": "1",
-   "description": "Verify the mail cluster's SSL certificate. Disable only for local development against a self-signed certificate.",
+   "description": "Check the mail server's SSL certificate. Turn off only for local development.",
    "fieldname": "verify_ssl",
    "fieldtype": "Check",
    "label": "Verify SSL"
   },
   {
-   "description": "Manages this site's mail domains, accounts, groups and lists. Suite Cloud supplies the connection on a site it runs; otherwise enter it here.",
+   "description": "Mailroom manages this site's mail domains, accounts, groups and lists. Suite Cloud fills this in on sites it runs.",
    "fieldname": "mailroom_section",
    "fieldtype": "Section Break",
    "label": "Mailroom"
   },
   {
+   "description": "Address of the Mailroom this site uses.",
    "fieldname": "mailroom_url",
    "fieldtype": "Data",
    "label": "Mailroom URL",
@@ -120,7 +121,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "This site's tenant id at Mailroom: the name of its Mail Tenant record.",
+   "description": "This site's tenant ID at Mailroom.",
    "fieldname": "mail_tenant",
    "fieldtype": "Data",
    "label": "Mail Tenant",
@@ -138,6 +139,7 @@
    "read_only_depends_on": "eval: doc.__onload?.has_suite_cloud_config"
   },
   {
+   "description": "Who set the Mailroom connection: entered here, or by Suite Cloud.",
    "fieldname": "mail_connection_source",
    "fieldtype": "Data",
    "hidden": 1,
@@ -146,14 +148,55 @@
    "read_only": 1
   },
   {
+   "fieldname": "section_break_qvpk",
+   "fieldtype": "Section Break",
+   "label": "Push Encryption"
+  },
+  {
+   "default": "0",
+   "description": "Have the mail server encrypt push notifications with the keys below.",
+   "fieldname": "enable_jmap_push_encryption",
+   "fieldtype": "Check",
+   "label": "Enable Push Encryption"
+  },
+  {
+   "fieldname": "column_break_wpvf",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Push encryption secret. Set by Actions › Generate JMAP Push Keys.",
+   "fieldname": "jmap_push_auth",
+   "fieldtype": "Password",
+   "label": "JMAP Push Auth Secret",
+   "read_only": 1
+  },
+  {
+   "description": "Decrypts push notifications. Set by Actions › Generate JMAP Push Keys.",
+   "fieldname": "jmap_push_private_key",
+   "fieldtype": "Password",
+   "label": "JMAP Push Private Key",
+   "read_only": 1
+  },
+  {
+   "description": "Public key given to the mail server. Set by Actions › Generate JMAP Push Keys.",
+   "fieldname": "jmap_push_p256dh",
+   "fieldtype": "Data",
+   "label": "JMAP Push Key (P256DH)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mail_tab",
+   "fieldtype": "Tab Break",
+   "label": "Mail"
+  },
+  {
    "fieldname": "mail_client_config_section",
    "fieldtype": "Section Break",
-   "hide_border": 1,
-   "label": "Mail Client Configuration"
+   "label": "Connection Details"
   },
   {
    "default": "1",
-   "description": "Show SMTP, IMAP and POP connection details in the Mail UI so users can set up third-party mail clients.",
+   "description": "Show SMTP, IMAP and POP details in Mail, for setting up other mail apps.",
    "fieldname": "show_mail_client_config",
    "fieldtype": "Check",
    "label": "Show Connection Details in Mail UI"
@@ -164,7 +207,7 @@
   },
   {
    "default": "1",
-   "description": "Show CalDAV connection details in the Calendar UI so users can set up third-party calendar clients.",
+   "description": "Show CalDAV details in Calendar, for setting up other calendar apps.",
    "fieldname": "show_calendar_client_config",
    "fieldtype": "Check",
    "label": "Show Connection Details in Calendar UI"
@@ -176,11 +219,50 @@
   },
   {
    "depends_on": "eval: doc.show_mail_client_config",
-   "description": "Connection endpoints shown to users. Leave empty to fall back to the domain's DNS records.",
+   "description": "Servers to show. Leave empty to use the domain's DNS records.",
    "fieldname": "mail_client_configurations",
    "fieldtype": "Table",
    "label": "Mail Client Configuration",
    "options": "Mail Client Configuration"
+  },
+  {
+   "fieldname": "classification_section",
+   "fieldtype": "Section Break",
+   "label": "Email Classification"
+  },
+  {
+   "default": "1",
+   "description": "Sort incoming mail into Primary, Promotions, Social, Updates and Forums, so people can split their Inbox into tabs.",
+   "fieldname": "enable_email_classification",
+   "fieldtype": "Check",
+   "label": "Enable Email Classification"
+  },
+  {
+   "fieldname": "defaults_section",
+   "fieldtype": "Section Break",
+   "label": "Profile Pictures"
+  },
+  {
+   "default": "0",
+   "description": "Show Gravatar pictures instead of initials. Shares hashed email addresses with Gravatar.",
+   "fieldname": "enable_gravatar",
+   "fieldtype": "Check",
+   "label": "Enable Gravatar"
+  },
+  {
+   "fieldname": "column_break_gravatar",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "404",
+   "depends_on": "eval: doc.enable_gravatar",
+   "description": "Picture for addresses with no Gravatar. 404 uses a picture made on this site.",
+   "fieldname": "default_gravatar",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Default Gravatar",
+   "options": "404\nmp\nidenticon\nmonsterid\nwavatar\nretro\nrobohash\nblank",
+   "reqd": 1
   },
   {
    "collapsible": 1,
@@ -190,18 +272,26 @@
    "label": "SpamAssassin"
   },
   {
+   "description": "spamd server that scans mail. Leave empty to skip spam checks.",
    "fieldname": "spamd_host",
    "fieldtype": "Data",
    "label": "Host",
-   "placeholder": "spamd.example.com",
-   "description": "SpamAssassin daemon (spamd) that scans messages, e.g. spamd.example.com. Leave blank to skip spam checks."
+   "placeholder": "spamd.example.com"
   },
   {
    "default": "783",
+   "description": "spamd's port. Its default is 783.",
    "fieldname": "spamd_port",
    "fieldtype": "Int",
-   "label": "Port",
-   "description": "Port spamd listens on; 783 is its default."
+   "label": "Port"
+  },
+  {
+   "default": "120",
+   "description": "Seconds to wait for spamd to answer.",
+   "fieldname": "scan_message_timeout",
+   "fieldtype": "Int",
+   "label": "Scan Message Timeout",
+   "reqd": 1
   },
   {
    "fieldname": "column_break_njvq",
@@ -209,56 +299,28 @@
   },
   {
    "default": "Hybrid Approach",
+   "description": "What spamd scans. Hybrid scans without attachments first, then the whole message if it scores at or above the threshold.",
    "fieldname": "spamd_scanning_mode",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Scanning Mode",
    "options": "Exclude Attachments\nInclude Attachments\nHybrid Approach",
-   "reqd": 1,
-   "description": "What spamd receives: the whole message, the message without attachments, or the hybrid approach, which scans without attachments first and sends the whole message only when that pass scores at or above the threshold."
+   "reqd": 1
   },
   {
    "default": "2",
+   "description": "Score at which Hybrid scans the whole message.",
    "fieldname": "spamd_hybrid_scanning_threshold",
    "fieldtype": "Float",
    "label": "Hybrid Scanning Threshold",
    "mandatory_depends_on": "eval: doc.spamd_scanning_mode == \"Hybrid Approach\"",
    "precision": "1",
-   "read_only_depends_on": "eval: doc.spamd_scanning_mode != \"Hybrid Approach\"",
-   "description": "Spam score of the attachment-free pass at or above which the whole message is scanned again."
-  },
-  {
-   "fieldname": "accounts_tab",
-   "fieldtype": "Tab Break",
-   "label": "Accounts"
-  },
-  {
-   "fieldname": "defaults_section",
-   "fieldtype": "Section Break",
-   "label": "Account Defaults"
-  },
-  {
-   "default": "0",
-   "description": "Use Gravatar for default user images. Gravatar is a third-party service; enabling this shares hashed email addresses with it. When disabled, initials are shown instead.",
-   "fieldname": "enable_gravatar",
-   "fieldtype": "Check",
-   "label": "Enable Gravatar"
-  },
-  {
-   "default": "404",
-   "depends_on": "eval: doc.enable_gravatar",
-   "description": "Image Gravatar serves for addresses that have no Gravatar. 404 uses a locally generated identicon instead.",
-   "fieldname": "default_gravatar",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Default Gravatar",
-   "options": "404\nmp\nidenticon\nmonsterid\nwavatar\nretro\nrobohash\nblank",
-   "reqd": 1
+   "read_only_depends_on": "eval: doc.spamd_scanning_mode != \"Hybrid Approach\""
   },
   {
    "fieldname": "event_invites_tab",
    "fieldtype": "Tab Break",
-   "label": "Event Invites"
+   "label": "Calendar"
   },
   {
    "fieldname": "event_invites_section",
@@ -267,14 +329,18 @@
   },
   {
    "default": "1",
-   "description": "Send calendar invitation, update and cancellation emails from Frappe Mail using the templates below, with .ics attachments and HTTP RSVP links. When disabled, the JMAP server handles scheduling messages instead.",
+   "description": "Send invitations, updates and cancellations from Suite, with .ics files and RSVP links. When off, the mail server sends them.",
    "fieldname": "custom_event_invites",
    "fieldtype": "Check",
    "label": "Send Custom Event Invitations"
   },
   {
+   "fieldname": "column_break_invites",
+   "fieldtype": "Column Break"
+  },
+  {
    "default": "1",
-   "description": "Invite a mailing list's members individually when the list address is added to an event. The server expands a list only when delivering mail, so an invitation addressed to the list reaches every inbox but is never added to calendars.",
+   "description": "Invite each member of a mailing list added to an event, so the event reaches their calendars.",
    "fieldname": "expand_mailing_list_participants",
    "fieldtype": "Check",
    "label": "Expand Mailing List Participants"
@@ -282,51 +348,10 @@
   {
    "default": "100",
    "depends_on": "expand_mailing_list_participants",
-   "description": "Largest number of participants an event may carry once its mailing lists have been expanded. Only members added by expansion are left out and reported; participants invited by name are always kept.",
+   "description": "Most participants an event may have once lists are expanded. Members past this are left out; people invited by name are always kept.",
    "fieldname": "max_mailing_list_participants",
    "fieldtype": "Int",
    "label": "Max Mailing List Participants"
-  },
-  {
-   "fieldname": "jmap_push_tab",
-   "fieldtype": "Tab Break",
-   "label": "JMAP Push"
-  },
-  {
-   "fieldname": "section_break_qvpk",
-   "fieldtype": "Section Break"
-  },
-  {
-   "default": "0",
-   "description": "Create push subscriptions with the keys below so the JMAP server encrypts push payloads end to end. Leave disabled to receive push notifications as plain JSON.",
-   "fieldname": "enable_jmap_push_encryption",
-   "fieldtype": "Check",
-   "label": "Enable Push Encryption"
-  },
-  {
-   "fieldname": "column_break_wpvf",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "Authentication secret for push encryption. Generated by Actions, Generate JMAP Push Keys.",
-   "fieldname": "jmap_push_auth",
-   "fieldtype": "Password",
-   "label": "JMAP Push Auth Secret",
-   "read_only": 1
-  },
-  {
-   "description": "ECDH P-256 private key that decrypts incoming push notifications. Generated by Actions, Generate JMAP Push Keys.",
-   "fieldname": "jmap_push_private_key",
-   "fieldtype": "Password",
-   "label": "JMAP Push Private Key",
-   "read_only": 1
-  },
-  {
-   "description": "P-256 public key sent to the JMAP server when subscribing. Generated by Actions, Generate JMAP Push Keys.",
-   "fieldname": "jmap_push_p256dh",
-   "fieldtype": "Data",
-   "label": "JMAP Push Key (P256DH)",
-   "read_only": 1
   },
   {
    "fieldname": "advanced_tab",
@@ -336,100 +361,93 @@
   {
    "fieldname": "limits_section",
    "fieldtype": "Section Break",
-   "label": "Limits"
+   "label": "Sync and Sending"
+  },
+  {
+   "default": "100",
+   "description": "Most emails one sync fetches from a folder.",
+   "fieldname": "max_email_sync",
+   "fieldtype": "Int",
+   "label": "Max Email Sync",
+   "reqd": 1
+  },
+  {
+   "default": "5",
+   "description": "Most new messages announced per sync; the rest arrive silently.",
+   "fieldname": "max_push_notifications",
+   "fieldtype": "Int",
+   "label": "Max Push Notifications",
+   "reqd": 1
   },
   {
    "fieldname": "column_break_rvxs",
    "fieldtype": "Column Break"
   },
   {
-   "default": "100",
-   "fieldname": "max_email_sync",
-   "fieldtype": "Int",
-   "label": "Max Email Sync",
-   "reqd": 1,
-   "description": "Most emails one pull request may fetch from a mailbox."
-  },
-  {
    "default": "25",
+   "description": "Largest message, attachments included, that can be sent or uploaded.",
    "fieldname": "max_message_payload_size_mb",
    "fieldtype": "Int",
    "label": "Max Message Payload Size (MB)",
-   "reqd": 1,
-   "description": "Largest message, attachments included, that can be sent or uploaded."
+   "reqd": 1
   },
   {
-   "default": "5",
-   "fieldname": "max_push_notifications",
-   "fieldtype": "Int",
-   "label": "Max Push Notifications",
-   "reqd": 1,
-   "description": "Most new messages announced by push notifications per sync; any beyond that arrive silently."
+   "fieldname": "imports_section",
+   "fieldtype": "Section Break",
+   "label": "Imports and Exports"
   },
   {
    "default": "4",
-   "description": "How many workers an import uses to read from the other account or archive. Providers limit the connections one account may open, and IMAP never uses more than 8.",
+   "description": "Connections an import or export uses to read an account. Providers limit connections per account; IMAP uses at most 8.",
    "fieldname": "provider_import_read_threads",
    "fieldtype": "Int",
    "label": "Provider Import Read Threads",
    "non_negative": 1
   },
   {
+   "fieldname": "column_break_imports",
+   "fieldtype": "Column Break"
+  },
+  {
    "default": "16",
-   "description": "How many messages an import uploads at once while writing into an account. Never more than the mail server allows each account.",
+   "description": "Messages an import uploads at once. Never more than the mail server allows per account.",
    "fieldname": "provider_import_write_threads",
    "fieldtype": "Int",
    "label": "Provider Import Write Threads",
    "non_negative": 1
   },
   {
+   "fieldname": "processing_section",
+   "fieldtype": "Section Break",
+   "label": "Queue Processing"
+  },
+  {
+   "default": "2500",
+   "description": "Queued emails each processing run picks up.",
+   "fieldname": "process_pending_emails_batch_size",
+   "fieldtype": "Int",
+   "label": "Process Pending Emails Batch Size",
+   "reqd": 1
+  },
+  {
+   "default": "25000",
+   "description": "Upper limit on the batch size, even when more is asked for.",
+   "fieldname": "process_pending_emails_max_batch_size",
+   "fieldtype": "Int",
+   "label": "Process Pending Emails Max Batch Size",
+   "reqd": 1
+  },
+  {
    "fieldname": "column_break_cazi",
    "fieldtype": "Column Break"
   },
   {
-   "default": "2500",
-   "fieldname": "process_pending_emails_batch_size",
-   "fieldtype": "Int",
-   "label": "Process Pending Emails Batch Size",
-   "reqd": 1,
-   "description": "Queued emails each processing run picks up."
-  },
-  {
-   "default": "25000",
-   "fieldname": "process_pending_emails_max_batch_size",
-   "fieldtype": "Int",
-   "label": "Process Pending Emails Max Batch Size",
-   "reqd": 1,
-   "description": "Ceiling on the batch size, even when a larger one is requested."
-  },
-  {
-   "fieldname": "timeouts_seconds_section",
-   "fieldtype": "Section Break",
-   "label": "Timeouts (Seconds)"
-  },
-  {
-   "fieldname": "column_break_ahml",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "120",
-   "fieldname": "scan_message_timeout",
-   "fieldtype": "Int",
-   "label": "Scan Message Timeout",
-   "reqd": 1,
-   "description": "Seconds to wait for spamd to answer a scan."
-  },
-  {
-   "fieldname": "column_break_wvdy",
-   "fieldtype": "Column Break"
-  },
-  {
    "default": "1500",
+   "description": "Seconds a processing run may take before it is stopped.",
    "fieldname": "process_pending_emails_timeout",
    "fieldtype": "Int",
    "label": "Process Pending Emails Timeout",
-   "reqd": 1,
-   "description": "Seconds a queue processing run may take before the background worker stops it."
+   "reqd": 1
   },
   {
    "fieldname": "logs_section",
@@ -438,7 +456,7 @@
   },
   {
    "default": "INFO",
-   "description": "Applies to every mail log: admin, push, inbound, outbound and exchange. DEBUG traces every step; use it only while investigating a problem.",
+   "description": "For the admin, push, inbound and outbound logs. Use DEBUG only while investigating.",
    "fieldname": "log_level",
    "fieldtype": "Select",
    "label": "Log Level",
@@ -451,7 +469,7 @@
   },
   {
    "default": "5",
-   "description": "A log file is rotated once it grows past this size.",
+   "description": "A log file is rotated once it passes this size.",
    "fieldname": "log_max_file_size_mb",
    "fieldtype": "Int",
    "label": "Max Log File Size (MB)",
@@ -463,33 +481,17 @@
   },
   {
    "default": "10",
-   "description": "Rotated files kept per log; the oldest is deleted when a new one is started.",
+   "description": "Rotated files kept for each log.",
    "fieldname": "log_file_count",
    "fieldtype": "Int",
    "label": "Log Files Kept",
    "reqd": 1
-  },
-  {
-   "fieldname": "column_break_sbzt",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "classification_section",
-   "fieldtype": "Section Break",
-   "label": "Email Classification"
-  },
-  {
-   "default": "1",
-   "description": "Sort incoming mail into Primary, Promotions, Social, Updates and Forums so users can split their Inbox into tabs.",
-   "fieldname": "enable_email_classification",
-   "fieldtype": "Check",
-   "label": "Enable Email Classification"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-27 12:00:00.000000",
+ "modified": "2026-12-28 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",

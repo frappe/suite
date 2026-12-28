@@ -47,6 +47,7 @@
   },
   {
    "default": "Queued",
+   "description": "Where the export stands.",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -60,6 +61,7 @@
   },
   {
    "depends_on": "eval:doc.stage",
+   "description": "What a running export is doing: reading the account, then packing the zip.",
    "fieldname": "stage",
    "fieldtype": "Select",
    "label": "Stage",
@@ -69,6 +71,7 @@
   },
   {
    "depends_on": "eval:doc.failure",
+   "description": "Why the export failed. The log has the details.",
    "fieldname": "failure",
    "fieldtype": "Select",
    "label": "Failure",
@@ -81,7 +84,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Reading the account is the first half, packing the zip the second.",
+   "description": "Reading the account is the first half; packing the zip is the second.",
    "fieldname": "progress",
    "fieldtype": "Percent",
    "in_list_view": 1,
@@ -90,6 +93,7 @@
    "read_only": 1
   },
   {
+   "description": "Messages in the account when the export started.",
    "fieldname": "messages_found",
    "fieldtype": "Int",
    "label": "Messages Found",
@@ -97,6 +101,7 @@
    "read_only": 1
   },
   {
+   "description": "Messages read from the account so far.",
    "fieldname": "messages_read",
    "fieldtype": "Int",
    "label": "Messages Read",
@@ -108,6 +113,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "When a worker began the export.",
    "fieldname": "started_at",
    "fieldtype": "Datetime",
    "label": "Started At",
@@ -115,6 +121,7 @@
    "read_only": 1
   },
   {
+   "description": "When the zip was ready to download.",
    "fieldname": "completed_at",
    "fieldtype": "Datetime",
    "label": "Completed At",
@@ -136,6 +143,7 @@
   },
   {
    "default": "1",
+   "description": "Export the account's mail.",
    "fieldname": "include_mail",
    "fieldtype": "Check",
    "label": "Mail",
@@ -143,6 +151,7 @@
   },
   {
    "default": "1",
+   "description": "Export the account's calendars as iCalendar files.",
    "fieldname": "include_calendars",
    "fieldtype": "Check",
    "label": "Calendars",
@@ -150,6 +159,7 @@
   },
   {
    "default": "1",
+   "description": "Export the account's address books as vCard files.",
    "fieldname": "include_contacts",
    "fieldtype": "Check",
    "label": "Contacts",
@@ -157,6 +167,7 @@
   },
   {
    "default": "1",
+   "description": "Export the account's filters as Sieve scripts.",
    "fieldname": "include_filters",
    "fieldtype": "Check",
    "label": "Filters",
@@ -168,6 +179,7 @@
   },
   {
    "default": "Maildir",
+   "description": "Maildir writes one file per message; mbox writes one file per folder.",
    "fieldname": "mail_format",
    "fieldtype": "Select",
    "label": "Mail Format",
@@ -182,7 +194,7 @@
    "label": "Result"
   },
   {
-   "description": "A message in several folders is counted once for each.",
+   "description": "Messages in the zip. A message in several folders counts once for each.",
    "fieldname": "messages",
    "fieldtype": "Int",
    "label": "Messages",
@@ -190,6 +202,7 @@
    "read_only": 1
   },
   {
+   "description": "Calendar events in the zip.",
    "fieldname": "events",
    "fieldtype": "Int",
    "label": "Events",
@@ -201,6 +214,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Contacts in the zip.",
    "fieldname": "contacts",
    "fieldtype": "Int",
    "label": "Contacts",
@@ -208,6 +222,7 @@
    "read_only": 1
   },
   {
+   "description": "Filters in the zip.",
    "fieldname": "filters",
    "fieldtype": "Int",
    "label": "Filters",
@@ -219,7 +234,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Items the account could not give.",
+   "description": "Items that could not be read from the account.",
    "fieldname": "items_failed",
    "fieldtype": "Int",
    "label": "Items Failed",
@@ -227,6 +242,7 @@
    "read_only": 1
   },
   {
+   "description": "Size of the zip.",
    "fieldname": "size",
    "fieldtype": "Int",
    "label": "Size (Bytes)",
@@ -239,6 +255,7 @@
    "label": "Account"
   },
   {
+   "description": "Who started the export.",
    "fieldname": "user",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -254,6 +271,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "The account being exported.",
    "fieldname": "account",
    "fieldtype": "Link",
    "in_standard_filter": 1,
@@ -271,6 +289,7 @@
    "label": "Log"
   },
   {
+   "description": "Output of the step that failed.",
    "fieldname": "log",
    "fieldtype": "Code",
    "label": "Log",
@@ -281,7 +300,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-27 12:00:00.000000",
+ "modified": "2026-12-28 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Account Export",
