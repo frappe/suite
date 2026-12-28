@@ -220,7 +220,6 @@ it('offers a completed export to download from its own address, with its size an
         is_downloadable: true,
         expires_at: '2026-03-11 10:05:00',
       }),
-      exported({ status: 'Completed', expires_at: '2026-02-01 10:05:00' }),
     ],
   }
   const root = mount()
@@ -231,7 +230,21 @@ it('offers a completed export to download from its own address, with its size an
   ])
   expect(root.textContent).toContain('1,204 messages, 12 events, 1 contact and 2 filters')
   expect(root.textContent).toContain('2 KB. Available until Mar 11, 2026')
-  expect(root.textContent).toContain('No longer available to download')
+})
+
+it('shows only the latest export, even when an older one can still be downloaded', () => {
+  state.listing = {
+    is_available: true,
+    rows: [
+      exported({ name: 'aex3', status: 'Cancelled' }),
+      exported({ name: 'aex2', is_downloadable: true, expires_at: '2026-03-11 10:05:00' }),
+    ],
+  }
+  const root = mount()
+
+  expect(root.querySelector('[aria-label="Latest export"]')?.textContent).toContain('Cancelled')
+  expect(root.textContent).toContain('Cancelled before it was ready')
+  expect(root.querySelectorAll('a[download]')).toHaveLength(0)
 })
 
 it('shows how far an export under way is, and cancels it once the person agrees', async () => {

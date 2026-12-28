@@ -31,7 +31,7 @@
     <template #cell="{ column, row, item }">
       <Badge
         v-if="column.key === 'status'"
-        :theme="getTheme(row.status)"
+        :theme="statusTheme(row.status)"
         :label="statusLabel(row.status)"
       />
       <span
@@ -60,7 +60,6 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { api, useInfiniteQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
-import { getTheme } from '@/apps/mail/utils'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import {
   accountName,
@@ -71,7 +70,7 @@ import {
 import { DashboardList, type DashboardListColumn } from '@/platform/dashboard'
 import { translate as __ } from '@/platform/translation'
 
-import { statusLabel, statusOptions } from './statuses'
+import { statusLabel, statusOptions, statusTheme } from './statuses'
 
 type Filters = Required<InputOf<typeof api.mail.providerImports.history>>
 

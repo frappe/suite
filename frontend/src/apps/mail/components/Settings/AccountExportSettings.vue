@@ -57,35 +57,33 @@
         :options="MAIL_FORMAT_OPTIONS"
       />
     </template>
-    <ul
-      v-if="rows.length && !isUnavailable"
-      class="flex flex-col divide-y divide-outline-gray-1 border-y border-outline-gray-1"
-      :aria-label="__('Exports of this account')"
+    <section
+      v-if="latest && !isUnavailable"
+      class="flex items-start justify-between gap-3 border-y border-outline-gray-1 py-2.5"
+      :aria-label="__('Latest export')"
     >
-      <li v-for="row in rows" :key="row.name" class="flex items-start justify-between gap-3 py-2.5">
-        <div class="flex min-w-0 flex-col gap-1">
-          <div class="flex items-center gap-2">
-            <span class="text-base text-ink-gray-8">
-              {{ formatSystemDateTime(row.creation, 'MMM D, YYYY h:mm A') }}
-            </span>
-            <Badge :theme="getTheme(row.status)" :label="statusLabel(row.status)" />
-          </div>
-          <p class="text-p-sm text-ink-gray-6">{{ describeContents(row) }}</p>
-          <p class="text-p-sm text-ink-gray-6">{{ describeResult(row) }}</p>
-          <p v-if="describeDownload(row)" class="text-p-sm text-ink-gray-6">
-            {{ describeDownload(row) }}
-          </p>
+      <div class="flex min-w-0 flex-col gap-1">
+        <div class="flex items-center gap-2">
+          <span class="text-base text-ink-gray-8">
+            {{ formatSystemDateTime(latest.creation, 'MMM D, YYYY h:mm A') }}
+          </span>
+          <Badge :theme="statusTheme(latest.status)" :label="statusLabel(latest.status)" />
         </div>
-        <a
-          v-if="row.is_downloadable"
-          class="shrink-0 text-base text-ink-blue-link hover:underline"
-          :href="getDownloadUrl(row.name)"
-          download
-        >
-          {{ __('Download') }}
-        </a>
-      </li>
-    </ul>
+        <p class="text-p-sm text-ink-gray-6">{{ describeContents(latest) }}</p>
+        <p class="text-p-sm text-ink-gray-6">{{ describeResult(latest) }}</p>
+        <p v-if="describeDownload(latest)" class="text-p-sm text-ink-gray-6">
+          {{ describeDownload(latest) }}
+        </p>
+      </div>
+      <a
+        v-if="latest.is_downloadable"
+        class="shrink-0 text-base text-ink-blue-link hover:underline"
+        :href="getDownloadUrl(latest.name)"
+        download
+      >
+        {{ __('Download') }}
+      </a>
+    </section>
     <ErrorMessage :message="refusal" />
     <SettingsDialogActions v-if="listing && !isUnavailable">
       <Button :label="__('View history')" href="/mail/imports-exports?tab=export" />
@@ -121,10 +119,9 @@ import {
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { api, useMutation, useQuery, type InputOf, type OutputOf } from '@/api'
-import { statusLabel } from '@/apps/mail/components/ImportsExports/statuses'
+import { statusLabel, statusTheme } from '@/apps/mail/components/ImportsExports/statuses'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
-import { getTheme } from '@/apps/mail/utils'
 import {
   CONTENT_OPTIONS,
   describeContents,
@@ -177,8 +174,7 @@ const accountOptions = computed(() =>
   accounts.value.map((account) => ({ label: nameOf(account.id), value: account.id })),
 )
 
-const rows = computed(() => exports.data?.rows ?? [])
-const latest = computed(() => rows.value[0])
+const latest = computed(() => exports.data?.rows[0])
 const isUnavailable = computed(() => listing.value?.is_available === false)
 const running = computed(() => {
   const row = latest.value
