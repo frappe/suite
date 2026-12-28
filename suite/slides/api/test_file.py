@@ -206,6 +206,47 @@ class TestMediaFileAccess(IntegrationTestCase):
             with self.assertRaises(Forbidden):
                 validate_media_file(file.file_url, composite.name)
 
+    def test_a_remote_file_url_cannot_traverse_to_a_private_file(self):
+        with self.set_user(OTHER_USER):
+            mine = make_presentation("Traversal")
+            file = frappe.get_doc(
+                {
+                    "doctype": "File",
+                    "file_name": "stolen.png",
+                    "file_url": "/api/method/../.." + self.file.file_url,
+                    "attached_to_doctype": "Presentation",
+                    "attached_to_name": mine.name,
+                }
+            ).insert()
+            with self.assertRaises(Forbidden):
+                validate_media_file(file.file_url, mine.name)
+
+    def test_a_malformed_media_url_answers_forbidden_to_guests(self):
+        urls = (
+            "/api/method/../../private/files/no-such-file.png",
+            "/api/method/../.." + self.file.file_url,
+        )
+        with self.set_user("Guest"):
+            for url in urls:
+                with self.subTest(url=url), self.assertRaises(Forbidden):
+                    validate_media_file(url)
+
+    def test_a_legacy_template_file_opens_only_with_read_on_the_template(self):
+        with self.set_user(OWNER):
+            template = make_presentation("Legacy Private Template", is_template=True)
+            file = make_private_image(template.name)
+            frappe.db.set_value("Presentation", template.name, "is_template", 1)
+        with self.set_user(OTHER_USER):
+            public = make_presentation("Public Viewer")
+            make_public(public.name)
+        with self.set_user("Guest"):
+            with self.assertRaises(Forbidden):
+                validate_media_file(file.file_url, public.name)
+        with self.set_user(OWNER):
+            share(template.name, "$PUBLIC")
+        with self.set_user("Guest"):
+            self.assertIsNone(validate_media_file(file.file_url, public.name))
+
     def test_unknown_url_not_found(self):
         with self.set_user(OWNER):
             with self.assertRaises(NotFound):
@@ -244,9 +285,9 @@ class TestMediaFileAccess(IntegrationTestCase):
                 with self.assertRaises(Forbidden):
                     validate_media_file(secret.file_url, mine.name)
 
-    def test_a_lookalike_of_a_held_url_is_not_found(self):
+    def test_a_lookalike_of_a_held_url_is_forbidden(self):
         with self.set_user(OWNER):
-            with self.assertRaises(NotFound):
+            with self.assertRaises(Forbidden):
                 validate_media_file(self.file.file_url.upper())
 
     def make_template(self, title):
@@ -350,8 +391,18 @@ class TestMediaRanges(IntegrationTestCase):
                 self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
                 read_body(response)
 
-        with media_request(), self.assertRaises(NotFound):
-            get_media_response("/private/files/../../site_config.json")
+        name = frappe.generate_hash(length=10)
+        path = Path(frappe.get_site_path("private", "files", f"{name}.png"))
+        path.write_bytes(b"<svg/>")
+        self.addCleanup(path.unlink)
+        for traversal in (
+            "/private/files/../../site_config.json",
+            f"/files/../../private/files/{name}.png",
+            f"/api/method/../../private/files/{name}.png",
+            f"/private/files/../../private/files/{name}.png",
+        ):
+            with self.subTest(traversal=traversal), media_request(), self.assertRaises(NotFound):
+                get_media_response(traversal)
 
     def test_range_past_the_end_is_unsatisfiable(self):
         with self.assertRaises(RequestedRangeNotSatisfiable):
