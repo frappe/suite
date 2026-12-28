@@ -4,6 +4,8 @@ export const escapeHtml = (s: string) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
   )
 
+export const wholeStyleSheet = (css: string) => css.replace(/<(?=[/!\w])/g, '\\3c ')
+
 export const inertHtml = (html: string) => {
   const template = document.createElement('template')
   template.innerHTML = html

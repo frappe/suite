@@ -5,8 +5,9 @@
       ref="frame"
       class="w-full"
       :class="{ invisible: !isMeasured }"
-      :style="{ height: `${height ?? 0}px` }"
+      :style="{ height: `${height ?? 1}px` }"
       scrolling="yes"
+      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads"
       :srcdoc
     />
   </div>
@@ -24,8 +25,10 @@ import {
   normalizeToLightScheme,
   remapEmailForDarkMode,
 } from '@/apps/mail/utils/darkMail'
+import { heldInlineImages, sendInlineImages } from '@/apps/mail/utils/frameImages'
 import { listenToFrame } from '@/apps/mail/utils/frameMessages'
 import { highlightBody } from '@/apps/mail/utils/highlightBody'
+import { wholeStyleSheet } from '@/apps/mail/utils/html'
 import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { mailDocumentPolicy, scriptNonce } from '@/apps/mail/utils/mailDocumentPolicy'
 import { parseMailto } from '@/apps/mail/utils/mailto'
@@ -102,6 +105,11 @@ const handleMessage = (event: MessageEvent) => {
     if (draft) requestCompose(draft)
     return
   }
+  if (event.data?.type === 'inline-images') {
+    const target = frame.value?.contentWindow
+    if (target && event.source === target) sendInlineImages(body.value.images, target)
+    return
+  }
   if (event.data?.type === 'pointerdown') {
     const iframe = frame.value
     if (!iframe || event.source !== iframe.contentWindow) return
@@ -153,7 +161,7 @@ const collapseQuotes = (doc: Document) => {
 
 const keepStylesWhole = (doc: Document) => {
   doc.querySelectorAll('style').forEach((style) => {
-    style.textContent = (style.textContent ?? '').replaceAll('</', '<\\/')
+    style.textContent = wholeStyleSheet(style.textContent ?? '')
   })
 }
 
@@ -171,7 +179,8 @@ const body = computed(() => {
   if (doc.body) highlightBody(doc.body, highlight)
   collapseQuotes(doc)
   keepStylesWhole(doc)
-  return { html: doc.documentElement.outerHTML, adapts, remapped, dates, waiting }
+  const images = heldInlineImages(doc)
+  return { html: doc.documentElement.outerHTML, adapts, remapped, dates, images, waiting }
 })
 
 watch(
@@ -535,6 +544,20 @@ const srcdoc = computed(() => {
 				});
 				window.addEventListener('load', refit);
 
+				// The frame has no session of its own, so the page reads the message's inline images
+				// and hands them in here.
+				const inlineImages = document.querySelectorAll('img[data-inline-image]');
+				if (inlineImages.length) {
+					window.addEventListener('message', (e) => {
+						if (e.source !== window.parent || e.data?.type !== 'inline-image') return;
+						const src = URL.createObjectURL(e.data.image);
+						inlineImages.forEach((img) => {
+							if (img.dataset.inlineImage === String(e.data.index)) img.src = src;
+						});
+					});
+					window.parent.postMessage({ type: 'inline-images' }, '*');
+				}
+
 				// The frame is as tall as the page makes it, and the page only knows what it is told
 				// here: the height of the message, each time it changes. A sheet that fills its window
 				// (html, body { height: 100% }) would make the message as tall as the frame, which
@@ -589,6 +612,16 @@ const srcdoc = computed(() => {
 					img.addEventListener('load', remeasureHeight);
 					img.addEventListener('error', remeasureHeight);
 				});
+
+				// A sandboxed frame can run in a process of its own: its script may run before it is told
+				// its width, and the browser puts off drawing it while it is out of view, so neither the
+				// observer nor a resize is heard. The message is laid out and measured here as soon as
+				// there is a width; one still collapsed is heard from when it is opened.
+				const layOutOnceSized = (tries) => {
+					if (root.getBoundingClientRect().width) window.dispatchEvent(new Event('resize'));
+					else if (tries) setTimeout(layOutOnceSized, 16, tries - 1);
+				};
+				layOutOnceSized(60);
 
 				// Forward keyboard events to parent
 				['keydown', 'keyup', 'keypress'].forEach(eventType => {
@@ -677,7 +710,7 @@ const srcdoc = computed(() => {
 							window.parent.postMessage({ type: 'mailto', href: anchor.href }, '*');
 							return;
 						}
-						window.open(anchor.href, '_blank');
+						window.open(anchor.href, '_blank', 'noopener,noreferrer');
 						return;
 					}
 					// A quoted trail's toggle (see collapseQuotes) shows or hides the trail after it.

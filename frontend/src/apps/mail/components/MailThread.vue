@@ -904,6 +904,7 @@ import { printMessages, type PrintedMessage } from '@/apps/mail/utils/printMail'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import { lockedHereFor } from '@/apps/mail/utils/runningActs'
+import { sanitizeMailToQuote } from '@/apps/mail/utils/sanitizeEmail'
 import { returnedStrip } from '@/apps/mail/utils/snoozeTimes'
 import { submissionRow } from '@/apps/mail/utils/submission'
 import {
@@ -2191,7 +2192,7 @@ const bodyHtml = (mail: Mail) => {
   const text = getPlainTextBody(mail)
   return `<div style="white-space: pre-wrap">${text ? plainTextToHtml(text) : '&nbsp;'}</div>`
 }
-const getBodyContent = (mail: Mail) => containEmailHtml(bodyHtml(mail))
+const getBodyContent = (mail: Mail) => containEmailHtml(sanitizeMailToQuote(bodyHtml(mail)))
 
 const printed = (mail: Mail): PrintedMessage => {
   const { to, cc, bcc } = getGroupedRecipients(mail.recipients ?? [], true, true)

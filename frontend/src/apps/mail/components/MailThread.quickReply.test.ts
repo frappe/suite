@@ -393,3 +393,27 @@ it('shows the sender of a replied-to mail as written in the quote', async () => 
   expect(quote.text).toContain('<b>bob</b>@example.com wrote:')
   expect(quote.markup).toBeNull()
 })
+
+it('forwards a mail with its own formatting, as display markup only', async () => {
+  query.current.data = [
+    message('trail', {
+      html_body:
+        '<html><head><style>.a { color: rgb(1, 2, 3); }</style></head><body bgcolor="#eeeeee">' +
+        '<center><font color="#ff0000" face="Arial">Sale</font></center><hr>' +
+        '<a href="https://shop.example/" target="_blank" onclick="run()">Shop</a>' +
+        '<img src="x" onerror="run()"></body></html>',
+    }),
+  ]
+  await openThread()
+  const forwardButton = () => root.querySelector<HTMLElement>('button[aria-label="Forward"]')
+  await vi.waitFor(() => expect(forwardButton()).not.toBeNull())
+  forwardButton()!.click()
+  await vi.waitFor(() => expect(quickReply.holds).toHaveLength(1))
+
+  const forwarded = quickReply.details.quoted_content
+  expect(forwarded).toContain('<font color="#ff0000" face="Arial">Sale</font></center><hr>')
+  expect(forwarded).toContain('<a href="https://shop.example/" target="_blank">Shop</a>')
+  expect(forwarded).toContain('rgb(1, 2, 3)')
+  expect(forwarded).toContain('background-color: rgb(238, 238, 238)')
+  expect(forwarded).not.toContain('run()')
+})
