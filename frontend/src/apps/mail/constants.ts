@@ -52,14 +52,6 @@ export const FOLDER_COLOR_MAP = {
   Purple: 'bg-purple-500',
 }
 
-export const FLAGGED_STAR_STYLE =
-  'fill: var(--ink-amber-6); color: var(--ink-amber-6); ' +
-  'mask-image: none; -webkit-mask-image: none; background-color: transparent'
-
-export const PINNED_PIN_STYLE =
-  'fill: var(--ink-blue-6); color: var(--ink-blue-6); ' +
-  'mask-image: none; -webkit-mask-image: none; background-color: transparent'
-
 export const SPLIT_LIST_CLASS = 'w-[28vw] min-w-64 shrink-0 border-r lg:min-w-80'
 
 export const SPLIT_PANE_CLASS = 'min-w-56 flex-1 lg:min-w-64'
