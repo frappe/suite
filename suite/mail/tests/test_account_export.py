@@ -14,7 +14,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, now_datetime
 from frappe.utils.password import set_encrypted_password
 
-from suite.mail import account_export
+from suite.mail import account_export, jmap
 from suite.mail.account_export import job
 from suite.mail.patches import replace_exchange_exports
 from suite.mail.provider_import import vandelay
@@ -114,6 +114,9 @@ class TestAccountExport(IntegrationTestCase):
         )
         self.read = self.patch(vandelay, "read_account", side_effect=read_into)
         self.patch(vandelay, "is_supported", return_value=True)
+        self.mail_server = mock.Mock()
+        self.mail_server.capabilities.limits.max_concurrent_requests = 50
+        self.patch(jmap, "get_jmap_client", return_value=self.mail_server)
         self.patch(job, "enqueue")
         self.patch(job, "notify")
         self.patch(frappe, "publish_realtime")
@@ -188,6 +191,24 @@ class TestAccountExport(IntegrationTestCase):
         self.count.assert_not_called()
         self.assertEqual(self.read.call_args.kwargs["objects"], "addressbook,contactcard")
         self.assertEqual(exported["contents"], ["Contacts"])
+
+    def test_an_export_reads_with_mail_settings_threads_and_no_more_than_the_server_allows(self) -> None:
+        kept = frappe.db.get_single_value("Mail Settings", "account_export_read_threads")
+        self.addCleanup(self.set_threads, kept)
+        for threads, allowed, read in ((16, 50, 16), (16, 4, 4), (2, 50, 2)):
+            with self.subTest(threads=threads, allowed=allowed):
+                self.set_threads(threads)
+                self.mail_server.capabilities.limits.max_concurrent_requests = allowed
+
+                self.export()
+
+                self.assertEqual(self.count.call_args.kwargs["threads"], read)
+                self.assertEqual(self.read.call_args.kwargs["threads"], read)
+
+    def set_threads(self, threads: int) -> None:
+        frappe.db.set_single_value("Mail Settings", "account_export_read_threads", threads)
+        frappe.clear_document_cache("Mail Settings")
+        frappe.local.request_cache.clear()
 
     def test_an_export_is_refused_for_an_account_that_is_not_ones_own(self) -> None:
         with self.assertRaises(frappe.PermissionError):

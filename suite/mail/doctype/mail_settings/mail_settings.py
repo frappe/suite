@@ -26,6 +26,7 @@ class MailSettings(Document):
             MailClientConfiguration,
         )
 
+        account_export_read_threads: DF.Int
         custom_event_invites: DF.Check
         default_gravatar: DF.Literal[
             "404", "mp", "identicon", "monsterid", "wavatar", "retro", "robohash", "blank"
@@ -72,7 +73,7 @@ class MailSettings(Document):
 
     def validate(self) -> None:
         if not frappe.flags.in_migrate:
-            self.validate_provider_import_threads()
+            self.validate_threads()
             self.validate_jmap_push_subscription_keys()
             mailroom.prepare_settings(self)
 
@@ -97,8 +98,12 @@ class MailSettings(Document):
         accounts = frappe.get_all("JMAP Account", pluck="name")
         enqueue_automation_sieve_rebuilds(accounts, job_id_prefix="rebuild-category-sieves")
 
-    def validate_provider_import_threads(self) -> None:
-        for field in ("provider_import_read_threads", "provider_import_write_threads"):
+    def validate_threads(self) -> None:
+        for field in (
+            "provider_import_read_threads",
+            "provider_import_write_threads",
+            "account_export_read_threads",
+        ):
             if cint(self.get(field)) < 1:
                 frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(field))))
 

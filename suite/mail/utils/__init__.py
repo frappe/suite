@@ -29,6 +29,7 @@ CONFIG_KEYS = [
     "max_push_notifications",
     "provider_import_read_threads",
     "provider_import_write_threads",
+    "account_export_read_threads",
     "process_pending_emails_batch_size",
     "process_pending_emails_max_batch_size",
     "scan_message_timeout",

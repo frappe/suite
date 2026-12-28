@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite.mail.patches import (
     add_provider_import_rate_limits,
+    set_account_export_threads,
     set_provider_import_threads,
 )
 
@@ -51,6 +52,16 @@ class TestProviderImportPatches(IntegrationTestCase):
         self.assertEqual(
             self.threads(), {"provider_import_read_threads": 4, "provider_import_write_threads": 7}
         )
+
+    def test_an_existing_site_gets_the_default_export_threads_and_keeps_its_own(self) -> None:
+        frappe.db.delete("Singles", {"doctype": "Mail Settings", "field": "account_export_read_threads"})
+
+        set_account_export_threads.execute()
+        self.assertEqual(frappe.db.get_single_value("Mail Settings", "account_export_read_threads"), 16)
+
+        frappe.db.set_single_value("Mail Settings", "account_export_read_threads", 3)
+        set_account_export_threads.execute()
+        self.assertEqual(frappe.db.get_single_value("Mail Settings", "account_export_read_threads"), 3)
 
     def threads(self) -> dict[str, int]:
         return {

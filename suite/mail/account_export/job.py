@@ -11,7 +11,7 @@ from collections.abc import Callable
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, get_url, now_datetime
+from frappe.utils import add_days, cint, get_url, now_datetime
 
 from suite.mail.account_export.packing import Packed, pack
 from suite.mail.account_export.records import ACTIVE, DOCTYPE, OBJECTS, Content, Failure, Status
@@ -99,7 +99,6 @@ def read_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
     """Reads what the export takes from the account into ``archive``, after counting its messages
     when it takes mail. Raises ``StepFailedError`` when a step does not end."""
 
-    from suite.mail.provider_import.transfer import get_read_threads
     from suite.mail.utils import get_config
 
     settings = frappe.get_doc("User Settings", {"user": doc.user})
@@ -107,7 +106,7 @@ def read_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
     target = vandelay.Target(url, settings.username, doc.account, bool(verify_ssl))
     password = settings.get_password("app_password")
     objects = ",".join(OBJECTS[content] for content in get_contents(doc))
-    threads = get_read_threads()
+    threads = get_read_threads(doc.user)
     if doc.include_mail:
         counted = vandelay.count_account(
             target, password, archive, objects=objects, threads=threads, timeout=deadline - time.monotonic()
@@ -126,6 +125,17 @@ def read_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
     require_ended(read, archive)
     record(doc, messages_read=read.count("Emails", "Fetched"))
     return read
+
+
+def get_read_threads(user: str) -> int:
+    """How many workers a count or read of the account runs: Mail Settings' number, but never more
+    requests at once than the mail server lets one account make."""
+
+    from suite.mail.jmap import get_jmap_client
+    from suite.mail.utils import get_config
+
+    allowed = get_jmap_client(user, ignore_permissions=True).capabilities.limits.max_concurrent_requests
+    return min(cint(get_config("account_export_read_threads")), allowed)
 
 
 def require_ended(step: vandelay.Run, archive: str) -> None:

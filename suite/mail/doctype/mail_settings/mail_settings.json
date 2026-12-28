@@ -55,8 +55,9 @@
   "max_message_payload_size_mb",
   "imports_section",
   "provider_import_read_threads",
-  "column_break_imports",
   "provider_import_write_threads",
+  "column_break_imports",
+  "account_export_read_threads",
   "processing_section",
   "process_pending_emails_batch_size",
   "process_pending_emails_max_batch_size",
@@ -398,10 +399,18 @@
   },
   {
    "default": "4",
-   "description": "Connections an import or export uses to read an account. Providers limit connections per account; IMAP uses at most 8.",
+   "description": "Connections an import uses to read the other account or archive. Providers limit connections per account; IMAP uses at most 8.",
    "fieldname": "provider_import_read_threads",
    "fieldtype": "Int",
    "label": "Provider Import Read Threads",
+   "non_negative": 1
+  },
+  {
+   "default": "16",
+   "description": "Messages an import uploads at once. Never more than the mail server allows per account.",
+   "fieldname": "provider_import_write_threads",
+   "fieldtype": "Int",
+   "label": "Provider Import Write Threads",
    "non_negative": 1
   },
   {
@@ -410,10 +419,10 @@
   },
   {
    "default": "16",
-   "description": "Messages an import uploads at once. Never more than the mail server allows per account.",
-   "fieldname": "provider_import_write_threads",
+   "description": "Connections an export uses to read the account. Never more than the mail server allows per account.",
+   "fieldname": "account_export_read_threads",
    "fieldtype": "Int",
-   "label": "Provider Import Write Threads",
+   "label": "Account Export Read Threads",
    "non_negative": 1
   },
   {
@@ -491,7 +500,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-28 12:00:00.000000",
+ "modified": "2026-12-28 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",
