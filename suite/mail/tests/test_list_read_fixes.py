@@ -150,6 +150,23 @@ class StableFormatting(UnitTestCase):
         self.assertIn('data-cid="logo"', html)
         self.assertIn("blob_id=img", html)
 
+    def test_an_unnamed_image_in_the_body_is_kept_for_a_reply_or_forward(self):
+        part = {"partId": "2", "blobId": "img", "size": 5, "name": None, "type": "image/png"}
+        parts = [
+            {**part, "blobId": "shown", "disposition": "inline", "cid": "logo"},
+            {**part, "blobId": "undeclared", "disposition": None, "cid": "photo"},
+            {**part, "blobId": "loose", "disposition": "inline", "cid": None},
+            {**part, "blobId": "file", "disposition": "attachment", "cid": "scan"},
+            {**part, "blobId": "note", "type": "text/plain", "disposition": "inline", "cid": "note"},
+        ]
+
+        kept = mail_api.serialize_attachments(mail_message.format_attachment_parts("acct", parts))
+
+        self.assertEqual(
+            [(row["blob_id"], row["disposition"], row["cid"]) for row in kept],
+            [("shown", "inline", "logo"), ("undeclared", "inline", "photo")],
+        )
+
 
 class UndatedMail(FixtureCase):
     def test_mail_with_no_date_of_its_own_is_never_cached_as_dated_now(self):
