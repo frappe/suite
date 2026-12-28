@@ -63,9 +63,19 @@ PROVIDER_IMPORT_RATE_LIMITS = [
     )
 ]
 
+ACCOUNT_EXPORT_RATE_LIMITS = [
+    {
+        "method_path": "suite.mail.http.account_exports.start_account_export",
+        "ip_based": False,
+        "limit": 10,
+        "seconds": 60 * 60,
+    }
+]
+
 RATE_LIMITS = [
     *TARGET_RATE_LIMITS,
     *PROVIDER_IMPORT_RATE_LIMITS,
+    *ACCOUNT_EXPORT_RATE_LIMITS,
     {"method_path": "suite.mail.api.account.validate_email_assigned", "limit": 20, "seconds": 60},
     {
         "method_path": "suite.mail.api.account.validate_email_assigned",
@@ -84,9 +94,6 @@ RATE_LIMITS = [
         "limit": 20,
         "seconds": 60 * 60,
     },
-    {"method_path": "suite.mail.api.account.create_mail_export", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.account.create_calendar_export", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.account.create_contacts_export", "limit": 10, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.auth.validate", "limit": 60, "seconds": 60},
     {"method_path": "suite.mail.api.admin.add_domain", "limit": 20, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.admin.add_member", "limit": 60, "seconds": 60 * 60},

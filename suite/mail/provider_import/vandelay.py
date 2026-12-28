@@ -1,4 +1,5 @@
 """Runs Vandelay, which reads a source into a local archive and writes an archive into an account.
+It also reads a Suite account into an archive, for an export.
 
 Vandelay is a separate program (github.com/stalwartlabs/vandelay). Suite keeps one pinned release
 of it in ``bin/`` at the root of the app: fetched when the app is installed, and again by whatever
@@ -57,6 +58,7 @@ TRACED = re.compile(r"^(IMAP|JMAP) .* -> ")
 FETCHED = re.compile(r"^IMAP UID FETCH (\S+) \([^)]*BODY\.PEEK\[\][^)]*\) -> OK")
 SPAN = re.compile(r"^(\d+)(?::(\d+))?$")
 UPLOADED = re.compile(r"^JMAP POST \S+/upload/\S+ -> 200 ")
+DOWNLOADED = re.compile(r"^JMAP GET \S+/download/\S+ -> 200 ")
 OUTPUT_KEPT = 4000
 CELL_GAP = re.compile(r"\s{2,}")
 SIGN_IN_REFUSED = ("the server refused the sign-in as ", "LOGIN failed: ", "authentication rejected: ")
@@ -214,17 +216,49 @@ def write(
     ``watch`` hears how many messages this run has copied so far, every few seconds and at the end.
     """
 
+    arguments = ["export", *get_target_arguments(target, objects), "-vv"]
+    return run_step(arguments, password, archive, timeout, count_uploaded, watch, threads=threads)
+
+
+def count_account(
+    target: Target, password: str, archive: str, *, objects: str, threads: int, timeout: float
+) -> Run:
+    """Counts what a read of the ``objects`` of ``target`` would bring, without reading them."""
+
+    arguments = ["import", "jmap", *get_target_arguments(target, objects), "--dry-run"]
+    return run_step(arguments, password, archive, timeout, threads=threads)
+
+
+def read_account(
+    target: Target,
+    password: str,
+    archive: str,
+    *,
+    objects: str,
+    threads: int,
+    timeout: float,
+    watch: Callable[[int], None] | None = None,
+) -> Run:
+    """Reads the ``objects`` of ``target`` into ``archive`` with ``threads`` workers.
+
+    ``watch`` hears how many messages this run has downloaded so far, every few seconds and at
+    the end.
+    """
+
+    arguments = ["import", "jmap", *get_target_arguments(target, objects), "-vv"]
+    return run_step(arguments, password, archive, timeout, count_downloaded, watch, threads=threads)
+
+
+def get_target_arguments(target: Target, objects: str) -> list[str]:
     arguments = [
-        "export",
         f"--url={target.url}",
         f"--auth-basic={target.login}",
         f"--account-id={target.account}",
         f"--objects={objects}",
-        "-vv",
     ]
     if not target.verify_ssl:
         arguments.append("--allow-invalid-certs")
-    return run_step(arguments, password, archive, timeout, count_uploaded, watch, threads=threads)
+    return arguments
 
 
 def count_fetched(line: str) -> int:
@@ -240,6 +274,10 @@ def count_fetched(line: str) -> int:
 
 def count_uploaded(line: str) -> int:
     return 1 if UPLOADED.match(line) else 0
+
+
+def count_downloaded(line: str) -> int:
+    return 1 if DOWNLOADED.match(line) else 0
 
 
 def run_step(

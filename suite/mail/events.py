@@ -40,6 +40,14 @@ def delete_provider_imports(doc: Document, method: str | None = None) -> None:
     provider_import.forget_user(doc.name)
 
 
+def delete_account_exports(doc: Document, method: str | None = None) -> None:
+    """Delete the user's account exports, with their zips, when the user is deleted."""
+
+    from suite.mail import account_export
+
+    account_export.forget_user(doc.name)
+
+
 def delete_user_settings(doc: Document, method: str | None = None) -> None:
     """Delete User Settings when the user is deleted."""
 

@@ -142,8 +142,8 @@ Copying a person's mail, calendars, contacts or filters into one of their accoun
 _Avoid_: Migration, Exchange (for an import)
 
 **Export**:
-Taking a copy of an account's mail, contacts or calendars out of Suite as an archive to download. In code an export is a Mail, Contacts or Calendar Exchange; an exchange never imports.
-_Avoid_: Backup, Exchange (in the product)
+Taking a copy of an account's mail, calendars, contacts or filters out of Suite as a zip to download: mail as a Maildir folder or one mbox file per folder, calendars as iCalendar, contacts as vCard and filters as Sieve. The zip can be downloaded for 7 days. In code it is an Account Export.
+_Avoid_: Backup, Exchange
 
 ## Flagged Ambiguities
 

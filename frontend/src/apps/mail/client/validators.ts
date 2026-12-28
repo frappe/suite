@@ -49,6 +49,8 @@ import type {
   BlockSendersOutput,
   BookInput,
   BookOutput,
+  CancelAccountExportInput,
+  CancelAccountExportOutput,
   CancelProviderImportInput,
   CancelProviderImportOutput,
   CancelReplyReminderInput,
@@ -75,14 +77,8 @@ import type {
   CreateAccountOutput,
   CreateAutomationScriptInput,
   CreateAutomationScriptOutput,
-  CreateCalendarExportInput,
-  CreateCalendarExportOutput,
-  CreateContactsExportInput,
-  CreateContactsExportOutput,
   CreateMailboxInput,
   CreateMailboxOutput,
-  CreateMailExportInput,
-  CreateMailExportOutput,
   CreateMailInput,
   CreateMailOutput,
   CreateMemberCredentialInput,
@@ -131,16 +127,12 @@ import type {
   DismissFailedMailOutput,
   DismissReturnedMailInput,
   DismissReturnedMailOutput,
+  DownloadAccountExportInput,
+  DownloadAccountExportOutput,
   EmptyUserMailboxInput,
   EmptyUserMailboxOutput,
   EnableMembersInput,
   EnableMembersOutput,
-  ExchangeAttachmentInput,
-  ExchangeAttachmentOutput,
-  ExchangeInput,
-  ExchangeListInput,
-  ExchangeListOutput,
-  ExchangeOutput,
   FetchAttachmentInput,
   FetchAttachmentOutput,
   FetchAttachmentsAsZipInput,
@@ -151,6 +143,10 @@ import type {
   FetchPushSubscriptionsOutput,
   FileMailsInput,
   FileMailsOutput,
+  GetAccountExportHistoryInput,
+  GetAccountExportHistoryOutput,
+  GetAccountExportsInput,
+  GetAccountExportsOutput,
   GetAccountOptionsInput,
   GetAccountOptionsOutput,
   GetAccountRequestInput,
@@ -291,10 +287,6 @@ import type {
   MoveMailsOutput,
   NotificationPictureInput,
   NotificationPictureOutput,
-  OngoingCalendarExchangeInput,
-  OngoingCalendarExchangeOutput,
-  OngoingExchangeInput,
-  OngoingExchangeOutput,
   OpenConversationInput,
   OpenConversationOutput,
   OpenProviderImportUploadInput,
@@ -393,6 +385,8 @@ import type {
   SignupOutput,
   SnoozeMailsInput,
   SnoozeMailsOutput,
+  StartAccountExportInput,
+  StartAccountExportOutput,
   StartProviderImportInput,
   StartProviderImportOutput,
   SubscribeMailboxInput,
@@ -626,201 +620,6 @@ export const operationCreateAccount: Validators<CreateAccountInput, CreateAccoun
   },
   validateOutput(value: unknown): asserts value is CreateAccountOutput {
     assertSchema(value, { type: 'null' }, 'create_account output')
-  },
-}
-
-export const operationExchange: Validators<ExchangeInput, ExchangeOutput> = {
-  validateInput(value: unknown): asserts value is ExchangeInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          name: { title: 'Name', type: 'string' },
-        },
-        required: ['doctype', 'name'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'exchange input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ExchangeOutput {
-    assertSchema(
-      value,
-      {
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          name: { title: 'Name', type: 'string' },
-          status: { title: 'Status', type: 'string' },
-          operation: { title: 'Operation', type: 'string' },
-          started_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Started At' },
-          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
-          output: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Output' },
-          export_format: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Export Format' },
-          export_archive_type: {
-            anyOf: [{ type: 'string' }, { type: 'null' }],
-            title: 'Export Archive Type',
-          },
-        },
-        required: [
-          'doctype',
-          'name',
-          'status',
-          'operation',
-          'started_at',
-          'completed_at',
-          'output',
-          'export_format',
-          'export_archive_type',
-        ],
-        title: 'Job',
-        type: 'object',
-      },
-      'exchange output',
-    )
-  },
-}
-
-export const operationExchangeAttachment: Validators<
-  ExchangeAttachmentInput,
-  ExchangeAttachmentOutput
-> = {
-  validateInput(value: unknown): asserts value is ExchangeAttachmentInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          name: { title: 'Name', type: 'string' },
-        },
-        required: ['doctype', 'name'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'exchange_attachment input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ExchangeAttachmentOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Attachment: {
-            properties: {
-              file_name: { title: 'File Name', type: 'string' },
-              file_url: { title: 'File Url', type: 'string' },
-              file_type: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'File Type' },
-              file_size: { title: 'File Size', type: 'integer' },
-            },
-            required: ['file_name', 'file_url', 'file_type', 'file_size'],
-            title: 'Attachment',
-            type: 'object',
-          },
-        },
-        anyOf: [{ $ref: '#/$defs/Attachment' }, { type: 'null' }],
-      },
-      'exchange_attachment output',
-    )
-  },
-}
-
-export const operationExchangeList: Validators<ExchangeListInput, ExchangeListOutput> = {
-  validateInput(value: unknown): asserts value is ExchangeListInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          status: {
-            enum: ['Draft', 'Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
-            title: 'Status',
-            type: 'string',
-          },
-          start: { title: 'Start', type: 'integer' },
-          page_length: { title: 'Page Length', type: 'integer' },
-        },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'exchange_list input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ExchangeListOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Job: {
-            properties: {
-              doctype: {
-                enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-                title: 'Doctype',
-                type: 'string',
-              },
-              name: { title: 'Name', type: 'string' },
-              status: { title: 'Status', type: 'string' },
-              operation: { title: 'Operation', type: 'string' },
-              started_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Started At' },
-              completed_at: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Completed At',
-              },
-              output: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Output' },
-              export_format: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Export Format',
-              },
-              export_archive_type: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Export Archive Type',
-              },
-            },
-            required: [
-              'doctype',
-              'name',
-              'status',
-              'operation',
-              'started_at',
-              'completed_at',
-              'output',
-              'export_format',
-              'export_archive_type',
-            ],
-            title: 'Job',
-            type: 'object',
-          },
-        },
-        properties: {
-          items: { items: { $ref: '#/$defs/Job' }, title: 'Items', type: 'array' },
-          total: { title: 'Total', type: 'integer' },
-        },
-        required: ['items', 'total'],
-        title: 'JobPage',
-        type: 'object',
-      },
-      'exchange_list output',
-    )
   },
 }
 
@@ -1983,6 +1782,444 @@ export const operationCancelProviderImport: Validators<
       },
       'cancel_provider_import output',
     )
+  },
+}
+
+export const operationGetAccountExports: Validators<
+  GetAccountExportsInput,
+  GetAccountExportsOutput
+> = {
+  validateInput(value: unknown): asserts value is GetAccountExportsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { account: { title: 'Account', type: 'string' } },
+        required: ['account'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_account_exports input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetAccountExportsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          AccountExport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              status: {
+                enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+                title: 'Status',
+                type: 'string',
+              },
+              stage: {
+                anyOf: [
+                  { enum: ['Reading', 'Packing'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Stage',
+              },
+              failure: {
+                anyOf: [
+                  { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Failure',
+              },
+              contents: {
+                items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+                title: 'Contents',
+                type: 'array',
+              },
+              mail_format: { enum: ['Maildir', 'mbox'], title: 'Mail Format', type: 'string' },
+              progress: { title: 'Progress', type: 'integer' },
+              messages_found: { title: 'Messages Found', type: 'integer' },
+              messages_read: { title: 'Messages Read', type: 'integer' },
+              messages: { title: 'Messages', type: 'integer' },
+              events: { title: 'Events', type: 'integer' },
+              contacts: { title: 'Contacts', type: 'integer' },
+              filters: { title: 'Filters', type: 'integer' },
+              items_failed: { title: 'Items Failed', type: 'integer' },
+              size: { title: 'Size', type: 'integer' },
+              is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+              expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+            },
+            required: [
+              'name',
+              'account',
+              'status',
+              'stage',
+              'failure',
+              'contents',
+              'mail_format',
+              'progress',
+              'messages_found',
+              'messages_read',
+              'messages',
+              'events',
+              'contacts',
+              'filters',
+              'items_failed',
+              'size',
+              'is_downloadable',
+              'creation',
+              'completed_at',
+              'expires_at',
+            ],
+            title: 'AccountExport',
+            type: 'object',
+          },
+        },
+        properties: {
+          is_available: { title: 'Is Available', type: 'boolean' },
+          rows: { items: { $ref: '#/$defs/AccountExport' }, title: 'Rows', type: 'array' },
+        },
+        required: ['is_available', 'rows'],
+        title: 'AccountExports',
+        type: 'object',
+      },
+      'get_account_exports output',
+    )
+  },
+}
+
+export const operationGetAccountExportHistory: Validators<
+  GetAccountExportHistoryInput,
+  GetAccountExportHistoryOutput
+> = {
+  validateInput(value: unknown): asserts value is GetAccountExportHistoryInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          start: { title: 'Start', type: 'integer' },
+          page_length: { title: 'Page Length', type: 'integer' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_account_export_history input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetAccountExportHistoryOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          AccountExport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              status: {
+                enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+                title: 'Status',
+                type: 'string',
+              },
+              stage: {
+                anyOf: [
+                  { enum: ['Reading', 'Packing'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Stage',
+              },
+              failure: {
+                anyOf: [
+                  { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Failure',
+              },
+              contents: {
+                items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+                title: 'Contents',
+                type: 'array',
+              },
+              mail_format: { enum: ['Maildir', 'mbox'], title: 'Mail Format', type: 'string' },
+              progress: { title: 'Progress', type: 'integer' },
+              messages_found: { title: 'Messages Found', type: 'integer' },
+              messages_read: { title: 'Messages Read', type: 'integer' },
+              messages: { title: 'Messages', type: 'integer' },
+              events: { title: 'Events', type: 'integer' },
+              contacts: { title: 'Contacts', type: 'integer' },
+              filters: { title: 'Filters', type: 'integer' },
+              items_failed: { title: 'Items Failed', type: 'integer' },
+              size: { title: 'Size', type: 'integer' },
+              is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+              expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+            },
+            required: [
+              'name',
+              'account',
+              'status',
+              'stage',
+              'failure',
+              'contents',
+              'mail_format',
+              'progress',
+              'messages_found',
+              'messages_read',
+              'messages',
+              'events',
+              'contacts',
+              'filters',
+              'items_failed',
+              'size',
+              'is_downloadable',
+              'creation',
+              'completed_at',
+              'expires_at',
+            ],
+            title: 'AccountExport',
+            type: 'object',
+          },
+        },
+        properties: {
+          items: { items: { $ref: '#/$defs/AccountExport' }, title: 'Items', type: 'array' },
+          total: { title: 'Total', type: 'integer' },
+        },
+        required: ['items', 'total'],
+        title: 'AccountExportPage',
+        type: 'object',
+      },
+      'get_account_export_history output',
+    )
+  },
+}
+
+export const operationStartAccountExport: Validators<
+  StartAccountExportInput,
+  StartAccountExportOutput
+> = {
+  validateInput(value: unknown): asserts value is StartAccountExportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          contents: {
+            items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+            title: 'Contents',
+            type: 'array',
+          },
+          mail_format: { enum: ['Maildir', 'mbox'], title: 'Mail Format', type: 'string' },
+        },
+        required: ['account', 'contents'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'start_account_export input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is StartAccountExportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Packing'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          contents: {
+            items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+            title: 'Contents',
+            type: 'array',
+          },
+          mail_format: { enum: ['Maildir', 'mbox'], title: 'Mail Format', type: 'string' },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages: { title: 'Messages', type: 'integer' },
+          events: { title: 'Events', type: 'integer' },
+          contacts: { title: 'Contacts', type: 'integer' },
+          filters: { title: 'Filters', type: 'integer' },
+          items_failed: { title: 'Items Failed', type: 'integer' },
+          size: { title: 'Size', type: 'integer' },
+          is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: [
+          'name',
+          'account',
+          'status',
+          'stage',
+          'failure',
+          'contents',
+          'mail_format',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages',
+          'events',
+          'contacts',
+          'filters',
+          'items_failed',
+          'size',
+          'is_downloadable',
+          'creation',
+          'completed_at',
+          'expires_at',
+        ],
+        title: 'AccountExport',
+        type: 'object',
+      },
+      'start_account_export output',
+    )
+  },
+}
+
+export const operationCancelAccountExport: Validators<
+  CancelAccountExportInput,
+  CancelAccountExportOutput
+> = {
+  validateInput(value: unknown): asserts value is CancelAccountExportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'cancel_account_export input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is CancelAccountExportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Packing'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          contents: {
+            items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+            title: 'Contents',
+            type: 'array',
+          },
+          mail_format: { enum: ['Maildir', 'mbox'], title: 'Mail Format', type: 'string' },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages: { title: 'Messages', type: 'integer' },
+          events: { title: 'Events', type: 'integer' },
+          contacts: { title: 'Contacts', type: 'integer' },
+          filters: { title: 'Filters', type: 'integer' },
+          items_failed: { title: 'Items Failed', type: 'integer' },
+          size: { title: 'Size', type: 'integer' },
+          is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: [
+          'name',
+          'account',
+          'status',
+          'stage',
+          'failure',
+          'contents',
+          'mail_format',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages',
+          'events',
+          'contacts',
+          'filters',
+          'items_failed',
+          'size',
+          'is_downloadable',
+          'creation',
+          'completed_at',
+          'expires_at',
+        ],
+        title: 'AccountExport',
+        type: 'object',
+      },
+      'cancel_account_export output',
+    )
+  },
+}
+
+export const operationDownloadAccountExport: Validators<
+  DownloadAccountExportInput,
+  DownloadAccountExportOutput
+> = {
+  validateInput(value: unknown): asserts value is DownloadAccountExportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'download_account_export input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is DownloadAccountExportOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }
 
@@ -4038,110 +4275,6 @@ export const operationGetEmailSuggestions: Validators<
   },
 }
 
-export const operationCreateCalendarExport: Validators<
-  CreateCalendarExportInput,
-  CreateCalendarExportOutput
-> = {
-  validateInput(value: unknown): asserts value is CreateCalendarExportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          format: { enum: ['ics', 'jmap'], title: 'Format', type: 'string' },
-          archive_type: {
-            enum: ['.zip', '.tgz', '.tar.gz'],
-            title: 'Archive Type',
-            type: 'string',
-          },
-          sort: { enum: ['Start (ASC)', 'Start (DESC)'], title: 'Sort', type: 'string' },
-          limit: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Limit' },
-          filter: { anyOf: [{ $ref: '#/$defs/CalendarExportFilter' }, { type: 'null' }] },
-        },
-        required: ['account', 'format', 'archive_type', 'sort'],
-        additionalProperties: false,
-        $defs: {
-          CalendarExportFilter: {
-            properties: {
-              title: { title: 'Title', type: 'string' },
-              inCalendar: { title: 'Incalendar', type: 'string' },
-              after: { title: 'After', type: 'string' },
-              before: { title: 'Before', type: 'string' },
-            },
-            title: 'CalendarExportFilter',
-            type: 'object',
-          },
-        },
-      },
-      'create_calendar_export input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CreateCalendarExportOutput {
-    assertSchema(value, { type: 'null' }, 'create_calendar_export output')
-  },
-}
-
-export const operationOngoingCalendarExchange: Validators<
-  OngoingCalendarExchangeInput,
-  OngoingCalendarExchangeOutput
-> = {
-  validateInput(value: unknown): asserts value is OngoingCalendarExchangeInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: { const: 'Calendar Exchange', title: 'Doctype', type: 'string' },
-          fieldname: { const: 'name', title: 'Fieldname', type: 'string' },
-          filters: { $ref: '#/$defs/ExchangeFilters' },
-        },
-        required: ['doctype', 'fieldname', 'filters'],
-        additionalProperties: false,
-        $defs: {
-          ExchangeFilters: {
-            properties: {
-              user: { title: 'User', type: 'string' },
-              account: { title: 'Account', type: 'string' },
-              operation: { const: 'Export', title: 'Operation', type: 'string' },
-              status: {
-                maxItems: 2,
-                minItems: 2,
-                prefixItems: [
-                  { const: 'in', type: 'string' },
-                  { items: { enum: ['Queued', 'In Progress'], type: 'string' }, type: 'array' },
-                ],
-                title: 'Status',
-                type: 'array',
-              },
-            },
-            required: ['user', 'operation', 'status'],
-            title: 'ExchangeFilters',
-            type: 'object',
-          },
-        },
-      },
-      'ongoing_calendar_exchange input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is OngoingCalendarExchangeOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          ExchangeName: {
-            properties: { name: { title: 'Name', type: 'string' } },
-            title: 'ExchangeName',
-            type: 'object',
-          },
-        },
-        anyOf: [{ $ref: '#/$defs/ExchangeName' }, { type: 'null' }],
-      },
-      'ongoing_calendar_exchange output',
-    )
-  },
-}
-
 export const operationAddParticipantIdentity: Validators<
   AddParticipantIdentityInput,
   AddParticipantIdentityOutput
@@ -4927,163 +5060,6 @@ export const operationUpdateVacationResponse: Validators<
   },
   validateOutput(value: unknown): asserts value is UpdateVacationResponseOutput {
     assertSchema(value, { type: 'null' }, 'update_vacation_response output')
-  },
-}
-
-export const operationCreateMailExport: Validators<CreateMailExportInput, CreateMailExportOutput> =
-  {
-    validateInput(value: unknown): asserts value is CreateMailExportInput {
-      assertSchema(
-        value,
-        {
-          type: 'object',
-          properties: {
-            account: { title: 'Account', type: 'string' },
-            format: {
-              enum: ['jmap', 'mbox', 'maildir', 'maildir-nested'],
-              title: 'Format',
-              type: 'string',
-            },
-            archive_type: {
-              enum: ['.zip', '.tgz', '.tar.gz'],
-              title: 'Archive Type',
-              type: 'string',
-            },
-            sort: {
-              enum: ['Received At (ASC)', 'Received At (DESC)'],
-              title: 'Sort',
-              type: 'string',
-            },
-            limit: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Limit' },
-            filter: { anyOf: [{ $ref: '#/$defs/MailFilter' }, { type: 'null' }] },
-          },
-          required: ['account', 'format', 'archive_type', 'sort'],
-          additionalProperties: false,
-          $defs: {
-            MailFilter: {
-              properties: {
-                inMailbox: { title: 'Inmailbox', type: 'string' },
-                after: { title: 'After', type: 'string' },
-                before: { title: 'Before', type: 'string' },
-                hasAttachment: {
-                  anyOf: [{ type: 'string' }, { type: 'boolean' }],
-                  title: 'Hasattachment',
-                },
-                isRead: { anyOf: [{ type: 'string' }, { type: 'boolean' }], title: 'Isread' },
-              },
-              title: 'MailFilter',
-              type: 'object',
-            },
-          },
-        },
-        'create_mail_export input',
-      )
-    },
-    validateOutput(value: unknown): asserts value is CreateMailExportOutput {
-      assertSchema(value, { type: 'null' }, 'create_mail_export output')
-    },
-  }
-
-export const operationCreateContactsExport: Validators<
-  CreateContactsExportInput,
-  CreateContactsExportOutput
-> = {
-  validateInput(value: unknown): asserts value is CreateContactsExportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          format: { enum: ['jmap', 'vcf'], title: 'Format', type: 'string' },
-          archive_type: {
-            enum: ['.zip', '.tgz', '.tar.gz'],
-            title: 'Archive Type',
-            type: 'string',
-          },
-          limit: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Limit' },
-          filter: { anyOf: [{ $ref: '#/$defs/ContactsFilter' }, { type: 'null' }] },
-        },
-        required: ['account', 'format', 'archive_type'],
-        additionalProperties: false,
-        $defs: {
-          ContactsFilter: {
-            properties: {
-              inAddressBook: { title: 'Inaddressbook', type: 'string' },
-              name: { title: 'Name', type: 'string' },
-              email: { title: 'Email', type: 'string' },
-            },
-            title: 'ContactsFilter',
-            type: 'object',
-          },
-        },
-      },
-      'create_contacts_export input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CreateContactsExportOutput {
-    assertSchema(value, { type: 'null' }, 'create_contacts_export output')
-  },
-}
-
-export const operationOngoingExchange: Validators<OngoingExchangeInput, OngoingExchangeOutput> = {
-  validateInput(value: unknown): asserts value is OngoingExchangeInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          fieldname: { const: 'name', title: 'Fieldname', type: 'string' },
-          filters: { $ref: '#/$defs/ExchangeFilters' },
-        },
-        required: ['doctype', 'fieldname', 'filters'],
-        additionalProperties: false,
-        $defs: {
-          ExchangeFilters: {
-            properties: {
-              user: { title: 'User', type: 'string' },
-              account: { title: 'Account', type: 'string' },
-              operation: { const: 'Export', title: 'Operation', type: 'string' },
-              status: {
-                maxItems: 2,
-                minItems: 2,
-                prefixItems: [
-                  { const: 'in', type: 'string' },
-                  { items: { enum: ['Queued', 'In Progress'], type: 'string' }, type: 'array' },
-                ],
-                title: 'Status',
-                type: 'array',
-              },
-            },
-            required: ['user', 'operation', 'status'],
-            title: 'ExchangeFilters',
-            type: 'object',
-          },
-        },
-      },
-      'ongoing_exchange input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is OngoingExchangeOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          ExchangeName: {
-            properties: { name: { title: 'Name', type: 'string' } },
-            title: 'ExchangeName',
-            type: 'object',
-          },
-        },
-        anyOf: [{ $ref: '#/$defs/ExchangeName' }, { type: 'null' }],
-      },
-      'ongoing_exchange output',
-    )
   },
 }
 

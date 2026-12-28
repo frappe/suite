@@ -95,7 +95,7 @@ vi.hoisted(() => {
       return answer({
         message: { ...signedIn, accounts: server.hasAccounts ? signedIn.accounts : [] },
       })
-    if (url.pathname.endsWith('/mail/exchanges')) {
+    if (url.pathname.endsWith('/mail/account-exports/history')) {
       server.askedExports.push(Object.fromEntries(url.searchParams))
       return answer({
         data: { items: server.exports, total: server.total ?? server.exports.length },
@@ -172,16 +172,27 @@ const imported = (name: string, fields: Asked) => ({
   completed_at: null,
   ...fields,
 })
-const exported = (doctype: string, name: string, fields: Asked = {}) => ({
-  doctype,
+const exported = (name: string, fields: Asked = {}) => ({
   name,
+  account: 'personal',
   status: 'Completed',
-  operation: 'Export',
-  started_at: '2026-03-04 10:00:00',
-  completed_at: null,
-  output: null,
-  export_format: 'mbox',
-  export_archive_type: '.zip',
+  stage: '',
+  failure: '',
+  contents: ['Mail', 'Calendars', 'Contacts', 'Filters'],
+  mail_format: 'Maildir',
+  progress: 100,
+  messages_found: 0,
+  messages_read: 0,
+  messages: 0,
+  events: 0,
+  contacts: 0,
+  filters: 0,
+  items_failed: 0,
+  size: 0,
+  is_downloadable: false,
+  creation: '2026-03-04 10:00:00',
+  completed_at: '2026-03-04 10:05:00',
+  expires_at: '2026-03-11 10:05:00',
   ...fields,
 })
 
@@ -207,14 +218,10 @@ afterEach(() => {
 })
 
 async function open(path: string) {
-  const Stub = { render: () => null }
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/imports-exports', name: 'mail-imports-exports', component: ImportsExportsView },
-      { path: '/mail-exchanges/:id', name: 'mail-exchange', component: Stub },
-      { path: '/contacts-exchanges/:id', name: 'mail-contacts-exchange', component: Stub },
-      { path: '/calendar-exchanges/:id', name: 'mail-calendar-exchange', component: Stub },
     ],
   })
   await router.push(path)
@@ -392,35 +399,65 @@ it('asks for only the imports the status and what filters name', async () => {
   )
 })
 
-it('opens on the exports of the kind the link asks for, each row leading to its own page', async () => {
+it('lists each export with what it holds, how it ended and a download link while it lasts', async () => {
   server.exports = [
-    exported('Contacts Exchange', 'CEX-1', { export_format: 'vcf', status: 'Failed' }),
+    exported('AEX-3', {
+      status: 'In Progress',
+      stage: 'Reading',
+      progress: 20,
+      account: 'team',
+      contents: ['Calendars'],
+    }),
+    exported('AEX-2', {
+      contents: ['Mail', 'Filters'],
+      mail_format: 'mbox',
+      messages: 1204,
+      filters: 1,
+      size: 2048,
+      is_downloadable: true,
+    }),
+    exported('AEX-1', { status: 'Failed', failure: 'No Room', contents: ['Contacts'] }),
   ]
-  const { element } = await open('/imports-exports?tab=export&kind=contacts')
+  const { element } = await open('/imports-exports?tab=export')
 
-  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(1))
+  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(3))
   expect(selectedTab(element)).toBe('Export')
-  expect(server.askedExports).toEqual([
-    { doctype: 'Contacts Exchange', start: '0', page_length: '100' },
-  ])
+  expect(server.askedExports).toEqual([{ start: '0', page_length: '100' }])
   expect(server.askedImports).toEqual([])
-  expect(rowsOf(element)[0].slice(1)).toEqual(['Failed', 'Contacts', 'vcf', '.zip'])
-  expect(element.querySelector('[title="Contacts"]')).not.toBeNull()
-  expect(element.querySelector('a[href="/contacts-exchanges/CEX-1"]')).not.toBeNull()
+  expect(rowsOf(element).map((cells) => cells.slice(1))).toEqual([
+    ['In progress', 'sales@example.com', 'Calendars', '20%', '—', '—'],
+    [
+      'Completed',
+      'leo@example.com',
+      'Mail as mbox and Filters',
+      '1,204 messages and 1 filter',
+      '2 KB. Available until Mar 11, 2026',
+      'Download',
+    ],
+    [
+      'Failed',
+      'leo@example.com',
+      'Contacts',
+      'Suite doesn’t have space to finish this export',
+      '—',
+      '—',
+    ],
+  ])
+  const links = Array.from(element.querySelectorAll('a[download]'), (link) =>
+    link.getAttribute('href'),
+  )
+  expect(links).toEqual(['/api/suite/mail/account-exports/AEX-2/download'])
+
+  server.exports = [exported('AEX-3', { status: 'Cancelled', account: 'team' })]
+  listeners.get('account_export_updated')?.()
+  await vi.waitFor(() =>
+    expect(rowsOf(element)[0]?.slice(1, 3)).toEqual(['Cancelled', 'sales@example.com']),
+  )
 })
 
-it('lists every kind of export together and narrows by status and kind', async () => {
-  server.exports = [
-    exported('Mail Exchange', 'MEX-1'),
-    exported('Calendar Exchange', 'CAL-1', { export_format: 'ics' }),
-  ]
-  const { element, router } = await open('/imports-exports?tab=export')
-
-  await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(2))
-  expect(server.askedExports).toEqual([{ start: '0', page_length: '100' }])
-  expect(rowsOf(element).map((cells) => cells[2])).toEqual(['Mail', 'Calendar'])
-  expect(element.querySelector('a[href="/mail-exchanges/MEX-1"]')).not.toBeNull()
-  expect(element.querySelector('a[href="/calendar-exchanges/CAL-1"]')).not.toBeNull()
+it('asks for only the exports the status filter names', async () => {
+  const { element } = await open('/imports-exports?tab=export')
+  await vi.waitFor(() => expect(server.askedExports).toHaveLength(1))
 
   choose(element, 'Status', 'In Progress')
   await vi.waitFor(() =>
@@ -430,15 +467,6 @@ it('lists every kind of export together and narrows by status and kind', async (
       page_length: '100',
     }),
   )
-
-  choose(element, 'Kind', 'calendar')
-  await vi.waitFor(() =>
-    expect(server.askedExports.at(-1)).toMatchObject({
-      doctype: 'Calendar Exchange',
-      status: 'In Progress',
-    }),
-  )
-  expect(router.currentRoute.value.query).toEqual({ tab: 'export', kind: 'calendar' })
 })
 
 it('keeps the tab in the address as the person switches', async () => {
@@ -471,12 +499,12 @@ it('follows a running import by asking for the first page alone, keeping the pag
 })
 
 it('loads the next page from where the last one ended', async () => {
-  server.exports = [exported('Mail Exchange', 'MEX-1')]
+  server.exports = [exported('AEX-2')]
   server.total = 2
   const { element } = await open('/imports-exports?tab=export')
   await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(1))
 
-  server.exports = [exported('Calendar Exchange', 'CAL-1')]
+  server.exports = [exported('AEX-1', { creation: '2026-03-01 10:00:00' })]
   press(element, 'Load more')
 
   await vi.waitFor(() => expect(rowsOf(element)).toHaveLength(2))

@@ -186,8 +186,8 @@ def get_calendars(client: SuiteJMAPClient, ids: list[str] | None = None) -> list
 def set_calendar_ids(client: SuiteJMAPClient, mapping: dict[str, dict[str, bool]]) -> SetResult:
     """Replaces the calendarIds of each given event with the provided map.
 
-    `updated` is server-managed for CalendarEvent (it is stripped on create; see the exchange's
-    SERVER_MANAGED_KEYS), so patch calendarIds only and let the server set the timestamp itself.
+    `updated` is server-managed for CalendarEvent (the server strips it on create), so patch
+    calendarIds only and let the server set the timestamp itself.
     """
 
     return chunked_set(

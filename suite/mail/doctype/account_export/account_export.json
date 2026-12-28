@@ -1,0 +1,301 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-27 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_status",
+  "status",
+  "stage",
+  "failure",
+  "column_progress",
+  "progress",
+  "messages_found",
+  "messages_read",
+  "column_times",
+  "started_at",
+  "completed_at",
+  "expires_at",
+  "section_contents",
+  "include_mail",
+  "include_calendars",
+  "include_contacts",
+  "include_filters",
+  "column_format",
+  "mail_format",
+  "section_result",
+  "messages",
+  "events",
+  "column_packed",
+  "contacts",
+  "filters",
+  "column_size",
+  "items_failed",
+  "size",
+  "section_account",
+  "user",
+  "column_account",
+  "account",
+  "section_log",
+  "log"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "Queued",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Queued\nIn Progress\nCompleted\nFailed\nCancelled",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "depends_on": "eval:doc.stage",
+   "fieldname": "stage",
+   "fieldtype": "Select",
+   "label": "Stage",
+   "no_copy": 1,
+   "options": "\nReading\nPacking",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.failure",
+   "fieldname": "failure",
+   "fieldtype": "Select",
+   "label": "Failure",
+   "no_copy": 1,
+   "options": "\nTimed Out\nNo Room\nUnexpected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_progress",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Reading the account is the first half, packing the zip the second.",
+   "fieldname": "progress",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Progress",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "messages_found",
+   "fieldtype": "Int",
+   "label": "Messages Found",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "messages_read",
+   "fieldtype": "Int",
+   "label": "Messages Read",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_times",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "started_at",
+   "fieldtype": "Datetime",
+   "label": "Started At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_at",
+   "fieldtype": "Datetime",
+   "label": "Completed At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "The zip is deleted after this.",
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_contents",
+   "fieldtype": "Section Break",
+   "label": "Contents"
+  },
+  {
+   "default": "1",
+   "fieldname": "include_mail",
+   "fieldtype": "Check",
+   "label": "Mail",
+   "set_only_once": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "include_calendars",
+   "fieldtype": "Check",
+   "label": "Calendars",
+   "set_only_once": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "include_contacts",
+   "fieldtype": "Check",
+   "label": "Contacts",
+   "set_only_once": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "include_filters",
+   "fieldtype": "Check",
+   "label": "Filters",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_format",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Maildir",
+   "fieldname": "mail_format",
+   "fieldtype": "Select",
+   "label": "Mail Format",
+   "options": "Maildir\nmbox",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.status=='Completed'",
+   "fieldname": "section_result",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "description": "A message in several folders is counted once for each.",
+   "fieldname": "messages",
+   "fieldtype": "Int",
+   "label": "Messages",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "events",
+   "fieldtype": "Int",
+   "label": "Events",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_packed",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "contacts",
+   "fieldtype": "Int",
+   "label": "Contacts",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "filters",
+   "fieldtype": "Int",
+   "label": "Filters",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_size",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Items the account could not give.",
+   "fieldname": "items_failed",
+   "fieldtype": "Int",
+   "label": "Items Failed",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "size",
+   "fieldtype": "Int",
+   "label": "Size (Bytes)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_account",
+   "fieldtype": "Section Break",
+   "label": "Account"
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_account",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Account",
+   "options": "JMAP Account",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:doc.log",
+   "fieldname": "section_log",
+   "fieldtype": "Section Break",
+   "label": "Log"
+  },
+  {
+   "fieldname": "log",
+   "fieldtype": "Code",
+   "label": "Log",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mail",
+ "name": "Account Export",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

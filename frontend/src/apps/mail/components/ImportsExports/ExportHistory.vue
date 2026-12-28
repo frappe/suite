@@ -7,21 +7,13 @@
       :options="STATUS_OPTIONS"
       class="w-full sm:w-48"
     />
-    <FormControl
-      v-model="kind"
-      :aria-label="__('Kind')"
-      type="select"
-      :options="KIND_OPTIONS"
-      class="w-full sm:w-48"
-    />
   </div>
   <DashboardList
     :columns="COLUMNS"
     :rows="rows"
-    row-key="key"
+    row-key="name"
     :loading="exports.status === 'pending'"
     :skeleton-rows="6"
-    :row-route="(row) => row.route"
     :failure="
       exports.error
         ? { title: __('Could not load your exports'), retry: () => exports.refetch() }
@@ -29,12 +21,20 @@
     "
     :empty-state="{ title: __('No exports found.') }"
   >
-    <template #cell="{ column, item }">
+    <template #cell="{ column, row, item }">
       <Badge
         v-if="column.key === 'status'"
-        :theme="getTheme(String(item))"
-        :label="statusLabel(String(item))"
+        :theme="getTheme(row.status)"
+        :label="statusLabel(row.status)"
       />
+      <a
+        v-else-if="column.key === 'download' && row.download"
+        class="text-base text-ink-blue-link hover:underline"
+        :href="row.download"
+        download
+      >
+        {{ __('Download') }}
+      </a>
       <span
         v-else
         class="truncate text-base"
@@ -56,66 +56,73 @@
 
 <script setup lang="ts">
 import { Badge, Button, FormControl } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 
 import { api, useInfiniteQuery, type InputOf } from '@/api'
+import { useMailSocket } from '@/apps/mail/socket'
+import { userStore } from '@/apps/mail/stores/user'
 import { getTheme } from '@/apps/mail/utils'
-import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import {
-  EXCHANGE_KIND_NAMES,
-  EXCHANGE_KINDS,
-  type ExchangeKind,
-} from '@/apps/mail/utils/exchangeKinds'
+  describeContents,
+  describeDownload,
+  describeResult,
+  getDownloadUrl,
+} from '@/apps/mail/utils/accountExports'
+import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
+import { accountName } from '@/apps/mail/utils/providerImports'
 import { DashboardList, type DashboardListColumn } from '@/platform/dashboard'
 import { translate as __ } from '@/platform/translation'
 
 import { statusLabel, statusOptions } from './statuses'
 
-const kind = defineModel<ExchangeKind | 'all'>('kind', { required: true })
+type Filters = Required<InputOf<typeof api.mail.accountExports.history>>
 
-type Status = Required<InputOf<typeof api.mail.exchanges.list>>['status']
-
-const STATUS_OPTIONS = statusOptions<Status>([
-  'Draft',
+const STATUS_OPTIONS = statusOptions<Filters['status']>([
   'Queued',
   'In Progress',
   'Completed',
   'Failed',
   'Cancelled',
 ])
-const KIND_OPTIONS = [
-  { label: __('All kinds'), value: 'all' },
-  ...EXCHANGE_KIND_NAMES.map((name) => ({ label: EXCHANGE_KINDS[name].label(), value: name })),
-]
 const COLUMNS: DashboardListColumn[] = [
   { label: __('Started'), key: 'started' },
   { label: __('Status'), key: 'status' },
-  { label: __('Kind'), key: 'kind' },
-  { label: __('Format'), key: 'export_format' },
-  { label: __('Archive type'), key: 'export_archive_type' },
+  { label: __('Account'), key: 'account' },
+  { label: __('What'), key: 'what', width: 2 },
+  { label: __('Result'), key: 'result', width: 2 },
+  { label: __('File'), key: 'file' },
+  { label: __('Download'), key: 'download' },
 ]
 
-const status = ref<Status | 'All'>('All')
+const status = ref<Filters['status'] | 'All'>('All')
 
-const exports = useInfiniteQuery(api.mail.exchanges.list, () => ({
-  doctype: kind.value === 'all' ? undefined : EXCHANGE_KINDS[kind.value].doctype,
+const exports = useInfiniteQuery(api.mail.accountExports.history, () => ({
   status: status.value === 'All' ? undefined : status.value,
   start: 0,
   page_length: 100,
 }))
+const store = userStore()
+const socket = useMailSocket()
+const refresh = () =>
+  void exports
+    .refreshFirst?.(
+      (row) => row.name,
+      (row, last) => row.creation < last.creation,
+    )
+    .catch(() => {})
+socket.on('account_export_updated', refresh)
+onScopeDispose(() => socket.off('account_export_updated', refresh))
+
 const rows = computed(() =>
-  exports.rows.map((row) => {
-    const of = Object.values(EXCHANGE_KINDS).find((each) => each.doctype === row.doctype)
-    if (!of) throw new Error(`Unknown export doctype: ${row.doctype}`)
-    return {
-      key: `${row.doctype}/${row.name}`,
-      started: row.started_at ? formatSystemDateTime(row.started_at, 'MMM D, YYYY h:mm A') : '',
-      status: row.status,
-      kind: of.label(),
-      export_format: row.export_format,
-      export_archive_type: row.export_archive_type,
-      route: { name: of.detailRoute, params: { id: row.name } },
-    }
-  }),
+  exports.rows.map((row) => ({
+    name: row.name,
+    started: formatSystemDateTime(row.creation, 'MMM D, YYYY h:mm A'),
+    status: row.status,
+    account: accountName(store.userResource.data?.accounts, row.account),
+    what: describeContents(row),
+    result: describeResult(row),
+    file: describeDownload(row),
+    download: row.is_downloadable ? getDownloadUrl(row.name) : '',
+  })),
 )
 </script>

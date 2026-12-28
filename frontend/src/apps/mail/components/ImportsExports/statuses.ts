@@ -1,7 +1,6 @@
 import { translate as __ } from '@/platform/translation'
 
 const LABELS = {
-  Draft: () => __('Draft'),
   Queued: () => __('Queued'),
   'In Progress': () => __('In progress'),
   Completed: () => __('Completed'),

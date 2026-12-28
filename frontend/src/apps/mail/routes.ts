@@ -1,7 +1,6 @@
 import type { RouteLocationNormalized, RouteParamsGeneric, RouteRecordRaw } from 'vue-router'
 
 import { userStore } from '@/apps/mail/stores/user'
-import { exportHistoryRoute } from '@/apps/mail/utils/exchangeKinds'
 import { openedMailboxId } from '@/apps/mail/utils/unifiedFolders'
 
 import '@/apps/mail/runtime'
@@ -177,40 +176,8 @@ export const routes: RouteRecordRaw[] = [
         meta: { noLayout: true },
       },
       {
-        path: 'mail-exchanges',
-        name: 'mail-exchanges',
-        redirect: exportHistoryRoute('mail'),
-      },
-      {
-        path: 'mail-exchanges/:id',
-        name: 'mail-exchange',
-        component: () => import('@/apps/mail/pages/ExchangeView.vue'),
-        meta: { noLayout: true },
-        props: (route) => ({ id: String(route.params.id), kind: 'mail' }),
-      },
-      {
-        path: 'calendar-exchanges',
-        name: 'mail-calendar-exchanges',
-        redirect: exportHistoryRoute('calendar'),
-      },
-      {
-        path: 'calendar-exchanges/:id',
-        name: 'mail-calendar-exchange',
-        component: () => import('@/apps/mail/pages/ExchangeView.vue'),
-        meta: { noLayout: true },
-        props: (route) => ({ id: String(route.params.id), kind: 'calendar' }),
-      },
-      {
-        path: 'contacts-exchanges',
-        name: 'mail-contacts-exchanges',
-        redirect: exportHistoryRoute('contacts'),
-      },
-      {
-        path: 'contacts-exchanges/:id',
-        name: 'mail-contacts-exchange',
-        component: () => import('@/apps/mail/pages/ExchangeView.vue'),
-        meta: { noLayout: true },
-        props: (route) => ({ id: String(route.params.id), kind: 'contacts' }),
+        path: ':exchanges(mail-exchanges|calendar-exchanges|contacts-exchanges)/:id?',
+        redirect: { name: 'mail-imports-exports', query: { tab: 'export' } },
       },
       {
         path: '',

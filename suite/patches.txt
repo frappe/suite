@@ -195,3 +195,5 @@ suite.mail.patches.end_exchange_imports
 suite.mail.patches.add_provider_import_rate_limits
 # An import reads and writes with as many workers as Mail Settings says.
 suite.mail.patches.set_provider_import_threads
+# Exports go through Vandelay: delete the exchange exports' downloads and doctypes, and limit how often an account export starts.
+suite.mail.patches.replace_exchange_exports

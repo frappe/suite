@@ -48,8 +48,6 @@
   "jmap_push_p256dh",
   "advanced_tab",
   "limits_section",
-  "exchange_max_export",
-  "exchange_export_batch_size",
   "column_break_rvxs",
   "max_email_sync",
   "max_message_payload_size_mb",
@@ -60,7 +58,6 @@
   "process_pending_emails_batch_size",
   "process_pending_emails_max_batch_size",
   "timeouts_seconds_section",
-  "exchange_export_timeout",
   "column_break_ahml",
   "scan_message_timeout",
   "column_break_wvdy",
@@ -342,23 +339,6 @@
    "label": "Limits"
   },
   {
-   "default": "1000",
-   "fieldname": "exchange_max_export",
-   "fieldtype": "Int",
-   "in_list_view": 1,
-   "label": "Exchange Max Export",
-   "reqd": 1,
-   "description": "Most items one export job may contain, for mail, contacts and calendars alike."
-  },
-  {
-   "default": "500",
-   "fieldname": "exchange_export_batch_size",
-   "fieldtype": "Int",
-   "label": "Exchange Export Batch Size",
-   "reqd": 1,
-   "description": "Messages downloaded per batch while exporting mail."
-  },
-  {
    "fieldname": "column_break_rvxs",
    "fieldtype": "Column Break"
   },
@@ -426,14 +406,6 @@
    "fieldname": "timeouts_seconds_section",
    "fieldtype": "Section Break",
    "label": "Timeouts (Seconds)"
-  },
-  {
-   "default": "3600",
-   "fieldname": "exchange_export_timeout",
-   "fieldtype": "Int",
-   "label": "Mail Exchange Export Timeout",
-   "reqd": 1,
-   "description": "Seconds an export job may run before the background worker stops it."
   },
   {
    "fieldname": "column_break_ahml",
@@ -517,7 +489,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-27 18:01:28.236629",
+ "modified": "2026-12-27 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",

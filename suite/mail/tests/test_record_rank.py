@@ -2,13 +2,11 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.doctype.user_settings.test_user_settings import make_user
 
-EXCHANGE_DOCTYPES = ("Mail Exchange", "Contacts Exchange", "Calendar Exchange")
-USER_DOCTYPES = (*EXCHANGE_DOCTYPES, "Mail Signature", "User Settings", "User Account")
+USER_DOCTYPES = ("Mail Signature", "User Settings", "User Account")
 ACCOUNT_DOCTYPES = (
     "JMAP Account",
     "Mailbox Settings",
@@ -51,22 +49,6 @@ def account_record(doctype: str, account: str) -> str:
         return account
     fields = {"account": account, "email": "someone@example.test", "mailbox_id": "inbox"}
     return insert(doctype, **({"name": account} if doctype == "Vacation Response" else {}), **fields)
-
-
-def attach_archive(doctype: str, name: str) -> str:
-    file = frappe.new_doc("File")
-    file.update(
-        {
-            "name": frappe.generate_hash(),
-            "is_private": 1,
-            "file_name": f"{name}.zip",
-            "file_url": f"/private/files/{name}.zip",
-            "attached_to_doctype": doctype,
-            "attached_to_name": name,
-        }
-    )
-    file.db_insert()
-    return file.file_url
 
 
 class RecordRank(IntegrationTestCase):
@@ -124,15 +106,6 @@ class RecordRank(IntegrationTestCase):
                         self.assertEqual(frappe.has_permission(doctype, "read", doc=record), opens)
                         if frappe.has_permission(doctype, "read"):
                             self.assertEqual(record in frappe.get_list(doctype, pluck="name"), opens)
-
-    def test_an_exchange_archive_follows_its_exchange(self):
-        for doctype in EXCHANGE_DOCTYPES:
-            with self.subTest(doctype=doctype):
-                members = attach_archive(doctype, user_record(doctype, self.member))
-                technicals = attach_archive(doctype, user_record(doctype, self.technical))
-                with self.set_user(self.admin):
-                    self.assertIsNotNone(find_file_by_url(members))
-                    self.assertIsNone(find_file_by_url(technicals))
 
     def assert_ranked(
         self,

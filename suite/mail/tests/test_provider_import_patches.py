@@ -3,14 +3,11 @@
 """The patches that move an existing site from the exchange imports to imports from another
 account."""
 
-import os
-
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.patches import (
     add_provider_import_rate_limits,
-    end_exchange_imports,
     set_provider_import_threads,
 )
 
@@ -60,57 +57,3 @@ class TestProviderImportPatches(IntegrationTestCase):
             field: frappe.db.get_single_value("Mail Settings", field)
             for field in set_provider_import_threads.FIELDS
         }
-
-    def test_exchange_imports_left_behind_are_ended_and_their_files_deleted(self) -> None:
-        made = []
-        for doctype in end_exchange_imports.EXCHANGES:
-            for operation, status in (("Import", "Queued"), ("Import", "Completed"), ("Export", "Queued")):
-                row = frappe.get_doc(
-                    {"doctype": doctype, "operation": operation, "status": status, "user": "Administrator"}
-                )
-                row.name = f"exchange-patch-{doctype}-{operation}-{status}"
-                row.db_insert()
-                made.append((doctype, operation, status))
-        attached = {}
-        for doctype, operation, status in made:
-            if status == "Completed":
-                continue
-            file = frappe.get_doc(
-                {
-                    "doctype": "File",
-                    "file_name": f"exchange-patch-{operation.lower()}.zip",
-                    "is_private": 1,
-                    "content": f"{doctype} {operation}".encode(),
-                    "attached_to_doctype": doctype,
-                    "attached_to_name": f"exchange-patch-{doctype}-{operation}-{status}",
-                }
-            ).insert(ignore_permissions=True)
-            attached[(doctype, operation)] = file.name
-        self.addCleanup(
-            lambda: [
-                frappe.delete_doc("File", file, force=True, ignore_missing=True) for file in attached.values()
-            ]
-        )
-        directories = [
-            frappe.get_site_path(directory, "import", "left-behind")
-            for directory in end_exchange_imports.EXCHANGES.values()
-        ]
-        exports = [
-            frappe.get_site_path(directory, "export") for directory in end_exchange_imports.EXCHANGES.values()
-        ]
-        for directory in directories + exports:
-            os.makedirs(directory, exist_ok=True)
-
-        end_exchange_imports.execute()
-        end_exchange_imports.execute()
-
-        for doctype, operation, status in made:
-            ended = "Cancelled" if (operation, status) == ("Import", "Queued") else status
-            name = f"exchange-patch-{doctype}-{operation}-{status}"
-            self.assertEqual(frappe.db.get_value(doctype, name, "status"), ended, name)
-        for (doctype, operation), file in attached.items():
-            self.assertEqual(bool(frappe.db.exists("File", file)), operation == "Export", doctype)
-        self.assertFalse(
-            [directory for directory in directories if os.path.exists(os.path.dirname(directory))]
-        )
-        self.assertTrue(all(os.path.isdir(directory) for directory in exports))

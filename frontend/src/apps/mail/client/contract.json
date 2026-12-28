@@ -351,397 +351,6 @@
       "bytes": false
     },
     {
-      "id": "exchange",
-      "kind": "query",
-      "publicName": "exchanges.get",
-      "page": null,
-      "envelope": "data",
-      "method": "GET",
-      "path": "exchanges/get",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "doctype": {
-            "enum": [
-              "Mail Exchange",
-              "Contacts Exchange",
-              "Calendar Exchange"
-            ],
-            "title": "Doctype",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "doctype",
-          "name"
-        ],
-        "title": "JobInput",
-        "type": "object"
-      },
-      "body": null,
-      "output": {
-        "properties": {
-          "doctype": {
-            "enum": [
-              "Mail Exchange",
-              "Contacts Exchange",
-              "Calendar Exchange"
-            ],
-            "title": "Doctype",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "operation": {
-            "title": "Operation",
-            "type": "string"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "output": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output"
-          },
-          "export_format": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Export Format"
-          },
-          "export_archive_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Export Archive Type"
-          }
-        },
-        "required": [
-          "doctype",
-          "name",
-          "status",
-          "operation",
-          "started_at",
-          "completed_at",
-          "output",
-          "export_format",
-          "export_archive_type"
-        ],
-        "title": "Job",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "exchange_attachment",
-      "kind": "query",
-      "publicName": "exchanges.attachment",
-      "page": null,
-      "envelope": "data",
-      "method": "GET",
-      "path": "exchanges/attachment",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "doctype": {
-            "enum": [
-              "Mail Exchange",
-              "Contacts Exchange",
-              "Calendar Exchange"
-            ],
-            "title": "Doctype",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "doctype",
-          "name"
-        ],
-        "title": "JobInput",
-        "type": "object"
-      },
-      "body": null,
-      "output": {
-        "$defs": {
-          "Attachment": {
-            "properties": {
-              "file_name": {
-                "title": "File Name",
-                "type": "string"
-              },
-              "file_url": {
-                "title": "File Url",
-                "type": "string"
-              },
-              "file_type": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "File Type"
-              },
-              "file_size": {
-                "title": "File Size",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "file_name",
-              "file_url",
-              "file_type",
-              "file_size"
-            ],
-            "title": "Attachment",
-            "type": "object"
-          }
-        },
-        "anyOf": [
-          {
-            "$ref": "#/$defs/Attachment"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "exchange_list",
-      "kind": "query",
-      "publicName": "exchanges.list",
-      "page": {
-        "offset": "start",
-        "rows": "items",
-        "total": "total"
-      },
-      "envelope": "data",
-      "method": "GET",
-      "path": "exchanges",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "doctype": {
-            "enum": [
-              "Mail Exchange",
-              "Contacts Exchange",
-              "Calendar Exchange"
-            ],
-            "title": "Doctype",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "Draft",
-              "Queued",
-              "In Progress",
-              "Completed",
-              "Failed",
-              "Cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "start": {
-            "title": "Start",
-            "type": "integer"
-          },
-          "page_length": {
-            "title": "Page Length",
-            "type": "integer"
-          }
-        },
-        "title": "JobListInput",
-        "type": "object"
-      },
-      "body": null,
-      "output": {
-        "$defs": {
-          "Job": {
-            "properties": {
-              "doctype": {
-                "enum": [
-                  "Mail Exchange",
-                  "Contacts Exchange",
-                  "Calendar Exchange"
-                ],
-                "title": "Doctype",
-                "type": "string"
-              },
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "status": {
-                "title": "Status",
-                "type": "string"
-              },
-              "operation": {
-                "title": "Operation",
-                "type": "string"
-              },
-              "started_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Started At"
-              },
-              "completed_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Completed At"
-              },
-              "output": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Output"
-              },
-              "export_format": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Export Format"
-              },
-              "export_archive_type": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Export Archive Type"
-              }
-            },
-            "required": [
-              "doctype",
-              "name",
-              "status",
-              "operation",
-              "started_at",
-              "completed_at",
-              "output",
-              "export_format",
-              "export_archive_type"
-            ],
-            "title": "Job",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/Job"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "title": "JobPage",
-        "type": "object"
-      },
-      "errors": [
-        "BadRequest"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
       "id": "regional_preferences",
       "kind": "query",
       "publicName": "settings.regional",
@@ -2881,6 +2490,906 @@
       "nodeParams": [],
       "stream": false,
       "bytes": false
+    },
+    {
+      "id": "get_account_exports",
+      "kind": "query",
+      "publicName": "accountExports.list",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "account-exports",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "title": "AccountInput",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "AccountExport": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "Queued",
+                  "In Progress",
+                  "Completed",
+                  "Failed",
+                  "Cancelled"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Reading",
+                      "Packing"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Stage"
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Timed Out",
+                      "No Room",
+                      "Unexpected"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Failure"
+              },
+              "contents": {
+                "items": {
+                  "enum": [
+                    "Mail",
+                    "Calendars",
+                    "Contacts",
+                    "Filters"
+                  ],
+                  "type": "string"
+                },
+                "title": "Contents",
+                "type": "array"
+              },
+              "mail_format": {
+                "enum": [
+                  "Maildir",
+                  "mbox"
+                ],
+                "title": "Mail Format",
+                "type": "string"
+              },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "messages_found": {
+                "title": "Messages Found",
+                "type": "integer"
+              },
+              "messages_read": {
+                "title": "Messages Read",
+                "type": "integer"
+              },
+              "messages": {
+                "title": "Messages",
+                "type": "integer"
+              },
+              "events": {
+                "title": "Events",
+                "type": "integer"
+              },
+              "contacts": {
+                "title": "Contacts",
+                "type": "integer"
+              },
+              "filters": {
+                "title": "Filters",
+                "type": "integer"
+              },
+              "items_failed": {
+                "title": "Items Failed",
+                "type": "integer"
+              },
+              "size": {
+                "title": "Size",
+                "type": "integer"
+              },
+              "is_downloadable": {
+                "title": "Is Downloadable",
+                "type": "boolean"
+              },
+              "creation": {
+                "title": "Creation",
+                "type": "string"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Completed At"
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Expires At"
+              }
+            },
+            "required": [
+              "name",
+              "account",
+              "status",
+              "stage",
+              "failure",
+              "contents",
+              "mail_format",
+              "progress",
+              "messages_found",
+              "messages_read",
+              "messages",
+              "events",
+              "contacts",
+              "filters",
+              "items_failed",
+              "size",
+              "is_downloadable",
+              "creation",
+              "completed_at",
+              "expires_at"
+            ],
+            "title": "AccountExport",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "is_available": {
+            "title": "Is Available",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/AccountExport"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "is_available",
+          "rows"
+        ],
+        "title": "AccountExports",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "get_account_export_history",
+      "kind": "query",
+      "publicName": "accountExports.history",
+      "page": {
+        "offset": "start",
+        "rows": "items",
+        "total": "total"
+      },
+      "envelope": "data",
+      "method": "GET",
+      "path": "account-exports/history",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "page_length": {
+            "title": "Page Length",
+            "type": "integer"
+          }
+        },
+        "title": "HistoryInput",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "AccountExport": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "Queued",
+                  "In Progress",
+                  "Completed",
+                  "Failed",
+                  "Cancelled"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Reading",
+                      "Packing"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Stage"
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "Timed Out",
+                      "No Room",
+                      "Unexpected"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  }
+                ],
+                "title": "Failure"
+              },
+              "contents": {
+                "items": {
+                  "enum": [
+                    "Mail",
+                    "Calendars",
+                    "Contacts",
+                    "Filters"
+                  ],
+                  "type": "string"
+                },
+                "title": "Contents",
+                "type": "array"
+              },
+              "mail_format": {
+                "enum": [
+                  "Maildir",
+                  "mbox"
+                ],
+                "title": "Mail Format",
+                "type": "string"
+              },
+              "progress": {
+                "title": "Progress",
+                "type": "integer"
+              },
+              "messages_found": {
+                "title": "Messages Found",
+                "type": "integer"
+              },
+              "messages_read": {
+                "title": "Messages Read",
+                "type": "integer"
+              },
+              "messages": {
+                "title": "Messages",
+                "type": "integer"
+              },
+              "events": {
+                "title": "Events",
+                "type": "integer"
+              },
+              "contacts": {
+                "title": "Contacts",
+                "type": "integer"
+              },
+              "filters": {
+                "title": "Filters",
+                "type": "integer"
+              },
+              "items_failed": {
+                "title": "Items Failed",
+                "type": "integer"
+              },
+              "size": {
+                "title": "Size",
+                "type": "integer"
+              },
+              "is_downloadable": {
+                "title": "Is Downloadable",
+                "type": "boolean"
+              },
+              "creation": {
+                "title": "Creation",
+                "type": "string"
+              },
+              "completed_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Completed At"
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Expires At"
+              }
+            },
+            "required": [
+              "name",
+              "account",
+              "status",
+              "stage",
+              "failure",
+              "contents",
+              "mail_format",
+              "progress",
+              "messages_found",
+              "messages_read",
+              "messages",
+              "events",
+              "contacts",
+              "filters",
+              "items_failed",
+              "size",
+              "is_downloadable",
+              "creation",
+              "completed_at",
+              "expires_at"
+            ],
+            "title": "AccountExport",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AccountExport"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AccountExportPage",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "start_account_export",
+      "kind": "mutation",
+      "publicName": "accountExports.start",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "account-exports",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "contents": {
+            "items": {
+              "enum": [
+                "Mail",
+                "Calendars",
+                "Contacts",
+                "Filters"
+              ],
+              "type": "string"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "mail_format": {
+            "enum": [
+              "Maildir",
+              "mbox"
+            ],
+            "title": "Mail Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "contents"
+        ],
+        "title": "StartInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Reading",
+                  "Packing"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Stage"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Timed Out",
+                  "No Room",
+                  "Unexpected"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Failure"
+          },
+          "contents": {
+            "items": {
+              "enum": [
+                "Mail",
+                "Calendars",
+                "Contacts",
+                "Filters"
+              ],
+              "type": "string"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "mail_format": {
+            "enum": [
+              "Maildir",
+              "mbox"
+            ],
+            "title": "Mail Format",
+            "type": "string"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages": {
+            "title": "Messages",
+            "type": "integer"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "contacts": {
+            "title": "Contacts",
+            "type": "integer"
+          },
+          "filters": {
+            "title": "Filters",
+            "type": "integer"
+          },
+          "items_failed": {
+            "title": "Items Failed",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "is_downloadable": {
+            "title": "Is Downloadable",
+            "type": "boolean"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "status",
+          "stage",
+          "failure",
+          "contents",
+          "mail_format",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages",
+          "events",
+          "contacts",
+          "filters",
+          "items_failed",
+          "size",
+          "is_downloadable",
+          "creation",
+          "completed_at",
+          "expires_at"
+        ],
+        "title": "AccountExport",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "cancel_account_export",
+      "kind": "mutation",
+      "publicName": "accountExports.cancel",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "account-exports/{name}/cancel",
+      "pathParams": [
+        "name"
+      ],
+      "query": null,
+      "body": {
+        "description": "A write that sends nothing but its path.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Queued",
+              "In Progress",
+              "Completed",
+              "Failed",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Reading",
+                  "Packing"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Stage"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Timed Out",
+                  "No Room",
+                  "Unexpected"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Failure"
+          },
+          "contents": {
+            "items": {
+              "enum": [
+                "Mail",
+                "Calendars",
+                "Contacts",
+                "Filters"
+              ],
+              "type": "string"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "mail_format": {
+            "enum": [
+              "Maildir",
+              "mbox"
+            ],
+            "title": "Mail Format",
+            "type": "string"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "messages_found": {
+            "title": "Messages Found",
+            "type": "integer"
+          },
+          "messages_read": {
+            "title": "Messages Read",
+            "type": "integer"
+          },
+          "messages": {
+            "title": "Messages",
+            "type": "integer"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "contacts": {
+            "title": "Contacts",
+            "type": "integer"
+          },
+          "filters": {
+            "title": "Filters",
+            "type": "integer"
+          },
+          "items_failed": {
+            "title": "Items Failed",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "is_downloadable": {
+            "title": "Is Downloadable",
+            "type": "boolean"
+          },
+          "creation": {
+            "title": "Creation",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "required": [
+          "name",
+          "account",
+          "status",
+          "stage",
+          "failure",
+          "contents",
+          "mail_format",
+          "progress",
+          "messages_found",
+          "messages_read",
+          "messages",
+          "events",
+          "contacts",
+          "filters",
+          "items_failed",
+          "size",
+          "is_downloadable",
+          "creation",
+          "completed_at",
+          "expires_at"
+        ],
+        "title": "AccountExport",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "download_account_export",
+      "kind": "query",
+      "publicName": "accountExports.download",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "account-exports/{name}/download",
+      "pathParams": [
+        "name"
+      ],
+      "query": null,
+      "body": null,
+      "output": null,
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": true,
+      "bytes": true
     },
     {
       "id": "save_identity",
@@ -7596,226 +8105,6 @@
       "bytes": false
     },
     {
-      "id": "create_calendar_export",
-      "kind": "mutation",
-      "publicName": "calendar.export",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.account.create_calendar_export",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "$defs": {
-          "CalendarExportFilter": {
-            "properties": {
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "inCalendar": {
-                "title": "Incalendar",
-                "type": "string"
-              },
-              "after": {
-                "title": "After",
-                "type": "string"
-              },
-              "before": {
-                "title": "Before",
-                "type": "string"
-              }
-            },
-            "title": "CalendarExportFilter",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "ics",
-              "jmap"
-            ],
-            "title": "Format",
-            "type": "string"
-          },
-          "archive_type": {
-            "enum": [
-              ".zip",
-              ".tgz",
-              ".tar.gz"
-            ],
-            "title": "Archive Type",
-            "type": "string"
-          },
-          "sort": {
-            "enum": [
-              "Start (ASC)",
-              "Start (DESC)"
-            ],
-            "title": "Sort",
-            "type": "string"
-          },
-          "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit"
-          },
-          "filter": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/CalendarExportFilter"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "account",
-          "format",
-          "archive_type",
-          "sort"
-        ],
-        "title": "CalendarExport",
-        "type": "object"
-      },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "ongoing_calendar_exchange",
-      "kind": "query",
-      "publicName": "calendar.ongoingExchange",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/frappe.client.get_value",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "$defs": {
-          "ExchangeFilters": {
-            "properties": {
-              "user": {
-                "title": "User",
-                "type": "string"
-              },
-              "account": {
-                "title": "Account",
-                "type": "string"
-              },
-              "operation": {
-                "const": "Export",
-                "title": "Operation",
-                "type": "string"
-              },
-              "status": {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "const": "in",
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "enum": [
-                        "Queued",
-                        "In Progress"
-                      ],
-                      "type": "string"
-                    },
-                    "type": "array"
-                  }
-                ],
-                "title": "Status",
-                "type": "array"
-              }
-            },
-            "required": [
-              "user",
-              "operation",
-              "status"
-            ],
-            "title": "ExchangeFilters",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "doctype": {
-            "const": "Calendar Exchange",
-            "title": "Doctype",
-            "type": "string"
-          },
-          "fieldname": {
-            "const": "name",
-            "title": "Fieldname",
-            "type": "string"
-          },
-          "filters": {
-            "$ref": "#/$defs/ExchangeFilters"
-          }
-        },
-        "required": [
-          "doctype",
-          "fieldname",
-          "filters"
-        ],
-        "title": "OngoingExchange",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "ExchangeName": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              }
-            },
-            "title": "ExchangeName",
-            "type": "object"
-          }
-        },
-        "anyOf": [
-          {
-            "$ref": "#/$defs/ExchangeName"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "errors": [
-        "PermissionError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
       "id": "add_participant_identity",
       "kind": "mutation",
       "publicName": "participantIdentities.create",
@@ -9459,345 +9748,6 @@
       "errors": [
         "PermissionError",
         "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "create_mail_export",
-      "kind": "mutation",
-      "publicName": "exchanges.exportMail",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.account.create_mail_export",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "$defs": {
-          "MailFilter": {
-            "properties": {
-              "inMailbox": {
-                "title": "Inmailbox",
-                "type": "string"
-              },
-              "after": {
-                "title": "After",
-                "type": "string"
-              },
-              "before": {
-                "title": "Before",
-                "type": "string"
-              },
-              "hasAttachment": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "boolean"
-                  }
-                ],
-                "title": "Hasattachment"
-              },
-              "isRead": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "boolean"
-                  }
-                ],
-                "title": "Isread"
-              }
-            },
-            "title": "MailFilter",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "jmap",
-              "mbox",
-              "maildir",
-              "maildir-nested"
-            ],
-            "title": "Format",
-            "type": "string"
-          },
-          "archive_type": {
-            "enum": [
-              ".zip",
-              ".tgz",
-              ".tar.gz"
-            ],
-            "title": "Archive Type",
-            "type": "string"
-          },
-          "sort": {
-            "enum": [
-              "Received At (ASC)",
-              "Received At (DESC)"
-            ],
-            "title": "Sort",
-            "type": "string"
-          },
-          "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit"
-          },
-          "filter": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/MailFilter"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "account",
-          "format",
-          "archive_type",
-          "sort"
-        ],
-        "title": "MailExport",
-        "type": "object"
-      },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "create_contacts_export",
-      "kind": "mutation",
-      "publicName": "exchanges.exportContacts",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/suite.mail.api.account.create_contacts_export",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "$defs": {
-          "ContactsFilter": {
-            "properties": {
-              "inAddressBook": {
-                "title": "Inaddressbook",
-                "type": "string"
-              },
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "email": {
-                "title": "Email",
-                "type": "string"
-              }
-            },
-            "title": "ContactsFilter",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "jmap",
-              "vcf"
-            ],
-            "title": "Format",
-            "type": "string"
-          },
-          "archive_type": {
-            "enum": [
-              ".zip",
-              ".tgz",
-              ".tar.gz"
-            ],
-            "title": "Archive Type",
-            "type": "string"
-          },
-          "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit"
-          },
-          "filter": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/ContactsFilter"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "account",
-          "format",
-          "archive_type"
-        ],
-        "title": "ContactsExport",
-        "type": "object"
-      },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "ValidationError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "ongoing_exchange",
-      "kind": "query",
-      "publicName": "exchanges.ongoing",
-      "page": null,
-      "envelope": "message",
-      "method": "POST",
-      "path": "/api/method/frappe.client.get_value",
-      "pathParams": [],
-      "query": null,
-      "body": {
-        "$defs": {
-          "ExchangeFilters": {
-            "properties": {
-              "user": {
-                "title": "User",
-                "type": "string"
-              },
-              "account": {
-                "title": "Account",
-                "type": "string"
-              },
-              "operation": {
-                "const": "Export",
-                "title": "Operation",
-                "type": "string"
-              },
-              "status": {
-                "maxItems": 2,
-                "minItems": 2,
-                "prefixItems": [
-                  {
-                    "const": "in",
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "enum": [
-                        "Queued",
-                        "In Progress"
-                      ],
-                      "type": "string"
-                    },
-                    "type": "array"
-                  }
-                ],
-                "title": "Status",
-                "type": "array"
-              }
-            },
-            "required": [
-              "user",
-              "operation",
-              "status"
-            ],
-            "title": "ExchangeFilters",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "doctype": {
-            "enum": [
-              "Mail Exchange",
-              "Contacts Exchange",
-              "Calendar Exchange"
-            ],
-            "title": "Doctype",
-            "type": "string"
-          },
-          "fieldname": {
-            "const": "name",
-            "title": "Fieldname",
-            "type": "string"
-          },
-          "filters": {
-            "$ref": "#/$defs/ExchangeFilters"
-          }
-        },
-        "required": [
-          "doctype",
-          "fieldname",
-          "filters"
-        ],
-        "title": "OngoingExchange",
-        "type": "object"
-      },
-      "output": {
-        "$defs": {
-          "ExchangeName": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              }
-            },
-            "title": "ExchangeName",
-            "type": "object"
-          }
-        },
-        "anyOf": [
-          {
-            "$ref": "#/$defs/ExchangeName"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "errors": [
-        "PermissionError"
       ],
       "entity": null,
       "nodeParams": [],

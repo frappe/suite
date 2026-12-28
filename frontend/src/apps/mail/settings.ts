@@ -25,12 +25,8 @@ export const loadProviderImport = scoped(
   () => import('@/apps/mail/components/Settings/ProviderImportSettings.vue'),
   { socket: true },
 )
-export const loadMailExport = scoped(
-  () => import('@/apps/mail/components/Settings/MailExportSettings.vue'),
-  { socket: true },
-)
-export const loadContactsExport = scoped(
-  () => import('@/apps/mail/components/Settings/ContactsExportSettings.vue'),
+export const loadAccountExport = scoped(
+  () => import('@/apps/mail/components/Settings/AccountExportSettings.vue'),
   { socket: true },
 )
 

@@ -17,18 +17,19 @@
       <SettingsDialogRow
         :title="__('Export')"
         section="account.import-export.export"
-        :description="__('Download a copy of your mail, contacts or calendar.')"
+        :description="
+          __('Download a copy of your mail, calendars, contacts and filters as a .zip file.')
+        "
         :action="__('Export')"
       >
-        <ExportSettings />
+        <AccountExport />
       </SettingsDialogRow>
     </div>
   </SettingsTabContent>
 </template>
 
 <script setup lang="ts">
-import { ProviderImport } from '@/apps/mail'
-import ExportSettings from '@/composition/ExportSettings.vue'
+import { AccountExport, ProviderImport } from '@/apps/mail'
 import SettingsDialogRow from '@/platform/settings/SettingsDialogRow.vue'
 import { translate as __ } from '@/platform/translation'
 import SettingsTabContent from '@/shell/settings/SettingsTabContent.vue'

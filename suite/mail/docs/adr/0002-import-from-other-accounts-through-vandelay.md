@@ -4,7 +4,7 @@ Every import into a Suite account, whether from a server the person signs in to 
 
 Vandelay reads each kind of source into a local archive and writes that archive into the account over JMAP with the person's own app password, so no admin of either side takes part. Both steps keep their place in the archive, so an import that stopped resumes without writing anything twice. A read runs as many workers as Mail Settings' Provider Import Read Threads (4 by default, under what providers allow one account; IMAP never uses more than 8). A write runs as many as Provider Import Write Threads (16 by default), but never more than the uploads at once the mail server advertises (`maxConcurrentUpload`); Suite's own server is the one to raise that limit for faster imports. The Python importers the Mail, Contacts and Calendar Exchanges carried for each file format did a part of this, each its own way, and are removed.
 
-The Mail, Contacts and Calendar Exchanges now only export. A patch cancels the exchange imports still queued or running when a site updates, deletes the files uploaded for them, and removes their working directories.
+The Mail, Contacts and Calendar Exchanges were left to export only, and ADR 0003 has since replaced their exports too. A patch cancels the exchange imports still queued or running when a site updates, deletes the files uploaded for them, and removes their working directories.
 
 Imports live in Mail, in `suite/mail/provider_import`, because they write into the person's account on the mail server through the sign-in Mail holds for it. Calendars and contacts live in that same account, so one import brings all of them.
 

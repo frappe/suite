@@ -49,6 +49,12 @@ JMAP POST https://mail.example.test/jmap/upload/a1/ -> 200 (4 ms)
 JMAP POST https://mail.example.test/jmap/upload/a1/ -> 429 (4 ms)
 JMAP POST https://mail.example.test/jmap/upload/a1/ -> 200 (5 ms)
 """
+ACCOUNT_LOG = """Importing emails
+JMAP POST https://mail.example.test/jmap/ -> 200 (6 ms)
+JMAP GET https://mail.example.test/jmap/download/a1/b1/email -> 200 (4 ms)
+JMAP GET https://mail.example.test/jmap/download/a1/b2/email -> 404 (4 ms)
+JMAP GET https://mail.example.test/jmap/download/a1/b3/email -> 200 (5 ms)
+"""
 EXPORTED = """
 Exported from /srv/archive.sqlite
 
@@ -176,6 +182,36 @@ class TestVandelay(UnitTestCase):
             command = file.read().splitlines()
         self.assertIn("--objects=mailbox,email,calendar,calendarevent,addressbook,contactcard", command)
         self.assertIn("--threads=12", command)
+
+    def test_an_account_is_read_over_jmap_and_followed_by_the_messages_it_downloads(self) -> None:
+        program = self.stand_in(printed=EXPORTED, logged=ACCOUNT_LOG)
+        target = vandelay.Target("https://mail.example.test", "me@example.test", "a1", False)
+        heard: list[int] = []
+
+        vandelay.read_account(
+            target,
+            "app-password",
+            "/srv/archive.sqlite",
+            objects="addressbook,contactcard",
+            threads=3,
+            timeout=60,
+            watch=heard.append,
+        )
+
+        with open(f"{program}.command") as file:
+            command = file.read().splitlines()
+        self.assertEqual(command[:2], ["import", "jmap"])
+        for argument in (
+            "--url=https://mail.example.test",
+            "--auth-basic=me@example.test",
+            "--account-id=a1",
+            "--objects=addressbook,contactcard",
+            "--allow-invalid-certs",
+            "--threads=3",
+        ):
+            self.assertIn(argument, command)
+        self.assertEqual(command[-1], "/srv/archive.sqlite")
+        self.assertEqual(heard, [2])
 
     def test_a_run_that_prints_no_counts_is_not_taken_for_a_success(self) -> None:
         self.stand_in(printed="")
