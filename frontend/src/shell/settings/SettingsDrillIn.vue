@@ -45,13 +45,12 @@
 </template>
 
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
+import { Button, useDismissOnBack } from 'frappe-ui'
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { nextTick, onBeforeUnmount, onMounted, provide, shallowRef, watch } from 'vue'
+import { nextTick, onMounted, provide, ref, shallowRef, watch } from 'vue'
 
 import { slideChange } from '@/platform/page-slide'
 import { settingsPageShown } from '@/platform/settings'
-import { settingsPartEntries } from '@/platform/settings/partPage'
 import SettingsPhonePage from '@/platform/settings/SettingsPhonePage.vue'
 import { translate as __ } from '@/platform/translation'
 import {
@@ -74,16 +73,8 @@ provide(SETTINGS_PHONE_PAGE, true)
 const BAR = 'flex h-14 shrink-0 items-center gap-1 px-1'
 const TITLE = 'text-ink-gray-8 min-w-0 flex-1 truncate text-3xl !font-semibold tracking-[-0.01em]'
 
-type Level = 'list' | 'tab'
-interface EntryState {
-  suiteSettings?: Level
-  suiteSettingsTab?: string
-  suiteSettingsOpen?: string
-}
-
 const page = shallowRef<SettingsTab | null>(null)
-let depth = 0
-let openId = ''
+const tabEntered = ref(false)
 let pendingTab: string | undefined
 let openedAtTab = false
 
@@ -91,21 +82,9 @@ function findTab(id: string | undefined): SettingsTab | undefined {
   return props.groups.flatMap((group) => group.tabs).find((tab) => tab.id === id)
 }
 
-function push(state: EntryState) {
-  history.pushState(
-    {
-      ...(history.state && typeof history.state === 'object' ? history.state : null),
-      ...state,
-      suiteSettingsOpen: openId,
-    },
-    '',
-  )
-  depth += 1
-}
-
 function openTab(tab: SettingsTab) {
   page.value = tab
-  push({ suiteSettings: 'tab', suiteSettingsTab: tab.id })
+  tabEntered.value = true
 }
 
 function openPending() {
@@ -116,63 +95,35 @@ function openPending() {
 }
 
 function back() {
-  if (depth > 0) history.back()
-  else open.value = false
-}
-
-function onPopState(event: PopStateEvent) {
-  if (!open.value) return
-  const state: unknown = event.state
-  if (!state || typeof state !== 'object') {
-    depth = 0
-    page.value = null
+  if (!tabEntered.value) {
     open.value = false
     return
   }
-  const suiteSettingsOpen = 'suiteSettingsOpen' in state ? state.suiteSettingsOpen : undefined
-  const suiteSettings = 'suiteSettings' in state ? state.suiteSettings : undefined
-  const suiteSettingsTab =
-    'suiteSettingsTab' in state && typeof state.suiteSettingsTab === 'string'
-      ? state.suiteSettingsTab
-      : undefined
-  if (suiteSettingsOpen === openId && suiteSettings === 'tab') {
-    depth = 2
-    page.value = findTab(suiteSettingsTab) ?? null
-  } else if (suiteSettingsOpen === openId && suiteSettings === 'list') {
-    depth = 1
-    if (openedAtTab)
-      void slideChange('back', () => {
-        page.value = null
-        open.value = false
-      })
-    else
-      void slideChange('back', () => {
-        page.value = null
-      })
-  } else {
-    depth = 0
+  tabEntered.value = false
+  const leaves = openedAtTab
+  void slideChange('back', () => {
     page.value = null
-    open.value = false
-  }
+    if (leaves) open.value = false
+  })
 }
+
+useDismissOnBack(open, () => {
+  open.value = false
+})
+useDismissOnBack(tabEntered, back)
 
 watch(
   open,
   (isOpen) => {
     if (isOpen) {
-      if (depth > 0) return
-      openId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-      push({ suiteSettings: 'list' })
       pendingTab = props.tab
       openedAtTab = !!props.tab
       openPending()
     } else {
       page.value = null
+      tabEntered.value = false
       pendingTab = undefined
       openedAtTab = false
-      const steps = depth + settingsPartEntries()
-      if (steps > 0) history.go(-steps)
-      depth = 0
     }
   },
   { immediate: true },
@@ -187,9 +138,5 @@ watch(
 
 watch(page, (shown) => shown && void nextTick(settingsPageShown), { flush: 'post' })
 
-onMounted(() => {
-  window.addEventListener('popstate', onPopState)
-  if (page.value) settingsPageShown()
-})
-onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
+onMounted(() => page.value && settingsPageShown())
 </script>

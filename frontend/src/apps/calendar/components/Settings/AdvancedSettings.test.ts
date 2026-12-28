@@ -19,6 +19,7 @@ vi.mock('@/api', () => ({
   useQuery: () => reactive({ data: state.config }),
 }))
 vi.mock('frappe-ui', () => ({
+  useDismissOnBack: () => {},
   SettingsHeader: { render: () => null },
   SettingsBody: defineComponent({
     setup(_, { slots }) {

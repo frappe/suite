@@ -1138,6 +1138,18 @@ describe('A selection', () => {
     expect(menuOf(root, 'More actions')).toEqual([])
   })
 
+  it('stays when a sheet or dialog over the page takes its own history entry back', async () => {
+    const root = await select('a', 'c')
+    const popped = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+
+    history.pushState(history.state, '')
+    history.back()
+    await popped
+    await nextTick()
+
+    expect(root.textContent).toContain('2 selected')
+  })
+
   it('lets go of a row trashed from its own menu, so the bar does not count what has left', async () => {
     server.folderRole = 40
     const root = await select('a')

@@ -309,6 +309,7 @@ import { describeReminderTime, useMinuteClock } from '@/apps/mail/utils/datetime
 import { useEditorMenu } from '@/apps/mail/utils/editorMenu'
 import { uploadFunction } from '@/apps/mail/utils/text-editor'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { leavePage } from '@/platform/history-entry'
 import { useKeyboardInsets, useStillDocument } from '@/platform/keyboard-insets'
 import { slideRouteChange } from '@/platform/page-slide'
 import { translate as __ } from '@/platform/translation'
@@ -348,7 +349,7 @@ let leaving = false
 const closeCompose = () => {
   if (leaving) return
   leaving = true
-  if (back) router.back()
+  if (back) void leavePage(router)
   else void router.replace('/mail')
 }
 let closedByComposer = false

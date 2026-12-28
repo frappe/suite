@@ -43,6 +43,7 @@ vi.mock('@/shell/settings/SettingsTabContent.vue', () => ({
   },
 }))
 vi.mock('frappe-ui', () => ({
+  useDismissOnBack: () => {},
   toast: { success: vi.fn(), error: vi.fn() },
   Avatar: { render: () => null },
   Button: { render: () => null },
