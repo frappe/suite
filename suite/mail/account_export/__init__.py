@@ -23,6 +23,8 @@ script. ADR 0003 records why.
   ``KEPT_DAYS`` days after it completes; after that, or for an export that is not the person's,
   it refuses with ``frappe.DoesNotExistError``.
 - ``cancel`` ends an export that is queued or running, and commits so its job sees it.
+  ``force_retry`` queues a failed export again whatever its retries, for a System Manager in the
+  desk, and its retries count from nought again.
 - A failed export is queued again by ``retry`` until its ``retries`` reach its ``max_retries``,
   and keeps its archive meanwhile, so the next run reads only what the last did not. One that
   failed for want of room waits an hour first. An export that failed over ``KEPT_DAYS`` days ago,
@@ -67,6 +69,7 @@ __all__ = [
     "Status",
     "cancel",
     "expire",
+    "force_retry",
     "forget_account",
     "forget_user",
     "get_download",
@@ -228,6 +231,15 @@ def cancel(*, user: str, name: str) -> AccountExport:
     doc.reload()
     job.record(doc)
     return shape(doc, {doc.account: get_datetime(doc.creation)})
+
+
+def force_retry(doc: Document) -> AccountExport:
+    """Queues a failed export again whatever its retries; the desk asks, for a System Manager."""
+
+    from suite.mail.account_export import retries
+
+    retries.force_retry(doc)
+    return shape(doc, retries.get_newest([doc.account]))
 
 
 def get_download(user: str, name: str) -> tuple[str, str]:

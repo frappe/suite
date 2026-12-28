@@ -506,6 +506,30 @@ class TestProviderImport(IntegrationTestCase):
         frappe.set_user(OTHER)
         self.assertEqual([row["name"] for row in api.get_provider_import_history()["items"]], ["history-4"])
 
+    def test_only_a_system_manager_cancels_or_retries_an_import_from_the_desk(self) -> None:
+        name = self.start_one_that_fails()
+        frappe.db.set_value(DOCTYPE, name, {"retries": 3, "max_retries": 3})
+        manager = "provider-import-manager@example.test"
+        ensure_user(manager)
+        frappe.get_doc("User", manager).add_roles("System Manager")
+        self.addCleanup(frappe.set_user, frappe.session.user)
+
+        frappe.set_user(OWNER)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(DOCTYPE, name).retry_import()
+
+        frappe.set_user(manager)
+        frappe.get_doc(DOCTYPE, name).retry_import()
+        self.assertEqual(frappe.db.get_value(DOCTYPE, name, ["status", "retries"]), ("Queued", 0))
+        self.enqueue.assert_called_once_with(name)
+
+        frappe.set_user(OWNER)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(DOCTYPE, name).cancel_import()
+        frappe.set_user(manager)
+        frappe.get_doc(DOCTYPE, name).cancel_import()
+        self.assertEqual(frappe.db.get_value(DOCTYPE, name, "status"), "Cancelled")
+
     def test_a_system_manager_starts_an_import_for_someone_else_from_the_desk(self) -> None:
         source = {"doctype": DOCTYPE, "provider": "Gmail", "email_address": "me@gmail.com"}
         source.update({"user": OWNER, "account": ACCOUNT, "password": "gmail-app-password"})

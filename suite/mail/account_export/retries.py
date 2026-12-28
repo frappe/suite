@@ -50,11 +50,41 @@ def retry_one(name: str) -> None:
         return
     if frappe.db.exists(DOCTYPE, {"account": doc.account, "status": ["in", ACTIVE]}):
         return
-    requeued = {"retries": doc.retries + 1, "failure": "", "log": "", "completed_at": None}
-    if job.move(name, ("Failed",), status="Queued", **requeued):
-        job.enqueue(name)
-        doc.reload()
-        job.record(doc)
+    requeue(doc, retries=doc.retries + 1)
+
+
+def force_retry(doc: Document) -> None:
+    """Queues a failed export again whatever its retries, as a System Manager asks from the desk:
+    its retries count from nought again. Refused while its account has an export under way."""
+
+    from frappe import _
+    from frappe.utils.background_jobs import is_job_enqueued
+
+    from suite.mail.account_export import job
+
+    if doc.status != "Failed":
+        frappe.throw(_("Only an export that failed can be tried again."))
+    frappe.db.get_value("JMAP Account", doc.account, "name", for_update=True)
+    under_way = frappe.db.exists(DOCTYPE, {"account": doc.account, "status": ["in", ACTIVE]})
+    if under_way or is_job_enqueued(job.get_job_id(doc.name)):
+        frappe.throw(_("This account already has an export under way. Wait for it to finish."))
+    if not requeue(doc, retries=0):
+        frappe.throw(_("This export is being tried again already."))
+
+
+def requeue(doc: Document, *, retries: int) -> bool:
+    """Moves a failed export back to the queue with ``retries`` counted, and answers whether it
+    did: a run or cancel that moved it first wins."""
+
+    from suite.mail.account_export import job
+
+    requeued = {"retries": retries, "failure": "", "log": "", "completed_at": None}
+    if not job.move(doc.name, ("Failed",), status="Queued", **requeued):
+        return False
+    job.enqueue(doc.name)
+    doc.reload()
+    job.record(doc)
+    return True
 
 
 def awaits_retry(row: frappe._dict | Document, newest: Mapping[str, datetime]) -> bool:

@@ -6,6 +6,8 @@ from frappe.model.document import Document
 
 from suite.mail import provider_import
 
+DESK_ROLES = ("System Manager", "Administrator")
+
 
 class ProviderImport(Document):
     """One import from a provider account or an uploaded archive into a Suite account. A row
@@ -67,6 +69,21 @@ class ProviderImport(Document):
 
     def on_trash(self) -> None:
         provider_import.forget_source(self.name)
+
+    @frappe.whitelist(methods=["POST"])
+    def cancel_import(self) -> None:
+        """The desk's Cancel: ends the import while it is queued or running."""
+
+        frappe.only_for(DESK_ROLES)
+        provider_import.cancel(user=self.user, name=self.name)
+
+    @frappe.whitelist(methods=["POST"])
+    def retry_import(self) -> None:
+        """The desk's Retry: queues a failed import again, whatever its retries, with the password
+        or upload it kept."""
+
+        frappe.only_for(DESK_ROLES)
+        provider_import.resume(user=self.user, name=self.name)
 
 
 def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:

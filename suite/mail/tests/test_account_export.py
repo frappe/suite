@@ -225,6 +225,34 @@ class TestAccountExport(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             frappe.get_doc({"doctype": DOCTYPE, "user": OTHER, "account": ACCOUNT}).insert()
 
+    def test_only_a_system_manager_cancels_or_retries_an_export_from_the_desk(self) -> None:
+        self.read.side_effect = None
+        self.read.return_value = vandelay.Run(1, {}, "error: the account could not be read")
+        name = self.export(contents=["Mail"])["name"]
+        frappe.db.set_value(DOCTYPE, name, {"retries": 3, "max_retries": 3})
+        manager = "account-export-manager@example.test"
+        ensure_user(manager)
+        frappe.get_doc("User", manager).add_roles("System Manager")
+        self.addCleanup(frappe.set_user, frappe.session.user)
+
+        frappe.set_user(OWNER)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(DOCTYPE, name).retry_export()
+
+        frappe.set_user(manager)
+        frappe.get_doc(DOCTYPE, name).retry_export()
+        self.assertEqual(frappe.db.get_value(DOCTYPE, name, ["status", "retries"]), ("Queued", 0))
+        self.assertEqual(self.enqueue.call_args.args, (name,))
+        with self.assertRaises(frappe.ValidationError):
+            frappe.get_doc(DOCTYPE, name).retry_export()
+
+        frappe.set_user(OWNER)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(DOCTYPE, name).cancel_export()
+        frappe.set_user(manager)
+        frappe.get_doc(DOCTYPE, name).cancel_export()
+        self.assertEqual(frappe.db.get_value(DOCTYPE, name, "status"), "Cancelled")
+
     def test_an_export_is_refused_for_an_account_that_is_not_ones_own(self) -> None:
         with self.assertRaises(frappe.PermissionError):
             account_export.start(user=OTHER, account=ACCOUNT, contents=["Mail"])

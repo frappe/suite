@@ -1,9 +1,12 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import frappe
 from frappe.model.document import Document
 
 from suite.mail import account_export
+
+DESK_ROLES = ("System Manager", "Administrator")
 
 
 class AccountExport(Document):
@@ -48,6 +51,20 @@ class AccountExport(Document):
     def before_insert(self) -> None:
         if not self.flags.queued:
             account_export.queue(self)
+
+    @frappe.whitelist(methods=["POST"])
+    def cancel_export(self) -> None:
+        """The desk's Cancel: ends the export while it is queued or running."""
+
+        frappe.only_for(DESK_ROLES)
+        account_export.cancel(user=self.user, name=self.name)
+
+    @frappe.whitelist(methods=["POST"])
+    def retry_export(self) -> None:
+        """The desk's Retry: queues a failed export again, whatever its retries."""
+
+        frappe.only_for(DESK_ROLES)
+        account_export.force_retry(self)
 
 
 def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
