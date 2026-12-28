@@ -16,7 +16,7 @@ from frappe.utils import add_days, add_to_date, now_datetime
 from frappe.utils.password import set_encrypted_password
 
 from suite.mail import account_export, jmap
-from suite.mail.account_export import job
+from suite.mail.account_export import job, retries
 from suite.mail.patches import replace_exchange_exports
 from suite.mail.provider_import import vandelay
 from suite.tests.utils import ensure_user
@@ -118,8 +118,8 @@ class TestAccountExport(IntegrationTestCase):
         self.mail_server = mock.Mock()
         self.mail_server.capabilities.limits.max_concurrent_requests = 50
         self.patch(jmap, "get_jmap_client", return_value=self.mail_server)
-        self.patch(job, "enqueue")
-        self.patch(job, "notify")
+        self.enqueue = self.patch(job, "enqueue")
+        self.notify = self.patch(job, "notify")
         self.patch(frappe, "publish_realtime")
 
     def patch(self, owner: object, name: str, **kwargs) -> mock.Mock:
@@ -254,17 +254,72 @@ class TestAccountExport(IntegrationTestCase):
         self.assertEqual(exported["status"], "Cancelled")
         self.assertFalse(os.path.exists(job.get_directory(exported["name"])))
 
-    def test_a_read_that_fails_fails_the_export_and_keeps_nothing(self) -> None:
+    def test_an_export_failing_its_last_try_keeps_nothing_and_tells_the_person(self) -> None:
         self.read.side_effect = None
         self.read.return_value = vandelay.Run(1, {}, "error: the account could not be read")
+        name = account_export.start(user=OWNER, account=ACCOUNT, contents=["Mail"])["name"]
+        frappe.db.set_value(DOCTYPE, name, {"retries": 3, "max_retries": 3})
 
-        exported = self.export()
+        account_export.run(name)
 
+        exported = account_export.get_history(OWNER)["items"][0]
         self.assertEqual((exported["status"], exported["failure"]), ("Failed", "Unexpected"))
+        self.assertEqual(exported["retries_left"], 0)
+        self.assertEqual(frappe.db.get_value(DOCTYPE, name, "log"), "error: the account could not be read")
+        self.assertFalse(os.path.exists(job.get_directory(name)))
+        self.assertEqual(self.notify.call_args.kwargs, {"succeeded": False})
+
+    def test_a_failed_export_keeps_its_archive_and_is_tried_again_from_where_it_stopped(self) -> None:
+        def read_part_then_fail(target, password, archive, **kwargs) -> vandelay.Run:
+            leave_archive(archive)
+            return vandelay.Run(1, {}, "error: the connection dropped")
+
+        def read_the_rest(target, password, archive, **kwargs) -> vandelay.Run:
+            self.assertTrue(os.path.exists(archive))
+            return vandelay.Run(0, {"Emails": {"Fetched": 0, "Failed": 0}}, "")
+
+        self.read.side_effect = read_part_then_fail
+        failed = self.export(contents=["Mail"])
+
+        self.assertEqual((failed["status"], failed["retries_left"]), ("Failed", 3))
+        self.assertTrue(os.path.exists(os.path.join(job.get_directory(failed["name"]), "archive.sqlite")))
+        self.notify.assert_not_called()
+
+        retries.retry()
+
+        self.assertEqual(frappe.db.get_value(DOCTYPE, failed["name"], ["status", "retries"]), ("Queued", 1))
+        self.assertEqual(self.enqueue.call_args.args, (failed["name"],))
+
+        self.count.return_value = vandelay.Run(0, {"Emails": {"New": 0, "Present": 2}}, "")
+        self.read.side_effect = read_the_rest
+        account_export.run(failed["name"])
+
+        exported = account_export.get_history(OWNER)["items"][0]
+        self.assertEqual(exported["status"], "Completed")
         self.assertEqual(
-            frappe.db.get_value(DOCTYPE, exported["name"], "log"), "error: the account could not be read"
+            (exported["messages_found"], exported["messages_read"], exported["messages"]), (2, 2, 3)
         )
-        self.assertFalse(os.path.exists(job.get_directory(exported["name"])))
+
+    def test_a_failed_export_waits_out_a_full_disk_and_gives_way_to_a_newer_one(self) -> None:
+        self.read.side_effect = None
+        self.read.return_value = vandelay.Run(1, {}, "error: the account could not be read")
+        failed = self.export(contents=["Mail"])
+        frappe.db.set_value(DOCTYPE, failed["name"], "failure", "No Room")
+
+        retries.retry()
+        self.assertEqual(frappe.db.get_value(DOCTYPE, failed["name"], "status"), "Failed")
+
+        an_hour_ago = add_to_date(now_datetime(), seconds=-(retries.ROOM_WAIT + 60))
+        frappe.db.set_value(DOCTYPE, failed["name"], "modified", an_hour_ago, update_modified=False)
+        self.read.side_effect = read_into
+        newer = self.export(contents=["Mail"])
+        retries.retry()
+        account_export.expire()
+
+        self.assertEqual(frappe.db.get_value(DOCTYPE, failed["name"], ["status", "retries"]), ("Failed", 0))
+        self.assertEqual(account_export.get_history(OWNER)["items"][1]["retries_left"], 0)
+        self.assertFalse(os.path.exists(job.get_directory(failed["name"])))
+        self.assertTrue(os.path.exists(job.get_package(newer["name"])))
 
     def test_a_zip_past_its_days_and_an_export_whose_job_died_are_cleared_away(self) -> None:
         kept, expired = self.export(), self.export()

@@ -125,6 +125,7 @@ const exported = (fields: Record<string, unknown>) => ({
   items_failed: 0,
   size: 0,
   is_downloadable: false,
+  retries_left: 0,
   creation: '2026-03-04 10:00:00',
   completed_at: null,
   expires_at: null,
@@ -275,6 +276,16 @@ it('says why the last export failed and what to do next', () => {
     'Suite doesn’t have space to finish this export. Start a new export later to try again.',
   )
   expect(button(root, 'Start export').disabled).toBe(false)
+})
+
+it('says Suite will try a failed export again while it has tries left', () => {
+  state.listing = {
+    is_available: true,
+    rows: [exported({ status: 'Failed', failure: 'Unexpected', retries_left: 2 })],
+  }
+  const root = mount()
+
+  expect(status(root)).toBe('The export stopped. Suite will try again in a few minutes.')
 })
 
 it('offers nothing to start on a server that cannot export', () => {

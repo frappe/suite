@@ -44,6 +44,12 @@ const NEXT: Record<Failure, () => string> = {
   Unexpected: () => __('Start a new export to try again.'),
 }
 
+const RETRIED: Record<Failure, () => string> = {
+  'Timed Out': () => __('Suite will carry on in a few minutes.'),
+  'No Room': () => __('Suite will try again in about an hour.'),
+  Unexpected: () => __('Suite will try again in a few minutes.'),
+}
+
 export const isUnderWay = (row: Pick<AccountExport, 'status'>) =>
   row.status === 'Queued' || row.status === 'In Progress'
 
@@ -83,13 +89,14 @@ export function describeProgress(row: AccountExport, account: string) {
 
 export function describeFailure(row: AccountExport) {
   if (row.status !== 'Failed' || !row.failure) return ''
-  return __('{0}. {1}', [SUMMARIES[row.failure](), NEXT[row.failure]()])
+  const next = row.retries_left ? RETRIED[row.failure] : NEXT[row.failure]
+  return __('{0}. {1}', [SUMMARIES[row.failure](), next()])
 }
 
 export function describeResult(row: AccountExport) {
   if (row.status === 'Queued') return __('Waiting to start')
   if (row.status === 'In Progress') return `${row.progress}%`
-  if (row.status === 'Failed') return row.failure ? SUMMARIES[row.failure]() : ''
+  if (row.status === 'Failed') return describeFailedResult(row)
   if (row.status === 'Cancelled') return __('Cancelled before it was ready')
   const packed = joinList(row.contents.map((content) => COUNTED[content](row)))
   if (!row.items_failed) return packed
@@ -98,6 +105,12 @@ export function describeResult(row: AccountExport) {
       ? __('1 item couldn’t be read')
       : __('{0} items couldn’t be read', [row.items_failed.toLocaleString()])
   return __('{0}. {1}', [packed, failed])
+}
+
+function describeFailedResult(row: AccountExport) {
+  if (!row.failure) return ''
+  const summary = SUMMARIES[row.failure]()
+  return row.retries_left ? __('{0}. {1}', [summary, RETRIED[row.failure]()]) : summary
 }
 
 export function describeDownload(row: AccountExport) {

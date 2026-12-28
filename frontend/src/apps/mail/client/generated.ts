@@ -855,6 +855,7 @@ export type GetAccountExportsOutputAccountExport = {
   items_failed: number
   size: number
   is_downloadable: boolean
+  retries_left: number
   creation: string
   completed_at: string | null
   expires_at: string | null
@@ -906,6 +907,7 @@ export type GetAccountExportHistoryOutputAccountExport = {
   items_failed: number
   size: number
   is_downloadable: boolean
+  retries_left: number
   creation: string
   completed_at: string | null
   expires_at: string | null
@@ -969,6 +971,7 @@ export type StartAccountExportOutput = {
   items_failed: number
   size: number
   is_downloadable: boolean
+  retries_left: number
   creation: string
   completed_at: string | null
   expires_at: string | null
@@ -1016,6 +1019,7 @@ export type CancelAccountExportOutput = {
   items_failed: number
   size: number
   is_downloadable: boolean
+  retries_left: number
   creation: string
   completed_at: string | null
   expires_at: string | null

@@ -190,6 +190,7 @@ function accountExport(name: string, status: string, minutesAgo: number, account
 		items_failed: 0,
 		size: done ? 191_266_406 : 0,
 		is_downloadable: done,
+		retries_left: 0,
 		creation: utc(minutesAgo),
 		completed_at: done || status === "Failed" ? utc(minutesAgo - 3) : null,
 		expires_at: done ? utc(minutesAgo - 3 - 60 * 24 * 7) : null,

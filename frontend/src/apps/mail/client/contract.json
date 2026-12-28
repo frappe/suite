@@ -2631,6 +2631,10 @@
                 "title": "Is Downloadable",
                 "type": "boolean"
               },
+              "retries_left": {
+                "title": "Retries Left",
+                "type": "integer"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -2676,6 +2680,7 @@
               "items_failed",
               "size",
               "is_downloadable",
+              "retries_left",
               "creation",
               "completed_at",
               "expires_at"
@@ -2868,6 +2873,10 @@
                 "title": "Is Downloadable",
                 "type": "boolean"
               },
+              "retries_left": {
+                "title": "Retries Left",
+                "type": "integer"
+              },
               "creation": {
                 "title": "Creation",
                 "type": "string"
@@ -2913,6 +2922,7 @@
               "items_failed",
               "size",
               "is_downloadable",
+              "retries_left",
               "creation",
               "completed_at",
               "expires_at"
@@ -3109,6 +3119,10 @@
             "title": "Is Downloadable",
             "type": "boolean"
           },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -3154,6 +3168,7 @@
           "items_failed",
           "size",
           "is_downloadable",
+          "retries_left",
           "creation",
           "completed_at",
           "expires_at"
@@ -3305,6 +3320,10 @@
             "title": "Is Downloadable",
             "type": "boolean"
           },
+          "retries_left": {
+            "title": "Retries Left",
+            "type": "integer"
+          },
           "creation": {
             "title": "Creation",
             "type": "string"
@@ -3350,6 +3369,7 @@
           "items_failed",
           "size",
           "is_downloadable",
+          "retries_left",
           "creation",
           "completed_at",
           "expires_at"

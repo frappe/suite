@@ -22,13 +22,21 @@ script. ADR 0003 records why.
   ``KEPT_DAYS`` days after it completes; after that, or for an export that is not the person's,
   it refuses with ``frappe.DoesNotExistError``.
 - ``cancel`` ends an export that is queued or running, and commits so its job sees it.
-- ``run`` and ``expire`` are job entry points that commit as they go. ``expire`` fails an export
-  whose job died and deletes zips past their days and files no export holds.
+- A failed export is queued again by ``retry`` until its ``retries`` reach its ``max_retries``,
+  and keeps its archive meanwhile, so the next run reads only what the last did not. One that
+  failed for want of room waits an hour first. An export that failed over ``KEPT_DAYS`` days ago,
+  or that a newer export of its account came after, is not tried again. ``retries_left`` says how
+  many tries remain, and is nought for an export ``retry`` will not queue again. The person is
+  emailed only once no try is left.
+- ``run``, ``retry`` and ``expire`` are job entry points that commit as they go. ``expire`` fails
+  an export whose job died and deletes zips past their days and files no export holds.
 - ``forget_account`` and ``forget_user`` delete every export of an account or of a person, with
   its files, as they are deleted.
 """
 
 import os
+from collections.abc import Mapping
+from datetime import datetime
 from typing import Literal, TypedDict
 
 import frappe
@@ -63,6 +71,7 @@ __all__ = [
     "get_download",
     "get_exports",
     "get_history",
+    "retry",
     "run",
     "start",
 ]
@@ -85,8 +94,11 @@ COLUMNS = (
     "items_failed",
     "size",
     "creation",
+    "modified",
     "completed_at",
     "expires_at",
+    "retries",
+    "max_retries",
 )
 MAX_PAGE_LENGTH = 500
 
@@ -109,6 +121,7 @@ class AccountExport(TypedDict):
     items_failed: int
     size: int
     is_downloadable: bool
+    retries_left: int
     creation: str
     completed_at: str | None
     expires_at: str | None
@@ -127,10 +140,12 @@ class AccountExportPage(TypedDict):
 def get_exports(user: str, account: str) -> AccountExports:
     """The person's exports of ``account``, newest first, and whether this server can export."""
 
+    from suite.mail.account_export.retries import get_newest
     from suite.mail.provider_import import vandelay
 
     rows = frappe.get_all(DOCTYPE, {"user": user, "account": account}, COLUMNS, order_by="creation desc")
-    return {"is_available": vandelay.is_supported(), "rows": [shape(row) for row in rows]}
+    newest = get_newest([account])
+    return {"is_available": vandelay.is_supported(), "rows": [shape(row, newest) for row in rows]}
 
 
 def get_history(
@@ -138,6 +153,8 @@ def get_history(
 ) -> AccountExportPage:
     """One page of the person's exports of any of their accounts, newest first. ``total`` counts
     every export that matches, not the page. A page holds 500 at most."""
+
+    from suite.mail.account_export.retries import get_newest
 
     filters = {"user": user, **({"status": status} if status else {})}
     rows = frappe.get_all(
@@ -148,7 +165,8 @@ def get_history(
         offset=max(start, 0),
         limit=max(1, min(page_length, MAX_PAGE_LENGTH)),
     )
-    return {"items": [shape(row) for row in rows], "total": frappe.db.count(DOCTYPE, filters)}
+    newest = get_newest(row.account for row in rows)
+    return {"items": [shape(row, newest) for row in rows], "total": frappe.db.count(DOCTYPE, filters)}
 
 
 def start(
@@ -176,7 +194,7 @@ def start(
     doc.update({FIELDS[content]: content in contents for content in CONTENTS})
     doc.insert(ignore_permissions=True)
     job.enqueue(doc.name)
-    return shape(doc)
+    return shape(doc, {account: get_datetime(doc.creation)})
 
 
 def cancel(*, user: str, name: str) -> AccountExport:
@@ -191,7 +209,7 @@ def cancel(*, user: str, name: str) -> AccountExport:
     job.forget_files(name)
     doc.reload()
     job.record(doc)
-    return shape(doc)
+    return shape(doc, {doc.account: get_datetime(doc.creation)})
 
 
 def get_download(user: str, name: str) -> tuple[str, str]:
@@ -216,13 +234,22 @@ def run(name: str) -> None:
     job.run(name)
 
 
+def retry() -> None:
+    """Scheduler job: queues failed exports again while they have retries left."""
+
+    from suite.mail.account_export import retries
+
+    retries.retry()
+
+
 def expire() -> None:
     """Scheduler job: fails exports whose job died, and deletes zips past their days and every
-    directory no export under way or downloadable holds."""
+    directory no export under way, downloadable or awaiting a retry holds."""
 
     import shutil
 
     from suite.mail.account_export import job
+    from suite.mail.account_export.retries import RETRY_FIELDS, awaits_retry, get_newest
 
     stalled = add_to_date(now_datetime(), seconds=-(job.TIMEOUT + 2 * job.JOB_GRACE))
     for name in frappe.get_all(DOCTYPE, {"status": ["in", ACTIVE], "modified": ["<", stalled]}, pluck="name"):
@@ -231,13 +258,16 @@ def expire() -> None:
     names = os.listdir(root) if os.path.isdir(root) else []
     if not names:
         return
-    kept = frappe.get_all(
-        DOCTYPE,
-        filters={"name": ["in", names]},
-        or_filters={"status": ["in", ACTIVE], "expires_at": [">", now_datetime()]},
-        pluck="name",
-    )
-    for name in set(names) - set(kept):
+    rows = frappe.get_all(DOCTYPE, {"name": ["in", names]}, [*RETRY_FIELDS, "expires_at"])
+    newest = get_newest(row.account for row in rows)
+    kept = {
+        row.name
+        for row in rows
+        if row.status in ACTIVE
+        or (row.expires_at and get_datetime(row.expires_at) > now_datetime())
+        or awaits_retry(row, newest)
+    }
+    for name in set(names) - kept:
         shutil.rmtree(os.path.join(root, name), ignore_errors=True)
 
 
@@ -281,7 +311,12 @@ def is_downloadable(row: Document | frappe._dict) -> bool:
     )
 
 
-def shape(row: Document | frappe._dict) -> AccountExport:
+def shape(row: Document | frappe._dict, newest: Mapping[str, datetime]) -> AccountExport:
+    """The export as the person sees it. ``newest`` says when each account's newest export was
+    made, which decides whether a failed one is still tried again."""
+
+    from suite.mail.account_export.retries import get_retries_left
+
     completed_at, expires_at = row.get("completed_at"), row.get("expires_at")
     return AccountExport(
         name=row.get("name"),
@@ -301,6 +336,7 @@ def shape(row: Document | frappe._dict) -> AccountExport:
         items_failed=row.get("items_failed") or 0,
         size=row.get("size") or 0,
         is_downloadable=is_downloadable(row),
+        retries_left=get_retries_left(row, newest),
         creation=str(row.get("creation")),
         completed_at=str(completed_at) if completed_at else None,
         expires_at=str(expires_at) if expires_at else None,

@@ -190,6 +190,7 @@ const exported = (name: string, fields: Asked = {}) => ({
   items_failed: 0,
   size: 0,
   is_downloadable: false,
+  retries_left: 0,
   creation: '2026-03-04 10:00:00',
   completed_at: '2026-03-04 10:05:00',
   expires_at: '2026-03-11 10:05:00',

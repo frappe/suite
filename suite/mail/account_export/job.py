@@ -45,12 +45,16 @@ def get_package(name: str) -> str:
     return os.path.join(get_directory(name), "export.zip")
 
 
+def get_job_id(name: str) -> str:
+    return f"account_export::{name}"
+
+
 def enqueue(name: str) -> None:
     frappe.enqueue(
         "suite.mail.account_export.run",
         queue="long",
         timeout=TIMEOUT + JOB_GRACE,
-        job_id=f"account_export::{name}",
+        job_id=get_job_id(name),
         deduplicate=True,
         enqueue_after_commit=True,
         name=name,
@@ -81,9 +85,12 @@ def run(name: str) -> None:
 
 
 def export(doc: Document, deadline: float) -> None:
+    """Reads the account into the archive and packs it. A retry reads into the archive the failed
+    run left, so it reads only what that run did not."""
+
     directory = get_directory(doc.name)
-    shutil.rmtree(directory, ignore_errors=True)
-    os.makedirs(directory)
+    os.makedirs(directory, exist_ok=True)
+    forget_package(doc.name)
     archive = os.path.join(directory, "archive.sqlite")
     read = read_account(doc, archive, deadline)
     stop_if_cancelled(doc)
@@ -97,7 +104,8 @@ def export(doc: Document, deadline: float) -> None:
 
 def read_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
     """Reads what the export takes from the account into ``archive``, after counting its messages
-    when it takes mail. Raises ``StepFailedError`` when a step does not end."""
+    when it takes mail: those the archive holds already, from a run that failed, count as read.
+    Raises ``StepFailedError`` when a step does not end."""
 
     from suite.mail.utils import get_config
 
@@ -107,12 +115,14 @@ def read_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
     password = settings.get_password("app_password")
     objects = ",".join(OBJECTS[content] for content in get_contents(doc))
     threads = get_read_threads(doc.user)
+    held = 0
     if doc.include_mail:
         counted = vandelay.count_account(
             target, password, archive, objects=objects, threads=threads, timeout=deadline - time.monotonic()
         )
         require_ended(counted, archive)
-        record(doc, messages_found=counted.count("Emails", "New"))
+        held = counted.count("Emails", "Present")
+        record(doc, messages_found=held + counted.count("Emails", "New"), messages_read=held)
     read = vandelay.read_account(
         target,
         password,
@@ -120,10 +130,10 @@ def read_account(doc: Document, archive: str, deadline: float) -> vandelay.Run:
         objects=objects,
         threads=threads,
         timeout=deadline - time.monotonic(),
-        watch=follow_reading(doc),
+        watch=follow_reading(doc, held),
     )
     require_ended(read, archive)
-    record(doc, messages_read=read.count("Emails", "Fetched"))
+    record(doc, messages_read=held + read.count("Emails", "Fetched"))
     return read
 
 
@@ -155,12 +165,14 @@ def get_contents(doc: Document) -> list[Content]:
     return [content for content in CONTENTS if doc.get(FIELDS[content])]
 
 
-def follow_reading(doc: Document) -> Callable[[int], None]:
-    """What the read calls with the messages it has downloaded: the first half of the export."""
+def follow_reading(doc: Document, held: int) -> Callable[[int], None]:
+    """What the read calls with the messages it has downloaded, on top of the ``held`` the archive
+    had already: the first half of the export."""
 
-    def watch(read: int) -> None:
+    def watch(downloaded: int) -> None:
         stop_if_cancelled(doc)
-        if read and doc.messages_found:
+        read = held + downloaded
+        if downloaded and doc.messages_found:
             progress = HALFWAY * min(read, doc.messages_found) // doc.messages_found
             record(doc, messages_read=read, progress=max(progress, doc.progress or 0))
 
@@ -201,12 +213,20 @@ def complete(doc: Document, packed: Packed, *, failed: int) -> None:
 
 
 def fail(doc: Document, failure: Failure, *, log: str = "") -> None:
-    forget_files(doc.name)
+    """Fails the export. One with retries left keeps its archive for the next run and tells no one
+    yet; the last failure deletes what it held and tells the person."""
+
+    is_retried = doc.retries < doc.max_retries
+    if is_retried:
+        forget_package(doc.name)
+    else:
+        forget_files(doc.name)
     ended = {"stage": "", "failure": failure, "log": log, "completed_at": now_datetime()}
     if move(doc.name, ACTIVE, status="Failed", **ended):
         doc.reload()
         record(doc)
-        notify(doc, succeeded=False)
+        if not is_retried:
+            notify(doc, succeeded=False)
     frappe.db.commit()
 
 
@@ -241,6 +261,11 @@ def notify(doc: Document, *, succeeded: bool) -> None:
 
 def forget_files(name: str) -> None:
     shutil.rmtree(get_directory(name), ignore_errors=True)
+
+
+def forget_package(name: str) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(get_package(name))
 
 
 def move(name: str, statuses: tuple[Status, ...], **values: object) -> bool:

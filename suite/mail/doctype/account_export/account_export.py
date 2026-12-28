@@ -31,10 +31,12 @@ class AccountExport(Document):
         items_failed: DF.Int
         log: DF.Code | None
         mail_format: DF.Literal["Maildir", "mbox"]
+        max_retries: DF.Int
         messages: DF.Int
         messages_found: DF.Int
         messages_read: DF.Int
         progress: DF.Percent
+        retries: DF.Int
         size: DF.Int
         stage: DF.Literal["", "Reading", "Packing"]
         started_at: DF.Datetime | None
