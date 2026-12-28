@@ -3,6 +3,7 @@
 """Exporting an account into a zip to download. The rows are real; Vandelay, the program that reads
 the account, is a stand-in that leaves an archive as the real one does."""
 
+import io
 import os
 import shutil
 import sqlite3
@@ -228,6 +229,30 @@ class TestAccountExport(IntegrationTestCase):
             frappe.get_doc({"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT}).insert()
         with self.assertRaises(frappe.PermissionError):
             frappe.get_doc({"doctype": DOCTYPE, "user": OTHER, "account": ACCOUNT}).insert()
+
+    def test_only_a_system_manager_downloads_an_export_from_the_desk(self) -> None:
+        from werkzeug.test import EnvironBuilder
+
+        from suite.mail.doctype.account_export.account_export import download
+
+        name = self.export()["name"]
+        manager = "account-export-manager@example.test"
+        ensure_user(manager)
+        frappe.get_doc("User", manager).add_roles("System Manager")
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        request = mock.patch.object(frappe.local, "request", EnvironBuilder().get_request(), create=True)
+        request.start()
+        self.addCleanup(request.stop)
+
+        frappe.set_user(OWNER)
+        with self.assertRaises(frappe.PermissionError):
+            download(name)
+
+        frappe.set_user(manager)
+        response = download(name)
+        response.direct_passthrough = False
+        self.assertIn(f"{SUITE_LOGIN} {now_datetime():%Y-%m-%d}.zip", response.headers["Content-Disposition"])
+        self.assertIn("Filters/Sort.sieve", zipfile.ZipFile(io.BytesIO(response.get_data())).namelist())
 
     def test_only_a_system_manager_cancels_or_retries_an_export_from_the_desk(self) -> None:
         self.read.side_effect = None

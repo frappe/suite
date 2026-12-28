@@ -3,6 +3,8 @@
 
 import frappe
 from frappe.model.document import Document
+from frappe.utils.response import send_private_file
+from werkzeug.wrappers import Response
 
 from suite.mail import account_export
 
@@ -73,3 +75,12 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
     job alone changes it afterwards."""
 
     return ptype != "write" or doc.is_new()
+
+
+@frappe.whitelist(methods=["GET"])
+def download(name: str) -> Response:
+    """The desk's Download: the zip of a completed export, under the name the person gets it as."""
+
+    frappe.only_for(DESK_ROLES)
+    user = frappe.db.get_value("Account Export", name, "user")
+    return send_private_file(*account_export.get_download(user, name))

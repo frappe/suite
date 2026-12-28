@@ -10,6 +10,13 @@ frappe.ui.form.on('Account Export', {
 					frm.call('cancel_export').then(() => frm.reload_doc()),
 				),
 			)
+		if (frm.doc.status === 'Completed' && frm.doc.expires_at > frappe.datetime.now_datetime())
+			frm.add_custom_button(__('Download'), () =>
+				window.open(
+					'/api/method/suite.mail.doctype.account_export.account_export.download?name=' +
+						encodeURIComponent(frm.doc.name),
+				),
+			)
 		if (frm.doc.status === 'Failed')
 			frm.add_custom_button(__('Retry'), () =>
 				frappe.confirm(__('Try this export again now, whatever its retries?'), () =>
