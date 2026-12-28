@@ -118,6 +118,16 @@ describe('containEmailHtml', () => {
     expect(out).toContain(`.${EMBED_CLASS} p { color: rgb(6, 6, 6); }`)
   })
 
+  it('keeps a stylesheet whole when its text spells out a closing tag', () => {
+    const out = containEmailHtml(
+      '<style>.a::before { content: "\\3c /style\\3e \\3c img src=x\\3e"; color: rgb(1, 2, 3); }</style><p>x</p>',
+    )
+
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+    expect(doc.querySelectorAll('img')).toHaveLength(0)
+    expect(doc.querySelector('style')!.textContent).toContain('rgb(1, 2, 3)')
+  })
+
   it('keeps content markup untouched', () => {
     const out = containEmailHtml(
       '<table bgcolor="#ffffff"><tbody><tr><td style="padding: 8px">cell</td></tr></tbody></table>',

@@ -1,15 +1,17 @@
 <template>
-  <main class="mx-auto max-w-3xl p-8 print:max-w-none print:p-0">
-    <h1 class="text-ink-gray-9 mb-1 text-xl font-semibold">{{ subject || __('[No subject]') }}</h1>
-    <p v-if="label" class="text-ink-gray-5 mb-4 text-sm">{{ label }}</p>
-    <p v-if="status" class="text-ink-gray-6 text-sm print:hidden" role="status">{{ status }}</p>
-    <div
-      v-if="failed"
-      class="text-ink-gray-6 flex items-center gap-2 text-sm print:hidden"
-      role="alert"
-    >
-      {{ __('The conversation couldn’t be loaded to print.') }}
-      <Button variant="ghost" size="sm" @click="load">{{ __('Try again') }}</Button>
+  <main>
+    <div v-if="!page || status" class="mx-auto max-w-3xl p-8 print:hidden">
+      <template v-if="!page">
+        <h1 class="text-ink-gray-9 mb-1 text-xl font-semibold">
+          {{ subject || __('[No subject]') }}
+        </h1>
+        <p v-if="label" class="text-ink-gray-5 mb-4 text-sm">{{ label }}</p>
+      </template>
+      <p v-if="status" class="text-ink-gray-6 text-sm" role="status">{{ status }}</p>
+      <div v-if="failed" class="text-ink-gray-6 flex items-center gap-2 text-sm" role="alert">
+        {{ __('The conversation couldn’t be loaded to print.') }}
+        <Button variant="ghost" size="sm" @click="load">{{ __('Try again') }}</Button>
+      </div>
     </div>
 
     <AdaptiveDialog v-model:open="choosing" :title="__('Print which messages?')">
@@ -49,44 +51,36 @@
       </div>
     </AdaptiveDialog>
 
-    <article
-      v-for="mail in printed"
-      :key="mail.name"
-      class="border-outline-gray-1 break-inside-avoid-page border-t py-4"
-    >
-      <header class="mb-3 text-sm">
-        <div class="text-ink-gray-9 font-semibold">{{ mail.from_name || mail.from_email }}</div>
-        <div v-for="line in recipientLines(mail)" :key="line.label" class="text-ink-gray-6">
-          {{ line.label }}: {{ line.names }}
-        </div>
-        <div class="text-ink-gray-6">
-          {{ inUserTimeZone(mail.received_at).format('ddd, D MMM YYYY [at] h:mm A') }}
-        </div>
-      </header>
-      <PrintedBody
-        :html="mail.html_body || plainTextToHtml(mail.text_body)"
-        :block-remote="blocksImagesFrom(mail.from_email)"
-        @settled="settled.add(mail.name)"
-      />
-      <p v-if="attachmentNames(mail)" class="text-ink-gray-6 mt-2 text-sm">
-        {{ __('Attachments') }}: {{ attachmentNames(mail) }}
-      </p>
-    </article>
+    <iframe
+      v-if="page"
+      ref="frame"
+      class="mx-auto block w-full max-w-3xl print:max-w-none"
+      :style="{ height: `${height}px` }"
+      :title="subject || __('[No subject]')"
+      :sandbox="CONVERSATION_SANDBOX"
+      :srcdoc="page"
+      @load="drawAndPrint"
+    />
   </main>
 </template>
 
 <script setup lang="ts">
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { Button, FormControl } from 'frappe-ui'
-import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 
 import { api, client, type OutputOf } from '@/api'
-import PrintedBody from '@/apps/mail/components/PrintedBody.vue'
 import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, Recipient } from '@/apps/mail/types'
-import { plainTextToHtml } from '@/apps/mail/utils'
+import { isMac, plainTextToHtml } from '@/apps/mail/utils'
 import { useAccountScope } from '@/apps/mail/utils/accountScope'
 import { mailOf, readContents, type IndexEntry } from '@/apps/mail/utils/conversationContent'
-import { inUserTimeZone } from '@/apps/mail/utils/datetime'
+import {
+  CONVERSATION_SANDBOX,
+  conversationPage,
+  drawBodies,
+  type PrintedMessage,
+} from '@/apps/mail/utils/printMail'
 import {
   asksWhichToPrint,
   PRINT_BATCH,
@@ -107,31 +101,33 @@ const { accountId, threadID, view } = defineProps<{
 
 const subject = ref('')
 const index = shallowRef<IndexEntry[]>([])
-const printed = shallowRef<Mail[]>([])
+const page = ref('')
+const frame = useTemplateRef<HTMLIFrameElement>('frame')
+const drawn = shallowRef<HTMLElement>()
+const height = ref(0)
 const status = ref('')
 const range = shallowRef<{ start: number; end: number }>()
-const settled = reactive(new Set<string>())
 const failed = ref(false)
 const scope = useAccountScope(() => accountId)
 const { blocksImagesFrom } = useRemoteImageRule(scope)
 
-const RECIPIENT_KINDS: { type: Recipient['type']; label: () => string }[] = [
-  { type: 'To', label: () => __('To') },
-  { type: 'Cc', label: () => __('Cc') },
-  { type: 'Bcc', label: () => __('Bcc') },
-]
-const recipientLines = (mail: Mail) =>
-  RECIPIENT_KINDS.flatMap(({ type, label }) => {
-    const names = mail.recipients
-      .filter((recipient) => recipient.type === type)
-      .map((recipient) => recipient.display_name || recipient.email)
-    return names.length ? [{ label: label(), names: names.join(', ') }] : []
-  })
-const attachmentNames = (mail: Mail) =>
-  mail.attachments
-    .filter((attachment) => attachment.filename && attachment.disposition === 'attachment')
-    .map((attachment) => attachment.filename)
+const namesOf = (mail: Mail, type: Recipient['type']) =>
+  mail.recipients
+    .filter((recipient) => recipient.type === type)
+    .map((recipient) => recipient.display_name || recipient.email)
     .join(', ')
+const printed = (mail: Mail): PrintedMessage => ({
+  from: mail.from_name || mail.from_email,
+  to: namesOf(mail, 'To'),
+  cc: namesOf(mail, 'Cc'),
+  bcc: namesOf(mail, 'Bcc'),
+  receivedAt: mail.received_at,
+  body: mail.html_body || plainTextToHtml(mail.text_body),
+  blockRemote: blocksImagesFrom(mail.from_email),
+  attachments: mail.attachments
+    .filter((attachment) => attachment.filename && attachment.disposition === 'attachment')
+    .map((attachment) => attachment.filename),
+})
 
 const count = computed(() => index.value.length)
 const label = computed(() => (range.value ? printedLabel(range.value, count.value) : ''))
@@ -154,7 +150,11 @@ const print = async (chosen: { start: number; end: number }) => {
     await readContents(accountId, batch, { full: true })
   }
   status.value = __('Waiting for images')
-  printed.value = entries.map((entry) => mailOf(accountId, threadID, entry, new Map()))
+  page.value = conversationPage(
+    subject.value,
+    label.value,
+    entries.map((entry) => printed(mailOf(accountId, threadID, entry, new Map()))),
+  )
 }
 
 const attempt = async (step: () => Promise<void>) => {
@@ -173,15 +173,28 @@ const chooseAndPrint = () => {
   void attempt(() => print(chosenRange.value!))
 }
 
-watch(
-  () => printed.value.length > 0 && printed.value.every((mail) => settled.has(mail.name)),
-  (ready) => {
-    if (!ready) return
-    status.value = ''
-    document.title = [subject.value, label.value].filter(Boolean).join(' · ')
-    window.print()
-  },
-)
+const printFrame = () => frame.value?.contentWindow?.print()
+const printOnShortcut = (event: KeyboardEvent) => {
+  if (!page.value || event.key?.toLowerCase() !== 'p') return
+  if (!(isMac ? event.metaKey : event.ctrlKey) || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  printFrame()
+}
+useEventListener(window, 'keydown', printOnShortcut)
+useEventListener(() => drawn.value?.ownerDocument, 'keydown', printOnShortcut)
+useResizeObserver(drawn, () => {
+  height.value = Math.ceil(drawn.value?.getBoundingClientRect().height ?? 0)
+})
+
+const drawAndPrint = async () => {
+  const doc = frame.value?.contentDocument
+  if (!doc) return
+  drawn.value = doc.documentElement
+  await drawBodies(doc)
+  status.value = ''
+  document.title = [subject.value, label.value].filter(Boolean).join(' · ')
+  printFrame()
+}
 
 const show = async (opened: OutputOf<typeof api.mail.threads.open>) => {
   subject.value = opened.subject ?? ''

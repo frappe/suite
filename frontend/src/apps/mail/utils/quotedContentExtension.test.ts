@@ -4,6 +4,7 @@ import Text from '@tiptap/extension-text'
 import { TrailingNode, UndoRedo } from '@tiptap/extensions'
 import { describe, expect, it, vi } from 'vitest'
 
+import { containEmailHtml } from './containEmailHtml'
 import { findQuoteRoots } from './quotedContent'
 import { QuotedContentExtension } from './quotedContentExtension'
 import { CustomParagraphExtension } from './text-editor'
@@ -38,6 +39,30 @@ describe('QuotedContentExtension', () => {
   it('carries a forwarded message through the editor untouched', () => {
     const fwd = `<div class="frappe_mail_fwd"><br><br><div class="frappe_mail_embed">${NEWSLETTER}</div></div>`
     expect(roundTrip(`<div>FYI</div>${fwd}`)).toContain(fwd)
+  })
+
+  it('keeps only display markup in a quote, however it reached the editor', () => {
+    const out = roundTrip(
+      '<div class="frappe_mail_quote"><img src="cid:a" onerror="run()"><form><b>Quoted</b></form></div>',
+    )
+    expect(out).toContain('<div class="frappe_mail_quote"><img src="cid:a"><b>Quoted</b></div>')
+  })
+
+  it.each([
+    ['plain rules', '.cta { color: rgb(1, 2, 3); }'],
+    ['a narrow-screen rule', '@media (width < 600px) { .cta { color: rgb(1, 2, 3); } }'],
+    [
+      'text that spells out tags',
+      '.cta { color: rgb(1, 2, 3); } .a::before { content: "\\3c /style\\3e \\3c img src=x\\3e"; }',
+    ],
+  ])('keeps the sender’s stylesheet in a forwarded mail: %s', (_, css) => {
+    const mail = containEmailHtml(`<style>${css}</style><a class="cta">Book</a>`)
+    const doc = new DOMParser().parseFromString(
+      roundTrip(`<div class="frappe_mail_fwd">${mail}</div>`),
+      'text/html',
+    )
+    expect(doc.querySelector('style')?.textContent).toContain('rgb(1, 2, 3)')
+    expect(doc.querySelectorAll('img')).toHaveLength(0)
   })
 
   it('leaves the writer’s own markup to the schema', () => {

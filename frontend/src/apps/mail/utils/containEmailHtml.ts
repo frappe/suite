@@ -1,3 +1,5 @@
+import { wholeStyleSheet } from '@/apps/mail/utils/html'
+
 export const EMBED_CLASS = 'frappe_mail_embed'
 const SCOPE = `.${EMBED_CLASS}`
 
@@ -107,7 +109,7 @@ export const containEmailHtml = (html: string): string => {
     const bgcolor = body.getAttribute('bgcolor')
     if (bgcolor) container.style.backgroundColor = bgcolor
 
-    if (styles.length) container.innerHTML = `<style>${styles.join('\n')}</style>`
+    if (styles.length) container.innerHTML = `<style>${wholeStyleSheet(styles.join('\n'))}</style>`
     container.innerHTML += body.innerHTML
 
     return container.outerHTML
