@@ -464,11 +464,8 @@
                                 @click.stop="onSetFlagged(mailCopyIds(mail), !mail.flagged)"
                               >
                                 <template #icon>
-                                  <span
-                                    :style="mail.flagged ? FLAGGED_STAR_STYLE : undefined"
-                                    class="lucide-star icon"
-                                    aria-hidden="true"
-                                  />
+                                  <StarredIcon v-if="mail.flagged" class="icon" />
+                                  <span v-else class="lucide-star icon" aria-hidden="true" />
                                 </template>
                               </Button>
                             </LockedActions>
@@ -837,7 +834,6 @@ import { trustableDomains, useScreener } from '@/apps/mail/composables/useScreen
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import { SETTLE_MS, type ThreadSwipe } from '@/apps/mail/composables/useThreadSwipe'
 import { useUnsubscribe } from '@/apps/mail/composables/useUnsubscribe'
-import { FLAGGED_STAR_STYLE } from '@/apps/mail/constants'
 import { getAttachmentsZipUrl } from '@/apps/mail/resources'
 import { isMailRoute } from '@/apps/mail/router'
 import type {
@@ -923,6 +919,7 @@ import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFo
 import { handleLoadFailure } from '@/platform/load-failure/handled'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { liftToastsOver } from '@/platform/phone-chrome'
+import { StarredIcon } from '@/platform/starred-icon'
 import type { SwipeOffset } from '@/platform/swipe-gesture'
 import { translate as __ } from '@/platform/translation'
 

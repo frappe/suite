@@ -58,7 +58,7 @@ import { computed, type AnchorHTMLAttributes, type Component, type HTMLAttribute
 
 import type { DriveNode } from '@/apps/drive/client/types'
 import { nodeIcon, nodeIconTint } from '@/apps/drive/files/internal/icons'
-import StarredIcon from '@/apps/drive/files/internal/StarredIcon.vue'
+import { StarredIcon } from '@/platform/starred-icon'
 
 import { useNodePreview } from './nodePreview'
 
