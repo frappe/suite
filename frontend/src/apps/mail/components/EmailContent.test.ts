@@ -55,6 +55,7 @@ type Pane = {
   height?: number | ((message: Document) => number)
   reach?: number
   laidOut?: boolean
+  column?: (el: HTMLElement) => number
 }
 const framed = (root: HTMLElement, pane: Pane) => {
   const box = (message: Document) =>
@@ -77,15 +78,15 @@ const framed = (root: HTMLElement, pane: Pane) => {
           pane.width / (Number(body.style.zoom) || 1)
         )
       }
-      const measure = (pick: () => number) => ({
-        get(this: Element) {
-          return this === this.ownerDocument.documentElement ? pick() : 0
+      const measure = (pick: () => number, inside?: (el: HTMLElement) => number) => ({
+        get(this: HTMLElement) {
+          return this === this.ownerDocument.documentElement ? pick() : (inside?.(this) ?? 0)
         },
       })
       Object.defineProperty(
         window.Element.prototype,
         'clientWidth',
-        measure(() => pane.width),
+        measure(() => pane.width, pane.column),
       )
       Object.defineProperty(
         window.Element.prototype,
@@ -517,6 +518,40 @@ describe('dates in a message', () => {
     expect(press(link)).toBe(true)
     expect(opened).toHaveBeenCalledWith('https://evil.example/', '_blank')
     expect(posted).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mail-date' }), '*')
+  })
+})
+
+describe('EmailContent widens a column too narrow for its words', () => {
+  const CELL = 'padding: 0px 40px; font-size: 14px; width: 25%;'
+  const squeezed = (pane: Pane) => (el: HTMLElement) => {
+    if (el.tagName !== 'TH') return 0
+    return pane.width > 640 ? 600 : el.style.width === '100%' ? 344 : 86
+  }
+  const laidOut = async (cells: string) => {
+    const root = mount(`<table><tbody><tr>${cells}</tr></tbody></table>`)
+    await nextTick()
+    const pane: Pane = { width: 590, content: 590 }
+    pane.column = squeezed(pane)
+    const { window } = framed(root, pane)
+    return { pane, window, cell: window.document.querySelector('th')! }
+  }
+
+  it('gives it the full width, and its own back once the pane has room', async () => {
+    const { pane, window, cell } = await laidOut(
+      `<th style="${CELL} display: inline-block;">You have received this update</th>`,
+    )
+    expect(cell.style.width).toBe('100%')
+
+    pane.width = 800
+    window.dispatchEvent(new window.Event('resize'))
+    expect(cell.style.width).toBe('25%')
+  })
+
+  it('leaves cells that share a row as they were sent', async () => {
+    const { cell } = await laidOut(
+      `<th style="${CELL}">Quantity</th><th style="${CELL}">Description</th>`,
+    )
+    expect(cell.style.width).toBe('25%')
   })
 })
 

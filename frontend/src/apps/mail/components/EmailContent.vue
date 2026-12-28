@@ -434,6 +434,30 @@ const srcdoc = computed(() => {
 					});
 				};
 
+				// A phone layout can leave a text column narrower than its own padding (Google Workspace
+				// alerts: 25% of 344px, less 80px), and the wrapping above then breaks every word into
+				// letters. A column under two ems wide holding a longer word than that takes the full
+				// width instead. Left alone: cells sharing a row, which would squeeze each other; clipped
+				// boxes, which hide preview text; and vertical or CJK text, which can be meant to run down.
+				const widened = [];
+				const narrowColumns = () =>
+					widened.splice(0).forEach(([el, authored]) => (el.style.cssText = authored));
+				const widenColumns = () => {
+					narrowColumns();
+					document.querySelectorAll('td, th, div').forEach((el) => {
+						if (!el.clientWidth) return;
+						const style = getComputedStyle(el);
+						const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+						if (room >= 2 * parseFloat(style.fontSize)) return;
+						if (!/[^\\s\\u2e80-\\u9fff\\uac00-\\ud7af]{4}/.test(el.textContent)) return;
+						if (style.display === 'table-cell' && el.parentElement.children.length > 1) return;
+						if (style.overflowX !== 'visible' || style.writingMode.startsWith('vertical')) return;
+						widened.push([el, el.style.cssText]);
+						el.style.setProperty('box-sizing', 'border-box', 'important');
+						el.style.setProperty('width', '100%', 'important');
+					});
+				};
+
 				// The last resort, as in Apple Mail: what still overflows once everything that can
 				// reflow has (a row of fixed-size images, a nowrap run, a grid's own min-width) is
 				// scaled down to the pane, never clipped at its edge or panned inside it. Zoom rather
@@ -505,7 +529,9 @@ const srcdoc = computed(() => {
 				const normalizeAll = unscaled(() => {
 					// Release first: normalizeWidths writes the same properties the hold saved.
 					release();
+					narrowColumns();
 					normalizeWidths();
+					widenColumns();
 					unsquashImages();
 					fitToPane();
 				});
@@ -526,6 +552,7 @@ const srcdoc = computed(() => {
 				const refit = unscaled(() => {
 					// Release first, so what follows measures the unheld layout.
 					release();
+					widenColumns();
 					unsquashImages();
 					fitToPane();
 				});
