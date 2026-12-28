@@ -1,13 +1,14 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-from uuid import uuid7
-
 from frappe.model.document import Document
+
+from suite.mail import account_export
 
 
 class AccountExport(Document):
-    """One export of a Suite account into a zip to download. ``account_export.start`` makes one."""
+    """One export of a Suite account into a zip to download. A row inserted from the desk is
+    admitted as ``account_export.start`` admits one."""
 
     # begin: auto-generated types
     # This code is auto-generated. Do not modify anything in this block.
@@ -44,5 +45,13 @@ class AccountExport(Document):
         user: DF.Link
     # end: auto-generated types
 
-    def autoname(self) -> None:
-        self.name = str(uuid7())
+    def before_insert(self) -> None:
+        if not self.flags.queued:
+            account_export.queue(self)
+
+
+def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
+    """An export is written only as it is made: the desk needs write to fill in a new one, and the
+    job alone changes it afterwards."""
+
+    return ptype != "write" or doc.is_new()

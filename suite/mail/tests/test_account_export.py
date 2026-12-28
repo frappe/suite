@@ -212,6 +212,19 @@ class TestAccountExport(IntegrationTestCase):
         frappe.clear_document_cache("Mail Settings")
         frappe.local.request_cache.clear()
 
+    def test_a_system_manager_starts_an_export_from_the_desk_as_the_person_would(self) -> None:
+        inserted = frappe.get_doc(
+            {"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT, "include_mail": 1, "include_filters": 0}
+        ).insert()
+
+        self.assertEqual(uuid.UUID(inserted.name).version, 7)
+        self.assertEqual(inserted.status, "Queued")
+        self.assertEqual(self.enqueue.call_args.args, (inserted.name,))
+        with self.assertRaises(frappe.ValidationError):
+            frappe.get_doc({"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT}).insert()
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc({"doctype": DOCTYPE, "user": OTHER, "account": ACCOUNT}).insert()
+
     def test_an_export_is_refused_for_an_account_that_is_not_ones_own(self) -> None:
         with self.assertRaises(frappe.PermissionError):
             account_export.start(user=OTHER, account=ACCOUNT, contents=["Mail"])

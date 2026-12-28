@@ -6,7 +6,8 @@ does, then packs that archive into a zip: mail as a Maildir++ tree or one mbox f
 each calendar as an iCalendar file, each address book as a vCard file and each filter as a Sieve
 script. ADR 0003 records why.
 
-- An export is an ``Account Export`` row. ``start`` queues one for the person; ``get_exports``
+- An export is an ``Account Export`` row. ``start`` queues one for the person, and ``queue`` admits
+  one a System Manager inserts from the desk for them, as ``start`` does; ``get_exports``
   answers one account's exports, newest first, and ``get_history`` pages through every export of
   the person's. Neither shows anyone else's.
 - ``start`` refuses with ``frappe.ValidationError`` when Vandelay has no build for this machine,
@@ -71,6 +72,7 @@ __all__ = [
     "get_download",
     "get_exports",
     "get_history",
+    "queue",
     "retry",
     "run",
     "start",
@@ -174,27 +176,43 @@ def start(
 ) -> AccountExport:
     """Queues an export of ``contents`` of ``account``, one of ``user``'s own."""
 
+    if not contents or not set(contents) <= set(CONTENTS):
+        frappe.throw(_("Choose what to export."))
+    doc = frappe.new_doc(DOCTYPE)
+    doc.update({"user": user, "account": account, "mail_format": mail_format})
+    doc.update({FIELDS[content]: content in contents for content in CONTENTS})
+    queue(doc)
+    doc.insert(ignore_permissions=True)
+    return shape(doc, {account: get_datetime(doc.creation)})
+
+
+def queue(doc: Document) -> None:
+    """Admits a new export, before its row is inserted: names it and queues its job to run once
+    the row is committed. Refuses an account that is not the person's, a machine with no Vandelay
+    build, an export with nothing in it or an unknown mail format, and an account with an export
+    under way."""
+
+    from uuid import uuid7
+
     from suite.mail.account_export import job
     from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
     from suite.mail.provider_import import vandelay
 
-    if not is_jmap_account_belongs_to_user(account, user):
+    if not is_jmap_account_belongs_to_user(doc.account, doc.user):
         frappe.throw(_("You can export only your own accounts."), frappe.PermissionError)
     if not vandelay.is_supported():
         frappe.throw(_("Exporting is not available on this server."))
-    if not contents or not set(contents) <= set(CONTENTS):
+    if not any(doc.get(field) for field in FIELDS.values()):
         frappe.throw(_("Choose what to export."))
-    if mail_format not in MAIL_FORMATS:
+    if doc.mail_format not in MAIL_FORMATS:
         frappe.throw(_("Choose Maildir or mbox for your mail."))
-    frappe.db.get_value("JMAP Account", account, "name", for_update=True)
-    if frappe.db.exists(DOCTYPE, {"account": account, "status": ["in", ACTIVE]}):
+    frappe.db.get_value("JMAP Account", doc.account, "name", for_update=True)
+    if frappe.db.exists(DOCTYPE, {"account": doc.account, "status": ["in", ACTIVE]}):
         frappe.throw(_("This account already has an export under way. Wait for it to finish."))
-    doc = frappe.new_doc(DOCTYPE)
-    doc.update({"user": user, "account": account, "status": "Queued", "mail_format": mail_format})
-    doc.update({FIELDS[content]: content in contents for content in CONTENTS})
-    doc.insert(ignore_permissions=True)
+    doc.update({"status": "Queued", "stage": "", "failure": "", "retries": 0, "progress": 0})
+    doc.name = str(uuid7())
+    doc.flags.name_set = doc.flags.queued = True
     job.enqueue(doc.name)
-    return shape(doc, {account: get_datetime(doc.creation)})
 
 
 def cancel(*, user: str, name: str) -> AccountExport:
