@@ -6,6 +6,7 @@ the account, is a stand-in that leaves an archive as the real one does."""
 import os
 import shutil
 import sqlite3
+import uuid
 import zipfile
 from unittest import mock
 
@@ -150,6 +151,7 @@ class TestAccountExport(IntegrationTestCase):
         exported = self.export()
 
         self.assertEqual(exported["status"], "Completed")
+        self.assertEqual(uuid.UUID(exported["name"]).version, 7)
         self.assertEqual(exported["progress"], 100)
         self.assertTrue(exported["is_downloadable"])
         counts = {key: exported[key] for key in ("messages", "events", "contacts", "filters", "items_failed")}

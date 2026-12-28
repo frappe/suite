@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+from uuid import uuid7
+
 from frappe.model.document import Document
 
 
@@ -39,3 +41,6 @@ class AccountExport(Document):
         status: DF.Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
         user: DF.Link
     # end: auto-generated types
+
+    def autoname(self) -> None:
+        self.name = str(uuid7())
