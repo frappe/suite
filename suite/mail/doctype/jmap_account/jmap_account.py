@@ -291,7 +291,7 @@ def delete_orphaned_jmap_accounts() -> None:
     deleted is logged and left for the next run.
     """
 
-    from suite.mail import provider_import
+    from suite.mail import account_import
 
     linked_accounts = frappe.db.get_all("User Account", distinct=True, pluck="account")
     orphaned_accounts = frappe.db.get_all(
@@ -300,7 +300,7 @@ def delete_orphaned_jmap_accounts() -> None:
 
     for account in orphaned_accounts:
         try:
-            provider_import.forget_account(account)
+            account_import.forget_account(account)
             frappe.delete_doc("JMAP Account", account, ignore_permissions=True, delete_permanently=True)
             frappe.db.commit()
         except Exception:

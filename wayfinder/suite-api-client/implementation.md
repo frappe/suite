@@ -55,7 +55,7 @@ These are product or platform protocols, not temporary ordinary API adapters. Fi
 | Mail, Writer | frappe-ui `useFileUpload` callers in composers, attachments, embedded media and document imports | Multipart file transfer. This remains separate from ordinary resource factories. Replace only with a transfer that preserves file metadata and progress. |
 | Platform, Meet, editors | Socket.IO, WebRTC, SFU and Yjs clients | Long-lived realtime, media and collaboration protocols. They are not ordinary HTTP queries or mutations. Retain while their protocols exist. |
 
-Mail's provider-import archive upload, `apps/mail/client/providerImportUpload.ts`, is not an exception: it opens the upload and sends its chunks through the generated `providerImports.uploads.create` and `providerImports.uploads.chunk` references. An account export uploads nothing: its zip is downloaded from the `accountExports.download` route.
+Mail's account-import archive upload, `apps/mail/client/accountImportUpload.ts`, is not an exception: it opens the upload and sends its chunks through the generated `accountImports.uploads.create` and `accountImports.uploads.chunk` references. An account export uploads nothing: its zip is downloaded from the `accountExports.download` route.
 
 There are no remaining uncontracted ordinary frontend paths. Do not add ordinary requests to a protocol exception.
 

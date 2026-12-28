@@ -36,7 +36,7 @@ def on_trash(doc, method: str | None = None) -> None:
     from suite.mail.events import (
         delete_account,
         delete_account_exports,
-        delete_provider_imports,
+        delete_account_imports,
         delete_user_accounts,
         delete_user_settings,
     )
@@ -44,7 +44,7 @@ def on_trash(doc, method: str | None = None) -> None:
 
     on_user_trash(doc, method)
     delete_account(doc, method)
-    delete_provider_imports(doc, method)
+    delete_account_imports(doc, method)
     delete_account_exports(doc, method)
     delete_user_accounts(doc, method)
     delete_user_settings(doc, method)

@@ -146,7 +146,7 @@ def get_exports(user: str, account: str) -> AccountExports:
     """The person's exports of ``account``, newest first, and whether this server can export."""
 
     from suite.mail.account_export.retries import get_newest
-    from suite.mail.provider_import import vandelay
+    from suite.mail.account_import import vandelay
 
     rows = frappe.get_all(DOCTYPE, {"user": user, "account": account}, COLUMNS, order_by="creation desc")
     newest = get_newest([account])
@@ -198,8 +198,8 @@ def queue(doc: Document) -> None:
     from uuid import uuid7
 
     from suite.mail.account_export import job
+    from suite.mail.account_import import vandelay
     from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
-    from suite.mail.provider_import import vandelay
 
     if not is_jmap_account_belongs_to_user(doc.account, doc.user):
         frappe.throw(_("You can export only your own accounts."), frappe.PermissionError)

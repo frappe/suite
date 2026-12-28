@@ -85,7 +85,7 @@ vi.hoisted(() => {
     const request =
       input instanceof Request ? input : new Request(new URL(String(input), 'http://x'), init)
     const url = new URL(request.url)
-    if (url.pathname.endsWith('/mail/provider-imports/history')) {
+    if (url.pathname.endsWith('/mail/account-imports/history')) {
       server.askedImports.push(Object.fromEntries(url.searchParams))
       return answer({
         data: { items: server.imports, total: server.total ?? server.imports.length },
@@ -373,7 +373,7 @@ it('says why an import ended early, with what it brought, and follows a running 
   ).not.toBeNull()
 
   server.imports = [imported('running', { status: 'In Progress', stage: 'Reading', progress: 40 })]
-  listeners.get('provider_import_updated')?.()
+  listeners.get('account_import_updated')?.()
   await vi.waitFor(() =>
     expect(rowsOf(element)).toEqual([
       [expect.any(String), 'In progress', 'Mail', 'Gmail', 'leo@example.com', '40%'],
@@ -491,7 +491,7 @@ it('follows a running import by asking for the first page alone, keeping the pag
   server.askedImports = []
 
   server.imports = [imported('running', { status: 'In Progress', stage: 'Reading', progress: 40 })]
-  listeners.get('provider_import_updated')?.()
+  listeners.get('account_import_updated')?.()
 
   await vi.waitFor(() =>
     expect(rowsOf(element).map((cells) => cells.at(-1))).toEqual(['40%', 'Nothing new']),

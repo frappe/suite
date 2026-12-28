@@ -29,8 +29,8 @@ class IntegrationTestMailSettings(IntegrationTestCase):
 
     def test_imports_and_exports_must_use_at_least_one_worker(self):
         for field, label in (
-            ("provider_import_read_threads", "Provider Import Read Threads"),
-            ("provider_import_write_threads", "Provider Import Write Threads"),
+            ("account_import_read_threads", "Account Import Read Threads"),
+            ("account_import_write_threads", "Account Import Write Threads"),
             ("account_export_read_threads", "Account Export Read Threads"),
         ):
             with self.subTest(field=field):

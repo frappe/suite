@@ -199,6 +199,16 @@ from suite.mail.http.account_exports import (
     get_account_exports,
     start_account_export,
 )
+from suite.mail.http.account_imports import ROUTES as ACCOUNT_IMPORT_ROUTES
+from suite.mail.http.account_imports import (
+    cancel_account_import,
+    get_account_import_history,
+    get_account_imports,
+    open_account_import_upload,
+    resume_account_import,
+    start_account_import,
+    upload_account_import_chunk,
+)
 from suite.mail.http.admin import CONTRACT_ROUTES as ADMIN_CONTRACT_ROUTES
 from suite.mail.http.admin_actions import CONTRACT_ROUTES as ADMIN_ACTION_CONTRACT_ROUTES
 from suite.mail.http.auth import CONTRACT_ROUTES as AUTH_CONTRACT_ROUTES
@@ -253,16 +263,6 @@ from suite.mail.http.preferences import (
     update_credentials,
     update_preferences,
     update_regional_preferences,
-)
-from suite.mail.http.provider_imports import ROUTES as PROVIDER_IMPORT_ROUTES
-from suite.mail.http.provider_imports import (
-    cancel_provider_import,
-    get_provider_import_history,
-    get_provider_imports,
-    open_provider_import_upload,
-    resume_provider_import,
-    start_provider_import,
-    upload_provider_import_chunk,
 )
 from suite.mail.http.push import CONTRACT_ROUTES as PUSH_CONTRACT_ROUTES
 from suite.mail.http.push import ROUTES as PUSH_ROUTES
@@ -629,7 +629,7 @@ ROUTES += PREFERENCE_ROUTES
 
 CONTRACT_ROUTES += ADMIN_ACTION_CONTRACT_ROUTES
 CONTRACT_ROUTES += CREDENTIAL_CONTRACT_ROUTES
-ROUTES += PROVIDER_IMPORT_ROUTES
+ROUTES += ACCOUNT_IMPORT_ROUTES
 ROUTES += ACCOUNT_EXPORT_ROUTES
 
 

@@ -393,7 +393,7 @@ const operationSubscribeMailbox: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSubscribeMailbox,
 }
 
-export type GetProviderImportsOutputProviderImport = {
+export type GetAccountImportsOutputAccountImport = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -413,7 +413,7 @@ export type GetProviderImportsOutputProviderImport = {
         | 'Unexpected'
       )
     | ''
-  results: Array<GetProviderImportsOutputResult>
+  results: Array<GetAccountImportsOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -426,7 +426,7 @@ export type GetProviderImportsOutputProviderImport = {
   completed_at: string | null
 }
 
-export type GetProviderImportsOutputResult = {
+export type GetAccountImportsOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -440,43 +440,43 @@ export type GetProviderImportsOutputResult = {
   failed: number
 }
 
-export type GetProviderImportsOutputSourceOption = {
+export type GetAccountImportsOutputSourceOption = {
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   providers: Array<'Gmail' | 'iCloud' | 'Yahoo' | 'Other'>
   default_port: number | null
   is_upload: boolean
 }
 
-export type GetProviderImportsInput = { account: string }
+export type GetAccountImportsInput = { account: string }
 
-export type GetProviderImportsOutput = {
+export type GetAccountImportsOutput = {
   is_available: boolean
-  sources: Array<GetProviderImportsOutputSourceOption>
-  rows: Array<GetProviderImportsOutputProviderImport>
+  sources: Array<GetAccountImportsOutputSourceOption>
+  rows: Array<GetAccountImportsOutputAccountImport>
 }
 
-export type GetProviderImportsError = 'BadRequest'
+export type GetAccountImportsError = 'BadRequest'
 
-const operationGetProviderImports: QueryRef<
-  GetProviderImportsInput,
-  GetProviderImportsOutput,
-  GetProviderImportsError
+const operationGetAccountImports: QueryRef<
+  GetAccountImportsInput,
+  GetAccountImportsOutput,
+  GetAccountImportsError
 > = {
-  id: 'get_provider_imports',
+  id: 'get_account_imports',
   owner: 'mail',
   kind: 'query',
-  publicName: 'providerImports.list',
+  publicName: 'accountImports.list',
   method: 'GET',
-  path: 'provider-imports',
+  path: 'account-imports',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetProviderImports,
+  loadValidators: async () => (await import('./validators')).operationGetAccountImports,
 }
 
-export type GetProviderImportHistoryOutputProviderImport = {
+export type GetAccountImportHistoryOutputAccountImport = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -496,7 +496,7 @@ export type GetProviderImportHistoryOutputProviderImport = {
         | 'Unexpected'
       )
     | ''
-  results: Array<GetProviderImportHistoryOutputResult>
+  results: Array<GetAccountImportHistoryOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -509,7 +509,7 @@ export type GetProviderImportHistoryOutputProviderImport = {
   completed_at: string | null
 }
 
-export type GetProviderImportHistoryOutputResult = {
+export type GetAccountImportHistoryOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -523,42 +523,42 @@ export type GetProviderImportHistoryOutputResult = {
   failed: number
 }
 
-export type GetProviderImportHistoryInput = {
+export type GetAccountImportHistoryInput = {
   status?: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   source?: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   start?: number
   page_length?: number
 }
 
-export type GetProviderImportHistoryOutput = {
-  items: Array<GetProviderImportHistoryOutputProviderImport>
+export type GetAccountImportHistoryOutput = {
+  items: Array<GetAccountImportHistoryOutputAccountImport>
   total: number
 }
 
-export type GetProviderImportHistoryError = 'BadRequest'
+export type GetAccountImportHistoryError = 'BadRequest'
 
-const operationGetProviderImportHistory: PageRef<
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutputProviderImport,
-  GetProviderImportHistoryError,
-  GetProviderImportHistoryOutput
+const operationGetAccountImportHistory: PageRef<
+  GetAccountImportHistoryInput,
+  GetAccountImportHistoryOutputAccountImport,
+  GetAccountImportHistoryError,
+  GetAccountImportHistoryOutput
 > = {
-  id: 'get_provider_import_history',
+  id: 'get_account_import_history',
   owner: 'mail',
   kind: 'query',
-  publicName: 'providerImports.history',
+  publicName: 'accountImports.history',
   page: { offset: 'start', rows: 'items', total: 'total' },
   method: 'GET',
-  path: 'provider-imports/history',
+  path: 'account-imports/history',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetProviderImportHistory,
+  loadValidators: async () => (await import('./validators')).operationGetAccountImportHistory,
 }
 
-export type StartProviderImportOutputResult = {
+export type StartAccountImportOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -572,7 +572,7 @@ export type StartProviderImportOutputResult = {
   failed: number
 }
 
-export type StartProviderImportInput = {
+export type StartAccountImportInput = {
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   provider?: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
@@ -584,7 +584,7 @@ export type StartProviderImportInput = {
   upload_id?: string | null
 }
 
-export type StartProviderImportOutput = {
+export type StartAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -604,7 +604,7 @@ export type StartProviderImportOutput = {
         | 'Unexpected'
       )
     | ''
-  results: Array<StartProviderImportOutputResult>
+  results: Array<StartAccountImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -617,86 +617,86 @@ export type StartProviderImportOutput = {
   completed_at: string | null
 }
 
-export type StartProviderImportError =
+export type StartAccountImportError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationStartProviderImport: MutationRef<
-  StartProviderImportInput,
-  StartProviderImportOutput,
-  StartProviderImportError
+const operationStartAccountImport: MutationRef<
+  StartAccountImportInput,
+  StartAccountImportOutput,
+  StartAccountImportError
 > = {
-  id: 'start_provider_import',
+  id: 'start_account_import',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.start',
+  publicName: 'accountImports.start',
   method: 'POST',
-  path: 'provider-imports',
+  path: 'account-imports',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationStartProviderImport,
+  loadValidators: async () => (await import('./validators')).operationStartAccountImport,
 }
 
-export type OpenProviderImportUploadInput = { filename: string; size: number }
+export type OpenAccountImportUploadInput = { filename: string; size: number }
 
-export type OpenProviderImportUploadOutput = { upload_id: string; received: number }
+export type OpenAccountImportUploadOutput = { upload_id: string; received: number }
 
-export type OpenProviderImportUploadError =
+export type OpenAccountImportUploadError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationOpenProviderImportUpload: MutationRef<
-  OpenProviderImportUploadInput,
-  OpenProviderImportUploadOutput,
-  OpenProviderImportUploadError
+const operationOpenAccountImportUpload: MutationRef<
+  OpenAccountImportUploadInput,
+  OpenAccountImportUploadOutput,
+  OpenAccountImportUploadError
 > = {
-  id: 'open_provider_import_upload',
+  id: 'open_account_import_upload',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.uploads.create',
+  publicName: 'accountImports.uploads.create',
   method: 'POST',
-  path: 'provider-imports/uploads',
+  path: 'account-imports/uploads',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationOpenProviderImportUpload,
+  loadValidators: async () => (await import('./validators')).operationOpenAccountImportUpload,
 }
 
-export type UploadProviderImportChunkInput = {
+export type UploadAccountImportChunkInput = {
   offset: number
   upload_id: string
   chunk: unknown
 } & { chunk: Blob }
 
-export type UploadProviderImportChunkOutput = { upload_id: string; received: number }
+export type UploadAccountImportChunkOutput = { upload_id: string; received: number }
 
-export type UploadProviderImportChunkError =
+export type UploadAccountImportChunkError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationUploadProviderImportChunk: MutationRef<
-  UploadProviderImportChunkInput,
-  UploadProviderImportChunkOutput,
-  UploadProviderImportChunkError
+const operationUploadAccountImportChunk: MutationRef<
+  UploadAccountImportChunkInput,
+  UploadAccountImportChunkOutput,
+  UploadAccountImportChunkError
 > = {
-  id: 'upload_provider_import_chunk',
+  id: 'upload_account_import_chunk',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.uploads.chunk',
+  publicName: 'accountImports.uploads.chunk',
   method: 'PUT',
-  path: 'provider-imports/uploads/{upload_id}/chunk',
+  path: 'account-imports/uploads/{upload_id}/chunk',
   prefix: '/api/suite/mail/',
   pathParams: ['upload_id'],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationUploadProviderImportChunk,
+  loadValidators: async () => (await import('./validators')).operationUploadAccountImportChunk,
 }
 
-export type ResumeProviderImportOutputResult = {
+export type ResumeAccountImportOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -710,9 +710,9 @@ export type ResumeProviderImportOutputResult = {
   failed: number
 }
 
-export type ResumeProviderImportInput = { password?: string | null; name: string }
+export type ResumeAccountImportInput = { password?: string | null; name: string }
 
-export type ResumeProviderImportOutput = {
+export type ResumeAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -732,7 +732,7 @@ export type ResumeProviderImportOutput = {
         | 'Unexpected'
       )
     | ''
-  results: Array<ResumeProviderImportOutputResult>
+  results: Array<ResumeAccountImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -745,29 +745,29 @@ export type ResumeProviderImportOutput = {
   completed_at: string | null
 }
 
-export type ResumeProviderImportError =
+export type ResumeAccountImportError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationResumeProviderImport: MutationRef<
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput,
-  ResumeProviderImportError
+const operationResumeAccountImport: MutationRef<
+  ResumeAccountImportInput,
+  ResumeAccountImportOutput,
+  ResumeAccountImportError
 > = {
-  id: 'resume_provider_import',
+  id: 'resume_account_import',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.resume',
+  publicName: 'accountImports.resume',
   method: 'POST',
-  path: 'provider-imports/{name}/resume',
+  path: 'account-imports/{name}/resume',
   prefix: '/api/suite/mail/',
   pathParams: ['name'],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationResumeProviderImport,
+  loadValidators: async () => (await import('./validators')).operationResumeAccountImport,
 }
 
-export type CancelProviderImportOutputResult = {
+export type CancelAccountImportOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -781,9 +781,9 @@ export type CancelProviderImportOutputResult = {
   failed: number
 }
 
-export type CancelProviderImportInput = { name: string }
+export type CancelAccountImportInput = { name: string }
 
-export type CancelProviderImportOutput = {
+export type CancelAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -803,7 +803,7 @@ export type CancelProviderImportOutput = {
         | 'Unexpected'
       )
     | ''
-  results: Array<CancelProviderImportOutputResult>
+  results: Array<CancelAccountImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -816,25 +816,25 @@ export type CancelProviderImportOutput = {
   completed_at: string | null
 }
 
-export type CancelProviderImportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
+export type CancelAccountImportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
 
-const operationCancelProviderImport: MutationRef<
-  CancelProviderImportInput,
-  CancelProviderImportOutput,
-  CancelProviderImportError
+const operationCancelAccountImport: MutationRef<
+  CancelAccountImportInput,
+  CancelAccountImportOutput,
+  CancelAccountImportError
 > = {
-  id: 'cancel_provider_import',
+  id: 'cancel_account_import',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.cancel',
+  publicName: 'accountImports.cancel',
   method: 'POST',
-  path: 'provider-imports/{name}/cancel',
+  path: 'account-imports/{name}/cancel',
   prefix: '/api/suite/mail/',
   pathParams: ['name'],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCancelProviderImport,
+  loadValidators: async () => (await import('./validators')).operationCancelAccountImport,
 }
 
 export type GetAccountExportsOutputAccountExport = {
@@ -8568,16 +8568,16 @@ export const api = {
     delete: operationDeleteMailbox,
     empty: operationEmptyUserMailbox,
   },
-  providerImports: {
-    list: operationGetProviderImports,
-    history: operationGetProviderImportHistory,
-    start: operationStartProviderImport,
+  accountImports: {
+    list: operationGetAccountImports,
+    history: operationGetAccountImportHistory,
+    start: operationStartAccountImport,
     uploads: {
-      create: operationOpenProviderImportUpload,
-      chunk: operationUploadProviderImportChunk,
+      create: operationOpenAccountImportUpload,
+      chunk: operationUploadAccountImportChunk,
     },
-    resume: operationResumeProviderImport,
-    cancel: operationCancelProviderImport,
+    resume: operationResumeAccountImport,
+    cancel: operationCancelAccountImport,
   },
   accountExports: {
     list: operationGetAccountExports,

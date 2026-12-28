@@ -12,7 +12,7 @@
         "
         :action="__('Import')"
       >
-        <ProviderImport />
+        <AccountImport />
       </SettingsDialogRow>
       <SettingsDialogRow
         :title="__('Export')"
@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { AccountExport, ProviderImport } from '@/apps/mail'
+import { AccountExport, AccountImport } from '@/apps/mail'
 import SettingsDialogRow from '@/platform/settings/SettingsDialogRow.vue'
 import { translate as __ } from '@/platform/translation'
 import SettingsTabContent from '@/shell/settings/SettingsTabContent.vue'

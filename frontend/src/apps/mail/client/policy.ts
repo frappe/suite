@@ -207,11 +207,11 @@ export const registration: OwnerRegistration = {
       return {
         effects: { invalidates: ['mail.get_own_credentials', 'mail.get_member_credentials'] },
       }
-    if (reference.publicName?.startsWith('providerImports.uploads.')) return { effects: 'none' }
-    if (reference.kind === 'mutation' && reference.publicName?.startsWith('providerImports.'))
+    if (reference.publicName?.startsWith('accountImports.uploads.')) return { effects: 'none' }
+    if (reference.kind === 'mutation' && reference.publicName?.startsWith('accountImports.'))
       return {
         effects: {
-          invalidates: ['mail.get_provider_imports', 'mail.get_provider_import_history'],
+          invalidates: ['mail.get_account_imports', 'mail.get_account_import_history'],
         },
       }
     if (reference.kind === 'mutation' && reference.publicName?.startsWith('accountExports.'))

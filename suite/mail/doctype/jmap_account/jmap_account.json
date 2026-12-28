@@ -328,7 +328,7 @@
   },
   {
    "group": "Imports and Exports",
-   "link_doctype": "Provider Import",
+   "link_doctype": "Account Import",
    "link_fieldname": "account"
   },
   {
@@ -347,7 +347,7 @@
    "link_fieldname": "account"
   }
  ],
- "modified": "2026-12-28 14:00:00.000000",
+ "modified": "2026-12-28 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "JMAP Account",

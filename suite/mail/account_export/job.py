@@ -15,7 +15,7 @@ from frappe.utils import add_days, cint, get_url, now_datetime
 
 from suite.mail.account_export.packing import Packed, pack
 from suite.mail.account_export.records import ACTIVE, DOCTYPE, OBJECTS, Content, Failure, Status
-from suite.mail.provider_import import disk, vandelay
+from suite.mail.account_import import disk, vandelay
 
 TIMEOUT = 6 * 60 * 60
 JOB_GRACE = 5 * 60

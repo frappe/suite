@@ -67,8 +67,8 @@ import {
   describeResult,
   getDownloadUrl,
 } from '@/apps/mail/utils/accountExports'
+import { accountName } from '@/apps/mail/utils/accountImports'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
-import { accountName } from '@/apps/mail/utils/providerImports'
 import { DashboardList, type DashboardListColumn } from '@/platform/dashboard'
 import { translate as __ } from '@/platform/translation'
 

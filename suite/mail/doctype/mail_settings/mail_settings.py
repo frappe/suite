@@ -53,8 +53,8 @@ class MailSettings(Document):
         process_pending_emails_batch_size: DF.Int
         process_pending_emails_max_batch_size: DF.Int
         process_pending_emails_timeout: DF.Int
-        provider_import_read_threads: DF.Int
-        provider_import_write_threads: DF.Int
+        account_import_read_threads: DF.Int
+        account_import_write_threads: DF.Int
         scan_message_timeout: DF.Int
         server_url: DF.Data | None
         show_calendar_client_config: DF.Check
@@ -100,8 +100,8 @@ class MailSettings(Document):
 
     def validate_threads(self) -> None:
         for field in (
-            "provider_import_read_threads",
-            "provider_import_write_threads",
+            "account_import_read_threads",
+            "account_import_write_threads",
             "account_export_read_threads",
         ):
             if cint(self.get(field)) < 1:

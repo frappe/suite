@@ -54,8 +54,8 @@
   "column_break_rvxs",
   "max_message_payload_size_mb",
   "imports_section",
-  "provider_import_read_threads",
-  "provider_import_write_threads",
+  "account_import_read_threads",
+  "account_import_write_threads",
   "column_break_imports",
   "account_export_read_threads",
   "processing_section",
@@ -400,17 +400,17 @@
   {
    "default": "4",
    "description": "Connections an import uses to read the other account or archive. Providers limit connections per account; IMAP uses at most 8.",
-   "fieldname": "provider_import_read_threads",
+   "fieldname": "account_import_read_threads",
    "fieldtype": "Int",
-   "label": "Provider Import Read Threads",
+   "label": "Account Import Read Threads",
    "non_negative": 1
   },
   {
    "default": "16",
    "description": "Messages an import uploads at once. Never more than the mail server allows per account.",
-   "fieldname": "provider_import_write_threads",
+   "fieldname": "account_import_write_threads",
    "fieldtype": "Int",
-   "label": "Provider Import Write Threads",
+   "label": "Account Import Write Threads",
    "non_negative": 1
   },
   {
@@ -500,7 +500,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-28 13:00:00.000000",
+ "modified": "2026-12-28 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",

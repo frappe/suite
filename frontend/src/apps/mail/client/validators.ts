@@ -51,8 +51,8 @@ import type {
   BookOutput,
   CancelAccountExportInput,
   CancelAccountExportOutput,
-  CancelProviderImportInput,
-  CancelProviderImportOutput,
+  CancelAccountImportInput,
+  CancelAccountImportOutput,
   CancelReplyReminderInput,
   CancelReplyReminderOutput,
   CancelScheduledMailInput,
@@ -147,6 +147,10 @@ import type {
   GetAccountExportHistoryOutput,
   GetAccountExportsInput,
   GetAccountExportsOutput,
+  GetAccountImportHistoryInput,
+  GetAccountImportHistoryOutput,
+  GetAccountImportsInput,
+  GetAccountImportsOutput,
   GetAccountOptionsInput,
   GetAccountOptionsOutput,
   GetAccountRequestInput,
@@ -229,10 +233,6 @@ import type {
   GetOwnCredentialsOutput,
   GetParticipantIdentitiesInput,
   GetParticipantIdentitiesOutput,
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutput,
-  GetProviderImportsInput,
-  GetProviderImportsOutput,
   GetQuotaInput,
   GetQuotaOutput,
   GetReadThreadsInput,
@@ -287,10 +287,10 @@ import type {
   MoveMailsOutput,
   NotificationPictureInput,
   NotificationPictureOutput,
+  OpenAccountImportUploadInput,
+  OpenAccountImportUploadOutput,
   OpenConversationInput,
   OpenConversationOutput,
-  OpenProviderImportUploadInput,
-  OpenProviderImportUploadOutput,
   PinMailsInput,
   PinMailsOutput,
   ReactInput,
@@ -331,8 +331,8 @@ import type {
   ResendOtpOutput,
   RestoreReturnedMailInput,
   RestoreReturnedMailOutput,
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput,
+  ResumeAccountImportInput,
+  ResumeAccountImportOutput,
   RetryAccountCreationInput,
   RetryAccountCreationOutput,
   RetryFailedMailInput,
@@ -387,8 +387,8 @@ import type {
   SnoozeMailsOutput,
   StartAccountExportInput,
   StartAccountExportOutput,
-  StartProviderImportInput,
-  StartProviderImportOutput,
+  StartAccountImportInput,
+  StartAccountImportOutput,
   SubscribeMailboxInput,
   SubscribeMailboxOutput,
   SyncChangesInput,
@@ -437,8 +437,8 @@ import type {
   UpdateSignatureOutput,
   UpdateVacationResponseInput,
   UpdateVacationResponseOutput,
-  UploadProviderImportChunkInput,
-  UploadProviderImportChunkOutput,
+  UploadAccountImportChunkInput,
+  UploadAccountImportChunkOutput,
   ValidateEmailAssignedInput,
   ValidateEmailAssignedOutput,
   VerifyDomainInput,
@@ -949,11 +949,11 @@ export const operationSubscribeMailbox: Validators<SubscribeMailboxInput, Subscr
     },
   }
 
-export const operationGetProviderImports: Validators<
-  GetProviderImportsInput,
-  GetProviderImportsOutput
+export const operationGetAccountImports: Validators<
+  GetAccountImportsInput,
+  GetAccountImportsOutput
 > = {
-  validateInput(value: unknown): asserts value is GetProviderImportsInput {
+  validateInput(value: unknown): asserts value is GetAccountImportsInput {
     assertSchema(
       value,
       {
@@ -963,15 +963,15 @@ export const operationGetProviderImports: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'get_provider_imports input',
+      'get_account_imports input',
     )
   },
-  validateOutput(value: unknown): asserts value is GetProviderImportsOutput {
+  validateOutput(value: unknown): asserts value is GetAccountImportsOutput {
     assertSchema(
       value,
       {
         $defs: {
-          ProviderImport: {
+          AccountImport: {
             properties: {
               name: { title: 'Name', type: 'string' },
               account: { title: 'Account', type: 'string' },
@@ -1056,7 +1056,7 @@ export const operationGetProviderImports: Validators<
               'creation',
               'completed_at',
             ],
-            title: 'ProviderImport',
+            title: 'AccountImport',
             type: 'object',
           },
           Result: {
@@ -1112,22 +1112,22 @@ export const operationGetProviderImports: Validators<
         properties: {
           is_available: { title: 'Is Available', type: 'boolean' },
           sources: { items: { $ref: '#/$defs/SourceOption' }, title: 'Sources', type: 'array' },
-          rows: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Rows', type: 'array' },
+          rows: { items: { $ref: '#/$defs/AccountImport' }, title: 'Rows', type: 'array' },
         },
         required: ['is_available', 'sources', 'rows'],
-        title: 'ProviderImports',
+        title: 'AccountImports',
         type: 'object',
       },
-      'get_provider_imports output',
+      'get_account_imports output',
     )
   },
 }
 
-export const operationGetProviderImportHistory: Validators<
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutput
+export const operationGetAccountImportHistory: Validators<
+  GetAccountImportHistoryInput,
+  GetAccountImportHistoryOutput
 > = {
-  validateInput(value: unknown): asserts value is GetProviderImportHistoryInput {
+  validateInput(value: unknown): asserts value is GetAccountImportHistoryInput {
     assertSchema(
       value,
       {
@@ -1150,15 +1150,15 @@ export const operationGetProviderImportHistory: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'get_provider_import_history input',
+      'get_account_import_history input',
     )
   },
-  validateOutput(value: unknown): asserts value is GetProviderImportHistoryOutput {
+  validateOutput(value: unknown): asserts value is GetAccountImportHistoryOutput {
     assertSchema(
       value,
       {
         $defs: {
-          ProviderImport: {
+          AccountImport: {
             properties: {
               name: { title: 'Name', type: 'string' },
               account: { title: 'Account', type: 'string' },
@@ -1243,7 +1243,7 @@ export const operationGetProviderImportHistory: Validators<
               'creation',
               'completed_at',
             ],
-            title: 'ProviderImport',
+            title: 'AccountImport',
             type: 'object',
           },
           Result: {
@@ -1273,23 +1273,23 @@ export const operationGetProviderImportHistory: Validators<
           },
         },
         properties: {
-          items: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Items', type: 'array' },
+          items: { items: { $ref: '#/$defs/AccountImport' }, title: 'Items', type: 'array' },
           total: { title: 'Total', type: 'integer' },
         },
         required: ['items', 'total'],
-        title: 'ProviderImportPage',
+        title: 'AccountImportPage',
         type: 'object',
       },
-      'get_provider_import_history output',
+      'get_account_import_history output',
     )
   },
 }
 
-export const operationStartProviderImport: Validators<
-  StartProviderImportInput,
-  StartProviderImportOutput
+export const operationStartAccountImport: Validators<
+  StartAccountImportInput,
+  StartAccountImportOutput
 > = {
-  validateInput(value: unknown): asserts value is StartProviderImportInput {
+  validateInput(value: unknown): asserts value is StartAccountImportInput {
     assertSchema(
       value,
       {
@@ -1317,10 +1317,10 @@ export const operationStartProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'start_provider_import input',
+      'start_account_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is StartProviderImportOutput {
+  validateOutput(value: unknown): asserts value is StartAccountImportOutput {
     assertSchema(
       value,
       {
@@ -1429,19 +1429,19 @@ export const operationStartProviderImport: Validators<
           'creation',
           'completed_at',
         ],
-        title: 'ProviderImport',
+        title: 'AccountImport',
         type: 'object',
       },
-      'start_provider_import output',
+      'start_account_import output',
     )
   },
 }
 
-export const operationOpenProviderImportUpload: Validators<
-  OpenProviderImportUploadInput,
-  OpenProviderImportUploadOutput
+export const operationOpenAccountImportUpload: Validators<
+  OpenAccountImportUploadInput,
+  OpenAccountImportUploadOutput
 > = {
-  validateInput(value: unknown): asserts value is OpenProviderImportUploadInput {
+  validateInput(value: unknown): asserts value is OpenAccountImportUploadInput {
     assertSchema(
       value,
       {
@@ -1454,10 +1454,10 @@ export const operationOpenProviderImportUpload: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'open_provider_import_upload input',
+      'open_account_import_upload input',
     )
   },
-  validateOutput(value: unknown): asserts value is OpenProviderImportUploadOutput {
+  validateOutput(value: unknown): asserts value is OpenAccountImportUploadOutput {
     assertSchema(
       value,
       {
@@ -1470,16 +1470,16 @@ export const operationOpenProviderImportUpload: Validators<
         title: 'Upload',
         type: 'object',
       },
-      'open_provider_import_upload output',
+      'open_account_import_upload output',
     )
   },
 }
 
-export const operationUploadProviderImportChunk: Validators<
-  UploadProviderImportChunkInput,
-  UploadProviderImportChunkOutput
+export const operationUploadAccountImportChunk: Validators<
+  UploadAccountImportChunkInput,
+  UploadAccountImportChunkOutput
 > = {
-  validateInput(value: unknown): asserts value is UploadProviderImportChunkInput {
+  validateInput(value: unknown): asserts value is UploadAccountImportChunkInput {
     assertSchema(
       value,
       {
@@ -1493,10 +1493,10 @@ export const operationUploadProviderImportChunk: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'upload_provider_import_chunk input',
+      'upload_account_import_chunk input',
     )
   },
-  validateOutput(value: unknown): asserts value is UploadProviderImportChunkOutput {
+  validateOutput(value: unknown): asserts value is UploadAccountImportChunkOutput {
     assertSchema(
       value,
       {
@@ -1509,16 +1509,16 @@ export const operationUploadProviderImportChunk: Validators<
         title: 'Upload',
         type: 'object',
       },
-      'upload_provider_import_chunk output',
+      'upload_account_import_chunk output',
     )
   },
 }
 
-export const operationResumeProviderImport: Validators<
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput
+export const operationResumeAccountImport: Validators<
+  ResumeAccountImportInput,
+  ResumeAccountImportOutput
 > = {
-  validateInput(value: unknown): asserts value is ResumeProviderImportInput {
+  validateInput(value: unknown): asserts value is ResumeAccountImportInput {
     assertSchema(
       value,
       {
@@ -1531,10 +1531,10 @@ export const operationResumeProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'resume_provider_import input',
+      'resume_account_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is ResumeProviderImportOutput {
+  validateOutput(value: unknown): asserts value is ResumeAccountImportOutput {
     assertSchema(
       value,
       {
@@ -1643,19 +1643,19 @@ export const operationResumeProviderImport: Validators<
           'creation',
           'completed_at',
         ],
-        title: 'ProviderImport',
+        title: 'AccountImport',
         type: 'object',
       },
-      'resume_provider_import output',
+      'resume_account_import output',
     )
   },
 }
 
-export const operationCancelProviderImport: Validators<
-  CancelProviderImportInput,
-  CancelProviderImportOutput
+export const operationCancelAccountImport: Validators<
+  CancelAccountImportInput,
+  CancelAccountImportOutput
 > = {
-  validateInput(value: unknown): asserts value is CancelProviderImportInput {
+  validateInput(value: unknown): asserts value is CancelAccountImportInput {
     assertSchema(
       value,
       {
@@ -1665,10 +1665,10 @@ export const operationCancelProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'cancel_provider_import input',
+      'cancel_account_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is CancelProviderImportOutput {
+  validateOutput(value: unknown): asserts value is CancelAccountImportOutput {
     assertSchema(
       value,
       {
@@ -1777,10 +1777,10 @@ export const operationCancelProviderImport: Validators<
           'creation',
           'completed_at',
         ],
-        title: 'ProviderImport',
+        title: 'AccountImport',
         type: 'object',
       },
-      'cancel_provider_import output',
+      'cancel_account_import output',
     )
   },
 }

@@ -165,7 +165,7 @@ has_permission = {
     "Mailbox": "suite.mail.doctype.mailbox.mailbox.has_permission",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.has_permission",
     "Participant Identity": "suite.mail.doctype.participant_identity.participant_identity.has_permission",
-    "Provider Import": "suite.mail.doctype.provider_import.provider_import.has_permission",
+    "Account Import": "suite.mail.doctype.account_import.account_import.has_permission",
     "Account Export": "suite.mail.doctype.account_export.account_export.has_permission",
     "Push Subscription": "suite.mail.doctype.push_subscription.push_subscription.has_permission",
     "Quota": "suite.mail.doctype.quota.quota.has_permission",
@@ -286,7 +286,7 @@ scheduler_events = {
         "suite.sheets.sync.copy_jobs.trim_old_changes",
     ],
     "hourly_long": [
-        "suite.mail.provider_import.expire",
+        "suite.mail.account_import.expire",
         "suite.mail.account_export.expire",
     ],
     "hourly": [
@@ -311,7 +311,7 @@ scheduler_events = {
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
-            "suite.mail.provider_import.retry",
+            "suite.mail.account_import.retry",
             "suite.mail.account_export.retry",
             "suite.meet.media_recording.retry_queued_deliveries",
             "suite.meet.summary.retry_queued_summaries",
@@ -345,7 +345,7 @@ before_request = [
     "suite.composition.redirects.handle_before_request",
 ]
 
-streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/", "/api/suite/mail/provider-imports/uploads/"]
+streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/", "/api/suite/mail/account-imports/uploads/"]
 
 fixtures = [
     {"dt": "Role", "filters": [["role_name", "like", "Drive %"]]},

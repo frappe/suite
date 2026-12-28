@@ -1,4 +1,4 @@
-from suite.mail.patches.set_provider_import_threads import set_defaults
+from suite.mail.patches.set_account_import_threads import set_defaults
 
 FIELDS = ("account_export_read_threads",)
 

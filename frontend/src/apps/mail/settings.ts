@@ -21,8 +21,8 @@ function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } =
   }
 }
 
-export const loadProviderImport = scoped(
-  () => import('@/apps/mail/components/Settings/ProviderImportSettings.vue'),
+export const loadAccountImport = scoped(
+  () => import('@/apps/mail/components/Settings/AccountImportSettings.vue'),
   { socket: true },
 )
 export const loadAccountExport = scoped(

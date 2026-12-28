@@ -14,13 +14,13 @@ def close_mail_clients() -> None:
 
 @frappe.whitelist(methods=["GET", "POST"])
 def get_password(doctype: str, name: str | int, fieldname: str) -> str | None:
-    """Frappe's ``get_password``, except that it never answers a provider import's app password.
+    """Frappe's ``get_password``, except that it never answers an account import's app password.
 
     The import's job reads that password in server code; nobody reads it back over HTTP.
     """
 
     from frappe import client
 
-    if doctype == "Provider Import":
+    if doctype == "Account Import":
         frappe.throw(_("The app password of an import cannot be read back."), frappe.PermissionError)
     return client.get_password(doctype, name, fieldname)

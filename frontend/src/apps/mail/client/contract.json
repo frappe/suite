@@ -940,13 +940,13 @@
       "bytes": false
     },
     {
-      "id": "get_provider_imports",
+      "id": "get_account_imports",
       "kind": "query",
-      "publicName": "providerImports.list",
+      "publicName": "accountImports.list",
       "page": null,
       "envelope": "data",
       "method": "GET",
-      "path": "provider-imports",
+      "path": "account-imports",
       "pathParams": [],
       "query": {
         "properties": {
@@ -964,7 +964,7 @@
       "body": null,
       "output": {
         "$defs": {
-          "ProviderImport": {
+          "AccountImport": {
             "properties": {
               "name": {
                 "title": "Name",
@@ -1132,7 +1132,7 @@
               "creation",
               "completed_at"
             ],
-            "title": "ProviderImport",
+            "title": "AccountImport",
             "type": "object"
           },
           "Result": {
@@ -1241,7 +1241,7 @@
           },
           "rows": {
             "items": {
-              "$ref": "#/$defs/ProviderImport"
+              "$ref": "#/$defs/AccountImport"
             },
             "title": "Rows",
             "type": "array"
@@ -1252,7 +1252,7 @@
           "sources",
           "rows"
         ],
-        "title": "ProviderImports",
+        "title": "AccountImports",
         "type": "object"
       },
       "errors": [
@@ -1264,9 +1264,9 @@
       "bytes": false
     },
     {
-      "id": "get_provider_import_history",
+      "id": "get_account_import_history",
       "kind": "query",
-      "publicName": "providerImports.history",
+      "publicName": "accountImports.history",
       "page": {
         "offset": "start",
         "rows": "items",
@@ -1274,7 +1274,7 @@
       },
       "envelope": "data",
       "method": "GET",
-      "path": "provider-imports/history",
+      "path": "account-imports/history",
       "pathParams": [],
       "query": {
         "properties": {
@@ -1316,7 +1316,7 @@
       "body": null,
       "output": {
         "$defs": {
-          "ProviderImport": {
+          "AccountImport": {
             "properties": {
               "name": {
                 "title": "Name",
@@ -1484,7 +1484,7 @@
               "creation",
               "completed_at"
             ],
-            "title": "ProviderImport",
+            "title": "AccountImport",
             "type": "object"
           },
           "Result": {
@@ -1529,7 +1529,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/$defs/ProviderImport"
+              "$ref": "#/$defs/AccountImport"
             },
             "title": "Items",
             "type": "array"
@@ -1543,7 +1543,7 @@
           "items",
           "total"
         ],
-        "title": "ProviderImportPage",
+        "title": "AccountImportPage",
         "type": "object"
       },
       "errors": [
@@ -1555,13 +1555,13 @@
       "bytes": false
     },
     {
-      "id": "start_provider_import",
+      "id": "start_account_import",
       "kind": "mutation",
-      "publicName": "providerImports.start",
+      "publicName": "accountImports.start",
       "page": null,
       "envelope": "data",
       "method": "POST",
-      "path": "provider-imports",
+      "path": "account-imports",
       "pathParams": [],
       "query": null,
       "body": {
@@ -1874,7 +1874,7 @@
           "creation",
           "completed_at"
         ],
-        "title": "ProviderImport",
+        "title": "AccountImport",
         "type": "object"
       },
       "errors": [
@@ -1889,13 +1889,13 @@
       "bytes": false
     },
     {
-      "id": "open_provider_import_upload",
+      "id": "open_account_import_upload",
       "kind": "mutation",
-      "publicName": "providerImports.uploads.create",
+      "publicName": "accountImports.uploads.create",
       "page": null,
       "envelope": "data",
       "method": "POST",
-      "path": "provider-imports/uploads",
+      "path": "account-imports/uploads",
       "pathParams": [],
       "query": null,
       "body": {
@@ -1947,13 +1947,13 @@
       "bytes": false
     },
     {
-      "id": "upload_provider_import_chunk",
+      "id": "upload_account_import_chunk",
       "kind": "mutation",
-      "publicName": "providerImports.uploads.chunk",
+      "publicName": "accountImports.uploads.chunk",
       "page": null,
       "envelope": "data",
       "method": "PUT",
-      "path": "provider-imports/uploads/{upload_id}/chunk",
+      "path": "account-imports/uploads/{upload_id}/chunk",
       "pathParams": [
         "upload_id"
       ],
@@ -2002,13 +2002,13 @@
       "bytes": false
     },
     {
-      "id": "resume_provider_import",
+      "id": "resume_account_import",
       "kind": "mutation",
-      "publicName": "providerImports.resume",
+      "publicName": "accountImports.resume",
       "page": null,
       "envelope": "data",
       "method": "POST",
-      "path": "provider-imports/{name}/resume",
+      "path": "account-imports/{name}/resume",
       "pathParams": [
         "name"
       ],
@@ -2238,7 +2238,7 @@
           "creation",
           "completed_at"
         ],
-        "title": "ProviderImport",
+        "title": "AccountImport",
         "type": "object"
       },
       "errors": [
@@ -2253,13 +2253,13 @@
       "bytes": false
     },
     {
-      "id": "cancel_provider_import",
+      "id": "cancel_account_import",
       "kind": "mutation",
-      "publicName": "providerImports.cancel",
+      "publicName": "accountImports.cancel",
       "page": null,
       "envelope": "data",
       "method": "POST",
-      "path": "provider-imports/{name}/cancel",
+      "path": "account-imports/{name}/cancel",
       "pathParams": [
         "name"
       ],
@@ -2478,7 +2478,7 @@
           "creation",
           "completed_at"
         ],
-        "title": "ProviderImport",
+        "title": "AccountImport",
         "type": "object"
       },
       "errors": [

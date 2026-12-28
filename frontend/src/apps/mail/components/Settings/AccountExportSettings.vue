@@ -135,8 +135,8 @@ import {
   type Content,
   type MailFormat,
 } from '@/apps/mail/utils/accountExports'
+import { accountName } from '@/apps/mail/utils/accountImports'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
-import { accountName } from '@/apps/mail/utils/providerImports'
 import { confirm, failureText } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'

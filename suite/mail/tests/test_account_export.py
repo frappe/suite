@@ -17,8 +17,8 @@ from frappe.utils.password import set_encrypted_password
 
 from suite.mail import account_export, jmap
 from suite.mail.account_export import job, retries
+from suite.mail.account_import import vandelay
 from suite.mail.patches import replace_exchange_exports
-from suite.mail.provider_import import vandelay
 from suite.tests.utils import ensure_user
 
 DOCTYPE = "Account Export"

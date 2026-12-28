@@ -38,7 +38,7 @@ const invites = useQuery(api.mail.admin.invites.list, () =>
 const people = useQuery(api.suite.people.list, () =>
   admin.value && !hasMailDirectory.value ? {} : false,
 )
-const imports = useQuery(api.mail.providerImports.history, () =>
+const imports = useQuery(api.mail.accountImports.history, () =>
   hasMail.value ? { status: 'Completed', page_length: 1 } : false,
 )
 
