@@ -10,6 +10,9 @@ vi.mock('frappe-ui', async (original) => ({
   Combobox: (
     await import('../../../../../node_modules/frappe-ui/src/components/Combobox/Combobox.vue')
   ).default,
+  FormControl: (
+    await import('../../../../../node_modules/frappe-ui/src/components/FormControl/FormControl.vue')
+  ).default,
   toast: { error: () => {} },
 }))
 vi.mock('@/apps/calendar/stores/user', () => ({
@@ -29,7 +32,8 @@ vi.hoisted(() => {
       { name: 'Mia Chen', email: 'mia@northwind.test' },
       { name: 'Me', email: 'me@northwind.test' },
     ]
-    return new Response(JSON.stringify({ message: /"text":""/.test(body) ? lastMailed : [leo] }))
+    if (/"text":""/.test(body)) return new Response(JSON.stringify({ message: lastMailed }))
+    return new Response(JSON.stringify({ message: /"text":"leo/.test(body) ? [leo] : [] }))
   }
 })
 
@@ -104,6 +108,77 @@ describe('ParticipantSelector', () => {
     await vi.waitFor(() => expect(participants.value).toHaveLength(2))
     expect(participants.value[1]).toMatchObject({ email: 'leo@northwind.test' })
     expect(element.textContent).not.toContain('Suggested')
+  })
+
+  const type = (text: string) => {
+    const input = document.querySelector('input')
+    if (!input) throw new Error('No participant input')
+    input.focus()
+    input.value = text
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return input
+  }
+  const optionRows = () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+
+  it('offers a typed address that is not a contact, and adds it when picked', async () => {
+    const { participants } = mount()
+    const input = type('info@comatng.test')
+
+    await vi.waitFor(() =>
+      expect(optionRows().map((row) => row.textContent)).toEqual([
+        expect.stringContaining('info@comatng.test'),
+      ]),
+    )
+    optionRows()[0].click()
+
+    await vi.waitFor(() =>
+      expect(participants.value).toEqual([expect.objectContaining({ email: 'info@comatng.test' })]),
+    )
+    await vi.waitFor(() => expect(input.value).toBe(''))
+  })
+
+  it('puts the typed address above a similar contact, so Enter adds what was typed', async () => {
+    const { participants } = mount()
+    const input = type('leo@northwind.te')
+
+    await vi.waitFor(() => expect(optionRows()).toHaveLength(2), { timeout: 2000 })
+    await vi.waitFor(() => expect(optionRows()[0].hasAttribute('data-highlighted')).toBe(true))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+
+    await vi.waitFor(() =>
+      expect(participants.value).toEqual([expect.objectContaining({ email: 'leo@northwind.te' })]),
+    )
+  })
+
+  it('shows unmatched text that is not an address as a row that cannot be picked', async () => {
+    mount()
+    type('comat')
+
+    await vi.waitFor(
+      () => expect(optionRows()[0]?.textContent).toContain('Not a valid email address'),
+      { timeout: 2000 },
+    )
+    expect(optionRows()[0].textContent).toContain('comat')
+    expect(optionRows()[0].hasAttribute('data-disabled')).toBe(true)
+  })
+
+  it('lists a typed address on the phone guest page', async () => {
+    const { participants, element } = mount({ variant: 'inline' })
+    type('info@comatng.test')
+
+    const row = await vi.waitFor(() => {
+      const found = Array.from(element.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('info@comatng.test'),
+      )
+      if (!found) throw new Error('No typed address row')
+      return found
+    })
+    row.click()
+
+    await vi.waitFor(() =>
+      expect(participants.value).toEqual([expect.objectContaining({ email: 'info@comatng.test' })]),
+    )
   })
 
   it('adds each address of a pasted list instead of searching for the whole list', async () => {
