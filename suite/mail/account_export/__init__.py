@@ -209,9 +209,11 @@ def queue(doc: Document) -> None:
         frappe.throw(_("Choose what to export."))
     if doc.mail_format not in MAIL_FORMATS:
         frappe.throw(_("Choose Maildir or mbox for your mail."))
-    frappe.db.get_value("JMAP Account", doc.account, "name", for_update=True)
+    address = frappe.db.get_value("JMAP Account", doc.account, "_name", for_update=True)
     if frappe.db.exists(DOCTYPE, {"account": doc.account, "status": ["in", ACTIVE]}):
         frappe.throw(_("This account already has an export under way. Wait for it to finish."))
+    contents = ", ".join(content for content, field in FIELDS.items() if doc.get(field))
+    doc.title = f"{address} ({contents})"
     doc.update({"status": "Queued", "stage": "", "failure": "", "retries": 0, "progress": 0})
     doc.name = str(uuid7())
     doc.flags.name_set = doc.flags.queued = True

@@ -214,11 +214,15 @@ class TestAccountExport(IntegrationTestCase):
 
     def test_a_system_manager_starts_an_export_from_the_desk_as_the_person_would(self) -> None:
         inserted = frappe.get_doc(
-            {"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT, "include_mail": 1, "include_filters": 0}
+            {"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT, "include_mail": 1, "include_contacts": 1}
+            | {"include_calendars": 0, "include_filters": 0}
         ).insert()
 
         self.assertEqual(uuid.UUID(inserted.name).version, 7)
         self.assertEqual(inserted.status, "Queued")
+        self.assertEqual(
+            frappe.db.get_value(DOCTYPE, inserted.name, "title"), f"{SUITE_LOGIN} (Mail, Contacts)"
+        )
         self.assertEqual(self.enqueue.call_args.args, (inserted.name,))
         with self.assertRaises(frappe.ValidationError):
             frappe.get_doc({"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT}).insert()

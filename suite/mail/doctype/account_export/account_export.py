@@ -45,6 +45,7 @@ class AccountExport(Document):
         stage: DF.Literal["", "Reading", "Packing"]
         started_at: DF.Datetime | None
         status: DF.Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
+        title: DF.Data | None
         user: DF.Link
     # end: auto-generated types
 
