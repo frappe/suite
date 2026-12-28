@@ -1675,10 +1675,11 @@ def serialize_attachments(attachments: list[dict]) -> list[dict]:
 
     rows = []
     for attachment in attachments:
+        named = bool(attachment.get("filename"))
+        if not named and not _is_shown_in_body(attachment):
+            continue
         row = {field: attachment[field] for field in attachment_fields}
-        if not row["filename"]:
-            if not _is_shown_in_body(row):
-                continue
+        if not named:
             row["disposition"] = "inline"
         rows.append(row)
     return rows
@@ -1686,9 +1687,9 @@ def serialize_attachments(attachments: list[dict]) -> list[dict]:
 
 def _is_shown_in_body(attachment: dict) -> bool:
     return bool(
-        attachment["cid"]
-        and attachment["disposition"] != "attachment"
-        and (attachment["type"] or "").startswith("image/")
+        attachment.get("cid")
+        and attachment.get("disposition") != "attachment"
+        and (attachment.get("type") or "").startswith("image/")
     )
 
 
