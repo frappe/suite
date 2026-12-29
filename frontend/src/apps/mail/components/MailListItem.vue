@@ -25,7 +25,15 @@
     @drag-end="emit('dragEnd')"
     @click="openDraft"
   >
-    <template #sender><HighlightedText :text="header" :term="searchTerm" /></template>
+    <template #sender>
+      <span
+        v-for="(part, i) in senderParts"
+        :key="i"
+        :class="part.unread ? '!font-semibold' : mail.seen ? '!font-medium' : '!font-normal'"
+      >
+        <HighlightedText :text="part.text" :term="searchTerm" />
+      </span>
+    </template>
 
     <template #badges="{ isHovered }">
       <span
@@ -276,6 +284,7 @@ import {
   threadAvatarLabel,
   threadDisplayName,
   threadParticipants,
+  threadSenderParts,
 } from '@/apps/mail/utils/participants'
 import { isReceived, receivedFolders, searchFolders } from '@/apps/mail/utils/receivedMail'
 import { lockedHereFor } from '@/apps/mail/utils/runningActs'
@@ -442,6 +451,11 @@ const participants = computed(() =>
 const header = computed(() => {
   if (isOutgoing.value) return getFormattedRecipients(mail.recipients) || __('To:')
   return threadDisplayName(participants.value, mail)
+})
+
+const senderParts = computed(() => {
+  const parts = isOutgoing.value ? [] : threadSenderParts(participants.value, !mail.seen)
+  return parts.length ? parts : [{ text: header.value, unread: !mail.seen }]
 })
 
 const selectLabel = computed(() => {

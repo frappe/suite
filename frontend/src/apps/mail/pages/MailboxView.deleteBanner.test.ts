@@ -33,7 +33,9 @@ vi.hoisted(() => {
   }
   const row = {
     ...message,
-    participants: [{ name: message.from_name, email: message.from_email }],
+    participants: [
+      { name: message.from_name, email: message.from_email, unread: false, first: true },
+    ],
     participant_count: 1,
     message_count: 1,
     latest_received_at: message.received_at,
