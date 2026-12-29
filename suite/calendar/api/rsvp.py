@@ -398,7 +398,7 @@ def _rsvp_url(
         payload["x"] = int(expires_at)
 
     token = _sign(payload)
-    return frappe.utils.get_url(f"/event_rsvp?token={token}")
+    return frappe.utils.get_url(f"/event_rsvp?token={token}", allow_header_override=False)
 
 
 def _result(success: bool, title: str, message: str) -> dict:
