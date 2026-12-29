@@ -58,8 +58,8 @@ export function joinList(parts: readonly string[]) {
 
 export function describeContents(row: Pick<AccountExport, 'contents'>) {
   return joinList(
-    CONTENT_OPTIONS.filter((option) => row.contents.includes(option.value)).map(
-      (option) => option.label,
+    CONTENT_OPTIONS.flatMap((option) =>
+      row.contents.includes(option.value) ? [option.label] : [],
     ),
   )
 }
