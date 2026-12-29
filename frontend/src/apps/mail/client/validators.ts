@@ -49,8 +49,10 @@ import type {
   BlockSendersOutput,
   BookInput,
   BookOutput,
-  CancelProviderImportInput,
-  CancelProviderImportOutput,
+  CancelAccountExportInput,
+  CancelAccountExportOutput,
+  CancelAccountImportInput,
+  CancelAccountImportOutput,
   CancelReplyReminderInput,
   CancelReplyReminderOutput,
   CancelScheduledMailInput,
@@ -75,14 +77,8 @@ import type {
   CreateAccountOutput,
   CreateAutomationScriptInput,
   CreateAutomationScriptOutput,
-  CreateCalendarExportInput,
-  CreateCalendarExportOutput,
-  CreateContactsExportInput,
-  CreateContactsExportOutput,
   CreateMailboxInput,
   CreateMailboxOutput,
-  CreateMailExportInput,
-  CreateMailExportOutput,
   CreateMailInput,
   CreateMailOutput,
   CreateMemberCredentialInput,
@@ -131,16 +127,12 @@ import type {
   DismissFailedMailOutput,
   DismissReturnedMailInput,
   DismissReturnedMailOutput,
+  DownloadAccountExportInput,
+  DownloadAccountExportOutput,
   EmptyUserMailboxInput,
   EmptyUserMailboxOutput,
   EnableMembersInput,
   EnableMembersOutput,
-  ExchangeAttachmentInput,
-  ExchangeAttachmentOutput,
-  ExchangeInput,
-  ExchangeListInput,
-  ExchangeListOutput,
-  ExchangeOutput,
   FetchAttachmentInput,
   FetchAttachmentOutput,
   FetchAttachmentsAsZipInput,
@@ -151,6 +143,14 @@ import type {
   FetchPushSubscriptionsOutput,
   FileMailsInput,
   FileMailsOutput,
+  GetAccountExportHistoryInput,
+  GetAccountExportHistoryOutput,
+  GetAccountExportsInput,
+  GetAccountExportsOutput,
+  GetAccountImportHistoryInput,
+  GetAccountImportHistoryOutput,
+  GetAccountImportsInput,
+  GetAccountImportsOutput,
   GetAccountOptionsInput,
   GetAccountOptionsOutput,
   GetAccountRequestInput,
@@ -233,10 +233,6 @@ import type {
   GetOwnCredentialsOutput,
   GetParticipantIdentitiesInput,
   GetParticipantIdentitiesOutput,
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutput,
-  GetProviderImportsInput,
-  GetProviderImportsOutput,
   GetQuotaInput,
   GetQuotaOutput,
   GetReadThreadsInput,
@@ -291,14 +287,10 @@ import type {
   MoveMailsOutput,
   NotificationPictureInput,
   NotificationPictureOutput,
-  OngoingCalendarExchangeInput,
-  OngoingCalendarExchangeOutput,
-  OngoingExchangeInput,
-  OngoingExchangeOutput,
+  OpenAccountImportUploadInput,
+  OpenAccountImportUploadOutput,
   OpenConversationInput,
   OpenConversationOutput,
-  OpenProviderImportUploadInput,
-  OpenProviderImportUploadOutput,
   PinMailsInput,
   PinMailsOutput,
   ReactInput,
@@ -339,8 +331,8 @@ import type {
   ResendOtpOutput,
   RestoreReturnedMailInput,
   RestoreReturnedMailOutput,
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput,
+  ResumeAccountImportInput,
+  ResumeAccountImportOutput,
   RetryAccountCreationInput,
   RetryAccountCreationOutput,
   RetryFailedMailInput,
@@ -393,8 +385,10 @@ import type {
   SignupOutput,
   SnoozeMailsInput,
   SnoozeMailsOutput,
-  StartProviderImportInput,
-  StartProviderImportOutput,
+  StartAccountExportInput,
+  StartAccountExportOutput,
+  StartAccountImportInput,
+  StartAccountImportOutput,
   SubscribeMailboxInput,
   SubscribeMailboxOutput,
   SyncChangesInput,
@@ -443,8 +437,8 @@ import type {
   UpdateSignatureOutput,
   UpdateVacationResponseInput,
   UpdateVacationResponseOutput,
-  UploadProviderImportChunkInput,
-  UploadProviderImportChunkOutput,
+  UploadAccountImportChunkInput,
+  UploadAccountImportChunkOutput,
   ValidateEmailAssignedInput,
   ValidateEmailAssignedOutput,
   VerifyDomainInput,
@@ -626,201 +620,6 @@ export const operationCreateAccount: Validators<CreateAccountInput, CreateAccoun
   },
   validateOutput(value: unknown): asserts value is CreateAccountOutput {
     assertSchema(value, { type: 'null' }, 'create_account output')
-  },
-}
-
-export const operationExchange: Validators<ExchangeInput, ExchangeOutput> = {
-  validateInput(value: unknown): asserts value is ExchangeInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          name: { title: 'Name', type: 'string' },
-        },
-        required: ['doctype', 'name'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'exchange input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ExchangeOutput {
-    assertSchema(
-      value,
-      {
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          name: { title: 'Name', type: 'string' },
-          status: { title: 'Status', type: 'string' },
-          operation: { title: 'Operation', type: 'string' },
-          started_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Started At' },
-          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
-          output: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Output' },
-          export_format: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Export Format' },
-          export_archive_type: {
-            anyOf: [{ type: 'string' }, { type: 'null' }],
-            title: 'Export Archive Type',
-          },
-        },
-        required: [
-          'doctype',
-          'name',
-          'status',
-          'operation',
-          'started_at',
-          'completed_at',
-          'output',
-          'export_format',
-          'export_archive_type',
-        ],
-        title: 'Job',
-        type: 'object',
-      },
-      'exchange output',
-    )
-  },
-}
-
-export const operationExchangeAttachment: Validators<
-  ExchangeAttachmentInput,
-  ExchangeAttachmentOutput
-> = {
-  validateInput(value: unknown): asserts value is ExchangeAttachmentInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          name: { title: 'Name', type: 'string' },
-        },
-        required: ['doctype', 'name'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'exchange_attachment input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ExchangeAttachmentOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Attachment: {
-            properties: {
-              file_name: { title: 'File Name', type: 'string' },
-              file_url: { title: 'File Url', type: 'string' },
-              file_type: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'File Type' },
-              file_size: { title: 'File Size', type: 'integer' },
-            },
-            required: ['file_name', 'file_url', 'file_type', 'file_size'],
-            title: 'Attachment',
-            type: 'object',
-          },
-        },
-        anyOf: [{ $ref: '#/$defs/Attachment' }, { type: 'null' }],
-      },
-      'exchange_attachment output',
-    )
-  },
-}
-
-export const operationExchangeList: Validators<ExchangeListInput, ExchangeListOutput> = {
-  validateInput(value: unknown): asserts value is ExchangeListInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          status: {
-            enum: ['Draft', 'Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
-            title: 'Status',
-            type: 'string',
-          },
-          start: { title: 'Start', type: 'integer' },
-          page_length: { title: 'Page Length', type: 'integer' },
-        },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'exchange_list input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ExchangeListOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          Job: {
-            properties: {
-              doctype: {
-                enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-                title: 'Doctype',
-                type: 'string',
-              },
-              name: { title: 'Name', type: 'string' },
-              status: { title: 'Status', type: 'string' },
-              operation: { title: 'Operation', type: 'string' },
-              started_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Started At' },
-              completed_at: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Completed At',
-              },
-              output: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Output' },
-              export_format: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Export Format',
-              },
-              export_archive_type: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Export Archive Type',
-              },
-            },
-            required: [
-              'doctype',
-              'name',
-              'status',
-              'operation',
-              'started_at',
-              'completed_at',
-              'output',
-              'export_format',
-              'export_archive_type',
-            ],
-            title: 'Job',
-            type: 'object',
-          },
-        },
-        properties: {
-          items: { items: { $ref: '#/$defs/Job' }, title: 'Items', type: 'array' },
-          total: { title: 'Total', type: 'integer' },
-        },
-        required: ['items', 'total'],
-        title: 'JobPage',
-        type: 'object',
-      },
-      'exchange_list output',
-    )
   },
 }
 
@@ -1150,11 +949,11 @@ export const operationSubscribeMailbox: Validators<SubscribeMailboxInput, Subscr
     },
   }
 
-export const operationGetProviderImports: Validators<
-  GetProviderImportsInput,
-  GetProviderImportsOutput
+export const operationGetAccountImports: Validators<
+  GetAccountImportsInput,
+  GetAccountImportsOutput
 > = {
-  validateInput(value: unknown): asserts value is GetProviderImportsInput {
+  validateInput(value: unknown): asserts value is GetAccountImportsInput {
     assertSchema(
       value,
       {
@@ -1164,15 +963,15 @@ export const operationGetProviderImports: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'get_provider_imports input',
+      'get_account_imports input',
     )
   },
-  validateOutput(value: unknown): asserts value is GetProviderImportsOutput {
+  validateOutput(value: unknown): asserts value is GetAccountImportsOutput {
     assertSchema(
       value,
       {
         $defs: {
-          ProviderImport: {
+          AccountImport: {
             properties: {
               name: { title: 'Name', type: 'string' },
               account: { title: 'Account', type: 'string' },
@@ -1257,7 +1056,7 @@ export const operationGetProviderImports: Validators<
               'creation',
               'completed_at',
             ],
-            title: 'ProviderImport',
+            title: 'AccountImport',
             type: 'object',
           },
           Result: {
@@ -1313,22 +1112,22 @@ export const operationGetProviderImports: Validators<
         properties: {
           is_available: { title: 'Is Available', type: 'boolean' },
           sources: { items: { $ref: '#/$defs/SourceOption' }, title: 'Sources', type: 'array' },
-          rows: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Rows', type: 'array' },
+          rows: { items: { $ref: '#/$defs/AccountImport' }, title: 'Rows', type: 'array' },
         },
         required: ['is_available', 'sources', 'rows'],
-        title: 'ProviderImports',
+        title: 'AccountImports',
         type: 'object',
       },
-      'get_provider_imports output',
+      'get_account_imports output',
     )
   },
 }
 
-export const operationGetProviderImportHistory: Validators<
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutput
+export const operationGetAccountImportHistory: Validators<
+  GetAccountImportHistoryInput,
+  GetAccountImportHistoryOutput
 > = {
-  validateInput(value: unknown): asserts value is GetProviderImportHistoryInput {
+  validateInput(value: unknown): asserts value is GetAccountImportHistoryInput {
     assertSchema(
       value,
       {
@@ -1351,15 +1150,15 @@ export const operationGetProviderImportHistory: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'get_provider_import_history input',
+      'get_account_import_history input',
     )
   },
-  validateOutput(value: unknown): asserts value is GetProviderImportHistoryOutput {
+  validateOutput(value: unknown): asserts value is GetAccountImportHistoryOutput {
     assertSchema(
       value,
       {
         $defs: {
-          ProviderImport: {
+          AccountImport: {
             properties: {
               name: { title: 'Name', type: 'string' },
               account: { title: 'Account', type: 'string' },
@@ -1444,7 +1243,7 @@ export const operationGetProviderImportHistory: Validators<
               'creation',
               'completed_at',
             ],
-            title: 'ProviderImport',
+            title: 'AccountImport',
             type: 'object',
           },
           Result: {
@@ -1474,23 +1273,23 @@ export const operationGetProviderImportHistory: Validators<
           },
         },
         properties: {
-          items: { items: { $ref: '#/$defs/ProviderImport' }, title: 'Items', type: 'array' },
+          items: { items: { $ref: '#/$defs/AccountImport' }, title: 'Items', type: 'array' },
           total: { title: 'Total', type: 'integer' },
         },
         required: ['items', 'total'],
-        title: 'ProviderImportPage',
+        title: 'AccountImportPage',
         type: 'object',
       },
-      'get_provider_import_history output',
+      'get_account_import_history output',
     )
   },
 }
 
-export const operationStartProviderImport: Validators<
-  StartProviderImportInput,
-  StartProviderImportOutput
+export const operationStartAccountImport: Validators<
+  StartAccountImportInput,
+  StartAccountImportOutput
 > = {
-  validateInput(value: unknown): asserts value is StartProviderImportInput {
+  validateInput(value: unknown): asserts value is StartAccountImportInput {
     assertSchema(
       value,
       {
@@ -1518,10 +1317,10 @@ export const operationStartProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'start_provider_import input',
+      'start_account_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is StartProviderImportOutput {
+  validateOutput(value: unknown): asserts value is StartAccountImportOutput {
     assertSchema(
       value,
       {
@@ -1630,19 +1429,19 @@ export const operationStartProviderImport: Validators<
           'creation',
           'completed_at',
         ],
-        title: 'ProviderImport',
+        title: 'AccountImport',
         type: 'object',
       },
-      'start_provider_import output',
+      'start_account_import output',
     )
   },
 }
 
-export const operationOpenProviderImportUpload: Validators<
-  OpenProviderImportUploadInput,
-  OpenProviderImportUploadOutput
+export const operationOpenAccountImportUpload: Validators<
+  OpenAccountImportUploadInput,
+  OpenAccountImportUploadOutput
 > = {
-  validateInput(value: unknown): asserts value is OpenProviderImportUploadInput {
+  validateInput(value: unknown): asserts value is OpenAccountImportUploadInput {
     assertSchema(
       value,
       {
@@ -1655,10 +1454,10 @@ export const operationOpenProviderImportUpload: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'open_provider_import_upload input',
+      'open_account_import_upload input',
     )
   },
-  validateOutput(value: unknown): asserts value is OpenProviderImportUploadOutput {
+  validateOutput(value: unknown): asserts value is OpenAccountImportUploadOutput {
     assertSchema(
       value,
       {
@@ -1671,16 +1470,16 @@ export const operationOpenProviderImportUpload: Validators<
         title: 'Upload',
         type: 'object',
       },
-      'open_provider_import_upload output',
+      'open_account_import_upload output',
     )
   },
 }
 
-export const operationUploadProviderImportChunk: Validators<
-  UploadProviderImportChunkInput,
-  UploadProviderImportChunkOutput
+export const operationUploadAccountImportChunk: Validators<
+  UploadAccountImportChunkInput,
+  UploadAccountImportChunkOutput
 > = {
-  validateInput(value: unknown): asserts value is UploadProviderImportChunkInput {
+  validateInput(value: unknown): asserts value is UploadAccountImportChunkInput {
     assertSchema(
       value,
       {
@@ -1694,10 +1493,10 @@ export const operationUploadProviderImportChunk: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'upload_provider_import_chunk input',
+      'upload_account_import_chunk input',
     )
   },
-  validateOutput(value: unknown): asserts value is UploadProviderImportChunkOutput {
+  validateOutput(value: unknown): asserts value is UploadAccountImportChunkOutput {
     assertSchema(
       value,
       {
@@ -1710,16 +1509,16 @@ export const operationUploadProviderImportChunk: Validators<
         title: 'Upload',
         type: 'object',
       },
-      'upload_provider_import_chunk output',
+      'upload_account_import_chunk output',
     )
   },
 }
 
-export const operationResumeProviderImport: Validators<
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput
+export const operationResumeAccountImport: Validators<
+  ResumeAccountImportInput,
+  ResumeAccountImportOutput
 > = {
-  validateInput(value: unknown): asserts value is ResumeProviderImportInput {
+  validateInput(value: unknown): asserts value is ResumeAccountImportInput {
     assertSchema(
       value,
       {
@@ -1732,10 +1531,10 @@ export const operationResumeProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'resume_provider_import input',
+      'resume_account_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is ResumeProviderImportOutput {
+  validateOutput(value: unknown): asserts value is ResumeAccountImportOutput {
     assertSchema(
       value,
       {
@@ -1844,19 +1643,19 @@ export const operationResumeProviderImport: Validators<
           'creation',
           'completed_at',
         ],
-        title: 'ProviderImport',
+        title: 'AccountImport',
         type: 'object',
       },
-      'resume_provider_import output',
+      'resume_account_import output',
     )
   },
 }
 
-export const operationCancelProviderImport: Validators<
-  CancelProviderImportInput,
-  CancelProviderImportOutput
+export const operationCancelAccountImport: Validators<
+  CancelAccountImportInput,
+  CancelAccountImportOutput
 > = {
-  validateInput(value: unknown): asserts value is CancelProviderImportInput {
+  validateInput(value: unknown): asserts value is CancelAccountImportInput {
     assertSchema(
       value,
       {
@@ -1866,10 +1665,10 @@ export const operationCancelProviderImport: Validators<
         additionalProperties: false,
         $defs: {},
       },
-      'cancel_provider_import input',
+      'cancel_account_import input',
     )
   },
-  validateOutput(value: unknown): asserts value is CancelProviderImportOutput {
+  validateOutput(value: unknown): asserts value is CancelAccountImportOutput {
     assertSchema(
       value,
       {
@@ -1978,11 +1777,448 @@ export const operationCancelProviderImport: Validators<
           'creation',
           'completed_at',
         ],
-        title: 'ProviderImport',
+        title: 'AccountImport',
         type: 'object',
       },
-      'cancel_provider_import output',
+      'cancel_account_import output',
     )
+  },
+}
+
+export const operationGetAccountExports: Validators<
+  GetAccountExportsInput,
+  GetAccountExportsOutput
+> = {
+  validateInput(value: unknown): asserts value is GetAccountExportsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { account: { title: 'Account', type: 'string' } },
+        required: ['account'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_account_exports input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetAccountExportsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          AccountExport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              status: {
+                enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+                title: 'Status',
+                type: 'string',
+              },
+              stage: {
+                anyOf: [
+                  { enum: ['Reading', 'Packing'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Stage',
+              },
+              failure: {
+                anyOf: [
+                  { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Failure',
+              },
+              contents: {
+                items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+                title: 'Contents',
+                type: 'array',
+              },
+              progress: { title: 'Progress', type: 'integer' },
+              messages_found: { title: 'Messages Found', type: 'integer' },
+              messages_read: { title: 'Messages Read', type: 'integer' },
+              messages: { title: 'Messages', type: 'integer' },
+              events: { title: 'Events', type: 'integer' },
+              contacts: { title: 'Contacts', type: 'integer' },
+              filters: { title: 'Filters', type: 'integer' },
+              items_failed: { title: 'Items Failed', type: 'integer' },
+              size: { title: 'Size', type: 'integer' },
+              is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+              retries_left: { title: 'Retries Left', type: 'integer' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+              expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+            },
+            required: [
+              'name',
+              'account',
+              'status',
+              'stage',
+              'failure',
+              'contents',
+              'progress',
+              'messages_found',
+              'messages_read',
+              'messages',
+              'events',
+              'contacts',
+              'filters',
+              'items_failed',
+              'size',
+              'is_downloadable',
+              'retries_left',
+              'creation',
+              'completed_at',
+              'expires_at',
+            ],
+            title: 'AccountExport',
+            type: 'object',
+          },
+        },
+        properties: {
+          is_available: { title: 'Is Available', type: 'boolean' },
+          rows: { items: { $ref: '#/$defs/AccountExport' }, title: 'Rows', type: 'array' },
+        },
+        required: ['is_available', 'rows'],
+        title: 'AccountExports',
+        type: 'object',
+      },
+      'get_account_exports output',
+    )
+  },
+}
+
+export const operationGetAccountExportHistory: Validators<
+  GetAccountExportHistoryInput,
+  GetAccountExportHistoryOutput
+> = {
+  validateInput(value: unknown): asserts value is GetAccountExportHistoryInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          start: { title: 'Start', type: 'integer' },
+          page_length: { title: 'Page Length', type: 'integer' },
+        },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_account_export_history input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetAccountExportHistoryOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          AccountExport: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              account: { title: 'Account', type: 'string' },
+              status: {
+                enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+                title: 'Status',
+                type: 'string',
+              },
+              stage: {
+                anyOf: [
+                  { enum: ['Reading', 'Packing'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Stage',
+              },
+              failure: {
+                anyOf: [
+                  { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+                  { const: '', type: 'string' },
+                ],
+                title: 'Failure',
+              },
+              contents: {
+                items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+                title: 'Contents',
+                type: 'array',
+              },
+              progress: { title: 'Progress', type: 'integer' },
+              messages_found: { title: 'Messages Found', type: 'integer' },
+              messages_read: { title: 'Messages Read', type: 'integer' },
+              messages: { title: 'Messages', type: 'integer' },
+              events: { title: 'Events', type: 'integer' },
+              contacts: { title: 'Contacts', type: 'integer' },
+              filters: { title: 'Filters', type: 'integer' },
+              items_failed: { title: 'Items Failed', type: 'integer' },
+              size: { title: 'Size', type: 'integer' },
+              is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+              retries_left: { title: 'Retries Left', type: 'integer' },
+              creation: { title: 'Creation', type: 'string' },
+              completed_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Completed At',
+              },
+              expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+            },
+            required: [
+              'name',
+              'account',
+              'status',
+              'stage',
+              'failure',
+              'contents',
+              'progress',
+              'messages_found',
+              'messages_read',
+              'messages',
+              'events',
+              'contacts',
+              'filters',
+              'items_failed',
+              'size',
+              'is_downloadable',
+              'retries_left',
+              'creation',
+              'completed_at',
+              'expires_at',
+            ],
+            title: 'AccountExport',
+            type: 'object',
+          },
+        },
+        properties: {
+          items: { items: { $ref: '#/$defs/AccountExport' }, title: 'Items', type: 'array' },
+          total: { title: 'Total', type: 'integer' },
+        },
+        required: ['items', 'total'],
+        title: 'AccountExportPage',
+        type: 'object',
+      },
+      'get_account_export_history output',
+    )
+  },
+}
+
+export const operationStartAccountExport: Validators<
+  StartAccountExportInput,
+  StartAccountExportOutput
+> = {
+  validateInput(value: unknown): asserts value is StartAccountExportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          contents: {
+            items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+            title: 'Contents',
+            type: 'array',
+          },
+        },
+        required: ['account', 'contents'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'start_account_export input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is StartAccountExportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Packing'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          contents: {
+            items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+            title: 'Contents',
+            type: 'array',
+          },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages: { title: 'Messages', type: 'integer' },
+          events: { title: 'Events', type: 'integer' },
+          contacts: { title: 'Contacts', type: 'integer' },
+          filters: { title: 'Filters', type: 'integer' },
+          items_failed: { title: 'Items Failed', type: 'integer' },
+          size: { title: 'Size', type: 'integer' },
+          is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: [
+          'name',
+          'account',
+          'status',
+          'stage',
+          'failure',
+          'contents',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages',
+          'events',
+          'contacts',
+          'filters',
+          'items_failed',
+          'size',
+          'is_downloadable',
+          'retries_left',
+          'creation',
+          'completed_at',
+          'expires_at',
+        ],
+        title: 'AccountExport',
+        type: 'object',
+      },
+      'start_account_export output',
+    )
+  },
+}
+
+export const operationCancelAccountExport: Validators<
+  CancelAccountExportInput,
+  CancelAccountExportOutput
+> = {
+  validateInput(value: unknown): asserts value is CancelAccountExportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'cancel_account_export input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is CancelAccountExportOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          account: { title: 'Account', type: 'string' },
+          status: {
+            enum: ['Queued', 'In Progress', 'Completed', 'Failed', 'Cancelled'],
+            title: 'Status',
+            type: 'string',
+          },
+          stage: {
+            anyOf: [
+              { enum: ['Reading', 'Packing'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Stage',
+          },
+          failure: {
+            anyOf: [
+              { enum: ['Timed Out', 'No Room', 'Unexpected'], type: 'string' },
+              { const: '', type: 'string' },
+            ],
+            title: 'Failure',
+          },
+          contents: {
+            items: { enum: ['Mail', 'Calendars', 'Contacts', 'Filters'], type: 'string' },
+            title: 'Contents',
+            type: 'array',
+          },
+          progress: { title: 'Progress', type: 'integer' },
+          messages_found: { title: 'Messages Found', type: 'integer' },
+          messages_read: { title: 'Messages Read', type: 'integer' },
+          messages: { title: 'Messages', type: 'integer' },
+          events: { title: 'Events', type: 'integer' },
+          contacts: { title: 'Contacts', type: 'integer' },
+          filters: { title: 'Filters', type: 'integer' },
+          items_failed: { title: 'Items Failed', type: 'integer' },
+          size: { title: 'Size', type: 'integer' },
+          is_downloadable: { title: 'Is Downloadable', type: 'boolean' },
+          retries_left: { title: 'Retries Left', type: 'integer' },
+          creation: { title: 'Creation', type: 'string' },
+          completed_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Completed At' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: [
+          'name',
+          'account',
+          'status',
+          'stage',
+          'failure',
+          'contents',
+          'progress',
+          'messages_found',
+          'messages_read',
+          'messages',
+          'events',
+          'contacts',
+          'filters',
+          'items_failed',
+          'size',
+          'is_downloadable',
+          'retries_left',
+          'creation',
+          'completed_at',
+          'expires_at',
+        ],
+        title: 'AccountExport',
+        type: 'object',
+      },
+      'cancel_account_export output',
+    )
+  },
+}
+
+export const operationDownloadAccountExport: Validators<
+  DownloadAccountExportInput,
+  DownloadAccountExportOutput
+> = {
+  validateInput(value: unknown): asserts value is DownloadAccountExportInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        required: ['name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'download_account_export input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is DownloadAccountExportOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }
 
@@ -4038,110 +4274,6 @@ export const operationGetEmailSuggestions: Validators<
   },
 }
 
-export const operationCreateCalendarExport: Validators<
-  CreateCalendarExportInput,
-  CreateCalendarExportOutput
-> = {
-  validateInput(value: unknown): asserts value is CreateCalendarExportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          format: { enum: ['ics', 'jmap'], title: 'Format', type: 'string' },
-          archive_type: {
-            enum: ['.zip', '.tgz', '.tar.gz'],
-            title: 'Archive Type',
-            type: 'string',
-          },
-          sort: { enum: ['Start (ASC)', 'Start (DESC)'], title: 'Sort', type: 'string' },
-          limit: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Limit' },
-          filter: { anyOf: [{ $ref: '#/$defs/CalendarExportFilter' }, { type: 'null' }] },
-        },
-        required: ['account', 'format', 'archive_type', 'sort'],
-        additionalProperties: false,
-        $defs: {
-          CalendarExportFilter: {
-            properties: {
-              title: { title: 'Title', type: 'string' },
-              inCalendar: { title: 'Incalendar', type: 'string' },
-              after: { title: 'After', type: 'string' },
-              before: { title: 'Before', type: 'string' },
-            },
-            title: 'CalendarExportFilter',
-            type: 'object',
-          },
-        },
-      },
-      'create_calendar_export input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CreateCalendarExportOutput {
-    assertSchema(value, { type: 'null' }, 'create_calendar_export output')
-  },
-}
-
-export const operationOngoingCalendarExchange: Validators<
-  OngoingCalendarExchangeInput,
-  OngoingCalendarExchangeOutput
-> = {
-  validateInput(value: unknown): asserts value is OngoingCalendarExchangeInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: { const: 'Calendar Exchange', title: 'Doctype', type: 'string' },
-          fieldname: { const: 'name', title: 'Fieldname', type: 'string' },
-          filters: { $ref: '#/$defs/ExchangeFilters' },
-        },
-        required: ['doctype', 'fieldname', 'filters'],
-        additionalProperties: false,
-        $defs: {
-          ExchangeFilters: {
-            properties: {
-              user: { title: 'User', type: 'string' },
-              account: { title: 'Account', type: 'string' },
-              operation: { const: 'Export', title: 'Operation', type: 'string' },
-              status: {
-                maxItems: 2,
-                minItems: 2,
-                prefixItems: [
-                  { const: 'in', type: 'string' },
-                  { items: { enum: ['Queued', 'In Progress'], type: 'string' }, type: 'array' },
-                ],
-                title: 'Status',
-                type: 'array',
-              },
-            },
-            required: ['user', 'operation', 'status'],
-            title: 'ExchangeFilters',
-            type: 'object',
-          },
-        },
-      },
-      'ongoing_calendar_exchange input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is OngoingCalendarExchangeOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          ExchangeName: {
-            properties: { name: { title: 'Name', type: 'string' } },
-            title: 'ExchangeName',
-            type: 'object',
-          },
-        },
-        anyOf: [{ $ref: '#/$defs/ExchangeName' }, { type: 'null' }],
-      },
-      'ongoing_calendar_exchange output',
-    )
-  },
-}
-
 export const operationAddParticipantIdentity: Validators<
   AddParticipantIdentityInput,
   AddParticipantIdentityOutput
@@ -4927,163 +5059,6 @@ export const operationUpdateVacationResponse: Validators<
   },
   validateOutput(value: unknown): asserts value is UpdateVacationResponseOutput {
     assertSchema(value, { type: 'null' }, 'update_vacation_response output')
-  },
-}
-
-export const operationCreateMailExport: Validators<CreateMailExportInput, CreateMailExportOutput> =
-  {
-    validateInput(value: unknown): asserts value is CreateMailExportInput {
-      assertSchema(
-        value,
-        {
-          type: 'object',
-          properties: {
-            account: { title: 'Account', type: 'string' },
-            format: {
-              enum: ['jmap', 'mbox', 'maildir', 'maildir-nested'],
-              title: 'Format',
-              type: 'string',
-            },
-            archive_type: {
-              enum: ['.zip', '.tgz', '.tar.gz'],
-              title: 'Archive Type',
-              type: 'string',
-            },
-            sort: {
-              enum: ['Received At (ASC)', 'Received At (DESC)'],
-              title: 'Sort',
-              type: 'string',
-            },
-            limit: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Limit' },
-            filter: { anyOf: [{ $ref: '#/$defs/MailFilter' }, { type: 'null' }] },
-          },
-          required: ['account', 'format', 'archive_type', 'sort'],
-          additionalProperties: false,
-          $defs: {
-            MailFilter: {
-              properties: {
-                inMailbox: { title: 'Inmailbox', type: 'string' },
-                after: { title: 'After', type: 'string' },
-                before: { title: 'Before', type: 'string' },
-                hasAttachment: {
-                  anyOf: [{ type: 'string' }, { type: 'boolean' }],
-                  title: 'Hasattachment',
-                },
-                isRead: { anyOf: [{ type: 'string' }, { type: 'boolean' }], title: 'Isread' },
-              },
-              title: 'MailFilter',
-              type: 'object',
-            },
-          },
-        },
-        'create_mail_export input',
-      )
-    },
-    validateOutput(value: unknown): asserts value is CreateMailExportOutput {
-      assertSchema(value, { type: 'null' }, 'create_mail_export output')
-    },
-  }
-
-export const operationCreateContactsExport: Validators<
-  CreateContactsExportInput,
-  CreateContactsExportOutput
-> = {
-  validateInput(value: unknown): asserts value is CreateContactsExportInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          account: { title: 'Account', type: 'string' },
-          format: { enum: ['jmap', 'vcf'], title: 'Format', type: 'string' },
-          archive_type: {
-            enum: ['.zip', '.tgz', '.tar.gz'],
-            title: 'Archive Type',
-            type: 'string',
-          },
-          limit: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Limit' },
-          filter: { anyOf: [{ $ref: '#/$defs/ContactsFilter' }, { type: 'null' }] },
-        },
-        required: ['account', 'format', 'archive_type'],
-        additionalProperties: false,
-        $defs: {
-          ContactsFilter: {
-            properties: {
-              inAddressBook: { title: 'Inaddressbook', type: 'string' },
-              name: { title: 'Name', type: 'string' },
-              email: { title: 'Email', type: 'string' },
-            },
-            title: 'ContactsFilter',
-            type: 'object',
-          },
-        },
-      },
-      'create_contacts_export input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CreateContactsExportOutput {
-    assertSchema(value, { type: 'null' }, 'create_contacts_export output')
-  },
-}
-
-export const operationOngoingExchange: Validators<OngoingExchangeInput, OngoingExchangeOutput> = {
-  validateInput(value: unknown): asserts value is OngoingExchangeInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          doctype: {
-            enum: ['Mail Exchange', 'Contacts Exchange', 'Calendar Exchange'],
-            title: 'Doctype',
-            type: 'string',
-          },
-          fieldname: { const: 'name', title: 'Fieldname', type: 'string' },
-          filters: { $ref: '#/$defs/ExchangeFilters' },
-        },
-        required: ['doctype', 'fieldname', 'filters'],
-        additionalProperties: false,
-        $defs: {
-          ExchangeFilters: {
-            properties: {
-              user: { title: 'User', type: 'string' },
-              account: { title: 'Account', type: 'string' },
-              operation: { const: 'Export', title: 'Operation', type: 'string' },
-              status: {
-                maxItems: 2,
-                minItems: 2,
-                prefixItems: [
-                  { const: 'in', type: 'string' },
-                  { items: { enum: ['Queued', 'In Progress'], type: 'string' }, type: 'array' },
-                ],
-                title: 'Status',
-                type: 'array',
-              },
-            },
-            required: ['user', 'operation', 'status'],
-            title: 'ExchangeFilters',
-            type: 'object',
-          },
-        },
-      },
-      'ongoing_exchange input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is OngoingExchangeOutput {
-    assertSchema(
-      value,
-      {
-        $defs: {
-          ExchangeName: {
-            properties: { name: { title: 'Name', type: 'string' } },
-            title: 'ExchangeName',
-            type: 'object',
-          },
-        },
-        anyOf: [{ $ref: '#/$defs/ExchangeName' }, { type: 'null' }],
-      },
-      'ongoing_exchange output',
-    )
   },
 }
 
@@ -8640,8 +8615,10 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
             properties: {
               name: { title: 'Name', type: 'string' },
               email: { title: 'Email', type: 'string' },
+              unread: { title: 'Unread', type: 'boolean' },
+              first: { title: 'First', type: 'boolean' },
             },
-            required: ['name', 'email'],
+            required: ['name', 'email', 'unread', 'first'],
             title: 'Participant',
             type: 'object',
           },
@@ -9015,8 +8992,10 @@ export const operationGetUnifiedThreads: Validators<
             properties: {
               name: { title: 'Name', type: 'string' },
               email: { title: 'Email', type: 'string' },
+              unread: { title: 'Unread', type: 'boolean' },
+              first: { title: 'First', type: 'boolean' },
             },
-            required: ['name', 'email'],
+            required: ['name', 'email', 'unread', 'first'],
             title: 'Participant',
             type: 'object',
           },
@@ -9993,8 +9972,10 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
             properties: {
               name: { title: 'Name', type: 'string' },
               email: { title: 'Email', type: 'string' },
+              unread: { title: 'Unread', type: 'boolean' },
+              first: { title: 'First', type: 'boolean' },
             },
-            required: ['name', 'email'],
+            required: ['name', 'email', 'unread', 'first'],
             title: 'Participant',
             type: 'object',
           },

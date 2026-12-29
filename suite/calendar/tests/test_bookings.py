@@ -279,6 +279,11 @@ class TestBookings(IntegrationTestCase):
             self.book(utc(1, 9), address="someone@else.example")
         self.assertEqual(len(self.calendar.events), 1)
 
+    def test_a_form_sent_twice_books_once(self):
+        self.make_page()
+        self.assertEqual(self.book(utc(1, 9)), self.book(utc(1, 9)))
+        self.assertEqual(frappe.db.count("Booking", {"booker_email": BOOKER}), 1)
+
     def test_one_email_holds_at_most_two_upcoming_bookings_on_a_page(self):
         self.make_page()
         self.book(utc(1, 9))

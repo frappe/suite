@@ -16,24 +16,36 @@
         <span class="lucide-search text-ink-gray-5 size-4" aria-hidden="true" />
       </template>
     </FormControl>
-    <div v-if="searchFilterChips.length" class="flex flex-wrap items-center gap-1.5">
-      <span
-        v-for="chip in searchFilterChips"
-        :key="chip.key"
-        class="bg-surface-gray-2 hover:bg-surface-gray-3 inline-flex h-7 cursor-pointer items-center gap-1 rounded-4 pl-2 pr-1 text-xs"
-        @click="openSearch"
-      >
-        <span class="max-w-40 truncate">{{ chip.label }}</span>
-        <button
-          class="text-ink-gray-5 hover:text-ink-gray-8 rounded-4 p-1"
-          :aria-label="__('Remove filter')"
-          @click.stop="removeSearchFilter(chip.key)"
+    <div
+      v-if="searchFilterChips.length || hasMultipleAccounts"
+      class="flex items-start gap-2"
+      :class="{ 'max-w-2xl': !showReadingPane }"
+    >
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <SearchAccountMenu />
+        <span
+          v-for="chip in searchFilterChips"
+          :key="chip.key"
+          class="bg-surface-gray-2 hover:bg-surface-gray-3 text-ink-gray-8 inline-flex h-7 cursor-pointer items-center gap-1 rounded-4 pl-2 pr-1 text-sm"
+          @click="openSearch"
         >
-          <span class="lucide-x size-3" aria-hidden="true" />
-        </button>
-      </span>
-
-      <Button variant="ghost" class="text-xs" :label="__('Clear all')" @click="clearSearch" />
+          <span class="max-w-40 truncate">{{ chip.label }}</span>
+          <button
+            class="text-ink-gray-5 hover:text-ink-gray-8 rounded-4 p-1"
+            :aria-label="__('Remove filter')"
+            @click.stop="removeSearchFilter(chip.key)"
+          >
+            <span class="lucide-x size-3" aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+      <Button
+        v-if="searchFilterChips.length"
+        variant="ghost"
+        class="-mr-2 shrink-0 text-sm"
+        :label="__('Clear')"
+        @click="clearSearch"
+      />
     </div>
   </div>
 </template>
@@ -43,10 +55,13 @@ import { Button, FormControl } from 'frappe-ui'
 import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import SearchAccountMenu from '@/apps/mail/components/SearchAccountMenu.vue'
+import { useSearchAccount } from '@/apps/mail/composables/useSearchAccount'
 import { getAttachmentOptions, getReadStatusOptions } from '@/apps/mail/constants'
 import { userStore } from '@/apps/mail/stores/user'
-import type { MailboxData, UserResource } from '@/apps/mail/types'
+import type { UserResource } from '@/apps/mail/types'
 import { hasMailSearchQuery, mailSearchRoute } from '@/apps/mail/utils/composables'
+import { inboxRoute } from '@/apps/mail/utils/unifiedFolders'
 import { useRootStore } from '@/stores/root'
 
 const route = useRoute()
@@ -54,8 +69,9 @@ const router = useRouter()
 const user = inject<UserResource>('$user')
 if (!user) throw new Error('Missing required user provider')
 const store = userStore()
-const { mailboxes } = store
 const root = useRootStore()
+
+const { hasMultipleAccounts, searchesAll, searchedAccount, folders } = useSearchAccount()
 
 const showReadingPane = computed(() => !!user.data?.show_reading_pane)
 
@@ -87,7 +103,7 @@ const searchFilterChips = computed(() => {
     if (!value) continue
     const display =
       key === 'inMailbox'
-        ? (mailboxes.data?.find((m: MailboxData) => m.id === value)?._name ?? String(value))
+        ? (folders.value.find((m) => m.id === value)?._name ?? String(value))
         : String(value)
     chips.push({
       key,
@@ -106,7 +122,7 @@ const searchFilterChips = computed(() => {
 
 const searchWith = (query: Record<string, string>) => {
   if (!hasMailSearchQuery(query)) return exitSearch()
-  router.push(mailSearchRoute(store.accountId, query))
+  router.push(mailSearchRoute(searchedAccount.value, query))
 }
 const removeSearchFilter = (key: string) => {
   const query: Record<string, string> = {}
@@ -117,11 +133,12 @@ const removeSearchFilter = (key: string) => {
   delete query[key]
   searchWith(query)
 }
-const clearSearch = () => searchWith(searchQuery.value ? { text: searchQuery.value } : {})
+const clearSearch = () =>
+  searchWith({
+    ...(searchQuery.value && { text: searchQuery.value }),
+    ...(searchesAll.value && { all_accounts: '1' }),
+  })
 
 const exitSearch = () =>
-  router.push({
-    name: 'mail-mailbox',
-    params: { accountId: store.accountId, mailbox: store.mailboxIds.inbox },
-  })
+  router.push(inboxRoute(store.accountId, store.userResource.data?.accounts?.length))
 </script>

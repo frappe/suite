@@ -49,6 +49,11 @@ const store = reactive({
     snoozed: '',
   },
 })
+const viewed = fromPartial<Parameters<typeof useThreadActions>[0]['scope']>({
+  accountId: computed(() => store.accountId),
+  mailboxes: computed(() => store.mailboxes),
+  mailboxIds: computed(() => store.mailboxIds),
+})
 const fetcher = vi.fn<typeof fetch>()
 const feedback = vi.fn()
 let engine: ReturnType<typeof createApiClient>
@@ -77,6 +82,7 @@ afterEach(() => {
 it('stars reading-pane messages in the current account and permits retry after refusal', async () => {
   const actions = scope.run(() =>
     useThreadActions({
+      scope: viewed,
       rows: computed(() => []),
       mailbox: computed(() => 'inbox'),
       threadID: computed(() => 'thread'),
@@ -132,6 +138,7 @@ it('undoes an unsnooze by its token, which has the conversation wait again for i
   store.mailboxIds.snoozed = 'snoozed'
   const actions = scope.run(() =>
     useThreadActions({
+      scope: viewed,
       rows: computed(() => [fromPartial<Thread>(snoozed)]),
       mailbox: computed(() => 'snoozed'),
       threadID: computed(() => undefined),
@@ -168,6 +175,7 @@ it('discarding a reply draft from the list holds only the draft, not the mail it
   const conversation = { thread_id: 't1', draft_ids: ['reply'], message_count: 2 }
   const actions = scope.run(() =>
     useThreadActions({
+      scope: viewed,
       rows: computed(() =>
         fromPartial<Parameters<typeof useThreadActions>[0]['rows']['value']>([conversation]),
       ),
@@ -199,6 +207,7 @@ const archiveFrom = (mailbox: string, restoreThreadsToList = vi.fn()) => {
   }
   return scope.run(() =>
     useThreadActions({
+      scope: viewed,
       rows: computed(() => [fromPartial<Thread>(conversation)]),
       mailbox: computed(() => mailbox),
       threadID: computed(() => undefined),
@@ -290,6 +299,7 @@ it('moves a conversation whose row has already left the list', async () => {
   mocks.mutation.mockResolvedValue(acted(true))
   const actions = scope.run(() =>
     useThreadActions({
+      scope: viewed,
       rows: computed(() => rows.value),
       mailbox: computed(() => 'inbox'),
       threadID: computed(() => undefined),
@@ -353,6 +363,7 @@ it('acts on the message a search found, not on the newer mail of its conversatio
   })
   const actions = scope.run(() =>
     useThreadActions({
+      scope: viewed,
       rows: computed(() => [row]),
       mailbox: computed(() => 'search'),
       threadID: computed(() => undefined),

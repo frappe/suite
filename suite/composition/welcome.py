@@ -48,8 +48,14 @@ def needs_welcome(user: str) -> bool:
     return bool(frappe.defaults.get_user_default(NEEDS_WELCOME, user))
 
 
+def _hold(user: str) -> None:
+    """Take `user`'s row, so that a repeat of this request waits for the first and finds it done."""
+    frappe.db.get_value("User", user, "name", for_update=True)
+
+
 def complete_welcome(user: str) -> None:
     """End the session user's welcome, give them the welcome document and add them to the stand-up."""
+    _hold(user)
     frappe.defaults.clear_user_default(NEEDS_WELCOME, user)
     give_starter_files(user, admin=False)
     _join_team_standup(user)
@@ -57,6 +63,7 @@ def complete_welcome(user: str) -> None:
 
 def finish_site_setup(user: str) -> None:
     """End the first Admin's site wizard: it was their welcome, so they never walk the shorter one."""
+    _hold(user)
     frappe.defaults.clear_user_default(NEEDS_WELCOME, user)
     give_starter_files(user, admin=True)
 
@@ -75,7 +82,8 @@ def hide_get_started(user: str, hidden: bool) -> None:
 
 def give_starter_files(user: str, *, admin: bool) -> None:
     """Put the starter files in `user`'s Drive once, as `user`, and add them to their Recent."""
-    if frappe.defaults.get_user_default(HAS_STARTER_FILES, user):
+    given = {"parent": user, "defkey": HAS_STARTER_FILES}
+    if frappe.db.get_value("DefaultValue", given, "defvalue", for_update=True):
         return
     root = drive.personal_root_for(user)
     if root is None:

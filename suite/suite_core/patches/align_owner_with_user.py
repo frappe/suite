@@ -1,9 +1,6 @@
 import frappe
 
 OWNER_FROM_USER_DOCTYPES = (
-    "Calendar Exchange",
-    "Contacts Exchange",
-    "Mail Exchange",
     "Mail Queue",
     "Mail Signature",
     "User Account",

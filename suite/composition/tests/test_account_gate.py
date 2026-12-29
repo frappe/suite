@@ -87,7 +87,7 @@ class TestFailedSetupGate(UnitTestCase):
             "Address Book": "Mail",
             "JMAP Account": "Mail",
             "Mail Message": "Mail",
-            "Mail Exchange": "Mail",
+            "Account Export": "Mail",
             "Mail Signature": "Mail",
             "Mail Settings": "Mail",
             "Mail Sync History": "Mail",
@@ -99,7 +99,6 @@ class TestFailedSetupGate(UnitTestCase):
             "Calendar": "Calendar",
             "Calendar Event": "Calendar",
             "Booking Page": "Calendar",
-            "Calendar Exchange": "Calendar",
             "Meet Room": "Meet",
             "Drive Node": "Drive",
             "Writer Document": "Writer",
@@ -124,17 +123,17 @@ class TestFailedSetupGate(UnitTestCase):
             (
                 "/api/v2/method/run_doc_method",
                 "POST",
-                {"document": '{"doctype": "Mail Exchange", "name": "ex1"}', "method": "cancel_exchange"},
+                {"document": '{"doctype": "Account Export", "name": "ex1"}', "method": "cancel"},
             ),
             (
                 "/api/method/run_doc_method",
                 "POST",
-                {"dt": "Mail Exchange", "dn": "ex1", "method": "cancel_exchange"},
+                {"dt": "Account Export", "dn": "ex1", "method": "cancel"},
             ),
             (
                 "/api/method/frappe.client.get_value",
                 "POST",
-                {"doctype": "Calendar Exchange", "filters": {}},
+                {"doctype": "Calendar Event", "filters": {}},
             ),
             (
                 "/api/v2/method/bulk_delete",

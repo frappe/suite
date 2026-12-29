@@ -7,8 +7,6 @@ from frappe import _
 
 from suite.composition.http import Route
 from suite.mail.api.account import (
-    create_contacts_export,
-    create_mail_export,
     get_calendar_client_config,
     get_identities,
     get_mail_client_config,
@@ -193,6 +191,24 @@ from suite.mail.doctype.vacation_response.vacation_response import (
     get_vacation_response,
     update_vacation_response,
 )
+from suite.mail.http.account_exports import ROUTES as ACCOUNT_EXPORT_ROUTES
+from suite.mail.http.account_exports import (
+    cancel_account_export,
+    download_account_export,
+    get_account_export_history,
+    get_account_exports,
+    start_account_export,
+)
+from suite.mail.http.account_imports import ROUTES as ACCOUNT_IMPORT_ROUTES
+from suite.mail.http.account_imports import (
+    cancel_account_import,
+    get_account_import_history,
+    get_account_imports,
+    open_account_import_upload,
+    resume_account_import,
+    start_account_import,
+    upload_account_import_chunk,
+)
 from suite.mail.http.admin import CONTRACT_ROUTES as ADMIN_CONTRACT_ROUTES
 from suite.mail.http.admin_actions import CONTRACT_ROUTES as ADMIN_ACTION_CONTRACT_ROUTES
 from suite.mail.http.auth import CONTRACT_ROUTES as AUTH_CONTRACT_ROUTES
@@ -215,17 +231,12 @@ from suite.mail.http.calendar import CONTRACT_ROUTES as CALENDAR_CONTRACT_ROUTES
 from suite.mail.http.calendar import (
     add_participant_identity,
     bulk_delete,
-    create_calendar_export,
-    get_value,
     update_participant_identity,
 )
 from suite.mail.http.contacts import CONTRACT_ROUTES as CONTACT_CONTRACT_ROUTES
 from suite.mail.http.contacts import ROUTES as CONTACT_ROUTES
 from suite.mail.http.contacts import book, contact, update_book, update_contact
 from suite.mail.http.credentials import CONTRACT_ROUTES as CREDENTIAL_CONTRACT_ROUTES
-from suite.mail.http.exchanges import CONTRACT_ROUTES as EXCHANGE_CONTRACT_ROUTES
-from suite.mail.http.exchanges import ROUTES as EXCHANGE_ROUTES
-from suite.mail.http.exchanges import exchange, exchange_attachment, exchange_list
 from suite.mail.http.identities import CONTRACT_ROUTES as IDENTITY_CONTRACT_ROUTES
 from suite.mail.http.identities import ROUTES as IDENTITY_ROUTES
 from suite.mail.http.identities import (
@@ -252,16 +263,6 @@ from suite.mail.http.preferences import (
     update_credentials,
     update_preferences,
     update_regional_preferences,
-)
-from suite.mail.http.provider_imports import ROUTES as PROVIDER_IMPORT_ROUTES
-from suite.mail.http.provider_imports import (
-    cancel_provider_import,
-    get_provider_import_history,
-    get_provider_imports,
-    open_provider_import_upload,
-    resume_provider_import,
-    start_provider_import,
-    upload_provider_import_chunk,
 )
 from suite.mail.http.push import CONTRACT_ROUTES as PUSH_CONTRACT_ROUTES
 from suite.mail.http.push import ROUTES as PUSH_ROUTES
@@ -623,16 +624,13 @@ CONTRACT_ROUTES += (
 CONTRACT_ROUTES += SETTINGS_CONTRACT_ROUTES
 
 
-ROUTES += EXCHANGE_ROUTES
-CONTRACT_ROUTES += EXCHANGE_CONTRACT_ROUTES
-
-
 ROUTES += PREFERENCE_ROUTES
 
 
 CONTRACT_ROUTES += ADMIN_ACTION_CONTRACT_ROUTES
 CONTRACT_ROUTES += CREDENTIAL_CONTRACT_ROUTES
-ROUTES += PROVIDER_IMPORT_ROUTES
+ROUTES += ACCOUNT_IMPORT_ROUTES
+ROUTES += ACCOUNT_EXPORT_ROUTES
 
 
 ROUTES += IDENTITY_ROUTES

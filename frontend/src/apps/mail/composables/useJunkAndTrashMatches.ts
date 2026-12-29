@@ -23,7 +23,7 @@ export function useJunkAndTrashMatches(search: {
   const counted = useQuery(api.mail.messages.junkAndTrashCount, () => {
     if (!search.asked()) return false
     const filter = search.filter()
-    if (filter.inMailbox && !search.allAccounts()) return false
+    if (filter.inMailbox) return false
     return { account: search.account(), filter, all_accounts: search.allAccounts() }
   })
   const leftOut = computed(() => (search.asked() ? (counted.data ?? null) : null))

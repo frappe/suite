@@ -67,27 +67,21 @@ describe('mail route matching', () => {
 
   it('the history links in settings open the one page for imports and exports', () => {
     const router = makeRouter()
-    for (const link of [
-      '/mail/imports-exports?tab=import',
-      '/mail/imports-exports?tab=export&kind=mail',
-    ])
+    for (const link of ['/mail/imports-exports?tab=import', '/mail/imports-exports?tab=export'])
       expect(router.resolve(link).name, link).toBe('mail-imports-exports')
   })
 
-  it('each old exchange list opens the exports of its kind on the new page', () => {
+  it('a link to an old exchange or its list opens the exports', () => {
     const router = makeRouter()
-    for (const [path, kind] of [
-      ['/mail/mail-exchanges', 'mail'],
-      ['/mail/contacts-exchanges?operation=Export', 'contacts'],
-      ['/mail/calendar-exchanges', 'calendar'],
+    for (const path of [
+      '/mail/mail-exchanges',
+      '/mail/mail-exchanges/MEX-1',
+      '/mail/contacts-exchanges?operation=Export',
+      '/mail/calendar-exchanges/CEX-1',
     ]) {
       const landed = resolveFollowingRedirect(router, path)
-      expect([landed.name, landed.query], path).toEqual([
-        'mail-imports-exports',
-        { tab: 'export', kind },
-      ])
+      expect([landed.name, landed.query], path).toEqual(['mail-imports-exports', { tab: 'export' }])
     }
-    expect(router.resolve('/mail/mail-exchanges/MEX-1').name).toBe('mail-exchange')
   })
 
   it('account-scoped routes still resolve', () => {

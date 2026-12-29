@@ -190,8 +190,15 @@ def ensure_grace_started(user: str, *, policy: PolicyMode | None = None) -> date
     if existing:
         return get_datetime(existing)
 
+    lock_account(user)
+    factor = frappe.db.get_value(
+        "Suite Security Factor", user, ["name", "grace_started_at"], as_dict=True, for_update=True
+    )
+    if factor and factor.grace_started_at:
+        return get_datetime(factor.grace_started_at)
+
     started = now_datetime()
-    if frappe.db.exists("Suite Security Factor", user):
+    if factor:
         frappe.db.set_value("Suite Security Factor", user, "grace_started_at", started)
     else:
         doc = frappe.get_doc(

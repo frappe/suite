@@ -2,13 +2,12 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.doctype.user_settings.test_user_settings import make_user
 
-EXCHANGE_DOCTYPES = ("Mail Exchange", "Contacts Exchange", "Calendar Exchange")
-USER_DOCTYPES = (*EXCHANGE_DOCTYPES, "Mail Signature", "User Settings", "User Account")
+USER_DOCTYPES = ("Mail Signature", "User Settings", "User Account")
+TRANSFER_DOCTYPES = ("Account Import", "Account Export")
 ACCOUNT_DOCTYPES = (
     "JMAP Account",
     "Mailbox Settings",
@@ -53,22 +52,6 @@ def account_record(doctype: str, account: str) -> str:
     return insert(doctype, **({"name": account} if doctype == "Vacation Response" else {}), **fields)
 
 
-def attach_archive(doctype: str, name: str) -> str:
-    file = frappe.new_doc("File")
-    file.update(
-        {
-            "name": frappe.generate_hash(),
-            "is_private": 1,
-            "file_name": f"{name}.zip",
-            "file_url": f"/private/files/{name}.zip",
-            "attached_to_doctype": doctype,
-            "attached_to_name": name,
-        }
-    )
-    file.db_insert()
-    return file.file_url
-
-
 class RecordRank(IntegrationTestCase):
     def setUp(self):
         self.admin = make_user("admin", "Suite Admin")
@@ -86,6 +69,26 @@ class RecordRank(IntegrationTestCase):
                     suite_admin_members_readable=doctype != "User Settings",
                     suite_admin_members_listed=doctype != "User Settings",
                 )
+
+    def test_a_system_manager_reaches_no_import_or_export_of_someone_who_outranks_them(self):
+        for doctype in TRANSFER_DOCTYPES:
+            with self.subTest(doctype=doctype):
+                members = insert(doctype, user=self.member, status="Completed")
+                technicals = insert(doctype, user=self.technical, status="Completed")
+                administrators = insert(doctype, user="Administrator", status="Completed")
+
+                with self.acting_as(self.technical):
+                    self.assertTrue(frappe.has_permission(doctype, "read", doc=members))
+                    self.assertTrue(frappe.has_permission(doctype, "read", doc=technicals))
+                    self.assertFalse(frappe.has_permission(doctype, "read", doc=administrators))
+                    for_administrator = frappe.new_doc(doctype).update({"user": "Administrator"})
+                    self.assertFalse(frappe.has_permission(doctype, "create", doc=for_administrator))
+                    listed = set(frappe.get_list(doctype, pluck="name"))
+                    self.assertLessEqual({members, technicals}, listed)
+                    self.assertNotIn(administrators, listed)
+
+                with self.acting_as("Administrator"):
+                    self.assertTrue(frappe.has_permission(doctype, "read", doc=administrators))
 
     def test_a_user_sees_account_records_of_their_rank_and_below_only(self):
         members = account_of(self.member)
@@ -124,15 +127,6 @@ class RecordRank(IntegrationTestCase):
                         self.assertEqual(frappe.has_permission(doctype, "read", doc=record), opens)
                         if frappe.has_permission(doctype, "read"):
                             self.assertEqual(record in frappe.get_list(doctype, pluck="name"), opens)
-
-    def test_an_exchange_archive_follows_its_exchange(self):
-        for doctype in EXCHANGE_DOCTYPES:
-            with self.subTest(doctype=doctype):
-                members = attach_archive(doctype, user_record(doctype, self.member))
-                technicals = attach_archive(doctype, user_record(doctype, self.technical))
-                with self.set_user(self.admin):
-                    self.assertIsNotNone(find_file_by_url(members))
-                    self.assertIsNone(find_file_by_url(technicals))
 
     def assert_ranked(
         self,

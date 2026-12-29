@@ -184,6 +184,7 @@ def create(parent: str, title: str, sheets: object, key: object = None) -> tuple
     created = CREATED_KEY.format(key=sid)
     try:
         with filelock(create_lock(sid), timeout=TURN_WAIT_S):
+            read_anew()
             if found := frappe.cache.get_value(created):
                 return found[0], found[1]
 
@@ -320,6 +321,11 @@ def turn_lock(node: str) -> str:
     return striped(TURN_LOCK, node)
 
 
+def read_anew() -> None:
+    """Let the reads after a wait see what the write waited for saved, not the database as it was before the wait."""
+    frappe.db.commit()
+
+
 def create_lock(sid: str) -> str:
     """Name the lock a create with the key that `sid` names holds while it runs."""
     return striped(CREATE_LOCK, sid)
@@ -366,6 +372,7 @@ def in_turn(
     rev."""
     try:
         with filelock(turn_lock(node), timeout=TURN_WAIT_S):
+            read_anew()
             return push(node, write, base_rev=base_rev, undo=undo, key=key, timeout_s=timeout_s)
     except LockTimeoutError:
         raise WriteBusy(

@@ -95,6 +95,8 @@ class TestResetPassword(SuiteCloudTestCase):
 
     def test_a_reset_request_answers_the_same_for_an_unknown_address(self) -> None:
         self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
+        self.enterContext(patch.dict(frappe.local.conf, {"host_name": None, "hostname": None}))
+        set_request(path="/random", headers={"Host": "elsewhere.example"})
 
         sent_before = len(self.fake.emails)
 
@@ -106,6 +108,7 @@ class TestResetPassword(SuiteCloudTestCase):
         self.assertEqual(
             [email["recipient"] for email in self.fake.emails[sent_before:]], ["reset-member@backup.test"]
         )
+        self.assertNotIn("elsewhere.example", self.fake.emails[-1]["params"]["link"])
 
     def test_a_reset_request_for_a_reused_address_reaches_its_current_holder(self) -> None:
         self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))

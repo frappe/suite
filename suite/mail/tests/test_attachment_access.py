@@ -70,6 +70,18 @@ class TestAttachmentAccess(IntegrationTestCase):
         self.assertEqual(send(UPLOADER, b"MINE", 1).get_content(), b"mineMINE")
         self.assertEqual(send(OTHER, b"THEM", 1).get_content(), b"themTHEM")
 
+    def test_a_file_sent_whole_leaves_a_same_named_upload_in_chunks_alone(self):
+        def send(half: bytes, chunk_index: int):
+            chunk = {"chunk_index": str(chunk_index), "chunk_byte_offset": str(4 * chunk_index)}
+            with upload_request(half, "plan.txt", total_chunk_count="2", total_file_size="8", **chunk):
+                return upload_file()
+
+        send(b"mine", 0)
+        with upload_request(b"whole", "plan.txt"):
+            self.assertEqual(upload_file().get_content(), b"whole")
+
+        self.assertEqual(send(b"MINE", 1).get_content(), b"mineMINE")
+
     def test_someone_without_desk_access_cannot_upload_a_web_page(self):
         visitor = frappe.get_doc(
             doctype="User",

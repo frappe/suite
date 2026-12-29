@@ -10,7 +10,7 @@ from frappe.utils import validate_email_address
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
-from suite.mail import provider_import
+from suite.mail import account_export, account_import
 from suite.mail.directory import (
     get_active_domain_names,
     issue_suite_login,
@@ -35,9 +35,6 @@ LOCAL_ACCOUNT_DOCTYPES = (
     "Mail Queue",
     "Mailbox Settings",
     "Mail Sync History",
-    "Mail Exchange",
-    "Contacts Exchange",
-    "Calendar Exchange",
     "User Account",
 )
 
@@ -122,8 +119,8 @@ def recreate(user: str, address: str) -> dict:
     validate_email_address(address, throw=True)
     if address.rsplit("@", 1)[-1] not in get_active_domain_names():
         frappe.throw(_("Choose a verified, enabled business domain"))
-    current = read(user)
-    settings = frappe.db.get_value("User Settings", {"user": user}, "username")
+    current = read(user, for_update=True)
+    settings = frappe.db.get_value("User Settings", {"user": user}, "username", for_update=True)
     if settings and current.get("status") != "Setup failed":
         frappe.throw(_("Delete the retained Mail account before recreating it"))
     if current.get("status") == "Deletion failed":
@@ -273,7 +270,8 @@ def forget_local_account(user: str) -> None:
             continue
         for doctype in LOCAL_ACCOUNT_DOCTYPES:
             frappe.db.delete(doctype, {"account": account})
-        provider_import.forget_account(account)
+        account_import.forget_account(account)
+        account_export.forget_account(account)
         frappe.delete_doc("JMAP Account", account, ignore_permissions=True, delete_permanently=True)
         for base_path in (get_data_base_path(), get_blob_base_path(), get_search_base_path()):
             destroy_namespace(base_path, get_account_namespace(account))

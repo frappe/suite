@@ -32,6 +32,8 @@ export interface ThreadParticipant {
   name: string
   email: string
   is_self: boolean
+  unread?: boolean
+  first?: boolean
 }
 export interface Mailbox {
   mailbox: string

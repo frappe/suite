@@ -56,5 +56,5 @@ stalwart-cli
 /e2e/ui-states/out/
 /e2e/ui-states/.runs/
 
-# Vandelay, the program provider imports run: fetched at install, never committed
+# Vandelay, the program account imports run: fetched at install, never committed
 /bin/

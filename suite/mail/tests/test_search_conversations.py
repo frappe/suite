@@ -105,3 +105,53 @@ class TestSearchLeavesJunkAndTrashOut(UnitTestCase):
             [{"text": "numbers"}, {"inMailbox": "trash"}],
         )
         self.assertEqual(self.searched({"text": "numbers"}, junk_and_trash=True), [{"text": "numbers"}])
+
+
+ACCOUNTS = {
+    "work": [
+        {"id": "w1", "name": "Junk", "role": "junk"},
+        {"id": "w2", "name": "Client Work", "isSubscribed": True},
+        {"id": "w3", "name": "client-work", "isSubscribed": True},
+    ],
+    "home": [{"id": "h1", "name": "Spam", "role": "junk"}],
+}
+
+
+class TestSearchAFolderInEveryAccount(UnitTestCase):
+    def searched(self, folder: str) -> dict[str, list[dict]]:
+        asked = {}
+
+        def search_threads(account, filter, start, limit):
+            asked[account] = filter["conditions"]
+            return [], 1
+
+        def by_role(account, role):
+            return next((m["id"] for m in ACCOUNTS[account] if m.get("role") == role), None)
+
+        accounts = [{"name": name, "_name": name} for name in ACCOUNTS]
+        with (
+            patch.object(mail, "get_user_jmap_accounts", return_value=accounts),
+            patch.object(mail, "get_cached_mailboxes", side_effect=ACCOUNTS.get),
+            patch.object(mail, "get_mailbox_id_by_role", side_effect=by_role),
+            patch.object(mail, "search_threads", side_effect=search_threads),
+        ):
+            result = mail.search_mails("work", {"text": "numbers", "inMailbox": folder}, all_accounts=True)
+        self.assertEqual(result["total"], len(asked))
+        return asked
+
+    def test_each_account_is_searched_in_its_own_folder_whatever_it_calls_it(self):
+        self.assertEqual(
+            self.searched("junk"),
+            {
+                "work": [{"text": "numbers"}, {"inMailbox": "w1"}],
+                "home": [{"text": "numbers"}, {"inMailbox": "h1"}],
+            },
+        )
+
+    def test_an_account_without_the_folder_is_left_out(self):
+        [(account, conditions)] = self.searched("client-work").items()
+        self.assertEqual(account, "work")
+        self.assertEqual(
+            conditions[-1],
+            {"operator": "OR", "conditions": [{"inMailbox": "w2"}, {"inMailbox": "w3"}]},
+        )

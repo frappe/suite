@@ -45,6 +45,22 @@ class TestSignupSettings(IntegrationTestCase):
                 "someone@backup.test",
             )
 
+    def test_a_visitor_cannot_take_a_name_the_domain_itself_uses(self) -> None:
+        with self.change_settings("Suite Settings", allow_signup=1, signup_domains="example.test"):
+            with self.set_user("Guest"):
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    "username is reserved",
+                    signup,
+                    "PostMaster",
+                    "example.test",
+                    "someone@backup.test",
+                )
+
+        invited = frappe.new_doc("Mail Account Request")
+        invited.update({"account": "support@example.test", "invited_by": "Administrator"})
+        invited.validate_account()
+
     def test_a_domain_that_is_not_the_sites_cannot_be_opened_for_signup(self) -> None:
         settings = frappe.get_doc("Suite Settings")
         settings.allow_signup = 1

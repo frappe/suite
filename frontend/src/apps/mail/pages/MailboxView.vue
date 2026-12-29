@@ -20,7 +20,7 @@
       />
     </div>
     <div class="flex h-12 shrink-0 items-center py-2.5">
-      <HeaderActions view-menu :inbox="mailbox === store.mailboxIds.inbox" />
+      <HeaderActions view-menu :inbox="mailbox === mailboxIds.inbox" />
     </div>
   </PageHeader>
 
@@ -71,9 +71,7 @@
                     :empty-folder="showDeleteBanner ? __('Empty {0}', [mailboxName]) : undefined"
                     :empty="listState === 'empty'"
                     :target="{ account: accountId, mailbox }"
-                    :inbox="
-                      mailbox === store.mailboxIds.inbox && (!inboxTab || inboxTab === 'primary')
-                    "
+                    :inbox="mailbox === mailboxIds.inbox && (!inboxTab || inboxTab === 'primary')"
                     @empty-folder="showEmptyMailbox = true"
                   />
                 </div>
@@ -204,7 +202,7 @@
                 <template v-for="row in groupedRows[key]" :key="row.key">
                   <StackListItem
                     v-if="row.type === 'stack'"
-                    :drafts="mailbox === store.mailboxIds.drafts"
+                    :drafts="mailbox === mailboxIds.drafts"
                     :unarchive="true"
                     :threads="row.threads"
                     :expanded="row.expanded"
@@ -229,20 +227,18 @@
                   <MailListItem
                     v-else
                     :mailbox
-                    :drafts="mailbox === store.mailboxIds.drafts"
+                    :drafts="mailbox === mailboxIds.drafts"
                     :unarchive="!isAllAccountsSearch"
                     :mail="row.thread"
-                    :account-id="isAllAccountsSearch ? row.thread.account : undefined"
+                    :account-id="mailbox === 'search' ? row.thread.account : undefined"
                     :account-label="
-                      isAllAccountsSearch ? shortAccountLabel(row.thread.account_name) : undefined
+                      isAllAccountsSearch ? store.accountLabel(row.thread.account_name) : undefined
                     "
                     :selectable="!isAllAccountsSearch"
                     :selection-mode="mobileSelectionMode"
                     :is-selected="selections.includes(row.thread.thread_id)"
                     :hide-sender="row.inStack"
-                    :draggable="
-                      !isMobile && !isAllAccountsSearch && mailbox !== store.mailboxIds.drafts
-                    "
+                    :draggable="!isMobile && !isAllAccountsSearch && mailbox !== mailboxIds.drafts"
                     :screened="screener.active.value && screener.isScreened(row.thread)"
                     :pinnable="pinnable"
                     :class="rowClasses(row)"
@@ -323,6 +319,7 @@
           v-for="pane in threadPanes"
           :key="pane.key"
           :ref="holdThreadPane(pane)"
+          :account="viewedAccount"
           :swipe="threadSwipe"
           :beside="pane.beside"
           :mailbox
@@ -330,6 +327,9 @@
           :threads="threadIDs"
           :threads-loading="listState === 'loading'"
           :listed="pane.row"
+          :account-address="
+            isAllAccountsSearch ? store.accountAddress(pane.row?.account_name) : undefined
+          "
           :land-on="mailbox === 'search' ? pane.row?.match_id : undefined"
           :can-go-next="canGoNext"
           :returned="!!pane.row?.returned"
@@ -345,7 +345,7 @@
           @set-flagged="(ids: string[], flagged: boolean) => setFlaggedSubmit({ ids, flagged })"
           @set-pinned="
             (ids: string[], pinned: boolean, folder: string) =>
-              pinMails(store.accountId, ids, pinned, folder)
+              pinMails(viewedAccount, ids, pinned, folder)
           "
           @snooze-thread="(until: string) => snoozeTo([threadID!], until)"
           @unsnooze-thread="unsnoozeThreads([threadID!])"
@@ -476,6 +476,7 @@ import {
   raiseToast,
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
+import { provideAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   isSearchFilterKey,
   mailSearchEmptyState,
@@ -502,6 +503,7 @@ import {
 } from '@/apps/mail/utils/listNavigation'
 import { commonMailboxIds } from '@/apps/mail/utils/mailboxTargets'
 import { isLeavingList, isLocked, lockedHereFor, onRunSettled } from '@/apps/mail/utils/runningActs'
+import { movedSearchFolder } from '@/apps/mail/utils/searchFolders'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices } from '@/apps/mail/utils/snoozeTimes'
 import { threadRow } from '@/apps/mail/utils/threadRows'
@@ -531,7 +533,17 @@ const { listReloadRequest, rowReloadRequest } = useListReload()
 const { dropViewUndo } = useUndo()
 const socket = useMailSocket()
 const store = userStore()
-const { mailboxes } = store
+const scope = provideAccountScope(() =>
+  mailbox === 'search' && store.userResource.data?.accounts?.some(({ id }) => id === accountId)
+    ? accountId
+    : undefined,
+)
+const { accountId: viewedAccount, mailboxes, mailboxIds } = scope
+const refreshCounts = () =>
+  Promise.all([
+    store.refreshCounts(),
+    viewedAccount.value !== store.accountId && mailboxes.value.refetch().catch(() => {}),
+  ])
 
 const showReadingPane = useReadingPane()
 
@@ -563,12 +575,12 @@ hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelect
 const listTop = ref<HTMLElement | null>(null)
 
 const stackingEnabled = computed(
-  () => !['search', 'starred', store.mailboxIds.sent, store.mailboxIds.drafts].includes(mailbox),
+  () => !['search', 'starred', mailboxIds.value.sent, mailboxIds.value.drafts].includes(mailbox),
 )
 
 const screener = useScreener()
 
-const pinnable = computed(() => takesPins(mailboxes.data?.find((m) => m.id === mailbox)))
+const pinnable = computed(() => takesPins(mailboxes.value.data?.find((m) => m.id === mailbox)))
 
 const {
   headersVisible,
@@ -705,20 +717,20 @@ const handleEscape = (e: KeyboardEvent) => {
 }
 const handleThreadActions = (e: KeyboardEvent, key: string) => {
   const thread_ids = (selections.value.length ? selections.value : [threadID!]).filter(
-    (id) => !lockedKeys.value.has(id) && !lockedHereFor(store.accountId, id),
+    (id) => !lockedKeys.value.has(id) && !lockedHereFor(viewedAccount.value, id),
   )
   if (!thread_ids.length) return
 
   if (key === (isMac ? 'backspace' : 'delete')) {
     e.preventDefault()
-    if (e.shiftKey || mailbox === store.mailboxIds.trash || mailbox === store.mailboxIds.drafts)
+    if (e.shiftKey || mailbox === mailboxIds.value.trash || mailbox === mailboxIds.value.drafts)
       return junkOrDeleteThreads(thread_ids, false)
     return handleMoveThreads({
-      [store.mailboxIds.trash]: thread_ids,
+      [mailboxIds.value.trash]: thread_ids,
     })
   }
 
-  if (mailbox === store.mailboxIds.drafts) return
+  if (mailbox === mailboxIds.value.drafts) return
 
   if (key === 'u') {
     e.preventDefault()
@@ -766,15 +778,15 @@ const handleArrowNavigation = (e: KeyboardEvent, key: string) => {
 const selectActions = buildSelectActions(
   () => selectedRows.value,
   () => ({
-    archive: mailbox === store.mailboxIds.archive,
-    trash: mailbox === store.mailboxIds.trash,
-    drafts: mailbox === store.mailboxIds.drafts,
+    archive: mailbox === mailboxIds.value.archive,
+    trash: mailbox === mailboxIds.value.trash,
+    drafts: mailbox === mailboxIds.value.drafts,
     pinnable: pinnable.value,
-    snoozable: canSnooze.value && mailbox !== store.mailboxIds.snoozed,
-    snoozed: !!mailbox && mailbox === store.mailboxIds.snoozed,
-    sent: store.mailboxIds.sent,
-    archiveId: store.mailboxIds.archive,
-    inboxId: store.mailboxIds.inbox,
+    snoozable: canSnooze.value && mailbox !== mailboxIds.value.snoozed,
+    snoozed: !!mailbox && mailbox === mailboxIds.value.snoozed,
+    sent: mailboxIds.value.sent,
+    archiveId: mailboxIds.value.archive,
+    inboxId: mailboxIds.value.inbox,
   }),
   {
     star: () => setFlaggedByThreadIDs(selections.value, true),
@@ -783,7 +795,7 @@ const selectActions = buildSelectActions(
     unarchive: () => handleUnarchiveThreads(selections.value),
     junk: () => junkOrDeleteThreads(selections.value, true),
     notJunk: () => handleSetSpamStatus({ 0: selections.value }),
-    trash: () => handleMoveThreads({ [store.mailboxIds.trash]: selections.value }),
+    trash: () => handleMoveThreads({ [mailboxIds.value.trash]: selections.value }),
     delete: () => junkOrDeleteThreads(selections.value, false),
     read: () => handleSetSeen({ 1: selections.value }),
     unread: () => handleSetSeen({ 0: selections.value }),
@@ -813,7 +825,7 @@ const selectActions = buildSelectActions(
 )
 
 const canSnooze = computed(() =>
-  [store.mailboxIds.inbox, store.mailboxIds.archive, store.mailboxIds.snoozed].includes(mailbox),
+  [mailboxIds.value.inbox, mailboxIds.value.archive, mailboxIds.value.snoozed].includes(mailbox),
 )
 const showSnooze = ref(false)
 const pickingSnooze = ref(false)
@@ -845,12 +857,9 @@ const pinSelected = (pinned: boolean) => {
 }
 
 const refillPending = ref(false)
-const mailboxObj = computed(() => mailboxes.data?.find((m) => m.id === mailbox))
+const mailboxObj = computed(() => mailboxes.value.data?.find((m) => m.id === mailbox))
 
 const isAllAccountsSearch = computed(() => mailbox === 'search' && route.query.all_accounts != null)
-
-const shortAccountLabel = (name?: string | null) =>
-  name ? (store.accountShortNames[name] ?? name) : undefined
 
 const { hasSearchQuery } = useMobileSearch()
 
@@ -870,20 +879,24 @@ const searchedText = computed(() =>
 const searchFilterCount = computed(() => Object.keys(route.query).filter(isSearchFilterKey).length)
 const removeSearchFilters = () =>
   router.replace(
-    mailSearchRoute(store.accountId, {
+    mailSearchRoute(viewedAccount.value, {
       ...(searchedText.value && { text: searchedText.value }),
       ...(isAllAccountsSearch.value && { all_accounts: '1' }),
     }),
   )
 const searchAllAccounts = () => {
-  const { inMailbox: _folder, ...query } = route.query
-  void router.replace({ query: { ...query, all_accounts: '1' } })
+  const { inMailbox, ...query } = route.query
+  const folder =
+    typeof inMailbox === 'string' && movedSearchFolder(inMailbox, true, mailboxes.value.data)
+  void router.replace({
+    query: { ...query, ...(folder && { inMailbox: folder }), all_accounts: '1' },
+  })
 }
 const searchEmptyState = computed(() =>
   mailSearchEmptyState({
     text: searchedText.value,
     filtered: !!searchFilterCount.value,
-    account: searchedOnlyAccount(isAllAccountsSearch.value),
+    account: searchedOnlyAccount(isAllAccountsSearch.value, viewedAccount.value),
     junkAndTrash: junkAndTrash.shown.value ? null : junkAndTrash.leftOut.value,
     removeFilters: removeSearchFilters,
     searchAllAccounts,
@@ -910,7 +923,7 @@ const searchFilter = () => {
 }
 const junkAndTrash = useJunkAndTrashMatches({
   asked: () => mailbox === 'search' && hasSearchQuery.value,
-  account: () => store.accountId,
+  account: () => viewedAccount.value,
   filter: searchFilter,
   allAccounts: () => isAllAccountsSearch.value,
 })
@@ -919,7 +932,7 @@ const pageLength = listPageLength()
 const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
   mailbox === 'search' && hasSearchQuery.value
     ? {
-        account: store.accountId,
+        account: viewedAccount.value,
         filter: searchFilter(),
         limit: pageLength,
         start: 0,
@@ -950,9 +963,9 @@ const {
   filterTitle,
 } = useListFilter({
   onChange: () => resetThreads(false),
-  starrable: () => ![store.mailboxIds.trash, 'starred'].includes(mailbox),
-  screenable: () => mailbox === store.mailboxIds.inbox && screener.active.value,
-  drafts: () => mailbox === store.mailboxIds.drafts,
+  starrable: () => ![mailboxIds.value.trash, 'starred'].includes(mailbox),
+  screenable: () => mailbox === mailboxIds.value.inbox && screener.active.value,
+  drafts: () => mailbox === mailboxIds.value.drafts,
 })
 
 const {
@@ -962,7 +975,7 @@ const {
   known: inboxTabsKnown,
   routeFor: routeForTab,
 } = useInboxTabs(
-  () => mailbox === store.mailboxIds.inbox && 'account',
+  () => mailbox === mailboxIds.value.inbox && 'account',
   () => ({ name: 'mail-mailbox', params: { accountId, mailbox: route.params.mailbox } }),
   () => {
     reloadFilter()
@@ -973,19 +986,19 @@ const clearScope = computed(() =>
   [
     'search',
     'starred',
-    store.mailboxIds.sent,
-    store.mailboxIds.drafts,
-    store.mailboxIds.trash,
-    store.mailboxIds.junk,
+    mailboxIds.value.sent,
+    mailboxIds.value.drafts,
+    mailboxIds.value.trash,
+    mailboxIds.value.junk,
   ].includes(mailbox)
     ? undefined
     : listScope(inboxCategory.value, mailboxName.value, filter.value),
 )
 
 const threads = useInfiniteQuery(api.mail.threads.list, () =>
-  mailbox !== 'search' && inboxTabsKnown.value && namesList(mailbox, mailboxes.data)
+  mailbox !== 'search' && inboxTabsKnown.value && namesList(mailbox, mailboxes.value.data)
     ? {
-        account: store.accountId,
+        account: viewedAccount.value,
         mailbox,
         limit: pageLength,
         filter_by: filter.value,
@@ -1007,7 +1020,7 @@ const restoredRows = useRestoredRows({
 })
 const builtRows = new WeakMap<object, Thread>()
 const builtRow = (row: Parameters<typeof threadRow>[0]): Thread => {
-  const built = builtRows.get(row) ?? threadRow(row, store.accountId)
+  const built = builtRows.get(row) ?? threadRow(row, viewedAccount.value)
   builtRows.set(row, built)
   return built
 }
@@ -1017,8 +1030,8 @@ const threadRows = computed(() =>
       activeThreads.value.rows
         .filter((row) => !('reaction_only' in row && row.reaction_only))
         .map(builtRow)
-        .filter((row) => !isLeavingList(store.accountId, mailbox, row.thread_id))
-        .filter((row) => !isDiscarding(row, { inDrafts: mailbox === store.mailboxIds.drafts }))
+        .filter((row) => !isLeavingList(viewedAccount.value, mailbox, row.thread_id))
+        .filter((row) => !isDiscarding(row, { inDrafts: mailbox === mailboxIds.value.drafts }))
         .map(withoutHeldDrafts),
     ),
   ),
@@ -1032,7 +1045,7 @@ useConversationPrefetch({
   focusedThreads: () => (focusedRow.value ? rowThreadIDs(focusedRow.value) : []),
   inputFor: (row) => {
     const input: InputOf<typeof api.mail.threads.open> = {
-      account: row.account || store.accountId,
+      account: row.account || viewedAccount.value,
       thread_id: row.thread_id,
       view: mailbox || null,
     }
@@ -1044,7 +1057,7 @@ watch(threadRows, keptRead.keep)
 
 const showDeleteBanner = computed(
   () =>
-    [store.mailboxIds.trash, store.mailboxIds.junk].includes(mailbox) &&
+    [mailboxIds.value.trash, mailboxIds.value.junk].includes(mailbox) &&
     !!mailboxObj.value?.total_emails &&
     (showReadingPane.value || !threadID),
 )
@@ -1055,7 +1068,7 @@ const resetThreads: (reloadMailboxes?: boolean, mailboxRoles?: MailboxRole[]) =>
   reloadMailboxes = true,
   mailboxRoles = [],
 ) => {
-  if (mailboxRoles.length && !mailboxRoles.map((m) => store.mailboxIds[m]).includes(mailbox)) return
+  if (mailboxRoles.length && !mailboxRoles.map((m) => mailboxIds.value[m]).includes(mailbox)) return
 
   refillPending.value = false
   resetSelections()
@@ -1071,11 +1084,11 @@ const resetThreads: (reloadMailboxes?: boolean, mailboxRoles?: MailboxRole[]) =>
     if (mailbox === 'search' && JSON.stringify(route.query) === asked)
       searchTotal.value = searchResults.total ?? null
   })
-  if (reloadMailboxes) void store.refreshCounts()
+  if (reloadMailboxes) void refreshCounts()
 }
 
 watch(listReloadRequest, () => {
-  const answering = [store.mailboxIds.drafts, store.mailboxIds.sent]
+  const answering = [mailboxIds.value.drafts, mailboxIds.value.sent]
   if (answering.includes(mailbox)) refreshThreads()
 })
 watch(rowReloadRequest, (request) => {
@@ -1084,14 +1097,14 @@ watch(rowReloadRequest, (request) => {
 watch(screener.version, () => refreshThreads(false))
 
 const refreshThreads = (reloadMailboxes = true) =>
-  Promise.all([refreshList(), reloadMailboxes && store.refreshCounts()])
+  Promise.all([refreshList(), reloadMailboxes && refreshCounts()])
 
 const retryList = () => void refetchThreads()
 onScopeDispose(onRunSettled(() => refreshThreads()))
 
 const syncAfterAction = () => {
   resetSelections()
-  mailboxes.refetch().catch(() => {})
+  mailboxes.value.refetch().catch(() => {})
 }
 
 const removedFrom = new WeakMap<Thread, number>()
@@ -1132,14 +1145,14 @@ watch(
 
 const pollForChanges = async () => {
   const prevTotal = mailboxObj.value?.total_emails
-  await store.refreshCounts()
+  await refreshCounts()
   if (mailboxObj.value?.total_emails !== prevTotal) refreshThreads(false)
 }
 
 const onMailChanged = () => refreshThreads()
 const onNewMail = (updatedMailboxes: string[]) => {
   if (
-    [mailbox, store.mailboxIds.sent, store.mailboxIds.drafts].some(
+    [mailbox, mailboxIds.value.sent, mailboxIds.value.drafts].some(
       (id) => id && updatedMailboxes.includes(id),
     )
   )
@@ -1150,12 +1163,6 @@ onMounted(() => {
   reloadInterval.value = setInterval(pollForChanges, 30000)
   socket.on('new_mail_created', onNewMail)
   socket.on('mail_changed', onMailChanged)
-  socket.on('mail_exchange_completed', (payload: { success: boolean; message: string }) =>
-    raiseToast(payload.message, payload.success ? 'success' : 'error'),
-  )
-  socket.on('calendar_exchange_completed', (payload: { success: boolean; message: string }) =>
-    raiseToast(payload.message, payload.success ? 'success' : 'error'),
-  )
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
@@ -1165,7 +1172,7 @@ onUnmounted(() => {
   dropViewUndo()
 })
 
-const mailboxInUrl = () => mailboxParam(mailbox, mailboxes.data)
+const mailboxInUrl = () => mailboxParam(mailbox, mailboxes.value.data)
 
 const goToMailbox = () =>
   router.push({
@@ -1239,6 +1246,7 @@ const {
   showJunkOrDeleteThreads,
   junkOrDeleteThreadsOptions,
 } = useThreadActions({
+  scope,
   rows: threadRows,
   mailbox: computed(() => mailbox),
   threadID: computed(() => threadID),
@@ -1275,7 +1283,7 @@ const crossAccountSetSeen = (mail: Thread, seen: boolean) => {
       ids: [mail.id],
       seen,
     })
-    .then(() => mailboxes.refetch().catch(() => {}))
+    .then(() => mailboxes.value.refetch().catch(() => {}))
     .catch((error) => {
       mail.seen = seen ? 0 : 1
       raiseError(error)
@@ -1351,7 +1359,7 @@ const rowTrash = (mail: Thread) => {
       __('Conversation moved to Trash'),
       __('No Trash folder for this account'),
     )
-  return handleMoveThreads({ [store.mailboxIds.trash]: [mail.thread_id] })
+  return handleMoveThreads({ [mailboxIds.value.trash]: [mail.thread_id] })
 }
 
 const stackIDs = (threads: Thread[]) => threads.map((t) => t.thread_id)
@@ -1362,14 +1370,14 @@ const stackSetSeen = (threads: Thread[], seen: boolean) =>
 const stackArchive = (threads: Thread[]) => handleArchiveThreads(stackIDs(threads))
 const stackTrash = (threads: Thread[]) =>
   handleMoveThreads({
-    [store.mailboxIds.trash]: stackIDs(threads),
+    [mailboxIds.value.trash]: stackIDs(threads),
   })
 const stackDelete = (threads: Thread[]) => junkOrDeleteThreads(stackIDs(threads), false)
 const showEmptyMailbox = ref(false)
 const emptyMailbox = useMutation(api.mail.mailboxes.empty)
 async function emptyMailboxSubmit() {
   const input: InputOf<typeof api.mail.mailboxes.empty> = {
-    account: store.accountId,
+    account: viewedAccount.value,
     mailbox,
   }
   await emptyMailbox.run(input)
@@ -1428,7 +1436,7 @@ const title = computed(() => {
 })
 
 const { cards: categoryCards, ready: categoryCardsReady } = useCategoryCards(
-  () => mailbox === store.mailboxIds.inbox && 'account',
+  () => mailbox === mailboxIds.value.inbox && 'account',
   () => inboxTabs.value,
 )
 </script>

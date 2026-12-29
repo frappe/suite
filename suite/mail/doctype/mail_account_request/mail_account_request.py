@@ -25,6 +25,7 @@ from frappe.utils import (
 from suite.mail import mailroom
 from suite.mail.account_setup import InvitationClosed, setup_stage
 from suite.mail.directory import get_domains
+from suite.mail.signup import RESERVED_NAMES
 from suite.mail.utils import is_jmap_server_configured, log_mail_error
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.validation import is_subaddressed_email
@@ -231,6 +232,8 @@ class MailAccountRequest(Document):
         self.account = self.account.strip().lower()
         validate_email_address(self.account, throw=True)
         is_subaddressed_email(self.account, raise_exception=True)
+        if not self.invited_by and self.account.split("@", 1)[0] in RESERVED_NAMES:
+            frappe.throw(_("This username is reserved. Please choose another one."))
 
         claim = frappe.db.get_value("User Settings", {"username": self.account}, "user")
         if claim and claim != self.suite_user:
@@ -393,7 +396,7 @@ class MailAccountRequest(Document):
                 if workspace
                 else _("You are invited to join Suite")
             )
-        link = get_url("/join/" + self.request_key)
+        link = get_url("/join/" + self.request_key, allow_header_override=False)
         suite_email.send(
             "account-invite",
             self.backup_email,
@@ -402,7 +405,7 @@ class MailAccountRequest(Document):
                 "link": link,
                 "invited_by_name": inviter,
                 "workspace_name": workspace,
-                "workspace_logo": get_url(invitation["workspace_logo"])
+                "workspace_logo": get_url(invitation["workspace_logo"], allow_header_override=False)
                 if invitation["workspace_logo"]
                 else "",
             },
@@ -449,8 +452,8 @@ class MailAccountRequest(Document):
         from suite.suite_core.storage import state
 
         state(lock=True)
-        frappe.db.get_value("Mail Account Request", self.name, "name", for_update=True)
-        self.reload()
+        self.flags.for_update = True
+        self.load_from_db()
         if self.is_verified:
             frappe.throw(
                 _("This account request is already completed. Replace its temporary password instead.")

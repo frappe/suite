@@ -14,7 +14,6 @@ from suite.calendar import api
 from suite.calendar.api import invites
 from suite.calendar.doctype.calendar import calendar
 from suite.calendar.doctype.calendar_event import calendar_event
-from suite.calendar.doctype.calendar_exchange import calendar_exchange
 from suite.calendar.doctype.event_notification import event_notification
 
 MUTATING_ENDPOINTS = (
@@ -39,7 +38,6 @@ MUTATING_ENDPOINTS = (
     calendar_event.delete_calendar_event_instance,
     event_notification.bulk_delete,
     event_notification.delete_event_notifications,
-    calendar_exchange.CalendarExchange.retry,
 )
 
 READ_ONLY_ENDPOINTS = (

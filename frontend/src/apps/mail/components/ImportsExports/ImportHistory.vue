@@ -31,7 +31,7 @@
     <template #cell="{ column, row, item }">
       <Badge
         v-if="column.key === 'status'"
-        :theme="getTheme(row.status)"
+        :theme="statusTheme(row.status)"
         :label="statusLabel(row.status)"
       />
       <span
@@ -60,20 +60,19 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { api, useInfiniteQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
-import { getTheme } from '@/apps/mail/utils'
-import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import {
   accountName,
   describeResult,
   importOrigin,
   SOURCE_OPTIONS,
-} from '@/apps/mail/utils/providerImports'
+} from '@/apps/mail/utils/accountImports'
+import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
 import { DashboardList, type DashboardListColumn } from '@/platform/dashboard'
 import { translate as __ } from '@/platform/translation'
 
-import { statusLabel, statusOptions } from './statuses'
+import { statusLabel, statusOptions, statusTheme } from './statuses'
 
-type Filters = Required<InputOf<typeof api.mail.providerImports.history>>
+type Filters = Required<InputOf<typeof api.mail.accountImports.history>>
 
 const STATUS_OPTIONS = statusOptions<Filters['status']>([
   'Queued',
@@ -95,7 +94,7 @@ const COLUMNS: DashboardListColumn[] = [
 const status = ref<Filters['status'] | 'All'>('All')
 const source = ref<Filters['source'] | 'All'>('All')
 
-const imports = useInfiniteQuery(api.mail.providerImports.history, () => ({
+const imports = useInfiniteQuery(api.mail.accountImports.history, () => ({
   status: status.value === 'All' ? undefined : status.value,
   source: source.value === 'All' ? undefined : source.value,
   start: 0,
@@ -110,8 +109,8 @@ const refresh = () =>
       (row, last) => row.creation < last.creation,
     )
     .catch(() => {})
-socket.on('provider_import_updated', refresh)
-onScopeDispose(() => socket.off('provider_import_updated', refresh))
+socket.on('account_import_updated', refresh)
+onScopeDispose(() => socket.off('account_import_updated', refresh))
 
 const rows = computed(() =>
   imports.rows.map((row) => ({

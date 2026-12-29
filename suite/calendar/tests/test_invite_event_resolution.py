@@ -69,6 +69,9 @@ class InviteEventResolution(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+        for uid in UIDS.values():
+            frappe.cache.delete_value(f"calendar-invite-added:{ACCOUNT}:{uid}")
+
         patcher = mock.patch.object(invites, "log_error")
         self.logged = patcher.start()
         self.addCleanup(patcher.stop)
