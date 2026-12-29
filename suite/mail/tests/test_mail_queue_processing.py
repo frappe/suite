@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import unittest
 from collections import Counter
+from contextlib import nullcontext
 from datetime import timedelta
 from unittest import mock
 
@@ -69,8 +70,11 @@ class _Processing(unittest.TestCase):
         path = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, path, ignore_errors=True)
         self.store = DataStore(base_path=path, namespace=ACCOUNT)
+        client = _client(self.server)
         for patcher in (
-            mock.patch.object(mail_queue, "get_account_client", return_value=_client(self.server)),
+            mock.patch.object(
+                mail_queue, "account_session", side_effect=lambda account, user: nullcontext(client)
+            ),
             mock.patch.object(
                 mail_queue, "get_mailbox_id_by_role", side_effect=lambda a, role, **kw: mailboxes[role]
             ),
@@ -80,6 +84,7 @@ class _Processing(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.server.respond("EmailSubmission/get", {"accountId": ACCOUNT, "state": "s", "list": []})
+        self.server.respond("Email/get", {"state": "s", "list": [{"id": "e0", "keywords": {"$draft": True}}]})
 
         self.addCleanup(frappe.flags.update, {"read_only": frappe.flags.read_only})
         frappe.flags.read_only = True
@@ -281,6 +286,16 @@ class ReplacedDraft(_Processing):
 
         self.assertEqual((doc.status, doc.id), ("Drafted", "e1"))
         self.assertEqual(self.destroyed(), ["e0"])
+
+    def test_a_replaced_message_that_is_not_a_draft_is_kept(self):
+        self.server.respond("Email/get", {"state": "s", "list": [{"id": "e0", "keywords": {"$seen": True}}]})
+        self.server.respond("Email/set", DRAFTED)
+
+        with mock.patch.object(mail_queue, "log_mail_error"):
+            doc = self.process(id="e0", save_as_draft=1)
+
+        self.assertEqual((doc.status, doc.id), ("Drafted", "e1"))
+        self.assertEqual(self.destroyed(), [])
 
     def process_with_destroy_refused(self, refusal: dict) -> tuple[mail_queue.MailQueue, mock.Mock]:
         self.server.handlers["Email/set"] = lambda arguments, _server: (

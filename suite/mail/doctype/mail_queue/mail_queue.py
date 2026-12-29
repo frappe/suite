@@ -41,10 +41,11 @@ from suite.mail.doctype.mail_queue.payload import (
 from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
 from suite.mail.jmap import (
     MailAccountRefusedError,
+    SuiteJMAPClient,
+    account_session,
     build_email_draft,
     build_submission_envelope,
     check_delayed_send,
-    get_account_client,
     get_identities,
     get_identity_id_by_email,
     get_mail_capability,
@@ -67,6 +68,24 @@ _UNPROCESSED = "unprocessed"
 _ACCOUNT_REFUSED = "accountRefused"
 MIN_HOLD_SECONDS = 2
 RATE_LIMIT_MINUTES = 1
+
+PROCESSING_FIELDS = (
+    "status",
+    "queued_at",
+    "retries",
+    "next_retry_after",
+    "drafted_at",
+    "submitted_at",
+    "cancelled_at",
+    "blob_id",
+    "thread_id",
+    "mailbox_id",
+    "submission_id",
+    "size",
+    "refused_recipients",
+    "_response",
+    "error_log",
+)
 
 
 class MailQueue(OwnerFromUser, Document):
@@ -265,7 +284,9 @@ class MailQueue(OwnerFromUser, Document):
         identity = {}
 
         if self.from_email:
-            for i in get_identities(self.account):
+            with account_session(self.account, self.user):
+                identities = get_identities(self.account)
+            for i in identities:
                 if self.from_email.lower() == i.get("email").lower():
                     identity = i
                     break
@@ -421,6 +442,7 @@ class MailQueue(OwnerFromUser, Document):
 
     def validate(self) -> None:
         if self.is_new():
+            self.clear_processing_fields()
             self.validate_status()
             self.validate_account()
             self.validate_raw_message()
@@ -446,6 +468,13 @@ class MailQueue(OwnerFromUser, Document):
             self._process()
         elif self.delivery_mode == "Enqueue":
             frappe.enqueue_doc(self.doctype, self.name, "_process", queue="short", enqueue_after_commit=True)
+
+    def clear_processing_fields(self) -> None:
+        """Clears what only processing records. `id` stays: on a new row it names the draft this
+        mail replaces."""
+
+        for fieldname in PROCESSING_FIELDS:
+            self.set(fieldname, None)
 
     def validate_status(self) -> None:
         """Validates the status."""
@@ -552,7 +581,8 @@ class MailQueue(OwnerFromUser, Document):
 
         max_delay = 2_592_000
         try:
-            max_delay = get_max_delayed_send(get_account_client(self.account), self.account)
+            with account_session(self.account, self.user) as client:
+                max_delay = get_max_delayed_send(client, self.account)
         except Exception:
             pass
 
@@ -624,9 +654,8 @@ class MailQueue(OwnerFromUser, Document):
 
         if octets:
             try:
-                check_attachment_size(
-                    octets, get_mail_capability(get_account_client(self.account), self.account)
-                )
+                with account_session(self.account, self.user) as client:
+                    check_attachment_size(octets, get_mail_capability(client, self.account))
             except CapabilityFieldError as e:
                 frappe.throw(
                     _("The attachments come to {0}, and this mail server allows {1} per email.").format(
@@ -679,8 +708,7 @@ class MailQueue(OwnerFromUser, Document):
 
         if self.in_reply_to and not self.in_reply_to_id and not self.reaction:
             try:
-                client = get_account_client(self.account)
-                with client.batch() as b:
+                with account_session(self.account, self.user) as client, client.batch() as b:
                     h = b.mail.email.query(
                         filter={"header": ["Message-ID", self.in_reply_to]},
                         sort=[{"property": "receivedAt", "isAscending": False}],
@@ -710,8 +738,7 @@ class MailQueue(OwnerFromUser, Document):
             return
 
         try:
-            client = get_account_client(self.account)
-            with client.batch() as b:
+            with account_session(self.account, self.user) as client, client.batch() as b:
                 h = b.mail.email.get(ids=[self.forwarded_from_id], properties=["messageId"])
             emails = [e.to_wire() for e in h.result.items]
             if emails and (message_ids := emails[0].get("messageId")):
@@ -743,19 +770,23 @@ class MailQueue(OwnerFromUser, Document):
 
         return fetch_blob(self.account, self.blob_id).decode("utf-8")
 
-    def _destroy_replaced_draft(self, client) -> None:
-        """Destroys the draft this row replaces, once the replacement exists.
+    def _destroy_replaced_draft(self, client, replaced) -> None:
+        """Destroys the draft this row replaces, once the replacement exists. `replaced` is the
+        answer to reading it, and a message that is not a draft is left alone.
 
         Asked in the same call, the server destroyed it even when it refused the replacement, and
         the user's draft was gone. A copy a failed destroy leaves behind is only logged.
         """
 
         try:
-            with client.batch() as b:
-                destroyed = b.mail.email.set(destroy=[self.id])
-            refusal = destroyed.result.not_destroyed.get(self.id)
-            if refusal and refusal.get("type") != "notFound":
-                raise ValueError(refusal)
+            for email in replaced.result.items:
+                if not (email.to_wire().get("keywords") or {}).get("$draft"):
+                    raise ValueError(f"{self.id} is not a draft")
+                with client.batch() as b:
+                    destroyed = b.mail.email.set(destroy=[self.id])
+                refusal = destroyed.result.not_destroyed.get(self.id)
+                if refusal and refusal.get("type") != "notFound":
+                    raise ValueError(refusal)
         except Exception:
             log_mail_error(f"Mail Queue: could not destroy replaced draft {self.id}", frappe.get_traceback())
         else:
@@ -808,17 +839,43 @@ class MailQueue(OwnerFromUser, Document):
         ]
 
     def _process(self) -> None:
-        """Create, Update or Submit the Email."""
+        """Create, Update or Submit the Email, with the login of the row's own user."""
 
-        kwargs = {}
+        try:
+            with account_session(self.account, self.user) as client:
+                outcome = self._deliver(client)
+        except Exception as e:
+            outcome = self._not_sent(e)
+
+        if frappe.flags.read_only:
+            for key, value in outcome.items():
+                setattr(self, key, value)
+        else:
+            self._db_set(notify=True, **outcome)
+
+    def _not_sent(self, error: Exception) -> dict[str, Any]:
+        """What to record when `error` came before anything was asked of the server: a retry."""
+
+        retries = cint(self.retries) + 1
+        refused = isinstance(error, MailAccountRefusedError)
+        return {
+            "status": "Failed",
+            "error_log": frappe.get_traceback(with_context=True),
+            "_response": json.dumps({"error": {"type": _ACCOUNT_REFUSED}}) if refused else None,
+            "retries": retries,
+            "next_retry_after": get_next_retry_after(retries),
+        }
+
+    def _deliver(self, client: SuiteJMAPClient) -> dict[str, Any]:
+        """Asks the server to draft or submit the email, and returns what to record of it."""
+
+        kwargs: dict[str, Any] = {}
         draft_ref = f"draft-{self.name}"
         submit_ref = f"submit-{self.name}"
         dispatched = answered = False
         submit_created = None
 
         try:
-            client = get_account_client(self.account)
-
             draft_mailbox_id = get_mailbox_id_by_role(
                 self.account, "drafts", create_if_not_exists=True, raise_exception=True
             )
@@ -859,7 +916,11 @@ class MailQueue(OwnerFromUser, Document):
 
             recipients = [r.to_jmap() for r in self._recipients]
 
+            replaced_h = None
             with client.batch() as b:
+                if self.id:
+                    replaced_h = b.mail.email.get(ids=[self.id], properties=["keywords"])
+
                 if self.raw_message:
                     draft_h = b.mail.email.import_(
                         emails={
@@ -1026,8 +1087,8 @@ class MailQueue(OwnerFromUser, Document):
             if maybe_applied and not submit_created:
                 kwargs.update({"status": "Failed", "retries": cint(self.retries), "next_retry_after": None})
 
-            if self.id and draft_created:
-                self._destroy_replaced_draft(client)
+            if replaced_h is not None and draft_created:
+                self._destroy_replaced_draft(client, replaced_h)
 
             if submit_created and draft_created:
                 self._forget_cached(draft_created["id"])
@@ -1059,21 +1120,9 @@ class MailQueue(OwnerFromUser, Document):
                     }
                 )
             else:
-                retries = cint(self.retries) + 1
-                refused = isinstance(e, MailAccountRefusedError)
-                kwargs.update(
-                    {
-                        "_response": json.dumps({"error": {"type": _ACCOUNT_REFUSED}}) if refused else None,
-                        "retries": retries,
-                        "next_retry_after": get_next_retry_after(retries),
-                    }
-                )
+                kwargs.update(self._not_sent(e))
 
-        if frappe.flags.read_only:
-            for key, value in kwargs.items():
-                setattr(self, key, value)
-        else:
-            self._db_set(notify=True, **kwargs)
+        return kwargs
 
     def _get_recipients(self, type: Literal["To", "Cc", "Bcc"] | None = None) -> list[dict[str, str | None]]:
         """Returns the recipients."""
@@ -1163,19 +1212,20 @@ def process_pending_emails(mails: list[str]) -> None:
     """
 
     failed_mails = []
-    rate_limited_accounts: set[str] = set()
+    rate_limited_senders: set[tuple[str, str]] = set()
     total_count = len(mails)
 
     for mail in mails:
         doc: MailQueue = frappe.get_doc("Mail Queue", mail)
-        if doc.account in rate_limited_accounts:
+        sender = (doc.account, doc.user)
+        if sender in rate_limited_senders:
             doc._db_set(status="Pending", next_retry_after=add_to_date(now(), minutes=RATE_LIMIT_MINUTES))
             continue
 
         doc._process()
 
         if doc.is_rate_limited:
-            rate_limited_accounts.add(doc.account)
+            rate_limited_senders.add(sender)
         elif doc.status in ["Failed", "Failed to Draft", "Failed to Submit"]:
             failed_mails.append(mail)
 
