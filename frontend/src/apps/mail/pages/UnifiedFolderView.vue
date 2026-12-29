@@ -170,7 +170,7 @@
                     :selection-mode="mobileSelectionMode"
                     :is-selected="isStackSelected(row.threads.map(threadKey))"
                     :hide-avatar="!isMobile"
-                    :account-label="shortAccountLabel(row.threads[0].account_name)"
+                    :account-label="store.accountLabel(row.threads[0].account_name)"
                     :class="rowClasses(row)"
                     :data-row-key="row.key"
                     :unarchive="true"
@@ -189,7 +189,7 @@
                     :mailbox="row.thread.view_mailbox || ''"
                     :drafts="folder === 'drafts'"
                     :account-id="row.thread.account"
-                    :account-label="shortAccountLabel(row.thread.account_name)"
+                    :account-label="store.accountLabel(row.thread.account_name)"
                     :mail="row.thread"
                     :is-selected="selections.includes(threadKey(row.thread))"
                     :selection-mode="mobileSelectionMode"
@@ -239,6 +239,7 @@
             :threads="headerThreadIDs"
             :can-go-next="canGoNext"
             :listed="pane.row"
+            :account-address="store.accountAddress(pane.row?.account_name)"
             :returned="!!pane.row?.returned"
             :no-reply="!!pane.row?.no_reply"
             :snoozed-at="pane.row?.snoozed_at"
@@ -582,9 +583,6 @@ watch(threadRows, keptRead.keep)
 const retryList = () => void refetchThreads()
 
 const refreshCounts = () => void store.refreshCounts()
-
-const shortAccountLabel = (name?: string | null) =>
-  name ? (store.accountShortNames[name] ?? name) : undefined
 
 const resetThreads = () => {
   collapsedGroups.value = []
