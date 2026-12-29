@@ -179,7 +179,6 @@ const exported = (name: string, fields: Asked = {}) => ({
   stage: '',
   failure: '',
   contents: ['Mail', 'Calendars', 'Contacts', 'Filters'],
-  mail_format: 'Maildir',
   progress: 100,
   messages_found: 0,
   messages_read: 0,
@@ -411,7 +410,6 @@ it('lists each export with what it holds, how it ended and a download link while
     }),
     exported('AEX-2', {
       contents: ['Mail', 'Filters'],
-      mail_format: 'mbox',
       messages: 1204,
       filters: 1,
       size: 2048,
@@ -430,7 +428,7 @@ it('lists each export with what it holds, how it ended and a download link while
     [
       'Completed',
       'leo@example.com',
-      'Mail as mbox and Filters',
+      'Mail and Filters',
       '1,204 messages and 1 filter',
       '2 KB. Available until Mar 11, 2026',
       'Download',

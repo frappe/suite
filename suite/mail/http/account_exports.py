@@ -13,7 +13,6 @@ from suite.mail.account_export import (
     AccountExportPage,
     AccountExports,
     Content,
-    MailFormat,
     Status,
 )
 from suite.mail.http.shapes import AccountInput, Empty
@@ -22,7 +21,6 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 
 class StartInput(AccountInput):
     contents: list[Content]
-    mail_format: NotRequired[MailFormat]
 
 
 class HistoryInput(TypedDict):
@@ -50,12 +48,8 @@ def get_account_export_history(
 @frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 @refusals_as_bad_request
-def start_account_export(
-    account: str, contents: list[Content], mail_format: MailFormat = "Maildir"
-) -> AccountExport:
-    return account_export.start(
-        user=frappe.session.user, account=account, contents=contents, mail_format=mail_format
-    )
+def start_account_export(account: str, contents: list[Content]) -> AccountExport:
+    return account_export.start(user=frappe.session.user, account=account, contents=contents)
 
 
 @frappe.whitelist(methods=["POST"])

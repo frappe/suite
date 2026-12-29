@@ -95,7 +95,7 @@ def export(doc: Document, deadline: float) -> None:
     read = read_account(doc, archive, deadline)
     stop_if_cancelled(doc)
     record(doc, stage="Packing", progress=max(doc.progress or 0, HALFWAY))
-    packed = pack(archive, get_package(doc.name), mail_format=doc.mail_format, watch=follow_packing(doc))
+    packed = pack(archive, get_package(doc.name), watch=follow_packing(doc))
     for leftover in (archive, f"{archive}-wal", f"{archive}-shm"):
         with contextlib.suppress(FileNotFoundError):
             os.remove(leftover)

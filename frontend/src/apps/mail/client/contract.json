@@ -2583,14 +2583,6 @@
                 "title": "Contents",
                 "type": "array"
               },
-              "mail_format": {
-                "enum": [
-                  "Maildir",
-                  "mbox"
-                ],
-                "title": "Mail Format",
-                "type": "string"
-              },
               "progress": {
                 "title": "Progress",
                 "type": "integer"
@@ -2669,7 +2661,6 @@
               "stage",
               "failure",
               "contents",
-              "mail_format",
               "progress",
               "messages_found",
               "messages_read",
@@ -2825,14 +2816,6 @@
                 "title": "Contents",
                 "type": "array"
               },
-              "mail_format": {
-                "enum": [
-                  "Maildir",
-                  "mbox"
-                ],
-                "title": "Mail Format",
-                "type": "string"
-              },
               "progress": {
                 "title": "Progress",
                 "type": "integer"
@@ -2911,7 +2894,6 @@
               "stage",
               "failure",
               "contents",
-              "mail_format",
               "progress",
               "messages_found",
               "messages_read",
@@ -2987,14 +2969,6 @@
             },
             "title": "Contents",
             "type": "array"
-          },
-          "mail_format": {
-            "enum": [
-              "Maildir",
-              "mbox"
-            ],
-            "title": "Mail Format",
-            "type": "string"
           }
         },
         "required": [
@@ -3070,14 +3044,6 @@
             },
             "title": "Contents",
             "type": "array"
-          },
-          "mail_format": {
-            "enum": [
-              "Maildir",
-              "mbox"
-            ],
-            "title": "Mail Format",
-            "type": "string"
           },
           "progress": {
             "title": "Progress",
@@ -3157,7 +3123,6 @@
           "stage",
           "failure",
           "contents",
-          "mail_format",
           "progress",
           "messages_found",
           "messages_read",
@@ -3272,14 +3237,6 @@
             "title": "Contents",
             "type": "array"
           },
-          "mail_format": {
-            "enum": [
-              "Maildir",
-              "mbox"
-            ],
-            "title": "Mail Format",
-            "type": "string"
-          },
           "progress": {
             "title": "Progress",
             "type": "integer"
@@ -3358,7 +3315,6 @@
           "stage",
           "failure",
           "contents",
-          "mail_format",
           "progress",
           "messages_found",
           "messages_read",

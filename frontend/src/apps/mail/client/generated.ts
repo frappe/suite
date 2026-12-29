@@ -844,7 +844,6 @@ export type GetAccountExportsOutputAccountExport = {
   stage: ('Reading' | 'Packing') | ''
   failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
   contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
-  mail_format: 'Maildir' | 'mbox'
   progress: number
   messages_found: number
   messages_read: number
@@ -896,7 +895,6 @@ export type GetAccountExportHistoryOutputAccountExport = {
   stage: ('Reading' | 'Packing') | ''
   failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
   contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
-  mail_format: 'Maildir' | 'mbox'
   progress: number
   messages_found: number
   messages_read: number
@@ -950,7 +948,6 @@ const operationGetAccountExportHistory: PageRef<
 export type StartAccountExportInput = {
   account: string
   contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
-  mail_format?: 'Maildir' | 'mbox'
 }
 
 export type StartAccountExportOutput = {
@@ -960,7 +957,6 @@ export type StartAccountExportOutput = {
   stage: ('Reading' | 'Packing') | ''
   failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
   contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
-  mail_format: 'Maildir' | 'mbox'
   progress: number
   messages_found: number
   messages_read: number
@@ -1008,7 +1004,6 @@ export type CancelAccountExportOutput = {
   stage: ('Reading' | 'Packing') | ''
   failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
   contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
-  mail_format: 'Maildir' | 'mbox'
   progress: number
   messages_found: number
   messages_read: number

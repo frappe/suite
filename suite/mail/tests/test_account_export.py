@@ -47,6 +47,7 @@ ARCHIVE_TABLES = """
 """
 READ = b"From: ann@example.test\r\nSubject: Read\r\n\r\nFrom the start\r\n"
 UNREAD = b"From: bob@example.test\r\nSubject: Unread\r\n\r\nHello\r\n"
+SENT = b"From: owner@example.test\r\nSubject: Sent\r\n\r\nDone"
 EVENT = (
     '{"@type": "Event", "uid": "standup@example.test", "title": "Standup", '
     '"start": "2026-12-05T10:00:00", "timeZone": "Asia/Kolkata", "duration": "PT30M"}'
@@ -55,22 +56,25 @@ CARD = '{"@type": "Card", "name": {"full": "Ada Lovelace"}, "emails": {"e": {"ad
 
 
 def leave_archive(path: str) -> None:
-    """An archive as Vandelay leaves one: the Inbox, a folder with a subfolder and one named to
-    climb out of the zip, a calendar, an address book and a filter."""
+    """An archive as Vandelay leaves one: the Inbox, a Sent folder of another name, a folder with
+    a subfolder, folders named with a slash and as a Gmail flag, a calendar, an address book and a
+    filter."""
 
     with sqlite3.connect(path) as archive:
         archive.executescript(ARCHIVE_TABLES)
         archive.executemany(
             "INSERT INTO blobs VALUES (?, ?, ?)",
-            [(1, b"1", READ), (2, b"2", UNREAD), (3, b"3", b'require "fileinto";\n')],
+            [(1, b"1", READ), (2, b"2", UNREAD), (3, b"3", b'require "fileinto";\n'), (4, b"4", SENT)],
         )
         archive.executemany(
             "INSERT INTO mailboxes VALUES (?, ?, ?, ?)",
             [
                 (1, "Inbox", None, "inbox"),
-                (2, "Work", None, None),
+                (2, "Work, Ops", None, None),
                 (3, "Q4", 2, None),
                 (4, "../up", None, None),
+                (5, "Sent Items", None, "sent"),
+                (6, "Important", None, None),
             ],
         )
         archive.executemany(
@@ -78,6 +82,7 @@ def leave_archive(path: str) -> None:
             [
                 (1, 1, "2026-12-01T10:00:00Z", "[1, 3]", '["$seen", "$flagged"]'),
                 (2, 2, "2026-12-02T10:00:00Z", "[4]", "[]"),
+                (3, 4, "2026-12-03T10:00:00Z", "[5, 6]", '["$seen", "$important"]'),
             ],
         )
         archive.execute("INSERT INTO calendars VALUES (1, 'Team')")
@@ -137,10 +142,8 @@ class TestAccountExport(IntegrationTestCase):
         frappe.db.delete("__Auth", {"doctype": "User Settings", "name": self.settings})
         frappe.db.commit()
 
-    def export(self, contents=("Mail", "Calendars", "Contacts", "Filters"), mail_format="Maildir") -> dict:
-        started = account_export.start(
-            user=OWNER, account=ACCOUNT, contents=list(contents), mail_format=mail_format
-        )
+    def export(self, contents=("Mail", "Calendars", "Contacts", "Filters")) -> dict:
+        started = account_export.start(user=OWNER, account=ACCOUNT, contents=list(contents))
         account_export.run(started["name"])
         return account_export.get_history(OWNER)["items"][0]
 
@@ -158,35 +161,41 @@ class TestAccountExport(IntegrationTestCase):
         counts = {key: exported[key] for key in ("messages", "events", "contacts", "filters", "items_failed")}
         self.assertEqual(counts, {"messages": 3, "events": 1, "contacts": 1, "filters": 1, "items_failed": 1})
         package = self.unpack(exported["name"])
-        names = package.namelist()
-        self.assertIn("Mail/cur/1796119200.1.suite:2,FS", names)
-        self.assertIn("Mail/.Work.Q4/cur/1796119200.1.suite:2,FS", names)
-        self.assertIn("Mail/._up/cur/1796205600.2.suite:2,", names)
-        self.assertIn("Mail/.Work/new/", names)
-        self.assertEqual(package.read("Mail/cur/1796119200.1.suite:2,FS"), READ)
-        self.assertIn(b"SUMMARY:Standup", package.read("Calendars/Team.ics"))
-        self.assertIn(b"BEGIN:VTIMEZONE", package.read("Calendars/Team.ics"))
-        self.assertIn(b"FN:Ada Lovelace", package.read("Contacts/Friends.vcf"))
-        self.assertEqual(package.read("Filters/Sort.sieve"), b'require "fileinto";\n')
+        self.assertEqual(
+            sorted(package.namelist()),
+            [
+                "Takeout/Calendar/Team.ics",
+                "Takeout/Contacts/Friends/Friends.vcf",
+                "Takeout/Filters/Sort.sieve",
+                "Takeout/Mail/All mail Including Spam and Trash.mbox",
+            ],
+        )
+        calendar = package.read("Takeout/Calendar/Team.ics")
+        self.assertIn(b"X-WR-CALNAME:Team", calendar)
+        self.assertIn(b"SUMMARY:Standup", calendar)
+        self.assertIn(b"BEGIN:VTIMEZONE", calendar)
+        self.assertIn(b"FN:Ada Lovelace", package.read("Takeout/Contacts/Friends/Friends.vcf"))
+        self.assertEqual(package.read("Takeout/Filters/Sort.sieve"), b'require "fileinto";\n')
         self.assertEqual(os.listdir(job.get_directory(exported["name"])), ["export.zip"])
         filename = account_export.get_download(OWNER, exported["name"])[1]
         self.assertEqual(filename, f"{SUITE_LOGIN} {now_datetime():%Y-%m-%d}.zip")
 
-    def test_mbox_keeps_each_folder_in_one_file_with_what_was_read_and_flagged(self) -> None:
-        exported = self.export(mail_format="mbox")
+    def test_each_message_is_written_once_naming_its_folders_and_flags_as_gmail_labels(self) -> None:
+        exported = self.export(contents=["Mail"])
 
-        package = self.unpack(exported["name"])
+        mbox = self.unpack(exported["name"]).read("Takeout/Mail/All mail Including Spam and Trash.mbox")
         self.assertEqual(
-            sorted(name for name in package.namelist() if name.startswith("Mail/")),
-            ["Mail/Inbox.mbox", "Mail/Work.mbox", "Mail/Work/Q4.mbox", "Mail/_up.mbox"],
+            mbox,
+            b"From MAILER-DAEMON Tue Dec  1 10:00:00 2026\n"
+            b"X-Gmail-Labels: Inbox,Work_ Ops/Q4,Opened,Starred\n"
+            b"From: ann@example.test\nSubject: Read\n\n>From the start\n\n"
+            b"From MAILER-DAEMON Wed Dec  2 10:00:00 2026\n"
+            b"X-Gmail-Labels: .._up,Unread\n"
+            b"From: bob@example.test\nSubject: Unread\n\nHello\n\n"
+            b"From MAILER-DAEMON Thu Dec  3 10:00:00 2026\n"
+            b"X-Gmail-Labels: Sent,Important_,Opened,Important\n"
+            b"From: owner@example.test\nSubject: Sent\n\nDone\n\n",
         )
-        self.assertEqual(
-            package.read("Mail/Inbox.mbox"),
-            b"From MAILER-DAEMON Tue Dec  1 10:00:00 2026\nStatus: RO\nX-Status: F\n"
-            b"From: ann@example.test\nSubject: Read\n\n>From the start\n\n",
-        )
-        self.assertEqual(package.read("Mail/Work.mbox"), b"")
-        self.assertIn(b"Status: O\nFrom: bob@example.test", package.read("Mail/_up.mbox"))
 
     def test_only_what_was_chosen_is_read_and_packed(self) -> None:
         exported = self.export(contents=["Contacts"])
@@ -258,7 +267,9 @@ class TestAccountExport(IntegrationTestCase):
         response = download(name)
         response.direct_passthrough = False
         self.assertIn(f"{SUITE_LOGIN} {now_datetime():%Y-%m-%d}.zip", response.headers["Content-Disposition"])
-        self.assertIn("Filters/Sort.sieve", zipfile.ZipFile(io.BytesIO(response.get_data())).namelist())
+        self.assertIn(
+            "Takeout/Filters/Sort.sieve", zipfile.ZipFile(io.BytesIO(response.get_data())).namelist()
+        )
 
     def test_only_a_system_manager_cancels_or_retries_an_export_from_the_desk(self) -> None:
         self.read.side_effect = None

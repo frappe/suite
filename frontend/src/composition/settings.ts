@@ -86,7 +86,7 @@ const account = {
           label: () => __('Export'),
           description: () =>
             __('Download a copy of your mail, calendars, contacts and filters as a .zip file.'),
-          keywords: () => __('download, backup, events, maildir, mbox, ics, vcf, sieve, zip'),
+          keywords: () => __('download, backup, events, takeout, mbox, ics, vcf, sieve, zip'),
         },
       ],
     },

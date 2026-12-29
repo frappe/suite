@@ -2,9 +2,10 @@
 
 One export takes any of the account's mail, calendars, contacts and filters. A background job reads
 them through the person's own sign-in into an archive on this server with Vandelay, as an import
-does, then packs that archive into a zip: mail as a Maildir++ tree or one mbox file per folder,
-each calendar as an iCalendar file, each address book as a vCard file and each filter as a Sieve
-script. ADR 0003 records why.
+does, then packs that archive into a zip laid out as a Google Takeout, which Suite and other mail services
+import: mail as one mbox whose messages name their folders as Gmail labels, each calendar as an
+iCalendar file, each address book as a vCard file and each filter as a Sieve script. ADR 0003
+records why.
 
 - An export is an ``Account Export`` row. ``start`` queues one for the person, and ``queue`` admits
   one a System Manager inserts from the desk for them, as ``start`` does; ``get_exports``
@@ -52,10 +53,8 @@ from suite.mail.account_export.records import (
     CONTENTS,
     DOCTYPE,
     FIELDS,
-    MAIL_FORMATS,
     Content,
     Failure,
-    MailFormat,
     Stage,
     Status,
 )
@@ -65,7 +64,6 @@ __all__ = [
     "AccountExportPage",
     "AccountExports",
     "Content",
-    "MailFormat",
     "Status",
     "cancel",
     "expire",
@@ -88,7 +86,6 @@ COLUMNS = (
     "stage",
     "failure",
     *FIELDS.values(),
-    "mail_format",
     "progress",
     "messages_found",
     "messages_read",
@@ -115,7 +112,6 @@ class AccountExport(TypedDict):
     stage: Stage | Literal[""]
     failure: Failure | Literal[""]
     contents: list[Content]
-    mail_format: MailFormat
     progress: int
     messages_found: int
     messages_read: int
@@ -174,15 +170,13 @@ def get_history(
     return {"items": [shape(row, newest) for row in rows], "total": frappe.db.count(DOCTYPE, filters)}
 
 
-def start(
-    *, user: str, account: str, contents: list[Content], mail_format: MailFormat = "Maildir"
-) -> AccountExport:
+def start(*, user: str, account: str, contents: list[Content]) -> AccountExport:
     """Queues an export of ``contents`` of ``account``, one of ``user``'s own."""
 
     if not contents or not set(contents) <= set(CONTENTS):
         frappe.throw(_("Choose what to export."))
     doc = frappe.new_doc(DOCTYPE)
-    doc.update({"user": user, "account": account, "mail_format": mail_format})
+    doc.update({"user": user, "account": account})
     doc.update({FIELDS[content]: content in contents for content in CONTENTS})
     queue(doc)
     doc.insert(ignore_permissions=True)
@@ -192,8 +186,7 @@ def start(
 def queue(doc: Document) -> None:
     """Admits a new export, before its row is inserted: names it and queues its job to run once
     the row is committed. Refuses an account that is not the person's, a machine with no Vandelay
-    build, an export with nothing in it or an unknown mail format, and an account with an export
-    under way."""
+    build, an export with nothing in it, and an account with an export under way."""
 
     from uuid import uuid7
 
@@ -207,8 +200,6 @@ def queue(doc: Document) -> None:
         frappe.throw(_("Exporting is not available on this server."))
     if not any(doc.get(field) for field in FIELDS.values()):
         frappe.throw(_("Choose what to export."))
-    if doc.mail_format not in MAIL_FORMATS:
-        frappe.throw(_("Choose Maildir or mbox for your mail."))
     address = frappe.db.get_value("JMAP Account", doc.account, "_name", for_update=True)
     if frappe.db.exists(DOCTYPE, {"account": doc.account, "status": ["in", ACTIVE]}):
         frappe.throw(_("This account already has an export under way. Wait for it to finish."))
@@ -357,7 +348,6 @@ def shape(row: Document | frappe._dict, newest: Mapping[str, datetime]) -> Accou
         stage=row.get("stage") or "",
         failure=row.get("failure") or "",
         contents=[content for content in CONTENTS if row.get(FIELDS[content])],
-        mail_format=row.get("mail_format"),
         progress=int(row.get("progress") or 0),
         messages_found=row.get("messages_found") or 0,
         messages_read=row.get("messages_read") or 0,

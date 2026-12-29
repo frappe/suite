@@ -6,7 +6,6 @@ import { buildUrl } from '@/platform/transport'
 
 export type AccountExport = OutputOf<typeof api.mail.accountExports.start>
 export type Content = AccountExport['contents'][number]
-export type MailFormat = AccountExport['mail_format']
 type Failure = Exclude<AccountExport['failure'], ''>
 
 export const CONTENT_OPTIONS: { label: string; value: Content }[] = [
@@ -14,11 +13,6 @@ export const CONTENT_OPTIONS: { label: string; value: Content }[] = [
   { label: __('Calendars'), value: 'Calendars' },
   { label: __('Contacts'), value: 'Contacts' },
   { label: __('Filters'), value: 'Filters' },
-]
-
-export const MAIL_FORMAT_OPTIONS: { label: string; value: MailFormat }[] = [
-  { label: 'Maildir', value: 'Maildir' },
-  { label: 'mbox', value: 'mbox' },
 ]
 
 const COUNTED: Record<Content, (row: AccountExport) => string> = {
@@ -62,12 +56,11 @@ export function joinList(parts: readonly string[]) {
   )
 }
 
-export function describeContents(row: Pick<AccountExport, 'contents' | 'mail_format'>) {
+export function describeContents(row: Pick<AccountExport, 'contents'>) {
   return joinList(
-    CONTENT_OPTIONS.flatMap((option) => {
-      if (!row.contents.includes(option.value)) return []
-      return option.value === 'Mail' ? __('Mail as {0}', [row.mail_format]) : option.label
-    }),
+    CONTENT_OPTIONS.filter((option) => row.contents.includes(option.value)).map(
+      (option) => option.label,
+    ),
   )
 }
 

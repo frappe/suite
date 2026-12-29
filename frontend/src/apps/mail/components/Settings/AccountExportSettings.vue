@@ -33,7 +33,12 @@
     <Alert v-else-if="failureAlert" :title="failureAlert" theme="red" />
     <template v-if="listing && !isUnavailable && !running">
       <p class="text-p-sm text-ink-gray-6">
-        {{ __('Suite packs a copy of {0} into a .zip file to download.', [nameOf(accountId)]) }}
+        {{
+          __(
+            'Suite packs a copy of {0} into a .zip file laid out like a Google Takeout, which you can import into another account.',
+            [nameOf(accountId)],
+          )
+        }}
       </p>
       <fieldset class="flex flex-col gap-2">
         <legend class="mb-2 text-sm leading-tighter text-ink-gray-6">
@@ -47,15 +52,6 @@
           @update:model-value="(checked) => include(option.value, Boolean(checked))"
         />
       </fieldset>
-      <FormControl
-        v-if="contents.includes('Mail')"
-        v-model="mailFormat"
-        :label="__('Mail format')"
-        :description="__('mbox puts each folder in one file.')"
-        type="select"
-        variant="outline"
-        :options="MAIL_FORMAT_OPTIONS"
-      />
     </template>
     <section
       v-if="latest && !isUnavailable"
@@ -118,7 +114,7 @@ import {
 } from 'frappe-ui'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
-import { api, useMutation, useQuery, type InputOf, type OutputOf } from '@/api'
+import { api, useMutation, useQuery, type OutputOf } from '@/api'
 import { statusLabel, statusTheme } from '@/apps/mail/components/ImportsExports/statuses'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
@@ -131,9 +127,7 @@ import {
   describeResult,
   getDownloadUrl,
   isUnderWay,
-  MAIL_FORMAT_OPTIONS,
   type Content,
-  type MailFormat,
 } from '@/apps/mail/utils/accountExports'
 import { accountName } from '@/apps/mail/utils/accountImports'
 import { formatSystemDateTime } from '@/apps/mail/utils/datetime'
@@ -146,7 +140,6 @@ const store = userStore()
 const socket = useMailSocket()
 const accountId = ref(store.accountId || store.userResource.data?.accounts[0]?.id || '')
 const contents = ref<Content[]>(CONTENT_OPTIONS.map((option) => option.value))
-const mailFormat = ref<MailFormat>('Maildir')
 
 const exports = useQuery(api.mail.accountExports.list, () =>
   accountId.value ? { account: accountId.value } : false,
@@ -207,12 +200,7 @@ function include(content: Content, checked: boolean) {
 }
 
 async function start() {
-  const input: InputOf<typeof api.mail.accountExports.start> = {
-    account: accountId.value,
-    contents: contents.value,
-  }
-  if (contents.value.includes('Mail')) input.mail_format = mailFormat.value
-  await startExport.run(input)
+  await startExport.run({ account: accountId.value, contents: contents.value })
 }
 
 async function cancel() {

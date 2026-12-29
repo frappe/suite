@@ -179,7 +179,6 @@ function accountExport(name: string, status: string, minutesAgo: number, account
 		stage: status === "In Progress" ? "Reading" : "",
 		failure: status === "Failed" ? "Timed Out" : "",
 		contents: ["Mail", "Calendars", "Contacts", "Filters"],
-		mail_format: "Maildir",
 		progress: status === "In Progress" ? 30 : done ? 100 : 0,
 		messages_found: status === "In Progress" ? 2_407 : 0,
 		messages_read: status === "In Progress" ? 1_180 : 0,

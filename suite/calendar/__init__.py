@@ -42,9 +42,10 @@ def add_event(
     )
 
 
-def to_icalendar(events: Iterable[dict]) -> bytes:
+def to_icalendar(events: Iterable[dict], *, name: str | None = None) -> bytes:
     """One iCalendar file of ``events``, as the mail server keeps them in JSCalendar, with the time
-    zones they name. An event's changed or removed occurrences go with it."""
+    zones they name. An event's changed or removed occurrences go with it. ``name`` is the
+    calendar's, which calendar programs read from ``X-WR-CALNAME``."""
 
     from icalendar import Calendar
 
@@ -53,6 +54,8 @@ def to_icalendar(events: Iterable[dict]) -> bytes:
     calendar = Calendar()
     calendar.add("prodid", "-//Frappe//Suite//EN")
     calendar.add("version", "2.0")
+    if name:
+        calendar.add("x-wr-calname", name)
     for event in events:
         for component in build_components(event):
             calendar.add_component(component)

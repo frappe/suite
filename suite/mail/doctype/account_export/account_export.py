@@ -37,7 +37,6 @@ class AccountExport(Document):
         include_mail: DF.Check
         items_failed: DF.Int
         log: DF.Code | None
-        mail_format: DF.Literal["Maildir", "mbox"]
         max_retries: DF.Int
         messages: DF.Int
         messages_found: DF.Int

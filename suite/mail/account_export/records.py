@@ -8,10 +8,8 @@ Status = Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
 Stage = Literal["Reading", "Packing"]
 Failure = Literal["Timed Out", "No Room", "Unexpected"]
 Content = Literal["Mail", "Calendars", "Contacts", "Filters"]
-MailFormat = Literal["Maildir", "mbox"]
 
 CONTENTS: tuple[Content, ...] = get_args(Content)
-MAIL_FORMATS: tuple[MailFormat, ...] = get_args(MailFormat)
 ACTIVE: tuple[Status, ...] = ("Queued", "In Progress")
 FIELDS: dict[Content, str] = {
     "Mail": "include_mail",

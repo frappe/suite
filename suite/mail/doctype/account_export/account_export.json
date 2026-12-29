@@ -23,8 +23,6 @@
   "include_calendars",
   "include_contacts",
   "include_filters",
-  "column_format",
-  "mail_format",
   "section_result",
   "messages",
   "events",
@@ -196,22 +194,6 @@
    "set_only_once": 1
   },
   {
-   "fieldname": "column_format",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "Maildir",
-   "depends_on": "eval:doc.include_mail",
-   "description": "Maildir writes one file per message; mbox writes one file per folder.",
-   "fieldname": "mail_format",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Mail Format",
-   "options": "Maildir\nmbox",
-   "reqd": 1,
-   "set_only_once": 1
-  },
-  {
    "depends_on": "eval:doc.status=='Completed'",
    "fieldname": "section_result",
    "fieldtype": "Section Break",
@@ -331,7 +313,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-28 19:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Account Export",

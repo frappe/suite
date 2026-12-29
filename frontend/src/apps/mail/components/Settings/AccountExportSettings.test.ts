@@ -114,7 +114,6 @@ const exported = (fields: Record<string, unknown>) => ({
   stage: '',
   failure: '',
   contents: ['Mail', 'Calendars', 'Contacts', 'Filters'],
-  mail_format: 'Maildir',
   progress: 100,
   messages_found: 0,
   messages_read: 0,
@@ -175,27 +174,21 @@ beforeEach(() => {
 })
 afterEach(() => app.unmount())
 
-it('starts an export of what the person chose, in the mail format only while mail is in it', async () => {
+it('starts an export of what the person chose', async () => {
   const root = mount()
 
   expect(await startExport(root)).toEqual({
     account: 'personal',
     contents: ['Mail', 'Calendars', 'Contacts', 'Filters'],
-    mail_format: 'Maildir',
   })
 
-  const format = field(root, 'Mail format')
-  format.value = 'mbox'
-  format.dispatchEvent(new Event('input'))
   await toggle(root, 'Calendars')
   expect(await startExport(root)).toEqual({
     account: 'personal',
     contents: ['Mail', 'Contacts', 'Filters'],
-    mail_format: 'mbox',
   })
 
   await toggle(root, 'Mail')
-  expect(root.querySelector('[aria-label="Mail format"]')).toBeNull()
   expect(await startExport(root)).toEqual({
     account: 'personal',
     contents: ['Contacts', 'Filters'],
