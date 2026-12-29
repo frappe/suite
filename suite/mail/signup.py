@@ -16,6 +16,32 @@ from suite.mail.directory import get_active_domain_names
 
 DOMAIN_NAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 
+RESERVED_NAMES = frozenset(
+    {
+        "abuse",
+        "admin",
+        "administrator",
+        "ftp",
+        "hostmaster",
+        "info",
+        "mailer-daemon",
+        "marketing",
+        "news",
+        "no-reply",
+        "noc",
+        "noreply",
+        "postmaster",
+        "root",
+        "sales",
+        "security",
+        "support",
+        "usenet",
+        "uucp",
+        "webmaster",
+        "www",
+    }
+)
+
 
 def get_signup_domains() -> list[str]:
     domains = frappe.db.get_single_value("Suite Settings", "signup_domains")

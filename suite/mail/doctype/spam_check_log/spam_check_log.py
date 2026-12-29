@@ -29,7 +29,7 @@ class SpamCheckLog(Document):
         if self.is_new():
             self.set_source_ip_address()
             self.set_source_host()
-            self.scan_message()
+            self.scan_message(self.flags.message)
 
     def set_source_ip_address(self) -> None:
         """Sets the source IP address"""
@@ -41,8 +41,8 @@ class SpamCheckLog(Document):
 
         self.source_host = get_host_by_ip(self.source_ip_address)
 
-    def scan_message(self) -> None:
-        """Scans the message for spam"""
+    def scan_message(self, message: str) -> None:
+        """Scans the message for spam. The log keeps the result, never the message."""
 
         config = get_config()
         spamd_host = config.get("spamd_host")
@@ -58,7 +58,7 @@ class SpamCheckLog(Document):
         self.started_at = now()
 
         if scanning_mode == "Hybrid Approach":
-            message_without_attachments = get_message_without_attachments(self.message)
+            message_without_attachments = get_message_without_attachments(message)
             initial_response = scan_message(spamd_host, spamd_port, message_without_attachments)
             initial_spam_score = extract_spam_score(initial_response)
 
@@ -66,9 +66,9 @@ class SpamCheckLog(Document):
                 response = initial_response
 
         elif scanning_mode == "Exclude Attachments":
-            self.message = get_message_without_attachments(self.message)
+            message = get_message_without_attachments(message)
 
-        response = response or scan_message(spamd_host, spamd_port, self.message)
+        response = response or scan_message(spamd_host, spamd_port, message)
         self.spamd_response = response
         self.scanning_mode = scanning_mode
         self.hybrid_scanning_threshold = hybrid_scanning_threshold
@@ -81,7 +81,7 @@ def create_spam_check_log(message: str) -> SpamCheckLog:
     """Creates a Spam Check Log document"""
 
     doc = frappe.new_doc("Spam Check Log")
-    doc.message = message
+    doc.flags.message = message
     doc.insert(ignore_permissions=True)
 
     return doc
