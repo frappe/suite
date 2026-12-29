@@ -9,7 +9,6 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite import drive
 from suite.meet import chat_history, guest_access, media_route
 from suite.meet.utils.user import get_user_info
 from suite.utils.rate_limiter import dynamic_rate_limit
@@ -477,7 +476,9 @@ class MeetRoom(Document):
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can convert meetings to E2EE"), frappe.PermissionError)
 
-        self.lock_for_update(policy=True)
+        self.recording_policy_lock()
+        self.flags.for_update = True
+        self.reload()
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can convert meetings to E2EE"), frappe.PermissionError)
         self.e2ee_enabled = True
@@ -537,15 +538,11 @@ class MeetRoom(Document):
 
         return updated_fields
 
-    def lock_for_update(self, *, policy: bool = False) -> None:
-        """Lock and refresh this instance. Every change to a room starts here, before its checks.
+    def lock_for_update(self) -> None:
+        """Lock and refresh this instance so the endpoint returns the mutated document.
 
-        MariaDB refuses a lock on a row that changed since the transaction first read anything, so this
-        commits and locks in a new transaction. The refresh locks its reads too.
+        The refresh locks its reads too: plain ones would answer from a snapshot older than the lock.
         """
-        drive.begin_drive_write()
-        if policy:
-            self.recording_policy_lock()
         self.flags.for_update = True
         self.load_from_db()
 

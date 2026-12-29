@@ -29,8 +29,8 @@ def _caption_title(title: str | None) -> str:
     return "" if bad or any(unicodedata.category(c)[0] == "C" for c in title) else title
 
 
-def room_doc(meeting_id):
-    return frappe.get_doc("Meet Room", meeting_id)
+def room_doc(meeting_id, *, lock=False):
+    return frappe.get_doc("Meet Room", meeting_id, for_update=lock)
 
 
 def _preview_participants(room, call):
@@ -244,7 +244,9 @@ def enter(
         else:
             guest_access.authorize(room.name, guest_id, guest_session_token, statuses={"admitted", "pending"})
 
-    room.lock_for_update(policy=True)
+    frappe.db.rollback()
+    room.recording_policy_lock()
+    room.lock_for_update()
     if frappe.session.user == "Guest":
         if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
             media_route.access_denied()
@@ -301,7 +303,8 @@ def renew(
     room = room_doc(meeting_id)
     call = current_call(room, call_id)
     admitted_connection(room, call, connection_id, guest_id, guest_session_token)
-    room.lock_for_update()
+    frappe.db.rollback()
+    room = room_doc(meeting_id, lock=True)
     call = current_call(room, call_id)
     user, lease, _ = admitted_connection(room, call, connection_id, guest_id, guest_session_token)
     return issue(room, call, user, lease, call["connections"][user])
@@ -321,7 +324,8 @@ def leave(
     if not call or call["id"] != call_id or call["state"] != "active":
         return {"ok": True}
     identity(room, guest_id=guest_id, guest_session_token=guest_session_token)
-    room.lock_for_update()
+    frappe.db.rollback()
+    room = room_doc(meeting_id, lock=True)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] != "active":
         return {"ok": True}
@@ -416,16 +420,14 @@ def status(
 def release_media_pin(meeting_id: str):
     if "System Manager" not in frappe.get_roles(frappe.session.user):
         media_route.access_denied()
-    room = room_doc(meeting_id)
-    room.lock_for_update()
+    room = room_doc(meeting_id, lock=True)
     return {"released": media_route.force_release_pin(room)}
 
 
 @frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def control(meeting_id: str, call_id: str, connection_id: str, action: str, target: str | None = None):
-    room = room_doc(meeting_id)
-    room.lock_for_update()
+    room = room_doc(meeting_id, lock=True)
     call = current_call(room, call_id)
     actor = frappe.session.user
     slots = call["connections"]
