@@ -1150,12 +1150,6 @@ onMounted(() => {
   reloadInterval.value = setInterval(pollForChanges, 30000)
   socket.on('new_mail_created', onNewMail)
   socket.on('mail_changed', onMailChanged)
-  socket.on('mail_exchange_completed', (payload: { success: boolean; message: string }) =>
-    raiseToast(payload.message, payload.success ? 'success' : 'error'),
-  )
-  socket.on('calendar_exchange_completed', (payload: { success: boolean; message: string }) =>
-    raiseToast(payload.message, payload.success ? 'success' : 'error'),
-  )
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)

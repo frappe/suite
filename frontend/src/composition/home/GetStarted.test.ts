@@ -68,7 +68,7 @@ vi.mock('@/api', async () => {
       }),
     ],
     [
-      'get_provider_import_history',
+      'get_account_import_history',
       (input) => {
         const asked = input && typeof input === 'object' && 'status' in input ? input.status : null
         return {

@@ -23,19 +23,17 @@ CONFIG_KEYS = [
     "log_level",
     "log_file_count",
     "log_max_file_size_mb",
-    "exchange_max_export",
-    "exchange_export_batch_size",
     "max_email_sync",
     "max_mailing_list_participants",
     "max_message_payload_size_mb",
     "max_push_notifications",
-    "provider_import_read_threads",
-    "provider_import_write_threads",
+    "account_import_read_threads",
+    "account_import_write_threads",
+    "account_export_read_threads",
     "process_pending_emails_batch_size",
     "process_pending_emails_max_batch_size",
     "scan_message_timeout",
     "process_pending_emails_timeout",
-    "exchange_export_timeout",
 ]
 
 
@@ -114,29 +112,5 @@ def get_messages_directory() -> str:
     """Returns the path to the messages directory for the current site."""
 
     directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "raw_messages")
-    os.makedirs(directory, exist_ok=True)
-    return directory
-
-
-def get_mail_export_directory() -> str:
-    """Returns the path to the mail export directory for the current site."""
-
-    directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "mail-exchange", "export")
-    os.makedirs(directory, exist_ok=True)
-    return directory
-
-
-def get_calendar_export_directory() -> str:
-    """Returns the path to the calendar export directory for the current site."""
-
-    directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "calendar-exchange", "export")
-    os.makedirs(directory, exist_ok=True)
-    return directory
-
-
-def get_contacts_export_directory() -> str:
-    """Returns the path to the contacts export directory for the current site."""
-
-    directory = os.path.join(get_bench_path(), "sites", frappe.local.site, "contacts-exchange", "export")
     os.makedirs(directory, exist_ok=True)
     return directory

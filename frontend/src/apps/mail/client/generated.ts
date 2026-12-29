@@ -145,119 +145,6 @@ const operationCreateAccount: MutationRef<
   loadValidators: async () => (await import('./validators')).operationCreateAccount,
 }
 
-export type ExchangeInput = {
-  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  name: string
-}
-
-export type ExchangeOutput = {
-  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  name: string
-  status: string
-  operation: string
-  started_at: string | null
-  completed_at: string | null
-  output: string | null
-  export_format: string | null
-  export_archive_type: string | null
-}
-
-export type ExchangeError = never
-
-const operationExchange: QueryRef<ExchangeInput, ExchangeOutput, ExchangeError> = {
-  id: 'exchange',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'exchanges.get',
-  method: 'GET',
-  path: 'exchanges/get',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).operationExchange,
-}
-
-export type ExchangeAttachmentOutputAttachment = {
-  file_name: string
-  file_url: string
-  file_type: string | null
-  file_size: number
-}
-
-export type ExchangeAttachmentInput = {
-  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  name: string
-}
-
-export type ExchangeAttachmentOutput = ExchangeAttachmentOutputAttachment | null
-
-export type ExchangeAttachmentError = never
-
-const operationExchangeAttachment: QueryRef<
-  ExchangeAttachmentInput,
-  ExchangeAttachmentOutput,
-  ExchangeAttachmentError
-> = {
-  id: 'exchange_attachment',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'exchanges.attachment',
-  method: 'GET',
-  path: 'exchanges/attachment',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).operationExchangeAttachment,
-}
-
-export type ExchangeListOutputJob = {
-  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  name: string
-  status: string
-  operation: string
-  started_at: string | null
-  completed_at: string | null
-  output: string | null
-  export_format: string | null
-  export_archive_type: string | null
-}
-
-export type ExchangeListInput = {
-  doctype?: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  status?: 'Draft' | 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
-  start?: number
-  page_length?: number
-}
-
-export type ExchangeListOutput = { items: Array<ExchangeListOutputJob>; total: number }
-
-export type ExchangeListError = 'BadRequest'
-
-const operationExchangeList: PageRef<
-  ExchangeListInput,
-  ExchangeListOutputJob,
-  ExchangeListError,
-  ExchangeListOutput
-> = {
-  id: 'exchange_list',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'exchanges.list',
-  page: { offset: 'start', rows: 'items', total: 'total' },
-  method: 'GET',
-  path: 'exchanges',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationExchangeList,
-}
-
 export type RegionalPreferencesOutputOption = { value: string; label: string }
 
 export type RegionalPreferencesInput = Record<string, never>
@@ -506,7 +393,7 @@ const operationSubscribeMailbox: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSubscribeMailbox,
 }
 
-export type GetProviderImportsOutputProviderImport = {
+export type GetAccountImportsOutputAccountImport = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -526,7 +413,7 @@ export type GetProviderImportsOutputProviderImport = {
         | 'Unexpected'
       )
     | ''
-  results: Array<GetProviderImportsOutputResult>
+  results: Array<GetAccountImportsOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -539,7 +426,7 @@ export type GetProviderImportsOutputProviderImport = {
   completed_at: string | null
 }
 
-export type GetProviderImportsOutputResult = {
+export type GetAccountImportsOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -553,43 +440,43 @@ export type GetProviderImportsOutputResult = {
   failed: number
 }
 
-export type GetProviderImportsOutputSourceOption = {
+export type GetAccountImportsOutputSourceOption = {
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   providers: Array<'Gmail' | 'iCloud' | 'Yahoo' | 'Other'>
   default_port: number | null
   is_upload: boolean
 }
 
-export type GetProviderImportsInput = { account: string }
+export type GetAccountImportsInput = { account: string }
 
-export type GetProviderImportsOutput = {
+export type GetAccountImportsOutput = {
   is_available: boolean
-  sources: Array<GetProviderImportsOutputSourceOption>
-  rows: Array<GetProviderImportsOutputProviderImport>
+  sources: Array<GetAccountImportsOutputSourceOption>
+  rows: Array<GetAccountImportsOutputAccountImport>
 }
 
-export type GetProviderImportsError = 'BadRequest'
+export type GetAccountImportsError = 'BadRequest'
 
-const operationGetProviderImports: QueryRef<
-  GetProviderImportsInput,
-  GetProviderImportsOutput,
-  GetProviderImportsError
+const operationGetAccountImports: QueryRef<
+  GetAccountImportsInput,
+  GetAccountImportsOutput,
+  GetAccountImportsError
 > = {
-  id: 'get_provider_imports',
+  id: 'get_account_imports',
   owner: 'mail',
   kind: 'query',
-  publicName: 'providerImports.list',
+  publicName: 'accountImports.list',
   method: 'GET',
-  path: 'provider-imports',
+  path: 'account-imports',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetProviderImports,
+  loadValidators: async () => (await import('./validators')).operationGetAccountImports,
 }
 
-export type GetProviderImportHistoryOutputProviderImport = {
+export type GetAccountImportHistoryOutputAccountImport = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -609,7 +496,7 @@ export type GetProviderImportHistoryOutputProviderImport = {
         | 'Unexpected'
       )
     | ''
-  results: Array<GetProviderImportHistoryOutputResult>
+  results: Array<GetAccountImportHistoryOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -622,7 +509,7 @@ export type GetProviderImportHistoryOutputProviderImport = {
   completed_at: string | null
 }
 
-export type GetProviderImportHistoryOutputResult = {
+export type GetAccountImportHistoryOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -636,42 +523,42 @@ export type GetProviderImportHistoryOutputResult = {
   failed: number
 }
 
-export type GetProviderImportHistoryInput = {
+export type GetAccountImportHistoryInput = {
   status?: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   source?: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   start?: number
   page_length?: number
 }
 
-export type GetProviderImportHistoryOutput = {
-  items: Array<GetProviderImportHistoryOutputProviderImport>
+export type GetAccountImportHistoryOutput = {
+  items: Array<GetAccountImportHistoryOutputAccountImport>
   total: number
 }
 
-export type GetProviderImportHistoryError = 'BadRequest'
+export type GetAccountImportHistoryError = 'BadRequest'
 
-const operationGetProviderImportHistory: PageRef<
-  GetProviderImportHistoryInput,
-  GetProviderImportHistoryOutputProviderImport,
-  GetProviderImportHistoryError,
-  GetProviderImportHistoryOutput
+const operationGetAccountImportHistory: PageRef<
+  GetAccountImportHistoryInput,
+  GetAccountImportHistoryOutputAccountImport,
+  GetAccountImportHistoryError,
+  GetAccountImportHistoryOutput
 > = {
-  id: 'get_provider_import_history',
+  id: 'get_account_import_history',
   owner: 'mail',
   kind: 'query',
-  publicName: 'providerImports.history',
+  publicName: 'accountImports.history',
   page: { offset: 'start', rows: 'items', total: 'total' },
   method: 'GET',
-  path: 'provider-imports/history',
+  path: 'account-imports/history',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetProviderImportHistory,
+  loadValidators: async () => (await import('./validators')).operationGetAccountImportHistory,
 }
 
-export type StartProviderImportOutputResult = {
+export type StartAccountImportOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -685,7 +572,7 @@ export type StartProviderImportOutputResult = {
   failed: number
 }
 
-export type StartProviderImportInput = {
+export type StartAccountImportInput = {
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
   provider?: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
@@ -697,7 +584,7 @@ export type StartProviderImportInput = {
   upload_id?: string | null
 }
 
-export type StartProviderImportOutput = {
+export type StartAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -717,7 +604,7 @@ export type StartProviderImportOutput = {
         | 'Unexpected'
       )
     | ''
-  results: Array<StartProviderImportOutputResult>
+  results: Array<StartAccountImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -730,86 +617,86 @@ export type StartProviderImportOutput = {
   completed_at: string | null
 }
 
-export type StartProviderImportError =
+export type StartAccountImportError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationStartProviderImport: MutationRef<
-  StartProviderImportInput,
-  StartProviderImportOutput,
-  StartProviderImportError
+const operationStartAccountImport: MutationRef<
+  StartAccountImportInput,
+  StartAccountImportOutput,
+  StartAccountImportError
 > = {
-  id: 'start_provider_import',
+  id: 'start_account_import',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.start',
+  publicName: 'accountImports.start',
   method: 'POST',
-  path: 'provider-imports',
+  path: 'account-imports',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationStartProviderImport,
+  loadValidators: async () => (await import('./validators')).operationStartAccountImport,
 }
 
-export type OpenProviderImportUploadInput = { filename: string; size: number }
+export type OpenAccountImportUploadInput = { filename: string; size: number }
 
-export type OpenProviderImportUploadOutput = { upload_id: string; received: number }
+export type OpenAccountImportUploadOutput = { upload_id: string; received: number }
 
-export type OpenProviderImportUploadError =
+export type OpenAccountImportUploadError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationOpenProviderImportUpload: MutationRef<
-  OpenProviderImportUploadInput,
-  OpenProviderImportUploadOutput,
-  OpenProviderImportUploadError
+const operationOpenAccountImportUpload: MutationRef<
+  OpenAccountImportUploadInput,
+  OpenAccountImportUploadOutput,
+  OpenAccountImportUploadError
 > = {
-  id: 'open_provider_import_upload',
+  id: 'open_account_import_upload',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.uploads.create',
+  publicName: 'accountImports.uploads.create',
   method: 'POST',
-  path: 'provider-imports/uploads',
+  path: 'account-imports/uploads',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationOpenProviderImportUpload,
+  loadValidators: async () => (await import('./validators')).operationOpenAccountImportUpload,
 }
 
-export type UploadProviderImportChunkInput = {
+export type UploadAccountImportChunkInput = {
   offset: number
   upload_id: string
   chunk: unknown
 } & { chunk: Blob }
 
-export type UploadProviderImportChunkOutput = { upload_id: string; received: number }
+export type UploadAccountImportChunkOutput = { upload_id: string; received: number }
 
-export type UploadProviderImportChunkError =
+export type UploadAccountImportChunkError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationUploadProviderImportChunk: MutationRef<
-  UploadProviderImportChunkInput,
-  UploadProviderImportChunkOutput,
-  UploadProviderImportChunkError
+const operationUploadAccountImportChunk: MutationRef<
+  UploadAccountImportChunkInput,
+  UploadAccountImportChunkOutput,
+  UploadAccountImportChunkError
 > = {
-  id: 'upload_provider_import_chunk',
+  id: 'upload_account_import_chunk',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.uploads.chunk',
+  publicName: 'accountImports.uploads.chunk',
   method: 'PUT',
-  path: 'provider-imports/uploads/{upload_id}/chunk',
+  path: 'account-imports/uploads/{upload_id}/chunk',
   prefix: '/api/suite/mail/',
   pathParams: ['upload_id'],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationUploadProviderImportChunk,
+  loadValidators: async () => (await import('./validators')).operationUploadAccountImportChunk,
 }
 
-export type ResumeProviderImportOutputResult = {
+export type ResumeAccountImportOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -823,9 +710,9 @@ export type ResumeProviderImportOutputResult = {
   failed: number
 }
 
-export type ResumeProviderImportInput = { password?: string | null; name: string }
+export type ResumeAccountImportInput = { password?: string | null; name: string }
 
-export type ResumeProviderImportOutput = {
+export type ResumeAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -845,7 +732,7 @@ export type ResumeProviderImportOutput = {
         | 'Unexpected'
       )
     | ''
-  results: Array<ResumeProviderImportOutputResult>
+  results: Array<ResumeAccountImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -858,29 +745,29 @@ export type ResumeProviderImportOutput = {
   completed_at: string | null
 }
 
-export type ResumeProviderImportError =
+export type ResumeAccountImportError =
   'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
 
-const operationResumeProviderImport: MutationRef<
-  ResumeProviderImportInput,
-  ResumeProviderImportOutput,
-  ResumeProviderImportError
+const operationResumeAccountImport: MutationRef<
+  ResumeAccountImportInput,
+  ResumeAccountImportOutput,
+  ResumeAccountImportError
 > = {
-  id: 'resume_provider_import',
+  id: 'resume_account_import',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.resume',
+  publicName: 'accountImports.resume',
   method: 'POST',
-  path: 'provider-imports/{name}/resume',
+  path: 'account-imports/{name}/resume',
   prefix: '/api/suite/mail/',
   pathParams: ['name'],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationResumeProviderImport,
+  loadValidators: async () => (await import('./validators')).operationResumeAccountImport,
 }
 
-export type CancelProviderImportOutputResult = {
+export type CancelAccountImportOutputResult = {
   type:
     | 'Mailboxes'
     | 'Emails'
@@ -894,9 +781,9 @@ export type CancelProviderImportOutputResult = {
   failed: number
 }
 
-export type CancelProviderImportInput = { name: string }
+export type CancelAccountImportInput = { name: string }
 
-export type CancelProviderImportOutput = {
+export type CancelAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
@@ -916,7 +803,7 @@ export type CancelProviderImportOutput = {
         | 'Unexpected'
       )
     | ''
-  results: Array<CancelProviderImportOutputResult>
+  results: Array<CancelAccountImportOutputResult>
   progress: number
   messages_found: number
   messages_read: number
@@ -929,25 +816,255 @@ export type CancelProviderImportOutput = {
   completed_at: string | null
 }
 
-export type CancelProviderImportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
+export type CancelAccountImportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
 
-const operationCancelProviderImport: MutationRef<
-  CancelProviderImportInput,
-  CancelProviderImportOutput,
-  CancelProviderImportError
+const operationCancelAccountImport: MutationRef<
+  CancelAccountImportInput,
+  CancelAccountImportOutput,
+  CancelAccountImportError
 > = {
-  id: 'cancel_provider_import',
+  id: 'cancel_account_import',
   owner: 'mail',
   kind: 'mutation',
-  publicName: 'providerImports.cancel',
+  publicName: 'accountImports.cancel',
   method: 'POST',
-  path: 'provider-imports/{name}/cancel',
+  path: 'account-imports/{name}/cancel',
   prefix: '/api/suite/mail/',
   pathParams: ['name'],
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCancelProviderImport,
+  loadValidators: async () => (await import('./validators')).operationCancelAccountImport,
+}
+
+export type GetAccountExportsOutputAccountExport = {
+  name: string
+  account: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Packing') | ''
+  failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
+  contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages: number
+  events: number
+  contacts: number
+  filters: number
+  items_failed: number
+  size: number
+  is_downloadable: boolean
+  retries_left: number
+  creation: string
+  completed_at: string | null
+  expires_at: string | null
+}
+
+export type GetAccountExportsInput = { account: string }
+
+export type GetAccountExportsOutput = {
+  is_available: boolean
+  rows: Array<GetAccountExportsOutputAccountExport>
+}
+
+export type GetAccountExportsError = 'BadRequest'
+
+const operationGetAccountExports: QueryRef<
+  GetAccountExportsInput,
+  GetAccountExportsOutput,
+  GetAccountExportsError
+> = {
+  id: 'get_account_exports',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'accountExports.list',
+  method: 'GET',
+  path: 'account-exports',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationGetAccountExports,
+}
+
+export type GetAccountExportHistoryOutputAccountExport = {
+  name: string
+  account: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Packing') | ''
+  failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
+  contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages: number
+  events: number
+  contacts: number
+  filters: number
+  items_failed: number
+  size: number
+  is_downloadable: boolean
+  retries_left: number
+  creation: string
+  completed_at: string | null
+  expires_at: string | null
+}
+
+export type GetAccountExportHistoryInput = {
+  status?: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  start?: number
+  page_length?: number
+}
+
+export type GetAccountExportHistoryOutput = {
+  items: Array<GetAccountExportHistoryOutputAccountExport>
+  total: number
+}
+
+export type GetAccountExportHistoryError = 'BadRequest'
+
+const operationGetAccountExportHistory: PageRef<
+  GetAccountExportHistoryInput,
+  GetAccountExportHistoryOutputAccountExport,
+  GetAccountExportHistoryError,
+  GetAccountExportHistoryOutput
+> = {
+  id: 'get_account_export_history',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'accountExports.history',
+  page: { offset: 'start', rows: 'items', total: 'total' },
+  method: 'GET',
+  path: 'account-exports/history',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationGetAccountExportHistory,
+}
+
+export type StartAccountExportInput = {
+  account: string
+  contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
+}
+
+export type StartAccountExportOutput = {
+  name: string
+  account: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Packing') | ''
+  failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
+  contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages: number
+  events: number
+  contacts: number
+  filters: number
+  items_failed: number
+  size: number
+  is_downloadable: boolean
+  retries_left: number
+  creation: string
+  completed_at: string | null
+  expires_at: string | null
+}
+
+export type StartAccountExportError =
+  'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationStartAccountExport: MutationRef<
+  StartAccountExportInput,
+  StartAccountExportOutput,
+  StartAccountExportError
+> = {
+  id: 'start_account_export',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'accountExports.start',
+  method: 'POST',
+  path: 'account-exports',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationStartAccountExport,
+}
+
+export type CancelAccountExportInput = { name: string }
+
+export type CancelAccountExportOutput = {
+  name: string
+  account: string
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
+  stage: ('Reading' | 'Packing') | ''
+  failure: ('Timed Out' | 'No Room' | 'Unexpected') | ''
+  contents: Array<'Mail' | 'Calendars' | 'Contacts' | 'Filters'>
+  progress: number
+  messages_found: number
+  messages_read: number
+  messages: number
+  events: number
+  contacts: number
+  filters: number
+  items_failed: number
+  size: number
+  is_downloadable: boolean
+  retries_left: number
+  creation: string
+  completed_at: string | null
+  expires_at: string | null
+}
+
+export type CancelAccountExportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
+
+const operationCancelAccountExport: MutationRef<
+  CancelAccountExportInput,
+  CancelAccountExportOutput,
+  CancelAccountExportError
+> = {
+  id: 'cancel_account_export',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'accountExports.cancel',
+  method: 'POST',
+  path: 'account-exports/{name}/cancel',
+  prefix: '/api/suite/mail/',
+  pathParams: ['name'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationCancelAccountExport,
+}
+
+export type DownloadAccountExportInput = { name: string }
+
+export type DownloadAccountExportOutput = Blob
+
+export type DownloadAccountExportError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
+
+const operationDownloadAccountExport: QueryRef<
+  DownloadAccountExportInput,
+  DownloadAccountExportOutput,
+  DownloadAccountExportError
+> = {
+  id: 'download_account_export',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'accountExports.download',
+  bytes: true,
+  method: 'GET',
+  path: 'account-exports/{name}/download',
+  prefix: '/api/suite/mail/',
+  pathParams: ['name'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationDownloadAccountExport,
 }
 
 export type SaveIdentityInputAddress = { display_name: string | null; email: string }
@@ -2402,86 +2519,6 @@ const operationGetEmailSuggestions: QueryRef<
   loadValidators: async () => (await import('./validators')).operationGetEmailSuggestions,
 }
 
-export type CreateCalendarExportInputCalendarExportFilter = {
-  title?: string
-  inCalendar?: string
-  after?: string
-  before?: string
-}
-
-export type CreateCalendarExportInput = {
-  account: string
-  format: 'ics' | 'jmap'
-  archive_type: '.zip' | '.tgz' | '.tar.gz'
-  sort: 'Start (ASC)' | 'Start (DESC)'
-  limit?: number | null
-  filter?: CreateCalendarExportInputCalendarExportFilter | null
-}
-
-export type CreateCalendarExportOutput = null
-
-export type CreateCalendarExportError = 'PermissionError' | 'ValidationError'
-
-const operationCreateCalendarExport: MutationRef<
-  CreateCalendarExportInput,
-  CreateCalendarExportOutput,
-  CreateCalendarExportError
-> = {
-  id: 'create_calendar_export',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'calendar.export',
-  empty: true,
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.account.create_calendar_export',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateCalendarExport,
-}
-
-export type OngoingCalendarExchangeInputExchangeFilters = {
-  user: string
-  account?: string
-  operation: 'Export'
-  status: ['in', Array<'Queued' | 'In Progress'>]
-}
-
-export type OngoingCalendarExchangeOutputExchangeName = { name?: string }
-
-export type OngoingCalendarExchangeInput = {
-  doctype: 'Calendar Exchange'
-  fieldname: 'name'
-  filters: OngoingCalendarExchangeInputExchangeFilters
-}
-
-export type OngoingCalendarExchangeOutput = OngoingCalendarExchangeOutputExchangeName | null
-
-export type OngoingCalendarExchangeError = 'PermissionError'
-
-const operationOngoingCalendarExchange: QueryRef<
-  OngoingCalendarExchangeInput,
-  OngoingCalendarExchangeOutput,
-  OngoingCalendarExchangeError
-> = {
-  id: 'ongoing_calendar_exchange',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'calendar.ongoingExchange',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/frappe.client.get_value',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationOngoingCalendarExchange,
-}
-
 export type AddParticipantIdentityInput = {
   account: string
   name: string
@@ -3299,126 +3336,6 @@ const operationUpdateVacationResponse: MutationRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationUpdateVacationResponse,
-}
-
-export type CreateMailExportInputMailFilter = {
-  inMailbox?: string
-  after?: string
-  before?: string
-  hasAttachment?: string | boolean
-  isRead?: string | boolean
-}
-
-export type CreateMailExportInput = {
-  account: string
-  format: 'jmap' | 'mbox' | 'maildir' | 'maildir-nested'
-  archive_type: '.zip' | '.tgz' | '.tar.gz'
-  sort: 'Received At (ASC)' | 'Received At (DESC)'
-  limit?: number | null
-  filter?: CreateMailExportInputMailFilter | null
-}
-
-export type CreateMailExportOutput = null
-
-export type CreateMailExportError = 'PermissionError' | 'ValidationError'
-
-const operationCreateMailExport: MutationRef<
-  CreateMailExportInput,
-  CreateMailExportOutput,
-  CreateMailExportError
-> = {
-  id: 'create_mail_export',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'exchanges.exportMail',
-  empty: true,
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.account.create_mail_export',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateMailExport,
-}
-
-export type CreateContactsExportInputContactsFilter = {
-  inAddressBook?: string
-  name?: string
-  email?: string
-}
-
-export type CreateContactsExportInput = {
-  account: string
-  format: 'jmap' | 'vcf'
-  archive_type: '.zip' | '.tgz' | '.tar.gz'
-  limit?: number | null
-  filter?: CreateContactsExportInputContactsFilter | null
-}
-
-export type CreateContactsExportOutput = null
-
-export type CreateContactsExportError = 'PermissionError' | 'ValidationError'
-
-const operationCreateContactsExport: MutationRef<
-  CreateContactsExportInput,
-  CreateContactsExportOutput,
-  CreateContactsExportError
-> = {
-  id: 'create_contacts_export',
-  owner: 'mail',
-  kind: 'mutation',
-  publicName: 'exchanges.exportContacts',
-  empty: true,
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.mail.api.account.create_contacts_export',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateContactsExport,
-}
-
-export type OngoingExchangeInputExchangeFilters = {
-  user: string
-  account?: string
-  operation: 'Export'
-  status: ['in', Array<'Queued' | 'In Progress'>]
-}
-
-export type OngoingExchangeOutputExchangeName = { name?: string }
-
-export type OngoingExchangeInput = {
-  doctype: 'Mail Exchange' | 'Contacts Exchange' | 'Calendar Exchange'
-  fieldname: 'name'
-  filters: OngoingExchangeInputExchangeFilters
-}
-
-export type OngoingExchangeOutput = OngoingExchangeOutputExchangeName | null
-
-export type OngoingExchangeError = 'PermissionError'
-
-const operationOngoingExchange: QueryRef<
-  OngoingExchangeInput,
-  OngoingExchangeOutput,
-  OngoingExchangeError
-> = {
-  id: 'ongoing_exchange',
-  owner: 'mail',
-  kind: 'query',
-  publicName: 'exchanges.ongoing',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/frappe.client.get_value',
-  prefix: '/api/suite/mail/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationOngoingExchange,
 }
 
 export type AddDomainInput = { name: string; description?: string | null }
@@ -8627,14 +8544,6 @@ export const api = {
     sendResetLink: operationSendResetPasswordLink,
     resetAccount: operationGetUserForResetPasswordKey,
   },
-  exchanges: {
-    get: operationExchange,
-    attachment: operationExchangeAttachment,
-    list: operationExchangeList,
-    exportMail: operationCreateMailExport,
-    exportContacts: operationCreateContactsExport,
-    ongoing: operationOngoingExchange,
-  },
   settings: {
     regional: operationRegionalPreferences,
     updateRegional: operationUpdateRegionalPreferences,
@@ -8654,16 +8563,23 @@ export const api = {
     delete: operationDeleteMailbox,
     empty: operationEmptyUserMailbox,
   },
-  providerImports: {
-    list: operationGetProviderImports,
-    history: operationGetProviderImportHistory,
-    start: operationStartProviderImport,
+  accountImports: {
+    list: operationGetAccountImports,
+    history: operationGetAccountImportHistory,
+    start: operationStartAccountImport,
     uploads: {
-      create: operationOpenProviderImportUpload,
-      chunk: operationUploadProviderImportChunk,
+      create: operationOpenAccountImportUpload,
+      chunk: operationUploadAccountImportChunk,
     },
-    resume: operationResumeProviderImport,
-    cancel: operationCancelProviderImport,
+    resume: operationResumeAccountImport,
+    cancel: operationCancelAccountImport,
+  },
+  accountExports: {
+    list: operationGetAccountExports,
+    history: operationGetAccountExportHistory,
+    start: operationStartAccountExport,
+    cancel: operationCancelAccountExport,
+    download: operationDownloadAccountExport,
   },
   identities: {
     save: operationSaveIdentity,
@@ -8839,8 +8755,6 @@ export const api = {
   },
   calendar: {
     clientConfig: operationGetCalendarClientConfig,
-    export: operationCreateCalendarExport,
-    ongoingExchange: operationOngoingCalendarExchange,
   },
   messages: {
     recentFrom: operationGetRecentThreadsFrom,

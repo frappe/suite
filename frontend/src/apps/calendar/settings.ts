@@ -19,10 +19,6 @@ function scoped(load: () => Promise<BodyModule>) {
   }
 }
 
-export const loadCalendarExport = scoped(
-  () => import('@/apps/calendar/components/Settings/ExportSettings.vue'),
-)
-
 export const calendarSettings = {
   label: () => __('Calendar'),
   area: 'calendar',

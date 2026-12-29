@@ -177,12 +177,6 @@ class InboundLogger(EventLogger):
     logger_name = "suite.mail.inbound"
 
 
-class ExchangeLogger(EventLogger):
-    """Structured event logger for mail import/export operations ("suite.mail.exchange")."""
-
-    logger_name = "suite.mail.exchange"
-
-
 class AdminLogger(EventLogger):
     """Structured event logger for mail administration ("suite.mail.admin")."""
 
@@ -217,16 +211,6 @@ def get_inbound_logger(ctx: dict | None = None) -> InboundLogger:
     """
 
     return InboundLogger(ctx)
-
-
-def get_exchange_logger(ctx: dict | None = None) -> ExchangeLogger:
-    """Returns a structured event logger for mail import/export operations.
-
-    The returned logger is bound to `ctx` (by reference); mutating that same
-    dict between log calls is reflected in subsequent records.
-    """
-
-    return ExchangeLogger(ctx)
 
 
 def get_admin_logger(ctx: dict | None = None) -> AdminLogger:

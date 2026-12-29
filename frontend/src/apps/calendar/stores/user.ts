@@ -136,14 +136,6 @@ export const userStore = defineStore('calendar-user', () => {
     }))
   })
 
-  const accountCalendarOptions = (account: string) =>
-    calendarOptions.value
-      .filter((option) => option.account === account)
-      .map((option) => ({
-        ...option,
-        value: option.value.split('|')[1],
-      }))
-
   const organizerIdentity = computed<ParticipantIdentity | undefined>(() => {
     const sendable = new Set<string>((identities.data ?? []).map((i: { email: string }) => i.email))
     const candidates: ParticipantIdentity[] = (participantIdentities.data ?? []).filter((i) =>
@@ -180,7 +172,6 @@ export const userStore = defineStore('calendar-user', () => {
     calendars,
     sharedVisibility,
     calendarOptions,
-    accountCalendarOptions,
     organizerIdentity,
     ownEmails,
   }

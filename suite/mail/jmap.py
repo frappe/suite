@@ -315,7 +315,6 @@ def format_jmap_error(error: dict | None) -> str:
 
 
 DEFAULT_TIMEOUT: tuple[float, float] = (30.0, 60.0)
-EXCHANGE_TIMEOUT: tuple[float, float] = (60.0, 180.0)
 
 RETRY_POLICY = RetryPolicy(max_attempts=2, max_retry_after=5.0)
 NO_RETRY = RetryPolicy(max_attempts=1)

@@ -1,50 +1,16 @@
-"""Mail-owned calendar export and participant identity contracts."""
+"""Mail-owned participant identity contracts."""
 
-from typing import Literal, NotRequired, TypedDict
+from typing import NotRequired, TypedDict
 
 import frappe
-from frappe.client import get_value
 
 from suite.composition.http import Route
-from suite.mail.api.account import create_calendar_export
 from suite.mail.doctype.participant_identity.participant_identity import (
     add_participant_identity,
     bulk_delete,
     update_participant_identity,
 )
 from suite.mail.http.shapes import AccountInput
-
-
-class CalendarExportFilter(TypedDict, total=False):
-    title: str
-    inCalendar: str
-    after: str
-    before: str
-
-
-class CalendarExport(AccountInput):
-    format: Literal["ics", "jmap"]
-    archive_type: Literal[".zip", ".tgz", ".tar.gz"]
-    sort: Literal["Start (ASC)", "Start (DESC)"]
-    limit: NotRequired[int | None]
-    filter: NotRequired[CalendarExportFilter | None]
-
-
-class ExchangeFilters(TypedDict):
-    user: str
-    account: NotRequired[str]
-    operation: Literal["Export"]
-    status: tuple[Literal["in"], list[Literal["Queued", "In Progress"]]]
-
-
-class OngoingExchange(TypedDict):
-    doctype: Literal["Calendar Exchange"]
-    fieldname: Literal["name"]
-    filters: ExchangeFilters
-
-
-class ExchangeName(TypedDict, total=False):
-    name: str
 
 
 class CreateIdentity(AccountInput):
@@ -62,32 +28,6 @@ class DeleteIdentities(TypedDict):
 
 
 CONTRACT_ROUTES = (
-    Route(
-        "POST",
-        "/api/method/suite.mail.api.account.create_calendar_export",
-        "create_calendar_export",
-        kind="mutation",
-        public_name="calendar.export",
-        body=CalendarExport,
-        output=type(None),
-        envelope="message",
-        errors=(
-            frappe.PermissionError,
-            frappe.ValidationError,
-        ),
-    ),
-    Route(
-        "POST",
-        "/api/method/frappe.client.get_value",
-        "get_value",
-        id="ongoing_calendar_exchange",
-        kind="query",
-        public_name="calendar.ongoingExchange",
-        body=OngoingExchange,
-        output=ExchangeName | None,
-        envelope="message",
-        errors=(frappe.PermissionError,),
-    ),
     Route(
         "POST",
         "/api/method/suite.mail.doctype.participant_identity.participant_identity.add_participant_identity",

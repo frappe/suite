@@ -137,12 +137,11 @@ permission_query_conditions = {
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.get_permission_query_condition",
     "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
-    "Mail Exchange": "suite.utils.permissions.hide_higher_ranked_users",
-    "Contacts Exchange": "suite.utils.permissions.hide_higher_ranked_users",
-    "Calendar Exchange": "suite.utils.permissions.hide_higher_ranked_users",
     "Mail Signature": "suite.utils.permissions.hide_higher_ranked_users",
     "User Settings": "suite.utils.permissions.hide_user_settings_records",
     "User Account": "suite.utils.permissions.hide_higher_ranked_users",
+    "Account Import": "suite.utils.permissions.hide_higher_ranked_users",
+    "Account Export": "suite.utils.permissions.hide_higher_ranked_users",
 }
 
 has_permission = {
@@ -168,15 +167,13 @@ has_permission = {
     "Mailbox": "suite.mail.doctype.mailbox.mailbox.has_permission",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.has_permission",
     "Participant Identity": "suite.mail.doctype.participant_identity.participant_identity.has_permission",
-    "Provider Import": "suite.mail.doctype.provider_import.provider_import.has_permission",
+    "Account Import": "suite.mail.doctype.account_import.account_import.has_permission",
+    "Account Export": "suite.mail.doctype.account_export.account_export.has_permission",
     "Push Subscription": "suite.mail.doctype.push_subscription.push_subscription.has_permission",
     "Quota": "suite.mail.doctype.quota.quota.has_permission",
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.has_permission",
     "Sieve Script": "suite.mail.doctype.sieve_script.sieve_script.has_permission",
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.has_permission",
-    "Mail Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
-    "Contacts Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
-    "Calendar Exchange": "suite.utils.permissions.refuse_higher_ranked_user",
     "Mail Signature": "suite.utils.permissions.refuse_higher_ranked_user",
     "User Settings": "suite.utils.permissions.refuse_user_settings_access",
     "User Account": "suite.utils.permissions.refuse_higher_ranked_user",
@@ -283,27 +280,22 @@ scheduler_events = {
         "suite.drive.jobs.sweep_unused_document_media",
         "suite.mail.doctype.jmap_account.jmap_account.delete_orphaned_jmap_accounts",
         "suite.mail.store.quota.enforce_message_cache_quotas",
-        "suite.mail.doctype.mail_exchange.mail_exchange.clean_mail_export_directories",
         "suite.mail.api.outbound.clean_abandoned_chunked_uploads",
         "suite.mail.doctype.push_subscription.push_subscription.renew_expiring_push_subscriptions",
-        "suite.mail.doctype.contacts_exchange.contacts_exchange.clean_contacts_export_directories",
-        "suite.calendar.doctype.calendar_exchange.calendar_exchange.clean_calendar_export_directories",
     ],
     "daily_long": [
         "suite.mail.reminders.return_unheld",
         "suite.sheets.sync.copy_jobs.trim_old_changes",
     ],
     "hourly_long": [
-        "suite.mail.provider_import.expire",
+        "suite.mail.account_import.expire",
+        "suite.mail.account_export.expire",
     ],
     "hourly": [
         "suite.content.jobs.trim_logs",
         "suite.composition.admin_jobs.refresh_storage",
         "suite.drive.webdav.locks.purge_expired_locks",
         "suite.drive.jobs.purge_expired_downloads",
-        "suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges",
-        "suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges",
-        "suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges",
         "suite.sheets.sync.converts.retry_left",
     ],
     "all": [
@@ -321,7 +313,8 @@ scheduler_events = {
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
-            "suite.mail.provider_import.retry",
+            "suite.mail.account_import.retry",
+            "suite.mail.account_export.retry",
             "suite.meet.media_recording.retry_queued_deliveries",
             "suite.meet.summary.retry_queued_summaries",
         ],
@@ -354,7 +347,7 @@ before_request = [
     "suite.composition.redirects.handle_before_request",
 ]
 
-streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/", "/api/suite/mail/provider-imports/uploads/"]
+streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/", "/api/suite/mail/account-imports/uploads/"]
 
 fixtures = [
     {"dt": "Role", "filters": [["role_name", "like", "Drive %"]]},
@@ -381,7 +374,6 @@ ignore_links_on_delete = [
     "JMAP Account",
     "User Account",
     "Screened Email Address",
-    "Mail Exchange",
     "Mail Queue",
     "Mail Signature",
     "Mail Sync History",

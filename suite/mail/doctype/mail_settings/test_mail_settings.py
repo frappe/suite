@@ -27,10 +27,11 @@ class IntegrationTestMailSettings(IntegrationTestCase):
     Use this class for testing interactions between multiple components.
     """
 
-    def test_an_import_must_read_and_write_with_at_least_one_worker(self):
+    def test_imports_and_exports_must_use_at_least_one_worker(self):
         for field, label in (
-            ("provider_import_read_threads", "Provider Import Read Threads"),
-            ("provider_import_write_threads", "Provider Import Write Threads"),
+            ("account_import_read_threads", "Account Import Read Threads"),
+            ("account_import_write_threads", "Account Import Write Threads"),
+            ("account_export_read_threads", "Account Export Read Threads"),
         ):
             with self.subTest(field=field):
                 settings = frappe.get_doc("Mail Settings")

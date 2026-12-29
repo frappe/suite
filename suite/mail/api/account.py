@@ -1,6 +1,4 @@
-import json
 from datetime import timedelta
-from typing import Literal
 
 import frappe
 from frappe import _
@@ -16,7 +14,7 @@ from frappe.utils.data import sha256_hash
 
 from suite.mail import classification, mailroom, resolve_business_user
 from suite.mail.account_setup import InvitationClosed, WeakPassword
-from suite.mail.api.mail import MAX_ATTACHMENT_SIZE, normalize_filter
+from suite.mail.api.mail import MAX_ATTACHMENT_SIZE
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import get_domains
 from suite.mail.doctype.identity.identity import fetch_identities
@@ -537,121 +535,6 @@ def get_user_for_reset_password_key(key: str) -> str | None:
     ):
         return None
     return get_own_address(row.name)
-
-
-@frappe.whitelist(methods=["POST"])
-@dynamic_rate_limit()
-def create_mail_export(
-    account: str,
-    format: Literal["jmap", "mbox", "maildir", "maildir-nested"],
-    archive_type: Literal[".zip", ".tgz", ".tar.gz"],
-    sort: Literal["Received At (ASC)", "Received At (DESC)"],
-    limit: int | None = None,
-    filter: dict | None = None,
-) -> None:
-    """Creates mail exchange of operation export"""
-
-    doc = frappe.new_doc("Mail Exchange")
-    doc.user = frappe.session.user
-    doc.account = account
-    doc.operation = "Export"
-    doc.export_format = format
-    doc.export_archive_type = archive_type
-    doc.export_sort = sort
-    doc.export_limit = limit
-    if filter:
-        filter = {k: v for k, v in filter.items() if v}
-        if filter:
-            doc.export_filter = json.dumps(normalize_filter(filter))
-    doc.insert()
-    doc.submit()
-
-
-@frappe.whitelist(methods=["POST"])
-@dynamic_rate_limit()
-def create_calendar_export(
-    account: str,
-    format: Literal["ics", "jmap"],
-    archive_type: Literal[".zip", ".tgz", ".tar.gz"],
-    sort: Literal["Start (ASC)", "Start (DESC)"],
-    limit: int | None = None,
-    filter: dict | None = None,
-) -> None:
-    """Creates calendar exchange of operation export"""
-
-    doc = frappe.new_doc("Calendar Exchange")
-    doc.user = frappe.session.user
-    doc.account = account
-    doc.operation = "Export"
-    doc.export_format = format
-    doc.export_archive_type = archive_type
-    doc.export_sort = sort
-    doc.export_limit = limit
-    if filter:
-        filter = {k: v for k, v in filter.items() if v}
-        if normalized := normalize_calendar_filter(filter):
-            doc.export_filter = json.dumps(normalized)
-    doc.insert()
-    doc.submit()
-
-
-def normalize_calendar_filter(filter: dict) -> dict:
-    """Normalize a calendar export filter into a JMAP CalendarEvent/query FilterCondition."""
-
-    from suite.mail.utils.dt import normalize_utc_z
-
-    normalized = {}
-    if title := filter.get("title"):
-        normalized["title"] = title
-    if in_calendar := filter.get("inCalendar"):
-        normalized["inCalendar"] = in_calendar
-    for key in ("after", "before"):
-        if value := filter.get(key):
-            normalized[key] = normalize_utc_z(value)
-
-    return normalized
-
-
-@frappe.whitelist(methods=["POST"])
-@dynamic_rate_limit()
-def create_contacts_export(
-    account: str,
-    format: Literal["jmap", "vcf"],
-    archive_type: Literal[".zip", ".tgz", ".tar.gz"],
-    limit: int | None = None,
-    filter: dict | None = None,
-) -> None:
-    """Creates contacts exchange of operation export"""
-
-    doc = frappe.new_doc("Contacts Exchange")
-    doc.user = frappe.session.user
-    doc.account = account
-    doc.operation = "Export"
-    doc.export_format = format
-    doc.export_archive_type = archive_type
-    doc.export_limit = limit
-    if filter:
-        filter = {k: v for k, v in filter.items() if v}
-        if normalized := normalize_contacts_filter(filter):
-            doc.export_filter = json.dumps(normalized)
-    doc.insert()
-    doc.submit()
-
-
-def normalize_contacts_filter(filter: dict) -> dict:
-    """Normalize a contacts export filter into a JMAP ContactCard/query FilterCondition."""
-
-    normalized = {}
-    if text := filter.get("text"):
-        normalized["text"] = text
-    if name := filter.get("name"):
-        normalized["name"] = name
-    if email := filter.get("email"):
-        normalized["email"] = email
-    if in_address_book := filter.get("inAddressBook"):
-        normalized["inAddressBook"] = in_address_book
-
-    return normalized
 
 
 @frappe.whitelist()

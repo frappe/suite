@@ -5,12 +5,12 @@ from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 
 def after_install() -> None:
-    from suite.mail import provider_import
+    from suite.mail import account_import
 
     add_rate_limits()
     create_new_folder("Frappe Mail", "Home")
     generate_jmap_push_keys()
-    provider_import.fetch_tool()
+    account_import.fetch_tool()
 
 
 def after_migrate() -> None:
@@ -48,24 +48,34 @@ TARGET_RATE_LIMITS = [
     },
 ]
 
-PROVIDER_IMPORT_RATE_LIMITS = [
+ACCOUNT_IMPORT_RATE_LIMITS = [
     {
-        "method_path": f"suite.mail.http.provider_imports.{handler}",
+        "method_path": f"suite.mail.http.account_imports.{handler}",
         "ip_based": False,
         "limit": limit,
         "seconds": 60 * 60,
     }
     for handler, limit in (
-        ("start_provider_import", 10),
-        ("resume_provider_import", 10),
-        ("open_provider_import_upload", 20),
-        ("upload_provider_import_chunk", 2000),
+        ("start_account_import", 10),
+        ("resume_account_import", 10),
+        ("open_account_import_upload", 20),
+        ("upload_account_import_chunk", 2000),
     )
+]
+
+ACCOUNT_EXPORT_RATE_LIMITS = [
+    {
+        "method_path": "suite.mail.http.account_exports.start_account_export",
+        "ip_based": False,
+        "limit": 10,
+        "seconds": 60 * 60,
+    }
 ]
 
 RATE_LIMITS = [
     *TARGET_RATE_LIMITS,
-    *PROVIDER_IMPORT_RATE_LIMITS,
+    *ACCOUNT_IMPORT_RATE_LIMITS,
+    *ACCOUNT_EXPORT_RATE_LIMITS,
     {"method_path": "suite.mail.api.account.validate_email_assigned", "limit": 20, "seconds": 60},
     {
         "method_path": "suite.mail.api.account.validate_email_assigned",
@@ -84,9 +94,6 @@ RATE_LIMITS = [
         "limit": 20,
         "seconds": 60 * 60,
     },
-    {"method_path": "suite.mail.api.account.create_mail_export", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.account.create_calendar_export", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.account.create_contacts_export", "limit": 10, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.auth.validate", "limit": 60, "seconds": 60},
     {"method_path": "suite.mail.api.admin.add_domain", "limit": 20, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.admin.add_member", "limit": 60, "seconds": 60 * 60},
