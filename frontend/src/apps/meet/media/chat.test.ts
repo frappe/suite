@@ -37,7 +37,10 @@ const snapshot = {
   polls: [],
 }
 
-function setup(getEncryption: () => CallEncryption | undefined = () => undefined) {
+function setup(
+  getEncryption: () => CallEncryption | undefined = () => undefined,
+  onMuted?: () => void,
+) {
   const listeners = new Map<string, (value?: unknown) => void>()
   const socket: SocketLike = {
     connected: true,
@@ -56,6 +59,7 @@ function setup(getEncryption: () => CallEncryption | undefined = () => undefined
       () => connection,
       () => socket,
       getEncryption,
+      onMuted,
     ),
     socket,
     receive: (event: string, value?: unknown) => listeners.get(event)?.(value),
@@ -371,4 +375,21 @@ it('seals what it sends and shows only text it can open, in order', async () => 
   ])
   expect(message.mock.calls[0][0].replyTo.message).toBe('Earlier encrypted message unavailable')
   encryption.close()
+})
+
+it('reports a mute only to the person the host muted', () => {
+  const onMuted = vi.fn()
+  const { setAccess, receive } = setup(undefined, onMuted)
+  setAccess(access)
+  const mute = (participantId: string) =>
+    receive('meet_chat', {
+      channel: 'first',
+      revision: null,
+      events: [['participant:muted', { participantId }]],
+    })
+
+  mute('someone-else')
+  expect(onMuted).not.toHaveBeenCalled()
+  mute('guest')
+  expect(onMuted).toHaveBeenCalledOnce()
 })

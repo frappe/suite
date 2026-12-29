@@ -11,24 +11,36 @@ interface ShownToast {
 }
 
 function setup(overrides: { participants?: number; enabled?: boolean; presenting?: boolean } = {}) {
-  const state = { participants: 6, enabled: true, presenting: false, ...overrides }
-  const toasts = new Map<string, ShownToast & { until: number }>()
+  const state = { participants: 6, enabled: true, presenting: false, hovered: false, ...overrides }
+  const toasts = new Map<string, ShownToast>()
+  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const close = (id: string) => {
+    clearTimeout(timers.get(id))
+    if (toasts.delete(id)) notifier.closed(id)
+  }
   const ids: string[] = []
   const notifier = createPresenceNotifier({
     sink: {
       show: (toast) => {
         ids.push(toast.id)
-        toasts.set(toast.id, { ...toast, until: Date.now() + TOAST_LIFETIME_MS })
+        toasts.set(toast.id, toast)
+        clearTimeout(timers.get(toast.id))
+        if (!state.hovered) {
+          timers.set(
+            toast.id,
+            setTimeout(() => close(toast.id), TOAST_LIFETIME_MS),
+          )
+        }
       },
-      dismiss: (id) => toasts.delete(id),
+      dismiss: close,
     },
     participantCount: () => state.participants,
     isEnabled: () => state.enabled,
     isPresenting: () => state.presenting,
   })
   const toastsOnScreen = () =>
-    [...toasts.values()].flatMap(({ message, description, until }) =>
-      until > Date.now() ? [description ? `${message} | ${description}` : message] : [],
+    [...toasts.values()].map(({ message, description }) =>
+      description ? `${message} | ${description}` : message,
     )
   return { notifier, state, ids, toastsOnScreen }
 }
@@ -83,14 +95,33 @@ describe('join and leave notifications', () => {
     expect(new Set(ids).size).toBe(1)
   })
 
-  it('does not keep one toast alive forever under steady churn', () => {
+  it('keeps one toast under steady churn and drops names older than ten seconds', () => {
     const { notifier, ids, toastsOnScreen } = setup()
     for (let i = 0; i < 20; i += 1) {
       notifier.joined(person(`P${i}`))
       advance(1000)
-      expect(toastsOnScreen().length).toBeLessThanOrEqual(1)
     }
-    expect(new Set(ids).size).toBeGreaterThan(1)
+    expect(new Set(ids).size).toBe(1)
+    expect(toastsOnScreen()).toEqual(['P10 and 9 others joined the meeting'])
+  })
+
+  it('updates a toast that outlives its timer, and opens a new one once it closes', () => {
+    const { notifier, state, ids, toastsOnScreen } = setup()
+    state.hovered = true
+    notifier.joined(person('Ann'))
+    advance(30_000)
+    state.hovered = false
+    notifier.joined(person('Ben'))
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Ben joined the meeting'])
+    expect(new Set(ids).size).toBe(1)
+
+    advance(4000)
+    expect(toastsOnScreen()).toEqual([])
+    notifier.joined(person('Cy'))
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Cy joined the meeting'])
+    expect(new Set(ids).size).toBe(2)
   })
 
   it('stays quiet in meetings with more than 15 people', () => {

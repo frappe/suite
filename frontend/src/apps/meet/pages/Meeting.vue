@@ -183,20 +183,26 @@
     <Dialog
       :open="state === 'conflict'"
       :title="__('Switch to this device?')"
+      :message="
+        __(
+          'You\'re already in this meeting on another device. Continuing will move the meeting here.',
+        )
+      "
+      size="sm"
+      :actions="[
+        { label: __('Cancel') },
+        {
+          label: __('Switch here'),
+          variant: 'solid',
+          onClick: () => void enter({ switchHere: true }),
+        },
+      ]"
       @update:open="
         (open) => {
           if (!open && state === 'conflict') state = 'preview'
         }
       "
-    >
-      <template #body-content>
-        {{ __('Joining here stops your audio and video on the other device.') }}
-      </template>
-      <template #actions>
-        <Button variant="solid" :label="__('Switch here')" @click="enter({ switchHere: true })" />
-        <Button :label="__('Cancel')" @click="state = 'preview'" />
-      </template>
-    </Dialog>
+    />
     <LobbyOverlay v-if="state === 'waiting'" @leave="leave" />
     <MeetingPictureInPicture
       :active="state === 'joined'"
@@ -234,19 +240,28 @@
         { label: __('Leave'), theme: 'red', variant: 'solid', onClick: leave },
       ]"
     />
-    <Dialog v-model:open="departureOpen" :title="__('Leave meeting?')">
-      <template #body-content>{{ __('You will be disconnected from the meeting.') }}</template>
-      <template #actions>
-        <Button :label="__('Stay')" @click="departureOpen = false" />
-        <Button v-if="canManage" :label="__('End call for everyone')" @click="endForEveryone" />
-        <Button :label="__('Leave meeting')" variant="solid" theme="red" @click="leave" />
-      </template>
-    </Dialog>
+    <Dialog
+      v-model:open="departureOpen"
+      :title="__('Leave meeting?')"
+      :message="__('You will be disconnected from the meeting.')"
+      :actions="[
+        { label: __('Stay') },
+        ...(canManage
+          ? [{ label: __('End call for everyone'), onClick: () => void endForEveryone() }]
+          : []),
+        {
+          label: __('Leave meeting'),
+          variant: 'solid',
+          theme: 'red',
+          onClick: () => void leave(),
+        },
+      ]"
+    />
   </MeetingShell>
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, toast, usePageMeta } from 'frappe-ui'
+import { Dialog, toast, usePageMeta } from 'frappe-ui'
 import {
   computed,
   h,
@@ -307,6 +322,7 @@ import {
   setCameraEnabled,
   setMicEnabled,
 } from '../data/mediaPreferences'
+import { presenceToastsEnabled } from '../data/notificationPreferences'
 import { setShowStatsForNerds, showStatsForNerds } from '../data/statsPreferences'
 import { createChat } from '../media/chat'
 import { useDiagnostics } from '../media/diagnostics'
@@ -321,6 +337,7 @@ import { useStage } from '../media/useStage'
 import { useSocket } from '../socket'
 import audioNotificationManager from '../utils/audioNotifications'
 import { copyMeetingLink } from '../utils/meetingLink'
+import { createPresenceNotifier, PRESENCE_TOAST_DURATION_MS } from '../utils/presenceNotifier'
 
 const session = useSession()
 const router = useRouter()
@@ -342,6 +359,7 @@ const {
   guestName,
   enter,
   control,
+  endHostMute,
   refreshStatus,
   leave: disconnect,
   isRecovering,
@@ -392,7 +410,7 @@ const local = computed(() => {
     is_guest: session.status.value !== 'authenticated',
   }
 })
-const callChat = createChat(chatParams, undefined, () => encryption.value)
+const callChat = createChat(chatParams, undefined, () => encryption.value, refreshStatus)
 const chatUser = computed(() => ({
   user_id: chatAccess.value?.participantId,
   full_name: local.value.full_name,
@@ -699,6 +717,29 @@ const aloneCallReminder = useAloneCallReminder(() => {
   return peers.value.some((peer) => !peer.local) ? 'shared' : 'alone'
 })
 
+const isPresenting = computed(() => Boolean(localTracks.value.screen))
+const presenceNotifier = createPresenceNotifier({
+  sink: {
+    show: ({ id, message, description, person }) => {
+      toast(message, {
+        id,
+        description,
+        position: 'top-right',
+        icon: h(MeetAvatar, { image: person.avatar, label: person.name, size: 'sm' }),
+        duration: PRESENCE_TOAST_DURATION_MS,
+        onAutoClose: () => presenceNotifier.closed(id),
+        onDismiss: () => presenceNotifier.closed(id),
+      })
+    },
+    dismiss: (id) => toast.dismiss(id),
+  },
+  participantCount: () => peers.value.length,
+  isEnabled: () => presenceToastsEnabled.value && state.value === 'joined',
+  isPresenting: () => isPresenting.value,
+})
+watch([isPresenting, presenceToastsEnabled, state], () => presenceNotifier.sync())
+onScopeDispose(() => presenceNotifier.dispose())
+
 watch([peers, state], ([current, currentState], [previous, previousState]) => {
   if (currentState !== 'joined' || previousState !== 'joined' || isRecovering.value) return
   const existing = new Set(previous.map((peer) => peer.subject))
@@ -707,19 +748,18 @@ watch([peers, state], ([current, currentState], [previous, previousState]) => {
     if (peer.local || existing.has(peer.subject)) continue
     const name = peer.name || peer.subject
     audioNotificationManager.playJoinNotification(peer.subject)
-    toast(__('{0} joined the meeting', [name]), {
-      position: 'top-right',
-      icon: h(MeetAvatar, { image: chatAvatars.value[peer.subject], label: name, size: 'sm' }),
-      duration: 3000,
+    presenceNotifier.joined({
+      id: peer.subject,
+      name,
+      avatar: chatAvatars.value[peer.subject],
     })
   }
   for (const peer of previous) {
     if (peer.local || present.has(peer.subject)) continue
-    const name = peer.name || peer.subject
-    toast(__('{0} left the meeting', [name]), {
-      position: 'top-right',
-      icon: h(MeetAvatar, { image: chatAvatars.value[peer.subject], label: name, size: 'xs' }),
-      duration: 3000,
+    presenceNotifier.left({
+      id: peer.subject,
+      name: peer.name || peer.subject,
+      avatar: chatAvatars.value[peer.subject],
     })
   }
 })
@@ -828,6 +868,7 @@ async function toggleSource(
   source: Source,
   enabled = !(source === 'screen' ? localTracks.value.screen : isOn(source)),
 ) {
+  if (source === 'mic' && enabled) endHostMute()
   if (!enabled && source !== 'screen') void setPreview(source, false)
   const change = () =>
     client.value?.setSource(source, enabled, source === 'screen' ? undefined : deviceId(source))

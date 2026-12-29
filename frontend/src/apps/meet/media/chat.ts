@@ -36,6 +36,7 @@ export function createChat(
   getParams: () => HistoryInput | undefined,
   getSocket = getRealtimeSocket,
   getEncryption: () => CallEncryption | undefined = () => undefined,
+  onMuted: () => void = () => {},
 ) {
   const listeners = new Map<string, Listener>()
   const pending = new Map<number, Update[]>()
@@ -131,6 +132,13 @@ export function createChat(
         dispatch('reaction:message', entry[1])
       }
       if (Array.isArray(entry) && entry[0] === 'keys:changed') getEncryption()?.update()
+      if (
+        Array.isArray(entry) &&
+        entry[0] === 'participant:muted' &&
+        isUnknownRecord(entry[1]) &&
+        entry[1].participantId === access.participantId
+      )
+        onMuted()
       return
     }
     if (

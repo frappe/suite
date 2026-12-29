@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     mutation: vi.fn(),
     loadSdk: vi.fn(),
     sessionOptions: vi.fn(),
+    setSource: vi.fn(),
     scope,
     sentry: {
       withScope: vi.fn((cb: (s: typeof scope) => void) => cb(scope)),
@@ -110,6 +111,7 @@ async function fixture(
         else emit({ state: 'joined', participants: [peer] })
       }
       async leave() {}
+      setSource = mocks.setSource
     },
   })
   const onRestart = vi.fn()
@@ -351,5 +353,51 @@ it('reports a call that closes while it waits for the first encryption key', asy
   } finally {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  }
+})
+
+it('turns the microphone off once per host mute, trying again when that fails', async () => {
+  const { connection, stop } = await fixture()
+  const muted = (mute: string) =>
+    mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute })
+  try {
+    muted('first')
+    mocks.setSource.mockRejectedValueOnce(new Error('Not connected'))
+    await connection.refreshStatus()
+    await connection.refreshStatus()
+    await connection.refreshStatus()
+    expect(mocks.setSource.mock.calls).toEqual([
+      ['mic', false],
+      ['mic', false],
+    ])
+
+    muted('second')
+    await connection.refreshStatus()
+    expect(mocks.setSource).toHaveBeenCalledTimes(3)
+  } finally {
+    stop()
+  }
+})
+
+it('applies a host mute again after a reload only while the person has not unmuted', async () => {
+  const reload = async () => {
+    const page = await fixture()
+    mocks.setSource.mockClear()
+    mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute: 'first' })
+    await page.connection.refreshStatus()
+    return page
+  }
+  const pages = [await reload()]
+  try {
+    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+
+    pages.push(await reload())
+    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+
+    pages[1].connection.endHostMute()
+    pages.push(await reload())
+    expect(mocks.setSource).not.toHaveBeenCalled()
+  } finally {
+    for (const page of pages) page.stop()
   }
 })

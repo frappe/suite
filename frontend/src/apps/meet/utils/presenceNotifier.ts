@@ -32,8 +32,7 @@ interface ShownGroup {
   id: string
   joined: PresencePerson[]
   left: PresencePerson[]
-  openedAt: number
-  lastAt: number
+  startedAt: number
 }
 
 function summarize(kind: PresenceKind, people: readonly PresencePerson[]): string {
@@ -84,20 +83,15 @@ export function createPresenceNotifier(options: PresenceNotifierOptions) {
     if (!batch.length) return
     if (isMuted()) return hide()
     const at = Date.now()
-    if (
-      !shown ||
-      at - shown.lastAt >= PRESENCE_TOAST_DURATION_MS ||
-      at - shown.openedAt >= GROUP_MAX_AGE_MS
-    ) {
-      hide()
-      shown = { id: `meet-presence-${nextId++}`, joined: [], left: [], openedAt: at, lastAt: at }
+    if (!shown || at - shown.startedAt >= GROUP_MAX_AGE_MS) {
+      const id = shown?.id ?? `meet-presence-${nextId++}`
+      shown = { id, joined: [], left: [], startedAt: at }
     }
     for (const { kind, person } of batch) {
       shown.joined = shown.joined.filter((p) => p.id !== person.id)
       shown.left = shown.left.filter((p) => p.id !== person.id)
       shown[kind === 'join' ? 'joined' : 'left'].push(person)
     }
-    shown.lastAt = at
     render(shown)
   }
 
@@ -109,8 +103,7 @@ export function createPresenceNotifier(options: PresenceNotifierOptions) {
 
   const retractShownLeave = (personId: string) => {
     if (isMuted()) return hide()
-    if (!shown || Date.now() - shown.lastAt >= PRESENCE_TOAST_DURATION_MS) return
-    if (!shown.left.some((p) => p.id === personId)) return
+    if (!shown?.left.some((p) => p.id === personId)) return
     shown.left = shown.left.filter((p) => p.id !== personId)
     render(shown)
   }
@@ -140,6 +133,9 @@ export function createPresenceNotifier(options: PresenceNotifierOptions) {
       }
       leftAt.set(person.id, at)
       queue('leave', person)
+    },
+    closed(id: string) {
+      if (shown?.id === id) shown = null
     },
     sync() {
       if (!isMuted()) return
