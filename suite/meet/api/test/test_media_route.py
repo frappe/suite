@@ -270,6 +270,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         ):
 
             def join():
+                frappe.db.commit()
                 page = uuid4().hex
                 return enter(meeting_id, page)["status"], page
 
