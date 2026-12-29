@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, escape_html, get_datetime, get_system_timezone, is_html
+from frappe.utils import add_to_date, escape_html, get_datetime, get_system_timezone
 from frappe.utils.html_utils import clean_email_html
 
 from suite import mail
@@ -55,6 +55,10 @@ RESPONSE_LOGO_EMBED = "event-logo.png"
 EMAIL_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
 SMTP_MAX_LINE_LENGTH = 998
+
+FORMATTING_TAG = re.compile(
+    r"<(a|p|br|div|span|b|strong|i|em|u|s|ul|ol|li|blockquote|code|pre|h[1-6]|table)\b[^<>@]*>", re.IGNORECASE
+)
 
 
 def custom_event_invites_enabled() -> bool:
@@ -414,11 +418,12 @@ def _html_context(context: dict) -> dict:
         return escape_html(value)
 
     description = context["description"]
+    formatted = FORMATTING_TAG.search(description)
     return {
         **escaped(context),
         "font": context["font"],
         "logo_src_attr": context["logo_src_attr"],
-        "description": clean_email_html(description) if is_html(description) else escape_html(description),
+        "description": clean_email_html(description) if formatted else escape_html(description),
     }
 
 

@@ -138,6 +138,7 @@ class TestEventEmailValues(UnitTestCase):
             return _render("invite", event, "o@example.test", "Host", None, None)[1]
 
         self.assertIn("5 &lt; 6 &amp; 7", body("5 < 6 & 7"))
+        self.assertIn("Jane &lt;jane@example.test&gt;", body("Jane <jane@example.test>"))
         html = body(
             '<p>Read <a href="https://example.test/doc">this</a></p>'
             '<a href="javascript:go()">go</a><img src="x" onerror="go()"><form><input name="pin"></form>'
