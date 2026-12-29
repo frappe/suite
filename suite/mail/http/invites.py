@@ -68,8 +68,7 @@ def update_invite(
     from suite.suite_core.storage import state
 
     state(lock=True)
-    frappe.db.get_value("Mail Account Request", name, "name", for_update=True)
-    doc = frappe.get_doc("Mail Account Request", name)
+    doc = frappe.get_doc("Mail Account Request", name, for_update=True)
     doc.check_permission("write")
     if doc.is_verified:
         frappe.throw(_("This invitation has already been accepted"), BadRequest)
@@ -100,8 +99,7 @@ def send_invite(name: str) -> None:
     from suite.suite_core.storage import state
 
     state(lock=True)
-    frappe.db.get_value("Mail Account Request", name, "name", for_update=True)
-    doc = frappe.get_doc("Mail Account Request", name)
+    doc = frappe.get_doc("Mail Account Request", name, for_update=True)
     doc.check_permission("write")
     if doc.is_verified:
         frappe.throw(_("This invitation has already been accepted"), BadRequest)

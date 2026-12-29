@@ -3543,24 +3543,30 @@ def upload_file():
             current_chunk = 0
             total_chunks = 1
 
-        temp_path = _chunk_path(filename, cint(is_private))
+        temp_path = _chunk_path(filename, cint(is_private)) if total_chunks > 1 else None
         total_file_size = cint(frappe.form_dict.total_file_size)
         chunk = file.stream.read()
         if max(total_file_size, offset + len(chunk)) > MAX_ATTACHMENT_SIZE:
-            temp_path.unlink(missing_ok=True)
+            if temp_path:
+                temp_path.unlink(missing_ok=True)
             _refuse_oversized_attachment(filename)
-        with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
-            f.seek(offset)
-            f.write(chunk)
-        written = temp_path.stat().st_size
-        if written > MAX_ATTACHMENT_SIZE:
-            temp_path.unlink(missing_ok=True)
-            _refuse_oversized_attachment(filename)
-        if written < total_file_size or current_chunk != total_chunks - 1:
-            return
+        if temp_path:
+            with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
+                f.seek(offset)
+                f.write(chunk)
+            written = temp_path.stat().st_size
+            if written > MAX_ATTACHMENT_SIZE:
+                temp_path.unlink(missing_ok=True)
+                _refuse_oversized_attachment(filename)
+            if written < total_file_size or current_chunk != total_chunks - 1:
+                return
 
-        content = temp_path.read_bytes()
-        temp_path.unlink()
+            content = temp_path.read_bytes()
+            temp_path.unlink()
+        elif len(chunk) < total_file_size:
+            return
+        else:
+            content = chunk
         content_type = guess_type(filename)[0]
         if optimize and content_type and content_type.startswith("image/"):
             args = {"content": content, "content_type": content_type}

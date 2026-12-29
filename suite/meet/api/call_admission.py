@@ -30,8 +30,13 @@ def admit(
     guest_id: str | None,
     guest_session_token: str | None,
     *,
-    lock: bool = False,
+    lock: bool = True,
 ) -> Admission:
+    """Admit a participant, holding the room until the transaction ends.
+
+    `History` reads, changes and writes back, so two commands may not do it at once. `lock=False` is
+    for a command that only reads.
+    """
     _redact_guest_proof_from_request()
     room = media.room_doc(meeting_id)
     call = media.current_call(room, call_id)

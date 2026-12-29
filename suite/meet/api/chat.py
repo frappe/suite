@@ -95,7 +95,7 @@ def history(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> Snapshot:
-    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token, lock=False)
     return admitted.history.snapshot(bool(admitted.room.host_only_chat), participant=admitted.participant)
 
 
@@ -113,6 +113,10 @@ def send(
 ) -> SentMessage:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     _validate_message(admitted, message)
+    if client_id is not None and (not isinstance(client_id, str) or len(client_id) > 64):
+        frappe.throw(_("Invalid client ID"))
+    if client_id and (sent := admitted.history.sent(admitted.participant, client_id)):
+        return {"success": True, "messageId": sent["messageId"], "timestamp": sent["timestamp"]}
 
     outgoing: Message = {
         "roomId": f"{frappe.local.site}::{meeting_id}",
@@ -122,11 +126,8 @@ def send(
         "message": message,
         "timestamp": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
-    if client_id is not None:
-        if not isinstance(client_id, str) or len(client_id) > 64:
-            frappe.throw(_("Invalid client ID"))
-        if client_id:
-            outgoing["clientId"] = client_id
+    if client_id:
+        outgoing["clientId"] = client_id
     if reply_to_id is not None:
         pinned = admitted.history.pinned()
         original = (

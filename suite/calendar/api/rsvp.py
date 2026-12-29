@@ -18,6 +18,8 @@ import base64
 import hashlib
 import hmac
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import frappe
 from frappe import _
@@ -38,6 +40,7 @@ from suite.mail.jmap import (
 )
 from suite.utils import log_error
 from suite.utils.dt import get_utc_now
+from suite.utils.lock import write_lock
 
 RESPONSES: dict[str, tuple[str, str]] = {
     "accept": ("accepted", "Yes"),
@@ -46,6 +49,7 @@ RESPONSES: dict[str, tuple[str, str]] = {
 }
 
 PARTICIPATION_RESPONSES = ("accepted", "tentative", "declined")
+ANSWER_WAIT = 10
 
 
 def build_rsvp_links(
@@ -82,22 +86,17 @@ def resolve_rsvp(token: str) -> dict:
 
     try:
         client = _guest_calendar_client(payload["a"])
-        existing = _fetch_event(client, payload["e"])
-        current_status = (
-            ((existing.get("participants") or {}).get(payload["u"]) or {}).get("participationStatus")
-            if existing
-            else None
-        )
-        if current_status == status:
-            event = existing
-            not_updated = False
-        else:
-            result = jmap_events.set_participation_status(client, payload["e"], payload["u"], status)
-            not_updated = bool(result.not_updated)
-            if not not_updated:
-                _notify_organizer(payload, status)
-                _sync_participant_calendars(payload, status)
-            frappe.db.commit()
+        with _answering(payload["a"], payload["e"]):
+            stored = _fetch_event(client, payload["e"])
+            if stored and _answer_of(stored, payload["u"]) == status:
+                refused = False
+            else:
+                result = jmap_events.set_participation_status(client, payload["e"], payload["u"], status)
+                refused = bool(result.not_updated)
+                if not refused:
+                    _notify_organizer(payload, status)
+                    _sync_participant_calendars(payload, status)
+        frappe.db.commit()
     except Exception:
         log_error("Calendar", title=_("Calendar RSVP failed"))
         return _result(
@@ -106,7 +105,7 @@ def resolve_rsvp(token: str) -> dict:
             _("We couldn't record your response. The event may no longer exist."),
         )
 
-    if not_updated:
+    if refused:
         return _result(
             False,
             _("Something Went Wrong"),
@@ -125,14 +124,39 @@ def resolve_rsvp(token: str) -> dict:
     }
 
 
+@contextmanager
+def _answering(account: str, event_id: str) -> Iterator[None]:
+    """Let one answer to an event through at a time, so that a repeat reads the first one's and
+    doesn't mail the organizer again."""
+
+    with write_lock(f"rsvp:{account}:{event_id}", acquire_timeout=ANSWER_WAIT):
+        yield
+
+
+def _answer_of(event: dict, participant_uid: str, recurrence_id: str | None = None) -> str | None:
+    """What the participant answered, for the series or for the one date `recurrence_id` names."""
+
+    if recurrence_id:
+        override = (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {}
+        return override.get(f"participants/{participant_uid}/participationStatus")
+    return ((event.get("participants") or {}).get(participant_uid) or {}).get("participationStatus")
+
+
 def record_rsvp(account: str, event_id: str, response: str, recurrence_id: str | None = None) -> str:
+    """As `_record_rsvp`, one answer to an event at a time."""
+
+    with _answering(account, event_id):
+        return _record_rsvp(account, event_id, response, recurrence_id)
+
+
+def _record_rsvp(account: str, event_id: str, response: str, recurrence_id: str | None) -> str:
     """Records the logged-in caller's RSVP on their own copy of the event and tells the organizer.
 
     Their entry is matched by address against the account's participant identities and patched
     surgically. With custom event invites enabled (Mail Settings) the server's iMIP scheduling
     mail is suppressed and the custom event_response email — carrying the iTIP REPLY — is sent
     instead (see `notify_organizer_of_reply`); otherwise the JMAP server emits its own reply.
-    Returns the responder's address.
+    Returns the responder's address. The answer already given changes nothing and mails no one.
 
     `recurrence_id` answers for one occurrence and leaves the rest as they were: the status
     lands as an override on that date, and the reply carries a RECURRENCE-ID so the organizer's
@@ -166,6 +190,10 @@ def record_rsvp(account: str, event_id: str, response: str, recurrence_id: str |
 
     if not participant_uid:
         frappe.throw(_("You are not a participant of this event."))
+
+    if _answer_of(copies[0], participant_uid, recurrence_id) == response:
+        mark_answered(frappe.session.user, account, event_id)
+        return responder_email
 
     use_custom_reply = custom_event_invites_enabled()
     try:

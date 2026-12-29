@@ -87,6 +87,8 @@ PROCESSING_FIELDS = (
     "error_log",
 )
 
+ALREADY_SENT = ("Drafted", "Submitted")
+
 
 class MailQueue(OwnerFromUser, Document):
     # begin: auto-generated types
@@ -839,7 +841,14 @@ class MailQueue(OwnerFromUser, Document):
         ]
 
     def _process(self) -> None:
-        """Create, Update or Submit the Email, with the login of the row's own user."""
+        """Create, Update or Submit the Email, with the login of the row's own user.
+
+        The row is held until the outcome is saved, so when a worker runs the job twice the second
+        run waits here, then finds the email already with the server and sends nothing.
+        """
+
+        if frappe.db.get_value(self.doctype, self.name, "status", for_update=True) in ALREADY_SENT:
+            return
 
         try:
             with account_session(self.account, self.user) as client:

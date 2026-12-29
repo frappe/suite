@@ -201,6 +201,10 @@ def request_signup(email: str) -> None:
     if frappe.db.exists("User", {"email": email}) or frappe.db.exists("User Invitation", invited):
         return
 
+    frappe.db.get_value("DocType", "User Invitation", "name", for_update=True)
+    if frappe.db.get_value("User Invitation", invited, "name", for_update=True):
+        return
+
     from frappe.core.api.user_invitation import invite_by_email
 
     with user_context("Administrator"):

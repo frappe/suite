@@ -95,8 +95,8 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
     by the user who started it, and sends the browser back to the page it started on."""
 
     flow = frappe.cache.get_value(_state_key(state or "")) if state else None
-    if flow:
-        frappe.cache.delete_value(_state_key(state))
+    if flow and not frappe.cache.delete(frappe.cache.make_key(_state_key(state))):
+        flow = None
     if not flow or flow["user"] != frappe.session.user:
         frappe.throw(_("This sign-in was not started here, or took too long. Start it again."))
 

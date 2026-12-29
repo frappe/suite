@@ -193,8 +193,8 @@ def create_account(
     from suite.suite_core.storage import state
 
     state(lock=True)
-    frappe.db.get_value("Mail Account Request", account_request.name, "name", for_update=True)
-    account_request.reload()
+    account_request.flags.for_update = True
+    account_request.load_from_db()
     if account_request.request_key != request_key:
         frappe.throw(_("This invitation link has been replaced"), InvitationClosed)
     if account_request.is_verified:

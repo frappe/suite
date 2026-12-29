@@ -6,7 +6,7 @@ import secrets
 import string
 import time
 from collections.abc import Callable, Iterable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Literal
 from uuid import uuid4
@@ -36,6 +36,8 @@ from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
 from suite.suite_core.utils import public_links_allowed
 from suite.utils.user import is_suite_guest, suite_guests
+
+SAME_SHARE = timedelta(seconds=2)
 
 POINT_SQL = """
 SELECT node, principal, role, password_hash
@@ -1109,7 +1111,7 @@ def grant(
         existing = frappe.db.get_value(
             "Drive Grant",
             {"node": node_id, "principal": stored_principal},
-            ["name", "role", "expires_on", "password_hash", "sent_to"],
+            ["name", "role", "expires_on", "password_hash", "sent_to", "modified"],
             as_dict=True,
             for_update=True,
         )
@@ -1123,6 +1125,8 @@ def grant(
                 frappe.throw(_("Password size exceeded the maximum allowed size."), frappe.ValidationError)
             changes["password_hash"] = passlibctx.hash(password) if password is not None else None
         if existing:
+            if existing.role == role and now_datetime() - existing.modified < SAME_SHARE:
+                notify = False
             frappe.db.set_value("Drive Grant", existing.name, changes)
             grant_name = existing.name
             action = "share_edit"

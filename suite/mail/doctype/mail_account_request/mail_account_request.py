@@ -452,8 +452,8 @@ class MailAccountRequest(Document):
         from suite.suite_core.storage import state
 
         state(lock=True)
-        frappe.db.get_value("Mail Account Request", self.name, "name", for_update=True)
-        self.reload()
+        self.flags.for_update = True
+        self.load_from_db()
         if self.is_verified:
             frappe.throw(
                 _("This account request is already completed. Replace its temporary password instead.")

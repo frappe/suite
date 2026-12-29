@@ -539,9 +539,12 @@ class MeetRoom(Document):
         return updated_fields
 
     def lock_for_update(self) -> None:
-        """Lock and refresh this instance so the endpoint returns the mutated document."""
-        frappe.db.get_value("Meet Room", self.name, "name", for_update=True)
-        self.reload()
+        """Lock and refresh this instance so the endpoint returns the mutated document.
+
+        The refresh locks its reads too: plain ones would answer from a snapshot older than the lock.
+        """
+        self.flags.for_update = True
+        self.load_from_db()
 
 
 def generate(segment_length=4, num_segments=3, separator="-"):

@@ -294,7 +294,8 @@ def is_idle(account: str) -> bool:
     requests or jobs that start, resume or retry at once cannot both find it idle."""
 
     frappe.db.get_value("JMAP Account", account, "name", for_update=True)
-    return not frappe.db.exists(DOCTYPE, {"account": account, "status": ["in", ACTIVE]})
+    under_way = {"account": account, "status": ["in", ACTIVE]}
+    return not frappe.db.get_value(DOCTYPE, under_way, "name", for_update=True)
 
 
 def is_stopping(account: str) -> bool:
