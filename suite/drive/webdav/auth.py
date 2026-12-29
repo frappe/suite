@@ -19,7 +19,7 @@ import secrets
 import frappe
 from frappe.auth import LoginAttemptTracker, validate_ip_address
 from frappe.utils import cint, get_user_by_email
-from frappe.utils.password import check_api_secret, check_password, passlibctx
+from frappe.utils.password import check_password, get_decrypted_password, passlibctx
 from werkzeug.wrappers import Request
 
 from suite.drive.webdav.errors import AuthRequired, Forbidden
@@ -28,6 +28,11 @@ try:
     from frappe.utils.password import MAX_PASSWORD_SIZE
 except ImportError:
     from frappe.auth import MAX_PASSWORD_SIZE
+
+try:
+    from frappe.utils.password import check_api_secret
+except ImportError:
+    check_api_secret = None
 
 REALM = "Frappe Drive"
 CRED_CACHE_TTL = 600
@@ -53,7 +58,7 @@ def authenticate(request: Request) -> str:
 
     api_user = _api_key_user(user)
     if api_user is not None:
-        if check_api_secret(api_user.name, password) and cint(api_user.enabled):
+        if _api_secret_valid(api_user.name, password) and cint(api_user.enabled):
             _validate_ip_policy(api_user.name)
             for tracker in trackers:
                 tracker.add_success_attempt()
@@ -148,6 +153,14 @@ def _api_key_user(api_key: str) -> frappe._dict | None:
     if "@" in api_key:
         return None
     return frappe.db.get_value("User", {"api_key": api_key}, ["name", "enabled"], as_dict=True)
+
+
+def _api_secret_valid(user: str, presented: str) -> bool:
+    """Frappe before frappe/frappe#50024 stores the secret encrypted, not hashed."""
+    if check_api_secret:
+        return check_api_secret(user, presented)
+    stored = get_decrypted_password("User", user, fieldname="api_secret", raise_exception=False)
+    return bool(stored) and hmac.compare_digest(presented.encode(), stored.encode())
 
 
 def _trackers(user: str) -> list[LoginAttemptTracker]:
