@@ -158,6 +158,7 @@ vi.mock('../media/useConnection', () => ({
     guestName: ref(''),
     enter: connection.enter,
     control: vi.fn(),
+    endHostMute: vi.fn(),
     refreshStatus: vi.fn(),
     leave: connection.leave,
     isRecovering: ref(false),

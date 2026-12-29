@@ -378,3 +378,27 @@ it('turns the microphone off once per host mute, trying again when that fails', 
     stop()
   }
 })
+
+it('applies a host mute again after a reload only while the person has not unmuted', async () => {
+  // A reload keeps the tab's storage and starts a new connection without leaving.
+  const reload = async () => {
+    const page = await fixture()
+    mocks.setSource.mockClear()
+    mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute: 'first' })
+    await page.connection.refreshStatus()
+    return page
+  }
+  const pages = [await reload()]
+  try {
+    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+
+    pages.push(await reload())
+    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+
+    pages[1].connection.endHostMute()
+    pages.push(await reload())
+    expect(mocks.setSource).not.toHaveBeenCalled()
+  } finally {
+    for (const page of pages) page.stop()
+  }
+})

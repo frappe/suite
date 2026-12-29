@@ -359,6 +359,7 @@ const {
   guestName,
   enter,
   control,
+  endHostMute,
   refreshStatus,
   leave: disconnect,
   isRecovering,
@@ -867,6 +868,7 @@ async function toggleSource(
   source: Source,
   enabled = !(source === 'screen' ? localTracks.value.screen : isOn(source)),
 ) {
+  if (source === 'mic' && enabled) endHostMute()
   if (!enabled && source !== 'screen') void setPreview(source, false)
   const change = () =>
     client.value?.setSource(source, enabled, source === 'screen' ? undefined : deviceId(source))
