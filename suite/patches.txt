@@ -205,5 +205,5 @@ suite.mail.patches.set_account_export_threads
 suite.mail.patches.forget_kept_reactions
 # Downloading a mail's attachments as one zip is rate limited.
 suite.mail.patches.add_attachments_zip_rate_limit
-# An office shares one address: opening links is no longer limited, and joining and waiting are limited less.
+# An office shares one address: raise the limits on opening, joining and waiting for a meeting.
 suite.meet.patches.fit_rate_limits_to_an_office

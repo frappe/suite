@@ -17,7 +17,7 @@ from suite.meet.api.meeting import (
 )
 from suite.meet.call_keys import CallKeys
 from suite.meet.media_route import subject
-from suite.meet.utils.user import get_user_info, validate_guest_name
+from suite.meet.utils.user import get_user_info
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_guest
 
@@ -242,11 +242,7 @@ def enter(
 
     if frappe.session.user == "Guest":
         if guest_name:
-            valid, message = validate_guest_name(guest_name)
-            if not valid:
-                frappe.throw(_(message))
-            if guest_access.resume_for_join(room.name, guest_id, guest_session_token) is None:
-                guest_access.limit_new_guest(room.name, count=False)
+            guest_join_identity(room.name, guest_name, guest_id, guest_session_token, count=False)
         elif not guest_id or not guest_session_token:
             media_route.access_denied()
         else:
@@ -365,15 +361,10 @@ def status(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ):
-    room = room_doc(meeting_id)
-    call = media_route.load(room)
-    if not call or call["id"] != call_id or call["state"] == "ending":
-        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
     lease = None
-    if frappe.session.user == "Guest":
+    user = frappe.session.user
+    if user == "Guest":
         _redact_guest_proof_from_request()
-        if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
-            return {"status": "denied"}
         try:
             lease = guest_access.authorize(
                 meeting_id, guest_id, guest_session_token, statuses=guest_access.ACTIVE_STATUSES
@@ -381,10 +372,12 @@ def status(
         except guest_access.GuestAccessDenied:
             return {"status": "denied"}
         user = lease.guest_id
-    else:
-        user = frappe.session.user
-        if not room.can_join(user):
-            return {"status": "denied"}
+    room = room_doc(meeting_id)
+    call = media_route.load(room)
+    if not call or call["id"] != call_id or call["state"] == "ending":
+        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
+    if not (room.allows_guests() if lease else room.can_join(user)):
+        return {"status": "denied"}
 
     response = {"route": media_route.public_route(room, call)}
     slot = call["connections"].get(user, {})

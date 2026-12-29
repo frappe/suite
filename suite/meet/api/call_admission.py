@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import frappe
 
-from suite.meet import media_route
+from suite.meet import guest_access, media_route
 from suite.meet.api import media
 from suite.meet.api.meeting import _redact_guest_proof_from_request
 from suite.meet.chat_history import History
@@ -38,6 +38,10 @@ def admit(
     for a command that only reads.
     """
     _redact_guest_proof_from_request()
+    if frappe.session.user == "Guest" and not guest_access.validate(
+        meeting_id, guest_id, guest_session_token
+    ):
+        media_route.access_denied()
     room = media.room_doc(meeting_id)
     call = media.current_call(room, call_id)
     user, lease, _ = media.admitted_connection(room, call, connection_id, guest_id, guest_session_token)

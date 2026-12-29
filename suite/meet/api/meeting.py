@@ -124,7 +124,7 @@ def get_public_meeting_preview(meeting_id: str) -> dict:
     return {"title": meeting.title or meeting_id}
 
 
-def guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token):
+def guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token, *, count=True):
     _redact_guest_proof_from_request()
     is_valid, error_message = validate_guest_name(guest_name)
     if not is_valid:
@@ -132,7 +132,7 @@ def guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token):
 
     lease = guest_access.resume_for_join(meeting_id, guest_id, guest_session_token)
     if lease is None:
-        guest_access.limit_new_guest(meeting_id)
+        guest_access.limit_new_guest(meeting_id, count=count)
 
     return lease
 

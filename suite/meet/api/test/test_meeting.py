@@ -519,13 +519,17 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
     def test_only_default_limits_are_fitted_to_an_office(self):
         enter_path = "suite.meet.api.media.enter"
         paths = ["in", [fit_rate_limits_to_an_office.PREVIEW, enter_path]]
-        for blocked_ips, limits in ((None, [1200]), ("192.0.2.1", [10, 300])):
+        for change, limits in (
+            ({"blocked_ips": "192.0.2.1"}, [10, 300]),
+            ({"methods": "GET"}, [10, 300]),
+            ({}, [600, 1200]),
+        ):
             frappe.db.delete("Rate Limit", {"method_path": paths})
             for row in (
                 create_rate_limit(fit_rate_limits_to_an_office.PREVIEW, limit=10, seconds=60),
                 create_rate_limit(enter_path, limit=300, seconds=60, ip_based=False),
             ):
-                row.db_set("blocked_ips", blocked_ips)
+                row.db_set(change)
             fit_rate_limits_to_an_office.execute()
             found = frappe.get_all("Rate Limit", {"method_path": paths}, pluck="limit")
             self.assertEqual(sorted(found), limits)
