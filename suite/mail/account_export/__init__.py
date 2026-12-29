@@ -18,8 +18,8 @@ records why.
   the account idle. It does not commit.
 - A row under way says how far it is: ``progress`` out of a hundred, and the messages found and
   read. Only an export that takes mail is counted before it is read. A completed row says how many
-  messages, events, contacts and filters it packed, a message once for each folder it is in, and
-  how many items the account could not give.
+  messages, events, contacts and filters it packed, and how many items the account could not give.
+  A message in no folder is not packed.
 - ``get_download`` answers where a completed export's zip is and what to name it, for
   ``KEPT_DAYS`` days after it completes; after that, or for an export that is not the person's,
   it refuses with ``frappe.DoesNotExistError``.
