@@ -477,7 +477,6 @@ export function useConnection(
     }
   }
 
-  /** Unmuting ends the host's mute, so a reload must not apply it again. */
   function endHostMute() {
     if (muteCommand) sessionStorage.setItem(endedMuteKey, muteCommand)
   }

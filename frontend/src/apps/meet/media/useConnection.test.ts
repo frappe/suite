@@ -380,7 +380,6 @@ it('turns the microphone off once per host mute, trying again when that fails', 
 })
 
 it('applies a host mute again after a reload only while the person has not unmuted', async () => {
-  // A reload keeps the tab's storage and starts a new connection without leaving.
   const reload = async () => {
     const page = await fixture()
     mocks.setSource.mockClear()
