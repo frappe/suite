@@ -6,7 +6,14 @@ from uuid import UUID, uuid4
 import frappe
 from frappe import _
 
-from suite.meet import chat_history, content_share, guest_access, media_recording, media_route
+from suite.meet import (
+    chat_history,
+    content_share,
+    guest_access,
+    link_guessing,
+    media_recording,
+    media_route,
+)
 from suite.meet.api.meeting import (
     _redact_guest_proof_from_request,
     _user_payload,
@@ -84,13 +91,17 @@ def _preview_participants(room, call):
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def route(meeting_id: str):
+    link_guessing.refuse_guesser()
     if not frappe.db.exists("Meet Room", meeting_id):
+        link_guessing.record_wrong_link(meeting_id)
         return media_route.DENIED
     room = room_doc(meeting_id)
     if frappe.session.user == "Guest":
         if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
+            link_guessing.record_wrong_link(meeting_id)
             return media_route.DENIED
     elif not room.can_join(frappe.session.user):
+        link_guessing.record_wrong_link(meeting_id)
         return media_route.DENIED
     if media_route.load(room):
         room.lock_for_update()
@@ -239,12 +250,19 @@ def enter(
 ):
     _redact_guest_proof_from_request()
     requested = connection(connection_id)
-    room = room_doc(meeting_id)
+    link_guessing.refuse_guesser()
+    try:
+        room = room_doc(meeting_id)
+    except frappe.DoesNotExistError:
+        link_guessing.record_wrong_link(meeting_id)
+        raise
     if frappe.session.user == "Guest" and (
         not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest
     ):
+        link_guessing.record_wrong_link(meeting_id)
         media_route.access_denied()
     if frappe.session.user != "Guest" and not room.can_join(frappe.session.user):
+        link_guessing.record_wrong_link(meeting_id)
         media_route.access_denied()
 
     client_ip = str(getattr(frappe.local, "request_ip", None) or "unknown")
@@ -254,7 +272,7 @@ def enter(
             if not valid:
                 frappe.throw(_(message))
             if guest_access.resume_for_join(room.name, guest_id, guest_session_token) is None:
-                guest_access.check_fresh_join_rate_limit(client_ip)
+                guest_access.check_new_guest(room.name, client_ip)
         elif not guest_id or not guest_session_token:
             media_route.access_denied()
         else:

@@ -2,7 +2,9 @@
 # For license information, please see license.txt
 
 import time
+from contextlib import suppress
 from unittest.mock import patch
+from uuid import uuid4
 
 import frappe
 from frappe.client import delete as delete_document
@@ -11,6 +13,7 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from suite.meet import guest_access
+from suite.meet.api.media import enter, route
 from suite.meet.api.meeting import (
     complete_guest_join,
     get_public_meeting_preview,
@@ -18,8 +21,10 @@ from suite.meet.api.meeting import (
     validate_guest_session,
 )
 from suite.meet.api.schedule import create_meet_link, create_scheduled_meeting
+from suite.meet.api.test_helpers import clear_rate_limits
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http.routes import room_preview
+from suite.meet.patches import remove_meeting_preview_rate_limit
 from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 
@@ -37,9 +42,8 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
     def setUp(self):
         frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
         frappe.clear_cache(doctype="Meet Settings")
-        frappe.cache.delete(
-            guest_access._fresh_join_rate_key(str(getattr(frappe.local, "request_ip", None) or "unknown"))
-        )
+        clear_rate_limits()
+        self.addCleanup(clear_rate_limits)
 
         self.host_email = "host-meet@example.com"
         self.member_email = "member-meet@example.com"
@@ -449,42 +453,81 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertGreater(frappe.cache.ttl(index_key), guest_access.LEASE_TTL)
         self.assertLessEqual(frappe.cache.ttl(index_key), guest_access.ROOM_INDEX_TTL)
 
-    def test_fresh_guest_join_rate_limit_rejects_and_expires(self):
-        previous_ip = getattr(frappe.local, "request_ip", None)
-        frappe.local.request_ip = f"guest-rate-{frappe.generate_hash(length=12)}"
-        rate_key = guest_access._fresh_join_rate_key(frappe.local.request_ip)
-        frappe.cache.delete(rate_key)
-        self.addCleanup(setattr, frappe.local, "request_ip", previous_ip)
-        self.addCleanup(frappe.cache.delete, rate_key)
-
-        lease, session_token = guest_access.create_lease(
-            self.meeting.name,
-            "Rate Limited Resume",
-            admitted=False,
-        )
-        for _ in range(guest_access.FRESH_JOIN_RATE_LIMIT):
-            guest_access.enforce_fresh_join_rate_limit(frappe.local.request_ip)
-
-        ttl = frappe.cache.ttl(rate_key)
-        self.assertGreater(ttl, 0)
-        self.assertLessEqual(ttl, guest_access.FRESH_JOIN_RATE_WINDOW)
-
+    def test_a_large_office_joins_and_the_next_new_guest_is_refused(self):
+        self._use_network("office")
         frappe.set_user("Guest")
-        resumed = join_as_guest(
-            self.meeting.name,
-            lease.guest_name,
-            lease.guest_id,
-            session_token,
+        joined = [join_as_guest(self.meeting.name, "Office Guest") for _ in range(200)]
+
+        with self.assertRaisesRegex(frappe.RateLimitExceededError, "from your network"):
+            join_as_guest(self.meeting.name, "One Too Many")
+        with self.assertRaisesRegex(frappe.RateLimitExceededError, "from your network"):
+            enter(self.meeting.name, uuid4().hex, guest_name="One Too Many")
+
+        first = joined[0]
+        returned = join_as_guest(
+            self.meeting.name, first["guest_name"], first["guest_id"], first["guest_session_token"]
         )
-        self.assertEqual(resumed["guest_id"], lease.guest_id)
+        self.assertEqual(returned["guest_id"], first["guest_id"])
 
+        self._use_network("home")
+        self.assertTrue(join_as_guest(self.meeting.name, "Home Guest")["guest_id"])
+
+    def test_one_network_brings_a_limited_number_of_guests_to_the_site(self):
+        ip = self._use_network("busy")
+        meetings = [f"meeting-{number}" for number in range(3)]
+        for meeting in meetings[:2]:
+            for _ in range(200):
+                guest_access.count_new_guest(meeting, ip)
+            with self.assertRaises(frappe.RateLimitExceededError):
+                guest_access.count_new_guest(meeting, ip)
+        for _ in range(100):
+            guest_access.count_new_guest(meetings[2], ip)
         with self.assertRaises(frappe.RateLimitExceededError):
-            guest_join_identity(self.meeting.name, "Limited Guest", None, None)
+            guest_access.count_new_guest(meetings[2], ip)
 
-        frappe.cache.expire(rate_key, 0)
-        self.assertEqual(frappe.cache.exists(rate_key, shared=True), 0)
-        guest_access.enforce_fresh_join_rate_limit(frappe.local.request_ip)
-        self.assertGreater(frappe.cache.ttl(rate_key), 0)
+        for key in guest_access._new_guest_keys(meetings[2], ip):
+            self.assertTrue(0 < frappe.cache.ttl(key) <= 60 * 60)
+
+    def test_guessing_links_is_refused_even_when_a_link_works(self):
+        frappe.set_user("Guest")
+        for name, open_link in (
+            ("route", route),
+            ("preview", room_preview),
+            ("enter", lambda link: enter(link, uuid4().hex, guest_name="Guesser")),
+        ):
+            with self.subTest(name):
+                self._use_network(name)
+                for number in range(20):
+                    with suppress(frappe.DoesNotExistError):
+                        open_link(f"wrong-link-{number}")
+                for refused in (route, room_preview, get_public_meeting_preview):
+                    with self.assertRaisesRegex(frappe.RateLimitExceededError, "Too many attempts"):
+                        refused(self.meeting.name)
+
+                frappe.set_user(self.host_email)
+                self.assertTrue(room_preview(self.meeting.name)["title"])
+                frappe.set_user("Guest")
+
+    def test_an_office_opening_the_same_links_is_not_guessing(self):
+        self._use_network("office")
+        closed = self._create_meeting(self.host_email, meeting_type="restricted")
+        closed.db_set("allow_guest", 0)
+        frappe.set_user("Guest")
+        for _ in range(30):
+            self.assertEqual(route(closed.name), {"unavailable": "denied"})
+            self.assertTrue(room_preview(self.meeting.name)["title"])
+
+    def test_the_old_link_limit_is_dropped_unless_it_was_changed(self):
+        method = remove_meeting_preview_rate_limit.METHOD_PATH
+        frappe.db.delete("Rate Limit", {"method_path": method})
+        create_rate_limit(method_path=method, limit=10, seconds=60)
+        changed = create_rate_limit(method_path=method, limit=50, seconds=120)
+
+        remove_meeting_preview_rate_limit.execute()
+
+        self.assertEqual(
+            frappe.get_all("Rate Limit", filters={"method_path": method}, pluck="name"), [changed.name]
+        )
 
     def test_a_room_that_refuses_guests_says_so(self):
         self.meeting.db_set("allow_guest", 0)
@@ -735,6 +778,11 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         frappe.set_user(user)
         self.meeting.reload()
         self.assertEqual(self.meeting.join(user)["status"], "waiting_for_approval")
+
+    def _use_network(self, name: str) -> str:
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        frappe.local.request_ip = f"{name}-{frappe.generate_hash(length=12)}"
+        return frappe.local.request_ip
 
     def _ensure_user(self, email: str, first_name: str):
         if frappe.db.exists("User", email):

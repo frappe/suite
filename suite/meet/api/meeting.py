@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 
 from suite import drive
-from suite.meet import guest_access
+from suite.meet import guest_access, link_guessing
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.utils.user import validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
@@ -104,7 +104,9 @@ def create(
 @dynamic_rate_limit()
 def get_public_meeting_preview(meeting_id: str) -> dict:
     """Return title-only data for the meeting preview."""
+    link_guessing.refuse_guesser()
     if not frappe.db.exists("Meet Room", meeting_id):
+        link_guessing.record_wrong_link(meeting_id)
         frappe.throw(_("Access denied"), frappe.PermissionError)
     meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
     settings = frappe.get_cached_doc("Meet Settings")
@@ -112,6 +114,7 @@ def get_public_meeting_preview(meeting_id: str) -> dict:
     user = frappe.session.user
     is_participant = user != "Guest" and (meeting.is_host_or_cohost(user) or user in meeting.get_members())
     if not is_public and not is_participant:
+        link_guessing.record_wrong_link(meeting_id)
         frappe.throw(_("Access denied"), frappe.PermissionError)
     return {"title": meeting.title or meeting_id}
 
@@ -122,17 +125,9 @@ def guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token):
     if not is_valid:
         frappe.throw(_(error_message))
 
-    rate_limited = not guest_id or not guest_session_token
-    if rate_limited:
-        guest_access.enforce_fresh_join_rate_limit(
-            str(getattr(frappe.local, "request_ip", None) or "unknown")
-        )
-
     lease = guest_access.resume_for_join(meeting_id, guest_id, guest_session_token)
-    if lease is None and not rate_limited:
-        guest_access.enforce_fresh_join_rate_limit(
-            str(getattr(frappe.local, "request_ip", None) or "unknown")
-        )
+    if lease is None:
+        guest_access.count_new_guest(meeting_id, str(getattr(frappe.local, "request_ip", None) or "unknown"))
 
     return lease
 

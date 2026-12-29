@@ -197,3 +197,5 @@ suite.mail.patches.add_provider_import_rate_limits
 suite.mail.patches.set_provider_import_threads
 # Mail: Gmail reactions quoting more than a line or two were remembered as ordinary replies. Ask about them again.
 suite.mail.patches.forget_kept_reactions
+# Wrong meeting links are counted instead of every opened one, so drop the limit on opening them.
+suite.meet.patches.remove_meeting_preview_rate_limit

@@ -27,6 +27,7 @@ import { useRoute } from 'vue-router'
 
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
 
 import MeetStatusScreen from '../components/MeetStatusScreen.vue'
 import { loadMeetingMediaRoute, type CallRoute } from '../media/route'
@@ -66,11 +67,14 @@ async function open(request: AbortController, show: (route: CallRoute) => void) 
         title: __('You can’t join this meeting'),
         description: __('Check the link, or ask the host to invite you.'),
       }
-  } catch {
+  } catch (error) {
     if (!request.signal.aborted)
       problem.value = {
         title: __('Could not load the meeting'),
-        description: __('Check your connection and try again.'),
+        description:
+          error instanceof TransportError && error.type === 'RateLimitExceededError'
+            ? error.message
+            : __('Check your connection and try again.'),
       }
   }
 }
