@@ -115,6 +115,7 @@ export function useConnection(
   const JOINED_POLL_MS = 5000
   const ENCRYPTION_WAIT_MS = 5000
   const RESTART_RETRIES = 30
+  const JOIN_RETRIES = 3
   const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
   const safeLeaveClient = () => {
     closeEncryption()
@@ -380,11 +381,12 @@ export function useConnection(
         return
       }
       if (response.status === 'route_changed') {
-        if (options.retries) {
+        const retries = options.retries ?? JOIN_RETRIES
+        if (retries) {
           await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
           if (disposed || activation !== epoch) return
           state.value = 'preview'
-          return enter({ retries: options.retries - 1 })
+          return enter({ retries: retries - 1 })
         }
         reloadRoute()
         return

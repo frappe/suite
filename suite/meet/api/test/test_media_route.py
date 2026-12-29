@@ -74,8 +74,10 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 },
             )
 
-    def test_retired_call_is_released(self):
+    def test_opening_the_page_only_reads_and_the_next_join_replaces_an_ended_call(self):
         meeting_id = create()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
         frappe.db.set_value(
             "Meet Room",
             meeting_id,
@@ -88,25 +90,34 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "project": "example",
                     "session": "old-session",
                     "incarnation": 1,
+                    "connections": {},
+                    "empty_until": 1.0,
+                    "end_operation": "e" * 32,
                 }
             ),
         )
+        before = frappe.db.get_value("Meet Room", meeting_id, "media_call")
+
+        def platform(call, operation, **payload):
+            session = {"project": call["project"], "room": meeting_id, "incarnation": 1, "accepted": True}
+            if operation == "sessions/ensure":
+                return {**session, "session": "new-session", "status": "active"}
+            return {**session, "session": "old-session", "status": "ended"}
+
         with (
-            patch(
-                "suite.meet.media_route.platform",
-                return_value={
-                    "project": "example",
-                    "room": meeting_id,
-                    "session": "old-session",
-                    "incarnation": 1,
-                    "status": "ended",
-                },
-            ) as platform,
+            patch("suite.meet.flock.get_client", return_value=CLIENT),
+            patch("suite.meet.media_route.platform", side_effect=platform) as flock_call,
         ):
-            self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
-            platform.assert_called_once()
-            self.assertEqual(platform.call_args.kwargs, {"retire_idle": True})
-        self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
+            with patch.object(frappe.db, "set_value") as write:
+                self.assertIsNone(route(meeting_id)["call"])
+            write.assert_not_called()
+            flock_call.assert_not_called()
+            self.assertEqual(frappe.db.get_value("Meet Room", meeting_id, "media_call"), before)
+
+            room = frappe.get_doc("Meet Room", meeting_id, for_update=True)
+            call = media_route.open_call(room, None)
+        self.assertEqual((call["state"], call["session"]), ("active", "new-session"))
+        self.assertNotEqual(call["id"], "b" * 32)
 
     def test_every_room_of_a_connected_site_calls_flock_with_its_encryption(self):
         room = frappe.get_doc("Meet Room", create())
@@ -153,6 +164,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             ),
         )
         self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
+        self.assertIsNone(media_route.open_call(frappe.get_doc("Meet Room", meeting_id), None))
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
         frappe.db.set_value(

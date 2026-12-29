@@ -93,10 +93,6 @@ def route(meeting_id: str):
             return media_route.DENIED
     elif not room.can_join(frappe.session.user):
         return media_route.DENIED
-    if media_route.load(room):
-        room.lock_for_update()
-        if call := media_route.load(room):
-            media_route.release_retired_call(room, call)
     described = media_route.describe(room)
     if "unavailable" not in described:
         described["participants"] = _preview_participants(room, media_route.load(room))

@@ -160,8 +160,9 @@ def flock_call(project, operation, payload=None):
 
 
 def describe(room):
+    """What the page shows before joining. It only reads: the next join retires a finished call."""
     call = load(room)
-    if call:
+    if call and not finished(call):
         return public_route(room, call)
     config = configuration(room)
     return public_route(room, config) if config else UNCONNECTED
@@ -182,15 +183,21 @@ def check_session(call, observed):
         unavailable()
 
 
-def release_retired_call(room, call):
+def finished(call):
     if call["state"] == "starting":
         started_at = call.get("started_at")
-        if started_at is not None and time.time() - started_at < STARTING_PIN_TIMEOUT_SECONDS:
+        return started_at is None or time.time() - started_at >= STARTING_PIN_TIMEOUT_SECONDS
+    return call["state"] == "ending" or time.time() >= call.get("empty_until", float("inf"))
+
+
+def release_retired_call(room, call):
+    if call["state"] == "starting":
+        if not finished(call):
             return False
         save(room, None)
         return True
-    if empty_until := call.get("empty_until"):
-        if time.time() < empty_until:
+    if call.get("empty_until"):
+        if not finished(call):
             return False
         call.pop("empty_until")
         call["state"] = "ending"
@@ -213,7 +220,9 @@ def open_call(room, expected):
     if expected and (not call or expected != call["id"]):
         access_denied()
     if call and release_retired_call(room, call):
-        return None
+        if expected:
+            return None
+        call = None
     if call and call["state"] == "ending":
         return None
     if call and call["state"] == "active":

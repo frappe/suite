@@ -334,6 +334,26 @@ it.each([
   }
 })
 
+it('joins without a second click while the previous call is still ending', async () => {
+  const { connection, stop } = await fixture()
+  await connection.leave(Promise.resolve())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    mocks.mutation.mockReset()
+    mocks.mutation
+      .mockResolvedValueOnce({ status: 'route_changed' })
+      .mockResolvedValue({ status: 'waiting', route })
+    const entering = connection.enter()
+    await vi.advanceTimersByTimeAsync(1000)
+    await entering
+
+    expect(connection.state.value).toBe('waiting')
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
+
 it('reports a call that closes while it waits for the first encryption key', async () => {
   vi.stubGlobal('RTCRtpScriptTransform', class {})
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
