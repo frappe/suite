@@ -2,8 +2,8 @@
 
 A list reads every message of a page's conversations as a skeleton - ids, folders, keywords, the
 sender, the size - and, for the message a row's snippet comes from, its indexed preview and
-recipients, until the snippet read from its full body is kept (`Entity.EMAIL_PREVIEW`). So a list read costs the same
-however long its conversations are (wayfinder/mail-large-conversations/implementation.md §Decisions).
+recipients, kept for good (`Entity.EMAIL_PREVIEW`). So a list read costs the same however long its
+conversations are (wayfinder/mail-large-conversations/implementation.md §Decisions).
 
 A skeleton names no body part. Stalwart answers what it indexes at delivery (headers, keywords,
 size, preview) at about a millisecond a message, but has to parse the message for any part of its
@@ -24,7 +24,6 @@ since (see suite.mail.kept_threads): Thread/get costs with the size of the accou
 conversation.
 """
 
-import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, TypedDict
@@ -39,7 +38,6 @@ from suite.mail import classification, kept_queries
 from suite.mail.doctype.mail_message.mail_message import (
     PREVIEW_MAX_LENGTH,
     format_attachment_parts,
-    get_messages,
     mutable_fields,
     recipients_of,
 )
@@ -61,7 +59,7 @@ from suite.mail.kept_threads import (
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils.dt import normalize_utc_z
 from suite.mail.utils.reaction import REACTION_DISPOSITION, is_emoji, read_reactions
-from suite.utils import clean_text, enqueue_job
+from suite.utils import clean_text
 
 NEWEST_FIRST = [{"property": "receivedAt", "isAscending": False}]
 
@@ -410,9 +408,9 @@ def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
 
     A snippet not kept yet is read from what the server indexed at delivery: its preview and
     recipients, at about 1 ms a message; only a message with attachments has its structure read, at
-    about 24 ms. It is kept, and its full body, 60 ms and some 25 KB, read after in the background
-    for the snippet read from it to take its place (see keep_snippets). Someone the account is
-    shared with reads each from the server.
+    about 24 ms. The preview is the server's, as a full message's is (`format_message`), so a row
+    reads the same once its conversation is opened. Someone the account is shared with reads each
+    from the server.
     """
 
     if not ids:
@@ -427,34 +425,7 @@ def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
         read = _read_snippets(account, missing)
         store.set_many(Entity.EMAIL_PREVIEW, read)
         snippets.update(read)
-        enqueue_job(
-            keep_snippets,
-            job_id=f"mail-snippets::{account}::{hashlib.sha256(','.join(sorted(missing)).encode()).hexdigest()[:16]}",
-            deduplicate=True,
-            queue="short",
-            account=account,
-            ids=missing,
-        )
     return snippets
-
-
-def keep_snippets(account: str, ids: list[str]) -> None:
-    """Keep each message's snippet, read from its full body: Stalwart's preview runs an HTML
-    message's blocks together ("Product updateWe shipped three things"), which the reader's own
-    reading of the body doesn't. The read keeps the content too, so the conversation opens on it."""
-
-    snippets = {message["id"]: snippet_of(message) for message in get_messages(account, ids)}
-    get_data_store(account).set_many(Entity.EMAIL_PREVIEW, snippets)
-
-
-def snippet_of(message: dict) -> Snippet:
-    """A full message's snippet."""
-
-    return Snippet(
-        preview=message.get("preview") or "",
-        recipients=message.get("recipients") or [],
-        attachments=message.get("attachments") or [],
-    )
 
 
 def _read_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
