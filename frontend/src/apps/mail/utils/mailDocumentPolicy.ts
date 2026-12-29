@@ -1,4 +1,4 @@
-const INLINE_PARTS = '/api/method/suite.mail.api.mail.get_attachment'
+export const INLINE_PARTS = '/api/method/suite.mail.api.mail.get_attachment'
 
 const withheld = () => [
   "default-src 'none'",

@@ -55,6 +55,7 @@ type Pane = {
   height?: number | ((message: Document) => number)
   reach?: number
   laidOut?: boolean
+  column?: (el: HTMLElement) => number
 }
 const framed = (root: HTMLElement, pane: Pane) => {
   const box = (message: Document) =>
@@ -77,15 +78,15 @@ const framed = (root: HTMLElement, pane: Pane) => {
           pane.width / (Number(body.style.zoom) || 1)
         )
       }
-      const measure = (pick: () => number) => ({
-        get(this: Element) {
-          return this === this.ownerDocument.documentElement ? pick() : 0
+      const measure = (pick: () => number, inside?: (el: HTMLElement) => number) => ({
+        get(this: HTMLElement) {
+          return this === this.ownerDocument.documentElement ? pick() : (inside?.(this) ?? 0)
         },
       })
       Object.defineProperty(
         window.Element.prototype,
         'clientWidth',
-        measure(() => pane.width),
+        measure(() => pane.width, pane.column),
       )
       Object.defineProperty(
         window.Element.prototype,
@@ -233,7 +234,7 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(frame(root)).not.toBeNull()
     expect(frame(root)!.style.display).not.toBe('none')
     expect(waiting(root)).toBe(true)
-    expect(frame(root)!.style.height).toBe('0px')
+    expect(frame(root)!.style.height).toBe('1px')
 
     framed(root, { width: 600, content: 600, height: 420 }).settle()
     await nextTick()
@@ -288,6 +289,19 @@ describe('EmailContent makes its frame as tall as its message', () => {
     await nextTick()
 
     expect(frame(root)!.style.height).toBe('700px')
+  })
+
+  it('shows a message whose frame learns its width late, without waiting to be drawn', async () => {
+    const root = mount()
+    await nextTick()
+    const pane: Pane = { width: 600, content: 600, height: 240, laidOut: false }
+    const { window: inner } = framed(root, pane)
+    await new Promise((loaded) => inner.addEventListener('load', loaded))
+    expect(waiting(root)).toBe(true)
+
+    pane.laidOut = true
+    await vi.waitFor(() => expect(waiting(root)).toBe(false))
+    expect(frame(root)!.style.height).toBe('240px')
   })
 
   it('stays hidden until a collapsed message is opened', async () => {
@@ -346,7 +360,7 @@ describe('EmailContent makes its frame as tall as its message', () => {
     report(null)
     await nextTick()
 
-    expect(frame(first)!.style.height).toBe('0px')
+    expect(frame(first)!.style.height).toBe('1px')
     expect(waiting(first)).toBe(true)
     expect(frame(second)!.style.height).toBe('5000px')
   })
@@ -364,7 +378,7 @@ describe('EmailContent makes its frame as tall as its message', () => {
       )
     await nextTick()
 
-    expect(frame(root)!.style.height).toBe('0px')
+    expect(frame(root)!.style.height).toBe('1px')
     expect(waiting(root)).toBe(true)
   })
 })
@@ -515,8 +529,42 @@ describe('dates in a message', () => {
     const link = document.querySelector('a')!
     expect(link.closest('[data-mail-date]')).toBeNull()
     expect(press(link)).toBe(true)
-    expect(opened).toHaveBeenCalledWith('https://evil.example/', '_blank')
+    expect(opened).toHaveBeenCalledWith('https://evil.example/', '_blank', 'noopener,noreferrer')
     expect(posted).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mail-date' }), '*')
+  })
+})
+
+describe('EmailContent widens a column too narrow for its words', () => {
+  const CELL = 'padding: 0px 40px; font-size: 14px; width: 25%;'
+  const squeezed = (pane: Pane) => (el: HTMLElement) => {
+    if (el.tagName !== 'TH') return 0
+    return pane.width > 640 ? 600 : el.style.width === '100%' ? 344 : 86
+  }
+  const laidOut = async (cells: string) => {
+    const root = mount(`<table><tbody><tr>${cells}</tr></tbody></table>`)
+    await nextTick()
+    const pane: Pane = { width: 590, content: 590 }
+    pane.column = squeezed(pane)
+    const { window } = framed(root, pane)
+    return { pane, window, cell: window.document.querySelector('th')! }
+  }
+
+  it('gives it the full width, and its own back once the pane has room', async () => {
+    const { pane, window, cell } = await laidOut(
+      `<th style="${CELL} display: inline-block;">You have received this update</th>`,
+    )
+    expect(cell.style.width).toBe('100%')
+
+    pane.width = 800
+    window.dispatchEvent(new window.Event('resize'))
+    expect(cell.style.width).toBe('25%')
+  })
+
+  it('leaves cells that share a row as they were sent', async () => {
+    const { cell } = await laidOut(
+      `<th style="${CELL}">Quantity</th><th style="${CELL}">Description</th>`,
+    )
+    expect(cell.style.width).toBe('25%')
   })
 })
 
@@ -553,6 +601,15 @@ describe('EmailContent renders mail as it was sent', () => {
     await nextTick()
 
     expect(stylesheets(rendered(root))).toContain('.stack { display: block !important; }')
+  })
+
+  it('keeps a stylesheet whose comments mention a tag', async () => {
+    const root = mount(
+      '<style>/* resets every <a style="color: blue"> */ .title { color: rgb(1, 2, 3); }</style><p class="title">Hi</p>',
+    )
+    await nextTick()
+
+    expect(stylesheets(rendered(root))).toContain('rgb(1, 2, 3)')
   })
 
   it('renders a body of unclosed style tags without stalling', async () => {
@@ -815,5 +872,57 @@ describe("EmailContent's frame loads nothing remote until the reader shows it", 
 
     const language = rendered(root).querySelector('meta[http-equiv="Content-Language"]')
     expect(language?.getAttribute('content')).toBe('ja')
+  })
+})
+
+describe("EmailContent's frame renders on its own", () => {
+  const image = new Blob(['png'], { type: 'image/png' })
+  const WITH_IMAGES = `<p>Hi</p><img src="${INLINE_IMAGE}"><img src="https://cdn.example/a.png">`
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('renders in a sandboxed frame that still opens links and downloads', async () => {
+    const root = mount()
+    await nextTick()
+
+    const allowed = frame(root)!.getAttribute('sandbox')?.split(' ')
+    expect(allowed).not.toContain('allow-same-origin')
+    expect(allowed).toEqual(
+      expect.arrayContaining([
+        'allow-scripts',
+        'allow-popups',
+        'allow-popups-to-escape-sandbox',
+        'allow-downloads',
+      ]),
+    )
+  })
+
+  it("reads the message's inline images for its frame, and leaves the rest to the frame", async () => {
+    const fetched = vi.fn(async () => new Response(image))
+    vi.stubGlobal('fetch', fetched)
+    const root = mount(WITH_IMAGES)
+    await nextTick()
+    const posted = vi.spyOn(frame(root)!.contentWindow!, 'postMessage')
+
+    const { window: inner } = framed(root, { width: 400, content: 400 })
+    await vi.waitFor(() => expect(posted).toHaveBeenCalledOnce())
+
+    expect(fetched).toHaveBeenCalledOnce()
+    expect(fetched).toHaveBeenCalledWith(APP + INLINE_IMAGE, expect.anything())
+    const [own, remote] = [...inner.document.querySelectorAll('img')]
+    expect(own.getAttribute('src')).toMatch(/^data:/)
+    expect(remote.getAttribute('src')).toBe('https://cdn.example/a.png')
+
+    Object.assign(inner.URL, { createObjectURL: () => 'blob:own-image' })
+    const arrive = (source: unknown) => {
+      const event = new inner.MessageEvent('message', { data: posted.mock.calls[0][0] })
+      Object.defineProperty(event, 'source', { value: source })
+      inner.dispatchEvent(event)
+    }
+    arrive({})
+    expect(own.getAttribute('src')).toMatch(/^data:/)
+    arrive(inner.parent)
+    expect(own.getAttribute('src')).toBe('blob:own-image')
+    expect(remote.getAttribute('src')).toBe('https://cdn.example/a.png')
   })
 })

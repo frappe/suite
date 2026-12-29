@@ -1,7 +1,7 @@
 import DOMPurify, { type UponSanitizeAttributeHook, type UponSanitizeElementHook } from 'dompurify'
 
-import { blockRemoteAssets } from '@/apps/mail/utils'
-import { escapeBracketedAddresses } from '@/apps/mail/utils/html'
+import { escapeBracketedAddresses, wholeStyleSheet } from '@/apps/mail/utils/html'
+import { blockRemoteAssets } from '@/apps/mail/utils/remoteAssets'
 
 const STYLE_WRAPPER = /<!--|-->|<!\[CDATA\[|\]\]>/g
 
@@ -9,7 +9,7 @@ const unwrapStyleSheet: UponSanitizeElementHook = (node, { tagName }) => {
   if (tagName !== 'style') return
   node.childNodes.forEach((child) => {
     if (child.nodeType === Node.TEXT_NODE && child.nodeValue)
-      child.nodeValue = child.nodeValue.replace(STYLE_WRAPPER, '')
+      child.nodeValue = wholeStyleSheet(child.nodeValue.replace(STYLE_WRAPPER, ''))
   })
 }
 
@@ -102,6 +102,12 @@ const DOMPURIFY_CONFIG = {
   REMOVE_EMPTY: false,
 }
 
+const QUOTE_CONFIG = {
+  USE_PROFILES: { html: true },
+  ADD_ATTR: ['target'],
+  FORBID_TAGS: ['form'],
+}
+
 const mailPurifier = DOMPurify(window)
 mailPurifier.addHook('uponSanitizeElement', unwrapStyleSheet)
 mailPurifier.addHook('uponSanitizeAttribute', keepMailHeadersOnly)
@@ -110,3 +116,8 @@ export const sanitizeEmailHtml = (html: string, blockRemote: boolean): string =>
   const sanitized = mailPurifier.sanitize(escapeBracketedAddresses(html), DOMPURIFY_CONFIG)
   return blockRemote ? blockRemoteAssets(sanitized) : sanitized
 }
+
+export const sanitizeMailToQuote = (html: string): string =>
+  mailPurifier.sanitize(escapeBracketedAddresses(html), { ...QUOTE_CONFIG, WHOLE_DOCUMENT: true })
+
+export const sanitizeQuote = (html: string): string => mailPurifier.sanitize(html, QUOTE_CONFIG)

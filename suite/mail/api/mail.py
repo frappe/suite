@@ -1665,15 +1665,32 @@ def serialize_mail(mail: dict, inbox_mailbox: str | None = None) -> dict:
 
 
 def serialize_attachments(attachments: list[dict]) -> list[dict]:
-    """Serializes attachment for response."""
+    """Serializes attachment for response.
+
+    One with no name is left out, unless it is an image the body shows: a reply or forward has to
+    send that along.
+    """
 
     attachment_fields = ["filename", "type", "size", "blob_id", "disposition", "cid", "url"]
 
-    return [
-        {field: attachment[field] for field in attachment_fields}
-        for attachment in attachments
-        if attachment.get("filename")
-    ]
+    rows = []
+    for attachment in attachments:
+        named = bool(attachment.get("filename"))
+        if not named and not _is_shown_in_body(attachment):
+            continue
+        row = {field: attachment[field] for field in attachment_fields}
+        if not named:
+            row["disposition"] = "inline"
+        rows.append(row)
+    return rows
+
+
+def _is_shown_in_body(attachment: dict) -> bool:
+    return bool(
+        attachment.get("cid")
+        and attachment.get("disposition") != "attachment"
+        and (attachment.get("type") or "").startswith("image/")
+    )
 
 
 @frappe.whitelist()

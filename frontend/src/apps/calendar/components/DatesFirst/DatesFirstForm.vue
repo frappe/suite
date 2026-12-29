@@ -189,7 +189,14 @@
 
 <script setup lang="ts">
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import { BottomSheet, Button, Dropdown, LoadingIndicator, TabButtons } from 'frappe-ui'
+import {
+  BottomSheet,
+  Button,
+  Dropdown,
+  LoadingIndicator,
+  TabButtons,
+  useDismissOnBack,
+} from 'frappe-ui'
 import { DialogDescription, DialogTitle } from 'reka-ui'
 import { computed, provide, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -224,7 +231,6 @@ import { isTimeOff, timeOffFormOf, timeOffSeriesOf } from '@/apps/calendar/utils
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useFrappeAccount } from '@/platform/frappe-account'
-import { useHistoryEntry } from '@/platform/history-entry'
 import { slideChange } from '@/platform/page-slide'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
@@ -269,13 +275,13 @@ const showMonth = ref(false)
 
 const subpageBody = useTemplateRef<HTMLElement>('subpageBody')
 const subpageTitle = ref<string | null>(null)
-useHistoryEntry(
-  computed({
-    get: () => subpageTitle.value !== null,
-    set: (open) => {
-      if (!open) subpageTitle.value = null
-    },
-  }),
+useDismissOnBack(
+  () => touch && shown,
+  () => void requestClose(),
+)
+useDismissOnBack(
+  () => touch && shown && subpageTitle.value !== null,
+  () => void (subpageTitle.value = null),
 )
 const subpage: FormSubpage = {
   target: subpageBody,
@@ -480,7 +486,7 @@ async function requestClose() {
   if (await canLeave()) emit('close')
 }
 const held = computed(() => kind.value === 'event' && !!eventBody.value?.held)
-defineExpose({ canLeave, requestClose, held })
+defineExpose({ requestClose, held })
 
 const saved = () => emit('saved')
 </script>

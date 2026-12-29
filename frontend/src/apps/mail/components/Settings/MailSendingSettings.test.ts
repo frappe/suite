@@ -55,6 +55,7 @@ vi.mock('@/api', async () => {
   }
 })
 vi.mock('frappe-ui', () => ({
+  useDismissOnBack: () => {},
   FormLabel: { render: () => null },
   ErrorMessage: { render: () => null },
   SettingsHeader: { render: () => null },

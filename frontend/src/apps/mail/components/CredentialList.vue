@@ -1,8 +1,14 @@
 <template>
-  <slot name="heading" :count="credentials.length" :add="() => (creating = true)" />
-  <p v-if="!credentials.length" class="py-2 text-base text-ink-gray-5">{{ copy.empty }}</p>
+  <slot name="heading" :count="list.data?.length" :add="() => (creating = true)" />
+  <LoadFailed
+    v-if="list.status === 'error'"
+    variant="section"
+    class="py-2"
+    :title="loadError ?? ''"
+    :retry="() => list.refetch()"
+  />
   <List
-    v-else
+    v-if="credentials.length"
     :columns="['minmax(0,1fr)', 'auto']"
     class="-mx-3 list-row-px-3 [--_list-row-height:2.75rem]"
   >
@@ -40,6 +46,17 @@
       </ListRow>
     </ListRows>
   </List>
+  <div
+    v-else-if="list.status === 'pending'"
+    role="status"
+    :aria-label="__('Loading')"
+    class="flex h-11 items-center"
+  >
+    <Skeleton class="h-3 w-48 rounded-4" />
+  </div>
+  <p v-else-if="list.status === 'success'" class="py-2 text-base text-ink-gray-5">
+    {{ copy.empty }}
+  </p>
 
   <Dialog
     v-model:open="creating"
@@ -95,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, ErrorMessage, FormControl } from 'frappe-ui'
+import { Button, Dialog, ErrorMessage, FormControl, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListRow, ListRows } from 'frappe-ui/list'
 import { computed, ref, watch } from 'vue'
 
@@ -103,6 +120,7 @@ import { api, client, useMutation, useQuery } from '@/api'
 import { copyToClipBoard, raiseToast } from '@/apps/mail/utils'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
 import { confirm, Dropdown, failureLine } from '@/platform/feedback'
+import { LoadFailed } from '@/platform/load-failed'
 import { translate as __ } from '@/platform/translation'
 
 type Kind = 'app_password' | 'api_key'
@@ -115,7 +133,7 @@ interface Credential {
 }
 
 const { kind, memberId } = defineProps<{ kind: Kind; memberId?: string }>()
-defineSlots<{ heading?: (scope: { count: number; add: () => void }) => unknown }>()
+defineSlots<{ heading?: (scope: { count?: number; add: () => void }) => unknown }>()
 const creating = ref(false)
 
 const DAY = 24 * 60 * 60 * 1000
@@ -161,7 +179,11 @@ const own = useQuery(api.mail.credentials.list, () => (memberId ? false : { kind
 const member = useQuery(api.mail.admin.credentials.list, () =>
   memberId ? { member_id: memberId, kind } : false,
 )
-const credentials = computed<Credential[]>(() => (memberId ? member.data : own.data) ?? [])
+const list = computed(() => (memberId ? member : own))
+const credentials = computed<Credential[]>(() => list.value.data ?? [])
+const loadError = computed<string | undefined>(
+  (shownDuringRetry) => failureLine(list.value.error) ?? shownDuringRetry,
+)
 
 function lifetime(credential: Credential) {
   const created = __('Created {0}', [formatDateTime(credential.created_at, 'MMM D YYYY')])

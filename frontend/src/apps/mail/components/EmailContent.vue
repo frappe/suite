@@ -5,8 +5,9 @@
       ref="frame"
       class="w-full"
       :class="{ invisible: !isMeasured }"
-      :style="{ height: `${height ?? 0}px` }"
+      :style="{ height: `${height ?? 1}px` }"
       scrolling="yes"
+      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads"
       :srcdoc
     />
   </div>
@@ -24,8 +25,10 @@ import {
   normalizeToLightScheme,
   remapEmailForDarkMode,
 } from '@/apps/mail/utils/darkMail'
+import { heldInlineImages, sendInlineImages } from '@/apps/mail/utils/frameImages'
 import { listenToFrame } from '@/apps/mail/utils/frameMessages'
 import { highlightBody } from '@/apps/mail/utils/highlightBody'
+import { wholeStyleSheet } from '@/apps/mail/utils/html'
 import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { mailDocumentPolicy, scriptNonce } from '@/apps/mail/utils/mailDocumentPolicy'
 import { parseMailto } from '@/apps/mail/utils/mailto'
@@ -102,6 +105,11 @@ const handleMessage = (event: MessageEvent) => {
     if (draft) requestCompose(draft)
     return
   }
+  if (event.data?.type === 'inline-images') {
+    const target = frame.value?.contentWindow
+    if (target && event.source === target) sendInlineImages(body.value.images, target)
+    return
+  }
   if (event.data?.type === 'pointerdown') {
     const iframe = frame.value
     if (!iframe || event.source !== iframe.contentWindow) return
@@ -153,7 +161,7 @@ const collapseQuotes = (doc: Document) => {
 
 const keepStylesWhole = (doc: Document) => {
   doc.querySelectorAll('style').forEach((style) => {
-    style.textContent = (style.textContent ?? '').replaceAll('</', '<\\/')
+    style.textContent = wholeStyleSheet(style.textContent ?? '')
   })
 }
 
@@ -171,7 +179,8 @@ const body = computed(() => {
   if (doc.body) highlightBody(doc.body, highlight)
   collapseQuotes(doc)
   keepStylesWhole(doc)
-  return { html: doc.documentElement.outerHTML, adapts, remapped, dates, waiting }
+  const images = heldInlineImages(doc)
+  return { html: doc.documentElement.outerHTML, adapts, remapped, dates, images, waiting }
 })
 
 watch(
@@ -434,6 +443,30 @@ const srcdoc = computed(() => {
 					});
 				};
 
+				// A phone layout can leave a text column narrower than its own padding (Google Workspace
+				// alerts: 25% of 344px, less 80px), and the wrapping above then breaks every word into
+				// letters. A column under two ems wide holding a longer word than that takes the full
+				// width instead. Left alone: cells sharing a row, which would squeeze each other; clipped
+				// boxes, which hide preview text; and vertical or CJK text, which can be meant to run down.
+				const widened = [];
+				const narrowColumns = () =>
+					widened.splice(0).forEach(([el, authored]) => (el.style.cssText = authored));
+				const widenColumns = () => {
+					narrowColumns();
+					document.querySelectorAll('td, th, div').forEach((el) => {
+						if (!el.clientWidth) return;
+						const style = getComputedStyle(el);
+						const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+						if (room >= 2 * parseFloat(style.fontSize)) return;
+						if (!/[^\\s\\u2e80-\\u9fff\\uac00-\\ud7af]{4}/.test(el.textContent)) return;
+						if (style.display === 'table-cell' && el.parentElement.children.length > 1) return;
+						if (style.overflowX !== 'visible' || style.writingMode.startsWith('vertical')) return;
+						widened.push([el, el.style.cssText]);
+						el.style.setProperty('box-sizing', 'border-box', 'important');
+						el.style.setProperty('width', '100%', 'important');
+					});
+				};
+
 				// The last resort, as in Apple Mail: what still overflows once everything that can
 				// reflow has (a row of fixed-size images, a nowrap run, a grid's own min-width) is
 				// scaled down to the pane, never clipped at its edge or panned inside it. Zoom rather
@@ -505,7 +538,9 @@ const srcdoc = computed(() => {
 				const normalizeAll = unscaled(() => {
 					// Release first: normalizeWidths writes the same properties the hold saved.
 					release();
+					narrowColumns();
 					normalizeWidths();
+					widenColumns();
 					unsquashImages();
 					fitToPane();
 				});
@@ -526,6 +561,7 @@ const srcdoc = computed(() => {
 				const refit = unscaled(() => {
 					// Release first, so what follows measures the unheld layout.
 					release();
+					widenColumns();
 					unsquashImages();
 					fitToPane();
 				});
@@ -534,6 +570,20 @@ const srcdoc = computed(() => {
 					img.addEventListener('error', refit);
 				});
 				window.addEventListener('load', refit);
+
+				// The frame has no session of its own, so the page reads the message's inline images
+				// and hands them in here.
+				const inlineImages = document.querySelectorAll('img[data-inline-image]');
+				if (inlineImages.length) {
+					window.addEventListener('message', (e) => {
+						if (e.source !== window.parent || e.data?.type !== 'inline-image') return;
+						const src = URL.createObjectURL(e.data.image);
+						inlineImages.forEach((img) => {
+							if (img.dataset.inlineImage === String(e.data.index)) img.src = src;
+						});
+					});
+					window.parent.postMessage({ type: 'inline-images' }, '*');
+				}
 
 				// The frame is as tall as the page makes it, and the page only knows what it is told
 				// here: the height of the message, each time it changes. A sheet that fills its window
@@ -589,6 +639,16 @@ const srcdoc = computed(() => {
 					img.addEventListener('load', remeasureHeight);
 					img.addEventListener('error', remeasureHeight);
 				});
+
+				// A sandboxed frame can run in a process of its own: its script may run before it is told
+				// its width, and the browser puts off drawing it while it is out of view, so neither the
+				// observer nor a resize is heard. The message is laid out and measured here as soon as
+				// there is a width; one still collapsed is heard from when it is opened.
+				const layOutOnceSized = (tries) => {
+					if (root.getBoundingClientRect().width) window.dispatchEvent(new Event('resize'));
+					else if (tries) setTimeout(layOutOnceSized, 16, tries - 1);
+				};
+				layOutOnceSized(60);
 
 				// Forward keyboard events to parent
 				['keydown', 'keyup', 'keypress'].forEach(eventType => {
@@ -677,7 +737,7 @@ const srcdoc = computed(() => {
 							window.parent.postMessage({ type: 'mailto', href: anchor.href }, '*');
 							return;
 						}
-						window.open(anchor.href, '_blank');
+						window.open(anchor.href, '_blank', 'noopener,noreferrer');
 						return;
 					}
 					// A quoted trail's toggle (see collapseQuotes) shows or hides the trail after it.

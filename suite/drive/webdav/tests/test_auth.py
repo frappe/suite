@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.auth import LoginAttemptTracker
 from frappe.tests import IntegrationTestCase
-from frappe.utils.password import update_password
+from frappe.utils.password import remove_encrypted_password, set_encrypted_password, update_password
 
 from suite.drive.webdav import auth
 from suite.drive.webdav.errors import AuthRequired, Forbidden
@@ -151,6 +151,16 @@ class TestWebDAVAuth(IntegrationTestCase):
         user = make_user("apikey")
         api_key, secret = self._make_api_keys(user)
         self.assertEqual(authenticate(api_key, secret), user)
+
+    def test_api_key_secret_stored_encrypted_authenticates_on_older_frappe(self):
+        user = make_user("apikey-encrypted")
+        api_key, _secret = self._make_api_keys(user)
+        remove_encrypted_password("User", user, "api_secret")
+        set_encrypted_password("User", user, "encrypted-secret", "api_secret")
+        with patch.object(auth, "check_api_secret", None):
+            self.assertEqual(authenticate(api_key, "encrypted-secret"), user)
+            with self.assertRaises(AuthRequired):
+                authenticate(api_key, "not-the-secret")
 
     def test_api_key_wrong_secret_challenges_and_tracks(self):
         user = make_user("apikey-bad")

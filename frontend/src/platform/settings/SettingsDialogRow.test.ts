@@ -5,7 +5,8 @@ import { openSettings, settingsSection } from '@/platform/settings'
 
 import SettingsDialogRow from './SettingsDialogRow.vue'
 
-vi.mock('frappe-ui', () => ({
+vi.mock('frappe-ui', async () => ({
+  ...(await import('../../../../node_modules/frappe-ui/src/composables/useDismissOnBack')),
   Button: defineComponent({
     props: { label: { type: String, default: '' } },
     emits: ['click'],
@@ -117,7 +118,6 @@ describe('on a phone', () => {
     const { root, press } = showPhonePage()
     press('Manage')
     await nextTick()
-    expect(history.state).toHaveProperty('suiteSettingsPart')
     history.back()
     await vi.waitFor(() => expect(root.querySelector('[role="region"]')).toBeNull())
   })

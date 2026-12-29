@@ -311,16 +311,12 @@ class DriveHTTPCase(IntegrationTestCase):
 
     @classmethod
     def api_key_for(cls, user: str) -> str:
-        """Return one user's `key:secret` token, generating the pair once."""
+        """Return one user's `key:secret` token, generating a fresh secret."""
         from frappe.core.doctype.user.user import generate_keys
 
-        record = frappe.get_doc("User", user)
-        if not record.api_key:
-            generate_keys(user)
-            record.reload()
-        secret = record.get_password("api_secret")
+        keys = generate_keys(user)
         frappe.db.commit()
-        return f"{record.api_key}:{secret}"
+        return f"{keys['api_key']}:{keys['api_secret']}"
 
     def drive(
         self,

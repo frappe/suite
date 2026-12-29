@@ -1,5 +1,6 @@
 import { Node as TiptapNode } from '@tiptap/core'
-import DOMPurify from 'dompurify'
+
+import { sanitizeQuote } from '@/apps/mail/utils/sanitizeEmail'
 
 export const QuotedContentExtension = TiptapNode.create({
   name: 'quotedContent',
@@ -10,7 +11,7 @@ export const QuotedContentExtension = TiptapNode.create({
     {
       tag: 'div.frappe_mail_quote, div.frappe_mail_fwd',
       priority: 60,
-      getAttrs: (element) => ({ html: element.outerHTML }),
+      getAttrs: (element) => ({ html: sanitizeQuote(element.outerHTML) }),
     },
   ],
   renderHTML: ({ node }) => {
@@ -90,7 +91,7 @@ export const breakOutOfQuote = (root: HTMLElement): boolean => {
 
 const displayed = (html: string) => {
   const template = document.createElement('template')
-  template.innerHTML = DOMPurify.sanitize(html)
+  template.innerHTML = sanitizeQuote(html)
   const first = template.content.firstElementChild
   return first instanceof HTMLElement ? first : document.createElement('div')
 }
