@@ -95,7 +95,8 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
     ),
   )
 
-  watch(folders, () => {
+  const foldersInUse = computed(() => (active.value ? folders.value : undefined))
+  watch(foldersInUse, () => {
     if (filterValues.value.inMailbox) applyFilter('inMailbox', filterValues.value.inMailbox)
   })
 

@@ -834,42 +834,46 @@ watch(
   { flush: 'post' },
 )
 
-watch([query, mailAppliedFilters, mailScope, showFilters, calendarFilterParams], ([value]) => {
-  if (hasFilterPanel.value && showFilters.value) return
-  const text = value.trim()
-  cancelSearches()
-  if (navigationMode.value) {
-    resetSearches()
-    return
-  }
-
-  if (mailSearchActive.value) {
-    searchMail(value, mailSearchedAccount.value)
-    return
-  }
-
-  if (
-    text.length < minimumQuery.value &&
-    !(calendarSearchActive.value && calendarIsNarrowed.value)
-  ) {
-    resetSearches()
-    return
-  }
-
-  if (calendarSearchActive.value) {
-    calendarInput.value = {
-      account: String(route.params.accountId || ''),
-      text,
-      limit: CALENDAR_RESULT_LIMIT,
-      time_zone: userTimeZone(),
-      filters: calendarFilterParams.value,
+const searchedMailScope = computed(() => (mailSearchActive.value ? mailScope.value : undefined))
+watch(
+  [query, mailAppliedFilters, searchedMailScope, showFilters, calendarFilterParams],
+  ([value]) => {
+    if (hasFilterPanel.value && showFilters.value) return
+    const text = value.trim()
+    cancelSearches()
+    if (navigationMode.value) {
+      resetSearches()
+      return
     }
-  } else if (contentSearchActive.value) {
-    contentInput.value = text
-  } else {
-    resetSearches()
-  }
-})
+
+    if (mailSearchActive.value) {
+      searchMail(value, mailSearchedAccount.value)
+      return
+    }
+
+    if (
+      text.length < minimumQuery.value &&
+      !(calendarSearchActive.value && calendarIsNarrowed.value)
+    ) {
+      resetSearches()
+      return
+    }
+
+    if (calendarSearchActive.value) {
+      calendarInput.value = {
+        account: String(route.params.accountId || ''),
+        text,
+        limit: CALENDAR_RESULT_LIMIT,
+        time_zone: userTimeZone(),
+        filters: calendarFilterParams.value,
+      }
+    } else if (contentSearchActive.value) {
+      contentInput.value = text
+    } else {
+      resetSearches()
+    }
+  },
+)
 
 watch(
   () => root.paletteOpen,
