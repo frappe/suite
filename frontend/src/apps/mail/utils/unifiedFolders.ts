@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import type { LocationQuery, RouteParamsRaw } from 'vue-router'
 
 import { SECONDARY_MAILBOX_ROLES } from '@/apps/mail/stores/user'
@@ -20,7 +21,12 @@ export const unifiedFolderRoute = (folder: string) => ({
 
 const UNIFIED_STORAGE_KEY = 'mail-unified'
 
+const inAllAccounts = ref<boolean>()
+
+export const setInAllAccounts = (all: boolean) => (inAllAccounts.value = all)
+
 export const rememberUnified = (unified: boolean) => {
+  setInAllAccounts(unified)
   try {
     if (unified) localStorage.setItem(UNIFIED_STORAGE_KEY, '1')
     else localStorage.removeItem(UNIFIED_STORAGE_KEY)
@@ -34,6 +40,17 @@ export const prefersUnified = () => {
     return false
   }
 }
+
+/** @returns Whether this page belongs to All accounts: a merged folder does, and so does a search opened from there, whichever account it looks in. */
+export const isInAllAccounts = (route: { name?: unknown; params: Record<string, unknown> }) =>
+  isUnifiedRoute(route.name) ||
+  (route.params.mailbox === 'search' && (inAllAccounts.value ?? prefersUnified()))
+
+/** @returns The Inbox to go back to from a page that is not a folder: the merged one if the user was in All accounts, else their account's. */
+export const inboxRoute = (accountId: string, accounts = 0) =>
+  accounts > 1 && (inAllAccounts.value ?? prefersUnified())
+    ? unifiedFolderRoute(INBOX_FOLDER)
+    : { name: 'mail-mailbox', params: { accountId, mailbox: INBOX_FOLDER } }
 
 export const unifiedFolderLabel = (folder: string, folders?: UnifiedFolder[] | null) => {
   if (folder === STARRED_FOLDER) return __('Starred')

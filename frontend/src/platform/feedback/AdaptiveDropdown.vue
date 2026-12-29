@@ -70,7 +70,7 @@ interface BaseItem {
   selected?: boolean
   theme?: 'gray' | 'red'
   disabled?: boolean
-  slots?: { prefix?: () => VNode; suffix?: () => VNode }
+  slots?: { prefix?: () => VNode | null; suffix?: () => VNode | null }
   keepOpen?: boolean
   drillsIn?: boolean
 }

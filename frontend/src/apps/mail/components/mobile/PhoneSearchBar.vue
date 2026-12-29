@@ -9,6 +9,7 @@
 
     <div class="overflow-x-auto px-4 pb-2 pt-1 [scrollbar-width:none]">
       <div class="flex w-max items-center gap-1.5">
+        <SearchAccountMenu size="md" />
         <AdaptiveDropdown :options="folderOptions" :title="__('Folder')">
           <Button v-bind="searchChip(!!query.inMailbox)" :label="folderLabel">
             <template #suffix
@@ -75,6 +76,7 @@
         (typed) =>
           personField === 'from' ? __('Mail from “{0}”', [typed]) : __('Mail to “{0}”', [typed])
       "
+      :account="searchedAccount"
       :value="query[personField]"
       @pick="(person) => setFilter(personField, person)"
     />
@@ -89,9 +91,9 @@ import { useRoute, useRouter } from 'vue-router'
 
 import SearchDateRangeSheet from '@/apps/mail/components/mobile/SearchDateRangeSheet.vue'
 import SearchPersonSheet from '@/apps/mail/components/mobile/SearchPersonSheet.vue'
+import SearchAccountMenu from '@/apps/mail/components/SearchAccountMenu.vue'
 import { useRecentMailSearches } from '@/apps/mail/composables/recentMailSearches'
-import { userStore } from '@/apps/mail/stores/user'
-import type { MailboxData } from '@/apps/mail/types'
+import { useSearchAccount } from '@/apps/mail/composables/useSearchAccount'
 import { isSearchFilterKey, mailSearchRoute } from '@/apps/mail/utils/composables'
 import { dateRangeLabel, searchDatePresets, searchLabel } from '@/apps/mail/utils/phoneSearch'
 import { folderIcon } from '@/apps/mail/utils/useThreadActions'
@@ -104,8 +106,8 @@ defineProps<{ count?: string | null }>()
 
 const route = useRoute()
 const router = useRouter()
-const store = userStore()
 const { rememberSearch } = useRecentMailSearches()
+const { searchesAll, searchedAccount, folders } = useSearchAccount()
 
 const query = computed<Record<string, string>>(() =>
   Object.fromEntries(
@@ -119,7 +121,7 @@ const runSearch = (next: Record<string, string | undefined>) => {
   const kept = Object.fromEntries(
     Object.entries(next).filter((entry): entry is [string, string] => !!entry[1]),
   )
-  return router.replace(mailSearchRoute(store.accountId, kept))
+  return router.replace(mailSearchRoute(searchedAccount.value, kept))
 }
 const setFilter = (key: string, value: string | undefined) =>
   runSearch({ ...query.value, [key]: value })
@@ -148,12 +150,11 @@ const remember = () =>
       Object.entries(query.value).filter(([key]) => isSearchFilterKey(key)),
     ),
     label: searchLabel(query.value, folderName),
-    account: store.accountId,
+    account: searchesAll.value ? undefined : searchedAccount.value,
   })
 defineExpose({ remember })
 
-const folderName = (id: string) =>
-  store.mailboxes.data?.find((mailbox: MailboxData) => mailbox.id === id)?._name ?? id
+const folderName = (id: string) => folders.value.find((mailbox) => mailbox.id === id)?._name ?? id
 const folderLabel = computed(() =>
   query.value.inMailbox ? folderName(query.value.inMailbox) : __('Folder'),
 )
@@ -164,7 +165,7 @@ const folderOptions = computed(() => [
     selected: !query.value.inMailbox,
     onClick: () => setFilter('inMailbox', undefined),
   },
-  ...(store.mailboxes.data ?? []).map((mailbox: MailboxData) => ({
+  ...folders.value.map((mailbox) => ({
     label: mailbox._name,
     icon: folderIcon(mailbox),
     selected: query.value.inMailbox === mailbox.id,

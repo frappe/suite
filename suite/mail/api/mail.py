@@ -1029,6 +1029,14 @@ class TabState(TypedDict):
     newest: list[TabMail]
 
 
+def in_any(mailboxes: list[str]) -> dict:
+    """A JMAP filter matching mail in at least one of `mailboxes`."""
+
+    if len(mailboxes) == 1:
+        return {"inMailbox": mailboxes[0]}
+    return {"operator": "OR", "conditions": [{"inMailbox": mailbox} for mailbox in mailboxes]}
+
+
 def read_tabs(account: str, mailboxes: list[str]) -> dict[Category, TabState]:
     """Each Inbox tab of an account's `mailboxes`: how many of its threads are unread (a thread is
     when a message of it in the mailboxes is), and its newest conversations. One batch asks for
@@ -1038,11 +1046,7 @@ def read_tabs(account: str, mailboxes: list[str]) -> dict[Category, TabState]:
     if not tabs or not mailboxes:
         return {}
 
-    in_mailboxes = (
-        {"inMailbox": mailboxes[0]}
-        if len(mailboxes) == 1
-        else {"operator": "OR", "conditions": [{"inMailbox": mailbox} for mailbox in mailboxes]}
-    )
+    in_mailboxes = in_any(mailboxes)
     client = get_account_client(account)
     with client.batch() as b:
         unread = {
@@ -2458,6 +2462,9 @@ def search_mails(
     Mail only in Junk or Trash is left out unless `junk_and_trash` is truthy or the search names a
     folder: those matches are rarely what was looked for (see `count_junk_and_trash_matches`).
 
+    The folder, `inMailbox`, is a mailbox id. With `all_accounts` it is a slug, as for
+    `get_unified_threads`, and searches that folder in every account that has it.
+
     By default the search is scoped to `account`. When `all_accounts` is truthy the query fans out
     across every JMAP account the user owns and the results are merged newest-first, so a mail can be
     found without remembering which account it landed in. Either way each result is tagged with its
@@ -2499,7 +2506,8 @@ def count_junk_and_trash_matches(
         return left_out
     filter = {k: v for k, v in filter.items() if k != "all_accounts"}
     if _truthy(all_accounts):
-        filter = {k: v for k, v in filter.items() if k != "inMailbox"}
+        if filter.get("inMailbox"):
+            return left_out
         accounts = [a["name"] for a in get_user_jmap_accounts()]
     else:
         get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
@@ -2699,6 +2707,7 @@ def _search_all_accounts(
         return [], 0
     per_account_limit = min(start + limit, ALL_INBOX_MAX_FETCH)
 
+    folder = filter.get("inMailbox")
     filter = {k: v for k, v in filter.items() if k != "inMailbox"}
 
     merged: list[dict] = []
@@ -2706,7 +2715,12 @@ def _search_all_accounts(
     for account in accounts:
         account_id = account["name"]
         try:
-            searched = searched_filter(account_id, filter, junk_and_trash)
+            searched = searched_filter(account_id, filter, junk_and_trash or bool(folder))
+            if folder:
+                mailboxes = folder_mailboxes(get_cached_mailboxes(account_id), folder)
+                if not mailboxes:
+                    continue
+                searched = {**searched, "conditions": [*searched["conditions"], in_any(mailboxes)]}
             rows, account_total = search_threads(account_id, searched, 0, per_account_limit)
         except Exception:
             log_mail_error(_("Failed to search an account"), frappe.get_traceback(with_context=True))

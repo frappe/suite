@@ -9,23 +9,27 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import type { MailRecentSearch } from '@/apps/mail/components/CommandPalette/types'
 import { useRecentMailSearches } from '@/apps/mail/composables/recentMailSearches'
-import { userStore } from '@/apps/mail/stores/user'
+import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import { mailSearchRoute } from '@/apps/mail/utils/composables'
 import PhoneSearchRecents from '@/platform/phone-search/PhoneSearchRecents.vue'
 import { translate as __ } from '@/platform/translation'
 
+const route = useRoute()
 const router = useRouter()
-const store = userStore()
+const { accountId } = injectAccountScope()
 const { recentSearches, forgetSearch, clearRecentSearches } = useRecentMailSearches()
 
 const runAgain = (recent: MailRecentSearch) => {
   const { inMailbox, ...query } = recent.filters
-  if (inMailbox && recent.account === store.accountId) query.inMailbox = inMailbox
+  const all = route.query.all_accounts != null
+  if (all) query.all_accounts = '1'
+  if (inMailbox && recent.account === (all ? undefined : accountId.value))
+    query.inMailbox = inMailbox
   if (recent.text) query.text = recent.text
-  void router.replace(mailSearchRoute(store.accountId, query))
+  void router.replace(mailSearchRoute(accountId.value, query))
 }
 </script>

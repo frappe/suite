@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   user: fromPartial<Record<string, unknown> | undefined>({}),
   mailboxes: fromPartial<{ id: string }[] | undefined>([{ id: 'inbox' }]),
   fetched: fromPartial<string[]>([]),
+  moved: fromPartial<(string | undefined)[]>([]),
 }))
 
 vi.mock('@/router', () => ({ default: {} }))
@@ -44,7 +45,7 @@ vi.mock('@/apps/mail/stores/user', () => ({
         return state.mailboxes
       },
     },
-    resolveAccount: () => {},
+    resolveAccount: (_accounts: unknown, account?: string) => state.moved.push(account),
     accountId: 'acc',
     mailboxIds: {},
   }),
@@ -245,5 +246,26 @@ describe('"All accounts" with one account', () => {
     state.user = { is_jmap_configured: true, accounts: [{ id: 'acc' }, { id: 'other' }] }
     const landed = await land('/mail/all/sent')
     expect([landed?.name, landed?.params]).toEqual(['mail-unified', { folder: 'sent' }])
+  })
+})
+
+describe("the user's own account", () => {
+  const open = async (name: string, params: Record<string, string>) => {
+    state.moved = []
+    await mailGuard(to(name, {}, { accountId: 'other', ...params }))
+    return state.moved
+  }
+  beforeEach(() => {
+    state.user = { is_jmap_configured: true, accounts: [{ id: 'acc' }, { id: 'other' }] }
+  })
+
+  it('moves to the account of a folder that is opened', async () => {
+    expect(await open('mail-mailbox', { mailbox: 'inbox' })).toEqual(['other'])
+  })
+
+  it('stays while a search, a mail it found or a reply to one is in another account', async () => {
+    expect(await open('mail-mailbox', { mailbox: 'search' })).toEqual([])
+    expect(await open('mail-mail', { mailbox: 'search', threadID: 't7' })).toEqual([])
+    expect(await open('mail-compose', {})).toEqual([])
   })
 })
