@@ -191,15 +191,12 @@ def finished(call):
 
 
 def release_retired_call(room, call):
+    if not finished(call) and (call["state"] == "starting" or call.get("empty_until")):
+        return False
     if call["state"] == "starting":
-        if not finished(call):
-            return False
         save(room, None)
         return True
-    if call.get("empty_until"):
-        if not finished(call):
-            return False
-        call.pop("empty_until")
+    if call.pop("empty_until", None):
         call["state"] = "ending"
         save(room, call)
     if call["state"] == "ending":

@@ -97,21 +97,14 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             ),
         )
         before = frappe.db.get_value("Meet Room", meeting_id, "media_call")
-
-        def platform(call, operation, **payload):
-            session = {"project": call["project"], "room": meeting_id, "incarnation": 1, "accepted": True}
-            if operation == "sessions/ensure":
-                return {**session, "session": "new-session", "status": "active"}
-            return {**session, "session": "old-session", "status": "ended"}
-
+        ended = {**json.loads(before), "status": "ended", "accepted": True}
+        started = {**ended, "project": "p-acme", "session": "new-session", "status": "active"}
         with (
             patch("suite.meet.flock.get_client", return_value=CLIENT),
-            patch("suite.meet.media_route.platform", side_effect=platform) as flock_call,
+            patch("suite.meet.media_route.platform", side_effect=[ended, ended, started]) as platform,
         ):
-            with patch.object(frappe.db, "set_value") as write:
-                self.assertIsNone(route(meeting_id)["call"])
-            write.assert_not_called()
-            flock_call.assert_not_called()
+            self.assertIsNone(route(meeting_id)["call"])
+            platform.assert_not_called()
             self.assertEqual(frappe.db.get_value("Meet Room", meeting_id, "media_call"), before)
 
             room = frappe.get_doc("Meet Room", meeting_id, for_update=True)

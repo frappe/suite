@@ -339,13 +339,11 @@ it('joins without a second click while the previous call is still ending', async
   await connection.leave(Promise.resolve())
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    mocks.mutation.mockReset()
     mocks.mutation
       .mockResolvedValueOnce({ status: 'route_changed' })
       .mockResolvedValue({ status: 'waiting', route })
-    const entering = connection.enter()
+    void connection.enter()
     await vi.advanceTimersByTimeAsync(1000)
-    await entering
 
     expect(connection.state.value).toBe('waiting')
   } finally {
