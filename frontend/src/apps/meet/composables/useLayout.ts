@@ -40,6 +40,23 @@ interface LayoutOptions {
   localTileCount?: 0 | 1
 }
 
+function moveRaisedHandsFirst(
+  slots: (string | undefined)[],
+  raisedHands: Record<string, string>,
+  overflowSlot?: number,
+): void {
+  const targets = slots.flatMap((_, index) => (index === overflowSlot ? [] : [index]))
+  const raised = slots
+    .filter((id): id is string => id !== undefined && !!raisedHands[id])
+    .sort((a, b) => raisedHands[a].localeCompare(raisedHands[b]) || (a < b ? -1 : a > b ? 1 : 0))
+  raised.forEach((id, position) => {
+    const from = slots.indexOf(id)
+    const to = targets[position]
+    slots[from] = slots[to]
+    slots[to] = id
+  })
+}
+
 export function useLayout(
   participants: Ref<Record<string, Participant>>,
   pinnedTiles: Ref<PinnedTile[]>,
@@ -227,6 +244,11 @@ export function useLayout(
           (a, b) => (positions.get(a.user_id) ?? Infinity) - (positions.get(b.user_id) ?? Infinity),
         )
       }
+      if (!pinnedTiles.value.length) {
+        const slots = partitioned.list.map((p) => p.user_id)
+        moveRaisedHandsFirst(slots, raisedHands)
+        partitioned.list = slots.map((id) => participants.value[id])
+      }
       const key = JSON.stringify([pinnedTiles.value, maxVisibleTiles.value, extraTiles.value])
       stripSlots.clear()
       vacancies = []
@@ -259,6 +281,7 @@ export function useLayout(
           if (personalOverflowSlot !== undefined && personalOverflowSlot > index)
             personalOverflowSlot--
         }
+        moveRaisedHandsFirst(personalSlots, raisedHands, personalOverflowSlot)
         personalSlots.forEach((id, index) => {
           if (id) stripSlots.set(id, index)
           else if (index !== personalOverflowSlot) vacancies.push(index)

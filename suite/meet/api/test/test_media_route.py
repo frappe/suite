@@ -6,7 +6,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.meet import flock, media_route
-from suite.meet.api.media import control, enter, route
+from suite.meet.api.media import control, enter, route, status
 from suite.meet.api.meeting import create
 from suite.meet.api.test_helpers import clear_rate_limits
 from suite.tests.utils import ensure_user
@@ -243,6 +243,49 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             joined = enter(meeting_id, uuid4().hex)
 
         self.assertEqual((joined["status"], joined["route"]["call"]), ("joined", call["id"]))
+
+    def test_only_a_page_still_in_the_call_asks_before_switching_devices(self):
+        meeting_id = create()
+        user = frappe.session.user
+        call = {
+            "id": "c" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {},
+        }
+        frappe.db.set_value("Meet Room", meeting_id, "media_call", json.dumps(call))
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        with (
+            patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
+            patch("suite.meet.media_route.close_endpoint"),
+            patch("suite.meet.media_route.time.time", return_value=100) as clock,
+            patch("suite.meet.api.media.chat_history_for"),
+            patch("suite.meet.api.media.chat_access"),
+            patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
+        ):
+
+            def join():
+                page = uuid4().hex
+                return enter(meeting_id, page)["status"], page
+
+            self.assertEqual(join()[0], "joined")
+            self.assertEqual(join()[0], "conflict")
+
+            clock.return_value = 130
+            answer, page = join()
+            self.assertEqual(answer, "joined")
+
+            self.assertEqual(status(meeting_id, call["id"], page)["status"], "joined")
+            clock.return_value = 1000
+            self.assertEqual(join()[0], "conflict")
+
+            media_route.set_away(meeting_id, media_route.subject(user), True)
+            self.assertEqual(join()[0], "joined")
 
     def test_a_guest_joins_by_name_and_comes_back_with_the_proof_until_guests_are_refused(self):
         meeting_id = create()

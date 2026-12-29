@@ -467,7 +467,12 @@ export function useConnection(
     encryption.value?.observe(result.keys_revision)
     if (result.mute && result.mute !== muteCommand) {
       muteCommand = result.mute
-      await client.value?.setSource('mic', false)
+      try {
+        await client.value?.setSource('mic', false)
+      } catch (cause) {
+        muteCommand = undefined
+        throw cause
+      }
     }
   }
 

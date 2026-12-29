@@ -11,7 +11,7 @@ const viewport = vi.hoisted(() => ({ sidebarColumns: 1 }))
 vi.mock('./useResponsiveGrid', () => ({
   useResponsiveGrid: () => ({
     isMobile: ref(false),
-    maxColumns: ref(1),
+    maxColumns: ref(viewport.sidebarColumns),
     sidebarMaxColumns: ref(viewport.sidebarColumns),
   }),
 }))
@@ -446,6 +446,47 @@ it('compacts a screen-pinned strip when a participant departs without replacemen
   expect(layout.vacantStripSlots.value).toEqual([])
 })
 
+it.each(['grid', 'sidebar'])(
+  'moves raised hands to the front of the %s in raise order and leaves other tiles in place',
+  (mode) => {
+    const people = Object.fromEntries(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [id, { user_id: id, user_name: id }]),
+    )
+    viewport.sidebarColumns = 2
+    try {
+      const deps = {
+        raisedHands: ref<Record<string, string>>({}),
+        activeSpeakerIds: ref<string[]>([]),
+        stableSpeakerIds: ref<string[]>([]),
+        sharedStageParticipantIds: ref(['a', 'b', 'c', 'd', 'e', 'f']),
+        sharedStagePresentationOrders: ref({ 6: ['a', 'b', 'c', 'd', 'e', 'f'] }),
+      }
+      const layout = useLayout(
+        fromPartial(ref(people)),
+        ref<PinnedTile[]>(mode === 'sidebar' ? [{ type: 'screenshare', id: 'share' }] : []),
+        deps,
+        ref(0),
+        { localTileCount: 0 },
+      )
+      const order = () =>
+        layout.allParticipants.value
+          .filter((p) => p.isVisible)
+          .sort((a, b) => a.slotIndex - b.slotIndex)
+          .map((p) => p.user_id)
+      const before = order()
+      const [first, second, third, ...rest] = before
+      const last = rest.pop()!
+      deps.raisedHands.value = {
+        [third]: '2026-10-01T10:00:01Z',
+        [last]: '2026-10-01T10:00:00Z',
+      }
+      expect(order()).toEqual([last, third, second, ...rest, first])
+    } finally {
+      viewport.sidebarColumns = 1
+    }
+  },
+)
+
 it('uses a vacated strip slot for overflow when a join crosses capacity', () => {
   const { participants, deps } = setupLayout()
   delete participants.value.d
@@ -476,14 +517,14 @@ it('uses a vacated strip slot for overflow when a join crosses capacity', () => 
   deps.raisedHands.value = { b: '2026-10-01T10:00:00Z' }
   deps.activeSpeakerIds.value = ['d']
   expect(strip()).toEqual([
-    ['d', 0],
-    ['b', 1],
+    ['b', 0],
+    ['d', 1],
   ])
   expect(layout.overflowSlotIndex.value).toBe(2)
   delete participants.value.a
   expect(strip()).toEqual([
-    ['d', 0],
-    ['b', 1],
+    ['b', 0],
+    ['d', 1],
     ['c', 2],
   ])
   expect(layout.displayParticipants.value.extra).toBe(0)

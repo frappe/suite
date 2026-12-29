@@ -1,5 +1,6 @@
 """Suite admission and application controls for a pinned alternate call."""
 
+import time
 import unicodedata
 from uuid import UUID, uuid4
 
@@ -291,7 +292,7 @@ def enter(
             media_route.save(room, call)
             return {**response, "status": "waiting"}
     if slot and slot.get("connection") != requested and slot.get("endpoint"):
-        if switch_from != slot["endpoint"]:
+        if media_route.in_use(slot) and switch_from != slot["endpoint"]:
             return {**response, "status": "conflict", "conflict": slot["endpoint"]}
         media_route.close_endpoint(call, user, slot["endpoint"])
         chat_history.History(call["id"]).rotate()
@@ -300,6 +301,7 @@ def enter(
         chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
     slot.pop("away", None)
+    slot["joining"] = time.time()
     media_route.update_empty_grace(call)
     media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
@@ -406,7 +408,7 @@ def status(
         return {**response, "status": "removed"}
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}
-    if slot.get("away"):
+    if slot.get("away") or "joining" in slot:
         media_route.set_away(room.name, subject(user), False)
     response.update(
         status="joined",
@@ -468,6 +470,9 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     slot = slots[target]
     if action == "mute":
         slot["mute"] = uuid4().hex
+        chat_history.History(call["id"]).broadcast(
+            "participant:muted", {"participantId": subject(target)}, after_commit=True
+        )
     elif action == "remove":
         media_route.close_endpoint(call, target, slot["endpoint"])
         del slots[target]

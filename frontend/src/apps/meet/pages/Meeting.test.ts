@@ -1,4 +1,5 @@
 import { fromPartial } from '@total-typescript/shoehorn'
+import { toast } from 'frappe-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
@@ -6,6 +7,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 
 import { useConnectionState } from '../composables/useConnectionState'
 import { autoHideToolbar } from '../data/mediaPreferences'
+import { presenceToastsEnabled } from '../data/notificationPreferences'
 import Meeting from './Meeting.vue'
 
 interface ShareState {
@@ -401,5 +403,30 @@ describe('a call everyone else has left', () => {
 
     await show([me, ana])
     expect(root.querySelector('[role=dialog]')).toBeNull()
+  })
+})
+
+describe('join and leave notifications', () => {
+  afterEach(() => {
+    presenceToastsEnabled.value = true
+    vi.useRealTimers()
+  })
+
+  it.each([
+    [true, ['Ana joined the meeting', 'Ana left the meeting']],
+    [false, []],
+  ])('follow the notification setting when it is %s', async (enabled, messages) => {
+    vi.useFakeTimers()
+    vi.mocked(toast).mockClear()
+    presenceToastsEnabled.value = enabled
+    const me = { connection: 'me', subject: 'me', local: true }
+    const ana = { connection: 'ana', subject: 'ana', name: 'Ana' }
+    mountMeeting()
+    for (const participants of [[me], [me, ana], [me]]) {
+      connection.snapshot!.value = { participants }
+      await settle()
+      await vi.advanceTimersByTimeAsync(15_000)
+    }
+    expect(vi.mocked(toast).mock.calls.map(([message]) => message)).toEqual(messages)
   })
 })
