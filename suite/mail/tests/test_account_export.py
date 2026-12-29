@@ -57,8 +57,8 @@ CARD = '{"@type": "Card", "name": {"full": "Ada Lovelace"}, "emails": {"e": {"ad
 
 def leave_archive(path: str) -> None:
     """An archive as Vandelay leaves one: the Inbox, a Sent folder of another name, a folder with
-    a subfolder, folders named with a slash and as a Gmail flag, a calendar, an address book and a
-    filter."""
+    a subfolder, folders named with a slash, as a Gmail flag, category and role, a calendar, an
+    address book and a filter."""
 
     with sqlite3.connect(path) as archive:
         archive.executescript(ARCHIVE_TABLES)
@@ -75,13 +75,15 @@ def leave_archive(path: str) -> None:
                 (4, "../up", None, None),
                 (5, "Sent Items", None, "sent"),
                 (6, "Important", None, None),
+                (7, "Category Updates", None, None),
+                (8, "Archive", None, None),
             ],
         )
         archive.executemany(
             "INSERT INTO emails VALUES (?, ?, ?, ?, ?)",
             [
                 (1, 1, "2026-12-01T10:00:00Z", "[1, 3]", '["$seen", "$flagged"]'),
-                (2, 2, "2026-12-02T10:00:00Z", "[4]", "[]"),
+                (2, 2, "2026-12-02T10:00:00Z", "[4, 7, 8]", "[]"),
                 (3, 4, "2026-12-03T10:00:00Z", "[5, 6]", '["$seen", "$important"]'),
             ],
         )
@@ -190,7 +192,7 @@ class TestAccountExport(IntegrationTestCase):
             b"X-Gmail-Labels: Inbox,Work_ Ops/Q4,Opened,Starred\n"
             b"From: ann@example.test\nSubject: Read\n\n>From the start\n\n"
             b"From MAILER-DAEMON Wed Dec  2 10:00:00 2026\n"
-            b"X-Gmail-Labels: .._up,Unread\n"
+            b"X-Gmail-Labels: .._up,Category Updates_,Archive_,Unread\n"
             b"From: bob@example.test\nSubject: Unread\n\nHello\n\n"
             b"From MAILER-DAEMON Thu Dec  3 10:00:00 2026\n"
             b"X-Gmail-Labels: Sent,Important_,Opened,Important\n"

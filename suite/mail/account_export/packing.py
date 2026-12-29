@@ -28,7 +28,15 @@ ROLE_LABELS = {
     "archive": "Archived",
 }
 KEYWORD_LABELS = {"$flagged": "Starred", "$important": "Important"}
-RESERVED_LABELS = {"opened", "unread", "starred", "important", *map(str.casefold, ROLE_LABELS.values())}
+RESERVED_LABELS = {
+    "opened",
+    "unread",
+    "starred",
+    "important",
+    "archive",
+    *map(str.casefold, ROLE_LABELS.values()),
+}
+CATEGORY = "category "
 UNSAFE = re.compile(r"[\x00-\x1f\x7f/\\]")
 UNSAFE_IN_LABEL = re.compile(r"[\x00-\x1f\x7f,/\\\"]")
 QUOTED_FROM = re.compile(rb"^(>*From )", re.MULTILINE)
@@ -132,10 +140,12 @@ def walk_up(rows: dict[int, tuple], folder: int | None) -> Iterator[tuple[str, s
 
 def to_label_part(name: str) -> str:
     """``name`` as one level of a label: no comma, quote or slash, which would split it, and no
-    name Gmail gives a role or a flag, which would be read as that."""
+    name Gmail gives a role or a flag, which would be read as that, or an inbox category, which
+    would be passed by."""
 
     part = UNSAFE_IN_LABEL.sub("_", name).strip() or "_"
-    return f"{part}_" if part.casefold() in RESERVED_LABELS else part
+    folded = part.casefold()
+    return f"{part}_" if folded in RESERVED_LABELS or folded.startswith(CATEGORY) else part
 
 
 def to_mbox_entry(message: bytes, received_at: datetime, folders: list[str], keywords: set[str]) -> bytes:
