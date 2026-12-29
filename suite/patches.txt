@@ -195,3 +195,5 @@ suite.mail.patches.end_exchange_imports
 suite.mail.patches.add_provider_import_rate_limits
 # An import reads and writes with as many workers as Mail Settings says.
 suite.mail.patches.set_provider_import_threads
+# Mail: Gmail reactions quoting more than a line or two were remembered as ordinary replies. Ask about them again.
+suite.mail.patches.forget_kept_reactions
