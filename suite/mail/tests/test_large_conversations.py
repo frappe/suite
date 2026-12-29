@@ -472,6 +472,41 @@ class OpeningConversations(FixtureTestCase):
         self.assertNotIn("seen", opened["messages"][0])
         self.assertIn("Small message 3.0", opened["messages"][0]["html_body"])
 
+    def reply_to_small_message(self, text: str, **extra) -> None:
+        self.server.emails["s031"].message_id = "<s031@example.test>"
+        self.server.add(
+            FakeEmail(
+                id="reply",
+                thread_id="S03",
+                received_at="2027-01-01T00:00:00Z",
+                mailbox_ids={"inbox": True},
+                sender=("Ana", "ana@example.test"),
+                in_reply_to="<s031@example.test>",
+                text=text,
+                **extra,
+            )
+        )
+
+    def test_a_gmail_reaction_folds_onto_its_message_however_long_the_mail_it_quotes(self):
+        quoted = "> We shipped three things this week.\n"
+        for name, lines in (("a paragraph", 10), ("a newsletter", 5000)):
+            with self.subTest(name):
+                clear_store()
+                self.reply_to_small_message(
+                    "🙏\n\nAna reacted via Gmail\n\nOn Fri, 1 Jan 2027 you wrote:\n\n" + quoted * lines,
+                    attachments=[{"type": "text/vnd.google.email-reaction+json", "disposition": None}],
+                )
+
+                index = {entry["id"]: entry for entry in self.open("S03")["index"]}
+
+                self.assertNotIn("reply", index)
+                self.assertEqual([r["emoji"] for r in index["s031"]["reactions"]], ["🙏"])
+
+    def test_a_long_written_reply_marked_as_a_reaction_stays_a_message(self):
+        self.reply_to_small_message("👍\n" + "Here is what I think.\n" * 20, text_disposition="reaction")
+
+        self.assertIn("reply", [entry["id"] for entry in self.open("S03")["index"]])
+
 
 class ReadingMessages(FixtureTestCase):
     def test_a_second_read_of_the_same_messages_asks_the_server_nothing(self):

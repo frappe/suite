@@ -150,6 +150,16 @@ afterEach(() => {
 })
 
 describe('EmailContent', () => {
+  it('gives large text, like the emoji of a Gmail reaction, lines as tall as itself', async () => {
+    const root = mount('<p style="font-size:50px;margin:0">🙏</p>')
+    await nextTick()
+
+    const { window: inner } = new JSDOM(frame(root)!.getAttribute('srcdoc')!)
+    const { lineHeight } = inner.getComputedStyle(inner.document.body)
+
+    expect(Number(lineHeight)).toBeGreaterThan(1.2)
+  })
+
   it("folds away an Apple Mail reply's quoted trail", async () => {
     const root = mount(REPLY)
     await nextTick()
