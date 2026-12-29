@@ -3,6 +3,7 @@ how far it is while it runs."""
 
 import contextlib
 import os
+import sqlite3
 import subprocess
 import time
 from collections.abc import Callable
@@ -29,6 +30,15 @@ JOB_GRACE = 5 * 60
 ENDED = (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL)
 HALFWAY = 50
 ALMOST_DONE = 99
+MARK_DRAFTS = """
+    UPDATE emails SET keywords = json_insert(keywords, '$[#]', '$draft')
+    WHERE EXISTS (
+        SELECT 1 FROM json_each(emails.mailbox_ids) AS box
+        JOIN mailboxes ON mailboxes.id = box.value
+        WHERE mailboxes.role = 'drafts'
+    )
+    AND NOT EXISTS (SELECT 1 FROM json_each(emails.keywords) WHERE value = '$draft')
+"""
 
 
 class Cancelled(Exception):
@@ -136,6 +146,8 @@ def transfer(doc: Document, deadline: float) -> Outcome:
     if read.status not in ENDED:
         return get_failure(directory, read)
 
+    if source.kind == "Takeout":
+        mark_drafts(path)
     written = write_into_account(doc, source, path, deadline)
     if written.status not in ENDED:
         return get_failure(directory, written)
@@ -225,6 +237,15 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
         held += read.count("Emails", "Fetched")
         note(doc, messages_found=held, messages_read=held, estimated_end=None)
     return read
+
+
+def mark_drafts(archive: str) -> None:
+    """Marks as drafts the messages a Takeout files in its Drafts folder. The folder is all a
+    Takeout says of a draft, and Vandelay's reader sets no ``$draft`` keyword, which Suite tells a
+    draft by: without it a draft arrives as a message that cannot be edited or sent."""
+
+    with contextlib.closing(sqlite3.connect(archive)) as connection, connection:
+        connection.execute(MARK_DRAFTS)
 
 
 def write_into_account(doc: Document, source: Source, path: str, deadline: float) -> vandelay.Run:

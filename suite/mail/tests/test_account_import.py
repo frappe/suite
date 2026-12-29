@@ -3,10 +3,13 @@
 """Importing mail, calendars, contacts and filters from elsewhere. The rows are real; Vandelay,
 the program that moves them, is a stand-in that answers as the real one does."""
 
+import contextlib
 import io
 import itertools
+import json
 import os
 import socket
+import sqlite3
 import subprocess
 import zipfile
 from unittest import mock
@@ -39,6 +42,12 @@ OWNER = "account-import-owner@example.test"
 OTHER = "account-import-other@example.test"
 SUITE_LOGIN = "owner@mail.example.test"
 SUITE_PASSWORD = "suite-app-password"
+ARCHIVE_TABLES = """
+    CREATE TABLE IF NOT EXISTS mailboxes (id INTEGER PRIMARY KEY, role TEXT);
+    CREATE TABLE IF NOT EXISTS emails (
+        id INTEGER PRIMARY KEY, mailbox_ids TEXT NOT NULL, keywords TEXT NOT NULL DEFAULT '[]'
+    );
+"""
 PUBLIC = [(2, 1, 6, "", ("142.250.0.1", 993))]
 SIGN_IN_REFUSED = (
     "error: connection failed: the server refused the sign-in as me@gmail.com: Invalid credentials"
@@ -185,8 +194,15 @@ class TestAccountImport(IntegrationTestCase):
         return mock.Mock(get_status=lambda refresh=True: self.jobs[name], cancel=cancel)
 
     def keep_an_archive(self, source, password, archive, *, threads, timeout, watch) -> vandelay.Run:
-        with open(archive, "w") as file:
-            file.write("archive")
+        """Leaves an archive as Vandelay does: a draft and a sent message, each in its folder."""
+
+        with contextlib.closing(sqlite3.connect(archive)) as kept, kept:
+            kept.executescript(ARCHIVE_TABLES)
+            kept.executemany("INSERT OR IGNORE INTO mailboxes VALUES (?, ?)", [(1, "drafts"), (2, "sent")])
+            kept.executemany(
+                "INSERT OR IGNORE INTO emails VALUES (?, ?, ?)",
+                [(1, "[1]", '["$seen"]'), (2, "[2]", '["$seen"]')],
+            )
         return finished()
 
     def start_one_that_fails(self) -> str:
@@ -1345,7 +1361,7 @@ class TestAccountImport(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             account_import.resume(user=OWNER, name=name)
 
-    def test_filters_in_a_takeout_are_added_turned_off_without_taking_a_name_or_copying_one_twice(
+    def test_a_takeout_keeps_its_drafts_and_adds_its_filters_turned_off_without_taking_a_name(
         self,
     ) -> None:
         from suite.mail.doctype.sieve_script import sieve_script
@@ -1364,6 +1380,19 @@ class TestAccountImport(IntegrationTestCase):
         self.patch(sieve_script, "_query_sieve_scripts", side_effect=lambda account, limit: {"ids": [0]})
         self.patch(sieve_script.SieveScript, "_get_sieve_scripts", side_effect=lambda *a, **k: list(held))
         self.patch(sieve_script.SieveScript, "_add_sieve_script", side_effect=add)
+        written = {}
+
+        def write_the_archive(target, password, archive, **kwargs) -> vandelay.Run:
+            with contextlib.closing(sqlite3.connect(archive)) as kept:
+                written.update(
+                    {
+                        id: json.loads(keywords)
+                        for id, keywords in kept.execute("SELECT id, keywords FROM emails")
+                    }
+                )
+            return finished()
+
+        self.write.side_effect = write_the_archive
         upload_id = self.upload(
             {
                 "Takeout/Mail/All mail Including Spam and Trash.mbox": b"From a@example.com\n",
@@ -1389,6 +1418,7 @@ class TestAccountImport(IntegrationTestCase):
                 },
             ],
         )
+        self.assertEqual(written, {1: ["$seen", "$draft"], 2: ["$seen"]})
         row = self.row(name)
         self.assertEqual(row["results"][-1], result("Sieve scripts", 2, 1, 1))
         self.assertEqual(row["failure"], "Incomplete")
