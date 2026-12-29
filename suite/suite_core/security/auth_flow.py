@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal, TypedDict
 
 import frappe
-from frappe import _
+from frappe import _, multi_account
 from frappe.auth import LoginManager, validate_ip_address
 from frappe.utils import cint
 from frappe.utils.password import check_password
@@ -41,6 +41,7 @@ class LoginConfig(TypedDict):
     passkey_supported: bool
     trusted_sign_in_url: str
     social_providers: list[SocialLoginProvider]
+    allow_multiple_accounts: bool
 
 
 class LoginResult(TypedDict):
@@ -131,6 +132,7 @@ def login_config(
         "passkey_supported": policy.origin_is_trusted(resolved_origin, cfg),
         "trusted_sign_in_url": cfg["trusted_sign_in_url"],
         "social_providers": _configured_social_providers(redirect_to=redirect_to),
+        "allow_multiple_accounts": multi_account.is_enabled(),
     }
 
 

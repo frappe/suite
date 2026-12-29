@@ -1182,6 +1182,7 @@ export const operationSecurityLoginConfigGet: Validators<
             title: 'Social Providers',
             type: 'array',
           },
+          allow_multiple_accounts: { title: 'Allow Multiple Accounts', type: 'boolean' },
         },
         required: [
           'workspace_name',
@@ -1192,6 +1193,7 @@ export const operationSecurityLoginConfigGet: Validators<
           'passkey_supported',
           'trusted_sign_in_url',
           'social_providers',
+          'allow_multiple_accounts',
         ],
         title: 'LoginConfig',
         type: 'object',

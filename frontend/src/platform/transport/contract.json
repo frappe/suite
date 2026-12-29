@@ -2191,6 +2191,10 @@
             },
             "title": "Social Providers",
             "type": "array"
+          },
+          "allow_multiple_accounts": {
+            "title": "Allow Multiple Accounts",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2201,7 +2205,8 @@
           "email_link_enabled",
           "passkey_supported",
           "trusted_sign_in_url",
-          "social_providers"
+          "social_providers",
+          "allow_multiple_accounts"
         ],
         "title": "LoginConfig",
         "type": "object"

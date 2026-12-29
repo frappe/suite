@@ -690,6 +690,7 @@ export type SecurityLoginConfigGetOutput = {
   passkey_supported: boolean
   trusted_sign_in_url: string
   social_providers: Array<SecurityLoginConfigGetOutputSocialLoginProvider>
+  allow_multiple_accounts: boolean
 }
 
 export type SecurityLoginConfigGetError = never

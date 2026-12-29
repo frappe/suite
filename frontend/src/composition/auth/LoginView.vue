@@ -32,6 +32,10 @@
             }"
           />
           <template v-if="step === 'primary'">
+            <SignedInAccounts
+              v-if="config.data?.allow_multiple_accounts"
+              :destination="safeRedirectTarget()"
+            />
             <Button
               v-if="canUsePasskey"
               class="w-full"
@@ -274,6 +278,7 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import { api, useMutation, useQuery } from '@/api'
 import { signInDestination } from '@/composition/auth/destination'
+import SignedInAccounts from '@/composition/auth/SignedInAccounts.vue'
 import WorkspaceMark from '@/composition/onboarding/WorkspaceMark.vue'
 import { SOCIAL_DESTINATION } from '@/platform/settings/signInAgain'
 import { translate as __ } from '@/platform/translation'
