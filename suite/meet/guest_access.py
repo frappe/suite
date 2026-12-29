@@ -12,8 +12,11 @@ LEASE_TTL = 24 * 60 * 60
 GUEST_TOKEN_TTL = 5 * 60
 TERMINAL_TTL = 5 * 60
 ROOM_INDEX_TTL = LEASE_TTL + TERMINAL_TTL
-FRESH_JOIN_RATE_LIMIT = 10
-FRESH_JOIN_RATE_WINDOW = 60 * 60
+NEW_GUESTS_PER_MEETING = 200
+NEW_GUESTS_PER_SITE = 500
+NEW_GUEST_WINDOW = 60 * 60
+WRONG_LINKS = 20
+WRONG_LINK_WINDOW = 60
 
 ACTIVE_STATUSES = {"pending", "admitted"}
 TERMINAL_STATUSES = {"expired", "rejected", "banned"}
@@ -43,12 +46,20 @@ redis.call('ZREM', KEYS[2], ARGV[2])
 return 1
 """
 
-_INCREMENT_WITH_EXPIRY = """
-local count = redis.call('INCR', KEYS[1])
-if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
-    redis.call('EXPIRE', KEYS[1], ARGV[1])
+_LIMIT_NEW_GUEST = """
+for i, key in ipairs(KEYS) do
+    if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[i]) then return 0 end
 end
-return count
+if ARGV[4] == '0' then return 1 end
+for _, key in ipairs(KEYS) do
+    if redis.call('INCR', key) == 1 then redis.call('EXPIRE', key, ARGV[3]) end
+end
+return 1
+"""
+
+_RECORD_WRONG_LINK = """
+redis.call('SADD', KEYS[1], ARGV[1])
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
 """
 
 
@@ -93,27 +104,36 @@ def create_lease(room_id: str, guest_name: str, *, admitted: bool) -> tuple[Gues
     return lease, session_token
 
 
-def check_fresh_join_rate_limit(ip_address: str) -> None:
-    raw = frappe.cache.get(_fresh_join_rate_key(ip_address))
-    if raw is not None and int(raw) >= FRESH_JOIN_RATE_LIMIT:
+def limit_new_guest(room_id: str, *, count: bool = True) -> None:
+    """Refuse a new guest whose network reached the meeting's or the site's limit, else count them."""
+    network = _digest(_ip_address())
+    keys = (f"meeting:{_digest(room_id)}:{network}", f"site:{network}")
+    if not frappe.cache.eval(
+        _LIMIT_NEW_GUEST,
+        2,
+        *(frappe.cache.make_key(f"rl:suite.meet.api.new_guest:{key}") for key in keys),
+        NEW_GUESTS_PER_MEETING,
+        NEW_GUESTS_PER_SITE,
+        NEW_GUEST_WINDOW,
+        int(count),
+    ):
         frappe.throw(
-            _("Too many guest join attempts. Please try again later."),
+            _(
+                "Too many guests have joined from your network. Try mobile data or another network, or try again later."
+            ),
             frappe.RateLimitExceededError,
         )
 
 
-def enforce_fresh_join_rate_limit(ip_address: str) -> None:
-    count = frappe.cache.eval(
-        _INCREMENT_WITH_EXPIRY,
-        1,
-        _fresh_join_rate_key(ip_address),
-        FRESH_JOIN_RATE_WINDOW,
-    )
-    if count > FRESH_JOIN_RATE_LIMIT:
-        frappe.throw(
-            _("Too many guest join attempts. Please try again later."),
-            frappe.RateLimitExceededError,
-        )
+def refuse_link_guesser() -> None:
+    """Refuse every link, or the answer would still tell a right one from a wrong one."""
+    if frappe.cache.scard(_wrong_links_key()) >= WRONG_LINKS:
+        frappe.throw(_("Too many attempts. Try again later."), frappe.RateLimitExceededError)
+
+
+def record_wrong_link(meeting_id: str) -> None:
+    """Remember a link the caller may not open. The same link counts once."""
+    frappe.cache.eval(_RECORD_WRONG_LINK, 1, _wrong_links_key(), _digest(meeting_id), WRONG_LINK_WINDOW)
 
 
 def resume_for_join(
@@ -367,10 +387,14 @@ def _lock_key(room_id: str) -> str:
     return f"meet:guest-lock:{_site()}:{room_id}"
 
 
-def _fresh_join_rate_key(ip_address: str) -> bytes:
-    return frappe.cache.make_key(
-        f"rl:suite.meet.api.meeting.join_meeting_as_guest:fresh:{_digest(ip_address)}"
-    )
+def _ip_address() -> str:
+    return str(getattr(frappe.local, "request_ip", None) or "unknown")
+
+
+def _wrong_links_key() -> bytes:
+    user = frappe.session.user
+    caller = f"ip:{_ip_address()}" if user == "Guest" else f"user:{user}"
+    return frappe.cache.make_key(f"rl:suite.meet.api.wrong_links:{_digest(caller)}")
 
 
 def _text(value: str | bytes) -> str:

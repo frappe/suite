@@ -5,7 +5,8 @@ from uuid import uuid4
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.meet import flock, media_route
+from suite.meet import flock, guest_access, media_route
+from suite.meet.api.keys import changes
 from suite.meet.api.media import control, enter, route, status
 from suite.meet.api.meeting import create
 from suite.meet.api.test_helpers import clear_rate_limits
@@ -309,16 +310,23 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         self.addCleanup(frappe.db.commit)
         self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
         self.addCleanup(frappe.set_user, frappe.session.user)
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        frappe.local.request_ip = frappe.generate_hash(length=12)
         frappe.set_user("Guest")
         with (
+            patch.object(guest_access, "NEW_GUESTS_PER_MEETING", 1),
             patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
             patch("suite.meet.api.media.chat_history_for"),
             patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
         ):
+            with self.assertRaises(frappe.ValidationError):
+                enter(meeting_id, uuid4().hex, guest_name="A")
             joined = enter(meeting_id, uuid4().hex, guest_name="Ada")
             proof = {key: joined[key] for key in ("guest_id", "guest_session_token")}
             self.assertEqual(joined["status"], "joined")
             self.assertEqual(enter(meeting_id, uuid4().hex, **proof)["guest_id"], proof["guest_id"])
+            with self.assertRaises(frappe.RateLimitExceededError):
+                enter(meeting_id, uuid4().hex, guest_name="Bob")
             for refused in ({}, {**proof, "guest_session_token": "forged"}):
                 with self.assertRaises(frappe.PermissionError):
                     enter(meeting_id, uuid4().hex, **refused)
@@ -326,6 +334,17 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             frappe.db.commit()
             with self.assertRaises(frappe.PermissionError):
                 enter(meeting_id, uuid4().hex, **proof)
+
+    def test_a_visitor_without_a_session_cannot_tell_which_meetings_exist(self):
+        meeting_id = create()
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Guest")
+        for link in (meeting_id, "no-such-meeting"):
+            with self.subTest(link=link):
+                self.assertEqual(status(link, uuid4().hex, uuid4().hex), {"status": "denied"})
+                with self.assertRaises(frappe.PermissionError):
+                    changes(link, uuid4().hex, uuid4().hex, after=0)
 
     def test_removing_authenticated_member_revokes_restricted_room_approval_and_cohost(self):
         host = "remove-member-host@example.com"
