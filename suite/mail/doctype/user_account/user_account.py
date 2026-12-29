@@ -33,7 +33,6 @@ class UserAccount(OwnerFromUser, Document):
         self.name = str(uuid7())
 
 
-@request_cache
 def get_user_for_jmap_account(
     account: str,
     allow_system_manager: bool = True,
@@ -47,12 +46,26 @@ def get_user_for_jmap_account(
     act on an account they don't own.
     """
 
+    return _resolve_account_user(
+        account, frappe.session.user, allow_system_manager, raise_exception, ignore_permissions
+    )
+
+
+@request_cache
+def _resolve_account_user(
+    account: str,
+    user: str,
+    allow_system_manager: bool,
+    raise_exception: bool,
+    ignore_permissions: bool,
+) -> str | None:
+    """`get_user_for_jmap_account` for a named session user, so that a job which acts as several
+    users in turn is not given the first one's answer for the rest."""
+
     if frappe.db.exists("JMAP Account", account):
         account_users = frappe.db.get_all("User Account", {"account": account}, pluck="user")
 
         if account_users:
-            user = frappe.session.user
-
             if user in account_users:
                 return user
 
