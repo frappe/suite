@@ -5,6 +5,7 @@ import frappe
 from frappe.model.document import Document
 
 from suite.mail import account_import
+from suite.utils.permissions import refuse_higher_ranked_user
 
 DESK_ROLES = ("System Manager", "Administrator")
 
@@ -88,6 +89,6 @@ class AccountImport(Document):
 
 def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
     """An import is written only as it is made: the desk needs write to fill in a new one, and the
-    job alone changes it afterwards."""
+    job alone changes it afterwards. No one reaches one of a person who outranks them."""
 
-    return ptype != "write" or doc.is_new()
+    return (ptype != "write" or doc.is_new()) and refuse_higher_ranked_user(doc, ptype, user)

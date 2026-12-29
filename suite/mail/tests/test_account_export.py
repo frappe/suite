@@ -249,6 +249,12 @@ class TestAccountExport(IntegrationTestCase):
             download(name)
 
         frappe.set_user(manager)
+        administrators = frappe.new_doc(DOCTYPE)
+        administrators.update({"name": "administrators-export", "user": "Administrator", "account": ACCOUNT})
+        administrators.update({"status": "Completed", "expires_at": add_days(now_datetime(), 1)})
+        administrators.db_insert()
+        with self.assertRaises(frappe.PermissionError):
+            download(administrators.name)
         response = download(name)
         response.direct_passthrough = False
         self.assertIn(f"{SUITE_LOGIN} {now_datetime():%Y-%m-%d}.zip", response.headers["Content-Disposition"])

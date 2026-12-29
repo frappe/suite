@@ -140,6 +140,8 @@ permission_query_conditions = {
     "Mail Signature": "suite.utils.permissions.hide_higher_ranked_users",
     "User Settings": "suite.utils.permissions.hide_user_settings_records",
     "User Account": "suite.utils.permissions.hide_higher_ranked_users",
+    "Account Import": "suite.utils.permissions.hide_higher_ranked_users",
+    "Account Export": "suite.utils.permissions.hide_higher_ranked_users",
 }
 
 has_permission = {

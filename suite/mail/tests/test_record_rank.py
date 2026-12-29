@@ -7,6 +7,7 @@ from frappe.tests import IntegrationTestCase
 from suite.mail.doctype.user_settings.test_user_settings import make_user
 
 USER_DOCTYPES = ("Mail Signature", "User Settings", "User Account")
+TRANSFER_DOCTYPES = ("Account Import", "Account Export")
 ACCOUNT_DOCTYPES = (
     "JMAP Account",
     "Mailbox Settings",
@@ -68,6 +69,26 @@ class RecordRank(IntegrationTestCase):
                     suite_admin_members_readable=doctype != "User Settings",
                     suite_admin_members_listed=doctype != "User Settings",
                 )
+
+    def test_a_system_manager_reaches_no_import_or_export_of_someone_who_outranks_them(self):
+        for doctype in TRANSFER_DOCTYPES:
+            with self.subTest(doctype=doctype):
+                members = insert(doctype, user=self.member, status="Completed")
+                technicals = insert(doctype, user=self.technical, status="Completed")
+                administrators = insert(doctype, user="Administrator", status="Completed")
+
+                with self.acting_as(self.technical):
+                    self.assertTrue(frappe.has_permission(doctype, "read", doc=members))
+                    self.assertTrue(frappe.has_permission(doctype, "read", doc=technicals))
+                    self.assertFalse(frappe.has_permission(doctype, "read", doc=administrators))
+                    for_administrator = frappe.new_doc(doctype).update({"user": "Administrator"})
+                    self.assertFalse(frappe.has_permission(doctype, "create", doc=for_administrator))
+                    listed = set(frappe.get_list(doctype, pluck="name"))
+                    self.assertLessEqual({members, technicals}, listed)
+                    self.assertNotIn(administrators, listed)
+
+                with self.acting_as("Administrator"):
+                    self.assertTrue(frappe.has_permission(doctype, "read", doc=administrators))
 
     def test_a_user_sees_account_records_of_their_rank_and_below_only(self):
         members = account_of(self.member)
