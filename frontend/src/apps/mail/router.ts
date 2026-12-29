@@ -8,6 +8,7 @@ import {
   mailboxIdForParam,
   mailboxParam,
   prefersUnified,
+  setInAllAccounts,
   UNIFIED_THREAD_ROUTE,
   unifiedFolderRoute,
 } from '@/apps/mail/utils/unifiedFolders'
@@ -21,6 +22,8 @@ const handleSetupWizardEscape = () => {
 }
 
 const NOT_READY_ROUTE = 'mail-not-ready'
+
+const VISITING_ROUTES = ['mail-compose', 'mail-print']
 
 interface DefaultMailRoute {
   name: string
@@ -87,11 +90,13 @@ export const mailGuard = async (to: RouteLocationNormalized) => {
     return
   }
 
+  const visits = to.params.mailbox === 'search' || VISITING_ROUTES.includes(String(to.name))
   const routeAccountId =
-    to.name !== UNIFIED_THREAD_ROUTE && typeof to.params.accountId === 'string'
+    !visits && to.name !== UNIFIED_THREAD_ROUTE && typeof to.params.accountId === 'string'
       ? to.params.accountId
       : undefined
-  resolveAccount(user?.accounts, routeAccountId)
+  if (!visits || !userStore().accountId) resolveAccount(user?.accounts, routeAccountId)
+  if (!visits && to.name !== 'mail-profile') setInAllAccounts(isUnifiedRoute(to.name))
   const accountId = userStore().accountId
 
   if (!mailboxes.data) await mailboxes.refetch().catch(() => {})

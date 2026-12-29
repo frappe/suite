@@ -89,6 +89,7 @@ from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
     MailAccountRefusedError,
     SuiteJMAPClient,
+    chunk_list,
     get_account_client,
     get_cached_identities,
     get_cached_mailboxes,
@@ -251,7 +252,10 @@ def get_user_mailboxes(account: str) -> list[dict]:
 
 
 def add_user_images_to_emails(account: str, mails: list[dict], is_thread: bool = False) -> list[dict]:
-    """Append avatar URLs to the given list of emails."""
+    """Append avatar URLs to the given list of emails.
+
+    A conversation's row shows the latest person other than you to write in it (utils/participants.ts).
+    """
 
     if not mails:
         return mails
@@ -270,9 +274,11 @@ def add_user_images_to_emails(account: str, mails: list[dict], is_thread: bool =
         if not from_email:
             continue
 
-        selected_email = from_email
+        writers = [] if "match_id" in mail else [p["email"].lower() for p in mail.get("participants") or []]
+        latest_other = next((email for email in reversed(writers) if email not in user_emails), None)
+        selected_email = latest_other or from_email
 
-        if not is_thread and from_email in user_emails:
+        if not is_thread and not latest_other and from_email in user_emails:
             recipients = sorted(mail["recipients"], key=lambda r: rcpt_order[r["type"] or 99])
 
             for rcpt in recipients:
@@ -1023,6 +1029,14 @@ class TabState(TypedDict):
     newest: list[TabMail]
 
 
+def in_any(mailboxes: list[str]) -> dict:
+    """A JMAP filter matching mail in at least one of `mailboxes`."""
+
+    if len(mailboxes) == 1:
+        return {"inMailbox": mailboxes[0]}
+    return {"operator": "OR", "conditions": [{"inMailbox": mailbox} for mailbox in mailboxes]}
+
+
 def read_tabs(account: str, mailboxes: list[str]) -> dict[Category, TabState]:
     """Each Inbox tab of an account's `mailboxes`: how many of its threads are unread (a thread is
     when a message of it in the mailboxes is), and its newest conversations. One batch asks for
@@ -1032,11 +1046,7 @@ def read_tabs(account: str, mailboxes: list[str]) -> dict[Category, TabState]:
     if not tabs or not mailboxes:
         return {}
 
-    in_mailboxes = (
-        {"inMailbox": mailboxes[0]}
-        if len(mailboxes) == 1
-        else {"operator": "OR", "conditions": [{"inMailbox": mailbox} for mailbox in mailboxes]}
-    )
+    in_mailboxes = in_any(mailboxes)
     client = get_account_client(account)
     with client.batch() as b:
         unread = {
@@ -1707,27 +1717,47 @@ def fetch_attachment(account: str, blob_id: str) -> Response:
     return Response(fetch_blob(account, blob_id), mimetype="application/octet-stream")
 
 
+MAX_ZIP_FILES = 500
+MAX_ZIP_BYTES = 100 * 1024 * 1024
+ZIP_FETCH_SIZE = 5
+
+
 @frappe.whitelist()
+@dynamic_rate_limit()
 def fetch_attachments_as_zip(account: str, attachments: JSONList[dict]) -> Response:
-    """Returns the provided attachments bundled into a ZIP archive."""
+    """Returns the provided attachments bundled into a ZIP archive.
+
+    The attachments are fetched a few at a time, each once however often it is named, so a request
+    over the size limit is refused before the rest is read into memory.
+    """
 
     attachments = [a for a in attachments if a.get("blob_id")]
     if not attachments:
         frappe.throw(_("No attachments to download."))
+    if len(attachments) > MAX_ZIP_FILES:
+        frappe.throw(_("Only {0} attachments can be downloaded together.").format(MAX_ZIP_FILES))
 
-    blobs = [(a["blob_id"], a.get("filename")) for a in attachments]
-    contents = fetch_blobs(account, blobs)
+    filenames: dict[str, list[str]] = {}
+    for attachment in attachments:
+        filenames.setdefault(attachment["blob_id"], []).append(attachment.get("filename") or "attachment")
 
     buffer = io.BytesIO()
     used_names = {}
+    size = 0
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for attachment in attachments:
-            content = contents.get(attachment["blob_id"])
-            if content is None:
-                continue
-
-            filename = _get_unique_filename(attachment.get("filename") or "attachment", used_names)
-            zf.writestr(filename, content)
+        for blob_ids in chunk_list(list(filenames), ZIP_FETCH_SIZE):
+            contents = fetch_blobs(account, blob_ids)
+            for blob_id in blob_ids:
+                content = contents[blob_id]
+                size += len(content) * len(filenames[blob_id])
+                if size > MAX_ZIP_BYTES:
+                    frappe.throw(
+                        _("These attachments are over {0} MB together. Download them one at a time.").format(
+                            MAX_ZIP_BYTES // (1024 * 1024)
+                        )
+                    )
+                for filename in filenames[blob_id]:
+                    zf.writestr(_get_unique_filename(filename, used_names), content)
 
     return Response(buffer.getvalue(), mimetype="application/zip")
 
@@ -2432,6 +2462,9 @@ def search_mails(
     Mail only in Junk or Trash is left out unless `junk_and_trash` is truthy or the search names a
     folder: those matches are rarely what was looked for (see `count_junk_and_trash_matches`).
 
+    The folder, `inMailbox`, is a mailbox id. With `all_accounts` it is a slug, as for
+    `get_unified_threads`, and searches that folder in every account that has it.
+
     By default the search is scoped to `account`. When `all_accounts` is truthy the query fans out
     across every JMAP account the user owns and the results are merged newest-first, so a mail can be
     found without remembering which account it landed in. Either way each result is tagged with its
@@ -2473,7 +2506,8 @@ def count_junk_and_trash_matches(
         return left_out
     filter = {k: v for k, v in filter.items() if k != "all_accounts"}
     if _truthy(all_accounts):
-        filter = {k: v for k, v in filter.items() if k != "inMailbox"}
+        if filter.get("inMailbox"):
+            return left_out
         accounts = [a["name"] for a in get_user_jmap_accounts()]
     else:
         get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
@@ -2673,6 +2707,7 @@ def _search_all_accounts(
         return [], 0
     per_account_limit = min(start + limit, ALL_INBOX_MAX_FETCH)
 
+    folder = filter.get("inMailbox")
     filter = {k: v for k, v in filter.items() if k != "inMailbox"}
 
     merged: list[dict] = []
@@ -2680,7 +2715,12 @@ def _search_all_accounts(
     for account in accounts:
         account_id = account["name"]
         try:
-            searched = searched_filter(account_id, filter, junk_and_trash)
+            searched = searched_filter(account_id, filter, junk_and_trash or bool(folder))
+            if folder:
+                mailboxes = folder_mailboxes(get_cached_mailboxes(account_id), folder)
+                if not mailboxes:
+                    continue
+                searched = {**searched, "conditions": [*searched["conditions"], in_any(mailboxes)]}
             rows, account_total = search_threads(account_id, searched, 0, per_account_limit)
         except Exception:
             log_mail_error(_("Failed to search an account"), frappe.get_traceback(with_context=True))

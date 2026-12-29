@@ -496,7 +496,7 @@ def send_reset_password_link(user: str) -> None:
     email = get_backup_email(user_id)
     key = set_reset_password_key(user_id)
 
-    link = get_url("/mail/reset-password/" + key)
+    link = get_url("/mail/reset-password/" + key, allow_header_override=False)
     printed = len(frappe.local.message_log)
     try:
         suite_email.send(

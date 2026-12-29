@@ -2,9 +2,9 @@
 
 A row doesn't carry its messages (wayfinder/mail-large-conversations, stage 4): a conversation of
 thousands made a row of megabytes. What the list shows of them is worked out here instead, by the
-rules the browser applied to them: the people who wrote, in the order they first wrote; how many
-messages there are; whether one sender wrote them all, which is what stacks a run of rows; where the
-mail is filed; and what Archive and Unarchive would do.
+rules the browser applied to them: the people who wrote, first and latest, and whose mail is unread;
+how many messages there are; whether one sender wrote them all, which is what stacks a run of rows;
+where the mail is filed; and what Archive and Unarchive would do.
 
 `messages` is the conversation as the row's view shows it, oldest first, each message's other copies
 under `duplicates` (see collapse_duplicate_copies) and its reactions folded onto it.
@@ -20,6 +20,15 @@ MAX_PARTICIPANTS = 10
 class Participant(TypedDict):
     name: str
     email: str
+    unread: bool
+    first: bool
+
+
+class Writer(TypedDict):
+    name: str
+    email: str
+    unread: bool
+    last: int
 
 
 def copies_of(message: dict) -> list[dict]:
@@ -28,35 +37,46 @@ def copies_of(message: dict) -> list[dict]:
     return [message, *message.get("duplicates", [])]
 
 
-def participants_of(messages: list[dict]) -> list[Participant]:
-    """Everyone who wrote, in the order they first wrote, by name and address (utils/participants.ts).
+def writers_of(messages: list[dict]) -> list[Writer]:
+    """Everyone who wrote, in the order they first wrote, by name and address (utils/participants.ts),
+    with where they last wrote and whether any of their mail is unread.
 
     A relay sends every writer through one address with the person in the name, so both make the
     key. A message with no name joins whoever else wrote from its address, and lends its place to the
     first name that follows from it.
     """
 
-    participants: list[Participant] = []
-    seen: set[str] = set()
-    addresses: set[str] = set()
-    for message in messages:
+    writers: list[Writer] = []
+    by_key: dict[str, Writer] = {}
+    for position, message in enumerate(messages):
         email = (message.get("from_email") or "").strip()
         if not email:
             continue
         address, name = email.lower(), (message.get("from_name") or "").strip()
         key = f"{address}|{name.lower()}"
-        if key in seen or (not name and address in addresses):
-            continue
-        unnamed = name and next(
-            (p for p in participants if not p["name"] and p["email"].lower() == address), None
+        writer = by_key.get(key) or next(
+            (w for w in writers if w["email"].lower() == address and not (name and w["name"])), None
         )
-        seen.add(key)
-        if unnamed:
-            unnamed["name"] = name
-            continue
-        addresses.add(address)
-        participants.append(Participant(name=name, email=email))
-    return participants
+        if writer is None:
+            writer = Writer(name=name, email=email, unread=False, last=position)
+            writers.append(writer)
+        elif name and not writer["name"]:
+            writer["name"] = name
+        by_key[key] = writer
+        writer["last"] = position
+        writer["unread"] = writer["unread"] or not (message.get("seen") or message.get("draft"))
+    return writers
+
+
+def participants_of(writers: list[Writer]) -> list[Participant]:
+    """Everyone who wrote, each once, in the order they last wrote, so the newest message's sender comes
+    last; `first` marks who started the conversation, whom the row names first (utils/participants.ts)."""
+
+    order = sorted(writers, key=lambda writer: writer["last"])
+    return [
+        Participant(name=w["name"], email=w["email"], unread=w["unread"], first=w is writers[0])
+        for w in order
+    ]
 
 
 def lone_sender_of(messages: list[dict], row: dict) -> str | None:
@@ -124,23 +144,25 @@ def described_folders(messages: list[dict], sent: str | None) -> list[dict]:
 
 
 def named_on_row(participants: list[Participant]) -> list[Participant]:
-    """The participants a row can name: the first to write and the latest, as it names them ("Ana …
-    Raj, me"), at most `MAX_PARTICIPANTS`. The first ten left out who wrote last, you among them."""
+    """The participants a row can name: who started the conversation and the latest to write, as it
+    names them ("Ana … Raj, me"), at most `MAX_PARTICIPANTS`."""
 
     if len(participants) <= MAX_PARTICIPANTS:
         return participants
-    return [participants[0], *participants[-(MAX_PARTICIPANTS - 1) :]]
+    others = [p for p in participants if not p["first"]]
+    kept = {id(p) for p in others[-(MAX_PARTICIPANTS - 1) :]}
+    return [p for p in participants if p["first"] or id(p) in kept]
 
 
 def summary_of(messages: list[dict], row: dict, roles: dict[str, str]) -> dict:
     """The row's fields that stand for its messages."""
 
     copies = [copy for message in messages for copy in copies_of(message)]
-    participants = participants_of(messages)
+    writers = writers_of(messages)
     sent = roles.get("sent")
     return {
-        "participants": named_on_row(participants),
-        "participant_count": len(participants),
+        "participants": named_on_row(participants_of(writers)),
+        "participant_count": len(writers),
         "message_count": len(messages),
         "latest_received_at": max((m["received_at"] for m in messages if m.get("received_at")), default=None),
         "lone_sender": lone_sender_of(messages, row),

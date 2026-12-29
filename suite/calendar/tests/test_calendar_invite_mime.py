@@ -4,11 +4,16 @@
 import email
 import email.charset
 from email.message import Message
+from typing import ClassVar
 from unittest import mock
 
+import frappe
 from frappe.tests import UnitTestCase
+from frappe.utils import set_request
 
-from suite.calendar.doctype.calendar_event.invitations import _build_mime
+from suite.calendar.api.rsvp import build_rsvp_links
+from suite.calendar.booking.links import manage_url
+from suite.calendar.doctype.calendar_event.invitations import _build_mime, _render, _render_response
 
 ICS = (
     "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -91,3 +96,70 @@ class TestCalendarInviteMime(UnitTestCase):
         message_id = build_invite()["Message-ID"]
 
         self.assertRegex(message_id, r"^<[^@<>]+@example\.com>$")
+
+
+class TestEventEmailValues(UnitTestCase):
+    """What an event email's body shows of values other people typed."""
+
+    EVENT: ClassVar[dict] = {
+        "title": "Q&A <b>title</b>",
+        "description": "Agenda",
+        "start": "2027-01-04T10:00:00",
+        "duration": "PT1H",
+        "timeZone": "<i>zone</i>",
+        "locations": {"1": {"name": "<b>place</b>"}},
+        "links": {"1": {"href": 'https://suite.example.test/meet/"><b>room</b>'}},
+    }
+
+    def test_an_invitation_shows_typed_markup_as_text(self):
+        subject, html = _render("invite", self.EVENT, "o@example.test", "<b>host</b>", None, None)
+
+        self.assertEqual(subject, "Invitation: Q&A <b>title</b>")
+        for value in ("title", "place", "host", "room"):
+            self.assertIn(f"&lt;b&gt;{value}&lt;/b&gt;", html)
+            self.assertNotIn(f"<b>{value}</b>", html)
+        self.assertIn("&lt;i&gt;zone&lt;/i&gt;", html)
+        self.assertIn("Q&amp;A", html)
+        self.assertIn('src="cid:eventlogo"', html)
+
+    def test_a_response_shows_a_guests_typed_name_as_text(self):
+        subject, html = _render_response(
+            self.EVENT, "o@example.test", "Host", "g@example.test", "<b>guest</b>", ("Yes", "yes")
+        )
+
+        self.assertTrue(subject.startswith('<b>guest</b> responded "Yes"'))
+        self.assertIn("&lt;b&gt;guest&lt;/b&gt;", html)
+        self.assertNotIn("<b>guest</b>", html)
+        self.assertIn('embed="event-logo.png"', html)
+
+    def test_a_description_keeps_its_formatting_and_nothing_that_acts(self):
+        def body(description: str) -> str:
+            event = {**self.EVENT, "description": description}
+            return _render("invite", event, "o@example.test", "Host", None, None)[1]
+
+        self.assertIn("5 &lt; 6 &amp; 7", body("5 < 6 & 7"))
+        self.assertIn("Jane &lt;jane@example.test&gt;", body("Jane <jane@example.test>"))
+        html = body(
+            '<p>Read <a href="https://example.test/doc">this</a></p>'
+            '<a href="javascript:go()">go</a><img src="x" onerror="go()"><form><input name="pin"></form>'
+        )
+        self.assertIn('href="https://example.test/doc"', html)
+        for unwanted in ("javascript:", "onerror", "<form", "<input"):
+            self.assertNotIn(unwanted, html)
+
+    def test_only_a_web_address_becomes_the_join_button(self):
+        event = {**self.EVENT, "links": {"1": {"href": "javascript:go()//meet/x"}}}
+        html = _render("invite", event, "o@example.test", "Host", None, None)[1]
+
+        self.assertNotIn("javascript:", html)
+        self.assertNotIn('evt-meet-button" href', html)
+
+    def test_emailed_links_name_the_site_not_the_requested_host(self):
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        self.enterContext(mock.patch.dict(frappe.local.conf, {"host_name": None, "hostname": None}))
+        set_request(path="/", headers={"Host": "elsewhere.example"})
+
+        links = [*build_rsvp_links("a", "e", "p", "g@example.test").values(), manage_url("intro", "b1")]
+
+        for link in links:
+            self.assertNotIn("elsewhere.example", link)

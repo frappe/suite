@@ -172,11 +172,16 @@ export const userStore = defineStore('mail-user', () => {
     return Object.fromEntries(
       accounts.map((account) => {
         const name = account._name ?? ''
-        if (account.id === accountId.value) return [name, '']
         return [name, counts[shortOf(name)] > 1 ? name : shortOf(name)]
       }),
     )
   })
+  const accountAddress = (name?: string | null) =>
+    (userResource.data?.accounts.length ?? 0) > 1 ? name || undefined : undefined
+  const accountLabel = (name?: string | null) => {
+    const address = accountAddress(name)
+    return address && (accountShortNames.value[address] ?? address)
+  }
 
   const reset = () => {
     accountId.value = ''
@@ -190,7 +195,8 @@ export const userStore = defineStore('mail-user', () => {
     loadUser,
     mailboxes,
     mailboxIds,
-    accountShortNames,
+    accountAddress,
+    accountLabel,
     addressBooks,
     identities,
     sieveScripts,

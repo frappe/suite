@@ -22,7 +22,7 @@ import {
   raiseError,
   raiseToast,
 } from '@/apps/mail/utils'
-import { injectAccountScope } from '@/apps/mail/utils/accountScope'
+import { injectAccountScope, type AccountScope } from '@/apps/mail/utils/accountScope'
 import {
   useComposeMail as useComposeRequest,
   useDiscardingDrafts,
@@ -68,6 +68,7 @@ interface EditorHost {
   } | null
 }
 interface ComposeMailOptions {
+  scope?: AccountScope
   mailDetails?: ComposeMailData
   isInThread?: boolean
   autosave?: boolean
@@ -130,10 +131,13 @@ export const useComposeMail = (options: ComposeMailOptions) => {
 
   const user = inject<UserResource>('$user')
   if (!user) throw new Error('Mail user resource is not provided')
-  const scope = injectAccountScope()
+  const scope = options.scope ?? injectAccountScope()
   const { accountId: scopeAccountId, identities, mailboxIds } = scope
   const getIdentity = (email: string) =>
     identities.value.data?.find((identity: Identity) => identity.email === email)
+  const showsFrom = computed(
+    () => (user.data.accounts?.length ?? 0) > 1 || (identities.value.data?.length ?? 0) > 1,
+  )
   const accountPath = () => `/mail/account/${encodeURIComponent(scopeAccountId.value)}`
   const shownThread = () => options.shownThread?.() ?? route.params.threadID
   const viewSentAction = (threadID: string | null | undefined) => {
@@ -809,6 +813,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     scope,
     scopeAccountId,
     identities,
+    showsFrom,
     getIdentity,
     updateOriginalMail,
     onOpened,

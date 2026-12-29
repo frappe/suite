@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest import mock
@@ -5,19 +6,28 @@ from unittest import mock
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
+from jmap.auth import BasicAuth
+from jmap.testing.fake import FakeJMAPServer
 
-from suite.mail import classification, conversations, kept_queries, kept_threads, reminders
+from suite.mail import classification, conversations, jmap, kept_queries, kept_threads, reminders
 from suite.mail.api import contacts as contacts_api
 from suite.mail.api import mail as mail_api
 from suite.mail.doctype.mail_message import mail_message
+from suite.mail.doctype.mail_queue import mail_queue
 from suite.mail.doctype.mail_reminder.mail_reminder import reminder_name
 from suite.mail.doctype.user_account.user_account import holds_account
 from suite.mail.doctype.user_settings.test_user_settings import make_user
 from suite.mail.doctype.vacation_response.vacation_response import get_vacation_response
 from suite.mail.email_suggestions import get_directory_addresses
+from suite.mail.jmap import SuiteHTTPClient, SuiteJMAPClient
 from suite.mail.store import Entity, get_blob_store, get_data_store
 from suite.mail.utils.dt import to_utc_z
 
+MAIL_URNS = (
+    "urn:ietf:params:jmap:core",
+    "urn:ietf:params:jmap:mail",
+    "urn:ietf:params:jmap:submission",
+)
 SETTINGS_DOCTYPES = ("JMAP Account", "Mailbox Settings", "Screened Email Address", "Vacation Response")
 INBOX = {
     "name": "inbox",
@@ -188,6 +198,114 @@ class SharedAccount(IntegrationTestCase):
         self.assertIsNotNone(get_data_store(self.account).get_many(Entity.EMAIL, ["m1"])["m1"])
         patched["update_sync_state"].assert_not_called()
         told_tabs.assert_called_once_with("mail_changed", user=self.colleague)
+
+    def test_queued_mail_is_sent_with_its_own_users_login(self):
+        with self.mail_servers() as servers:
+            queued = {user: self.queue_mail(user).name for user in (self.colleague, self.owner)}
+            for server in servers.values():
+                server.requests.clear()
+
+            frappe.local.request_cache.clear()
+            mail_queue.process_pending_emails(list(queued.values()))
+
+        self.assertEqual(
+            {user: self.submitted(server) for user, server in servers.items()},
+            {user: [name] for user, name in queued.items()},
+        )
+
+    def test_the_sender_cannot_set_what_processing_records(self):
+        recorded = {
+            "status": "Submitted",
+            "retries": 2,
+            "next_retry_after": "2030-01-01 00:00:00",
+            "queued_at": "2030-01-01 00:00:00",
+            "submitted_at": "2030-01-01 00:00:00",
+            "blob_id": "b1",
+            "thread_id": "t1",
+            "mailbox_id": "inbox",
+            "submission_id": "s1",
+            "_response": "{}",
+            "error_log": "Failed",
+        }
+        with self.mail_servers():
+            name = self.queue_mail(self.owner, **recorded).name
+
+        stored = frappe.db.get_value("Mail Queue", name, list(recorded), as_dict=True)
+        self.assertEqual(stored, dict.fromkeys(recorded) | {"status": "Pending", "retries": 0})
+
+        for fieldname, value in (recorded | {"id": "m1", "send_at": "2030-01-01 00:00:00"}).items():
+            with self.subTest(fieldname), self.signed_in(self.owner):
+                doc = frappe.get_doc("Mail Queue", name)
+                doc.set(fieldname, value)
+                with self.assertRaises(frappe.CannotChangeConstantError):
+                    doc.save()
+
+    def queue_mail(self, user: str, **fields) -> mail_queue.MailQueue:
+        with self.signed_in(user):
+            return frappe.get_doc(
+                {
+                    "doctype": "Mail Queue",
+                    "user": user,
+                    "account": self.account,
+                    "from_email": self.owner,
+                    "subject": "Hello",
+                    "text_body": "Hello there",
+                    "recipients": json.dumps([{"type": "To", "email": "friend@example.test"}]),
+                    "delivery_mode": "Batch",
+                    **fields,
+                }
+            ).insert()
+
+    @contextmanager
+    def mail_servers(self) -> Iterator[dict[str, FakeJMAPServer]]:
+        """The mail server as each user signs in to it, so a request shows whose login made it."""
+
+        servers = {user: self.mail_server() for user in (self.owner, self.colleague)}
+
+        def connect(user: str, timeout: tuple[float, float]) -> SuiteJMAPClient:
+            auth = BasicAuth(user, "pw")
+            http = SuiteHTTPClient(auth=auth, **servers[user].client_kwargs())
+            return SuiteJMAPClient.connect(
+                "https://jmap.example.com/.well-known/jmap", auth=auth, http=http, experimental=True
+            )
+
+        with mock.patch.object(jmap, "_connect_jmap_client", side_effect=connect):
+            yield servers
+
+    def mail_server(self) -> FakeJMAPServer:
+        capabilities: dict[str, dict] = {urn: {} for urn in MAIL_URNS}
+        server = FakeJMAPServer(
+            capabilities=capabilities,
+            accounts={
+                self.account: {"name": self.owner, "isPersonal": True, "accountCapabilities": capabilities}
+            },
+            primary_accounts=dict.fromkeys(MAIL_URNS, self.account),
+        )
+        mailboxes = [{"id": role, "name": role.title(), "role": role} for role in ("drafts", "sent")]
+        identity = {"id": "i1", "name": "Owner", "email": self.owner, "mayDelete": False}
+        server.respond("Mailbox/get", {"state": "s", "list": mailboxes})
+        server.respond(
+            "Identity/get", {"state": "s", "list": [identity | {"htmlSignature": "", "textSignature": ""}]}
+        )
+        server.respond("EmailSubmission/get", {"state": "s", "list": []})
+        for method in ("Email/set", "EmailSubmission/set"):
+            server.handle(
+                method,
+                lambda arguments, _server: {
+                    "created": {ref: {"id": ref, "size": 1} for ref in arguments["create"]}
+                },
+            )
+        return server
+
+    @staticmethod
+    def submitted(server: FakeJMAPServer) -> list[str]:
+        return [
+            submission["envelope"]["mailFrom"]["parameters"]["ENVID"]
+            for request in server.requests
+            for method, arguments, _call_id in request["methodCalls"]
+            if method == "EmailSubmission/set"
+            for submission in arguments["create"].values()
+        ]
 
     def link(self, user: str) -> None:
         frappe.db.set_value("User Settings", {"user": user}, "username", user)

@@ -43,16 +43,32 @@ def summary(*messages: dict) -> dict:
 
 
 class RowSummary(UnitTestCase):
-    def test_names_each_writer_once_in_the_order_they_first_wrote(self):
+    def test_names_the_first_writer_then_everyone_by_when_they_last_wrote(self):
         row = summary(
             message("m1", "ann@example.com", "Ann"),
+            message("m2", "bob@example.com", "Bob"),
+            message("m3", "cy@example.com", "Cy"),
+            message("m4", "bob@example.com", "Bob"),
+        )
+
+        self.assertEqual(
+            [(p["name"], p["first"]) for p in row["participants"]],
+            [("Ann", True), ("Cy", False), ("Bob", False)],
+        )
+        self.assertEqual(row["participant_count"], 3)
+        self.assertEqual(row["message_count"], 4)
+
+    def test_marks_the_writers_whose_mail_is_unread(self):
+        row = summary(
+            message("m1", "ann@example.com", "Ann", seen=0),
             message("m2", "bob@example.com", "Bob"),
             message("m3", "ann@example.com", "Ann"),
         )
 
-        self.assertEqual([p["name"] for p in row["participants"]], ["Ann", "Bob"])
-        self.assertEqual(row["participant_count"], 2)
-        self.assertEqual(row["message_count"], 3)
+        self.assertEqual(
+            [(p["name"], p["unread"], p["first"]) for p in row["participants"]],
+            [("Bob", False, False), ("Ann", True, True)],
+        )
 
     def test_keeps_apart_the_people_a_relay_sends_through_one_address(self):
         row = summary(
@@ -66,7 +82,10 @@ class RowSummary(UnitTestCase):
     def test_an_unnamed_message_takes_the_name_that_follows_from_its_address(self):
         row = summary(message("m1", "umair@example.com", ""), message("m2", "umair@example.com", "Umair"))
 
-        self.assertEqual(row["participants"], [{"name": "Umair", "email": "umair@example.com"}])
+        self.assertEqual(
+            row["participants"],
+            [{"name": "Umair", "email": "umair@example.com", "unread": False, "first": True}],
+        )
 
     def test_takes_one_name_written_two_ways_for_one_writer(self):
         row = summary(
@@ -101,6 +120,14 @@ class RowSummary(UnitTestCase):
         self.assertEqual(len(row["participants"]), 10)
         self.assertEqual(row["participants"][0]["name"], "P1")
         self.assertEqual(row["participant_count"], 40)
+
+    def test_names_who_started_a_crowd_whenever_they_last_wrote(self):
+        crowd = [message(f"m{n}", f"p{n}@example.com", f"P{n}") for n in range(1, 41)]
+        crowd.insert(20, message("m99", "p1@example.com", "P1"))
+        row = summary(*crowd)
+
+        self.assertEqual([p["name"] for p in row["participants"] if p["first"]], ["P1"])
+        self.assertEqual(len(row["participants"]), 10)
 
     def test_names_the_latest_to_write_in_a_crowd(self):
         row = summary(*(message(f"m{n}", f"p{n}@example.com", f"P{n}") for n in range(1, 41)))

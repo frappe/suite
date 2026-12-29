@@ -3,17 +3,23 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { Mail, ThreadParticipant } from '@/apps/mail/types'
 
-import { formatThreadParticipants, threadAvatarLabel, threadParticipants } from './participants'
+import {
+  formatThreadParticipants,
+  threadAvatarLabel,
+  threadParticipants,
+  threadSenderParts,
+} from './participants'
 
 beforeAll(() => {
   window.__ = (message: string) => message
 })
 
-const participant = (name: string, email: string, is_self = false): ThreadParticipant => ({
-  name,
-  email,
-  is_self,
-})
+const participant = (
+  name: string,
+  email: string,
+  is_self = false,
+  unread = false,
+): ThreadParticipant => ({ name, email, is_self, unread })
 
 const own = new Set(['vibhav@frappe.io'])
 
@@ -62,6 +68,33 @@ describe('formatThreadParticipants', () => {
       participant('Vibhav', 'vibhav@example.com', true),
     ]
     expect(formatThreadParticipants(thread)).toBe('Sarfaraz, me')
+    expect(
+      formatThreadParticipants([
+        participant('Vibhav Katre', 'vibhav@frappe.io', true),
+        participant('Sarfaraz Shaikh', 'sarfaraz@frappe.io'),
+        participant('Vibhav', 'vibhav@example.com', true),
+      ]),
+    ).toBe('Me, Sarfaraz')
+  })
+
+  it('names who started the thread first and once, even when they wrote last', () => {
+    const thread = [
+      participant('Raj Patel', 'raj@frappe.io'),
+      { ...participant('Ana Ruiz', 'ana@frappe.io'), first: true },
+    ]
+    expect(formatThreadParticipants(thread)).toBe('Ana, Raj')
+    expect(threadAvatarLabel(thread, {}, own)).toBe('A')
+  })
+
+  it('puts "me" where the user last wrote, whichever address it was from', () => {
+    const thread = [
+      participant('Brittany Court', 'brittany@frappe.io'),
+      participant('Vibhav Katre', 'vibhav@frappe.io', true),
+      participant('Milind Jain', 'milind@frappe.io'),
+      participant('Vibhav', 'vibhav@example.com', true),
+      participant('Neha Sankhe', 'neha@frappe.io'),
+    ]
+    expect(formatThreadParticipants(thread)).toBe('Brittany … me, Neha')
   })
 
   it('lists every name up to the limit', () => {
@@ -114,6 +147,14 @@ describe('formatThreadParticipants', () => {
     ).toBe('M, Jay1987')
   })
 
+  it('drops the comma of a name written surname first', () => {
+    const thread = [
+      participant('Patel, Raj', 'raj@frappe.io'),
+      participant('Iyer, Meera', 'meera@frappe.io'),
+    ]
+    expect(formatThreadParticipants(thread)).toBe('Patel, Iyer')
+  })
+
   it('falls back to the address of a sender who goes by no name', () => {
     expect(formatThreadParticipants([participant('', 'noreply@frappe.io')])).toBe(
       'noreply@frappe.io',
@@ -128,6 +169,50 @@ describe('formatThreadParticipants', () => {
 
   it('has nothing to say about a thread with no senders', () => {
     expect(formatThreadParticipants([])).toBe('')
+  })
+})
+
+describe('threadSenderParts', () => {
+  const bold = (parts: { text: string; unread: boolean }[]) =>
+    parts.flatMap((part) => (part.unread ? [part.text] : []))
+
+  it('bolds only the senders with unread mail in an unread row', () => {
+    const thread = [
+      participant('Brittany Court', 'brittany@frappe.io', false, true),
+      participant('Milind Jain', 'milind@frappe.io'),
+      participant('Vibhav Katre', 'vibhav@frappe.io', true),
+    ]
+    expect(bold(threadSenderParts(thread, true))).toEqual(['Brittany'])
+    expect(bold(threadSenderParts(thread, false))).toEqual([])
+  })
+
+  it('bolds everyone but the user in a row just marked unread, which marks all their mail', () => {
+    const thread = [
+      participant('Brittany Court', 'brittany@frappe.io'),
+      participant('Milind Jain', 'milind@frappe.io'),
+      participant('Vibhav Katre', 'vibhav@frappe.io', true),
+    ]
+    expect(bold(threadSenderParts(thread, true))).toEqual(['Brittany', 'Milind'])
+  })
+
+  it('names the sender with unread mail even when others have written since', () => {
+    const thread = [
+      { ...participant('Brittany Court', 'brittany@frappe.io'), first: true },
+      participant('Neha Sankhe', 'neha@frappe.io', false, true),
+      participant('Milind Jain', 'milind@frappe.io'),
+      participant('Vibhav Katre', 'vibhav@frappe.io', true),
+    ]
+    const parts = threadSenderParts(thread, true)
+    expect(parts.map((part) => part.text).join('')).toBe('Brittany … Neha, me')
+    expect(bold(parts)).toEqual(['Neha'])
+  })
+
+  it('bolds the user when the only unread mail is their own', () => {
+    const own = participant('Vibhav Katre', 'vibhav@frappe.io', true, true)
+    expect(bold(threadSenderParts([own], true))).toEqual(['Me'])
+    expect(
+      bold(threadSenderParts([participant('Milind Jain', 'milind@frappe.io'), own], true)),
+    ).toEqual(['me'])
   })
 })
 
@@ -149,6 +234,15 @@ describe('threadAvatarLabel', () => {
 
   it('is of who a mail nobody has answered went to, as its picture is, not of the one who sent it', () => {
     expect(label(sent)).toBe('S')
+  })
+
+  it('is of the latest person other than the user to write', () => {
+    const thread = [
+      participant('Anand', 'anand@frappe.io'),
+      participant('Sarfaraz Shaikh', 'sarfaraz@frappe.io'),
+      participant('Vibhav Katre', 'vibhav@frappe.io', true),
+    ]
+    expect(threadAvatarLabel(thread, sent, own)).toBe('S')
   })
 
   it('is of who sent a mail received, whoever else it went to', () => {

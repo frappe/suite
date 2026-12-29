@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
 import AppSidebar from '@/apps/mail/components/AppSidebar.vue'
+import { rememberUnified } from '@/apps/mail/utils/unifiedFolders'
 
 const held = vi.hoisted(() => ({ undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 }))
 
@@ -74,26 +75,40 @@ vi.mock('@/apps/mail/components/Modals/FolderModal.vue', () => ({
   default: { render: () => null },
 }))
 vi.mock('@/apps/mail/components/QuotaBar.vue', () => ({ default: { render: () => null } }))
+const drag = vi.hoisted(() => ({ dragging: false, drop: vi.fn() }))
 vi.mock('@/apps/mail/composables/useThreadDrag', async () => {
   const { ref } = await import('vue')
   return {
-    useThreadDrag: () => ({ isDragging: ref(false), overMailbox: ref(''), filedIn: ref([]) }),
+    useThreadDrag: () => ({
+      isDragging: ref(drag.dragging),
+      overMailbox: ref(''),
+      filedIn: ref(['m1']),
+      drop: drag.drop,
+    }),
   }
 })
-vi.mock('@/apps/mail/utils/composables', async () => {
+vi.mock('@/apps/mail/router', () => ({ default: {} }))
+vi.mock('@/apps/mail/utils/composables', async (importOriginal) => {
   const { ref } = await import('vue')
   return {
+    ...(await importOriginal<typeof import('@/apps/mail/utils/composables')>()),
     useAccountSwitch: () => ({ switchAccount: () => {}, switchToAll: () => {} }),
     useScreenSize: () => ({ isMobile: ref(false) }),
   }
 })
 interface ShownRoute {
   name: string
-  params: { mailbox?: string; folder?: string }
+  params: { accountId?: string; mailbox?: string; folder?: string; threadID?: string }
+  query: Record<string, string>
   meta: { isDashboard?: boolean }
 }
 const current = vi.hoisted(() => {
-  const route: ShownRoute = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
+  const route: ShownRoute = {
+    name: 'mail-mailbox',
+    params: { mailbox: 'inbox' },
+    query: {},
+    meta: {},
+  }
   return { route }
 })
 vi.mock('vue-router', async (importOriginal) => ({
@@ -129,10 +144,12 @@ vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
           folder('m5', 'Receipts', null),
         ],
       },
-      unifiedFolders: { data: [] },
+      unifiedFolders: {
+        data: [{ slug: 'clients', name: 'Clients', role: null, color: null, unread_threads: 0 }],
+      },
       userResource: {
         data: {
-          accounts: [],
+          accounts: [{ id: 'acc' }, { id: 'other' }],
           get is_jmap_configured() {
             return subscription.jmap
           },
@@ -152,7 +169,7 @@ beforeEach(() => {
   subscription.subscribed = true
   subscription.jmap = true
   subscription.accountId = 'acc'
-  current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
+  current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, query: {}, meta: {} }
   localStorage.clear()
   Object.assign(held, { undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 })
 })
@@ -271,7 +288,7 @@ describe('the way to Contacts', () => {
   })
 
   it('opens Contacts in the last used account from All accounts', async () => {
-    current.route = { name: 'mail-unified', params: { folder: 'inbox' }, meta: {} }
+    current.route = { name: 'mail-unified', params: { folder: 'inbox' }, query: {}, meta: {} }
     const sidebar = await mount()
 
     expect(sidebar.labels().at(-1)).toBe('Contacts')
@@ -279,11 +296,52 @@ describe('the way to Contacts', () => {
   })
 
   it('stays out of the admin dashboard and of a site without mail accounts', async () => {
-    current.route = { name: 'admin-overview', params: {}, meta: { isDashboard: true } }
+    current.route = { name: 'admin-overview', params: {}, query: {}, meta: { isDashboard: true } }
     expect((await mount()).row('Contacts')).toBeNull()
 
-    current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
+    current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, query: {}, meta: {} }
     subscription.jmap = false
     expect((await mount()).row('Contacts')).toBeNull()
+  })
+})
+
+describe('during a search', () => {
+  const searchIn = (accountId: string, query: Record<string, string> = {}) => {
+    const params = { accountId, mailbox: 'search', threadID: 't7' }
+    current.route = { name: 'mail-mail', params, query: { text: 'invoice', ...query }, meta: {} }
+  }
+  afterEach(() => rememberUnified(false))
+
+  it.each([
+    ['another account', {}],
+    ['every account', { all_accounts: '1' }],
+  ])("keeps the user's own folders while it looks in %s", async (_where, query) => {
+    searchIn('other', query)
+    const labels = (await mount()).labels()
+    expect(labels).toContain('Receipts')
+    expect(labels).not.toContain('Clients')
+  })
+
+  it.each([
+    ["files a found mail in the user's own folder", 'acc', [['m5']]],
+    ['refuses a mail found in another account', 'other', []],
+  ])('%s when it is dropped there', async (_outcome, accountId, drops) => {
+    drag.dragging = true
+    drag.drop.mockClear()
+    searchIn(accountId)
+    await mount()
+    document
+      .querySelector('[data-row="Receipts"]')!
+      .dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }))
+    drag.dragging = false
+    expect(drag.drop.mock.calls).toEqual(drops)
+  })
+
+  it('keeps the merged folders when it was opened from All accounts', async () => {
+    rememberUnified(true)
+    searchIn('other')
+    const labels = (await mount()).labels()
+    expect(labels).toContain('Clients')
+    expect(labels).not.toContain('Receipts')
   })
 })

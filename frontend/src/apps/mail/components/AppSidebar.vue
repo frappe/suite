@@ -114,7 +114,7 @@ import { shownUnread } from '@/apps/mail/utils/folderUnread'
 import { canMoveToMailbox } from '@/apps/mail/utils/mailboxTargets'
 import {
   groupUnifiedFolders,
-  isUnifiedRoute,
+  isInAllAccounts,
   mailboxIdForParam,
   mailboxParam,
   STARRED_FOLDER,
@@ -175,7 +175,9 @@ const withMore = <T, M extends { activeFor?: string[] }>(items: T[], more: M[]) 
 const store = userStore()
 const { mailboxes, unifiedFolders } = store
 
-const isUnified = computed(() => isUnifiedRoute(route.name))
+const isUnified = computed(
+  () => isInAllAccounts(route) && (store.userResource.data?.accounts?.length ?? 0) > 1,
+)
 const queuedSends = useQuery(api.mail.scheduled.list, () =>
   store.accountId && !isUnified.value
     ? { account: store.accountId, waiting_only: true, start: 0, page_length: 1 }
@@ -197,6 +199,7 @@ const threadDrag = useThreadDrag()
 
 const canDrop = (item: { mailboxId?: string }) =>
   threadDrag.isDragging.value &&
+  route.params.accountId === store.accountId &&
   !!mailboxes.data?.some((m: MailboxData) => m.id === item.mailboxId) &&
   canMoveToMailbox(item.mailboxId, threadDrag.filedIn.value, store.mailboxIds)
 

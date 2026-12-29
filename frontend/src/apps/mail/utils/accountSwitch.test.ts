@@ -3,6 +3,7 @@ import { createApp, defineComponent, type App } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { useAccountSwitch } from '@/apps/mail/utils/composables'
+import { rememberUnified } from '@/apps/mail/utils/unifiedFolders'
 
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/stores/user', () => ({
@@ -12,6 +13,7 @@ vi.mock('@/apps/mail/stores/user', () => ({
 
 const page = { render: () => null }
 const routes = [
+  { path: '/account/:accountId', name: 'mail-account-shortcut', component: page },
   { path: '/account/:accountId/mailbox/:mailbox', name: 'mail-mailbox', component: page },
   { path: '/account/:accountId/mailbox/:mailbox/:threadID', name: 'mail-mail', component: page },
   { path: '/account/:accountId/outbox', name: 'mail-outbox', component: page },
@@ -66,6 +68,28 @@ describe('switching accounts', () => {
   it('keeps the thread open when picking the account already shown', async () => {
     const { switchAccount } = await switcherAt('/account/alice/mailbox/receipts/t7')
     expect(await switchAccount('alice')).toBe('/account/alice/mailbox/receipts/t7')
+  })
+})
+
+describe('switching accounts from a search', () => {
+  const search = '/account/bob/mailbox/search/t7?text=invoice'
+  afterEach(() => rememberUnified(false))
+
+  it("stays put when picking the user's own account, though the search looks in another", async () => {
+    const { switchAccount } = await switcherAt(search)
+    expect(await switchAccount('alice')).toBe(search)
+  })
+
+  it("leaves for the other account's Inbox", async () => {
+    const { switchAccount } = await switcherAt(search)
+    expect(await switchAccount('bob')).toBe('/account/bob')
+  })
+
+  it('leaves All accounts for the account picked, or stays when picking All accounts', async () => {
+    rememberUnified(true)
+    const { switchAccount, switchToAll } = await switcherAt(search)
+    expect(await switchToAll()).toBe(search)
+    expect(await switchAccount('alice')).toBe('/account/alice')
   })
 })
 

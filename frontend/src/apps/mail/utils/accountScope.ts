@@ -23,7 +23,8 @@ export interface AccountScope {
 export const useAccountScope = (owner?: () => string | undefined): AccountScope => {
   const store = userStore()
   const accountId = computed(() => owner?.() || store.accountId)
-  const account = () => (accountId.value ? { account: accountId.value } : false)
+  const isOwn = computed(() => accountId.value === store.accountId)
+  const account = () => (accountId.value && !isOwn.value ? { account: accountId.value } : false)
   const mailboxes = useQuery(api.mail.mailboxes.list, account)
   const identities = useQuery(api.mail.identities.list, account)
   const screenedAddresses = useQuery(api.mail.screening.list, account)
@@ -32,10 +33,10 @@ export const useAccountScope = (owner?: () => string | undefined): AccountScope 
     account: computed(() =>
       store.userResource?.data?.accounts?.find((a) => a.id === accountId.value),
     ),
-    mailboxes: computed(() => mailboxes),
-    identities: computed(() => identities),
-    screenedAddresses: computed(() => screenedAddresses),
-    mailboxIds: computed(() => deriveMailboxIds(mailboxes.data)),
+    mailboxes: computed(() => (isOwn.value ? store.mailboxes : mailboxes)),
+    identities: computed(() => (isOwn.value ? store.identities : identities)),
+    screenedAddresses: computed(() => (isOwn.value ? store.screenedAddresses : screenedAddresses)),
+    mailboxIds: computed(() => (isOwn.value ? store.mailboxIds : deriveMailboxIds(mailboxes.data))),
   }
 }
 
@@ -49,3 +50,6 @@ export const provideAccountScope = (owner: () => string | undefined): AccountSco
 
 export const injectAccountScope = (): AccountScope =>
   inject(ACCOUNT_SCOPE, () => useAccountScope(), true)
+
+/** @returns The scope of the page this is shown in, or none where the page works in the user's own account. */
+export const pageAccountScope = (): AccountScope | null => inject(ACCOUNT_SCOPE, null)

@@ -102,6 +102,9 @@ EMAIL_PROPERTIES = [
 ]
 
 
+MAX_PAGE_LENGTH = 500
+
+
 def _split_name(name: str) -> tuple[str, str]:
     """A message's name is `<account>|<email id>`; any other name names no message."""
     account, separator, id = (name or "").partition("|")
@@ -364,8 +367,12 @@ class MailMessage(Document):
                 if value := filters.get(field):
                     filter[field] = normalize_utc_z(value)
 
-            limit = cint(kwargs.get("start")) + page_length
-            messages, total = fetch_messages(account, filter, limit=limit)
+            messages, total = fetch_messages(
+                account,
+                filter,
+                position=max(cint(kwargs.get("start")), 0),
+                limit=min(max(cint(page_length), 1), MAX_PAGE_LENGTH),
+            )
 
         frappe.cache.set_value(_get_total_cache_key(account), total, expires_in_sec=600)
 
