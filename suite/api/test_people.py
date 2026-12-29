@@ -53,11 +53,8 @@ def make_group(name: str, members: list[str]) -> None:
 
 
 def token_for(user: str) -> str:
-    record = frappe.get_doc("User", user)
-    if not record.api_key:
-        generate_keys(user)
-        record.reload()
-    return f"token {record.api_key}:{record.get_password('api_secret')}"
+    keys = generate_keys(user)
+    return f"token {keys['api_key']}:{keys['api_secret']}"
 
 
 class TestPeople(IntegrationTestCase):

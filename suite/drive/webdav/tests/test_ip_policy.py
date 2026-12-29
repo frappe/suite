@@ -79,7 +79,7 @@ class TestWebDAVIPPolicy(unittest.TestCase):
             patch.object(
                 auth, "_api_key_user", return_value=frappe._dict(name=self.user, enabled=1) if api else None
             ),
-            patch.object(auth, "_api_secret_valid", return_value=True),
+            patch.object(auth, "check_api_secret", return_value=True),
             patch.object(auth, "_verify_cached", return_value=self.user if cached else None),
         ):
             try:
