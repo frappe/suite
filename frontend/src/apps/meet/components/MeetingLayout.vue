@@ -12,15 +12,9 @@
   >
     <div
       v-if="mode === 'sidebar' && pinnedTiles.length > 0"
-      class="relative flex flex-1 gap-3 min-h-0 pointer-events-none"
-    >
-      <div
-        v-for="tile in pinnedTiles"
-        :key="`${tile.type}-${tile.id}`"
-        :ref="(el) => setPinnedPanelRef(el, tile)"
-        class="relative rounded-6 overflow-hidden flex-1 h-full"
-      ></div>
-    </div>
+      ref="pinnedArea"
+      class="min-h-0 min-w-0 flex-1 pointer-events-none"
+    />
 
     <TransitionGroup
       name="tile"
@@ -110,15 +104,15 @@
 </template>
 
 <script setup lang="ts">
-import { useEventListener } from '@vueuse/core'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useElementSize, useEventListener } from '@vueuse/core'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
+import { pinnedTileBoxes } from '../composables/pinnedTileBoxes'
 import { useContentShare } from '../composables/useContentShare'
 import { useLayout } from '../composables/useLayout'
 import { useMeetingStage } from '../composables/useMeetingStage'
-import { usePinnedTileAnimation } from '../composables/usePinnedTileAnimation'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import { useScreenShareTiles, type ScreenShareTile } from '../composables/useScreenShareTiles'
 import type { Participant } from '../types'
@@ -151,16 +145,9 @@ const { grid } = stage
 const getParticipantName = (id: string) => stage.participants.value[id]?.user_name ?? 'Unknown'
 
 const container = ref<HTMLElement | null>(null)
-const pinnedPanelsMap = ref<Record<string, HTMLElement>>({})
-
-const setPinnedPanelRef = (el: unknown, tile: { type: string; id: string }) => {
-  const key = `${tile.type}-${tile.id}`
-  if (el instanceof HTMLElement) {
-    pinnedPanelsMap.value[key] = el
-  } else {
-    delete pinnedPanelsMap.value[key]
-  }
-}
+const { width: pinnedAreaWidth, height: pinnedAreaHeight } = useElementSize(
+  useTemplateRef<HTMLElement>('pinnedArea'),
+)
 
 const videoRefHandlers = new Map<string, (el: unknown) => void>()
 const getRemoteVideoRef = (participantId: string): ((el: unknown) => void) => {
@@ -394,11 +381,26 @@ const tileStyle = computed(() => {
   }
 })
 
-const { pinnedTileStyles } = usePinnedTileAnimation({
-  container,
-  pinnedPanelsMap,
-  pinnedTiles,
-  visibleTileCount,
+const pinnedTileStyles = computed(() => {
+  const boxes = pinnedTileBoxes(pinnedTiles.value.length, {
+    width: pinnedAreaWidth.value,
+    height: pinnedAreaHeight.value,
+  })
+  return Object.fromEntries(
+    boxes.map(({ left, top, width, height }, index) => {
+      const { type, id } = pinnedTiles.value[index]
+      return [
+        `${type}-${id}`,
+        {
+          position: 'absolute' as const,
+          left: `${left}px`,
+          top: `${top}px`,
+          width: `${width}px`,
+          height: `${height}px`,
+        },
+      ]
+    }),
+  )
 })
 
 const floatingReactions = computed(() => {

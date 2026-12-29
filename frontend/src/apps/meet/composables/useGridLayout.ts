@@ -17,6 +17,7 @@ export interface GridLayout {
   displayScreenShares: ComputedRef<DisplayScreenShare[]>
   pinTile: (type: PinnedTile['type'], id: string) => void
   unpinTile: (type: PinnedTile['type'], id: string) => void
+  unpinAll: () => void
 }
 
 export function createGridLayout(
@@ -32,6 +33,9 @@ export function createGridLayout(
     },
     unpinTile(type, id) {
       pinnedTiles.value = pinnedTiles.value.filter((tile) => tile.type !== type || tile.id !== id)
+    },
+    unpinAll() {
+      pinnedTiles.value = []
     },
   }
 }

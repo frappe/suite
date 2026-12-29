@@ -109,6 +109,31 @@ it('adapts a 468 px camera when the gallery crosses nine visible cameras without
   }
 })
 
+it.each([
+  [180, 1],
+  [560, 1],
+  [748, 2],
+])('requests the layer a %i px pinned tile needs, never a thumbnail', async (width, layer) => {
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    (stage) => {
+      const tile = document.createElement('video')
+      Object.defineProperty(tile, 'clientWidth', { value: width })
+      stage.video.remote('remote', tile)
+      stage.grid.pinTile('participant', 'remote')
+    },
+  )
+  try {
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [],
+      pins: [{ producerId: 'camera', spatialLayer: layer, temporalLayer: 2 }],
+    })
+  } finally {
+    unmount()
+  }
+})
+
 it('requests full quality for a pinned camera within the automatic camera budget', async () => {
   const { setReceiverDemand, unmount } = mountDemandStage(
     [

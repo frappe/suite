@@ -34,9 +34,6 @@ vi.mock('../composables/useMeetingStage', () => ({
     setVisibleParticipants: vi.fn(),
   }),
 }))
-vi.mock('../composables/usePinnedTileAnimation', () => ({
-  usePinnedTileAnimation: () => ({ pinnedTileStyles: ref({}) }),
-}))
 vi.mock('../composables/useResponsiveGrid', () => ({
   useResponsiveGrid: () => ({ isMobile: ref(false) }),
 }))

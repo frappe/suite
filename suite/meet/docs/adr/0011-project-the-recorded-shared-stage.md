@@ -40,7 +40,8 @@ orders through screen tiles and capacity. Unpinned defaults have no browser
 presentation history; fresh join/reconnect snapshots reproduce the room's current
 presentation.
 
-Pinned layouts keep their panels in pin order. Their unpinned strip
+Pinned layouts keep their panels in pin order, in the rows and columns that show
+the largest 16:9 picture. Their unpinned strip
 starts from the shared presentation, then retains local slots while pin settings,
 viewport capacity and screen layout are unchanged. Selection still follows shared
 priority; entrants fill vacancies. Interior vacancies remain empty when no

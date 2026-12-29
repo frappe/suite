@@ -271,6 +271,16 @@ describe('a shared document on the stage', () => {
     await settle()
     expect(grid.pinnedTiles.value).toEqual([])
     expect(root.querySelector('[inert]')).not.toBeNull()
+
+    grid.pinTile('participant', 'bob')
+    grid.pinTile('content', 'share-1')
+    await settle()
+    action('Fullscreen').onClick()
+    await settle()
+    action('Unpin all').onClick()
+    await settle()
+    expect(grid.pinnedTiles.value).toEqual([])
+    expect(exitFullscreen).toHaveBeenCalledTimes(2)
   })
 
   it('defaults to following the sharer and lets any signed-in participant be followed from the header', async () => {

@@ -354,6 +354,13 @@ const tileActions = computed(() => {
       },
     })
   }
+  if (isPinned.value && canShowPinButton.value && (grid?.pinnedTiles.value.length ?? 0) > 1) {
+    actions.push({
+      label: __('Unpin all'),
+      icon: 'lucide-pin-off',
+      onClick: () => grid?.unpinAll(),
+    })
+  }
   return actions
 })
 

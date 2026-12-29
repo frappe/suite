@@ -267,6 +267,13 @@ const moreOptions = computed(() => {
       onClick: togglePin,
     },
   ]
+  if ((grid?.pinnedTiles.value.length ?? 0) > 1) {
+    options.push({
+      icon: 'lucide-pin-off',
+      label: __('Unpin all'),
+      onClick: unpinAll,
+    })
+  }
   if (controller?.isSharer.value && props.share.granted) {
     options.unshift(
       props.share.role === 'edit'
@@ -314,12 +321,21 @@ function openInTab() {
   window.open(driveNodeRoute(props.share.node, props.share.title).path, '_blank', 'noopener')
 }
 
+function leaveFullscreen() {
+  if (tile.value && document.fullscreenElement === tile.value) {
+    void document.exitFullscreen?.().catch(() => {})
+  }
+}
+
+function unpinAll() {
+  leaveFullscreen()
+  grid?.unpinAll()
+}
+
 function togglePin() {
   if (!grid) return
   if (isPinned.value) {
-    if (tile.value && document.fullscreenElement === tile.value) {
-      void document.exitFullscreen?.().catch(() => {})
-    }
+    leaveFullscreen()
     grid.unpinTile('content', props.share.name)
   } else grid.pinTile('content', props.share.name)
 }
