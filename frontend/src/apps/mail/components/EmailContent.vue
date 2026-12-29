@@ -209,7 +209,7 @@ const srcdoc = computed(() => {
 				body {
 					font-family: InterVar, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 					font-size: 14px;
-					line-height: 1.25rem;
+					line-height: 1.42857;
 					background-color: ${colors.value.background};
 					/* Art-directed (unremapped) emails bring a light-calibrated design of
 					   their own, so the fallback text color follows the light theme then. */

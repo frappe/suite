@@ -201,3 +201,5 @@ suite.mail.patches.set_account_import_threads
 suite.mail.patches.replace_exchange_exports
 # An export reads Suite's own mail server with as many workers as Mail Settings says.
 suite.mail.patches.set_account_export_threads
+# Mail: Gmail reactions quoting more than a line or two were remembered as ordinary replies. Ask about them again.
+suite.mail.patches.forget_kept_reactions

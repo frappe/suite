@@ -9,7 +9,7 @@ A skeleton names no body part. Stalwart answers what it indexes at delivery (hea
 size, preview) at about a millisecond a message, but has to parse the message for any part of its
 body structure, at about 55 ms each (implementation.md §Stage 0: server checks). The one thing a
 list needs a body part for is telling a reaction from a reply, and whether a message is a reaction
-never changes: it is worked out once, for the small replies that could be one, and kept
+never changes: it is worked out once, for the replies that open with an emoji, and kept
 (`Entity.EMAIL_REACTION`).
 
 Every round trip to the mail server is one jmaplib batch, later calls back-referencing earlier ones.
@@ -60,7 +60,7 @@ from suite.mail.kept_threads import (
 )
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils.dt import normalize_utc_z
-from suite.mail.utils.reaction import is_emoji, read_reactions
+from suite.mail.utils.reaction import REACTION_DISPOSITION, is_emoji, read_reactions
 from suite.utils import clean_text, enqueue_job
 
 NEWEST_FIRST = [{"property": "receivedAt", "isAscending": False}]
@@ -78,7 +78,6 @@ SKELETON_PROPERTIES = [
     "size",
     "hasAttachment",
 ]
-REACTION_MAX_SIZE = 16 * 1024
 REACTION_PROPERTIES = ["id", "inReplyTo", "textBody", "attachments", "bodyValues"]
 REACTION_BODY_PROPERTIES = ["partId", "type", "disposition", "name"]
 REACTION_TEXT_BYTES = 256
@@ -579,21 +578,16 @@ def _formatted(account: str, client: SuiteJMAPClient, emails: Iterable[dict]) ->
     )
 
 
-def could_be_reaction(email: dict) -> bool:
-    """Whether a skeleton is small enough a reply to be a reaction (see REACTION_MAX_SIZE)."""
-
-    return bool(email.get("inReplyTo")) and (email.get("size") or 0) <= REACTION_MAX_SIZE
-
-
 def _reactions(account: str, client: SuiteJMAPClient, emails: list[dict]) -> dict[str, list[str]]:
     """What each skeleton that is a reaction reacts with, by id.
 
-    Asked once per message and kept: a message's content never changes. Of the small replies not
-    yet asked about, the preview says which open with emoji, and only those have their structure
-    read, the read that costs.
+    Asked once per message and kept: a message's content never changes. Of the replies not yet
+    asked about, the preview says which open with emoji, and only those have their structure read,
+    the read that costs. A reply of any size is asked about: Gmail quotes the whole mail reacted to
+    under the emoji.
     """
 
-    ids = [email["id"] for email in emails if could_be_reaction(email)]
+    ids = [email["id"] for email in emails if email.get("inReplyTo")]
     if not ids:
         return {}
 
@@ -634,18 +628,31 @@ def _read_reactions(client: SuiteJMAPClient, ids: list[str]) -> dict[str, list[s
     return {email["id"]: read_reactions(_reaction_fields(email)) for email in _items(h)}
 
 
+def _opening_text(part: dict, value: dict) -> str | None:
+    """A text part as far as it was read: to its last whole line, when it was cut short.
+
+    Gmail puts the emoji on the first line and quotes the mail reacted to below it, so its text is
+    often cut. A part marked as a reaction itself holds nothing but emoji, so one long enough to be
+    cut is a written reply.
+    """
+
+    if not value.get("isTruncated"):
+        return value["value"]
+    if (part.get("disposition") or "").lower() == REACTION_DISPOSITION:
+        return None
+    return value["value"].rpartition("\n")[0]
+
+
 def _reaction_fields(email: dict) -> dict:
-    """A message's structure in the fields `read_reactions` reads, a text part cut short left out."""
+    """A message's structure in the fields `read_reactions` reads."""
 
     parts = email.get("textBody") or []
     values = email.get("bodyValues") or {}
     text = next(
         (
-            value["value"]
+            _opening_text(part, value)
             for part in parts
-            if part.get("type") == "text/plain"
-            and (value := values.get(part["partId"]))
-            and not value.get("isTruncated")
+            if part.get("type") == "text/plain" and (value := values.get(part["partId"]))
         ),
         None,
     )
