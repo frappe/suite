@@ -598,13 +598,14 @@ def add_member(
         frappe.throw(_("First name is required to create an account right away"))
     state(lock=True)
     address = f"{username}@{domain}".strip().lower()
-    holder = frappe.db.get_value("User Settings", {"username": address}, "user")
+    holder = frappe.db.get_value("User Settings", {"username": address}, "user", for_update=True)
     completed = (
         frappe.db.get_value(
             "Mail Account Request",
             {"account": address, "is_verified": 1, "suite_user": holder},
             ["invited_by", "is_admin", "send_invite"],
             as_dict=True,
+            for_update=True,
         )
         if holder
         else None
@@ -626,9 +627,11 @@ def add_member(
             "temporary_password": None,
             "expires_at": None,
         }
-    pending = frappe.db.get_value("Mail Account Request", {"account": address, "is_verified": 0}, "name")
+    pending = frappe.db.get_value(
+        "Mail Account Request", {"account": address, "is_verified": 0}, "name", for_update=True
+    )
     if pending:
-        account_request = frappe.get_doc("Mail Account Request", pending)
+        account_request = frappe.get_doc("Mail Account Request", pending, for_update=True)
         if bool(account_request.is_admin) != bool(is_admin) or bool(account_request.send_invite) != bool(
             send_invite
         ):
@@ -727,8 +730,7 @@ def create_account_now(
 def _failed_creation(name: str):
     """The locked request of a direct creation that did not finish; anything else is refused."""
 
-    frappe.db.get_value("Mail Account Request", name, "name", for_update=True)
-    request = frappe.get_doc("Mail Account Request", name)
+    request = frappe.get_doc("Mail Account Request", name, for_update=True)
     if request.is_verified or request.send_invite or not request.invited_by:
         frappe.throw(_("Only an account creation that failed can be retried or removed"))
     return request

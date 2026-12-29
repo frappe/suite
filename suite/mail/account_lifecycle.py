@@ -119,8 +119,8 @@ def recreate(user: str, address: str) -> dict:
     validate_email_address(address, throw=True)
     if address.rsplit("@", 1)[-1] not in get_active_domain_names():
         frappe.throw(_("Choose a verified, enabled business domain"))
-    current = read(user)
-    settings = frappe.db.get_value("User Settings", {"user": user}, "username")
+    current = read(user, for_update=True)
+    settings = frappe.db.get_value("User Settings", {"user": user}, "username", for_update=True)
     if settings and current.get("status") != "Setup failed":
         frappe.throw(_("Delete the retained Mail account before recreating it"))
     if current.get("status") == "Deletion failed":

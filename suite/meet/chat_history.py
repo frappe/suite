@@ -161,6 +161,14 @@ class History:
         if first is None:
             frappe.cache.hsetnx(self.state, key, index if index is not None else length)
 
+    def sent(self, participant: str, client_id: str) -> Message | None:
+        """The message `participant` already sent under `client_id`, when this is that send again."""
+        for message in reversed(self.messages()):
+            if message["fromUser"] == participant and message.get("clientId") == client_id:
+                return message
+
+        return None
+
     def visible_messages(self, participant: str) -> list[Message]:
         return self._visible_messages(participant, self.messages())
 
