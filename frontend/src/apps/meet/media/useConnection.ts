@@ -36,7 +36,8 @@ interface CallStatus {
   next_call_encrypted?: boolean
 }
 
-export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
+export type HostAction =
+  'admit' | 'admit_all' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
 
 const messages = () => ({
   removed: __('You were removed from the meeting.'),
