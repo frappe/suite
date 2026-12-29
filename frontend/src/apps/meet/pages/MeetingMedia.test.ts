@@ -2,6 +2,8 @@
 import { expect, it, vi } from 'vitest'
 import { createApp, ref } from 'vue'
 
+import { TransportError } from '@/platform/transport'
+
 import MeetingMedia from './MeetingMedia.vue'
 
 const route = vi.hoisted(() => vi.fn())
@@ -27,10 +29,18 @@ it.each([
   [{ call: 'call-1' }, 'Join page call-1'],
   [{ unavailable: 'unconnected' }, 'Calls are not set up on this site'],
   [{ unavailable: 'denied' }, 'You can’t join this meeting'],
-  [undefined, 'Could not load the meeting'],
+  [new Error('offline'), 'Check your connection and try again.'],
+  [
+    new TransportError({
+      type: 'RateLimitExceededError',
+      message: 'Too many attempts. Try again later.',
+      status: 429,
+    }),
+    'Too many attempts. Try again later.',
+  ],
 ])('shows the join page at once, then says why there is no call (%#)', async (result, shown) => {
-  if (result) route.mockResolvedValue(result)
-  else route.mockRejectedValue(new Error('offline'))
+  if (result instanceof Error) route.mockRejectedValue(result)
+  else route.mockResolvedValue(result)
   const root = document.createElement('div')
   const app = createApp(MeetingMedia)
   app.mount(root)
