@@ -37,6 +37,7 @@ export interface BookingPageDraft {
   title: string
   slug: string
   description: string
+  event_title: string
   length: number
   slot_interval: SlotInterval
   buffer: number
@@ -82,6 +83,7 @@ export function newDraft(timeZone: string): BookingPageDraft {
     title: '',
     slug: '',
     description: '',
+    event_title: '',
     length: 30,
     slot_interval: 'Length',
     buffer: 0,
@@ -102,6 +104,7 @@ export function draftOf(page: HostedBookingPage): BookingPageDraft {
     title: page.title,
     slug: page.slug,
     description: page.description ?? '',
+    event_title: page.event_title ?? '',
     length: Math.max(page.length, MIN_LENGTH),
     slot_interval: page.slot_interval,
     buffer: page.buffer,
@@ -127,6 +130,7 @@ export function settingsOf(draft: BookingPageDraft): BookingPageSettings {
     title: draft.title.trim(),
     slug: draft.slug.trim(),
     description: draft.description.trim() || null,
+    event_title: draft.event_title.trim() || null,
     length: draft.length,
     slot_interval: draft.slot_interval,
     buffer: draft.buffer,

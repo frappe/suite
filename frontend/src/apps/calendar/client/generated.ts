@@ -431,6 +431,7 @@ export type BookingPagesListOutputHostedBookingPage = {
   slug: string
   enabled: boolean
   description: string | null
+  event_title: string | null
   length: number
   slot_interval: 'Length' | '15' | '30'
   buffer: number
@@ -507,6 +508,7 @@ export type BookingPageCreateInput = {
   slug?: string
   enabled?: boolean
   description?: string | null
+  event_title?: string | null
   length?: number
   slot_interval?: 'Length' | '15' | '30'
   buffer?: number
@@ -527,6 +529,7 @@ export type BookingPageCreateOutput = {
   slug: string
   enabled: boolean
   description: string | null
+  event_title: string | null
   length: number
   slot_interval: 'Length' | '15' | '30'
   buffer: number
@@ -593,6 +596,7 @@ export type BookingPagePatchInput = {
   slug?: string
   enabled?: boolean
   description?: string | null
+  event_title?: string | null
   length?: number
   slot_interval?: 'Length' | '15' | '30'
   buffer?: number
@@ -614,6 +618,7 @@ export type BookingPagePatchOutput = {
   slug: string
   enabled: boolean
   description: string | null
+  event_title: string | null
   length: number
   slot_interval: 'Length' | '15' | '30'
   buffer: number

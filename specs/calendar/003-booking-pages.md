@@ -48,6 +48,11 @@ team pages, which come later. Booking pages follow the busy rules of
 ## Settings
 
 - **Title** and a short **description**, shown to the booker with the host's name and photo.
+- **Event title**, optional: how a booking is named on the host's side, for example
+  "{Company Name}: {page} with {name}". `{page}`, `{name}` and `{email}` are the page title and
+  the booker's name and email; any other name in braces is the answer to the question with that
+  label. A placeholder with no value drops out with the separator around it. Left empty, or
+  left blank once filled in, the title is "<page title> with <booker's name>".
 - **Length**: one per page, for example 60 minutes, and at least 5 minutes. Letting the booker
   pick from several comes later.
 - **Slots start** every N minutes within the weekly hours. N starts equal to the length, so a
@@ -115,13 +120,14 @@ team pages, which come later. Booking pages follow the busy rules of
   on the host's calendar, and whether it is booked or cancelled.
 - Before a booking is made, the slot is checked again while no other booking of the same hosts
   can be made, so two people cannot take one slot.
-- A booking puts an event on the host's calendar: "<page title> with <booker's name>", the
+- A booking puts an event on the host's calendar, named by the page's event title, the
   answers in its notes, the booker as a guest who has accepted, and the Meet link.
 - Suite, not the mail server, sends the booker one email from the host's address: the page's
   title, the time in the booker's zone, the Meet link, the Reschedule and Cancel links, and an
   `.ics`. **Nothing the booker typed is in it**, so the form cannot be used to send someone
   else mail from the host's address. Only the page and the time go in.
-- The host gets a "New booking" email with the booker's name, email and answers.
+- The host gets a "New booking" email with the booker's name, email and answers. Its subject
+  and the host's Moved and Cancelled emails use the event title.
 - The event is the truth for the time. When the host moves the event in Calendar, the booking
   shows the new time. When the host deletes it, the booking shows as cancelled.
 - What the host changes later in Calendar goes out the way any change of theirs does. That

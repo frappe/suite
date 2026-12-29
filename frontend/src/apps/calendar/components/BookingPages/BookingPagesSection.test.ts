@@ -147,6 +147,7 @@ function page(overrides: Record<string, unknown> = {}) {
     slug: 'intro-call',
     enabled: true,
     description: null,
+    event_title: null,
     length: 30,
     slot_interval: 'Length',
     buffer: 0,

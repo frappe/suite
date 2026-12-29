@@ -146,6 +146,8 @@ def _to_booker(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> 
 
 
 def _to_host(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> None:
+    from suite.calendar.booking.bookings import event_title
+
     host_zone = frappe.db.get_value("User", doc.host, "time_zone") or doc.time_zone
     moved = kind == "moved" and bool(previous_start)
     rows = [(_("New time") if moved else _("When"), f"{_when(doc.start, host_zone)}\n{host_zone}")]
@@ -162,8 +164,12 @@ def _to_host(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> No
     if kind == "cancelled" and doc.cancel_reason:
         answers.append((_("Reason"), escape_html(doc.cancel_reason)))
 
-    page_title = frappe.db.get_value("Booking Page", doc.booking_page, "title") or _("Booking")
-    title = _("{0} with {1}").format(page_title, doc.booker_name)
+    fields = ["title", "event_title"]
+    page = frappe.db.get_value("Booking Page", doc.booking_page, fields, as_dict=True) or frappe._dict()
+    given = [(row["question"], row["answer"]) for row in frappe.parse_json(doc.answers or "[]")]
+    title = event_title(
+        page.event_title, page.title or _("Booking"), doc.booker_name, doc.booker_email, given
+    )
     html = _render(
         "booking_host",
         sender,

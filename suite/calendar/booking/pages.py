@@ -25,6 +25,7 @@ class LoadedPage:
     slug: str
     title: str
     description: str | None
+    event_title: str | None
     hosts: tuple[Host, ...]
     public_hosts: list[dict]
     schedule: Schedule
@@ -65,6 +66,7 @@ def loaded(page, people: list[dict]) -> LoadedPage:
         slug=page.slug,
         title=page.title,
         description=page.description or None,
+        event_title=page.event_title or None,
         hosts=tuple(Host(host.user, host.calendar) for host in page.hosts),
         public_hosts=people,
         schedule=schedule_of(page),
