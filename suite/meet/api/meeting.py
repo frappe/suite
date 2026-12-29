@@ -100,21 +100,26 @@ def create(
         raise
 
 
+def open_link(meeting_id: str) -> MeetRoom | None:
+    """Return the meeting when the caller may open it, else count a wrong link."""
+    guest_access.refuse_link_guesser()
+    if frappe.db.exists("Meet Room", meeting_id):
+        room: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
+        if room.allows_guests() if frappe.session.user == "Guest" else room.can_join():
+            return room
+    guest_access.record_wrong_link(meeting_id)
+    return None
+
+
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 @dynamic_rate_limit()
 def get_public_meeting_preview(meeting_id: str) -> dict:
     """Return title-only data for the meeting preview."""
-    guest_access.refuse_link_guesser()
-    if not frappe.db.exists("Meet Room", meeting_id):
-        guest_access.record_wrong_link(meeting_id)
-        frappe.throw(_("Access denied"), frappe.PermissionError)
-    meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
-    settings = frappe.get_cached_doc("Meet Settings")
-    is_public = bool(settings.allow_guest and meeting.allow_guest)
+    meeting = open_link(meeting_id)
     user = frappe.session.user
-    is_participant = user != "Guest" and (meeting.is_host_or_cohost(user) or user in meeting.get_members())
-    if not is_public and not is_participant:
-        guest_access.record_wrong_link(meeting_id)
+    if not meeting or not (
+        meeting.allows_guests() or meeting.is_host_or_cohost(user) or user in meeting.get_members()
+    ):
         frappe.throw(_("Access denied"), frappe.PermissionError)
     return {"title": meeting.title or meeting_id}
 

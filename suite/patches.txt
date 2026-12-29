@@ -205,5 +205,5 @@ suite.mail.patches.set_account_export_threads
 suite.mail.patches.forget_kept_reactions
 # Downloading a mail's attachments as one zip is rate limited.
 suite.mail.patches.add_attachments_zip_rate_limit
-# Wrong meeting links are counted instead of every opened one, so drop the limit on opening them.
-suite.meet.patches.remove_meeting_preview_rate_limit
+# An office shares one address: opening links is no longer limited, and joining and waiting are limited less.
+suite.meet.patches.fit_rate_limits_to_an_office

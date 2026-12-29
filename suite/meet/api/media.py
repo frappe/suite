@@ -12,9 +12,9 @@ from suite.meet.api.meeting import (
     _user_payload,
     complete_guest_join,
     guest_join_identity,
+    open_link,
 )
 from suite.meet.call_keys import CallKeys
-from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.media_route import subject
 from suite.meet.utils.user import get_user_info, validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
@@ -30,19 +30,6 @@ def _caption_title(title: str | None) -> str:
 
 def room_doc(meeting_id, *, lock=False):
     return frappe.get_doc("Meet Room", meeting_id, for_update=lock)
-
-
-def open_link(meeting_id: str) -> MeetRoom | None:
-    guest_access.refuse_link_guesser()
-    if frappe.db.exists("Meet Room", meeting_id):
-        room = room_doc(meeting_id)
-        if frappe.session.user != "Guest":
-            allowed = room.can_join(frappe.session.user)
-        else:
-            allowed = room.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest
-        if allowed:
-            return room
-    guest_access.record_wrong_link(meeting_id)
 
 
 def _preview_participants(room, call):
@@ -250,7 +237,6 @@ def enter(
     requested = connection(connection_id)
     room = open_link(meeting_id)
     if not room:
-        room_doc(meeting_id)
         media_route.access_denied()
 
     if frappe.session.user == "Guest":

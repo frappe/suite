@@ -4,10 +4,10 @@ from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 MEET_MEDIA_RATE_LIMITS = [
     {"method_path": "suite.meet.api.media.route", "limit": 600, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.media.enter", "limit": 300, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.media.enter", "limit": 1200, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.media.renew", "limit": 600, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.media.leave", "limit": 600, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.media.status", "limit": 1200, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.media.status", "limit": 15000, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.media.control", "limit": 300, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.chat.history", "limit": 600, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.chat.send", "limit": 300, "seconds": 60, "ip_based": False},
@@ -20,7 +20,7 @@ MEET_MEDIA_RATE_LIMITS = [
     {"method_path": "suite.meet.api.activity.vote", "limit": 300, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.keys.offer", "limit": 300, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.keys.commit", "limit": 300, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.keys.changes", "limit": 1200, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.keys.changes", "limit": 15000, "seconds": 60, "ip_based": False},
 ]
 
 

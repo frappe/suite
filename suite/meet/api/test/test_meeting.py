@@ -24,7 +24,7 @@ from suite.meet.api.schedule import create_meet_link, create_scheduled_meeting
 from suite.meet.api.test_helpers import clear_rate_limits
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http.routes import room_preview
-from suite.meet.patches import remove_meeting_preview_rate_limit
+from suite.meet.patches import fit_rate_limits_to_an_office
 from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 
@@ -478,7 +478,9 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
                 guest_access.limit_new_guest(meeting)
             with self.assertRaises(frappe.RateLimitExceededError):
                 guest_access.limit_new_guest(meeting)
-        for key in frappe.cache.get_keys("rl:suite.meet.api.new_guest"):
+        keys = frappe.cache.get_keys("rl:suite.meet.api.new_guest")
+        self.assertEqual(len(keys), 4)
+        for key in keys:
             self.assertTrue(0 < frappe.cache.ttl(key) <= 60 * 60)
 
     def test_guessing_links_is_refused_even_when_a_link_works(self):
@@ -490,9 +492,9 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             self._use_network("guesser")
             frappe.set_user("Guest")
             for number in range(20):
-                with suppress(frappe.DoesNotExistError):
+                with suppress(frappe.PermissionError):
                     open_link(f"wrong-link-{number}")
-            for refused in (route, room_preview):
+            for refused in (route, room_preview, open_link):
                 with self.assertRaisesRegex(frappe.RateLimitExceededError, "Too many attempts"):
                     refused(self.meeting.name)
             frappe.set_user(self.host_email)
@@ -507,13 +509,26 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
             self.assertEqual(route(closed.name), {"unavailable": "denied"})
             self.assertTrue(room_preview(self.meeting.name)["title"])
 
-    def test_the_old_link_limit_is_dropped_unless_it_was_changed(self):
-        method = remove_meeting_preview_rate_limit.METHOD_PATH
-        frappe.db.delete("Rate Limit", {"method_path": method})
-        create_rate_limit(method_path=method, limit=10, seconds=60)
-        changed = create_rate_limit(method_path=method, limit=50, seconds=120)
-        remove_meeting_preview_rate_limit.execute()
-        self.assertEqual(frappe.get_all("Rate Limit", {"method_path": method}, pluck="name"), [changed.name])
+    def test_opening_a_colleagues_closed_meetings_is_not_guessing(self):
+        frappe.set_user(self.outsider_email)
+        with patch.object(guest_access, "WRONG_LINKS", 1):
+            self.meeting.db_set("allow_guest", 0)
+            self.assertEqual(room_preview(self.meeting.name), {"title": ""})
+            self.assertNotEqual(route(self.meeting.name), {"unavailable": "denied"})
+
+    def test_only_default_limits_are_fitted_to_an_office(self):
+        enter_path = "suite.meet.api.media.enter"
+        paths = ["in", [fit_rate_limits_to_an_office.PREVIEW, enter_path]]
+        for blocked_ips, limits in ((None, [1200]), ("192.0.2.1", [10, 300])):
+            frappe.db.delete("Rate Limit", {"method_path": paths})
+            for row in (
+                create_rate_limit(fit_rate_limits_to_an_office.PREVIEW, limit=10, seconds=60),
+                create_rate_limit(enter_path, limit=300, seconds=60, ip_based=False),
+            ):
+                row.db_set("blocked_ips", blocked_ips)
+            fit_rate_limits_to_an_office.execute()
+            found = frappe.get_all("Rate Limit", {"method_path": paths}, pluck="limit")
+            self.assertEqual(sorted(found), limits)
 
     def test_a_room_that_refuses_guests_says_so(self):
         self.meeting.db_set("allow_guest", 0)
