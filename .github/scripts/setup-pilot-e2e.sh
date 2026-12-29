@@ -33,17 +33,11 @@ if [[ ${SKIP_SUITE_BUILD:-0} != 1 ]]; then
   CI=Yes pilot build --app suite
 fi
 printf '[client]\nskip-ssl\n' > "$HOME/.my.cnf"
-# Production runs with this on. Only Meet is known to pass with it.
-snapshot_isolation=OFF
-if [[ ${GITHUB_WORKFLOW:-} == "Meet E2E Tests" ]]; then
-  snapshot_isolation=ON
-fi
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "
   SET GLOBAL character_set_server = 'utf8mb4';
   SET GLOBAL collation_server = 'utf8mb4_unicode_ci';
   SET GLOBAL innodb_flush_log_at_trx_commit = 0;
   SET GLOBAL sync_binlog = 0;
-  SET GLOBAL innodb_snapshot_isolation = $snapshot_isolation;
 "
 
 # `pilot start` serves every page and API call from one Python process and runs jobs on one worker,
