@@ -64,15 +64,12 @@ from suite.mail.utils import (
 from suite.mail.utils.dt import normalize_utc_z, to_user_timezone
 from suite.mail.utils.email_parser import EmailParser
 from suite.mail.utils.logger import count_full_reads, get_push_logger
-from suite.mail.utils.quoted_content import strip_quote_trail
 from suite.mail.utils.reaction import MAILING_LIST_PROPERTIES, from_mailing_list, read_reactions
 from suite.mail.utils.user import get_account_emails, get_sync_state, update_sync_state
-from suite.utils import clean_text, convert_html_to_text, enqueue_job, parse_filters, text_of, user_context
+from suite.utils import clean_text, enqueue_job, parse_filters, user_context
 from suite.utils.dt import get_utc_now
 from suite.utils.lock import acquire_lock, release_lock
 from suite.utils.validation import JSONList
-
-PREVIEW_MAX_LENGTH = 256
 
 EMAIL_PROPERTIES = [
     "id",
@@ -1506,12 +1503,6 @@ def fetch_blobs(account: str, blobs: list[str] | list[tuple[str, str | None]]) -
         frappe.throw(_("Failed to fetch blob(s)."))
 
 
-def preview_from_html(html_body: str) -> str:
-    """Returns preview text for an HTML body, excluding the quoted reply trail."""
-
-    return body_and_preview(html_body, {})[1]
-
-
 FLAG_KEYWORDS = ("draft", "junk", "seen", "flagged", "answered", "forwarded")
 
 
@@ -1637,14 +1628,10 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
         formatted_message[field] = body_values.get(part["partId"], {}).get("value") if part else None
 
     formatted_message["attachments"] = format_attachment_parts(account, message["attachments"])
-    if html_body := formatted_message["html_body"]:
-        inline = {a["cid"]: a["url"] for a in formatted_message["attachments"] if a["cid"] and a.get("url")}
-        formatted_message["html_body"], preview = body_and_preview(html_body, inline)
-    elif text_body := formatted_message["text_body"]:
-        preview = clean_text(text_body)
-    else:
-        preview = message.get("preview") or ""
-    formatted_message["preview"] = preview[:PREVIEW_MAX_LENGTH]
+    inline = {a["cid"]: a["url"] for a in formatted_message["attachments"] if a["cid"] and a.get("url")}
+    if inline and (html_body := formatted_message["html_body"]):
+        formatted_message["html_body"] = with_inline_images(html_body, inline)
+    formatted_message["preview"] = clean_text(message.get("preview") or "")
 
     formatted_message.update(mutable_fields(account, mailbox_map, message["keywords"], message["mailboxIds"]))
 
@@ -1659,20 +1646,17 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
     return formatted_message
 
 
-def body_and_preview(html_body: str, inline: dict[str, str]) -> tuple[str, str]:
+def with_inline_images(html_body: str, inline: dict[str, str]) -> str:
     """A message's HTML with each inline image (`cid:` source, by content id) pointed at its
-    download, and its preview, from one parse of it (P4): it was parsed again for each image."""
+    download, from one parse of it (P4): it was parsed again for each image."""
 
     soup = BeautifulSoup(html_body, "html.parser")
-    if inline:
-        for img in soup.find_all("img", src=True):
-            cid = img["src"].removeprefix("cid:") if img["src"].startswith("cid:") else None
-            if cid and (url := inline.get(cid)):
-                img["data-cid"] = cid
-                img["src"] = url
-        html_body = str(soup)
-    strip_quote_trail(soup)
-    return html_body, text_of(soup) or convert_html_to_text(html_body)
+    for img in soup.find_all("img", src=True):
+        cid = img["src"].removeprefix("cid:") if img["src"].startswith("cid:") else None
+        if cid and (url := inline.get(cid)):
+            img["data-cid"] = cid
+            img["src"] = url
+    return str(soup)
 
 
 def _get_total_cache_key(account: str) -> str:
