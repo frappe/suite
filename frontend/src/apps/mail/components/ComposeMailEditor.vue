@@ -20,20 +20,22 @@
         <template v-if="!isMobile">
           <div class="max-h-[40vh] min-h-0 shrink-0 overflow-y-auto">
             <div
-              v-if="showsFromAndSubject"
+              v-if="showsFromAndSubject && (showsFrom || isInThread)"
               class="flex items-center gap-2 border-b px-4 py-2"
               :class="{ 'border-transparent': isDragging }"
             >
-              <span class="text-ink-gray-5 flex h-7 w-10 shrink-0 items-center text-base">
-                {{ __('From') }}
-              </span>
-              <Combobox
-                v-model="mail.from_email"
-                :options="identityOptions"
-                trigger="button"
-                variant="ghost"
-                class="-ml-[9px] min-w-0 max-w-full !text-ink-gray-8"
-              />
+              <template v-if="showsFrom">
+                <span class="text-ink-gray-5 flex h-7 w-10 shrink-0 items-center text-base">
+                  {{ __('From') }}
+                </span>
+                <Combobox
+                  v-model="mail.from_email"
+                  :options="identityOptions"
+                  trigger="button"
+                  variant="ghost"
+                  class="-ml-[9px] min-w-0 max-w-full !text-ink-gray-8"
+                />
+              </template>
               <Button
                 v-if="isInThread"
                 variant="ghost"
@@ -142,11 +144,8 @@
           class="flex flex-col gap-2.5 border-b px-3 py-2.5"
           :class="{ 'border-transparent': isDragging }"
         >
-          <div
-            v-if="!isInThread || !mailDetails?.type || isMobile"
-            class="flex justify-between gap-2"
-          >
-            <div class="flex items-center gap-2">
+          <div v-if="showsFrom || isInThread" class="flex justify-between gap-2">
+            <div v-if="showsFrom" class="flex items-center gap-2">
               <span class="text-ink-gray-4 text-sm">{{ __('From') }}</span>
               <Combobox
                 v-model="mail.from_email"
@@ -158,6 +157,7 @@
             <Button
               v-if="isInThread"
               variant="ghost"
+              class="ml-auto"
               :aria-label="__('Open in a window')"
               :disabled="isLoading"
               @click="popOut()"
@@ -465,6 +465,7 @@ onBeforeUnmount(() => {
 const {
   mail,
   identities,
+  showsFrom,
   isLoading,
   isRecipientsEmpty,
   moveRecipient,

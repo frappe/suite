@@ -146,10 +146,10 @@
             <slot name="badges" :is-hovered="isHovered" />
             <div
               v-if="accountLabel"
-              class="text-ink-blue-6 flex shrink-0 items-center gap-1 text-xs"
+              class="text-ink-gray-5 flex shrink-0 items-center gap-1 text-xs"
             >
               <span aria-hidden="true">·</span>
-              <span>{{ __('in {0}', [accountLabel]) }}</span>
+              <span>{{ accountLabel }}</span>
             </div>
           </div>
           <MailDate v-if="!isFullWidth" :datetime format="list" />

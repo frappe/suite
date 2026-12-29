@@ -107,7 +107,8 @@ vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
     inboxTabs: [],
     tabCounts: { data: [] },
     unifiedTabCounts: { data: [] },
-    accountShortNames: {},
+    accountAddress: () => undefined,
+    accountLabel: () => undefined,
     userResource: { data: { accounts: [{ id: 'acc' }, { id: 'b' }] } },
     refreshCounts: () => Promise.resolve(),
   })

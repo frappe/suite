@@ -57,10 +57,13 @@
             }"
             :style="quickDraft ? { paddingBottom: `${quickCover + 12}px` } : undefined"
           >
-            <div v-if="thread?.length && !isDraftAlone" class="max-sm:px-4 max-sm:pb-2 max-sm:pt-1">
+            <div
+              v-if="thread?.length && !isDraftAlone"
+              class="max-sm:px-4 max-sm:pb-2 max-sm:pt-1"
+              :class="hasStrip ? 'sm:pb-1' : 'sm:pb-2'"
+            >
               <h1
                 class="text-ink-gray-8 text-xl-semibold group/subject flex items-start gap-1 !leading-7"
-                :class="hasStrip ? 'sm:pb-1' : 'sm:pb-2'"
               >
                 <span
                   v-if="threadSubject"
@@ -83,6 +86,9 @@
                 </span>
                 <span v-else class="text-ink-gray-4 min-w-0 flex-1">{{ __('[No subject]') }}</span>
               </h1>
+              <p v-if="accountAddress" class="text-ink-gray-5 text-p-sm mt-0.5 break-words">
+                {{ accountAddress }}
+              </p>
               <div
                 v-if="isMobile && threadFolders.length"
                 class="mt-2 flex flex-wrap items-center gap-1.5"
@@ -940,6 +946,7 @@ const {
   swipe,
   beside,
   account,
+  accountAddress,
   landOn,
 } = defineProps<{
   mailbox: string
@@ -954,6 +961,7 @@ const {
   snoozedAt?: string | null
   returnedAt?: string | null
   account?: string
+  accountAddress?: string
   readonly?: boolean
   marksSeen?: boolean
   swipe?: ThreadSwipe

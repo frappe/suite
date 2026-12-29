@@ -234,7 +234,7 @@
                     :mail="row.thread"
                     :account-id="isAllAccountsSearch ? row.thread.account : undefined"
                     :account-label="
-                      isAllAccountsSearch ? shortAccountLabel(row.thread.account_name) : undefined
+                      isAllAccountsSearch ? store.accountLabel(row.thread.account_name) : undefined
                     "
                     :selectable="!isAllAccountsSearch"
                     :selection-mode="mobileSelectionMode"
@@ -330,6 +330,9 @@
           :threads="threadIDs"
           :threads-loading="listState === 'loading'"
           :listed="pane.row"
+          :account-address="
+            isAllAccountsSearch ? store.accountAddress(pane.row?.account_name) : undefined
+          "
           :land-on="mailbox === 'search' ? pane.row?.match_id : undefined"
           :can-go-next="canGoNext"
           :returned="!!pane.row?.returned"
@@ -848,9 +851,6 @@ const refillPending = ref(false)
 const mailboxObj = computed(() => mailboxes.data?.find((m) => m.id === mailbox))
 
 const isAllAccountsSearch = computed(() => mailbox === 'search' && route.query.all_accounts != null)
-
-const shortAccountLabel = (name?: string | null) =>
-  name ? (store.accountShortNames[name] ?? name) : undefined
 
 const { hasSearchQuery } = useMobileSearch()
 

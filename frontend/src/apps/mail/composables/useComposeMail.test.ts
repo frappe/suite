@@ -125,7 +125,9 @@ function compose({
   maxAttachmentSize,
   showSent,
   reloadMails = vi.fn(),
+  accounts = 1,
 }: {
+  accounts?: number
   signedInAs?: string
   host?: () => ComposerHost
   upload?: Upload
@@ -152,7 +154,13 @@ function compose({
       },
     }),
   )
-  app.provide('$user', { data: { name: signedInAs, max_attachment_size: maxAttachmentSize } })
+  app.provide('$user', {
+    data: {
+      name: signedInAs,
+      max_attachment_size: maxAttachmentSize,
+      accounts: Array.from({ length: accounts }, (_, i) => ({ id: `account-${i}` })),
+    },
+  })
   app.mount(document.createElement('div'))
   apps.push(app)
   return composer
@@ -184,6 +192,16 @@ describe('the From address', () => {
     await nextTick()
 
     expect(composer.mail.from_email).toBe('maya@example.com')
+  })
+
+  it('is offered only once there is a second address to send from', () => {
+    const composer = compose()
+    expect(composer.showsFrom.value).toBe(false)
+
+    scope.load([...mayaIdentities, { email: 'maya@brightwave.example', _name: 'Maya' }])
+    expect(composer.showsFrom.value).toBe(true)
+
+    expect(compose({ accounts: 2 }).showsFrom.value).toBe(true)
   })
 })
 

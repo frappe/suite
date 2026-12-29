@@ -75,7 +75,7 @@
             @focusin="onFocusIn"
           >
             <div class="flex flex-col divide-y border-b" @click.stop>
-              <div class="flex min-h-13 items-center gap-2 px-4 py-2">
+              <div v-if="showsFrom" class="flex min-h-13 items-center gap-2 px-4 py-2">
                 <span class="text-ink-gray-5 flex h-7 w-10 shrink-0 items-center text-base">{{
                   __('From')
                 }}</span>
@@ -357,6 +357,7 @@ let closedByComposer = false
 const {
   mail,
   identities,
+  showsFrom,
   isRecipientsEmpty,
   moveRecipient,
   saveDraft,

@@ -134,6 +134,9 @@ export const useComposeMail = (options: ComposeMailOptions) => {
   const { accountId: scopeAccountId, identities, mailboxIds } = scope
   const getIdentity = (email: string) =>
     identities.value.data?.find((identity: Identity) => identity.email === email)
+  const showsFrom = computed(
+    () => (user.data.accounts?.length ?? 0) > 1 || (identities.value.data?.length ?? 0) > 1,
+  )
   const accountPath = () => `/mail/account/${encodeURIComponent(scopeAccountId.value)}`
   const shownThread = () => options.shownThread?.() ?? route.params.threadID
   const viewSentAction = (threadID: string | null | undefined) => {
@@ -809,6 +812,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     scope,
     scopeAccountId,
     identities,
+    showsFrom,
     getIdentity,
     updateOriginalMail,
     onOpened,
