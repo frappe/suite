@@ -29,6 +29,11 @@ try:
 except ImportError:
     from frappe.auth import MAX_PASSWORD_SIZE
 
+try:
+    from frappe.utils.password import check_api_secret
+except ImportError:
+    check_api_secret = None
+
 REALM = "Frappe Drive"
 CRED_CACHE_TTL = 600
 LOCKOUT_KEY_NS = "webdav:"
@@ -151,6 +156,9 @@ def _api_key_user(api_key: str) -> frappe._dict | None:
 
 
 def _api_secret_valid(user: str, presented: str) -> bool:
+    """Frappe before frappe/frappe#50024 stores the secret encrypted, not hashed."""
+    if check_api_secret:
+        return check_api_secret(user, presented)
     stored = get_decrypted_password("User", user, fieldname="api_secret", raise_exception=False)
     return bool(stored) and hmac.compare_digest(presented.encode(), stored.encode())
 
