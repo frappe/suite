@@ -73,7 +73,7 @@
             @promote-to-cohost="targetAction('cohost', $event)"
             @approve-lobby-user="control('admit', $event)"
             @reject-lobby-user="control('deny', $event)"
-            @approve-all-lobby-users="admitAll"
+            @approve-all-lobby-users="control('admit_all')"
           />
         </template>
         <template #toolbar>
@@ -791,9 +791,6 @@ provide('hostControls', {
   muteParticipant: (id: string) => targetAction('mute', id),
   kickParticipant: (id: string, ban: boolean) => targetAction(ban ? 'ban' : 'remove', id),
 })
-async function admitAll(ids: string[]) {
-  for (const id of ids) await control('admit', id)
-}
 async function endForEveryone() {
   departureOpen.value = false
   if (

@@ -446,6 +446,9 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     if action == "admit":
         room.approve_join_request(target)
         return {"ok": True}
+    if action == "admit_all":
+        room.approve_all_join_requests()
+        return {"ok": True}
     if action == "deny":
         room.reject_join_request(target)
         return {"ok": True}
