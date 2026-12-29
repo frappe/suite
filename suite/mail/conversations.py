@@ -36,7 +36,6 @@ from jmap.chunking import ChunkedHandle
 
 from suite.mail import classification, kept_queries
 from suite.mail.doctype.mail_message.mail_message import (
-    PREVIEW_MAX_LENGTH,
     format_attachment_parts,
     mutable_fields,
     recipients_of,
@@ -440,7 +439,7 @@ def _read_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
         parts = {email["id"]: email.get("attachments") or [] for email in _items(structure)}
     return {
         email["id"]: Snippet(
-            preview=clean_text(email.get("preview") or "")[:PREVIEW_MAX_LENGTH],
+            preview=clean_text(email.get("preview") or ""),
             recipients=recipients_of(email),
             attachments=format_attachment_parts(account, parts.get(email["id"], [])),
         )

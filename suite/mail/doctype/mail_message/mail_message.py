@@ -71,8 +71,6 @@ from suite.utils.dt import get_utc_now
 from suite.utils.lock import acquire_lock, release_lock
 from suite.utils.validation import JSONList
 
-PREVIEW_MAX_LENGTH = 256
-
 EMAIL_PROPERTIES = [
     "id",
     "blobId",
@@ -1633,7 +1631,7 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
     inline = {a["cid"]: a["url"] for a in formatted_message["attachments"] if a["cid"] and a.get("url")}
     if inline and (html_body := formatted_message["html_body"]):
         formatted_message["html_body"] = with_inline_images(html_body, inline)
-    formatted_message["preview"] = clean_text(message.get("preview") or "")[:PREVIEW_MAX_LENGTH]
+    formatted_message["preview"] = clean_text(message.get("preview") or "")
 
     formatted_message.update(mutable_fields(account, mailbox_map, message["keywords"], message["mailboxIds"]))
 

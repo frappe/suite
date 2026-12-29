@@ -112,19 +112,20 @@ class ListReads(FixtureTestCase):
         read_whole = [get["ids"] for get in gets if get.get("properties") == ["id", "attachments"]]
         self.assertEqual(read_whole, [["s232"]])
 
-    def test_a_row_and_its_opened_message_both_say_the_servers_preview(self):
+    def test_a_row_and_its_opened_message_both_say_the_servers_whole_preview(self):
+        servers_preview = "Product updateWe shipped three things" + ", and more" * 30
         latest = self.server.emails["s232"]
         latest.html = "<h1>Product update</h1><p>We shipped three things</p>"
-        latest.preview = "Product updateWe shipped three things"
+        latest.preview = servers_preview
 
         first = next(row for row in self.rows(limit=26) if row["thread_id"] == "S23")
         opened = mail_api.open_conversation(ACCOUNT, "S23", view="inbox")
         again = next(row for row in self.rows(limit=26) if row["thread_id"] == "S23")
 
         message = next(message for message in opened["messages"] if message["id"] == "s232")
-        self.assertEqual(first["preview"], "Product updateWe shipped three things")
-        self.assertEqual(message["preview"], "Product updateWe shipped three things")
-        self.assertEqual(again["preview"], "Product updateWe shipped three things")
+        self.assertEqual(first["preview"], servers_preview)
+        self.assertEqual(message["preview"], servers_preview)
+        self.assertEqual(again["preview"], servers_preview)
 
     def test_a_row_stays_small_however_long_its_conversation(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
