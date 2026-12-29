@@ -14,41 +14,49 @@ The recorder browser owns recorded Shared Stage policy: the SFU supplies an auth
 - Unknown or invalid recorder projection data fails closed into a Recording Interruption and fresh snapshot recovery within the existing deadline.
 - Most tests drive snapshots, ordered events, synthetic media, and capture handshakes through the projection Module's Interface. One real SFU-to-browser-to-FFmpeg test decodes representative video frames and audio to verify the complete path.
 
-## Shared conversational ranking
+## Conversational ranking
 
-The SFU owns the room's versioned conversational ranking, including sustained
-activity and recent speaker turns. Human endpoints receive it on join/rejoin and
-as full versioned updates; the recorder receives the same state in its safe
-snapshot and ordered projection. The browser still owns layout: it projects this
-room ranking through viewport capacity, the local self tile, and personal pins.
-This removes independent browser history from default membership and order
-without moving viewport or recording-readiness policy into the SFU.
+Each browser ranks its own call: sustained speakers, then raised hands (earliest
+first), then people who spoke in the last two minutes, then cameras, then everyone
+else in arrival order. Speech counts after a second of actual sound, so a cough
+does not. Two people may see different orders; since ADR 0020 no server owns one.
 
-### Stable presentation slots
+### Stable seats
 
-Conversational priority selects each capacity's participant set; it does not
-specify tile positions. The SFU snapshots a presentation order for each supported
-ranked prefix (1–16 tiles). Retained members keep their slots and entrants fill
-vacancies. Equal-priority joins follow room arrival order, so a new identifier
-cannot evict an incumbent merely by sorting earlier. Departures that reduce the
-population move tail survivors only when needed to fill a hole.
+Ranking decides who has a tile, not where it is; raised hands are the one
+exception, below. A browser keeps one order for
+the whole call, shared by the gallery, the strip and every stage size. Separate
+orders per size drifted apart, so a departure, a pin or the side panel reshuffled
+everyone.
 
-The SFU also maintains these orders after each human endpoint's self exclusion,
-and sends only that endpoint's projection on join and updates. This prevents local
-speaking priority from changing remote slots. Endpoints project the received
-orders through screen tiles and capacity. Unpinned defaults have no browser
-presentation history; fresh join/reconnect snapshots reproduce the room's current
-presentation.
+A tile changes hands only for a reason. A hidden speaker takes the lowest-ranked
+seat not held by another speaker; a newly raised hand takes one from someone who is
+neither speaking nor raising a hand; a camera that turns on takes one only from a
+person with their camera off who has not spoken in the last two minutes. Losing
+rank is not a reason: silence, a lowered hand or a camera turned off costs nobody their tile.
+The entrant takes the exact place of the person who leaves it. A hand that has had
+its seat does not reclaim it, otherwise it would alternate with a speaker on a phone.
 
-Pinned layouts keep their panels in pin order, in the rows and columns that show
-the largest 16:9 picture. Their unpinned strip
-starts from the shared presentation, then retains local slots while pin settings,
-viewport capacity and screen layout are unchanged. Selection still follows shared
-priority; entrants fill vacancies. Interior vacancies remain empty when no
-replacement is available, so survivors do not move. The overflow tile reserves
-a vacancy when first needed and retains it through selection changes. Only the current personal layout is
-retained, without server histories for pin combinations. Pin/unpin, viewport and
-screen-layout changes may reset these slots. Sidebar column count is set by
-viewport capacity when the layout session starts. A join that overflows a
+Raised hands are shown first, earliest leading, so they are easy to find and form a
+queue. The others keep their order behind them. This changes only what is shown:
+everyone's place is kept, and lowering a hand returns that person to theirs.
+
+A departure is filled by the next hidden person, or by the last tile when nobody is
+hidden. When the stage shrinks, the lowest-ranked people step out and return to
+their places when it grows. A pinned person keeps their place for when they are
+unpinned.
+
+One calculation places every tile from the size of the stage, not the window:
+gallery, pins and strip alike. Tiles take the rows and columns that show the
+largest 16:9 picture. The strip sits beside a wide stage and below a tall one,
+and nothing is placed outside the stage. CSS animates tiles between positions;
+a tile's place in the page stays fixed, because moving a video element cancels
+its animation and interrupts playback. A gradual resize that rearranges
+nothing is followed without animation. The side panel takes its width at once, so
+tiles make one move instead of chasing a moving edge.
+
+Pinned layouts keep their panels in pin order. The newest pinned share or document takes the
+main area alone; other pins then lead the strip, shares first. Strip column count is set by
+stage capacity when the layout session starts. A join that overflows a
 one-column strip widens it once to two columns, resetting its slots; departures
 never narrow it, so the pinned panel resizes at most once per session.

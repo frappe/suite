@@ -1,37 +1,15 @@
 <template>
   <div
     ref="container"
-    class="flex-1 min-h-0"
+    class="relative isolate min-h-0 flex-1"
     data-testid="meeting-layout"
-    :class="[
-      mode === 'sidebar'
-        ? 'relative flex flex-col md:flex-row overflow-hidden rounded-6'
-        : 'relative h-full rounded-6 overflow-hidden',
-      !interactive ? 'pointer-events-none' : '',
-    ]"
+    :class="{ 'pointer-events-none': !interactive }"
   >
-    <div
-      v-if="mode === 'sidebar' && pinnedTiles.length > 0"
-      ref="pinnedArea"
-      class="min-h-0 min-w-0 flex-1 pointer-events-none"
-    />
-
     <TransitionGroup
       name="tile"
       tag="div"
-      class="gap-2"
-      :class="[
-        mode === 'sidebar' && isMobile
-          ? 'flex shrink-0 h-[120px] max-h-[120px] mt-3 overflow-x-auto overflow-y-hidden'
-          : mode === 'sidebar'
-            ? 'grid auto-rows-fr md:auto-rows-[calc((100%-1.5rem)/4)] content-start mt-3 md:mt-0 md:ml-3 overflow-hidden'
-            : 'flex h-full flex-wrap justify-center content-start overflow-hidden',
-        mode === 'sidebar' && !isMobile ? (gridColumns === 2 ? 'w-72' : 'w-64') : '',
-      ]"
-      :style="{
-        gridTemplateColumns:
-          mode === 'sidebar' ? `repeat(${gridColumns}, minmax(0, 1fr))` : undefined,
-      }"
+      class="stage-tiles absolute inset-0"
+      :class="{ 'is-following': isFollowing }"
     >
       <ParticipantTile
         v-if="showLocalTile"
@@ -47,29 +25,21 @@
         :show-raised-hand="showActivity"
         :show-network-state="!!stage.localNetworkQuality"
         :audio-stream="stage.audioStream(localParticipant.user_id)"
-        :style="tileStyle"
+        :style="tileStyle(LOCAL_KEY)"
       />
 
       <ContentShareTile
         v-if="contentShared"
         :key="`content-${contentShared.name}`"
         :share="contentShared"
-        :pinned="isPinnedContent"
+        :pinned="grid.isOnStage('content', contentShared.name)"
         :interactive="interactive"
-        :class="isPinnedContent ? 'pinned-tile' : undefined"
-        :style="isPinnedContent ? pinnedTileStyles[`content-${contentShared.name}`] : tileStyle"
+        :style="tileStyle(tileKey('content', contentShared.name))"
       />
       <ParticipantTile
         v-for="shareTile in allScreenShareTiles"
         :key="shareTile.pinId"
         v-bind="getScreenShareTileBindings(shareTile)"
-      />
-
-      <div
-        v-for="slot in vacantStripSlots"
-        :key="`vacant-${slot}`"
-        aria-hidden="true"
-        :style="{ ...tileStyle, order: slot + 1 }"
       />
 
       <template
@@ -89,14 +59,14 @@
         :tooltip="hiddenParticipantsTooltip"
         :participants="displayParticipants.hidden"
         :size="mode === 'sidebar' ? 'xl' : '2xl'"
-        :style="{ ...tileStyle, order: overflowSlotIndex + 1 }"
+        :style="tileStyle(OVERFLOW_KEY)"
         @click="interactive && emit('open-people-panel')"
       />
     </TransitionGroup>
 
     <FloatingReactions
       v-if="showActivity"
-      class="!z-[60]"
+      class="!z-[60] overflow-hidden"
       :reactions="floatingReactions"
       :container-ref="container || undefined"
     />
@@ -105,16 +75,17 @@
 
 <script setup lang="ts">
 import { useElementSize, useEventListener } from '@vueuse/core'
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type StyleValue } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import { pinnedTileBoxes } from '../composables/pinnedTileBoxes'
+import { arrangeStage, stageShape } from '../composables/stageBoxes'
 import { useContentShare } from '../composables/useContentShare'
+import { arrangePins, type PinnedTile } from '../composables/useGridLayout'
 import { useLayout } from '../composables/useLayout'
 import { useMeetingStage } from '../composables/useMeetingStage'
-import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import { useScreenShareTiles, type ScreenShareTile } from '../composables/useScreenShareTiles'
+import { useStageMotion } from '../composables/useStageMotion'
 import type { Participant } from '../types'
 import { getInitials } from '../utils/text'
 import ContentShareTile from './ContentShareTile.vue'
@@ -145,9 +116,11 @@ const { grid } = stage
 const getParticipantName = (id: string) => stage.participants.value[id]?.user_name ?? 'Unknown'
 
 const container = ref<HTMLElement | null>(null)
-const { width: pinnedAreaWidth, height: pinnedAreaHeight } = useElementSize(
-  useTemplateRef<HTMLElement>('pinnedArea'),
-)
+const { width: stageWidth, height: stageHeight } = useElementSize(container)
+
+const LOCAL_KEY = 'local'
+const OVERFLOW_KEY = 'overflow'
+const tileKey = (type: PinnedTile['type'], id: string) => `${type}-${id}`
 
 const videoRefHandlers = new Map<string, (el: unknown) => void>()
 const getRemoteVideoRef = (participantId: string): ((el: unknown) => void) => {
@@ -222,7 +195,7 @@ const { screenShareTiles: allScreenShareTiles } = useScreenShareTiles({
 })
 
 const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
-  const isPinned = isPinnedScreenShare(shareTile.pinId)
+  const isPinned = grid.isOnStage('screenshare', shareTile.pinId)
   const wrappedVideoRef = (el: unknown) => {
     stage.video.screen(shareTile.consumerId, el instanceof HTMLVideoElement ? el : null)
   }
@@ -234,8 +207,7 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
     isVideoEnabled: true,
     isAudioEnabled: false,
     videoRef: wrappedVideoRef,
-    class: isPinned ? 'pinned-tile' : undefined,
-    style: isPinned ? pinnedTileStyles.value[`screenshare-${shareTile.pinId}`] : tileStyle.value,
+    style: tileStyle(tileKey('screenshare', shareTile.pinId)),
     pinType: 'screenshare' as const,
     pinId: shareTile.pinId,
     videoBackgroundClass: isPinned ? 'bg-gray-900' : undefined,
@@ -249,17 +221,11 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
   }
 }
 
-const getParticipantTileBindings = (
-  participant: Participant & { isVisible: boolean; slotIndex: number },
-) => {
+const getParticipantTileBindings = (participant: Participant & { isVisible: boolean }) => {
   const isPinned = isPinnedParticipant(participant.user_id)
   const isVisible = participant.isVisible || isPinned
 
   return {
-    class: {
-      'hidden-tile': !isVisible,
-      'pinned-tile': isPinned,
-    },
     participant,
     inert: !isVisible && fullscreenCameraId.value !== participant.user_id,
     isLocal: false,
@@ -274,11 +240,7 @@ const getParticipantTileBindings = (
     showNetworkState: false,
     audioStream: stage.audioStream(participant.user_id),
     showPinButton: interactive.value,
-    style: isPinned
-      ? pinnedTileStyles.value[`participant-${participant.user_id}`]
-      : participant.isVisible
-        ? { ...tileStyle.value, order: participant.slotIndex + 1 }
-        : undefined,
+    style: tileStyle(tileKey('participant', participant.user_id)),
   }
 }
 
@@ -310,40 +272,33 @@ const extraTileCount = computed(
     (contentShared.value && !isPinnedContent.value ? 1 : 0),
 )
 
-const { isMobile } = useResponsiveGrid()
-
 const {
   mode,
-  gridColumns,
+  stripColumns,
+  stripPinSpan,
   displayParticipants,
   allParticipants,
-  visibleTileCount,
-  vacantStripSlots,
-  overflowSlotIndex,
   hiddenParticipantsTooltip,
 } = useLayout(
   participants,
   pinnedTiles,
-  {
-    raisedHands: computed(() => stage.activity?.raisedHands.value ?? {}),
-    activeSpeakerIds,
-    sharedStageParticipantIds: computed(() => stage.sharedStage?.value?.participantIds ?? []),
-    sharedStagePresentationOrders: computed(
-      () => stage.sharedStage?.value?.presentationOrders ?? {},
-    ),
-    stableSpeakerIds: activeSpeakerIds,
-  },
+  computed(() => stage.standings?.value ?? []),
   extraTileCount,
-  { localTileCount: props.showLocalTile ? 1 : 0 },
+  {
+    localTileCount: props.showLocalTile ? 1 : 0,
+    shape: computed(() => stageShape({ width: stageWidth.value, height: stageHeight.value })),
+  },
 )
 
 const renderedParticipants = computed(() =>
-  allParticipants.value.filter(
-    (participant) =>
-      participant.isVisible ||
-      isPinnedParticipant(participant.user_id) ||
-      fullscreenCameraId.value === participant.user_id,
-  ),
+  allParticipants.value
+    .filter(
+      (participant) =>
+        participant.isVisible ||
+        isPinnedParticipant(participant.user_id) ||
+        fullscreenCameraId.value === participant.user_id,
+    )
+    .sort((a, b) => (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0)),
 )
 
 watch(
@@ -358,49 +313,52 @@ watch(
 
 onBeforeUnmount(() => stage.setVisibleParticipants([]))
 
-const tileStyle = computed(() => {
-  if (mode.value === 'sidebar') {
-    if (!isMobile.value) return undefined
-
-    return {
-      flex: '0 0 calc((100% - 1rem) / 3)',
-      height: '100%',
-      minWidth: '0',
-      minHeight: '0',
-    }
+const arrangement = computed(() => {
+  const pins = arrangePins(pinnedTiles.value)
+  const others = [
+    ...(showLocalTile.value ? [LOCAL_KEY] : []),
+    ...(contentShared.value && !isPinnedContent.value
+      ? [tileKey('content', contentShared.value.name)]
+      : []),
+    ...allScreenShareTiles.value
+      .filter((tile) => !isPinnedScreenShare(tile.pinId))
+      .map((tile) => tileKey('screenshare', tile.pinId)),
+    ...displayParticipants.value.list
+      .filter(({ user_id }) => !isPinnedParticipant(user_id))
+      .map(({ user_id }) => tileKey('participant', user_id)),
+    ...(displayParticipants.value.extra > 0 ? [OVERFLOW_KEY] : []),
+  ]
+  const area = { width: stageWidth.value, height: stageHeight.value }
+  if (mode.value === 'grid') {
+    return arrangeStage(area, { main: others, strip: [], stripColumns: 1 })
   }
-
-  const gap = '0.5rem'
-  const columns = gridColumns.value
-  const rows = Math.ceil(visibleTileCount.value / columns) || 1
-  return {
-    width: `calc((100% - ${columns - 1} * ${gap}) / ${columns})`,
-    height: `calc((100% - ${rows - 1} * ${gap}) / ${rows})`,
-    minWidth: '0',
-    minHeight: '0',
-  }
+  return arrangeStage(area, {
+    main: pins.stage.map(({ type, id }) => tileKey(type, id)),
+    strip: [
+      ...pins.strip.map(({ type, id }) => ({ key: tileKey(type, id), span: stripPinSpan.value })),
+      ...others.map((key) => ({ key, span: 1 })),
+    ],
+    stripColumns: stripColumns.value,
+  })
 })
 
-const pinnedTileStyles = computed(() => {
-  const boxes = pinnedTileBoxes(pinnedTiles.value.length, {
-    width: pinnedAreaWidth.value,
-    height: pinnedAreaHeight.value,
-  })
-  return Object.fromEntries(
-    boxes.map(({ left, top, width, height }, index) => {
-      const { type, id } = pinnedTiles.value[index]
-      return [
-        `${type}-${id}`,
-        {
-          position: 'absolute' as const,
-          left: `${left}px`,
-          top: `${top}px`,
-          width: `${width}px`,
-          height: `${height}px`,
-        },
-      ]
-    }),
-  )
+const tileStyle = (key: string): StyleValue => {
+  const box = arrangement.value.boxes.get(key)
+  if (!box) return { visibility: 'hidden' }
+  const isPinned = pinnedTiles.value.some((tile) => tileKey(tile.type, tile.id) === key)
+  return {
+    translate: `${box.left}px ${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    zIndex: isPinned ? 1 : 0,
+    '--lower-after': isPinned ? '0s' : undefined,
+  }
+}
+
+const { isFollowing } = useStageMotion({
+  width: stageWidth,
+  height: stageHeight,
+  signature: computed(() => arrangement.value.signature),
 })
 
 const floatingReactions = computed(() => {
@@ -463,41 +421,58 @@ const floatingReactions = computed(() => {
 </script>
 
 <style scoped>
-.pinned-tile {
-  border-radius: 0.5rem;
-  overflow: hidden;
-  pointer-events: auto;
-  will-change: transform, top, left, width, height;
-  backface-visibility: hidden;
+.stage-tiles {
+  --arrange-time: 420ms;
+  --arrange: var(--arrange-time) cubic-bezier(0.4, 0, 0.1, 1);
 }
 
-.hidden-tile {
+.stage-tiles > :deep(*) {
   position: absolute;
+  top: 0;
+  left: 0;
+  contain: layout paint;
+  transition:
+    translate var(--arrange),
+    width var(--arrange),
+    height var(--arrange),
+    z-index 0s var(--lower-after, var(--arrange-time)),
+    scale 200ms ease-out 60ms,
+    opacity 200ms ease-out 60ms;
+}
+
+.stage-tiles > :deep([data-content-share]) {
+  transition:
+    translate var(--arrange),
+    z-index 0s var(--lower-after, var(--arrange-time)),
+    scale 200ms ease-out 60ms,
+    opacity 200ms ease-out 60ms;
+}
+
+.stage-tiles.is-following > :deep(*) {
+  transition:
+    scale 200ms ease-out,
+    opacity 200ms ease-out;
+}
+
+.stage-tiles > :deep(.tile-enter-from),
+.stage-tiles > :deep(.tile-leave-to) {
   opacity: 0;
+  scale: 0.92;
+}
+
+.stage-tiles > :deep(.tile-leave-active) {
   pointer-events: none;
-  transform: scale(0);
-  bottom: 0;
-  right: 0;
-  z-index: 0;
+  transition:
+    scale 100ms ease-out,
+    opacity 100ms ease-out;
 }
 
-.tile-enter-from,
-.tile-leave-to {
-  opacity: 0;
-  transform: scale(0.85);
-}
-
-.tile-enter-active,
-.tile-leave-active {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.tile-move {
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.tile-leave-active {
-  position: absolute;
-  z-index: 0;
+@media (prefers-reduced-motion: reduce) {
+  .stage-tiles > :deep(*),
+  .stage-tiles > :deep([data-content-share]),
+  .stage-tiles.is-following > :deep(*),
+  .stage-tiles > :deep(.tile-leave-active) {
+    transition: none;
+  }
 }
 </style>

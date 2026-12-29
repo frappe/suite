@@ -11,6 +11,7 @@ const rows = ref([
 ])
 const grid = {
   pinnedTiles: ref([{ type: 'participant', id: 'pinned' }]),
+  isOnStage: (_type: string, id: string) => id === 'pinned',
   displayScreenShares: ref([]),
 }
 const participants = Object.fromEntries(rows.value.map((p) => [p.user_id, p]))
@@ -18,10 +19,7 @@ vi.mock('../composables/useLayout', () => ({
   useLayout: () => ({
     allParticipants: rows,
     mode: ref('grid'),
-    gridColumns: ref(2),
-    displayParticipants: ref({ extra: 0, hidden: [] }),
-    visibleTileCount: ref(1),
-    vacantStripSlots: ref([]),
+    displayParticipants: ref({ list: [], extra: 0, hidden: [] }),
   }),
 }))
 vi.mock('../composables/useMeetingStage', () => ({
@@ -63,6 +61,26 @@ it('mounts only the tiles on screen, pinned or in fullscreen', async () => {
     expect(tile('visible')).toBe(visible)
   } finally {
     Reflect.deleteProperty(document, 'fullscreenElement')
+    app.unmount()
+  }
+})
+
+it('leaves tiles where they are in the page when pinning reorders them', async () => {
+  rows.value = [
+    { user_id: 'asha', isVisible: true },
+    { user_id: 'ben', isVisible: true },
+  ]
+  const root = document.createElement('div')
+  const app = createApp(MeetingLayout, { showLocalTile: false })
+  app.mount(root)
+  try {
+    const tiles = () => [...root.querySelectorAll('[data-tile-id]')]
+    const before = tiles()
+    rows.value = [rows.value[1], rows.value[0]]
+    await nextTick()
+    expect(before).toHaveLength(2)
+    expect(tiles().every((tile, index) => tile === before[index])).toBe(true)
+  } finally {
     app.unmount()
   }
 })

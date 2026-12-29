@@ -22,6 +22,8 @@ describe('useScreenShareTiles', () => {
         pinTile,
         unpinTile,
         unpinAll: vi.fn(),
+        isOnStage: () => true,
+        spotlight: vi.fn(),
       },
       getParticipantName: () => 'Alice',
     })
@@ -77,6 +79,8 @@ describe('useScreenShareTiles', () => {
         pinTile: vi.fn(),
         unpinTile: vi.fn(),
         unpinAll: vi.fn(),
+        isOnStage: () => true,
+        spotlight: vi.fn(),
       },
       getParticipantName: (id) => (id === 'user-2' ? 'Leo Park' : 'Maya Chen'),
     })

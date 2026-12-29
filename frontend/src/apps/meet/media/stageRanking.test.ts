@@ -1,24 +1,23 @@
 import { expect, it, vi } from 'vitest'
 
-import type { SharedStageState } from '../types'
-import { StageRanking } from './stageRanking'
+import { StageRanking, type StageStanding } from './stageRanking'
 
-it('swaps one slot for a sustained speaker and moves no one else', () => {
-  vi.useFakeTimers()
-  let state!: SharedStageState
-  const ranking = new StageRanking((next) => (state = next))
+it('counts a second of speech across short pauses and keeps the speaker through them', () => {
+  vi.useFakeTimers({ now: 1_000_000 })
+  let standings: StageStanding[] = []
+  const ranking = new StageRanking((next) => (standings = next))
+  const tick = (heard: boolean) => {
+    ranking.hear(heard ? ['a'] : [])
+    vi.advanceTimersByTime(250)
+    return standings[0].speaking
+  }
   try {
-    ranking.inventory(
-      ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, video: id !== 'e' })),
-      {},
-    )
-    const everyone = state.presentationOrders![5]
-    ranking.activity(['e'])
-    vi.advanceTimersByTime(1000)
-    expect(state.presentationOrders![5]).toEqual(everyone)
-    expect(state.presentationOrders![4]).toEqual(['a', 'b', 'c', 'e'])
+    ranking.inventory([{ id: 'a', video: true }], {})
+    expect([true, true, false, false, true, true].map(tick)).not.toContain(true)
+    expect(tick(true)).toBe(true)
+    expect([false, false, false].map(tick)).toEqual([true, true, true])
+    expect(tick(false)).toBe(false)
   } finally {
-    ranking.close()
     vi.useRealTimers()
   }
 })

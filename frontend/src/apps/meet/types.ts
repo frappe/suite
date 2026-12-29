@@ -26,16 +26,6 @@ export interface ChatQuote {
   fromName: string
 }
 
-export interface SharedStageState {
-  epoch: string
-  protocolVersion: 1
-  version: number
-  participantIds: string[]
-  activeSpeakerIds: string[]
-  presentationOrders?: Record<string, string[]>
-  excludedParticipantId?: string
-}
-
 export function isUnknownRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

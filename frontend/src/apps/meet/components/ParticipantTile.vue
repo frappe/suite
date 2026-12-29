@@ -197,6 +197,7 @@ import { computed, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { useMeetingStage } from '../composables/useMeetingStage'
+import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import { useTileZoom } from '../composables/useTileZoom'
 import { defaultVideoFit, type VideoFit } from '../data/mediaPreferences'
 import type { Participant } from '../types'
@@ -354,6 +355,18 @@ const tileActions = computed(() => {
       },
     })
   }
+  if (
+    props.pinType === 'screenshare' &&
+    isPinned.value &&
+    canShowPinButton.value &&
+    !grid?.isOnStage('screenshare', tileId.value)
+  ) {
+    actions.push({
+      label: __('Show in main area'),
+      icon: 'lucide-maximize-2',
+      onClick: () => grid?.spotlight('screenshare', tileId.value),
+    })
+  }
   if (isPinned.value && canShowPinButton.value && (grid?.pinnedTiles.value.length ?? 0) > 1) {
     actions.push({
       label: __('Unpin all'),
@@ -366,6 +379,7 @@ const tileActions = computed(() => {
 
 const stage = useMeetingStage()
 const grid = stage?.grid
+const { maxPinnedPeople } = useResponsiveGrid()
 const isCurrentUserHost = inject<Ref<boolean> | ComputedRef<boolean>>(
   'isCurrentUserHost',
   ref(false),
@@ -381,7 +395,7 @@ const showBlur = ref(props.participant.isLocalScreenShare)
 const isTileHovered = ref(false)
 
 const showScreenShareCopy = computed(() => {
-  return !grid?.pinnedTiles.value.length || isPinned.value
+  return !grid?.pinnedTiles.value.length || grid.isOnStage(props.pinType, tileId.value)
 })
 
 const resolvedDisplayName = computed(() => {
@@ -424,6 +438,15 @@ const togglePin = () => {
   if (!tileId.value || !grid) return
   if (isPinned.value) {
     grid.unpinTile(props.pinType, tileId.value)
+  } else if (props.pinType === 'screenshare') {
+    grid.spotlight('screenshare', tileId.value)
+  } else if (
+    grid.pinnedTiles.value.filter((tile) => tile.type === 'participant').length >=
+    maxPinnedPeople.value
+  ) {
+    toast.info(
+      __('You can pin up to {0} people. Unpin someone to pin another.', [maxPinnedPeople.value]),
+    )
   } else {
     grid.pinTile(props.pinType, tileId.value)
   }
@@ -509,7 +532,11 @@ watch(
   width: 100% !important;
   height: 100% !important;
   transform: none !important;
+  translate: none !important;
+  scale: none !important;
+  transition: none !important;
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   border-radius: 0;
   background: black;
@@ -521,6 +548,9 @@ watch(
 
 .participant-tile:fullscreen > :not(video, .exit-tile-fullscreen) {
   display: none;
+}
+.participant-avatar {
+  transition: transform 200ms ease-out;
 }
 @container meet-tile (min-width: 480px) {
   .participant-avatar {

@@ -24,9 +24,9 @@
         v-if="interactive && !isPinned"
         size="sm"
         variant="ghost"
-        icon="lucide-pin"
-        :tooltip="__('Pin document')"
-        :aria-label="__('Pin document')"
+        :icon="isInStrip ? 'lucide-maximize-2' : 'lucide-pin'"
+        :tooltip="isInStrip ? __('Show in main area') : __('Pin document')"
+        :aria-label="isInStrip ? __('Show in main area') : __('Pin document')"
         @click="togglePin"
       />
       <template v-if="isPinned && interactive">
@@ -204,10 +204,13 @@ watch(followablePeers, (peers) => {
 const followedPeer = computed(() =>
   followablePeers.value.find((peer) => peer.id === followedUser.value),
 )
-const isPinned = computed(() =>
-  grid
-    ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
-    : props.pinned,
+const isPinned = computed(() => (grid ? grid.isOnStage('content', props.share.name) : props.pinned))
+const isInStrip = computed(
+  () =>
+    !isPinned.value &&
+    !!grid?.pinnedTiles.value.some(
+      (tile) => tile.type === 'content' && tile.id === props.share.name,
+    ),
 )
 function avatarOf(peer: FollowablePeer) {
   return () => h(MeetAvatar, { image: peer.avatar, label: peer.name, size: 'xs' })
@@ -337,7 +340,7 @@ function togglePin() {
   if (isPinned.value) {
     leaveFullscreen()
     grid.unpinTile('content', props.share.name)
-  } else grid.pinTile('content', props.share.name)
+  } else grid.spotlight('content', props.share.name)
 }
 
 watch(

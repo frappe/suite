@@ -1,4 +1,5 @@
 import { fromPartial } from '@total-typescript/shoehorn'
+import { toast } from 'frappe-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, ref } from 'vue'
 
@@ -12,6 +13,7 @@ vi.mock('frappe-ui', async (importOriginal) => {
   const { defineComponent, h } = await import('vue')
   return {
     ...original,
+    toast: { info: vi.fn() },
     Dropdown: defineComponent({
       props: {
         open: Boolean,
@@ -140,6 +142,27 @@ describe('Participant tile', () => {
     await nextTick()
     unpinAll()?.click()
     expect(grid.pinnedTiles.value).toEqual([])
+  })
+
+  it('refuses to pin more people than fit, but always shows a share', async () => {
+    const grid = createGridLayout()
+    for (const id of ['bob', 'chen', 'dia', 'eli']) grid.pinTile('participant', id)
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    cleanups.push(() => vi.unstubAllGlobals())
+    const pin = (root: ParentNode) => tileElement(root, 'button').click()
+
+    pin(mountTile({ grid }).root)
+    expect(grid.pinnedTiles.value).toHaveLength(4)
+    expect(toast.info).toHaveBeenCalledWith(
+      'You can pin up to 4 people. Unpin someone to pin another.',
+    )
+
+    pin(mountTile({ grid, screenShare: true }).root)
+    expect(grid.isOnStage('screenshare', 'alice')).toBe(true)
   })
 
   it('folds host controls into the menu on a phone-sized tile', async () => {

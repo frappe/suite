@@ -41,7 +41,8 @@ caret in Writer.
   can change during the share.
 - A call has at most one Content Share, as with the auto-pinned screen share
   today. Starting one while another is active asks to replace it. A screen share
-  and a Content Share may coexist; both are tiles and the newest auto-pins.
+  and a Content Share may coexist; both auto-pin, the newest takes the main area
+  and the other moves to the top of the participant strip, with a control to swap.
 - The Sharer, a host or a co-host can stop it. It also stops when the Sharer
   leaves the call or the call ends. A Sharer's reconnect within the existing
   grace window does not stop it.

@@ -251,6 +251,24 @@ describe('MeetingPictureInPicture browser behavior', () => {
       screen,
     ])
 
+    test.participantStore.participants.earlier = {
+      user_name: 'Earlier',
+      video_enabled: false,
+      audio_enabled: false,
+    }
+    test.mediaState.screenShareStreams.earlier = new TestStream([track('screen')])
+    test.displayScreenShares.value = [
+      { source: 'remote', participantId: 'earlier' },
+      { source: 'remote', participantId: 'presenter' },
+    ]
+    test.pinnedTiles.value = [
+      { type: 'participant', id: 'remote' },
+      { type: 'screenshare', id: 'earlier' },
+      { type: 'screenshare', id: 'presenter' },
+    ]
+    await refresh()
+    expect(shareLabel()).toBe('Presenter’s screen')
+
     test.displayScreenShares.value = []
     await refresh()
     expect(shareLabel()).toBeUndefined()
