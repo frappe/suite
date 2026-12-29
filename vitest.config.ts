@@ -19,6 +19,7 @@ const UNIFIED_NATIVE_THREADS = [
   'src/composition/routes.test.ts',
   'src/composition/notifications/NotificationsBell.test.ts',
   'src/shell/GuestSurface.test.ts',
+  'src/shell/accountMenu.test.ts',
   'src/apps/sheets/surface/SheetsSurface.versions.test.ts',
   'src/apps/sheets/surface/recovery.test.ts',
   'src/apps/writer/surface/writer-surface-freeze.test.ts',

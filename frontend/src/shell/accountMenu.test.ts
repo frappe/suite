@@ -9,19 +9,47 @@ import { settingsTab, showSettings } from '@/platform/settings'
 import { shellShortcutsOpen } from '@/platform/shortcuts'
 import { accountSheetAreas, useAccountMenu } from '@/shell/accountMenu'
 
-vi.mock('frappe-ui', () => ({ ItemListRow: {}, KeyboardShortcut: {} }))
+vi.mock('frappe-ui', () => ({ Avatar: {}, ItemListRow: {}, KeyboardShortcut: {} }))
 
-const capabilities = ref({ jmap: true, systemManager: false })
+const capabilities = ref({ jmap: true, systemManager: false, multipleAccounts: false })
+const switchAccount = vi.fn(async () => {})
+const beginAddAccount = vi.fn(async () => {})
 vi.mock('@/platform/session', () => ({
   useSession: () =>
     fromPartial<Session>({
       user: ref({ id: 'maya@northwind.test', fullName: 'Maya Chen', avatar: null }),
       capabilities,
+      switchAccount,
+      beginAddAccount,
     }),
 }))
 
 const account = vi.hoisted(() => ({ data: { security_enrollment_deadline: '' } }))
-vi.mock('@/api', () => ({ api: { suite: { account: {} } }, useQuery: () => account }))
+const signedIn = vi.hoisted(() => ({
+  data: [
+    {
+      n: null,
+      user: 'maya@northwind.test',
+      email: 'maya@northwind.test',
+      full_name: 'Maya Chen',
+      user_image: null,
+      active: true,
+    },
+    {
+      n: 3,
+      user: 'maya@personal.test',
+      email: 'maya@personal.test',
+      full_name: 'Maya Personal',
+      user_image: null,
+      active: false,
+    },
+  ],
+}))
+const signedInAccounts = vi.hoisted(() => ({ list: {} }))
+vi.mock('@/api', () => ({
+  api: { suite: { account: {}, signedInAccounts } },
+  useQuery: (reference: unknown) => (reference === signedInAccounts.list ? signedIn : account),
+}))
 
 const icon = defineComponent({ setup: () => () => h('span') })
 const areas: AreaDefinition[] = [
@@ -84,7 +112,8 @@ function menuOption(options: DropdownOptions, label: string) {
 }
 
 afterEach(() => {
-  capabilities.value = { jmap: true, systemManager: false }
+  capabilities.value = { jmap: true, systemManager: false, multipleAccounts: false }
+  vi.unstubAllGlobals()
   shellShortcutsOpen.value = false
   account.data.security_enrollment_deadline = ''
   showSettings.value = false
@@ -98,7 +127,7 @@ describe('account menu', () => {
   })
 
   it('offers no Open Desk, even to a system manager', () => {
-    capabilities.value = { jmap: true, systemManager: true }
+    capabilities.value = { jmap: true, systemManager: true, multipleAccounts: false }
     const menu = useAccountMenu()
 
     expect(rows(menu.value).flat()).not.toContain('Open Desk')
@@ -121,6 +150,42 @@ describe('account menu', () => {
     shortcuts.onClick?.(new Event('click'))
 
     expect(shellShortcutsOpen.value).toBe(true)
+  })
+
+  it('lists the other accounts signed in on this browser, then Add account, where the site allows it', () => {
+    capabilities.value = { jmap: true, systemManager: false, multipleAccounts: true }
+    const menu = useAccountMenu()
+
+    expect(rows(menu.value)).toEqual([
+      ['Maya Chen'],
+      ['Maya Personal', 'Add account'],
+      ['Keyboard shortcuts'],
+      ['Log out'],
+    ])
+  })
+
+  it('switches to another account and opens the same app as that account', async () => {
+    capabilities.value = { jmap: true, systemManager: false, multipleAccounts: true }
+    const replace = vi.fn()
+    vi.stubGlobal('location', { replace })
+    const menu = useAccountMenu(() => '/mail')
+
+    await menuOption(menu.value, 'Maya Personal').onClick?.(new Event('click'))
+
+    expect(switchAccount).toHaveBeenCalledWith(3)
+    expect(replace).toHaveBeenCalledWith('/mail')
+  })
+
+  it('adds an account through sign-in, which comes back to the same app', async () => {
+    capabilities.value = { jmap: true, systemManager: false, multipleAccounts: true }
+    const replace = vi.fn()
+    vi.stubGlobal('location', { replace })
+    const menu = useAccountMenu(() => '/mail')
+
+    await menuOption(menu.value, 'Add account').onClick?.(new Event('click'))
+
+    expect(beginAddAccount).toHaveBeenCalledOnce()
+    expect(replace).toHaveBeenCalledWith('/login?redirect-to=%2Fmail')
   })
 })
 

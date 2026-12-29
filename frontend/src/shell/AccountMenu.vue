@@ -33,11 +33,11 @@ import AccountAvatar from '@/shell/AccountAvatar.vue'
 import { useAccountMenu } from '@/shell/accountMenu'
 import { useTwoFactorDeadline } from '@/shell/twoFactorDeadline'
 
-withDefaults(defineProps<{ rail?: boolean }>(), { rail: false })
+const props = withDefaults(defineProps<{ rail?: boolean; area?: string }>(), { rail: false })
 
 const session = useSession()
 const { due } = useTwoFactorDeadline()
-const accountOptions = useAccountMenu()
+const accountOptions = useAccountMenu(() => props.area)
 const accountLabel = computed(
   () => session.user.value?.fullName || session.user.value?.id || __('Account'),
 )

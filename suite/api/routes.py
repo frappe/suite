@@ -10,6 +10,8 @@ from frappe import _
 from frappe.auth import LoginManager
 from frappe.core.doctype.user.user import get_timezones, switch_theme, update_password
 from frappe.handler import logout
+from frappe.multi_account import begin_add_account, list_accounts, switch_account
+from frappe.multi_account import is_enabled as allows_multiple_accounts
 from frappe.translate import get_boot_translations
 
 from suite import drive
@@ -106,6 +108,20 @@ class Account(TypedDict):
     needs_welcome: bool
     get_started_hidden: bool
     frappe_account: bool
+    allow_multiple_accounts: bool
+
+
+class SignedInAccount(TypedDict):
+    n: int | None
+    user: str
+    email: str
+    full_name: str
+    user_image: str | None
+    active: bool
+
+
+class AccountSwitch(TypedDict):
+    n: int
 
 
 class AccountUpdate(TypedDict):
@@ -257,6 +273,37 @@ CONTRACT_ROUTES = (
         output=object,
         kind="mutation",
         public_name="auth.logout",
+    ),
+    Route(
+        "POST",
+        "/api/v2/method/frappe.multi_account.list_accounts",
+        "list_accounts",
+        id="frappe.multi_account.list_accounts",
+        output=list[SignedInAccount],
+        kind="query",
+        public_name="signedInAccounts.list",
+        errors=(frappe.PermissionError,),
+    ),
+    Route(
+        "POST",
+        "/api/v2/method/frappe.multi_account.switch_account",
+        "switch_account",
+        id="frappe.multi_account.switch_account",
+        body=AccountSwitch,
+        output=str,
+        kind="mutation",
+        public_name="signedInAccounts.switch",
+        errors=(frappe.ValidationError, frappe.PermissionError),
+    ),
+    Route(
+        "POST",
+        "/api/v2/method/frappe.multi_account.begin_add_account",
+        "begin_add_account",
+        id="frappe.multi_account.begin_add_account",
+        output=str,
+        kind="mutation",
+        public_name="signedInAccounts.beginAdd",
+        errors=(frappe.ValidationError, frappe.PermissionError),
     ),
     Route(
         "GET",
@@ -526,6 +573,7 @@ def account_get() -> Account | None:
         "needs_welcome": needs_welcome(row["name"]),
         "get_started_hidden": get_started_hidden(row["name"]),
         "frappe_account": frappe_account.available(),
+        "allow_multiple_accounts": allows_multiple_accounts(),
         "roles": {
             "system_manager": "System Manager" in row.get("roles", []),
             "suite_admin": row["name"] == "Administrator" or "Suite Admin" in row.get("roles", []),

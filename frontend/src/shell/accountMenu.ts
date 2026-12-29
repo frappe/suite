@@ -1,6 +1,7 @@
-import { KeyboardShortcut, type DropdownOptions } from 'frappe-ui'
+import { Avatar, KeyboardShortcut, type DropdownOption, type DropdownOptions } from 'frappe-ui'
 import { computed, h, type ComputedRef } from 'vue'
 
+import { api, useQuery } from '@/api'
 import type { AccountSheetArea, AreaDefinition } from '@/platform/contracts'
 import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
@@ -11,9 +12,48 @@ export function accountSheetAreas(areas: readonly AreaDefinition[]): AccountShee
   return areas.filter((area): area is AccountSheetArea => area.phonePlacement === 'account')
 }
 
-export function useAccountMenu(): ComputedRef<DropdownOptions> {
+export function useAccountMenu(
+  area: () => string | undefined = () => undefined,
+): ComputedRef<DropdownOptions> {
   const session = useSession()
   const { due } = useTwoFactorDeadline()
+  const signedIn = useQuery(api.suite.signedInAccounts.list, () =>
+    session.capabilities.value.multipleAccounts ? {} : false,
+  )
+
+  async function switchTo(n: number) {
+    await session.switchAccount(n)
+    window.location.replace(area() ?? '/home')
+  }
+
+  async function addAccount() {
+    await session.beginAddAccount()
+    window.location.replace(`/login?redirect-to=${encodeURIComponent(area() ?? '/home')}`)
+  }
+
+  function accountGroups(): DropdownOptions {
+    if (!session.capabilities.value.multipleAccounts) return []
+    const others = (signedIn.data ?? []).filter(
+      (account): account is typeof account & { n: number } => account.n !== null,
+    )
+    const options: DropdownOption[] = [
+      ...others.map((account) => ({
+        label: account.full_name,
+        description: account.email,
+        onClick: () => switchTo(account.n),
+        slots: {
+          prefix: () =>
+            h(Avatar, {
+              size: 'sm',
+              label: account.full_name,
+              image: account.user_image ?? undefined,
+            }),
+        },
+      })),
+      { label: __('Add account'), icon: 'lucide-user-plus', onClick: addAccount },
+    ]
+    return [{ group: __('Accounts'), hideLabel: true, options }]
+  }
 
   return computed<DropdownOptions>(() => {
     const user = session.user.value
@@ -40,6 +80,7 @@ export function useAccountMenu(): ComputedRef<DropdownOptions> {
           },
         ],
       },
+      ...accountGroups(),
       {
         group: __('Go to'),
         hideLabel: true,
