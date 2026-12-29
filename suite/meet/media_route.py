@@ -56,7 +56,8 @@ def set_away(room_id, participant, away):
     """Flock can report a closed page late, so the person keeps their place and an open page clears the mark."""
     if not frappe.db.exists("Meet Room", room_id):
         return
-    room = frappe.get_doc("Meet Room", room_id, for_update=True)
+    room = frappe.get_doc("Meet Room", room_id)
+    room.lock_for_update()
     call = load(room)
     if not call or call["state"] != "active":
         return
@@ -237,7 +238,6 @@ def open_call(room, expected):
             "connections": {},
         }
         save(room, call)
-        frappe.db.commit()
         room.lock_for_update()
         call = load(room)
         if not call:

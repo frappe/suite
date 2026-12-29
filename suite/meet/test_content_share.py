@@ -25,6 +25,9 @@ class TestContentShare(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        transaction = patch.object(drive, "begin_drive_write")
+        transaction.start()
+        self.addCleanup(transaction.stop)
         frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
         frappe.clear_cache(doctype="Meet Settings")
         self.addCleanup(frappe.set_user, "Administrator")
@@ -243,6 +246,7 @@ class TestContentShare(IntegrationTestCase):
                 raise RuntimeError("Drive is down")
             return real_end(room, share, reason, **kwargs)
 
+        frappe.db.commit()
         with patch.object(content_share, "_end", end):
             content_share.end_lapsed()
 

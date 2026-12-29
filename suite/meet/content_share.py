@@ -232,19 +232,19 @@ def current(
     room = frappe.get_doc("Meet Room", meeting_id)
     _participant(room, guest_id, guest_session_token)
     active = _active(room.name)
-    if not active:
-        frappe.local.response["data"] = None
-        return None
     caller = frappe.session.user
-    if caller != "Guest" and caller != active.sharer:
-        granted = _granted_users(active)
-        if caller not in granted:
+    if active and caller not in ("Guest", active.sharer, *_granted_users(active)):
+        room.lock_for_update()
+        _signed_in_participant(room)
+        if active := _active(room.name, lock=True):
             with _as_sharer(active.sharer):
                 added = _grant_members(active.node, [caller], active.role)
             if added:
-                granted = list(dict.fromkeys([*granted, *added]))
+                granted = list(dict.fromkeys([*_granted_users(active), *added]))
                 active.db_set("granted_users", json.dumps(granted), update_modified=False)
-                active.granted_users = json.dumps(granted)
+    if not active:
+        frappe.local.response["data"] = None
+        return None
     return _view(active, with_token=True)
 
 
@@ -275,12 +275,10 @@ def end_lapsed() -> None:
         fields=["name", "meet_room"],
         as_list=True,
     ):
-        savepoint = f"lapse_{name}"
-        frappe.db.savepoint(savepoint)
         try:
             _end_lapsed(name, meeting_id, cutoff)
-        except Exception as error:
-            drive.rollback_savepoint(savepoint, error)
+        except Exception:
+            frappe.db.rollback()
             frappe.log_error(title=f"Meet content share {name} did not end")
         frappe.db.commit()
 
