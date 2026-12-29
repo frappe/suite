@@ -114,13 +114,22 @@ async function fixture(
       setSource = mocks.setSource
     },
   })
+  const reloadRoute = vi.fn()
   const onRestart = vi.fn()
   const scope = effectScope()
   const connection = scope.run(() =>
-    useConnection('test-room', Promise.resolve(route), vi.fn(), onRestart),
+    useConnection('test-room', Promise.resolve(route), reloadRoute, onRestart),
   )!
   await connection.enter()
-  return { connection, emit, onRestart, peer, recovery: recovery!, stop: () => scope.stop() }
+  return {
+    connection,
+    emit,
+    onRestart,
+    reloadRoute,
+    peer,
+    recovery: recovery!,
+    stop: () => scope.stop(),
+  }
 }
 
 afterEach(() => {
@@ -346,6 +355,28 @@ it('joins without a second click while the previous call is still ending', async
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(connection.state.value).toBe('waiting')
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
+
+it('asks again before joining a new call when the one a guest waited for has ended', async () => {
+  const { connection, reloadRoute, stop } = await fixture()
+  await connection.leave(Promise.resolve())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    mocks.mutation
+      .mockResolvedValueOnce({ status: 'waiting', route })
+      .mockResolvedValueOnce({ status: 'approved' })
+      .mockResolvedValueOnce({ status: 'route_changed' })
+      .mockResolvedValue({ status: 'waiting', route })
+    await connection.enter()
+    expect(connection.state.value).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(10000)
+
+    expect(reloadRoute).toHaveBeenCalledOnce()
+    expect(connection.state.value).not.toBe('waiting')
   } finally {
     stop()
     vi.useRealTimers()

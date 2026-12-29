@@ -382,7 +382,7 @@ export function useConnection(
         return
       }
       if (response.status === 'route_changed') {
-        const retries = options.retries ?? JOIN_RETRIES
+        const retries = options.retries ?? (previous === 'waiting' ? 0 : JOIN_RETRIES)
         if (retries) {
           await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
           if (disposed || activation !== epoch) return
