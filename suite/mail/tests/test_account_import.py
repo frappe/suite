@@ -30,6 +30,7 @@ from suite.mail.account_import import (
     uploads,
     vandelay,
 )
+from suite.suite_core import suite_email
 from suite.tests.utils import ensure_user
 
 DOCTYPE = "Account Import"
@@ -131,6 +132,7 @@ class TestAccountImport(IntegrationTestCase):
         self.patch(vandelay.platform, "machine", return_value="x86_64")
         self.resolves = self.patch(sources, "get_public_addresses", return_value=PUBLIC)
         self.patch(frappe, "publish_realtime")
+        self.emailed = self.patch(suite_email, "enqueue")
         for cache in (
             "suite.mail.jmap.invalidate_jmap_mailboxes_cache",
             "suite.mail.utils.user.clear_sync_state",
@@ -138,6 +140,15 @@ class TestAccountImport(IntegrationTestCase):
             patcher = mock.patch(cache)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def emailed_about(self) -> list[tuple[str, str, bool]]:
+        """Who was emailed about an import, and whether it said the import completed."""
+
+        return [
+            (call.args[1], call.args[2]["action"], call.args[2]["succeeded"])
+            for call in self.emailed.call_args_list
+            if call.args[0] == "data-exchange"
+        ]
 
     def patch(self, owner: object, name: str, **kwargs) -> mock.Mock:
         patcher = mock.patch.object(owner, name, **kwargs)
@@ -1058,6 +1069,7 @@ class TestAccountImport(IntegrationTestCase):
         self.assertFalse(os.path.exists(holdings.get_directory(name)))
         self.assertFalse(self.is_kept(upload_id))
         self.assertFalse(os.path.exists(on_disk))
+        self.assertEqual(self.emailed_about(), [(OWNER, "Import", True)])
 
     def test_an_archive_is_uploaded_in_chunks_in_order_and_only_by_its_uploader(self) -> None:
         content = zipped({"Maildir/cur/one.eml": b"Subject: one\r\n\r\none\r\n"})
@@ -1318,6 +1330,7 @@ class TestAccountImport(IntegrationTestCase):
         account_import.run(name)
 
         self.assertEqual((self.row(name)["can_resume"], self.is_kept(upload_id)), (True, True))
+        self.assertEqual(self.emailed_about(), [])
         account_import.retry()
         self.assertEqual(self.row(name)["status"], "Queued")
         account_import.run(name)
@@ -1326,6 +1339,7 @@ class TestAccountImport(IntegrationTestCase):
         self.assertEqual([call.args[0].path for call in self.read.call_args_list], [tree, tree])
         row = self.row(name)
         self.assertEqual((row["status"], row["retries_left"], row["can_resume"]), ("Failed", 0, False))
+        self.assertEqual(self.emailed_about(), [(OWNER, "Import", False)])
         self.assertFalse(self.is_kept(upload_id))
         self.assertFalse(os.path.exists(tree))
         with self.assertRaises(frappe.ValidationError):

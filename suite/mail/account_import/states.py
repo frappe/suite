@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import get_url, now_datetime
 
 from suite.mail.account_import import holdings
 from suite.mail.account_import.records import (
@@ -30,7 +31,8 @@ class Outcome:
 
 
 def finish(doc: Document, outcome: Outcome) -> bool:
-    """Records how an import under way ended, and forgets its source unless a retry will need it.
+    """Records how an import under way ended. Unless a retry will follow, it forgets the source
+    and emails the person how the import ended.
 
     Answers False, and records nothing, when the import is no longer under way: it was
     cancelled meanwhile.
@@ -39,7 +41,8 @@ def finish(doc: Document, outcome: Outcome) -> bool:
     status: Status = "Failed" if outcome.failure else "Completed"
     if not move(doc.name, ACTIVE, status=status, completed_at=now_datetime()):
         return False
-    if outcome.failure is None or outcome.failure in NOT_RETRIED or doc.retries >= doc.max_retries:
+    is_ended = outcome.failure is None or outcome.failure in NOT_RETRIED or doc.retries >= doc.max_retries
+    if is_ended:
         holdings.forget_source(doc.name)
     replace_results(doc, outcome.results)
     record(
@@ -51,7 +54,38 @@ def finish(doc: Document, outcome: Outcome) -> bool:
         failure=outcome.failure or "",
         log=outcome.log,
     )
+    if is_ended:
+        notify(doc, succeeded=outcome.failure is None)
     return True
+
+
+def notify(doc: Document, *, succeeded: bool) -> None:
+    """Emails the person that the import ended, with a link to where they see what it brought."""
+
+    from suite.mail.utils.user import get_user_email_address
+    from suite.suite_core import suite_email
+
+    if not (email := get_user_email_address(doc.user)):
+        return
+    subject = _("Your import is complete") if succeeded else _("Your import failed")
+    link = get_url("/mail/imports-exports?tab=import")
+    suite_email.enqueue(
+        "data-exchange",
+        email,
+        {"app": "Mail", "action": "Import", "succeeded": succeeded, "link": link},
+        local={
+            "subject": subject,
+            "template": "generic",
+            "args": {
+                "title": subject,
+                "description": _("See what it brought into your account.")
+                if succeeded
+                else _("Open it to see what went wrong."),
+                "button": _("View imports"),
+                "link": link,
+            },
+        },
+    )
 
 
 def move(name: str, statuses: tuple[Status, ...], **values: object) -> bool:

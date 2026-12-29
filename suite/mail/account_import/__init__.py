@@ -45,6 +45,9 @@ started over. ADR 0002 records why Vandelay does the reading and writing.
   over. ``is_upload`` says whether the import reads an uploaded archive rather than a server.
   An import that failed as ``No Room``, the disk too full to extract its upload or to hold its
   archive, is retried an hour later at the soonest.
+- The person is emailed when an import completes, or fails with no retry to follow, with a link
+  to where they see what it brought. A failure Suite will try again, and a cancelled import, send
+  nothing.
 - ``cancel`` ends an import that is queued or running, and commits so its job sees it. A
   cancelled import stays cancelled whatever its job was doing. A person does not delete an
   import: a cancelled, failed or completed one stays as a record, until ``forget_account`` or
