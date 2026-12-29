@@ -203,3 +203,5 @@ suite.mail.patches.replace_exchange_exports
 suite.mail.patches.set_account_export_threads
 # Mail: Gmail reactions quoting more than a line or two were remembered as ordinary replies. Ask about them again.
 suite.mail.patches.forget_kept_reactions
+# Downloading a mail's attachments as one zip is rate limited.
+suite.mail.patches.add_attachments_zip_rate_limit

@@ -111,6 +111,7 @@ RATE_LIMITS = [
     {"method_path": "suite.mail.api.inbound.pull_raw", "limit": 10, "seconds": 60},
     {"method_path": "suite.mail.api.mail.upload_file", "limit": 120, "seconds": 60},
     {"method_path": "suite.mail.api.mail.attach_drive_files", "limit": 60, "seconds": 60},
+    {"method_path": "suite.mail.api.mail.fetch_attachments_as_zip", "limit": 30, "seconds": 60},
     {"method_path": "suite.mail.api.outbound.upload_attachment", "limit": 60, "seconds": 60},
     {"method_path": "suite.mail.api.outbound.send", "limit": 200, "seconds": 60},
     {"method_path": "suite.mail.api.outbound.send_raw", "limit": 200, "seconds": 60},

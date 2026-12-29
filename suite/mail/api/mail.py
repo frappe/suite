@@ -89,6 +89,7 @@ from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
     MailAccountRefusedError,
     SuiteJMAPClient,
+    chunk_list,
     get_account_client,
     get_cached_identities,
     get_cached_mailboxes,
@@ -1712,27 +1713,47 @@ def fetch_attachment(account: str, blob_id: str) -> Response:
     return Response(fetch_blob(account, blob_id), mimetype="application/octet-stream")
 
 
+MAX_ZIP_FILES = 500
+MAX_ZIP_BYTES = 100 * 1024 * 1024
+ZIP_FETCH_SIZE = 5
+
+
 @frappe.whitelist()
+@dynamic_rate_limit()
 def fetch_attachments_as_zip(account: str, attachments: JSONList[dict]) -> Response:
-    """Returns the provided attachments bundled into a ZIP archive."""
+    """Returns the provided attachments bundled into a ZIP archive.
+
+    The attachments are fetched a few at a time, each once however often it is named, so a request
+    over the size limit is refused before the rest is read into memory.
+    """
 
     attachments = [a for a in attachments if a.get("blob_id")]
     if not attachments:
         frappe.throw(_("No attachments to download."))
+    if len(attachments) > MAX_ZIP_FILES:
+        frappe.throw(_("Only {0} attachments can be downloaded together.").format(MAX_ZIP_FILES))
 
-    blobs = [(a["blob_id"], a.get("filename")) for a in attachments]
-    contents = fetch_blobs(account, blobs)
+    filenames: dict[str, list[str]] = {}
+    for attachment in attachments:
+        filenames.setdefault(attachment["blob_id"], []).append(attachment.get("filename") or "attachment")
 
     buffer = io.BytesIO()
     used_names = {}
+    size = 0
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for attachment in attachments:
-            content = contents.get(attachment["blob_id"])
-            if content is None:
-                continue
-
-            filename = _get_unique_filename(attachment.get("filename") or "attachment", used_names)
-            zf.writestr(filename, content)
+        for blob_ids in chunk_list(list(filenames), ZIP_FETCH_SIZE):
+            contents = fetch_blobs(account, blob_ids)
+            for blob_id in blob_ids:
+                content = contents[blob_id]
+                size += len(content) * len(filenames[blob_id])
+                if size > MAX_ZIP_BYTES:
+                    frappe.throw(
+                        _("These attachments are over {0} MB together. Download them one at a time.").format(
+                            MAX_ZIP_BYTES // (1024 * 1024)
+                        )
+                    )
+                for filename in filenames[blob_id]:
+                    zf.writestr(_get_unique_filename(filename, used_names), content)
 
     return Response(buffer.getvalue(), mimetype="application/zip")
 
