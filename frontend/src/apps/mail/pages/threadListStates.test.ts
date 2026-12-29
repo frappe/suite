@@ -12,8 +12,9 @@ import UnifiedFolderView from './UnifiedFolderView.vue'
 const server = vi.hoisted(() => {
   const asked: string[] = []
   const sent: string[] = []
+  const searched: string[] = []
   const waiting: (() => void)[] = []
-  return { failing: true, holding: false, asked, sent, waiting }
+  return { failing: true, holding: false, asked, sent, searched, waiting }
 })
 vi.hoisted(() => {
   globalThis.fetch = async (input, init) => {
@@ -24,10 +25,12 @@ vi.hoisted(() => {
         status,
         headers: { 'Content-Type': 'application/json' },
       })
+    const request = `${url.search} ${typeof init?.body === 'string' ? init.body : ''}`
+    if (method === 'search_mails') server.searched.push(request)
     if (method !== 'get_threads' && method !== 'get_unified_threads')
       return reply({ message: null })
     server.asked.push(method)
-    server.sent.push(`${url.search} ${typeof init?.body === 'string' ? init.body : ''}`)
+    server.sent.push(request)
     if (server.holding) await new Promise<void>((resolve) => server.waiting.push(resolve))
     if (server.failing)
       return reply(
@@ -129,6 +132,7 @@ beforeEach(() => {
   server.holding = false
   server.asked = []
   server.sent = []
+  server.searched = []
 })
 afterEach(() => {
   for (const answer of server.waiting.splice(0)) answer()
@@ -275,4 +279,12 @@ describe.each([
     )
     expect(server.sent.slice(switchedAt).filter((sent) => sent.includes('unread'))).toEqual([])
   })
+})
+
+it("searches the account in the address, not the user's own", async () => {
+  await open('/mail/account/b/mailbox/search?text=invoice')
+
+  await vi.waitFor(() => expect(server.searched).toHaveLength(1))
+  expect(server.searched[0]).toMatch(/account["=:]+b\b/)
+  expect(userStore().accountId).toBe('acc')
 })

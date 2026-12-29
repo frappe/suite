@@ -7,8 +7,10 @@ import router from '@/apps/mail/router'
 import type { mailSettings } from '@/apps/mail/settings'
 import { userStore } from '@/apps/mail/stores/user'
 import type { ComposeMailData, Identity, Thread } from '@/apps/mail/types'
+import { injectAccountScope, pageAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   INBOX_FOLDER,
+  isInAllAccounts,
   isUnifiedRoute,
   mailboxForUnifiedFolder,
   rememberUnified,
@@ -48,6 +50,7 @@ export const useAccountSwitch = () => {
   const store = userStore()
 
   const switchAccount = async (accountId: string) => {
+    const fromAll = isInAllAccounts(route)
     rememberUnified(false)
     if (isUnifiedRoute(route.name)) {
       const mailboxes =
@@ -61,7 +64,9 @@ export const useAccountSwitch = () => {
           : { name: 'mail-account-shortcut', params: { accountId } },
       )
     }
-    if (accountId === store.accountId) return
+    if (accountId === store.accountId && !fromAll) return
+    if (route.params.mailbox === 'search')
+      return router.push({ name: 'mail-account-shortcut', params: { accountId } })
     if (route.name === 'mail-mail')
       return router.push({
         name: 'mail-mailbox',
@@ -86,7 +91,7 @@ export const useAccountSwitch = () => {
   }
 
   const switchToAll = () => {
-    if (isUnifiedRoute(route.name)) return
+    if (isInAllAccounts(route)) return
     rememberUnified(true)
     if (route.name === 'mail-profile') return
     const inMailbox = route.name === 'mail-mailbox' || route.name === 'mail-mail'
@@ -109,6 +114,15 @@ export const mailSearchRoute = (accountId: string, query: Record<string, string>
   query,
 })
 const SEARCH_SCOPE_KEYS = ['all_accounts', 'junk_and_trash']
+
+/** @returns Whether a search started from this route covers every account: it does from All Inboxes, and from a search that already does. */
+export const searchesEveryAccountFrom = (route: {
+  name?: unknown
+  params: Record<string, unknown>
+  query: LocationQuery
+}) =>
+  isUnifiedRoute(route.name) ||
+  (route.params.mailbox === 'search' && route.query.all_accounts != null)
 
 /** @returns Whether a Mail search route query key is a filter: neither the searched text nor a scope such as `all_accounts`. */
 export const isSearchFilterKey = (key: string) => key !== 'text' && !SEARCH_SCOPE_KEYS.includes(key)
@@ -138,11 +152,14 @@ export function hasMailSearchQuery(query: LocationQuery): boolean {
   return Object.keys(query).some((key) => !SEARCH_SCOPE_KEYS.includes(key))
 }
 
-export function searchedOnlyAccount(allAccounts: boolean): string | undefined {
+export function searchedOnlyAccount(
+  allAccounts: boolean,
+  accountId = userStore().accountId,
+): string | undefined {
   const store = userStore()
   const accounts = store.userResource.data?.accounts ?? []
   if (allAccounts || accounts.length < 2) return undefined
-  return accounts.find((account) => account.id === store.accountId)?._name ?? undefined
+  return accounts.find((account) => account.id === accountId)?._name ?? undefined
 }
 
 export function mailSearchEmptyState(search: {
@@ -182,7 +199,9 @@ export const useMobileSearch = () => {
   )
 
   const openSearch = () => {
-    if (!isSearchRoute.value) void router.push(mailSearchRoute(store.accountId))
+    if (isSearchRoute.value) return
+    const scope = searchesEveryAccountFrom(route) ? { all_accounts: '1' } : undefined
+    void router.push(mailSearchRoute(store.accountId, scope))
   }
 
   const hasSearchQuery = computed(() => hasMailSearchQuery(route.query))
@@ -321,20 +340,22 @@ export const useListReload = () => ({
 })
 
 export const useOwnEmails = () => {
-  const { identities } = userStore()
-  return computed(
-    () => new Set((identities.data ?? []).map((i: Identity) => i.email.toLowerCase())),
-  )
+  const store = userStore()
+  const scope = pageAccountScope()
+  return computed(() => {
+    const identities = scope?.identities.value ?? store.identities
+    return new Set((identities.data ?? []).map((i: Identity) => i.email.toLowerCase()))
+  })
 }
 export const useFilterBySender = () => {
   const router = useRouter()
-  const store = userStore()
+  const { accountId } = injectAccountScope()
   const filterBySender = (email: string) => {
     if (!email) return
     router.push({
       name: 'mail-mailbox',
       params: {
-        accountId: store.accountId,
+        accountId: accountId.value,
         mailbox: 'search',
       },
       query: {

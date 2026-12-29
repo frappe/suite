@@ -276,6 +276,7 @@ import {
   getFileIcon,
   getFormattedRecipients,
 } from '@/apps/mail/utils'
+import { pageAccountScope } from '@/apps/mail/utils/accountScope'
 import { useOwnEmails, useScreenSize } from '@/apps/mail/utils/composables'
 import { actingText, useActingProgress } from '@/apps/mail/utils/conversationActs'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
@@ -343,6 +344,8 @@ const emit = defineEmits([
 const route = useRoute()
 const user = userStore()
 const { mailboxes } = user
+const scope = pageAccountScope()
+const mailboxIds = computed(() => scope?.mailboxIds.value ?? user.mailboxIds)
 const screener = useScreener()
 
 const unknownSendersLabel = computed(() =>
@@ -415,13 +418,13 @@ const onSwipe = (side: SwipeSide) => {
 const allMailboxesToShow = computed(() => {
   if (mailbox === 'search')
     return searchFolders(mail, {
-      sent: mail.sent ?? user.mailboxIds.sent,
-      drafts: user.mailboxIds.drafts,
+      sent: mail.sent ?? mailboxIds.value.sent,
+      drafts: mailboxIds.value.drafts,
     })
-  return mailbox === user.mailboxIds.sent || mailbox === 'starred'
-    ? receivedFolders(mail, user.mailboxIds, mailbox)
+  return mailbox === mailboxIds.value.sent || mailbox === 'starred'
+    ? receivedFolders(mail, mailboxIds.value, mailbox)
     : mail.mailboxes.filter(
-        (m) => ![mailbox, user.mailboxIds.sent, user.mailboxIds.drafts].includes(m.mailbox_id),
+        (m) => ![mailbox, mailboxIds.value.sent, mailboxIds.value.drafts].includes(m.mailbox_id),
       )
 })
 const mailboxesToShow = computed(() => allMailboxesToShow.value.slice(0, 2))
@@ -440,8 +443,8 @@ const match = computed(() =>
 const isOutgoing = computed(() => {
   if (outgoing !== undefined) return outgoing
   if (mailbox === 'search')
-    return !!match.value && !isReceived(match.value, mail.sent ?? user.mailboxIds.sent)
-  return mailbox === user.mailboxIds.sent || mailbox === user.mailboxIds.drafts
+    return !!match.value && !isReceived(match.value, mail.sent ?? mailboxIds.value.sent)
+  return mailbox === mailboxIds.value.sent || mailbox === mailboxIds.value.drafts
 })
 
 const participants = computed(() =>

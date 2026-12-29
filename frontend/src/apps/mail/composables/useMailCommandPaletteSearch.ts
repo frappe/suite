@@ -1,4 +1,4 @@
-import { refDebounced, useStorage } from '@vueuse/core'
+import { refDebounced } from '@vueuse/core'
 import { computed, ref, watch, type Ref } from 'vue'
 
 import { api, useQuery, type InputOf } from '@/api'
@@ -20,6 +20,7 @@ import { FOLDER_ICON_COLOR_MAP } from '@/apps/mail/constants'
 import { userStore } from '@/apps/mail/stores/user'
 import { getIcon } from '@/apps/mail/utils'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
+import { searchFolders } from '@/apps/mail/utils/searchFolders'
 
 export interface MailFilterOption {
   key: string
@@ -36,9 +37,9 @@ const mailFilterOptions: MailFilterOption[] = [
   { key: 'hasAttachment', label: 'With attachments', value: 'true' },
 ]
 
-const ALL_ACCOUNTS_STORAGE_KEY = 'mail-search-all-accounts'
-
 const RESULT_LIMIT = 10
+
+export const EVERY_ACCOUNT = '*'
 
 const INVERTIBLE_FILTERS = new Map<string, { true: string; false: string }>([
   ['hasAttachment', { true: 'attachments', false: 'no-attachments' }],
@@ -68,10 +69,34 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
   const hasMultipleAccounts = computed(
     () => (getMailUser().userResource.data?.accounts?.length ?? 0) > 1,
   )
-  const allAccounts = useStorage(ALL_ACCOUNTS_STORAGE_KEY, false)
-  const searchesAllAccounts = computed(() => allAccounts.value && hasMultipleAccounts.value)
-  watch(allAccounts, (value) => {
-    if (value) removeFilter('inMailbox')
+  const everyAccount = ref(false)
+  const pickedAccount = ref<string>()
+  const searchesAllAccounts = computed(() => everyAccount.value && hasMultipleAccounts.value)
+  const searchedAccount = computed(() => pickedAccount.value ?? getMailUser().accountId)
+  const scope = computed({
+    get: () => (searchesAllAccounts.value ? EVERY_ACCOUNT : searchedAccount.value),
+    set: (next: string) => {
+      const held = folders.value.find(({ id }) => id === filterValues.value.inMailbox)?.slug
+      everyAccount.value = next === EVERY_ACCOUNT
+      pickedAccount.value =
+        everyAccount.value || next === getMailUser().accountId ? undefined : next
+      const folder = held && !pickedAccount.value && folders.value.find(({ slug }) => slug === held)
+      if (folder) applyFilter('inMailbox', folder.id)
+      else removeFilter('inMailbox')
+    },
+  })
+  const pickedMailboxes = useQuery(api.mail.mailboxes.list, () =>
+    active.value && pickedAccount.value ? { account: pickedAccount.value } : false,
+  )
+  const folders = computed(() =>
+    searchFolders(
+      searchesAllAccounts.value,
+      pickedAccount.value ? pickedMailboxes.data : getMailUser().mailboxes.data,
+    ),
+  )
+
+  watch(folders, () => {
+    if (filterValues.value.inMailbox) applyFilter('inMailbox', filterValues.value.inMailbox)
   })
 
   const filterValues = computed(() =>
@@ -103,12 +128,13 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
       label: [query.value.trim(), ...appliedFilters.value.map(getFilterLabel)]
         .filter(Boolean)
         .join(' · '),
-      account: account.value,
+      account: searchesAllAccounts.value ? undefined : account.value,
     })
 
   const restoreSearch = (entry: MailRecentSearch) => {
     const { inMailbox, ...filters } = entry.filters
-    const folderApplies = inMailbox && entry.account === account.value && !searchesAllAccounts.value
+    const ranIn = searchesAllAccounts.value ? undefined : account.value
+    const folderApplies = inMailbox && entry.account === ranIn
     setFilters(folderApplies ? { ...filters, inMailbox } : filters)
     query.value = entry.text
   }
@@ -219,23 +245,17 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
     if (!operator) return []
     const partial = operator.partial.toLowerCase()
     if (operator.key === 'in') {
-      return (getMailUser().mailboxes.data ?? [])
-        .filter((mailbox: { _name: string }) => mailbox._name.toLowerCase().includes(partial))
-        .map(
-          (mailbox: {
-            id: string
-            _name: string
-            color?: keyof typeof FOLDER_ICON_COLOR_MAP | null
-          }) => ({
-            resultType: 'mail-filter-suggestion' as const,
-            value: mailbox.id,
-            label: mailbox._name,
-            filterKey: 'inMailbox',
-            filterValue: mailbox.id,
-            icon: getIcon(mailbox),
-            iconClass: mailbox.color ? FOLDER_ICON_COLOR_MAP[mailbox.color] : undefined,
-          }),
-        )
+      return folders.value
+        .filter((mailbox) => mailbox._name.toLowerCase().includes(partial))
+        .map((mailbox) => ({
+          resultType: 'mail-filter-suggestion' as const,
+          value: mailbox.id,
+          label: mailbox._name,
+          filterKey: 'inMailbox',
+          filterValue: mailbox.id,
+          icon: getIcon(mailbox),
+          iconClass: mailbox.color ? FOLDER_ICON_COLOR_MAP[mailbox.color] : undefined,
+        }))
     }
     const choices =
       operator.key === 'has'
@@ -306,9 +326,8 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
 
   function findMailbox(name: string) {
     const wanted = name.replace(/^"|"$/g, '')
-    return (getMailUser().mailboxes.data ?? []).find(
-      (mailbox: { id: string; _name: string }) =>
-        mailbox.id === wanted || mailbox._name.toLowerCase() === wanted.toLowerCase(),
+    return folders.value.find(
+      (mailbox) => mailbox.id === wanted || mailbox._name.toLowerCase() === wanted.toLowerCase(),
     )
   }
 
@@ -432,7 +451,9 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
   }
 
   return {
-    allAccounts,
+    scope,
+    searchedAccount,
+    folders,
     appliedFilters,
     searchesAllAccounts,
     availableFilterOptions,

@@ -9,12 +9,28 @@ import { translationPlugin } from '@/platform/translation'
 
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({
-    accountId: 'a',
+    get accountId() {
+      return String(routeAccount())
+    },
+    userResource: {
+      data: {
+        accounts: [
+          { id: 'a', _name: 'ada@work.test' },
+          { id: 'b', _name: 'ada@home.test' },
+        ],
+      },
+    },
     mailboxIds: { inbox: 'm-inbox' },
     mailboxes: {
       data: [
-        { id: 'm-inbox', _name: 'Inbox' },
-        { id: 'm-archive', _name: 'Archive' },
+        { id: 'm-inbox', _name: 'Inbox', slug: 'inbox' },
+        { id: 'm-archive', _name: 'Archive', slug: 'archive' },
+      ],
+    },
+    unifiedFolders: {
+      data: [
+        { slug: 'inbox', name: 'Inbox', role: 'inbox' },
+        { slug: 'archive', name: 'Archive', role: 'archive' },
       ],
     },
   }),
@@ -66,6 +82,7 @@ vi.mock('@/apps/mail/components/mobile/SearchPersonSheet.vue', async () => {
   }
 })
 
+let routeAccount: () => unknown = () => 'a'
 let cleanup: (() => void) | undefined
 beforeEach(() => localStorage.clear())
 afterEach(() => cleanup?.())
@@ -82,6 +99,7 @@ async function mountSearch(path: string, component: Component = PhoneSearchBar) 
     ],
   })
   await router.push(path)
+  routeAccount = () => router.currentRoute.value.params.accountId
   const root = document.body.appendChild(document.createElement('div'))
   const app = createApp({ setup: () => () => h(component) })
   app.use(router).use(translationPlugin)
@@ -92,13 +110,16 @@ async function mountSearch(path: string, component: Component = PhoneSearchBar) 
     root.remove()
   }
   const query = () => router.currentRoute.value.query
+  const account = () => router.currentRoute.value.params.accountId
   const buttons = (label: string) =>
     [...document.querySelectorAll('button')].filter(
       (b) => (b.getAttribute('label') ?? b.textContent?.trim()) === label,
     )
   const button = (label: string) => buttons(label)[0]!
   const field = () => document.querySelector<HTMLInputElement>('input[type="search"]')!
-  return { query, button, buttons, field }
+  const option = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`[data-option="${label}"]`)!
+  return { query, account, button, buttons, field, option }
 }
 
 const type = async (field: HTMLInputElement, text: string) => {
@@ -194,5 +215,60 @@ describe("a phone's search screen", () => {
     button('invoice · in:Archive · from:dana@example.com').click()
 
     await vi.waitFor(() => expect(query()).toEqual({ text: 'invoice', from: 'dana@example.com' }))
+  })
+
+  it('keeps an all-accounts search across accounts when a recent search is run again', async () => {
+    localStorage.setItem(
+      'mail-recent-searches:ada@suite.test',
+      JSON.stringify([
+        {
+          resultType: 'mail-recent-search',
+          text: 'invoice',
+          filters: { inMailbox: 'm-archive' },
+          label: 'invoice · in:Archive',
+          account: 'a',
+          at: 1,
+        },
+      ]),
+    )
+    const { button, query } = await mountSearch(
+      '/mail/account/a/mailbox/search?all_accounts=1',
+      PhoneSearchRecents,
+    )
+
+    button('invoice · in:Archive').click()
+
+    await vi.waitFor(() => expect(query()).toEqual({ text: 'invoice', all_accounts: '1' }))
+  })
+})
+
+describe('the account a search covers', () => {
+  const scopeButton = () =>
+    document.querySelector('[aria-label^="Searching"]')?.getAttribute('aria-label')
+
+  it('widens a search to every account, keeping a folder they all have', async () => {
+    const { option, query, button } = await mountSearch(
+      '/mail/account/a/mailbox/search?text=invoice&inMailbox=m-archive',
+    )
+    expect(scopeButton()).toBe('Searching ada@work.test')
+
+    option('All accounts').click()
+
+    await vi.waitFor(() =>
+      expect(query()).toEqual({ text: 'invoice', inMailbox: 'archive', all_accounts: '1' }),
+    )
+    expect(scopeButton()).toBe('Searching All accounts')
+    expect(button('Archive')).toBeDefined()
+  })
+
+  it('narrows an all-accounts search to the account picked', async () => {
+    const { option, query, account } = await mountSearch(
+      '/mail/account/a/mailbox/search?text=invoice&inMailbox=archive&all_accounts=1',
+    )
+
+    option('ada@home.test').click()
+
+    await vi.waitFor(() => expect(account()).toBe('b'))
+    expect(query()).toEqual({ text: 'invoice' })
   })
 })

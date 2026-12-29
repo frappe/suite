@@ -25,15 +25,13 @@ import { userStore } from '@/apps/mail/stores/user'
 import { getIcon, getIconClass } from '@/apps/mail/utils'
 import { useMobileSearch, useMobileSelection } from '@/apps/mail/utils/composables'
 import {
-  INBOX_FOLDER,
+  inboxRoute,
   mailboxIdForParam,
-  prefersUnified,
   STARRED_FOLDER,
   UNIFIED_ROUTE,
   UNIFIED_THREAD_ROUTE,
   unifiedFolderIcon,
   unifiedFolderLabel,
-  unifiedFolderRoute,
 } from '@/apps/mail/utils/unifiedFolders'
 import { openAreaSidebar } from '@/platform/area-sidebar'
 import { whenIdle } from '@/platform/idle'
@@ -86,11 +84,7 @@ const folderIcon = computed(() => {
 const openFolders = () => {
   if (current.value || unified.value || starred.value) return openAreaSidebar('mail')
   const accounts = store.userResource?.data?.accounts?.length ?? 0
-  void router.push(
-    prefersUnified() && accounts > 1
-      ? unifiedFolderRoute(INBOX_FOLDER)
-      : { name: 'mail-mailbox', params: { accountId: store.accountId, mailbox: INBOX_FOLDER } },
-  )
+  void router.push(inboxRoute(store.accountId, accounts))
 }
 
 const tabs = computed(() => [

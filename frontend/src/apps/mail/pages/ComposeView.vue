@@ -303,6 +303,7 @@ import { useComposeMail } from '@/apps/mail/composables/useComposeMail'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import type { Attachment, Identity } from '@/apps/mail/types'
 import { formatBytes, raiseToast } from '@/apps/mail/utils'
+import { provideAccountScope } from '@/apps/mail/utils/accountScope'
 import { useListReload } from '@/apps/mail/utils/composables'
 import { composeName } from '@/apps/mail/utils/composeName'
 import { describeReminderTime, useMinuteClock } from '@/apps/mail/utils/datetime'
@@ -315,6 +316,8 @@ import { slideRouteChange } from '@/platform/page-slide'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
+const { accountId } = defineProps<{ accountId?: string }>()
+const scope = provideAccountScope(() => accountId)
 const router = useRouter()
 
 const composerRoot = useTemplateRef<HTMLElement>('composerRoot')
@@ -381,6 +384,7 @@ const {
   onEditorChange,
   onOpened,
 } = useComposeMail({
+  scope,
   mailDetails,
   reloadMails: () => {
     requestListReload()

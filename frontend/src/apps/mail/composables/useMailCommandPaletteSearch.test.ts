@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
-import { useMailCommandPaletteSearch } from './useMailCommandPaletteSearch'
+import { EVERY_ACCOUNT, useMailCommandPaletteSearch } from './useMailCommandPaletteSearch'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const accounts = vi.hoisted(() => ({ value: ['work', 'personal'] }))
+const otherMailboxes = vi.hoisted(() => fromPartial<{ value: unknown[] }>({ value: [] }))
 const searches = vi.hoisted(() => fromPartial<Record<string, unknown>[]>([]))
 
 const answer = vi.hoisted(() => ({ value: async (_rows?: unknown[], _matched?: number) => {} }))
@@ -25,6 +26,7 @@ vi.mock('@/api', async () => {
       {
         transport: {
           request: async (reference, input) => {
+            if (reference.path.endsWith('get_mailboxes')) return otherMailboxes.value
             if (!reference.path.endsWith('search_mails')) return []
             searches.push(input)
             return await new Promise((resolve, reject) => {
@@ -65,8 +67,20 @@ vi.mock('@/platform/session', async (original) => ({
 }))
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({
+    accountId: 'work',
     userResource: { data: { accounts: accounts.value } },
-    mailboxes: { data: [{ id: 'mailbox-1', _name: 'Inbox' }] },
+    mailboxes: {
+      data: [
+        { id: 'mailbox-1', _name: 'Inbox', slug: 'inbox', role: 'inbox' },
+        { id: 'mailbox-2', _name: 'Unlisted', slug: null, role: null },
+      ],
+    },
+    unifiedFolders: {
+      data: [
+        { slug: 'inbox', name: 'Inbox', role: 'inbox' },
+        { slug: 'client-work', name: 'Client work', role: null },
+      ],
+    },
   }),
 }))
 
@@ -584,7 +598,7 @@ describe('searching every account', () => {
     await settle()
     expect(searches.at(-1)).toMatchObject({ all_accounts: false })
 
-    search.allAccounts.value = true
+    search.scope.value = EVERY_ACCOUNT
     search.search('invoice', 'work')
     await settle()
 
@@ -595,7 +609,7 @@ describe('searching every account', () => {
     accounts.value = ['work']
     const search = openSearch()
 
-    search.allAccounts.value = true
+    search.scope.value = EVERY_ACCOUNT
     search.search('invoice', 'work')
     await settle()
 
@@ -603,22 +617,75 @@ describe('searching every account', () => {
     expect(searches.at(-1)).toMatchObject({ all_accounts: false })
   })
 
-  it('drops the folder filter, which belongs to a single account', async () => {
+  it('keeps the folder when moving to every account and back', () => {
     const search = openSearch()
     search.applyFilter('inMailbox', 'mailbox-1')
 
-    search.allAccounts.value = true
-    await nextTick()
+    search.scope.value = EVERY_ACCOUNT
+    expect(search.appliedFilters.value).toEqual([
+      { key: 'inMailbox', value: 'inbox', displayValue: 'Inbox' },
+    ])
 
-    expect(search.filterValues.value.inMailbox).toBeUndefined()
+    search.scope.value = 'work'
+    expect(search.filterValues.value).toEqual({ inMailbox: 'mailbox-1' })
   })
 
-  it('remembers the choice for the next search', async () => {
-    const first = openSearch()
-    first.allAccounts.value = true
-    await nextTick()
+  it('drops a folder the other side does not have', () => {
+    const search = openSearch()
+    search.applyFilter('inMailbox', 'mailbox-2')
+    search.scope.value = EVERY_ACCOUNT
+    expect(search.filterValues.value).toEqual({})
 
-    expect(openSearch().allAccounts.value).toBe(true)
+    search.applyFilter('inMailbox', 'client-work')
+    search.scope.value = 'work'
+    expect(search.filterValues.value).toEqual({})
+  })
+
+  it('takes a typed folder that only another account has', () => {
+    const search = openSearch()
+    search.scope.value = EVERY_ACCOUNT
+
+    search.search('invoice in:"Client work" ', 'work')
+
+    expect(search.filterValues.value).toEqual({ inMailbox: 'client-work' })
+    expect(search.searchesAllAccounts.value).toBe(true)
+  })
+
+  it('searches the other account picked, offering its folders and not the open one’s', async () => {
+    otherMailboxes.value = [{ id: 'mailbox-1', _name: 'Spam', slug: 'junk', role: 'junk' }]
+    const search = openSearch()
+    search.applyFilter('inMailbox', 'mailbox-1')
+
+    search.scope.value = 'personal'
+    expect(search.filterValues.value).toEqual({})
+    await vi.waitFor(() => expect(search.folders.value).toHaveLength(1))
+
+    search.search('invoice in:Spam ', search.searchedAccount.value)
+    await settle()
+
+    expect(searches.at(-1)).toMatchObject({
+      account: 'personal',
+      all_accounts: false,
+      filter: { inMailbox: 'mailbox-1', text: 'invoice' },
+    })
+    expect(search.appliedFilters.value[0].displayValue).toBe('Spam')
+  })
+
+  it('brings a recent search back with its folder only where it was run', () => {
+    const search = openSearch()
+    search.search('invoice', 'work')
+    search.scope.value = EVERY_ACCOUNT
+    search.setFilters({ inMailbox: 'client-work' })
+    search.rememberSearch()
+    const [kept] = search.recentSearches.value
+
+    search.setFilters({})
+    search.restoreSearch(kept)
+    expect(search.filterValues.value).toEqual({ inMailbox: 'client-work' })
+
+    search.scope.value = 'work'
+    search.restoreSearch(kept)
+    expect(search.filterValues.value).toEqual({})
   })
 })
 

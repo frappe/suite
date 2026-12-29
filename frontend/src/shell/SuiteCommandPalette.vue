@@ -128,8 +128,8 @@
     <MailFilterPanel
       v-else-if="mailSearchActive && showFilters"
       v-model:filters="mailPanelFilters"
-      v-model:all-accounts="mailAllAccounts"
-      :has-multiple-accounts="hasMultipleMailAccounts"
+      v-model:scope="mailScope"
+      :folders="mailSearchFolders"
     />
 
     <CommandPaletteList v-else>
@@ -364,6 +364,7 @@ import type {
   MailSearchResult as MailResult,
 } from '@/apps/mail/components/CommandPalette/types'
 import {
+  EVERY_ACCOUNT,
   useMailCommandPaletteSearch,
   type MailFilterOption,
 } from '@/apps/mail/composables/useMailCommandPaletteSearch'
@@ -375,6 +376,7 @@ import {
   mailSearchEmptyState,
   mailSearchRoute,
   searchedOnlyAccount,
+  searchesEveryAccountFrom,
   useScreenSize,
 } from '@/apps/mail/utils/composables'
 import HighlightedText from '@/components/HighlightedText.vue'
@@ -460,12 +462,13 @@ const isMailSearchRoute = computed(
 )
 const mailSearchActive = computed(() => activeApp.value === 'mail')
 const {
-  allAccounts: mailAllAccounts,
+  scope: mailScope,
+  searchedAccount: mailSearchedAccount,
+  folders: mailSearchFolders,
   appliedFilters: mailAppliedFilters,
   availableFilterOptions: availableMailFilterOptions,
   filter: mailFilter,
   filterValues: mailFilterValues,
-  hasMultipleAccounts: hasMultipleMailAccounts,
   pending: mailSearchPending,
   failed: mailSearchFailed,
   retry: retryMailSearch,
@@ -804,7 +807,7 @@ const mailSearchQuery = computed(() => {
   return query
 })
 const mailSearchLocation = (scope: Record<string, string> = {}): RouteLocationRaw =>
-  mailSearchRoute(userStore().accountId, { ...mailSearchQuery.value, ...scope })
+  mailSearchRoute(mailSearchedAccount.value, { ...mailSearchQuery.value, ...scope })
 
 async function applyMailQuickFilter(option: MailFilterOption) {
   if (option.value) {
@@ -831,45 +834,42 @@ watch(
   { flush: 'post' },
 )
 
-watch(
-  [query, mailAppliedFilters, mailAllAccounts, showFilters, calendarFilterParams],
-  ([value]) => {
-    if (hasFilterPanel.value && showFilters.value) return
-    const text = value.trim()
-    cancelSearches()
-    if (navigationMode.value) {
-      resetSearches()
-      return
-    }
+watch([query, mailAppliedFilters, mailScope, showFilters, calendarFilterParams], ([value]) => {
+  if (hasFilterPanel.value && showFilters.value) return
+  const text = value.trim()
+  cancelSearches()
+  if (navigationMode.value) {
+    resetSearches()
+    return
+  }
 
-    if (mailSearchActive.value) {
-      searchMail(value, userStore().accountId)
-      return
-    }
+  if (mailSearchActive.value) {
+    searchMail(value, mailSearchedAccount.value)
+    return
+  }
 
-    if (
-      text.length < minimumQuery.value &&
-      !(calendarSearchActive.value && calendarIsNarrowed.value)
-    ) {
-      resetSearches()
-      return
-    }
+  if (
+    text.length < minimumQuery.value &&
+    !(calendarSearchActive.value && calendarIsNarrowed.value)
+  ) {
+    resetSearches()
+    return
+  }
 
-    if (calendarSearchActive.value) {
-      calendarInput.value = {
-        account: String(route.params.accountId || ''),
-        text,
-        limit: CALENDAR_RESULT_LIMIT,
-        time_zone: userTimeZone(),
-        filters: calendarFilterParams.value,
-      }
-    } else if (contentSearchActive.value) {
-      contentInput.value = text
-    } else {
-      resetSearches()
+  if (calendarSearchActive.value) {
+    calendarInput.value = {
+      account: String(route.params.accountId || ''),
+      text,
+      limit: CALENDAR_RESULT_LIMIT,
+      time_zone: userTimeZone(),
+      filters: calendarFilterParams.value,
     }
-  },
-)
+  } else if (contentSearchActive.value) {
+    contentInput.value = text
+  } else {
+    resetSearches()
+  }
+})
 
 watch(
   () => root.paletteOpen,
@@ -881,9 +881,13 @@ watch(
     mailAppliedFilters.value = []
     resetCalendarFilters()
     resetSearches()
+    mailScope.value = searchesEveryAccountFrom(route)
+      ? EVERY_ACCOUNT
+      : isMailSearchRoute.value
+        ? String(route.params.accountId)
+        : userStore().accountId
     if (isMailSearchRoute.value) {
       query.value = typeof route.query.text === 'string' ? route.query.text : ''
-      mailAllAccounts.value = route.query.all_accounts != null
       const filters: Record<string, string> = {}
       for (const [key, value] of Object.entries(route.query)) {
         if (isSearchFilterKey(key) && typeof value === 'string') filters[key] = value
@@ -915,12 +919,12 @@ const mailSearchEmpty = computed(() =>
   mailSearchEmptyState({
     text: query.value.trim(),
     filtered: !!mailAppliedFilters.value.length,
-    account: searchedOnlyAccount(mailSearchesAllAccounts.value),
+    account: searchedOnlyAccount(mailSearchesAllAccounts.value, mailSearchedAccount.value),
     removeFilters: () => {
       mailAppliedFilters.value = []
     },
     searchAllAccounts: () => {
-      mailAllAccounts.value = true
+      mailScope.value = EVERY_ACCOUNT
     },
     junkAndTrash: mailJunkAndTrash.value,
     showJunkAndTrash: () => void openMailSearchPage({ junk_and_trash: '1' }),
