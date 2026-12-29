@@ -60,7 +60,8 @@ CONFERENCE_LABEL = "Frappe Meet"
 def is_conference_link(href: str | None) -> bool:
     """True when a link URL points at a Frappe Meet room (a joinable video call)."""
 
-    return MEET_LINK_MARKER in (href or "")
+    href = href or ""
+    return href.lower().startswith(("https://", "http://")) and MEET_LINK_MARKER in href
 
 
 SERVER_MANAGED_KEYS = (

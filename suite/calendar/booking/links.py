@@ -19,7 +19,7 @@ PURPOSE = "booking"
 
 
 def manage_url(slug: str, booking: str) -> str:
-    return get_url(f"/book/{slug}/{sign(booking)}")
+    return get_url(f"/book/{slug}/{sign(booking)}", allow_header_override=False)
 
 
 def sign(booking: str) -> str:

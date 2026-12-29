@@ -21,7 +21,8 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, get_datetime, get_system_timezone
+from frappe.utils import add_to_date, escape_html, get_datetime, get_system_timezone, is_html
+from frappe.utils.html_utils import clean_email_html
 
 from suite import mail
 from suite.calendar import jmap_events
@@ -326,7 +327,9 @@ def _render(kind, event, organizer, organizer_name, participant, links) -> tuple
     context = _context(event, organizer, organizer_name, participant, links)
 
     subject = frappe.render_template(DEFAULT_SUBJECTS[kind], context, is_path=False)
-    html = frappe.render_template(template_path(DEFAULT_TEMPLATES[kind]), context, is_path=True)
+    html = frappe.render_template(
+        template_path(DEFAULT_TEMPLATES[kind]), _html_context(context), is_path=True
+    )
     return subject, html
 
 
@@ -352,7 +355,9 @@ def _render_response(
     )
 
     subject = frappe.render_template(DEFAULT_SUBJECTS["response"], context, is_path=False)
-    html = frappe.render_template(template_path(DEFAULT_TEMPLATES["response"]), context, is_path=True)
+    html = frappe.render_template(
+        template_path(DEFAULT_TEMPLATES["response"]), _html_context(context), is_path=True
+    )
     return subject, html
 
 
@@ -396,6 +401,24 @@ def _context(event, organizer, organizer_name, participant, links) -> dict:
         "meet": _meet_link(event),
         "rsvp": links,
         "logo_src_attr": 'src="cid:eventlogo"',
+    }
+
+
+def _html_context(context: dict) -> dict:
+    """The context as the HTML body shows it: every typed value escaped, as Frappe's Jinja does not. A
+    description may be HTML written in another calendar app, and keeps its safe formatting."""
+
+    def escaped(value):
+        if isinstance(value, dict):
+            return {key: escaped(item) for key, item in value.items()}
+        return escape_html(value)
+
+    description = context["description"]
+    return {
+        **escaped(context),
+        "font": context["font"],
+        "logo_src_attr": context["logo_src_attr"],
+        "description": clean_email_html(description) if is_html(description) else escape_html(description),
     }
 
 

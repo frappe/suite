@@ -393,7 +393,7 @@ class MailAccountRequest(Document):
                 if workspace
                 else _("You are invited to join Suite")
             )
-        link = get_url("/join/" + self.request_key)
+        link = get_url("/join/" + self.request_key, allow_header_override=False)
         suite_email.send(
             "account-invite",
             self.backup_email,
@@ -402,7 +402,7 @@ class MailAccountRequest(Document):
                 "link": link,
                 "invited_by_name": inviter,
                 "workspace_name": workspace,
-                "workspace_logo": get_url(invitation["workspace_logo"])
+                "workspace_logo": get_url(invitation["workspace_logo"], allow_header_override=False)
                 if invitation["workspace_logo"]
                 else "",
             },
