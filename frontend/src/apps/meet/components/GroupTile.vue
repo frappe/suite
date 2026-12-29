@@ -1,5 +1,8 @@
 <template>
-  <Tooltip :text="tooltip" :disabled="!tooltip">
+  <Tooltip :disabled="!tooltip">
+    <template #content>
+      <div class="max-w-64 break-words">{{ tooltip }}</div>
+    </template>
     <div
       v-bind="$attrs"
       class="relative bg-surface-gray-3 rounded-6 overflow-hidden min-h-0 flex flex-col gap-2 items-center justify-center cursor-pointer p-2"

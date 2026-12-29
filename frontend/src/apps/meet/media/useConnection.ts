@@ -98,6 +98,7 @@ export function useConnection(
   }))
   const connectionId = ref(sessionStorage.getItem(storageKey) || randomId())
   const guestKey = `${storageKey}:guest`
+  const endedMuteKey = `${storageKey}:ended-mute`
   let conflict: string | undefined
   let guestProof: { guest_id: string; guest_session_token: string } | undefined
   try {
@@ -109,7 +110,7 @@ export function useConnection(
   let participantId = ''
   let disposed = false
   let epoch = 0
-  let muteCommand: string | undefined
+  let muteCommand = sessionStorage.getItem(endedMuteKey) ?? undefined
   const WAITING_POLL_MS = 2000
   const JOINED_POLL_MS = 5000
   const ENCRYPTION_WAIT_MS = 5000
@@ -467,8 +468,17 @@ export function useConnection(
     encryption.value?.observe(result.keys_revision)
     if (result.mute && result.mute !== muteCommand) {
       muteCommand = result.mute
-      await client.value?.setSource('mic', false)
+      try {
+        await client.value?.setSource('mic', false)
+      } catch (cause) {
+        muteCommand = undefined
+        throw cause
+      }
     }
+  }
+
+  function endHostMute() {
+    if (muteCommand) sessionStorage.setItem(endedMuteKey, muteCommand)
   }
 
   async function refreshStatus() {
@@ -521,6 +531,7 @@ export function useConnection(
     error.value = ''
     telemetry.reset()
     sessionStorage.removeItem(storageKey)
+    sessionStorage.removeItem(endedMuteKey)
     if (session.status.value !== 'authenticated') {
       guestProof = undefined
       sessionStorage.removeItem(guestKey)
@@ -557,6 +568,7 @@ export function useConnection(
     guestName,
     enter,
     control,
+    endHostMute,
     refreshStatus,
     leave,
     isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),

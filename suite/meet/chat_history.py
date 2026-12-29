@@ -238,8 +238,8 @@ class History:
     def set_polls(self, polls: dict[str, StoredPoll], event: str, poll: Poll) -> None:
         self.update("polls", polls, event, poll)
 
-    def broadcast(self, event: str, data: dict[str, str]) -> None:
-        self.publish(self.subscription()["channel"], None, [[event, data]])
+    def broadcast(self, event: str, data: dict[str, str], *, after_commit: bool = False) -> None:
+        self.publish(self.subscription()["channel"], None, [[event, data]], after_commit=after_commit)
 
     def append(self, message: Message) -> None:
         subscription = self.subscription()
