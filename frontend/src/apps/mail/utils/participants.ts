@@ -21,7 +21,7 @@ const capitalizeFirst = (word: string) => word.charAt(0).toUpperCase() + word.sl
 const isInitial = (word: string) => /^\p{L}\.?$/u.test(word)
 
 const firstNameOf = (fullName: string) => {
-  const [first, second] = fullName.split(/\s+/)
+  const [first = fullName, second] = fullName.split(/[\s,]+/).filter(Boolean)
   return isInitial(first) && second ? `${first} ${second}` : first
 }
 
@@ -32,7 +32,7 @@ const primaryParticipant = (
   row: { from_email?: string; recipients?: Recipient[] },
   ownEmails: Set<string>,
 ): ThreadParticipant | undefined => {
-  const other = participants.find((p) => !p.is_self)
+  const other = participants.findLast((p) => !p.is_self)
   if (other) return other
   const own = (email?: string) => !!email && ownEmails.has(email.toLowerCase())
   const recipients = own(row.from_email) ? (row.recipients ?? []) : []
@@ -44,10 +44,39 @@ const primaryParticipant = (
   return participants[0]
 }
 
-export const formatThreadParticipants = (participants: ThreadParticipant[]) => {
-  const firstSelf = participants.findIndex((p) => p.is_self)
-  const distinct = participants.filter((p, i) => !p.is_self || i === firstSelf)
-  if (!distinct.length) return ''
+interface SenderPart {
+  text: string
+  unread: boolean
+}
+
+const namedOnRow = (participants: ThreadParticipant[]) => {
+  const head = participants.find((p) => p.first) ?? participants[0]
+  if (!head) return []
+  const rest = participants.filter((p) => p !== head)
+  const lastSelf = head.is_self ? -1 : rest.findLastIndex((p) => p.is_self)
+  return [head, ...rest.filter((p, i) => !p.is_self || i === lastSelf)]
+}
+
+const withUnreadMail = (participants: ThreadParticipant[]) => {
+  const unread = participants.filter((p) => p.unread)
+  const writers = unread.length ? unread : participants
+  const others = writers.filter((p) => !p.is_self)
+  return others.length ? others : writers
+}
+
+const keptNames = (names: SenderPart[]) => {
+  if (names.length <= MAX_PARTICIPANTS_SHOWN) return names
+  const kept = [names[0], ...names.slice(-2)]
+  const hidden = kept.some((name) => name.unread) ? undefined : names.findLast((n) => n.unread)
+  return hidden ? [names[0], hidden, names[names.length - 1]] : kept
+}
+
+export const threadSenderParts = (
+  participants: ThreadParticipant[],
+  rowUnread = false,
+): SenderPart[] => {
+  const shown = namedOnRow(participants)
+  if (!shown.length) return []
 
   const nameOf = ({ name, email, is_self }: ThreadParticipant, firstNameOnly: boolean) => {
     if (is_self) return __('me')
@@ -56,14 +85,27 @@ export const formatThreadParticipants = (participants: ThreadParticipant[]) => {
     return firstNameOnly ? firstNameOf(fullName) : fullName
   }
 
-  const names = distinct.map((participant, i) => {
-    const name = nameOf(participant, distinct.length > 1)
-    return i === 0 && participant.is_self ? capitalizeFirst(name) : name
+  const unread = rowUnread ? withUnreadMail(participants) : []
+  const names = shown.map((participant, i) => {
+    const name = nameOf(participant, shown.length > 1)
+    return {
+      text: i === 0 && participant.is_self ? capitalizeFirst(name) : name,
+      unread: unread.some((p) => p === participant || (p.is_self && participant.is_self)),
+    }
   })
 
-  if (names.length <= MAX_PARTICIPANTS_SHOWN) return names.join(', ')
-  return `${names[0]} … ${names.slice(-2).join(', ')}`
+  const kept = keptNames(names)
+  const elided = kept.length < names.length
+  return kept.flatMap((name, i) => {
+    if (i === 0) return [name]
+    return [{ text: i === 1 && elided ? ' … ' : ', ', unread: false }, name]
+  })
 }
+
+export const formatThreadParticipants = (participants: ThreadParticipant[]) =>
+  threadSenderParts(participants)
+    .map((part) => part.text)
+    .join('')
 
 export const threadAvatarLabel = (
   participants: ThreadParticipant[],

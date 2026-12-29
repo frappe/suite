@@ -149,11 +149,18 @@ class ListReads(FixtureTestCase):
 
         self.assertEqual(row["message_count"], self.fixture.huge_size + 1)
 
-    def test_a_row_names_people_in_the_order_they_first_wrote(self):
+    def test_a_row_names_the_first_writer_then_everyone_by_when_they_last_wrote(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 
         self.assertEqual(
-            [p["email"] for p in row["participants"]], [WRITERS[0], WRITERS[2], WRITERS[3], WRITERS[1], USER]
+            [(p["email"], p["unread"]) for p in row["participants"]],
+            [
+                (WRITERS[0], False),
+                (USER, False),
+                (WRITERS[1], False),
+                (WRITERS[2], False),
+                (WRITERS[3], True),
+            ],
         )
         self.assertEqual(row["participant_count"], 5)
 

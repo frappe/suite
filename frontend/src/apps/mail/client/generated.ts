@@ -6074,7 +6074,12 @@ export type GetThreadsOutputMessage = {
   user_image?: string | null
 }
 
-export type GetThreadsOutputParticipant = { name: string; email: string }
+export type GetThreadsOutputParticipant = {
+  name: string
+  email: string
+  unread: boolean
+  first: boolean
+}
 
 export type GetThreadsOutputReaction = {
   emoji: string
@@ -6268,7 +6273,12 @@ export type GetUnifiedThreadsOutputMessage = {
   user_image?: string | null
 }
 
-export type GetUnifiedThreadsOutputParticipant = { name: string; email: string }
+export type GetUnifiedThreadsOutputParticipant = {
+  name: string
+  email: string
+  unread: boolean
+  first: boolean
+}
 
 export type GetUnifiedThreadsOutputReaction = {
   emoji: string
@@ -6787,7 +6797,12 @@ export type SearchMailsOutputMessage = {
   user_image?: string | null
 }
 
-export type SearchMailsOutputParticipant = { name: string; email: string }
+export type SearchMailsOutputParticipant = {
+  name: string
+  email: string
+  unread: boolean
+  first: boolean
+}
 
 export type SearchMailsOutputReaction = {
   emoji: string

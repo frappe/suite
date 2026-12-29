@@ -18126,11 +18126,21 @@
               "email": {
                 "title": "Email",
                 "type": "string"
+              },
+              "unread": {
+                "title": "Unread",
+                "type": "boolean"
+              },
+              "first": {
+                "title": "First",
+                "type": "boolean"
               }
             },
             "required": [
               "name",
-              "email"
+              "email",
+              "unread",
+              "first"
             ],
             "title": "Participant",
             "type": "object"
@@ -19377,11 +19387,21 @@
               "email": {
                 "title": "Email",
                 "type": "string"
+              },
+              "unread": {
+                "title": "Unread",
+                "type": "boolean"
+              },
+              "first": {
+                "title": "First",
+                "type": "boolean"
               }
             },
             "required": [
               "name",
-              "email"
+              "email",
+              "unread",
+              "first"
             ],
             "title": "Participant",
             "type": "object"
@@ -22287,11 +22307,21 @@
               "email": {
                 "title": "Email",
                 "type": "string"
+              },
+              "unread": {
+                "title": "Unread",
+                "type": "boolean"
+              },
+              "first": {
+                "title": "First",
+                "type": "boolean"
               }
             },
             "required": [
               "name",
-              "email"
+              "email",
+              "unread",
+              "first"
             ],
             "title": "Participant",
             "type": "object"

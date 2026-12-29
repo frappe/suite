@@ -163,6 +163,8 @@ class AccountTag(TypedDict, total=False):
 class Participant(TypedDict):
     name: str
     email: str
+    unread: bool
+    first: bool
 
 
 class BeforeDraft(TypedDict):

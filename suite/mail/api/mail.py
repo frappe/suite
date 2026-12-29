@@ -251,7 +251,10 @@ def get_user_mailboxes(account: str) -> list[dict]:
 
 
 def add_user_images_to_emails(account: str, mails: list[dict], is_thread: bool = False) -> list[dict]:
-    """Append avatar URLs to the given list of emails."""
+    """Append avatar URLs to the given list of emails.
+
+    A conversation's row shows the latest person other than you to write in it (utils/participants.ts).
+    """
 
     if not mails:
         return mails
@@ -270,9 +273,11 @@ def add_user_images_to_emails(account: str, mails: list[dict], is_thread: bool =
         if not from_email:
             continue
 
-        selected_email = from_email
+        writers = [] if "match_id" in mail else [p["email"].lower() for p in mail.get("participants") or []]
+        latest_other = next((email for email in reversed(writers) if email not in user_emails), None)
+        selected_email = latest_other or from_email
 
-        if not is_thread and from_email in user_emails:
+        if not is_thread and not latest_other and from_email in user_emails:
             recipients = sorted(mail["recipients"], key=lambda r: rcpt_order[r["type"] or 99])
 
             for rcpt in recipients:
