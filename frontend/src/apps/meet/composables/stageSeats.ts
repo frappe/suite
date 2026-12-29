@@ -35,15 +35,15 @@ export class StageSeats {
       if (spokeRecently(person)) return 2
       return person.camera ? 3 : 4
     }
-    const byRank = (a: string, b: string) => {
+    const byStanding = (a: string, b: string) => {
       const [left, right] = [byId.get(a)!, byId.get(b)!]
       return (
         level(left) - level(right) ||
         (level(left) === 1 ? byHand(a, b) : 0) ||
-        right.spokeAt - left.spokeAt ||
-        arrivals.get(a)! - arrivals.get(b)!
+        right.spokeAt - left.spokeAt
       )
     }
+    const byRank = (a: string, b: string) => byStanding(a, b) || arrivals.get(a)! - arrivals.get(b)!
     const waiting = () =>
       this.order
         .filter((id) => byId.has(id) && !this.seated.has(id) && !this.pinned.has(id))
@@ -54,7 +54,8 @@ export class StageSeats {
     }
 
     const pins = new Set(pinnedIds)
-    for (const id of this.pinned) if (!pins.has(id) && byId.has(id)) seat(id)
+    const unpinned = [...this.pinned].filter((id) => !pins.has(id) && byId.has(id))
+    this.seated = new Set([...unpinned, ...this.seated])
     this.pinned = pins
     for (const id of pins) {
       this.seated.delete(id)
@@ -80,7 +81,7 @@ export class StageSeats {
     for (const { id } of standings) if (!known.has(id)) this.order.push(id)
 
     while (this.seated.size > capacity) {
-      const last = [...this.seated].sort(byRank).at(-1)!
+      const last = [...this.seated].sort(byStanding).at(-1)!
       this.seated.delete(last)
       this.makingRoom.add(last)
     }

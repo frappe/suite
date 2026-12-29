@@ -18,6 +18,8 @@ import type { MediaSdk, MediaSnapshot, MeetingSession, Source } from './sdk'
 import { StageRanking, type StageStanding } from './stageRanking'
 
 const TILE_SETTLE_MS = 200
+const LISTEN_SAMPLES = 8192
+const VOICE_POWER = 0.0002
 
 function holdPicture(video: HTMLMediaElement) {
   if (!(video instanceof HTMLVideoElement) || !video.videoWidth) return
@@ -219,10 +221,14 @@ export function useStage(
         const track = audioTracks.value.get(id)
         if (track) wanted.set(element, track)
       }
+      const shown = new Set(videoElements.values())
       for (const [element, attached] of attachments) {
         const next = wanted.get(element)
         if (next === attached.track) continue
-        if (next && element === videoElements.get('local-camera')) holdPicture(element)
+        const isLeaving = !shown.has(element) && element.isConnected
+        if (isLeaving || (next && element === videoElements.get('local-camera'))) {
+          holdPicture(element)
+        }
         attached.detach()
         attachments.delete(element)
       }
@@ -349,16 +355,16 @@ export function useStage(
         if (analysers.has(id) || !audioContext) continue
         const source = audioContext.createMediaStreamSource(new MediaStream([track]))
         const analyser = audioContext.createAnalyser()
-        analyser.fftSize = 256
+        analyser.fftSize = LISTEN_SAMPLES
         source.connect(analyser)
         analysers.set(id, { track, source, analyser })
       }
-      const samples = new Float32Array(256)
+      const samples = new Float32Array(LISTEN_SAMPLES)
       const speakers = []
       for (const [id, { analyser }] of analysers) {
         analyser.getFloatTimeDomainData(samples)
-        const energy = samples.reduce((sum, sample) => sum + sample * sample, 0)
-        if (energy > 0.05) speakers.push({ id, energy })
+        const energy = samples.reduce((sum, sample) => sum + sample * sample, 0) / LISTEN_SAMPLES
+        if (energy > VOICE_POWER) speakers.push({ id, energy })
       }
       activeSpeakerIds.value = speakers
         .sort((left, right) => right.energy - left.energy)

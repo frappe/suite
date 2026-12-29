@@ -167,3 +167,22 @@ it('brings back whoever stepped out last, not people squeezed out long ago', () 
   expect(stage.resize(5)).toBe('abgh+4')
   expect(stage.leave('b')).toBe('acgh+3')
 })
+
+it('brings back the right person when room briefly grows before shrinking again', () => {
+  const stage = call('abcdefg', 15)
+  expect(stage.resize(5)).toBe('abcd+3')
+  expect(stage.speak('g')).toBe('abcg+3')
+  stage.hand('f', '2026-10-01T10:00:00Z')
+  expect(stage.hand('f')).toBe('abfg+3')
+  expect(stage.resize(4)).toBe('abg+4')
+  stage.resize(6)
+  expect(stage.resize(4)).toBe('abg+4')
+  expect(stage.resize(5)).toBe('abfg+3')
+})
+
+it('keeps someone just unpinned when room shrinks', () => {
+  const stage = call('abcdefg', 5)
+  expect(stage.pin('b')).toBe('acde+2')
+  expect(stage.pin()).toBe('abcd+3')
+  expect(stage.resize(3)).toBe('ab+5')
+})

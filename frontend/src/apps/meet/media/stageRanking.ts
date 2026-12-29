@@ -12,9 +12,10 @@ export interface StageStanding {
   cameraTurn: number
 }
 
-const SPEECH_MS = 1000
 const SAMPLE_MS = 250
+const SPEECH_MS = 5 * SAMPLE_MS
 const PAUSE_MS = 800
+const QUIET_COST = 2 / 3
 
 export class StageRanking {
   private standings: StageStanding[] = []
@@ -49,17 +50,22 @@ export class StageRanking {
 
   hear(ids: string[]): void {
     const now = Date.now()
-    for (const [id, voice] of this.voices)
-      if (now - voice.heardAt > PAUSE_MS) this.voices.delete(id)
-    for (const id of ids) {
-      const voice = this.voices.get(id)
-      const voiced = voice ? voice.voiced + Math.min(now - voice.heardAt, SAMPLE_MS) : 0
-      this.voices.set(id, { heardAt: now, voiced })
+    const heard = new Set(ids)
+    for (const [id, voice] of this.voices) {
+      if (heard.has(id)) continue
+      voice.voiced -= SAMPLE_MS * QUIET_COST
+      if (voice.voiced <= 0 && now - voice.heardAt > PAUSE_MS) this.voices.delete(id)
+    }
+    for (const id of heard) {
+      const voiced = Math.max(0, this.voices.get(id)?.voiced ?? 0) + SAMPLE_MS
+      this.voices.set(id, { heardAt: now, voiced: Math.min(voiced, SPEECH_MS) })
     }
     this.update(
       this.standings.map((standing) => {
         const voice = this.voices.get(standing.id)
-        const speaking = !!voice && (standing.speaking || voice.voiced >= SPEECH_MS)
+        const speaking =
+          !!voice &&
+          (standing.speaking ? now - voice.heardAt <= PAUSE_MS : voice.voiced >= SPEECH_MS)
         return speaking === standing.speaking ? standing : { ...standing, speaking, spokeAt: now }
       }),
     )

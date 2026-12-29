@@ -5,12 +5,7 @@
     data-testid="meeting-layout"
     :class="{ 'pointer-events-none': !interactive }"
   >
-    <TransitionGroup
-      name="tile"
-      tag="div"
-      class="stage-tiles absolute inset-0"
-      :class="{ 'is-following': isFollowing }"
-    >
+    <TransitionGroup name="tile" tag="div" class="stage-tiles absolute inset-0">
       <ParticipantTile
         v-if="showLocalTile"
         key="local"
@@ -352,6 +347,7 @@ const tileStyle = (key: string): StyleValue => {
     height: `${box.height}px`,
     zIndex: isPinned ? 1 : 0,
     '--lower-after': isPinned ? '0s' : undefined,
+    '--arrange-time': isFollowing.value ? '0s' : undefined,
   }
 }
 
@@ -423,7 +419,7 @@ const floatingReactions = computed(() => {
 <style scoped>
 .stage-tiles {
   --arrange-time: 420ms;
-  --arrange: var(--arrange-time) cubic-bezier(0.4, 0, 0.1, 1);
+  --arrange-ease: cubic-bezier(0.4, 0, 0.1, 1);
 }
 
 .stage-tiles > :deep(*) {
@@ -432,9 +428,9 @@ const floatingReactions = computed(() => {
   left: 0;
   contain: layout paint;
   transition:
-    translate var(--arrange),
-    width var(--arrange),
-    height var(--arrange),
+    translate var(--arrange-time) var(--arrange-ease),
+    width var(--arrange-time) var(--arrange-ease),
+    height var(--arrange-time) var(--arrange-ease),
     z-index 0s var(--lower-after, var(--arrange-time)),
     scale 200ms ease-out 60ms,
     opacity 200ms ease-out 60ms;
@@ -442,16 +438,10 @@ const floatingReactions = computed(() => {
 
 .stage-tiles > :deep([data-content-share]) {
   transition:
-    translate var(--arrange),
+    translate var(--arrange-time) var(--arrange-ease),
     z-index 0s var(--lower-after, var(--arrange-time)),
     scale 200ms ease-out 60ms,
     opacity 200ms ease-out 60ms;
-}
-
-.stage-tiles.is-following > :deep(*) {
-  transition:
-    scale 200ms ease-out,
-    opacity 200ms ease-out;
 }
 
 .stage-tiles > :deep(.tile-enter-from),
@@ -470,7 +460,6 @@ const floatingReactions = computed(() => {
 @media (prefers-reduced-motion: reduce) {
   .stage-tiles > :deep(*),
   .stage-tiles > :deep([data-content-share]),
-  .stage-tiles.is-following > :deep(*),
   .stage-tiles > :deep(.tile-leave-active) {
     transition: none;
   }

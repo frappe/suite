@@ -18,8 +18,10 @@ The recorder browser owns recorded Shared Stage policy: the SFU supplies an auth
 
 Each browser ranks its own call: sustained speakers, then raised hands (earliest
 first), then people who spoke in the last two minutes, then cameras, then everyone
-else in arrival order. Speech counts after a second of actual sound, so a cough
-does not. Two people may see different orders; since ADR 0020 no server owns one.
+else in arrival order. Speech counts after about a second of actual sound, so a cough
+does not. Each check hears 170 ms, four times a second, and quiet reduces the count
+instead of clearing it: with 5 ms checks and a reset at every pause, a recorded
+speaker at a quarter of normal volume usually never counted. Two people may see different orders; since ADR 0020 no server owns one.
 
 ### Stable seats
 
@@ -43,7 +45,8 @@ everyone's place is kept, and lowering a hand returns that person to theirs.
 
 A departure is filled by the next hidden person, or by the last tile when nobody is
 hidden. When the stage shrinks, the lowest-ranked people step out and return to
-their places when it grows. A pinned person keeps their place for when they are
+their places when it grows. Among equals the last person let in leaves first, so room
+that changes for a moment, as when a document opens, brings the same people back. A pinned person keeps their place for when they are
 unpinned.
 
 One calculation places every tile from the size of the stage, not the window:
