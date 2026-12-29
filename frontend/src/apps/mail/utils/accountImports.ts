@@ -14,7 +14,7 @@ export const SOURCE_OPTIONS: { label: string; value: Kind }[] = [
   { label: __('Contacts'), value: 'CardDAV' },
   { label: __('Filters'), value: 'ManageSieve' },
   { label: __('A Maildir archive'), value: 'Maildir' },
-  { label: __('A Google Takeout archive'), value: 'Takeout' },
+  { label: __('A Google Takeout or Suite export'), value: 'Takeout' },
 ]
 
 const HALFWAY = 50
@@ -56,7 +56,7 @@ const READING: Record<Kind, (origin: string) => string> = {
   CardDAV: (origin) => __('Step 1 of 2: reading your contacts from {0}.', [origin]),
   ManageSieve: (origin) => __('Step 1 of 2: reading your filters from {0}.', [origin]),
   Maildir: () => __('Step 1 of 2: reading your Maildir archive.'),
-  Takeout: () => __('Step 1 of 2: reading your Google Takeout archive.'),
+  Takeout: () => __('Step 1 of 2: reading your archive.'),
 }
 
 const COPYING: Record<Kind, (account: string) => string> = {
@@ -66,7 +66,7 @@ const COPYING: Record<Kind, (account: string) => string> = {
   ManageSieve: (account) => __('Step 2 of 2: copying your filters into {0}.', [account]),
   Maildir: (account) => __('Step 2 of 2: copying your mail into {0}.', [account]),
   Takeout: (account) =>
-    __('Step 2 of 2: copying your mail, calendars and contacts into {0}.', [account]),
+    __('Step 2 of 2: copying your mail, calendars, contacts and filters into {0}.', [account]),
 }
 
 const SUMMARIES: Record<Exclude<AccountImport['failure'], ''>, (row: AccountImport) => string> = {

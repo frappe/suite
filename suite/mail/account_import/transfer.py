@@ -12,7 +12,7 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, now_datetime
 
-from suite.mail.account_import import archives, disk, uploads, vandelay
+from suite.mail.account_import import archives, disk, filters, uploads, vandelay
 from suite.mail.account_import.holdings import forget_source, get_directory
 from suite.mail.account_import.records import DOCTYPE, ITEMS, Result
 from suite.mail.account_import.sources import (
@@ -139,11 +139,13 @@ def transfer(doc: Document, deadline: float) -> Outcome:
     written = write_into_account(doc, source, path, deadline)
     if written.status not in ENDED:
         return get_failure(directory, written)
-    partial = vandelay.ExitStatus.PARTIAL in (read.status, written.status)
+    copied = filters.copy_scripts(doc.account, source.path) if source.kind == "Takeout" else None
+    refused = "\n".join(copied.failed) if copied else ""
+    partial = vandelay.ExitStatus.PARTIAL in (read.status, written.status) or bool(refused)
     return Outcome(
         failure="Incomplete" if partial else None,
-        results=get_results(read, written),
-        log=f"{read.output}\n{written.output}" if partial else "",
+        results=get_results(read, written) + ((copied.result,) if copied else ()),
+        log="\n".join(filter(None, (read.output, written.output, refused))) if partial else "",
     )
 
 

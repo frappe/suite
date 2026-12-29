@@ -3,7 +3,8 @@ their accounts.
 
 One import reads one source: a mail server over IMAP, a calendar or contacts server over CalDAV
 or CardDAV, a filter server over ManageSieve, or an archive the person uploads, either a Maildir
-folder or a Google Takeout. For a server the person gives the name they sign in with and an app
+folder or a Google Takeout. A Suite export is laid out as a Takeout, and the filters it carries
+are copied too, each turned off. For a server the person gives the name they sign in with and an app
 password. A background job reads the source into an archive on this server, then writes that
 into the Suite account through that person's own sign-in: no admin of either side takes part, and
 no whitelisted method answers the provider password, not even to a System Manager.

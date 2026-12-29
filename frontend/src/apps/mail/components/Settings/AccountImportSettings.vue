@@ -290,7 +290,9 @@ const canStart = computed(() => {
 const fileHelp = computed(() =>
   source.source === 'Maildir'
     ? __('A .zip, .tgz or .tar.gz file of a Maildir folder.')
-    : __('The .zip or .tgz file from Google Takeout, with your mail, calendars and contacts.'),
+    : __(
+        'The .zip or .tgz file from Google Takeout, or a Suite export, with your mail, calendars, contacts and filters.',
+      ),
 )
 
 async function uploadFile(file: File, signal: AbortSignal) {

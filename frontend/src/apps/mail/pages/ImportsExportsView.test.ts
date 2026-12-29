@@ -310,7 +310,13 @@ it('opens on imports and says what each brought, from where and how far it is', 
   await vi.waitFor(() =>
     expect(rowsOf(element).map((cells) => cells.slice(1))).toEqual([
       ['In progress', 'Mail', 'Gmail', 'leo@example.com', '1,204 of 5,000 messages copied'],
-      ['In progress', 'A Google Takeout archive', 'Uploaded file', 'leo@example.com', '45%'],
+      [
+        'In progress',
+        'A Google Takeout or Suite export',
+        'Uploaded file',
+        'leo@example.com',
+        '45%',
+      ],
       ['Completed', 'Calendars', 'leo@dav.example.com', 'leo@example.com', '12 events copied'],
       ['Queued', 'Mail', 'Yahoo', 'sales@example.com', 'Waiting to start'],
     ]),

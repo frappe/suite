@@ -1331,6 +1331,55 @@ class TestAccountImport(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             account_import.resume(user=OWNER, name=name)
 
+    def test_filters_in_a_takeout_are_added_turned_off_without_taking_a_name_or_copying_one_twice(
+        self,
+    ) -> None:
+        from suite.mail.doctype.sieve_script import sieve_script
+
+        held = [
+            {"_name": "Sort", "content": "sort the old way", "active": 1},
+            {"_name": "Mine", "content": "already here", "active": 0},
+        ]
+
+        def add(account, name, content, active=False) -> str:
+            if content == "not sieve":
+                frappe.throw("Invalid script")
+            held.append({"_name": name, "content": content, "active": int(active)})
+            return name
+
+        self.patch(sieve_script, "_query_sieve_scripts", side_effect=lambda account, limit: {"ids": [0]})
+        self.patch(sieve_script.SieveScript, "_get_sieve_scripts", side_effect=lambda *a, **k: list(held))
+        self.patch(sieve_script.SieveScript, "_add_sieve_script", side_effect=add)
+        upload_id = self.upload(
+            {
+                "Takeout/Mail/All mail Including Spam and Trash.mbox": b"From a@example.com\n",
+                "Takeout/Filters/Sort.sieve": b"sort the new way",
+                "Takeout/Filters/frappe_mail_automation.sieve": b"automation of the old account",
+                "Takeout/Filters/Copy.sieve": b"already here",
+                "Takeout/Filters/Broken.sieve": b"not sieve",
+                "Takeout/Notes/stray.sieve": b"not a filter",
+            }
+        )
+        name = self.start(source="Takeout", upload_id=upload_id)
+
+        account_import.run(name)
+
+        self.assertEqual(
+            held[2:],
+            [
+                {"_name": "Sort (imported)", "content": "sort the new way", "active": 0},
+                {
+                    "_name": "frappe_mail_automation (imported)",
+                    "content": "automation of the old account",
+                    "active": 0,
+                },
+            ],
+        )
+        row = self.row(name)
+        self.assertEqual(row["results"][-1], result("Sieve scripts", 2, 1, 1))
+        self.assertEqual(row["failure"], "Incomplete")
+        self.assertIn("Broken: Invalid script", frappe.db.get_value(DOCTYPE, name, "log"))
+
     def test_a_machine_vandelay_has_no_build_for_refuses_to_start(self) -> None:
         for system, machine, available in (("Linux", "aarch64", True), ("Linux", "riscv64", False)):
             with self.subTest(machine=machine):

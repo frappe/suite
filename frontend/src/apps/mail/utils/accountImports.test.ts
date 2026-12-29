@@ -72,7 +72,7 @@ describe('describeProgress', () => {
       is_upload: true,
     })
     expect(describeProgress(takeout, 'leo@example.com')).toEqual({
-      step: 'Step 1 of 2: reading your Google Takeout archive.',
+      step: 'Step 1 of 2: reading your archive.',
       detail: 'A large archive can take hours.',
     })
     expect(describeProgress(row(), 'leo@example.com').detail).toBe(
