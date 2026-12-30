@@ -4,6 +4,7 @@ from typing import NotRequired, TypedDict
 
 import frappe
 from frappe import _
+from frappe.utils import escape_html
 
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.mail import account_import
@@ -173,7 +174,7 @@ def finish_account_import_sign_in(
         account_import.finish_sign_in(user=user, state=state, code=code)
     except frappe.ValidationError as refusal:
         frappe.clear_last_message()
-        return show_sign_in_page(str(refusal))
+        return show_sign_in_page(escape_html(str(refusal)))
     except oauth.Refused:
         return show_sign_in_page(
             _("Your provider did not let Suite sign in. Close this window and try again.")

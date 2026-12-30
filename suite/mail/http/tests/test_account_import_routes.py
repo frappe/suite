@@ -162,6 +162,12 @@ class TestAccountImportRoutes(IntegrationTestCase):
             token_address.assert_not_called()
             self.assertFalse(frappe.db.exists("Account Import", {"account": ACCOUNT}))
 
+            refusal = frappe.ValidationError("<b>mail.example.com</b> is not a server Suite can reach.")
+            with mock.patch.object(routes.account_import, "finish_sign_in", side_effect=refusal):
+                status, page = self.come_back(state=state, code="a-code")
+            self.assertEqual(status, 400)
+            self.assertIn("&lt;b&gt;mail.example.com&lt;/b&gt; is not a server Suite can reach.", page)
+
             status, begun = self.ask("POST", "/sign-in", OWN_SERVER)
             state = dict(parse_qsl(urlsplit(begun["data"]["authorize_url"]).query))["state"]
             status, page = self.come_back(state=state, code="a-code")
