@@ -228,7 +228,9 @@ def current(
     """Answer the share on the stage, with its token, to an admitted participant.
 
     A member not yet granted access is added to its list under the share's lock, so nobody opening it
-    at the same moment is dropped, and nobody is given a role the Sharer has just changed.
+    at the same moment is dropped, and nobody is given a role the Sharer has just changed. A request
+    that has only read starts its transaction again first, so what it reads after the lock, the member's
+    place in the room and the link's token included, is as new as the share.
     """
     _redact_guest_proof_from_request()
     if not frappe.db.exists("Meet Room", meeting_id):
@@ -241,7 +243,10 @@ def current(
         return None
     caller = frappe.session.user
     if caller not in ("Guest", active.sharer, *_granted_users(active)):
+        if not frappe.db.transaction_writes:
+            frappe.db.rollback()
         active = _active(room.name, lock=True)
+        _signed_in_participant(frappe.get_doc("Meet Room", meeting_id))
         if not active:
             frappe.local.response["data"] = None
             return None
