@@ -325,6 +325,7 @@ import {
 import { presenceToastsEnabled } from '../data/notificationPreferences'
 import { setShowStatsForNerds, showStatsForNerds } from '../data/statsPreferences'
 import { createChat } from '../media/chat'
+import { captureErrorMessage, openInput, withDefaultDevice } from '../media/deviceCapture'
 import { useDiagnostics } from '../media/diagnostics'
 import type { CallRoute } from '../media/route'
 import type { Source } from '../media/sdk'
@@ -831,13 +832,8 @@ async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
     target.value = undefined
     return
   }
-  const id = deviceId(source)
-  const constraint = id ? { deviceId: { exact: id } } : true
   try {
-    const captured = await navigator.mediaDevices.getUserMedia({
-      audio: source === 'mic' && constraint,
-      video: source === 'camera' && constraint,
-    })
+    const captured = await openInput(source, deviceId(source))
     if (previewGeneration[source] !== generation) {
       for (const track of captured.getTracks()) track.stop()
       return
@@ -845,10 +841,17 @@ async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
     target.value?.stop()
     target.value = captured.getTracks()[0]
     ;(source === 'mic' ? micPermission : cameraPermission).value = true
-  } catch {
+  } catch (cause) {
     if (previewGeneration[source] === generation) {
+      console.error(`Could not open the ${source}:`, cause)
       toast.error(
-        source === 'mic' ? __('Could not open the microphone.') : __('Could not open the camera.'),
+        captureErrorMessage(
+          source,
+          cause,
+          source === 'mic'
+            ? __('Could not open the microphone.')
+            : __('Could not open the camera.'),
+        ),
       )
     }
   } finally {
@@ -867,8 +870,12 @@ async function toggleSource(
 ) {
   if (source === 'mic' && enabled) endHostMute()
   if (!enabled && source !== 'screen') void setPreview(source, false)
-  const change = () =>
-    client.value?.setSource(source, enabled, source === 'screen' ? undefined : deviceId(source))
+  const change = async () => {
+    if (source === 'screen' || !enabled) return client.value?.setSource(source, enabled)
+    return withDefaultDevice(deviceId(source), (id) =>
+      Promise.resolve(client.value?.setSource(source, true, id || undefined)),
+    )
+  }
   try {
     try {
       await change()
@@ -883,13 +890,18 @@ async function toggleSource(
         console.error('Failed to lower hand on unmute:', error)
       })
     }
-  } catch {
+  } catch (cause) {
+    console.error(`Could not change the ${source}:`, cause)
     toast.error(
-      source === 'mic'
-        ? __('Could not change the microphone.')
-        : source === 'camera'
-          ? __('Could not change the camera.')
-          : __('Could not change screen sharing.'),
+      source === 'screen'
+        ? __('Could not change screen sharing.')
+        : captureErrorMessage(
+            source,
+            cause,
+            source === 'mic'
+              ? __('Could not change the microphone.')
+              : __('Could not change the camera.'),
+          ),
     )
   }
 }

@@ -221,6 +221,7 @@ import {
   setSelectedBackgroundImage,
 } from '../../data/backgroundEffects'
 import { selectedCameraId } from '../../data/mediaPreferences'
+import { openInput } from '../../media/deviceCapture'
 
 interface BackgroundOption {
   name: string
@@ -396,12 +397,7 @@ async function startVideoPreview(deviceId: string) {
 
     isPreviewStreamDedicated = true
 
-    const constraints: MediaStreamConstraints = {
-      video: deviceId ? { deviceId: { exact: deviceId } } : true,
-      audio: false,
-    }
-
-    rawStream = await navigator.mediaDevices.getUserMedia(constraints)
+    rawStream = await openInput('camera', deviceId)
     if (requestId !== previewRequestId || !props.isVisible) {
       for (const track of rawStream.getTracks()) track.stop()
       return
