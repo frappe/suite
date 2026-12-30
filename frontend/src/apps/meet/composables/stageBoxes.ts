@@ -53,8 +53,8 @@ export function stageShape({ width, height }: StageArea): StageShape {
   return {
     galleryCapacity: columns * Math.max(2, rows),
     isStripBelow: width < 740 && width < height * 1.2,
-    stripRows: rows,
-    stripMaxColumns: width >= 740 ? 2 : 1,
+    stripRows: Math.max(3, rows),
+    stripMaxColumns: width >= 960 ? 2 : 1,
   }
 }
 

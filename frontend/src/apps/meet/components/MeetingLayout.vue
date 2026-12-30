@@ -414,6 +414,13 @@ const floatingReactions = computed(() => {
   --size-time: 0s;
 }
 
+.stage-tiles > :deep(:fullscreen) {
+  translate: none !important;
+  scale: none !important;
+  transition: none !important;
+  visibility: visible !important;
+}
+
 .stage-tiles > :deep(.tile-enter-from),
 .stage-tiles > :deep(.tile-leave-to) {
   opacity: 0;

@@ -274,13 +274,18 @@ describe('a shared document on the stage', () => {
 
     grid.pinTile('content', 'share-1')
     grid.pinTile('screenshare', 'bob')
+    focus.controller.canStop.value = true
     await settle()
     expect(root.querySelector('[inert]')).not.toBeNull()
+    expect(root.querySelector('button[label="Stop sharing"]')).not.toBeNull()
     root.querySelector<HTMLButtonElement>('button[aria-label="Show in main area"]')!.click()
     await settle()
     expect(root.querySelector('[inert]')).toBeNull()
     action('Fullscreen').onClick()
     await settle()
+    grid.pinTile('screenshare', 'cy')
+    await settle()
+    expect(root.querySelector('[inert]')).toBeNull()
     action('Unpin all').onClick()
     await settle()
     expect(grid.pinnedTiles.value).toEqual([])

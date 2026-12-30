@@ -29,14 +29,16 @@
         :aria-label="isInStrip ? __('Show in main area') : __('Pin document')"
         @click="togglePin"
       />
+      <Button
+        v-if="interactive && controller?.canStop.value"
+        size="sm"
+        variant="subtle"
+        :icon="isPinned ? undefined : 'lucide-x'"
+        :label="__('Stop sharing')"
+        :tooltip="isPinned ? undefined : __('Stop sharing')"
+        @click="controller.stop()"
+      />
       <template v-if="isPinned && interactive">
-        <Button
-          v-if="controller?.canStop.value"
-          size="sm"
-          variant="subtle"
-          :label="__('Stop sharing')"
-          @click="controller.stop()"
-        />
         <Dropdown
           v-if="followOptions.length"
           :options="followOptions"
@@ -204,7 +206,9 @@ watch(followablePeers, (peers) => {
 const followedPeer = computed(() =>
   followablePeers.value.find((peer) => peer.id === followedUser.value),
 )
-const isPinned = computed(() => (grid ? grid.isOnStage('content', props.share.name) : props.pinned))
+const isPinned = computed(
+  () => isFullscreen.value || (grid ? grid.isOnStage('content', props.share.name) : props.pinned),
+)
 const isInStrip = computed(
   () =>
     !isPinned.value &&

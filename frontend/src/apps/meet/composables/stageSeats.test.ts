@@ -186,3 +186,10 @@ it('keeps someone just unpinned when room shrinks', () => {
   expect(stage.pin()).toBe('abcd+3')
   expect(stage.resize(3)).toBe('ab+5')
 })
+
+it('fills a free tile by arrival once everyone has been quiet for two minutes', () => {
+  const stage = call('abcde', 3)
+  expect(stage.speak('eab')).toBe('ab+3')
+  vi.advanceTimersByTime(121_000)
+  expect(stage.leave('a')).toBe('cb+2')
+})

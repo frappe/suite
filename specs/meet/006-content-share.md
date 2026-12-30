@@ -9,6 +9,7 @@ and edits the document through the content layer, as it would in the product.
 
 Related: [Meet context](../../suite/meet/CONTEXT.md) (Shared Stage, Recorder
 Endpoint), [ADR 0011](../../suite/meet/docs/adr/0011-project-the-recorded-shared-stage.md),
+[ADR 0022](../../suite/meet/docs/adr/0022-rank-and-place-tiles-in-the-browser.md),
 [ADR 0016](../../suite/meet/docs/adr/0016-pin-the-media-backend-for-each-call.md),
 `frontend/CONTEXT.md` (Document surface, Guest surface).
 

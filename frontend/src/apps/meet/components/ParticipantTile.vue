@@ -532,11 +532,7 @@ watch(
   width: 100% !important;
   height: 100% !important;
   transform: none !important;
-  translate: none !important;
-  scale: none !important;
-  transition: none !important;
   opacity: 1;
-  visibility: visible;
   pointer-events: auto;
   border-radius: 0;
   background: black;

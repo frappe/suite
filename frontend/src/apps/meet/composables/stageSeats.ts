@@ -40,7 +40,7 @@ export class StageSeats {
       return (
         level(left) - level(right) ||
         (level(left) === 1 ? byHand(a, b) : 0) ||
-        right.spokeAt - left.spokeAt
+        (level(left) < 3 ? right.spokeAt - left.spokeAt : 0)
       )
     }
     const byRank = (a: string, b: string) => byStanding(a, b) || arrivals.get(a)! - arrivals.get(b)!

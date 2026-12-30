@@ -109,8 +109,8 @@ it('sizes capacity from the stage rather than the window', () => {
   expect(stageShape({ width: 780, height: 280 })).toEqual({
     galleryCapacity: 6,
     isStripBelow: false,
-    stripRows: 2,
-    stripMaxColumns: 2,
+    stripRows: 3,
+    stripMaxColumns: 1,
   })
 })
 
