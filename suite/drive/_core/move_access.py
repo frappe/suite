@@ -5,6 +5,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from functools import cached_property
+from typing import cast
 
 import frappe
 from frappe import _
@@ -295,7 +296,7 @@ class MoveAccess:
             for level in (*self.above_source, *self.above_destination, *levels)
             for principal, _role, _expiry in level
         }
-        alike = {}
+        alike: dict[tuple[tuple[str, ...], bool, str | None], Principals] = {}
         for person in self.people.values():
             held = tuple(principal for principal in person.own if principal in on_path)
             alike.setdefault((held, person.is_guest, person.home), person)
@@ -411,11 +412,17 @@ def _presenting(*links: str) -> Principals:
 
 def _shown(changes: Iterable[tuple[str, Change]], *, largest: str) -> list[dict]:
     """Answer changes as rows, with every share link as one `$LINK`, because a token is a secret."""
-    rows = {}
+    rows: dict[str, dict[str, object]] = {}
     for principal, change in changes:
         name = "$LINK" if principal.startswith("$LINK:") else principal
-        row = {"principal": name, "role_before": change.before[0], "role_after": change.after[0]}
-        rows[name] = max(rows.get(name, row), row, key=lambda shown: shown[largest])
+        row: dict[str, object] = {
+            "principal": name,
+            "role_before": change.before[0],
+            "role_after": change.after[0],
+        }
+        previous = rows.get(name)
+        if previous is None or cast(int, row[largest]) > cast(int, previous[largest]):
+            rows[name] = row
     return [rows[name] for name in sorted(rows)]
 
 

@@ -152,6 +152,7 @@ test("a file moves from My files to Organization files and back through the pick
 			exact: true,
 		});
 		await narrowing.getByRole("button", { name: "Move", exact: true }).click();
+		await expect.poll(async () => (await getNode(api, file.name)).parent_node).toBe(home.name);
 		await expect(dialog).toBeHidden();
 		await expect(page.locator(`[data-node='${file.name}']`)).toHaveCount(0);
 		expect((await children(api, shared.name)).rows).toEqual([]);
