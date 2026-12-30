@@ -51,8 +51,8 @@ def is_domain_entry(value: str) -> bool:
 
 def matches_screened_value(email: str, value: str) -> bool:
     """Whether a sender's address is covered by a screened value: the exact address, or, for an
-    '@domain' entry, any address at that domain or at one of its subdomains. A domain that only ends
-    the same way ('evilexample.com' for '@example.com') is not covered."""
+    '@domain' entry, any address at exactly that domain. A subdomain is a domain of its own, so
+    '@example.com' does not cover 'mail.example.com'."""
 
     email = (email or "").strip().lower()
     value = (value or "").strip().lower()
@@ -61,8 +61,7 @@ def matches_screened_value(email: str, value: str) -> bool:
 
     if is_domain_entry(value):
         domain = value[1:]
-        host = email.rpartition("@")[2]
-        return bool(domain) and (host == domain or host.endswith("." + domain))
+        return bool(domain) and email.rpartition("@")[2] == domain
 
     return email == value
 

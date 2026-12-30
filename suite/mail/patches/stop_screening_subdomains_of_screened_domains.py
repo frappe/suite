@@ -5,7 +5,8 @@ from suite.mail.doctype.sieve_script.sieve_script import enqueue_automation_siev
 
 def execute() -> None:
     """Regenerate the automation Sieve script of every account that screens a whole domain, so an
-    '@domain' rule, trusted or blocked, covers the domain's subdomains as well.
+    '@domain' rule, trusted or blocked, covers that domain only. A script built while such a rule
+    also covered the domain's subdomains still matches them.
 
     Each account keeps its stored script until something rebuilds it, and nothing does on a schedule.
     A global '@domain' rule is in every account's script, so one of those rebuilds every account;
@@ -23,7 +24,7 @@ def rebuild_accounts_screening_domains() -> None:
     """Fan the accounts whose script matches an '@domain' rule out into long-queue rebuild batches."""
 
     enqueue_automation_sieve_rebuilds(
-        get_accounts_screening_domains(), job_id_prefix="screen-subdomains-of-screened-domains"
+        get_accounts_screening_domains(), job_id_prefix="stop-screening-subdomains-of-screened-domains"
     )
 
 
