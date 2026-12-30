@@ -104,6 +104,7 @@ it('sizes capacity from the stage rather than the window', () => {
     stripRows: 4,
     stripMaxColumns: 2,
   })
+  expect(stageShape({ width: 1260, height: 440 })).toMatchObject({ galleryCapacity: 16 })
   expect(stageShape(phone)).toMatchObject({ galleryCapacity: 8, isStripBelow: true })
   expect(stageShape({ width: 780, height: 280 })).toEqual({
     galleryCapacity: 6,

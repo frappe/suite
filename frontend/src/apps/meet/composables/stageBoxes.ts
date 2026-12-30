@@ -36,7 +36,7 @@ const STRIP_GAP = 12
 const PICTURE_ASPECT = 16 / 9
 const MIN_ASPECT = 4 / 3
 const MAX_ASPECT = 2
-const MIN_ROW_HEIGHT = 130
+const MIN_ROW_HEIGHT = 110
 const STRIP_BELOW_SLOTS = 3
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
