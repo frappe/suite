@@ -513,8 +513,7 @@ export const matchesScreenedValue = (email: string, value: string) => {
 
   if (normalizedValue.startsWith('@')) {
     const domain = normalizedValue.slice(1)
-    const host = normalizedEmail.split('@').pop() ?? ''
-    return !!domain && (host === domain || host.endsWith(`.${domain}`))
+    return !!domain && normalizedEmail.split('@').pop() === domain
   }
 
   return normalizedEmail === normalizedValue

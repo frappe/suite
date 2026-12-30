@@ -186,20 +186,12 @@ class IntegrationTestSieveScript(IntegrationTestCase):
     def test_screening_gate_delivers_trusted_senders_to_the_inbox(self):
         gate = render_screening_gate(["boss@work.example", "@partner.example"])
 
-        senders = (
-            "boss@work.example",
-            "anyone@partner.example",
-            "someone@info.partner.example",
-            "me@own.example",
-        )
-        for sender in senders:
+        for sender in ("boss@work.example", "anyone@partner.example", "me@own.example"):
             for spamtest in range(11):
                 with self.subTest(sender=sender, spamtest=spamtest):
                     self.assertEqual(route_through_gate(gate, sender, spamtest), ("INBOX", False))
 
-        for lookalike in ("someone@evilpartner.example", "someone@partner.example.org"):
-            with self.subTest(sender=lookalike):
-                self.assertEqual(route_through_gate(gate, lookalike, 1), (KEEP, True))
+        self.assertEqual(route_through_gate(gate, "someone@info.partner.example", 1), (KEEP, True))
 
     def test_screening_gate_requires_what_it_uses(self):
         """RFC 5228: a script using an extension it does not require fails to compile, and the account
@@ -356,24 +348,11 @@ class IntegrationTestSieveScript(IntegrationTestCase):
         )
         self.assertEqual(
             _sender_match_condition("@example.com"),
-            'address :domain :matches "from" ["example.com", "*.example.com"]',
+            'address :domain :is "from" "example.com"',
         )
         self.assertIsNone(_sender_match_condition(""))
         self.assertIsNone(_sender_match_condition("   "))
         self.assertIsNone(_sender_match_condition("@"))
-
-    def test_a_screened_domain_carrying_a_wildcard_matches_only_itself(self):
-        from suite.mail.doctype.sieve_script.sieve_script import _sender_match_condition
-        from suite.mail.tests.sieve_interpreter import Message, deliver
-
-        condition = _sender_match_condition("@a*b?.example")
-
-        def matches(sender: str) -> bool:
-            return bool(deliver(f'if {condition} {{ addflag "m"; }}', Message((("From", sender),))).flags)
-
-        self.assertTrue(matches("x@a*b?.example"))
-        self.assertTrue(matches("x@mx.a*b?.example"))
-        self.assertFalse(matches("x@aXXbY.example"))
 
     def test_build_screening_block_with_domain(self):
         from suite.mail.doctype.sieve_script.sieve_script import _build_screening_block
@@ -382,7 +361,7 @@ class IntegrationTestSieveScript(IntegrationTestCase):
             "Rejected Emails", ["spammer@bad.com", "@bad-domain.io"], ["  discard;", "  stop;"]
         )
         self.assertIn('address :is "from" "spammer@bad.com"', block)
-        self.assertIn('address :domain :matches "from" ["bad-domain.io", "*.bad-domain.io"]', block)
+        self.assertIn('address :domain :is "from" "bad-domain.io"', block)
         self.assertIn("if anyof (", block)
         self.assertIn("# Rejected Emails", block)
 

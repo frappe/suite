@@ -3065,7 +3065,7 @@ def _screen_email_addresses(
 def _lift_address_blocks_at_domains(account: str, domains: list[str]) -> bool:
     """Delete the account's Spam rules on addresses at the given '@domain' entries; True if any were.
 
-    Matches the domain and its subdomains, as the screening rules do. Does not rebuild the sieve script.
+    Matches the exact domain, as the screening rules do. Does not rebuild the sieve script.
     """
 
     blocked = frappe.db.get_all(
@@ -3156,8 +3156,8 @@ def _screening_filter(from_email: str | None = None) -> dict:
 
 def _screening_message_ids(account: str, from_email: str | None = None) -> list[str]:
     """Return ids of mail waiting on a screening decision, optionally only those from a given sender —
-    an address, or everyone at a domain given as '@domain' (that domain and its subdomains, as the
-    screening rules match it)."""
+    an address, or everyone at a domain given as '@domain' (exactly that domain, as the screening
+    rules match it: not its subdomains)."""
 
     client = get_account_client(account)
     sender = (from_email or "").strip().lower()

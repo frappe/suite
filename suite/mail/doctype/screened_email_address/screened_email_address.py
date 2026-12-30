@@ -140,8 +140,7 @@ def get_global_accepted_values() -> set[str]:
 
 
 def is_globally_accepted(email: str, accepted_values: set[str] | None = None) -> bool:
-    """Whether the email is covered by a global Accepted rule — its exact address, or an '@domain'
-    rule for its domain or a parent domain.
+    """Whether the email is covered by a global Accepted rule — its exact address or its '@domain'.
 
     Pass `accepted_values` (from `get_global_accepted_values`) when checking a batch, so the rules
     are fetched once.

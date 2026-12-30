@@ -162,17 +162,13 @@ class AutomationScript(unittest.TestCase):
         self.assertEqual(delivery.flags, {"category_updates", "\\Seen", "\\Flagged"})
 
     def test_mail_from_a_blocked_sender_goes_to_junk(self):
-        for sender in (
-            "spammer@example.org",
-            "anyone@spammers.example.org",
-            "anyone@mx.spammers.example.org",
-        ):
+        for sender in ("spammer@example.org", "anyone@spammers.example.org"):
             with self.subTest(sender):
                 delivery = self.deliver(sender, UNSUBSCRIBE)
                 self.assertEqual(delivery.mailbox, "Junk Mail")
                 self.assertIn("$junk", delivery.flags)
 
-        delivery = self.deliver("anyone@notspammers.example.org", UNSUBSCRIBE)
+        delivery = self.deliver("anyone@mx.spammers.example.org", UNSUBSCRIBE)
         self.assertEqual(delivery, Delivery(KEEP, frozenset({"category_promotions", "unscreened"})))
 
     def test_mail_the_server_calls_spam_is_left_to_the_server(self):

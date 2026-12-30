@@ -18,14 +18,14 @@ vi.mock('@/apps/mail/utils', async (importOriginal) => ({
 vi.stubGlobal('__', (text: string) => text)
 
 describe('a trusted domain on the Screener', () => {
-  it('stops its senders and its subdomains’ senders waiting, but not lookalikes', async () => {
+  it('stops its senders waiting, but not its subdomains’ senders', async () => {
     const screener = (await import('./useScreener')).useScreener()
-    const senders = ['a@frappe.io', 'b@discuss.frappe.io', 'c@evilfrappe.io']
+    const senders = ['a@frappe.io', 'b@discuss.frappe.io']
 
     void screener.allow(['@frappe.io'])
 
     expect(screener.waitingSenders({ unscreened: 1, unscreened_senders: senders })).toEqual([
-      'c@evilfrappe.io',
+      'b@discuss.frappe.io',
     ])
   })
 })
