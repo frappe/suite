@@ -79,7 +79,7 @@ export interface MoveAccessChange {
   gains: MoveAccessRow[]
   losses: MoveAccessRow[]
   own: { role: number; sameRole: boolean; loses: boolean } | null
-  newOwner: string | null
+  newOwner: NodeMovePreviewOutput['new_owner']
   changesClosedItems: boolean
 }
 
@@ -98,7 +98,7 @@ function moveAccessChange(
     (role, known) => role < known,
   )
   const own = ownChange(previews.map((preview) => preview.mover))
-  const newOwner = previews.find((preview) => preview.new_owner)?.new_owner?.full_name ?? null
+  const newOwner = previews.find((preview) => preview.new_owner)?.new_owner ?? null
   const changesClosedItems = previews.some((preview) => preview.changes_closed_items)
   if (!gains.length && !losses.length && !own && !newOwner && !changesClosedItems) return null
   return { gains, losses, own, newOwner, changesClosedItems }

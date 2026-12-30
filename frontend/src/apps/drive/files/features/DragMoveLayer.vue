@@ -22,6 +22,7 @@
   <MoveAccessDialog
     :open="drag.review.open"
     :change="drag.review.change"
+    :destination="drag.review.destination"
     @update:open="drag.closeReview"
     @confirm="drag.settleReview(true)"
   />

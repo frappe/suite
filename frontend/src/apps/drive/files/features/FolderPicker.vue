@@ -66,6 +66,7 @@
     <MoveAccessDialog
       v-model:open="reviewingAccess"
       :change="accessChange"
+      :destination="reviewedFolder"
       :restoring="mode === 'restore'"
       @confirm="confirmMove"
     />
@@ -133,6 +134,7 @@ const checking = ref(false)
 const accessChange = ref<MoveAccessChange | null>(null)
 const { workspaceName: workspace } = useWorkspace()
 const reviewingAccess = ref(false)
+const reviewedFolder = ref('')
 let confirmMove = () => {}
 async function choose() {
   if (!current.value || target.value.status !== 'allowed' || props.busy || checking.value) return
@@ -149,6 +151,7 @@ async function choose() {
   }
   const undoable = canMoveBack(accessChange.value)
   confirmMove = () => emit('choose', node, label, undoable)
+  reviewedFolder.value = label
   reviewingAccess.value = true
 }
 async function previewAccessChange(folder: string): Promise<MoveAccessChange | null> {

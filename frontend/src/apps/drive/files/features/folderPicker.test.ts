@@ -635,7 +635,7 @@ describe('Moving into a folder that widens access', () => {
 
   function confirmation() {
     const found = [...document.querySelectorAll('[role="dialog"]')].find((dialog) =>
-      /more people will get access|access will change/i.test(dialog.textContent ?? ''),
+      /(Move|Restore) to “/.test(dialog.textContent ?? ''),
     )
     if (!found) throw new Error('The confirmation is not open')
     return found
@@ -653,6 +653,7 @@ describe('Moving into a folder that widens access', () => {
     })
     expect(row.textContent).toContain('People in Design')
     expect(row.textContent).toContain('Can manage')
+    expect(confirmation().textContent).toContain('Move to “Archive”?')
     pressInConfirmation('Cancel')
     await Promise.resolve()
     expect(chosen).not.toHaveBeenCalled()
@@ -698,16 +699,61 @@ describe('Moving into a folder that widens access', () => {
       is_guest: false,
     }
     const kept = net.previews.get('projects')!
-    for (const answer of [{ mover: lost }, { new_owner: owner }]) {
+    for (const [answer, shown] of [
+      [{ mover: lost }, 'YouCan edit'],
+      [{ new_owner: owner }, 'Theo ParkOwner'],
+    ] as const) {
       net.previews.set('projects', movePreview(answer))
       const chosen = vi.fn()
       moveInto(chosen)
       await pressMoveHere('Projects')
       await vi.waitFor(() => confirmation())
+      expect(confirmation().querySelector('ul')?.textContent?.replace(/\s+/g, '')).toContain(
+        shown.replace(/\s+/g, ''),
+      )
       pressInConfirmation('Move')
       await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('projects', 'Projects', false))
       cleanup?.()
     }
+    net.previews.set('projects', kept)
+  })
+
+  it('lists people who lose access, and says when it differs between the moved items', async () => {
+    const kept = net.previews.get('projects')!
+    const cat = { principal: '$GROUP:Cat', role_before: 10, role_after: 0 }
+    const bob = { principal: '$GROUP:Bob', role_before: 20, role_after: 40 }
+    net.previews.set(
+      'projects',
+      movePreview({ gains: [bob], losses: [cat, { ...bob, role_before: 50 }] }),
+    )
+    moveInto(vi.fn())
+    await pressMoveHere('Projects')
+    await vi.waitFor(() => confirmation())
+    const rows = [...confirmation().querySelectorAll('li')].map((row) => row.textContent)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatch(/People in Bob.*Varies by item/s)
+    expect(rows[1]).toMatch(/People in Cat.*No access/s)
+    net.previews.set('projects', kept)
+  })
+
+  it('shows two rows, groups first, and the rest on request', async () => {
+    const kept = net.previews.get('projects')!
+    const gains = ['bob', 'dan', 'eve', '$GROUP:Design'].map((principal) => ({
+      principal,
+      role_before: 0,
+      role_after: 40,
+    }))
+    const losses = [{ principal: 'cat', role_before: 10, role_after: 0 }]
+    net.previews.set('projects', movePreview({ gains, losses }))
+    moveInto(vi.fn())
+    await pressMoveHere('Projects')
+    await vi.waitFor(() => confirmation())
+    const names = () =>
+      [...confirmation().querySelectorAll('li span[title]')].map((name) => name.textContent?.trim())
+    expect(names()).toEqual(['People in Design', 'bob'])
+    pressInConfirmation('See 3 more')
+    await nextTick()
+    expect(names()).toEqual(['People in Design', 'bob', 'dan', 'eve', 'cat'])
     net.previews.set('projects', kept)
   })
 
@@ -717,7 +763,7 @@ describe('Moving into a folder that widens access', () => {
     await pressMoveHere('Projects')
 
     await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('projects', 'Projects', true))
-    expect(document.body.textContent).not.toContain('More people will get access')
+    expect(document.body.textContent).not.toContain('Access after moving')
   })
 })
 
@@ -801,7 +847,7 @@ describe('move access change', () => {
   it('is null only when the move changes nothing', async () => {
     expect(await moveAccessChange([movePreview({})], '')).toBeNull()
     expect(await moveAccessChange([movePreview({ new_owner: person })], '')).toMatchObject({
-      newOwner: 'Theo Park',
+      newOwner: person,
     })
     expect(await moveAccessChange([movePreview({ changes_closed_items: true })], '')).toMatchObject(
       { changesClosedItems: true },
