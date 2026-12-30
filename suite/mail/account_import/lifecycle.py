@@ -15,7 +15,13 @@ from redis.exceptions import RedisError
 
 from suite.mail.account_import import holdings, oauth, states, transfer, uploads, vandelay
 from suite.mail.account_import.records import ACTIVE, DOCTYPE, NOT_RESUMED, NOT_RETRIED
-from suite.mail.account_import.sources import FILE_SOURCES, PRESETS, Authentication, get_source
+from suite.mail.account_import.sources import (
+    DESK_AUTHENTICATIONS,
+    FILE_SOURCES,
+    PRESETS,
+    Authentication,
+    get_source,
+)
 
 ARCHIVE_KEPT_DAYS = 7
 ROOM_WAIT = 60 * 60
@@ -102,12 +108,12 @@ def get_requeue_values(*, retries: int) -> dict[str, object]:
 
 
 def resume(doc: Document, *, password: str | None) -> None:
-    """Queues a failed import again, with a new provider password, token or key when one is given.
+    """Queues a failed import again, with a new provider password or token when one is given.
 
     One is required once the kept one is gone. An import whose server address was refused is
     refused, as resuming would read the same address, and so is one from an upload once its
-    upload is gone, or that signed in with OAuth once Suite no longer holds the sign-in: the
-    person starts a new one.
+    upload is gone, or that signed in with OAuth or a service account's key once Suite no
+    longer holds that: a new one is started.
     """
 
     if doc.status != "Failed":
@@ -121,8 +127,6 @@ def resume(doc: Document, *, password: str | None) -> None:
     replaces_secret = bool(password) and is_secret_entered(doc)
     if not replaces_secret and not holdings.has_source(doc):
         frappe.throw(describe_lost_source(doc))
-    if replaces_secret:
-        require_usable_secret(doc.authentication, password)
     if transfer.has_job(doc.name) or not states.move(doc.name, ("Failed",), **get_requeue_values(retries=0)):
         frappe.throw(_("This import is being tried again already."))
     if replaces_secret:
@@ -131,10 +135,11 @@ def resume(doc: Document, *, password: str | None) -> None:
 
 
 def is_secret_entered(row: Document | frappe._dict) -> bool:
-    """Whether the import signs in with something a person can enter again: a password, a token
-    or a key. An upload, and an OAuth sign-in, are made anew with a new import."""
+    """Whether the import signs in with something a person can enter again: a password or a
+    token. An upload, an OAuth sign-in and a key only the desk takes are made anew with a new
+    import."""
 
-    return row.source not in FILE_SOURCES and row.authentication != "OAuth"
+    return row.source not in FILE_SOURCES and row.authentication not in ("OAuth", *DESK_AUTHENTICATIONS)
 
 
 def describe_lost_source(doc: Document) -> str:
@@ -145,7 +150,7 @@ def describe_lost_source(doc: Document) -> str:
     if doc.authentication == "Access Token":
         return _("Enter an access token again: Suite no longer has it.")
     if doc.authentication == "Service Account":
-        return _("Upload the service account key again: Suite no longer has it.")
+        return _("Suite no longer has the service account key. Ask your administrator to import again.")
     return _("Enter the app password again: Suite no longer has it.")
 
 
@@ -160,7 +165,7 @@ def require_usable_secret(authentication: Authentication, secret: str | None) ->
             key = None
         is_key = isinstance(key, dict) and key.get("type") == "service_account"
         if not (is_key and all(isinstance(key.get(part), str) for part in SERVICE_ACCOUNT_KEY)):
-            frappe.throw(_("Upload the JSON key file of a Google service account."))
+            frappe.throw(_("Enter the JSON key of a Google service account."))
     elif not secret:
         frappe.throw(
             {
@@ -270,8 +275,8 @@ def get_retries_left(row: frappe._dict | Document, newest: Mapping[str, datetime
 
 def can_resume(row: frappe._dict | Document) -> bool:
     """Whether ``resume`` takes a failed import: not one whose server address was refused, and one
-    from an upload or an OAuth sign-in only while that is kept, as a password, token or key can
-    be entered again."""
+    from an upload, an OAuth sign-in or a service account's key only while that is kept, as a
+    password or token can be entered again."""
 
     return (
         row.status == "Failed"

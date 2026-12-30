@@ -6,8 +6,10 @@ or CardDAV, a filter server over ManageSieve, or an archive the person uploads, 
 folder or a Google Takeout. A Suite export is laid out as a Takeout, and the filters it carries
 are copied too, each turned off. For a server the person signs in one of the ways it takes: with
 the name they sign in with and an app password, which at a mail or filter server of their own may
-be a master user's that acts as the mailbox; with OAuth, in a browser window at the provider; with
-an access token they hold; or, for a Google Workspace mailbox, with a service account's key. A
+be a master user's that acts as the mailbox; with OAuth, in a browser window at the provider; or
+with an access token they hold. A Google Workspace mailbox can also be read with a service
+account's key, which reads any mailbox of its domain: only a System Manager starts such an
+import, from the desk, and ``start`` refuses one with ``frappe.PermissionError``. A
 background job reads the source into an archive on this server, then writes that into the Suite
 account through that person's own sign-in: no admin of either side need take part, and no
 whitelisted method answers the provider password, token or key, not even to a System Manager.
@@ -52,8 +54,8 @@ started over. ADR 0002 records why Vandelay does the reading and writing.
   not queue again: one whose upload was refused, whose source is gone, that failed over a week
   ago, that a newer import of its account came after, whose server address was refused, or
   whose sign-in was refused: that one is never tried again with the same password, which could
-  lock the account at the provider, and asks for it, or the token or key, again. An OAuth
-  sign-in that was refused is not asked for again: the person starts a new import. Resuming an
+  lock the account at the provider, and asks for it, or the token, again. An OAuth sign-in or
+  a service account's key that was refused is not asked for again: a new import is started. Resuming an
   import by hand starts the count over. ``is_upload`` says whether the import reads an uploaded archive rather than a server.
   An import that failed as ``No Room``, the disk too full to extract its upload or to hold its
   archive, is retried an hour later at the soonest.
@@ -303,15 +305,20 @@ def start(
     """Queues an import of ``source`` into ``account``, one of ``user``'s own.
 
     A server takes the name to sign in with and, as ``password``, what ``authentication`` signs
-    in with: the app password, an access token, a service account's key, or the refresh token of
-    an OAuth sign-in, with the ``oauth_client`` it was made through when the person entered
-    one. A password that is not the mailbox's own takes the mailbox as ``act_as``. A server
+    in with: the app password, an access token, or the refresh token of an OAuth sign-in, with
+    the ``oauth_client`` it was made through when the person entered one. A service account's
+    key is taken only on the desk. A password that is not the mailbox's own takes the mailbox as ``act_as``. A server
     ``provider`` does not name takes its ``host`` and ``port`` or its ``url``. An archive takes
     ``upload_id``, of an upload ``user`` finished.
     """
 
-    from suite.mail.account_import import uploads
+    from suite.mail.account_import import sources, uploads
 
+    if authentication in sources.DESK_AUTHENTICATIONS:
+        frappe.throw(
+            _("Only a System Manager can import with a service account key, from the desk."),
+            frappe.PermissionError,
+        )
     doc = frappe.new_doc(DOCTYPE)
     doc.update({"user": user, "account": account, "source": source, "provider": provider})
     doc.update({"email_address": email_address, "password": password})
@@ -442,10 +449,10 @@ def forget_user(user: str) -> None:
 
 
 def resume(*, user: str, name: str, password: str | None = None) -> AccountImport:
-    """Queues a failed import again, with a new provider password, token or key when one is given.
+    """Queues a failed import again, with a new provider password or token when one is given.
 
-    One is required once the kept one is gone. An import from an upload or an OAuth sign-in is
-    refused once that is gone: the person starts a new one.
+    One is required once the kept one is gone. An import from an upload, an OAuth sign-in or a
+    service account's key is refused once that is gone: a new one is started.
     """
 
     from suite.mail.account_import import lifecycle

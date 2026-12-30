@@ -7,9 +7,11 @@ An import from a server (ADR 0002) signed in with a name and an app password onl
 | Password | `--auth-basic=<login>`, and `--auth-as=<mailbox>` for a password that acts as someone else, such as a master user's | the password | every server; `--auth-as` only at a mail or filter server of one's own |
 | OAuth | `--auth-bearer`, with `--auth-user=<login>` at a mail or filter server | a refresh token | Gmail (mail, calendars), Outlook (mail) and Yahoo (mail) once the site holds a client; any server of one's own |
 | Access Token | the same as OAuth | the token the person pasted | any server of one's own |
-| Service Account | `--auth-service-account=<file>` and `--auth-user=<mailbox>` | the Google service account's JSON key | Gmail mail |
+| Service Account | `--auth-service-account=<file>` and `--auth-user=<mailbox>` | the Google service account's JSON key | Gmail mail, from the desk, by a System Manager |
 
 A password or token travels in the step's environment (`VANDELAY_PASSWORD`, `VANDELAY_TOKEN`), never in its command. A service account's key is written for the run to `service-account.json` in the import's own directory, readable by Suite's user alone, and goes with that directory. Whatever the import signs in with lives in the one `password` field, encrypted, and is deleted at the same moments a password is. `sources.PRESETS` says which ways each named server takes, the one to offer first leading; `sources.OWN_SERVER_AUTHENTICATIONS` says the same for a server of one's own.
+
+**A service account's key is taken only on the desk.** Such a key reads any mailbox of its Google Workspace domain, and Suite cannot tell whose mailbox a person names. So only a System Manager starts an import with one, by adding an `Account Import` on the desk for the person it is for (`sources.DESK_AUTHENTICATIONS`). The import screen never offers it, `account_import.start` refuses it with `frappe.PermissionError` whoever asks, and the person it was made for cannot enter a key again on resume: once the key is gone, a System Manager starts a new import.
 
 ## OAuth
 
@@ -32,7 +34,7 @@ This extends the wordings ADR 0002 lists; `vandelay.Run.is_sign_in_refused` is s
 - Google refusing a service account its token ends as `Google token for <mailbox> refused (http …)`: a refusal.
 - A provider that turns a refresh down (`oauth.Refused`: `invalid_grant`, a client it no longer knows, a client this site no longer holds) fails the import as `Provider Refused`; one that cannot be asked, or answers 429 or 5xx (`oauth.Unreachable`), as `Unreachable`, which `retry` tries again with the sign-in kept.
 
-A refused password, token or key is entered again on resume, as before. A refused OAuth sign-in is not resumed: Suite holds nothing to sign in with, so the person starts a new import and signs in again, and what is already in the account is skipped.
+A refused password or token is entered again on resume, as before. A refused OAuth sign-in or service account key is not resumed: Suite holds nothing to sign in with, so a new import is started, and what is already in the account is skipped.
 
 ## What was left out
 

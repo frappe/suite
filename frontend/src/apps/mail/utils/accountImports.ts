@@ -96,7 +96,6 @@ export function signInLabel(authentication: Authentication, provider: Provider) 
   if (authentication === 'OAuth')
     return provider === 'Other' ? __('OAuth sign-in') : __('Sign in with {0}', [provider])
   if (authentication === 'Access Token') return __('Access token')
-  if (authentication === 'Service Account') return __('Service account key')
   return __('App password')
 }
 
@@ -104,10 +103,6 @@ export function describeSecret(authentication: Authentication, provider: Provide
   if (authentication === 'Access Token')
     return __(
       'A token your provider gave you for this account. It stops working when it runs out: a large account may need a new one to carry on.',
-    )
-  if (authentication === 'Service Account')
-    return __(
-      'The JSON key file of a Google Workspace service account that may read mail for the whole domain.',
     )
   if (provider === 'Gmail')
     return __(
@@ -211,7 +206,7 @@ function refusedText(row: AccountImport) {
     ])
   if (row.authentication === 'Service Account')
     return __(
-      'Couldn’t sign in as {0}. Check the key, and that the service account may read this mailbox.',
+      'Couldn’t sign in as {0}. Ask your administrator to check the service account key and import again.',
       [row.email_address],
     )
   if (row.source === 'IMAP')

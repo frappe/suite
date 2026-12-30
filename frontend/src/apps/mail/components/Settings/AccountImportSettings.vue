@@ -164,16 +164,8 @@
           />
         </template>
       </div>
-      <SettingsFileField
-        v-if="signIn === 'Service Account' && !running"
-        :key="`key:${source.source}:${source.provider}:${starts}:${latest?.name}`"
-        :label="__('Service account key')"
-        :description="secretHelp"
-        accept=".json,application/json"
-        :upload="readKey"
-      />
       <FormControl
-        v-else-if="takesPassword && !running"
+        v-if="takesPassword && !running"
         v-model="source.password"
         :label="signIn === 'Access Token' ? __('Access token') : __('App password')"
         type="password"
@@ -340,9 +332,7 @@ const isRunning = computed(() => ['Queued', 'In Progress'].includes(latest.value
 const isResuming = computed(() => latest.value?.can_resume === true && !isStartingOver.value)
 const wasRefused = computed(() => latest.value?.failure === 'Provider Refused')
 const needsPassword = computed(
-  () =>
-    Boolean(signIn.value && signIn.value !== 'OAuth') &&
-    (wasRefused.value || latest.value?.retries_left === 0),
+  () => takesPassword.value && (wasRefused.value || latest.value?.retries_left === 0),
 )
 const refusal = computed(() => {
   const error = startImport.error ?? beginSignIn.error ?? resumeImport.error ?? cancelImport.error
@@ -463,10 +453,6 @@ const PASSWORD_GUIDES: Partial<Record<Provider, string>> = {
 }
 const secretHelp = computed(() => {
   if (!signIn.value) return ''
-  if (isResuming.value && signIn.value === 'Service Account')
-    return needsPassword.value
-      ? __('Choose the key again, or a new one.')
-      : __('Only needed if it has changed.')
   if (isResuming.value && needsPassword.value) return __('Enter it again, or a new one.')
   if (isResuming.value) return __('Only needed if it has changed.')
   return describeSecret(signIn.value, source.provider)
@@ -474,11 +460,6 @@ const secretHelp = computed(() => {
 const passwordGuide = computed(() =>
   isResuming.value || signIn.value !== 'Password' ? undefined : PASSWORD_GUIDES[source.provider],
 )
-
-async function readKey(file: File) {
-  source.password = ''
-  source.password = await file.text()
-}
 
 async function start() {
   await startImport.run(

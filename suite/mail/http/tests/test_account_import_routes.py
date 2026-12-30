@@ -174,6 +174,18 @@ class TestAccountImportRoutes(IntegrationTestCase):
             [(row["authentication"], row["status"]) for row in listed["data"]["rows"]], [("OAuth", "Queued")]
         )
 
+    def test_a_service_account_key_is_refused_even_from_a_system_manager(self) -> None:
+        self.cookie = {"Cookie": f"sid={session_for('Administrator')}"}
+        key = json.dumps({"type": "service_account", "client_email": "i@example.test", "private_key": "k"})
+        started = {"account": ACCOUNT, "source": "IMAP", "provider": "Gmail", "email_address": "me@gmail.com"}
+
+        status, refused = self.ask(
+            "POST", "", {**started, "authentication": "Service Account", "password": key}
+        )
+
+        self.assertEqual(status, 403, refused)
+        self.assertFalse(frappe.db.exists("Account Import", {"account": ACCOUNT}))
+
     def test_a_chunk_larger_than_one_request_may_carry_is_refused_unread(self) -> None:
         status, opened = self.ask("POST", "/uploads", {"filename": "mail.zip", "size": 100})
         upload_id = opened["data"]["upload_id"]

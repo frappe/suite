@@ -22,6 +22,7 @@ FILE_SOURCES: tuple[SourceKind, ...] = ("Maildir", "Takeout")
 DAV_SOURCES: tuple[SourceKind, ...] = ("CalDAV", "CardDAV")
 TOKEN_AUTHENTICATIONS: tuple[Authentication, ...] = ("OAuth", "Access Token")
 OWN_SERVER_AUTHENTICATIONS: tuple[Authentication, ...] = ("Password", "OAuth", "Access Token")
+DESK_AUTHENTICATIONS: tuple[Authentication, ...] = ("Service Account",)
 
 
 @dataclass(frozen=True)
@@ -182,7 +183,7 @@ class Source:
 def get_options(oauth_providers: Collection[Provider]) -> list[SourceOption]:
     """What a person can import from. A named provider offers OAuth only when it is among
     ``oauth_providers``, those this site holds an OAuth client of, and is left out when that
-    leaves it no way to sign in."""
+    leaves it no way to sign in. A way to sign in that only the desk takes is never offered."""
 
     options = []
     for kind in SOURCES:
@@ -192,7 +193,8 @@ def get_options(oauth_providers: Collection[Provider]) -> list[SourceOption]:
                 authentications=[
                     authentication
                     for authentication in preset.authentications
-                    if authentication != "OAuth" or provider in oauth_providers
+                    if authentication not in DESK_AUTHENTICATIONS
+                    and (authentication != "OAuth" or provider in oauth_providers)
                 ],
             )
             for provider, preset in PRESETS.get(kind, {}).items()

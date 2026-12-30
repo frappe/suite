@@ -114,8 +114,8 @@ describe('describeFailure', () => {
         'Couldn’t sign in as leo@gmail.com. The access token may have run out: enter a new one.',
       ],
       [
-        { failure: 'Provider Refused', authentication: 'Service Account' },
-        'Couldn’t sign in as leo@gmail.com. Check the key, and that the service account may read this mailbox.',
+        { failure: 'Provider Refused', authentication: 'Service Account', can_resume: false },
+        'Couldn’t sign in as leo@gmail.com. Ask your administrator to check the service account key and import again.',
       ],
       [
         { failure: 'Unreachable', provider: 'Other', retries_left: 2 },

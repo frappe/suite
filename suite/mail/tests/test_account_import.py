@@ -362,7 +362,7 @@ class TestAccountImport(IntegrationTestCase):
         self.assertEqual(list(offered), ["IMAP", "CalDAV", "CardDAV", "ManageSieve", "Maildir", "Takeout"])
         self.assertEqual(
             ways("IMAP"),
-            {"Gmail": ["Password", "Service Account"], "iCloud": ["Password"], "Yahoo": ["Password"]},
+            {"Gmail": ["Password"], "iCloud": ["Password"], "Yahoo": ["Password"]},
         )
         self.assertEqual(list(ways("CalDAV")), ["iCloud", "Yahoo"])
         self.assertEqual(list(ways("CardDAV")), ["iCloud", "Yahoo"])
@@ -381,7 +381,7 @@ class TestAccountImport(IntegrationTestCase):
         self.hold_clients("Gmail", "Outlook")
         listed = account_import.get_imports(OWNER, ACCOUNT)
         offered = {option["source"]: option for option in listed["sources"]}
-        self.assertEqual(ways("IMAP")["Gmail"], ["OAuth", "Password", "Service Account"])
+        self.assertEqual(ways("IMAP")["Gmail"], ["OAuth", "Password"])
         self.assertEqual((ways("IMAP")["Outlook"], ways("IMAP")["Yahoo"]), (["OAuth"], ["Password"]))
         self.assertEqual(ways("CalDAV")["Gmail"], ["OAuth"])
         self.assertNotIn("Gmail", ways("CardDAV"))
@@ -493,31 +493,6 @@ class TestAccountImport(IntegrationTestCase):
                 self.assertEqual((source.arguments, (source.secret_variable, secret)), (arguments, travels))
                 self.assertEqual(self.row(name)["status"], "Completed")
 
-        key_files: list[tuple[str, int, str]] = []
-
-        def read_with_a_key(source, secret, archive, **step) -> vandelay.Run:
-            with open(source.key_file) as file:
-                key_files.append((secret, stat.S_IMODE(os.stat(source.key_file).st_mode), file.read()))
-            return self.keep_an_archive(source, secret, archive, **step)
-
-        self.read.side_effect = read_with_a_key
-        name = self.start(authentication="Service Account", password=SERVICE_ACCOUNT_KEY)
-        account_import.run(name)
-
-        source = self.read.call_args.args[0]
-        self.assertEqual(
-            source.arguments[2:],
-            [
-                "--url=imaps://imap.gmail.com:993",
-                f"--auth-service-account={source.key_file}",
-                "--auth-user=me@gmail.com",
-            ],
-        )
-        self.assertEqual(key_files, [("", 0o600, SERVICE_ACCOUNT_KEY)])
-        self.assertEqual(self.count.call_args.args[1], "")
-        self.assertFalse(os.path.exists(source.key_file))
-        self.assertEqual(self.row(name)["authentication"], "Service Account")
-
     def test_a_way_to_sign_in_a_server_does_not_take_or_with_nothing_to_sign_in_with_is_refused(
         self,
     ) -> None:
@@ -532,48 +507,87 @@ class TestAccountImport(IntegrationTestCase):
             ({**own, "authentication": "Access Token", "password": ""}, "Enter an access token"),
             ({**own, "authentication": "OAuth", "password": ""}, "Sign in to the account"),
             ({**own, "authentication": "OAuth"}, "Enter the client ID"),
-            ({"authentication": "Service Account"}, "Upload the JSON key file"),
-            ({"authentication": "Service Account", "password": '{"type": "authorized_user"}'}, "JSON key"),
         )
         for started, why in refused:
             with self.subTest(started=started), self.assertRaisesRegex(frappe.ValidationError, why):
                 self.start(**started)
         self.assertFalse(frappe.db.exists(DOCTYPE, {"account": ACCOUNT}))
 
-    def test_a_refused_token_or_key_is_entered_again_as_a_password_is(self) -> None:
+    def test_a_refused_token_is_entered_again_as_a_password_is(self) -> None:
         self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
-        own = {"provider": "Other", "host": "mail.example.com", "authentication": "Access Token"}
-        cases = (
-            (own, "Enter an access token again", "a-second-token", "a-second-token"),
-            (
-                {"authentication": "Service Account", "password": SERVICE_ACCOUNT_KEY},
-                "Upload the service account key again",
-                SERVICE_ACCOUNT_KEY,
-                "",
-            ),
+        name = self.start(provider="Other", host="mail.example.com", authentication="Access Token")
+        account_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual((row["failure"], row["can_resume"]), ("Provider Refused", True))
+        self.assertIsNone(self.password(name))
+        with self.assertRaisesRegex(frappe.ValidationError, "Enter an access token again"):
+            account_import.resume(user=OWNER, name=name)
+        self.count.return_value = counted()
+        account_import.resume(user=OWNER, name=name, password="a-second-token")
+        account_import.run(name)
+
+        self.assertEqual(self.read.call_args.args[1], "a-second-token")
+        self.assertEqual(self.row(name)["status"], "Completed")
+
+    def test_only_a_system_manager_imports_with_a_service_account_key_and_only_from_the_desk(self) -> None:
+        key = {"authentication": "Service Account", "password": SERVICE_ACCOUNT_KEY}
+        on_desk = {"doctype": DOCTYPE, "user": OWNER, "account": ACCOUNT, "provider": "Gmail"}
+        on_desk.update({"email_address": "me@gmail.com", **key})
+        with self.assertRaisesRegex(frappe.PermissionError, "from the desk"):
+            self.start(**key)
+        manager = "account-import-manager@example.test"
+        ensure_user(manager)
+        frappe.get_doc("User", manager).add_roles("System Manager")
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user(OTHER)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(on_desk).insert()
+
+        frappe.set_user(manager)
+        for not_a_key in ("", "not a key", '{"type": "authorized_user"}'):
+            with (
+                self.subTest(not_a_key=not_a_key),
+                self.assertRaisesRegex(frappe.ValidationError, "Enter the JSON key of a Google service"),
+            ):
+                frappe.get_doc({**on_desk, "password": not_a_key}).insert()
+        self.assertFalse(frappe.db.exists(DOCTYPE, {"account": ACCOUNT}))
+
+        key_files: list[tuple[str, int, str]] = []
+
+        def read_with_a_key(source, secret, archive, **step) -> vandelay.Run:
+            with open(source.key_file) as file:
+                key_files.append((secret, stat.S_IMODE(os.stat(source.key_file).st_mode), file.read()))
+            return self.keep_an_archive(source, secret, archive, **step)
+
+        self.read.side_effect = read_with_a_key
+        name = frappe.get_doc(on_desk).insert().name
+        account_import.run(name)
+
+        source = self.read.call_args.args[0]
+        self.assertEqual(
+            source.arguments[2:],
+            [
+                "--url=imaps://imap.gmail.com:993",
+                f"--auth-service-account={source.key_file}",
+                "--auth-user=me@gmail.com",
+            ],
         )
-        for started, asked, entered, signs_in_with in cases:
-            with self.subTest(authentication=started["authentication"]):
-                self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
-                name = self.start(**started)
-                account_import.run(name)
+        self.assertEqual(key_files, [("", 0o600, SERVICE_ACCOUNT_KEY)])
+        self.assertEqual(self.count.call_args.args[1], "")
+        self.assertFalse(os.path.exists(source.key_file))
+        row = self.row(name)
+        self.assertEqual((row["authentication"], row["status"]), ("Service Account", "Completed"))
 
-                row = self.row(name)
-                self.assertEqual((row["failure"], row["can_resume"]), ("Provider Refused", True))
-                self.assertIsNone(self.password(name))
-                with self.assertRaisesRegex(frappe.ValidationError, asked):
-                    account_import.resume(user=OWNER, name=name)
-                self.count.return_value = counted()
-                account_import.resume(user=OWNER, name=name, password=entered)
-                account_import.run(name)
+        self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+        name = frappe.get_doc(on_desk).insert().name
+        account_import.run(name)
 
-                self.assertEqual(self.read.call_args.args[1], signs_in_with)
-                self.assertEqual(self.row(name)["status"], "Completed")
-        with self.assertRaisesRegex(frappe.ValidationError, "Upload the JSON key file"):
-            self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
-            name = self.start(authentication="Service Account", password=SERVICE_ACCOUNT_KEY)
-            account_import.run(name)
-            account_import.resume(user=OWNER, name=name, password="not a key")
+        row = self.row(name)
+        self.assertEqual((row["failure"], row["can_resume"]), ("Provider Refused", False))
+        self.assertIsNone(self.password(name))
+        with self.assertRaisesRegex(frappe.ValidationError, "no longer has the service account key"):
+            account_import.resume(user=OWNER, name=name, password=SERVICE_ACCOUNT_KEY)
 
     def test_an_oauth_sign_in_starts_the_import_only_for_who_began_it_and_only_once(self) -> None:
         self.hold_clients("Gmail")

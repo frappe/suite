@@ -430,7 +430,7 @@ const SIGNED_IN_SOURCES = [
   server(
     'IMAP',
     [
-      { provider: 'Gmail', authentications: ['OAuth', 'Password', 'Service Account'] },
+      { provider: 'Gmail', authentications: ['OAuth', 'Password'] },
       { provider: 'Outlook', authentications: ['OAuth'] },
     ],
     993,
@@ -453,7 +453,6 @@ it('signs in at a named provider in a window of its own, asking for nothing else
   expect(state.options['Sign in with']).toEqual([
     { label: 'Sign in with Gmail', value: 'OAuth' },
     { label: 'App password', value: 'Password' },
-    { label: 'Service account key', value: 'Service Account' },
   ])
   expect(labels(root)).toEqual(['What to import', 'Import from', 'Sign in with'])
   expect(buttons(root)).toEqual(['Sign in with Gmail'])
@@ -541,7 +540,7 @@ it('asks a server of one’s own for its OAuth client, and says where it must se
   ).toBe('')
 })
 
-it('takes an access token, a master user’s password or a service account key in place of an app password', async () => {
+it('takes an access token or a master user’s password in place of an app password', async () => {
   state.listing = listing([], SIGNED_IN_SOURCES)
   const root = mount()
   const started = async () => {
@@ -549,18 +548,6 @@ it('takes an access token, a master user’s password or a service account key i
     await settle()
     return state.start.mock.lastCall?.[0]
   }
-
-  await type(root, 'Sign in with', 'Service Account')
-  expect(labels(root)).toEqual(['What to import', 'Import from', 'Sign in with', 'Email address'])
-  await type(root, 'Email address', 'leo@example.com')
-  expect(button(root, 'Start import').disabled).toBe(true)
-  await pick(root, new File(['{"type": "service_account"}'], 'key.json'))
-  expect(await started()).toMatchObject({
-    provider: 'Gmail',
-    authentication: 'Service Account',
-    email_address: 'leo@example.com',
-    password: '{"type": "service_account"}',
-  })
 
   await type(root, 'Import from', 'Other')
   await type(root, 'IMAP server', 'mail.example.com')
@@ -585,7 +572,7 @@ it('takes an access token, a master user’s password or a service account key i
   })
 })
 
-it('asks again for what a refused import signed in with, and for a new import after an OAuth sign-in', async () => {
+it('asks again for a refused token, and for a new import after an OAuth sign-in or a service account key', async () => {
   state.listing = listing([{ ...failed, authentication: 'Access Token' }])
   let root = mount()
   expect(status(root)).toBe(
@@ -598,16 +585,20 @@ it('asks again for what a refused import signed in with, and for a new import af
   expect(state.resume).toHaveBeenCalledWith({ name: 'imp1', password: 'a new token' })
   app.unmount()
 
-  state.listing = listing([{ ...failed, authentication: 'Service Account' }])
+  state.listing = listing([{ ...failed, authentication: 'Service Account', can_resume: false }])
+  root = mount()
+  expect(status(root)).toBe(
+    'Couldn’t sign in as leo@gmail.com. Ask your administrator to check the service account key and import again.',
+  )
+  expect(root.querySelector('input[type="file"]')).toBeNull()
+  expect(buttons(root)).toEqual(['Start import'])
+  app.unmount()
+
+  const key = { ...failed, authentication: 'Service Account', failure: 'Unreachable' }
+  state.listing = listing([{ ...key, retries_left: 0 }])
   root = mount()
   expect(labels(root)).toEqual([])
-  await pick(root, new File(['{"type": "service_account"}'], 'key.json'))
-  button(root, 'Resume import').click()
-  await settle()
-  expect(state.resume).toHaveBeenLastCalledWith({
-    name: 'imp1',
-    password: '{"type": "service_account"}',
-  })
+  expect(button(root, 'Resume import').disabled).toBe(false)
   app.unmount()
 
   state.listing = listing([{ ...failed, authentication: 'OAuth', can_resume: false }])
