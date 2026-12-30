@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest import skipIf
 from unittest.mock import patch
 
 import frappe
@@ -208,6 +209,7 @@ class TestContentShare(IntegrationTestCase):
         )
         self.assertEqual(locked, [True, True])
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires a REPEATABLE READ snapshot")
     def test_a_member_opening_a_share_while_its_role_is_lowered_is_downgraded_too(self):
         started, late = self._committed_share_with_a_late_member()
         frappe.db.get_value("Meet Room", self.room.name, "name")
