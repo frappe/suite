@@ -154,7 +154,7 @@ def get_client(row: Mapping, client_secret: str = "", *, is_kept: bool = False) 
     client_id = (row.get("client_id") or "").strip()
     scope = " ".join((row.get("scope") or "").split())
     if not client_id or len(client_id) > MAX_CLIENT_ID_LENGTH:
-        frappe.throw(_("Enter the client ID your provider gave you."))
+        frappe.throw(_("Enter the client ID of the OAuth client."))
     if len(scope) > MAX_SCOPE_LENGTH or (scope and not SCOPE_PATTERN.match(scope)):
         frappe.throw(_("Enter the scopes with a space between them."))
     return Client(

@@ -172,16 +172,14 @@ def finish_account_import_sign_in(
             account_import.abandon_sign_in(user=user, state=state)
             return show_sign_in_page(_("You did not finish signing in. Close this window to try again."))
         account_import.finish_sign_in(user=user, state=state, code=code)
-    except frappe.ValidationError as refusal:
+    except (frappe.ValidationError, frappe.PermissionError) as refusal:
         frappe.clear_last_message()
         return show_sign_in_page(escape_html(str(refusal)))
     except oauth.Refused:
-        return show_sign_in_page(
-            _("Your provider did not let Suite sign in. Close this window and try again.")
-        )
+        return show_sign_in_page(_("The sign-in was refused. Close this window and try again."))
     except oauth.Unreachable:
         return show_sign_in_page(
-            _("Suite could not reach your provider. Close this window and try again in a moment.")
+            _("Suite could not reach the sign-in server. Close this window and try again in a moment.")
         )
     frappe.db.commit()
     show_sign_in_page(_("Your import has started. You can close this window."), started=True)

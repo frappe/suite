@@ -113,9 +113,23 @@ class MailSettings(Document):
                 frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(field))))
 
     def validate_account_import_oauth_clients(self) -> None:
+        """One client for each provider. A site whose config gives it no https address is told
+        so: providers send people back only to the address they were registered with."""
+
+        from suite.mail.account_import import oauth
+
         providers = [row.provider for row in self.account_import_oauth_clients]
         if len(providers) != len(set(providers)):
             frappe.throw(_("Enter one account import OAuth client for each provider."))
+        redirect_uri = oauth.get_redirect_uri()
+        if providers and not redirect_uri.startswith("https://"):
+            frappe.msgprint(
+                _(
+                    "People are sent back to {0} after they sign in, which is not an https address. Set host_name in this site's config to its https address, then register that address with each provider."
+                ).format(redirect_uri),
+                title=_("Check this site's address"),
+                indicator="orange",
+            )
 
     def validate_jmap_push_subscription_keys(self) -> None:
         """Validates site-level JMAP push subscription encryption keys."""

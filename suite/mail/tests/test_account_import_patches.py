@@ -49,7 +49,8 @@ class TestAccountImportPatches(IntegrationTestCase):
         made = {"doctype": "Account Import", "source": "IMAP", "provider": "Gmail", "status": "Completed"}
         for name, authentication in (("made-before", None), ("made-since", "Access Token")):
             frappe.get_doc({**made, "name": name}).db_insert()
-            frappe.db.set_value("Account Import", name, "authentication", authentication)
+            changed = {"authentication": authentication, "modified": "2026-11-01 09:00:00"}
+            frappe.db.set_value("Account Import", name, changed, update_modified=False)
 
         add_account_import_sign_in.execute()
         add_account_import_sign_in.execute()
@@ -61,6 +62,11 @@ class TestAccountImportPatches(IntegrationTestCase):
             for name in ("made-before", "made-since")
         ]
         self.assertEqual(signs_in_with, ["Password", "Access Token"])
+        self.assertEqual(
+            str(frappe.db.get_value("Account Import", "made-before", "modified")),
+            "2026-11-01 09:00:00",
+            "retry and expiry go by when an import last changed",
+        )
 
     def test_an_existing_site_gets_the_default_threads_and_keeps_its_own(self) -> None:
         fields = list(set_account_import_threads.FIELDS)

@@ -121,14 +121,14 @@
           <FormControl
             v-model="client.authorization_url"
             :label="__('Authorization URL')"
-            :description="__('Where your provider signs people in. Starts with https://.')"
+            :description="__('Where people are sent to sign in. Starts with https://.')"
             variant="outline"
             required
           />
           <FormControl
             v-model="client.token_url"
             :label="__('Token URL')"
-            :description="__('Where your provider hands out tokens. Starts with https://.')"
+            :description="__('Where Suite asks for tokens. Starts with https://.')"
             variant="outline"
             required
           />
@@ -136,9 +136,7 @@
             v-model="client.client_id"
             :label="__('Client ID')"
             :description="
-              __('Of an OAuth client at your provider that sends people back to {0}', [
-                listing.redirect_uri,
-              ])
+              __('Of an OAuth client that sends people back to {0}', [listing.redirect_uri])
             "
             variant="outline"
             autocomplete="off"

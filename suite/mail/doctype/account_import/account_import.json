@@ -235,7 +235,7 @@
   },
   {
    "depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\"].includes(doc.source)",
-   "description": "Gmail calendars and contacts come in a Takeout archive.",
+   "description": "Gmail calendars and contacts sign in with OAuth, or come in a Takeout archive.",
    "fieldname": "provider",
    "fieldtype": "Select",
    "label": "Provider",
@@ -417,7 +417,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Account Import",

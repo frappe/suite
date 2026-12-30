@@ -168,6 +168,13 @@ class TestAccountImportRoutes(IntegrationTestCase):
             self.assertEqual(status, 400)
             self.assertIn("&lt;b&gt;mail.example.com&lt;/b&gt; is not a server Suite can reach.", page)
 
+            refusal = frappe.PermissionError("You can import only into your own accounts.")
+            with mock.patch.object(routes.account_import, "finish_sign_in", side_effect=refusal):
+                status, page = self.come_back(state=state, code="a-code")
+            self.assertEqual(status, 400)
+            self.assertIn("You can import only into your own accounts.", page)
+            self.assertIn("View imports", page)
+
             status, begun = self.ask("POST", "/sign-in", OWN_SERVER)
             state = dict(parse_qsl(urlsplit(begun["data"]["authorize_url"]).query))["state"]
             status, page = self.come_back(state=state, code="a-code")

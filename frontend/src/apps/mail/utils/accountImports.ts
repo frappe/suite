@@ -102,7 +102,7 @@ export function signInLabel(authentication: Authentication, provider: Provider) 
 export function describeSecret(authentication: Authentication, provider: Provider) {
   if (authentication === 'Access Token')
     return __(
-      'A token your provider gave you for this account. It stops working when it runs out: a large account may need a new one to carry on.',
+      'A token you were given for this account. It stops working when it runs out: a large account may need a new one to carry on.',
     )
   if (provider === 'Gmail')
     return __(
