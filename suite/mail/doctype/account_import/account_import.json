@@ -29,13 +29,22 @@
   "title",
   "source",
   "provider",
+  "authentication",
   "email_address",
+  "act_as",
   "column_server",
   "host",
   "port",
   "url",
   "password",
   "file",
+  "section_oauth",
+  "authorization_url",
+  "token_url",
+  "column_client",
+  "client_id",
+  "client_secret",
+  "scope",
   "section_target",
   "user",
   "column_account",
@@ -231,7 +240,7 @@
    "fieldtype": "Select",
    "label": "Provider",
    "mandatory_depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\"].includes(doc.source)",
-   "options": "Gmail\niCloud\nYahoo\nOther",
+   "options": "Gmail\nOutlook\niCloud\nYahoo\nOther",
    "set_only_once": 1
   },
   {
@@ -279,10 +288,10 @@
   },
   {
    "depends_on": "eval:doc.__islocal && [\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
-   "description": "The app password of the account at the provider. Deleted once the import is over.",
+   "description": "What the import signs in with: the password, the access token, the service account's JSON key or, for OAuth, the refresh token.",
    "fieldname": "password",
    "fieldtype": "Password",
-   "label": "Password",
+   "label": "Password, Token or Key",
    "mandatory_depends_on": "eval:doc.__islocal && [\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
    "no_copy": 1
   },
@@ -340,11 +349,75 @@
    "label": "Log",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "default": "Password",
+   "depends_on": "eval:[\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
+   "fieldname": "authentication",
+   "fieldtype": "Select",
+   "label": "Sign In With",
+   "options": "Password\nOAuth\nAccess Token\nService Account",
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.authentication == \"Password\" && [\"IMAP\", \"ManageSieve\"].includes(doc.source) && (doc.provider == \"Other\" || doc.source == \"ManageSieve\")",
+   "description": "The mailbox to read, when the password is someone else's, such as a master user's.",
+   "fieldname": "act_as",
+   "fieldtype": "Data",
+   "label": "Act As",
+   "length": 254,
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.authentication == \"OAuth\" && (doc.provider == \"Other\" || doc.source == \"ManageSieve\")",
+   "fieldname": "section_oauth",
+   "fieldtype": "Section Break",
+   "label": "OAuth Client"
+  },
+  {
+   "fieldname": "authorization_url",
+   "fieldtype": "Data",
+   "label": "Authorization URL",
+   "length": 1000,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "token_url",
+   "fieldtype": "Data",
+   "label": "Token URL",
+   "length": 1000,
+   "mandatory_depends_on": "eval:doc.authentication == \"OAuth\" && (doc.provider == \"Other\" || doc.source == \"ManageSieve\")",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_client",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "client_id",
+   "fieldtype": "Data",
+   "label": "Client ID",
+   "length": 255,
+   "mandatory_depends_on": "eval:doc.authentication == \"OAuth\" && (doc.provider == \"Other\" || doc.source == \"ManageSieve\")",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "client_secret",
+   "fieldtype": "Password",
+   "label": "Client Secret",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "scope",
+   "fieldtype": "Data",
+   "label": "Scope",
+   "length": 1000,
+   "set_only_once": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-28 18:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Account Import",

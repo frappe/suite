@@ -11,6 +11,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite.mail.patches import (
     add_account_import_rate_limits,
+    add_account_import_sign_in,
     rename_to_account_import,
     set_account_export_threads,
     set_account_import_threads,
@@ -22,6 +23,7 @@ LIMITED = {
     "suite.mail.http.account_imports.open_account_import_upload": 20,
     "suite.mail.http.account_imports.upload_account_import_chunk": 2000,
 }
+SIGN_IN = "suite.mail.http.account_imports.begin_account_import_sign_in"
 
 
 class TestAccountImportPatches(IntegrationTestCase):
@@ -41,6 +43,24 @@ class TestAccountImportPatches(IntegrationTestCase):
 
         self.assertEqual(self.limits(), {path: (limit, 3600, 0) for path, limit in LIMITED.items()})
         self.assertEqual(frappe.db.count("Rate Limit", {"method_path": ["in", list(LIMITED)]}), 4)
+
+    def test_an_existing_site_gets_the_sign_in_limit_and_its_imports_sign_in_with_a_password(self) -> None:
+        frappe.db.delete("Rate Limit", {"method_path": SIGN_IN})
+        made = {"doctype": "Account Import", "source": "IMAP", "provider": "Gmail", "status": "Completed"}
+        for name, authentication in (("made-before", None), ("made-since", "Access Token")):
+            frappe.get_doc({**made, "name": name}).db_insert()
+            frappe.db.set_value("Account Import", name, "authentication", authentication)
+
+        add_account_import_sign_in.execute()
+        add_account_import_sign_in.execute()
+
+        limits = frappe.get_all("Rate Limit", {"method_path": SIGN_IN}, ["limit", "seconds", "ip_based"])
+        self.assertEqual([tuple(limit.values()) for limit in limits], [(10, 3600, 0)])
+        signs_in_with = [
+            frappe.db.get_value("Account Import", name, "authentication")
+            for name in ("made-before", "made-since")
+        ]
+        self.assertEqual(signs_in_with, ["Password", "Access Token"])
 
     def test_an_existing_site_gets_the_default_threads_and_keeps_its_own(self) -> None:
         fields = list(set_account_import_threads.FIELDS)

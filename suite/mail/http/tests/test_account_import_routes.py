@@ -8,19 +8,30 @@ import io
 import json
 import zipfile
 from unittest import mock
+from urllib.parse import parse_qsl, urlsplit
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
 
-from suite.mail.account_import import transfer, uploads, vandelay
+from suite.mail.account_import import oauth, sources, transfer, uploads, vandelay
 from suite.mail.http import account_imports as routes
 from suite.tests.utils import ensure_user, session_for
 
 ACCOUNT = "account-import-route-account"
 OWNER = "account-import-route-owner@example.test"
 PREFIX = "/api/suite/mail/account-imports"
+OWN_SERVER = {
+    "account": ACCOUNT,
+    "source": "IMAP",
+    "provider": "Other",
+    "email_address": "me@example.com",
+    "host": "mail.example.com",
+    "authorization_url": "https://id.example.com/authorize",
+    "token_url": "https://id.example.com/token",
+    "client_id": "own-client",
+}
 
 
 class TestAccountImportRoutes(IntegrationTestCase):
@@ -117,6 +128,51 @@ class TestAccountImportRoutes(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("File", upload_id))
         status, _missing = self.ask("POST", "/not-an-import/cancel", {})
         self.assertEqual(status, 404)
+
+    def come_back(self, **query: str) -> tuple[int, str]:
+        """The browser sent back by a provider: the status and the page it is shown."""
+
+        response = make_request(
+            target=self.client.open,
+            args=(oauth.CALLBACK,),
+            kwargs={"method": "GET", "headers": self.cookie, "query_string": query},
+        )
+        return response.status_code, response.get_data(as_text=True)
+
+    def test_a_person_signs_in_at_their_provider_and_comes_back_to_a_started_import(self) -> None:
+        public = [(2, 1, 6, "", ("142.250.0.1", 993))]
+        token = mock.Mock(status_code=200, ok=True)
+        token.json.return_value = {"access_token": "an-access-token", "refresh_token": "a-refresh-token"}
+        with (
+            mock.patch.object(sources, "get_public_addresses", return_value=public),
+            mock.patch.object(oauth, "post", return_value=token) as token_address,
+        ):
+            status, refused = self.ask("POST", "/sign-in", {**OWN_SERVER, "token_url": "id.example.com"})
+            self.assertEqual((status, refused["errors"][0]["type"]), (400, "BadRequest"))
+
+            status, begun = self.ask("POST", "/sign-in", OWN_SERVER)
+            self.assertEqual(status, 200, begun)
+            state = dict(parse_qsl(urlsplit(begun["data"]["authorize_url"]).query))["state"]
+            status, page = self.come_back(state=state, error="access_denied")
+            self.assertEqual(status, 400)
+            self.assertIn("You did not finish signing in", page)
+            status, page = self.come_back(state=state, code="a-code")
+            self.assertEqual(status, 400)
+            self.assertIn("was not started here", page)
+            token_address.assert_not_called()
+            self.assertFalse(frappe.db.exists("Account Import", {"account": ACCOUNT}))
+
+            status, begun = self.ask("POST", "/sign-in", OWN_SERVER)
+            state = dict(parse_qsl(urlsplit(begun["data"]["authorize_url"]).query))["state"]
+            status, page = self.come_back(state=state, code="a-code")
+
+        self.assertEqual(status, 200, page)
+        self.assertIn("Your import has started", page)
+        frappe.db.rollback()
+        status, listed = self.ask("GET", f"?account={ACCOUNT}")
+        self.assertEqual(
+            [(row["authentication"], row["status"]) for row in listed["data"]["rows"]], [("OAuth", "Queued")]
+        )
 
     def test_a_chunk_larger_than_one_request_may_carry_is_refused_unread(self) -> None:
         status, opened = self.ask("POST", "/uploads", {"filename": "mail.zip", "size": 100})

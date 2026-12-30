@@ -58,6 +58,8 @@
   "account_import_write_threads",
   "column_break_imports",
   "account_export_read_threads",
+  "account_import_oauth_section",
+  "account_import_oauth_clients",
   "processing_section",
   "process_pending_emails_batch_size",
   "process_pending_emails_max_batch_size",
@@ -495,12 +497,24 @@
    "fieldtype": "Int",
    "label": "Log Files Kept",
    "reqd": 1
+  },
+  {
+   "description": "The OAuth client people sign in through to import from each provider. Register this site's address followed by /api/method/suite.mail.http.account_imports.finish_account_import_sign_in as the client's redirect URI.",
+   "fieldname": "account_import_oauth_section",
+   "fieldtype": "Section Break",
+   "label": "Account Import Sign-In"
+  },
+  {
+   "fieldname": "account_import_oauth_clients",
+   "fieldtype": "Table",
+   "label": "Account Import OAuth Clients",
+   "options": "Account Import OAuth Client"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-28 18:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",

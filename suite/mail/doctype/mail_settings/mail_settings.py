@@ -22,11 +22,15 @@ class MailSettings(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
+        from suite.mail.doctype.account_import_oauth_client.account_import_oauth_client import (
+            AccountImportOAuthClient,
+        )
         from suite.mail.doctype.mail_client_configuration.mail_client_configuration import (
             MailClientConfiguration,
         )
 
         account_export_read_threads: DF.Int
+        account_import_oauth_clients: DF.Table[AccountImportOAuthClient]
         custom_event_invites: DF.Check
         default_gravatar: DF.Literal[
             "404", "mp", "identicon", "monsterid", "wavatar", "retro", "robohash", "blank"
@@ -74,6 +78,7 @@ class MailSettings(Document):
     def validate(self) -> None:
         if not frappe.flags.in_migrate:
             self.validate_threads()
+            self.validate_account_import_oauth_clients()
             self.validate_jmap_push_subscription_keys()
             mailroom.prepare_settings(self)
 
@@ -106,6 +111,11 @@ class MailSettings(Document):
         ):
             if cint(self.get(field)) < 1:
                 frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(field))))
+
+    def validate_account_import_oauth_clients(self) -> None:
+        providers = [row.provider for row in self.account_import_oauth_clients]
+        if len(providers) != len(set(providers)):
+            frappe.throw(_("Enter one account import OAuth client for each provider."))
 
     def validate_jmap_push_subscription_keys(self) -> None:
         """Validates site-level JMAP push subscription encryption keys."""

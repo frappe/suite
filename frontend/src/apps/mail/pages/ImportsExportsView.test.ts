@@ -155,6 +155,7 @@ const imported = (name: string, fields: Asked) => ({
   account: 'personal',
   source: 'IMAP',
   provider: 'Gmail',
+  authentication: 'Password',
   email_address: 'leo@gmail.com',
   status: 'Completed',
   stage: '',

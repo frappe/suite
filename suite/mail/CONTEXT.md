@@ -138,7 +138,7 @@ _Avoid_: Delete, Trash
 ### Bringing mail in and taking it out
 
 **Import from another account**:
-Copying a person's mail, calendars, contacts or filters into one of their accounts, from a server they sign in to elsewhere or from an archive they upload: a Maildir folder or a Google Takeout, which a Suite export is laid out as. What is already in the account is skipped, so an import that stopped carries on where it left off. In code it is an Account Import.
+Copying a person's mail, calendars, contacts or filters into one of their accounts, from a server they sign in to elsewhere (with an app password, OAuth, an access token or a Google service account's key) or from an archive they upload: a Maildir folder or a Google Takeout, which a Suite export is laid out as. What is already in the account is skipped, so an import that stopped carries on where it left off. In code it is an Account Import.
 _Avoid_: Migration, Exchange (for an import)
 
 **Export**:

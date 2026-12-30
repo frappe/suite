@@ -10,11 +10,17 @@ import json
 import os
 import socket
 import sqlite3
+import stat
 import subprocess
 import zipfile
+from base64 import urlsafe_b64encode
+from hashlib import sha256
 from unittest import mock
+from urllib.parse import parse_qsl, urlsplit
 
 import frappe
+import jwt
+import requests
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils import add_days, add_to_date, background_jobs, now_datetime
 from frappe.utils.password import set_encrypted_password
@@ -27,6 +33,7 @@ from suite.mail.account_import import (
     disk,
     holdings,
     lifecycle,
+    oauth,
     sources,
     states,
     transfer,
@@ -53,6 +60,17 @@ SIGN_IN_REFUSED = (
     "error: connection failed: the server refused the sign-in as me@gmail.com: Invalid credentials"
 )
 NOT_REACHED = "error: connection failed: transport error: failed to lookup address information"
+CLIENT_ROW = "Account Import OAuth Client"
+SERVICE_ACCOUNT_KEY = json.dumps(
+    {"type": "service_account", "client_email": "importer@example.iam.test", "private_key": "a key"}
+)
+OWN_CLIENT = {
+    "authorization_url": "https://id.example.com/authorize",
+    "token_url": "https://id.example.com/token",
+    "client_id": "own-client",
+    "client_secret": "own-secret",
+    "scope": "mail offline_access",
+}
 
 
 def finished(
@@ -83,6 +101,18 @@ def without_mail(**others: tuple[int, int, int]) -> vandelay.Run:
     run = finished(**others)
     mail = ("Mailboxes", "Emails")
     return vandelay.Run(0, {type: row for type, row in run.counts.items() if type not in mail}, "")
+
+
+def answered(status: int = 200, **body: object) -> mock.Mock:
+    """What a provider's token address answers."""
+
+    return mock.Mock(status_code=status, ok=status < 400, json=mock.Mock(return_value=body))
+
+
+def signed_in_as(address: str) -> str:
+    """An ID token that says ``address`` signed in."""
+
+    return jwt.encode({"email": address}, "a provider's own key", algorithm="HS256")
 
 
 def result(type: str, copied: int, skipped: int, failed: int) -> dict:
@@ -141,6 +171,7 @@ class TestAccountImport(IntegrationTestCase):
         self.patch(vandelay.platform, "machine", return_value="x86_64")
         self.resolves = self.patch(sources, "get_public_addresses", return_value=PUBLIC)
         self.patch(frappe, "publish_realtime")
+        self.token_address = self.patch(oauth, "post", return_value=answered(access_token="an-access-token"))
         self.emailed = self.patch(suite_email, "enqueue")
         for cache in (
             "suite.mail.jmap.invalidate_jmap_mailboxes_cache",
@@ -224,6 +255,33 @@ class TestAccountImport(IntegrationTestCase):
     def password(self, name: str) -> str | None:
         return frappe.get_doc(DOCTYPE, name).get_password("password", raise_exception=False)
 
+    def hold_clients(self, *providers: str) -> None:
+        """Gives the site an OAuth client at each of ``providers``, as Mail Settings keeps them."""
+
+        self.addCleanup(self.drop_clients)
+        for provider in providers:
+            row = frappe.new_doc(CLIENT_ROW)
+            row.update({"parent": "Mail Settings", "parenttype": "Mail Settings"})
+            row.update({"parentfield": "account_import_oauth_clients", "provider": provider})
+            row.update({"name": frappe.generate_hash(), "client_id": f"{provider}-client"})
+            row.db_insert()
+            set_encrypted_password(CLIENT_ROW, row.name, f"{provider}-secret", "client_secret")
+        frappe.clear_document_cache("Mail Settings")
+
+    def drop_clients(self) -> None:
+        for name in frappe.get_all(CLIENT_ROW, pluck="name"):
+            frappe.db.delete("__Auth", {"doctype": CLIENT_ROW, "name": name})
+        frappe.db.delete(CLIENT_ROW)
+        frappe.clear_document_cache("Mail Settings")
+        frappe.db.commit()
+
+    def begin_sign_in(self, **overrides) -> dict[str, str]:
+        """What the sign-in page is asked, with the address it is at as ``at``."""
+
+        asked = {"user": OWNER, "account": ACCOUNT, "provider": "Gmail", **overrides}
+        link = account_import.sign_in(**asked)["authorize_url"]
+        return {"at": link.partition("?")[0], **dict(parse_qsl(urlsplit(link).query))}
+
     def upload(self, entries: dict[str, bytes], *, owner: str = OWNER, name: str = "mail.zip") -> str:
         """The id of an upload ``owner`` finished: an archive of ``entries`` like no other."""
 
@@ -298,14 +356,38 @@ class TestAccountImport(IntegrationTestCase):
             option["source"]: option for option in account_import.get_imports(OWNER, ACCOUNT)["sources"]
         }
 
+        def ways(kind: str) -> dict[str, list[str]]:
+            return {option["provider"]: option["authentications"] for option in offered[kind]["providers"]}
+
         self.assertEqual(list(offered), ["IMAP", "CalDAV", "CardDAV", "ManageSieve", "Maildir", "Takeout"])
-        self.assertEqual(offered["IMAP"]["providers"], ["Gmail", "iCloud", "Yahoo"])
-        self.assertEqual(offered["CardDAV"]["providers"], ["iCloud", "Yahoo"])
+        self.assertEqual(
+            ways("IMAP"),
+            {"Gmail": ["Password", "Service Account"], "iCloud": ["Password"], "Yahoo": ["Password"]},
+        )
+        self.assertEqual(list(ways("CalDAV")), ["iCloud", "Yahoo"])
+        self.assertEqual(list(ways("CardDAV")), ["iCloud", "Yahoo"])
+        own_server = ["Password", "OAuth", "Access Token"]
+        self.assertEqual(
+            [offered[kind]["authentications"] for kind in ("IMAP", "ManageSieve", "Takeout")],
+            [own_server, own_server, []],
+        )
         self.assertEqual(
             [offered[kind]["default_port"] for kind in ("IMAP", "ManageSieve", "CalDAV")], [993, 4190, None]
         )
         self.assertEqual(
             [kind for kind, option in offered.items() if option["is_upload"]], ["Maildir", "Takeout"]
+        )
+
+        self.hold_clients("Gmail", "Outlook")
+        listed = account_import.get_imports(OWNER, ACCOUNT)
+        offered = {option["source"]: option for option in listed["sources"]}
+        self.assertEqual(ways("IMAP")["Gmail"], ["OAuth", "Password", "Service Account"])
+        self.assertEqual((ways("IMAP")["Outlook"], ways("IMAP")["Yahoo"]), (["OAuth"], ["Password"]))
+        self.assertEqual(ways("CalDAV")["Gmail"], ["OAuth"])
+        self.assertNotIn("Gmail", ways("CardDAV"))
+        self.assertRegex(
+            listed["redirect_uri"],
+            r"^https?://[^/]+/api/method/suite\.mail\.http\.account_imports\.finish_account_import_sign_in$",
         )
 
     def test_a_running_import_says_how_far_it_is_and_when_its_step_should_end(self) -> None:
@@ -375,6 +457,340 @@ class TestAccountImport(IntegrationTestCase):
 
         self.assertEqual(self.read.call_args.args[1], "second-app-password")
         self.assertEqual(self.row(name)["status"], "Completed")
+
+    def test_each_way_to_sign_in_is_told_to_vandelay_with_its_secret_kept_out_of_the_command(self) -> None:
+        own = {"provider": "Other", "email_address": "me@example.com", "host": "mail.example.com"}
+        at_own = "--url=imaps://mail.example.com:993"
+        cases = (
+            (
+                {**own, "authentication": "Access Token", "password": "a-pasted-token"},
+                ["import", "imap", at_own, "--auth-bearer", "--auth-user=me@example.com"],
+                ("VANDELAY_TOKEN", "a-pasted-token"),
+            ),
+            (
+                {
+                    **own,
+                    "source": "CalDAV",
+                    "url": "https://dav.example.com/me/",
+                    "authentication": "Access Token",
+                    "password": "a-pasted-token",
+                },
+                ["import", "caldav", "--url=https://dav.example.com/me/", "--auth-bearer"],
+                ("VANDELAY_TOKEN", "a-pasted-token"),
+            ),
+            (
+                {**own, "email_address": "master", "act_as": " me@example.com ", "password": "its-password"},
+                ["import", "imap", at_own, "--auth-basic=master", "--auth-as=me@example.com"],
+                ("VANDELAY_PASSWORD", "its-password"),
+            ),
+        )
+        for started, arguments, travels in cases:
+            with self.subTest(arguments=arguments):
+                name = self.start(**started)
+                account_import.run(name)
+
+                source, secret, _archive = self.read.call_args.args
+                self.assertEqual((source.arguments, (source.secret_variable, secret)), (arguments, travels))
+                self.assertEqual(self.row(name)["status"], "Completed")
+
+        key_files: list[tuple[str, int, str]] = []
+
+        def read_with_a_key(source, secret, archive, **step) -> vandelay.Run:
+            with open(source.key_file) as file:
+                key_files.append((secret, stat.S_IMODE(os.stat(source.key_file).st_mode), file.read()))
+            return self.keep_an_archive(source, secret, archive, **step)
+
+        self.read.side_effect = read_with_a_key
+        name = self.start(authentication="Service Account", password=SERVICE_ACCOUNT_KEY)
+        account_import.run(name)
+
+        source = self.read.call_args.args[0]
+        self.assertEqual(
+            source.arguments[2:],
+            [
+                "--url=imaps://imap.gmail.com:993",
+                f"--auth-service-account={source.key_file}",
+                "--auth-user=me@gmail.com",
+            ],
+        )
+        self.assertEqual(key_files, [("", 0o600, SERVICE_ACCOUNT_KEY)])
+        self.assertEqual(self.count.call_args.args[1], "")
+        self.assertFalse(os.path.exists(source.key_file))
+        self.assertEqual(self.row(name)["authentication"], "Service Account")
+
+    def test_a_way_to_sign_in_a_server_does_not_take_or_with_nothing_to_sign_in_with_is_refused(
+        self,
+    ) -> None:
+        own = {"provider": "Other", "host": "mail.example.com"}
+        refused = (
+            ({"authentication": "Access Token"}, "Choose how to sign in"),
+            ({"provider": "iCloud", "authentication": "OAuth"}, "Choose how to sign in"),
+            ({"authentication": "OAuth"}, "Signing in with Gmail is not set up on this site"),
+            ({"act_as": "someone@gmail.com"}, "Only a password at a mail or filter server of your own"),
+            ({**own, "authentication": "Access Token", "act_as": "someone"}, "Only a password"),
+            ({**own, "act_as": "some one"}, "Enter the email address or user name of the mailbox"),
+            ({**own, "authentication": "Access Token", "password": ""}, "Enter an access token"),
+            ({**own, "authentication": "OAuth", "password": ""}, "Sign in to the account"),
+            ({**own, "authentication": "OAuth"}, "Enter the client ID"),
+            ({"authentication": "Service Account"}, "Upload the JSON key file"),
+            ({"authentication": "Service Account", "password": '{"type": "authorized_user"}'}, "JSON key"),
+        )
+        for started, why in refused:
+            with self.subTest(started=started), self.assertRaisesRegex(frappe.ValidationError, why):
+                self.start(**started)
+        self.assertFalse(frappe.db.exists(DOCTYPE, {"account": ACCOUNT}))
+
+    def test_a_refused_token_or_key_is_entered_again_as_a_password_is(self) -> None:
+        self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+        own = {"provider": "Other", "host": "mail.example.com", "authentication": "Access Token"}
+        cases = (
+            (own, "Enter an access token again", "a-second-token", "a-second-token"),
+            (
+                {"authentication": "Service Account", "password": SERVICE_ACCOUNT_KEY},
+                "Upload the service account key again",
+                SERVICE_ACCOUNT_KEY,
+                "",
+            ),
+        )
+        for started, asked, entered, signs_in_with in cases:
+            with self.subTest(authentication=started["authentication"]):
+                self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+                name = self.start(**started)
+                account_import.run(name)
+
+                row = self.row(name)
+                self.assertEqual((row["failure"], row["can_resume"]), ("Provider Refused", True))
+                self.assertIsNone(self.password(name))
+                with self.assertRaisesRegex(frappe.ValidationError, asked):
+                    account_import.resume(user=OWNER, name=name)
+                self.count.return_value = counted()
+                account_import.resume(user=OWNER, name=name, password=entered)
+                account_import.run(name)
+
+                self.assertEqual(self.read.call_args.args[1], signs_in_with)
+                self.assertEqual(self.row(name)["status"], "Completed")
+        with self.assertRaisesRegex(frappe.ValidationError, "Upload the JSON key file"):
+            self.count.return_value = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+            name = self.start(authentication="Service Account", password=SERVICE_ACCOUNT_KEY)
+            account_import.run(name)
+            account_import.resume(user=OWNER, name=name, password="not a key")
+
+    def test_an_oauth_sign_in_starts_the_import_only_for_who_began_it_and_only_once(self) -> None:
+        self.hold_clients("Gmail")
+        handed = {"access_token": "an-access-token", "refresh_token": "a-refresh-token", "expires_in": 3599}
+        self.token_address.return_value = answered(**handed, id_token=signed_in_as("me@gmail.com"))
+
+        asked = self.begin_sign_in()
+
+        self.assertEqual(asked["at"], "https://accounts.google.com/o/oauth2/v2/auth")
+        self.assertEqual(
+            (asked["client_id"], asked["scope"], asked["redirect_uri"], asked["response_type"]),
+            ("Gmail-client", "https://mail.google.com/ openid email", oauth.get_redirect_uri(), "code"),
+        )
+        self.assertEqual((asked["access_type"], asked["code_challenge_method"]), ("offline", "S256"))
+        self.assertNotIn("Gmail-secret", asked.values())
+        self.assertNotIn("login_hint", asked)
+
+        with self.assertRaisesRegex(frappe.ValidationError, "was not started here"):
+            account_import.finish_sign_in(user=OTHER, state=asked["state"], code="a-code")
+        with self.assertRaisesRegex(frappe.ValidationError, "was not started here"):
+            account_import.finish_sign_in(user=OWNER, state=asked["state"], code="a-code")
+        self.token_address.assert_not_called()
+
+        asked = self.begin_sign_in()
+        row = account_import.finish_sign_in(user=OWNER, state=asked["state"], code="a-code")
+
+        self.assertEqual(
+            (row["authentication"], row["provider"], row["email_address"], row["status"]),
+            ("OAuth", "Gmail", "me@gmail.com", "Queued"),
+        )
+        self.assertEqual(self.password(row["name"]), "a-refresh-token")
+        address, sent = self.token_address.call_args.args
+        self.assertEqual(address, "https://oauth2.googleapis.com/token")
+        self.assertEqual(
+            (
+                sent["grant_type"],
+                sent["code"],
+                sent["client_id"],
+                sent["client_secret"],
+                sent["redirect_uri"],
+            ),
+            ("authorization_code", "a-code", "Gmail-client", "Gmail-secret", oauth.get_redirect_uri()),
+        )
+        challenge = urlsafe_b64encode(sha256(sent["code_verifier"].encode()).digest()).decode().rstrip("=")
+        self.assertEqual(challenge, asked["code_challenge"])
+        with self.assertRaisesRegex(frappe.ValidationError, "was not started here"):
+            account_import.finish_sign_in(user=OWNER, state=asked["state"], code="a-code")
+
+        account_import.cancel(user=OWNER, name=row["name"])
+        for handed_back, why in (
+            ({**handed, "refresh_token": ""}, "no refresh token"),
+            (handed, "did not say who signed in"),
+        ):
+            with self.subTest(why=why):
+                self.token_address.return_value = answered(**handed_back)
+                asked = self.begin_sign_in()
+                with self.assertRaisesRegex(oauth.Refused, why):
+                    account_import.finish_sign_in(user=OWNER, state=asked["state"], code="a-code")
+        self.assertEqual(
+            frappe.db.count(DOCTYPE, {"account": ACCOUNT}), 1, "a refused sign-in starts no import"
+        )
+
+    def test_an_oauth_client_of_ones_own_is_checked_kept_with_the_import_and_forgotten_with_it(
+        self,
+    ) -> None:
+        own = {"provider": "Other", "host": "mail.example.com", "email_address": "me@example.com"}
+        refused = (
+            ({"token_url": "http://id.example.com/token"}, "Enter the token URL, starting with https://"),
+            ({"authorization_url": "id.example.com"}, "Enter the authorization URL"),
+            ({"client_id": " "}, "Enter the client ID"),
+            ({"scope": 'mail "all"'}, "Enter the scopes with a space between them"),
+            ({"email_address": ""}, "Enter the email address or user name"),
+            ({"source": "Takeout"}, "An uploaded archive needs no sign-in"),
+        )
+        for wrong, why in refused:
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(frappe.ValidationError, why):
+                self.begin_sign_in(**{**own, **OWN_CLIENT, **wrong})
+        with (
+            mock.patch.object(sources, "get_public_addresses", side_effect=sources.PrivateAddressError),
+            self.assertRaisesRegex(frappe.ValidationError, "not a server Suite can reach"),
+        ):
+            self.begin_sign_in(**own, **OWN_CLIENT)
+
+        asked = self.begin_sign_in(**own, **{**OWN_CLIENT, "scope": " mail   offline_access "})
+
+        self.assertEqual(
+            (asked["at"], asked["client_id"], asked["scope"], asked["login_hint"]),
+            ("https://id.example.com/authorize", "own-client", "mail offline_access", "me@example.com"),
+        )
+        kept = frappe.cache.get_value(oauth.get_state_key(asked["state"]))
+        self.assertNotIn("own-secret", json.dumps(kept))
+        self.token_address.return_value = answered(access_token="first", refresh_token="a-refresh-token")
+        name = account_import.finish_sign_in(user=OWNER, state=asked["state"], code="a-code")["name"]
+
+        address, sent = self.token_address.call_args.args
+        self.assertEqual((address, sent["client_secret"]), ("https://id.example.com/token", "own-secret"))
+        doc = frappe.get_doc(DOCTYPE, name)
+        self.assertEqual(
+            (doc.email_address, doc.token_url, doc.client_id, doc.scope),
+            ("me@example.com", "https://id.example.com/token", "own-client", "mail offline_access"),
+        )
+        self.assertEqual(doc.get_password("client_secret"), "own-secret")
+
+        self.token_address.return_value = answered(access_token="a-new-access-token")
+        account_import.run(name)
+
+        address, sent = self.token_address.call_args.args
+        self.assertEqual(
+            (address, sent),
+            (
+                "https://id.example.com/token",
+                {
+                    "grant_type": "refresh_token",
+                    "refresh_token": "a-refresh-token",
+                    "client_id": "own-client",
+                    "client_secret": "own-secret",
+                },
+            ),
+        )
+        self.assertEqual(self.read.call_args.args[1], "a-new-access-token")
+        self.assertEqual(self.row(name)["status"], "Completed")
+        doc.reload()
+        self.assertEqual(
+            (
+                self.password(name),
+                doc.get_password("client_secret", raise_exception=False),
+                doc.client_secret,
+            ),
+            (None, None, None),
+        )
+
+    def test_an_oauth_import_signs_in_anew_for_each_step_and_again_when_its_token_runs_out(self) -> None:
+        self.hold_clients("Gmail")
+        name = self.start(authentication="OAuth", password="a-refresh-token")
+        self.token_address.side_effect = [
+            answered(access_token="token-to-count", expires_in=3600),
+            answered(access_token="token-that-runs-out", expires_in=60),
+            answered(access_token="token-to-carry-on", refresh_token="a-newer-refresh-token"),
+        ]
+        self.read.side_effect = [
+            finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED),
+            finished(),
+        ]
+        self.write.return_value = finished(3)
+
+        account_import.run(name)
+
+        signed_in_with = [call.args[1] for call in (*self.count.call_args_list, *self.read.call_args_list)]
+        self.assertEqual(signed_in_with, ["token-to-count", "token-that-runs-out", "token-to-carry-on"])
+        source = self.read.call_args.args[0]
+        self.assertEqual(
+            (source.arguments[2:], source.secret_variable),
+            (
+                ["--url=imaps://imap.gmail.com:993", "--auth-bearer", "--auth-user=me@gmail.com"],
+                "VANDELAY_TOKEN",
+            ),
+        )
+        self.assertEqual(
+            [call.args[1]["refresh_token"] for call in self.token_address.call_args_list],
+            ["a-refresh-token"] * 3,
+        )
+        self.assertEqual(self.row(name)["failure"], "Unexpected")
+        self.assertEqual(self.password(name), "a-newer-refresh-token")
+
+        self.token_address.side_effect = None
+        self.token_address.return_value = answered(access_token="a-live-token", expires_in=3600)
+        refused = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+        self.read.reset_mock()
+        self.read.side_effect = [refused, refused]
+        account_import.resume(user=OWNER, name=name)
+        account_import.run(name)
+
+        row = self.row(name)
+        self.assertEqual(
+            (row["failure"], row["retries_left"], row["can_resume"]), ("Provider Refused", 0, False)
+        )
+        self.assertEqual(self.read.call_count, 1, "a token that has not run out is not asked for again")
+        self.assertIsNone(self.password(name))
+        with self.assertRaisesRegex(frappe.ValidationError, "no longer signed in there"):
+            account_import.resume(user=OWNER, name=name, password="a-password")
+
+    def test_a_sign_in_the_provider_took_back_fails_for_good_and_one_it_could_not_be_asked_of_is_retried(
+        self,
+    ) -> None:
+        self.hold_clients("Gmail")
+        took_back = answered(400, error="invalid_grant", error_description="Token has been revoked.")
+        cases = (
+            (took_back, "Provider Refused", 0, None, "invalid_grant Token has been revoked."),
+            (answered(503), "Unreachable", 3, "a-refresh-token", "answered 503"),
+            (
+                requests.ConnectionError("a-refresh-token"),
+                "Unreachable",
+                3,
+                "a-refresh-token",
+                "ConnectionError",
+            ),
+        )
+        for answer, failure, retries_left, kept, logged in cases:
+            with self.subTest(logged=logged):
+                self.token_address.side_effect = [answer]
+                name = self.start(authentication="OAuth", password="a-refresh-token")
+                account_import.run(name)
+
+                row = self.row(name)
+                self.assertEqual((row["failure"], row["retries_left"]), (failure, retries_left))
+                self.assertEqual(self.password(name), kept)
+                log = frappe.db.get_value(DOCTYPE, name, "log")
+                self.assertIn(logged, log)
+                self.assertNotIn("a-refresh-token", log)
+                self.count.assert_not_called()
+                frappe.delete_doc(DOCTYPE, name, force=True, ignore_permissions=True)
+
+        name = self.start(authentication="OAuth", password="a-refresh-token")
+        self.drop_clients()
+        account_import.run(name)
+        self.assertEqual(self.row(name)["failure"], "Provider Refused")
+        self.assertIn("not set up on this site", frappe.db.get_value(DOCTYPE, name, "log"))
 
     def test_a_message_gone_from_the_source_before_it_is_read_leaves_the_counts_agreeing(self) -> None:
         name = self.start()
@@ -1506,6 +1922,13 @@ class TestAccountImportSource(UnitTestCase):
             "getaddrinfo",
             return_value=[(2, 1, 6, "", (address, 993)) for address in addresses],
         )
+
+    def test_every_named_provider_that_offers_oauth_has_somewhere_to_sign_in(self) -> None:
+        for kind, presets in sources.PRESETS.items():
+            for provider, preset in presets.items():
+                with self.subTest(kind=kind, provider=provider):
+                    scopes = oauth.ISSUERS[provider].scopes if provider in oauth.ISSUERS else {}
+                    self.assertEqual("OAuth" in preset.authentications, kind in scopes)
 
     def test_a_named_provider_keeps_its_own_server(self) -> None:
         source = sources.get_source("IMAP", "Gmail", " Me@Gmail.com ", host="10.0.0.5", port=25)

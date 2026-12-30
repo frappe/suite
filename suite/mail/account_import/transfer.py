@@ -13,8 +13,8 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, now_datetime
 
-from suite.mail.account_import import archives, disk, filters, uploads, vandelay
-from suite.mail.account_import.holdings import forget_source, get_directory
+from suite.mail.account_import import archives, disk, filters, oauth, uploads, vandelay
+from suite.mail.account_import.holdings import forget_source, get_directory, keep_secret
 from suite.mail.account_import.records import DOCTYPE, ITEMS, Result
 from suite.mail.account_import.sources import (
     FILE_SOURCES,
@@ -30,6 +30,8 @@ JOB_GRACE = 5 * 60
 ENDED = (vandelay.ExitStatus.OK, vandelay.ExitStatus.PARTIAL)
 HALFWAY = 50
 ALMOST_DONE = 99
+KEY_FILE = "service-account.json"
+TOKEN_MARGIN = 5 * 60
 MARK_DRAFTS = """
     UPDATE emails SET keywords = json_insert(keywords, '$[#]', '$draft')
     WHERE EXISTS (
@@ -43,6 +45,51 @@ MARK_DRAFTS = """
 
 class Cancelled(Exception):
     """The import was cancelled, or deleted, while it ran."""
+
+
+class SignIn:
+    """What an import's steps sign in with at its source.
+
+    An OAuth import keeps a refresh token and swaps it for an access token before each step:
+    Vandelay signs in with the token it is started with and never renews it, so a step that
+    outlasts its token is refused, and is run again with a new one.
+    """
+
+    def __init__(self, doc: Document) -> None:
+        self.doc = doc
+        self.expires_at: float | None = None
+
+    def get_secret(self) -> str:
+        """The password or token to start a step with: for OAuth a new access token, and nothing
+        for a service account, whose key Vandelay reads from its file.
+
+        Raises ``oauth.Refused`` when the provider no longer takes the sign-in, or this site no
+        longer holds the client it was made through, and ``oauth.Unreachable`` when the provider
+        could not be asked. A refresh token the provider replaces is kept in place of the old.
+        """
+
+        if self.doc.authentication == "Service Account":
+            return ""
+        held = self.doc.get_password("password", raise_exception=False) or ""
+        if self.doc.authentication != "OAuth":
+            return held
+        secret = self.doc.get_password("client_secret", raise_exception=False) or ""
+        try:
+            client = oauth.get_client(self.doc, secret)
+        except frappe.ValidationError as refusal:
+            raise oauth.Refused(str(refusal)) from refusal
+        token = oauth.refresh(client, held)
+        if token.refresh_token and token.refresh_token != held:
+            keep_secret(self.doc.name, token.refresh_token)
+            frappe.db.commit()
+        self.expires_at = time.monotonic() + token.lifetime - TOKEN_MARGIN
+        return token.access_token
+
+    @property
+    def has_expired(self) -> bool:
+        """Whether the access token last handed out has run out, or is about to."""
+
+        return self.expires_at is not None and time.monotonic() >= self.expires_at
 
 
 def get_job_id(name: str) -> str:
@@ -125,6 +172,10 @@ def run(name: str) -> None:
         outcome = Outcome(failure="Unreachable", log=f"the server name {failure} did not resolve")
     except PrivateAddressError as refusal:
         outcome = Outcome(failure="Address Refused", log=f"{refusal} resolves off the public internet")
+    except oauth.Refused as refusal:
+        outcome = Outcome(failure="Provider Refused", log=str(refusal))
+    except oauth.Unreachable as failure:
+        outcome = Outcome(failure="Unreachable", log=str(failure))
     except Exception:
         frappe.db.rollback()
         frappe.log_error(title="Mail account import failed", reference_doctype=DOCTYPE, reference_name=name)
@@ -165,12 +216,33 @@ def prepare_source(doc: Document, directory: str, deadline: float) -> Source:
     """What the import reads. An upload is extracted first, unless an earlier run already did."""
 
     if doc.source not in FILE_SOURCES:
-        return Source(doc.source, doc.email_address, doc.host or "", doc.port or 0, doc.url or "")
+        return Source(
+            doc.source,
+            doc.email_address,
+            doc.host or "",
+            doc.port or 0,
+            doc.url or "",
+            authentication=doc.authentication,
+            act_as=doc.act_as or "",
+            key_file=keep_key(doc, directory),
+        )
     upload = uploads.get_attached_path(doc.name)
     tree = archives.extract(upload, directory, watch=lambda: stop_if_cancelled(doc), deadline=deadline)
     if doc.source == "Maildir":
         tree = archives.find_maildir(tree, deadline=deadline)
     return Source(doc.source, path=tree)
+
+
+def keep_key(doc: Document, directory: str) -> str:
+    """Writes a service account's key where Vandelay reads it, and answers where: a file only
+    Suite's own user can read, deleted with the import's directory. Any other import has none."""
+
+    if doc.authentication != "Service Account":
+        return ""
+    path = os.path.join(directory, KEY_FILE)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+        file.write(doc.get_password("password", raise_exception=False) or "")
+    return path
 
 
 def get_failure(directory: str, step: vandelay.Run) -> Outcome:
@@ -205,16 +277,33 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
     found are those the read brought: a counted source may bring fewer than it was counted with,
     and one that cannot be counted says how many only then. The server is looked up again
     before each step, so a name that has come to point inside Suite's network is not read.
+
+    A read refused once its OAuth access token has run out is run again with a new one, and
+    carries on from what the archive holds: a large account takes longer than a token lasts.
     """
 
-    password = doc.get_password("password", raise_exception=False) or ""
+    sign_in = SignIn(doc)
     held = doc.messages_read or 0
     threads = get_read_threads()
+
+    def read_on() -> vandelay.Run:
+        require_public(source)
+        return vandelay.read(
+            source,
+            sign_in.get_secret(),
+            path,
+            threads=threads,
+            timeout=deadline - time.monotonic(),
+            watch=follow(doc, "messages_read")
+            if source.is_counted
+            else lambda _moved: stop_if_cancelled(doc),
+        )
+
     if source.is_counted:
         require_public(source)
         counted = vandelay.count(
             source,
-            password,
+            sign_in.get_secret(),
             path,
             threads=threads,
             timeout=deadline - time.monotonic(),
@@ -224,15 +313,10 @@ def read_from_source(doc: Document, source: Source, path: str, deadline: float) 
             return counted
         held = counted.count("Emails", "Present")
         note(doc, messages_found=held + counted.count("Emails", "New"), messages_read=held)
-    require_public(source)
-    read = vandelay.read(
-        source,
-        password,
-        path,
-        threads=threads,
-        timeout=deadline - time.monotonic(),
-        watch=follow(doc, "messages_read") if source.is_counted else lambda _moved: stop_if_cancelled(doc),
-    )
+    read = read_on()
+    while read.is_sign_in_refused and sign_in.has_expired:
+        held = doc.messages_read or held
+        read = read_on()
     if read.status in ENDED:
         held += read.count("Emails", "Fetched")
         note(doc, messages_found=held, messages_read=held, estimated_end=None)

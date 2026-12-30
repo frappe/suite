@@ -17,6 +17,7 @@ const row = (fields: Partial<AccountImport> = {}): AccountImport => ({
   account: 'personal',
   source: 'IMAP',
   provider: 'Gmail',
+  authentication: 'Password',
   email_address: 'leo@gmail.com',
   status: 'In Progress',
   stage: 'Reading',
@@ -103,6 +104,18 @@ describe('describeFailure', () => {
           email_address: 'leo',
         },
         'Couldn’t sign in as leo. Check the app password.',
+      ],
+      [
+        { failure: 'Provider Refused', authentication: 'OAuth', can_resume: false },
+        'Couldn’t sign in as leo@gmail.com. Start a new import and sign in again.',
+      ],
+      [
+        { failure: 'Provider Refused', authentication: 'Access Token' },
+        'Couldn’t sign in as leo@gmail.com. The access token may have run out: enter a new one.',
+      ],
+      [
+        { failure: 'Provider Refused', authentication: 'Service Account' },
+        'Couldn’t sign in as leo@gmail.com. Check the key, and that the service account may read this mailbox.',
       ],
       [
         { failure: 'Unreachable', provider: 'Other', retries_left: 2 },
