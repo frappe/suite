@@ -32,6 +32,7 @@ HALFWAY = 50
 ALMOST_DONE = 99
 KEY_FILE = "service-account.json"
 TOKEN_MARGIN = 5 * 60
+MIN_TOKEN_LIFE = 60
 MARK_DRAFTS = """
     UPDATE emails SET keywords = json_insert(keywords, '$[#]', '$draft')
     WHERE EXISTS (
@@ -52,7 +53,9 @@ class SignIn:
 
     An OAuth import keeps a refresh token and swaps it for an access token before each step:
     Vandelay signs in with the token it is started with and never renews it, so a step that
-    outlasts its token is refused, and is run again with a new one.
+    outlasts its token is refused, and is run again with a new one. A token is taken to last a
+    minute at the least, however short the provider says its life is: one refused as soon as it
+    is used was refused for itself, and is not asked for again.
     """
 
     def __init__(self, doc: Document) -> None:
@@ -75,14 +78,14 @@ class SignIn:
             return held
         secret = self.doc.get_password("client_secret", raise_exception=False) or ""
         try:
-            client = oauth.get_client(self.doc, secret)
+            client = oauth.get_client(self.doc, secret, is_kept=True)
         except frappe.ValidationError as refusal:
             raise oauth.Refused(str(refusal)) from refusal
         token = oauth.refresh(client, held)
         if token.refresh_token and token.refresh_token != held:
             keep_secret(self.doc.name, token.refresh_token)
             frappe.db.commit()
-        self.expires_at = time.monotonic() + token.lifetime - TOKEN_MARGIN
+        self.expires_at = time.monotonic() + max(token.lifetime - TOKEN_MARGIN, MIN_TOKEN_LIFE)
         return token.access_token
 
     @property

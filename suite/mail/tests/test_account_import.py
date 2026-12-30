@@ -170,7 +170,7 @@ class TestAccountImport(IntegrationTestCase):
         self.patch(vandelay.platform, "system", return_value="Linux")
         self.patch(vandelay.platform, "machine", return_value="x86_64")
         self.resolves = self.patch(sources, "get_public_addresses", return_value=PUBLIC)
-        self.patch(frappe, "publish_realtime")
+        self.told = self.patch(frappe, "publish_realtime")
         self.token_address = self.patch(oauth, "post", return_value=answered(access_token="an-access-token"))
         self.emailed = self.patch(suite_email, "enqueue")
         for cache in (
@@ -619,6 +619,9 @@ class TestAccountImport(IntegrationTestCase):
             ("OAuth", "Gmail", "me@gmail.com", "Queued"),
         )
         self.assertEqual(self.password(row["name"]), "a-refresh-token")
+        self.told.assert_any_call(
+            "account_import_updated", {"name": row["name"], "status": "Queued"}, user=OWNER, after_commit=True
+        )
         address, sent = self.token_address.call_args.args
         self.assertEqual(address, "https://oauth2.googleapis.com/token")
         self.assertEqual(
@@ -724,16 +727,21 @@ class TestAccountImport(IntegrationTestCase):
         name = self.start(authentication="OAuth", password="a-refresh-token")
         self.token_address.side_effect = [
             answered(access_token="token-to-count", expires_in=3600),
-            answered(access_token="token-that-runs-out", expires_in=60),
+            answered(access_token="token-that-runs-out", expires_in=3600),
             answered(access_token="token-to-carry-on", refresh_token="a-newer-refresh-token"),
         ]
-        self.read.side_effect = [
-            finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED),
-            finished(),
-        ]
+        refused = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+        reads = iter([refused, finished()])
         self.write.return_value = finished(3)
 
-        account_import.run(name)
+        with mock.patch.object(transfer.time, "monotonic", return_value=1000.0) as clock:
+
+            def read_for_an_hour(*args, **kwargs) -> vandelay.Run:
+                clock.return_value += 60 * 60
+                return next(reads)
+
+            self.read.side_effect = read_for_an_hour
+            account_import.run(name)
 
         signed_in_with = [call.args[1] for call in (*self.count.call_args_list, *self.read.call_args_list)]
         self.assertEqual(signed_in_with, ["token-to-count", "token-that-runs-out", "token-to-carry-on"])
@@ -753,8 +761,7 @@ class TestAccountImport(IntegrationTestCase):
         self.assertEqual(self.password(name), "a-newer-refresh-token")
 
         self.token_address.side_effect = None
-        self.token_address.return_value = answered(access_token="a-live-token", expires_in=3600)
-        refused = finished(vandelay.ExitStatus.CONNECTION, output=SIGN_IN_REFUSED)
+        self.token_address.return_value = answered(access_token="a-live-token", expires_in=300)
         self.read.reset_mock()
         self.read.side_effect = [refused, refused]
         account_import.resume(user=OWNER, name=name)
@@ -764,7 +771,9 @@ class TestAccountImport(IntegrationTestCase):
         self.assertEqual(
             (row["failure"], row["retries_left"], row["can_resume"]), ("Provider Refused", 0, False)
         )
-        self.assertEqual(self.read.call_count, 1, "a token that has not run out is not asked for again")
+        self.assertEqual(
+            self.read.call_count, 1, "a token refused as it is first used is not asked for again"
+        )
         self.assertIsNone(self.password(name))
         with self.assertRaisesRegex(frappe.ValidationError, "no longer signed in there"):
             account_import.resume(user=OWNER, name=name, password="a-password")
@@ -799,6 +808,26 @@ class TestAccountImport(IntegrationTestCase):
                 self.assertNotIn("a-refresh-token", log)
                 self.count.assert_not_called()
                 frappe.delete_doc(DOCTYPE, name, force=True, ignore_permissions=True)
+
+        own = {"provider": "Other", "host": "mail.example.com", "email_address": "me@example.com"}
+        name = self.start(**own, authentication="OAuth", password="a-refresh-token", oauth_client=OWN_CLIENT)
+
+        def resolve_all_but_the_token_address(host: str, port: int) -> list[tuple]:
+            if host == "id.example.com":
+                raise sources.LookupFailedError(host)
+            return PUBLIC
+
+        self.resolves.side_effect = resolve_all_but_the_token_address
+        self.token_address.side_effect = [requests.exceptions.ProxyError("no such name")]
+        account_import.run(name)
+        self.resolves.side_effect = None
+        row = self.row(name)
+        self.assertEqual(
+            (row["failure"], row["retries_left"], self.password(name)),
+            ("Unreachable", 3, "a-refresh-token"),
+            "a token address whose name does not resolve for a moment is asked again",
+        )
+        frappe.delete_doc(DOCTYPE, name, force=True, ignore_permissions=True)
 
         name = self.start(authentication="OAuth", password="a-refresh-token")
         self.drop_clients()

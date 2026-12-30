@@ -130,17 +130,27 @@ def get_site_providers() -> set[Provider]:
     return {row.provider for row in frappe.get_cached_doc("Mail Settings").account_import_oauth_clients}
 
 
-def get_client(row: Mapping, client_secret: str = "") -> Client:
+def get_client(row: Mapping, client_secret: str = "", *, is_kept: bool = False) -> Client:
     """The client an import signs in through, from what ``row`` says of the import: the site's
     for a provider Suite names, else the one the person entered, whose ``client_secret`` is
     given apart, as it is kept encrypted.
 
     Refuses with ``frappe.ValidationError`` a provider this site has no client of, and a client
-    of the person's with a malformed address, ID or scope.
+    of the person's with a malformed address, ID or scope. A client ``is_kept`` when its import
+    was checked as it was made: its addresses are not looked up again, so a name that does not
+    resolve for a moment refuses nothing, and ``post`` still reaches only a public address.
     """
 
     if row.get("provider") != "Other":
         return get_site_client(row.get("source"), row.get("provider"))
+    if is_kept:
+        return Client(
+            row.get("authorization_url") or "",
+            row.get("token_url") or "",
+            row.get("client_id") or "",
+            client_secret,
+            row.get("scope") or "",
+        )
     client_id = (row.get("client_id") or "").strip()
     scope = " ".join((row.get("scope") or "").split())
     if not client_id or len(client_id) > MAX_CLIENT_ID_LENGTH:

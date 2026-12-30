@@ -374,13 +374,15 @@ def finish_sign_in(*, user: str, state: str | None, code: str) -> AccountImport:
     """Starts the import ``user`` signed in for, with the ``code`` their provider sent back.
 
     Refuses with ``frappe.ValidationError`` a sign-in ``user`` did not start here, or started
-    over ten minutes ago, and whatever ``start`` refuses.
+    over ten minutes ago, and whatever ``start`` refuses. The person's open windows are told of
+    the import once it is committed: it was started from another window than the one they
+    import from, which would otherwise learn of it only as its job runs.
     """
 
-    from suite.mail.account_import import oauth
+    from suite.mail.account_import import oauth, states
 
     pending, token = oauth.redeem(oauth.take(user, state), code)
-    return start(
+    started = start(
         user=user,
         account=pending["account"],
         source=pending["source"],
@@ -393,6 +395,9 @@ def finish_sign_in(*, user: str, state: str | None, code: str) -> AccountImport:
         authentication="OAuth",
         oauth_client=pending,
     )
+    told = {"name": started["name"], "status": started["status"]}
+    frappe.publish_realtime(states.EVENT, told, user=user, after_commit=True)
+    return started
 
 
 def abandon_sign_in(*, user: str, state: str | None) -> None:
