@@ -236,15 +236,19 @@ def current(
         frappe.local.response["data"] = None
         return None
     caller = frappe.session.user
-    if caller != "Guest" and caller != active.sharer:
+    if caller not in ("Guest", active.sharer, *_granted_users(active)):
+        # another member opening it, or the Sharer changing the role, may be writing the list this read
+        active = _active(room.name, lock=True)
+        if not active:
+            frappe.local.response["data"] = None
+            return None
         granted = _granted_users(active)
-        if caller not in granted:
+        if caller not in (active.sharer, *granted):
             with _as_sharer(active.sharer):
                 added = _grant_members(active.node, [caller], active.role)
             if added:
-                granted = list(dict.fromkeys([*granted, *added]))
-                active.db_set("granted_users", json.dumps(granted), update_modified=False)
-                active.granted_users = json.dumps(granted)
+                active.granted_users = json.dumps([*granted, *added])
+                active.db_set("granted_users", active.granted_users, update_modified=False)
     return _view(active, with_token=True)
 
 

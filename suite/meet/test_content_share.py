@@ -186,6 +186,44 @@ class TestContentShare(IntegrationTestCase):
         self.assertEqual(self._user_role(self.document, MEMBER), drive.READ)
         self.assertEqual(self._user_role(self.document, prior_editor), drive.EDIT)
 
+    def test_members_opening_a_share_at_once_are_all_downgraded_with_it(self):
+        started = self._start(role="edit")
+        first, second, third = (f"content-share-late-{n}@example.com" for n in range(3))
+        frappe.set_user(HOST)
+        self.room.reload()
+        for user in (first, second, third):
+            ensure_user(user)
+            self.room.add_user_to_table("members", user, save=True, ignore_permissions=True)
+
+        def lower_the_role():
+            frappe.set_user(SHARER)
+            content_share.set_role(self.room.name, started["name"], "view")
+
+        locked = [self._open_while(first, lambda: self._current(second))]
+        self.assertEqual(self._user_role(self.document, first), drive.EDIT)
+        locked.append(self._open_while(third, lower_the_role))
+
+        self.assertEqual(
+            [self._user_role(self.document, user) for user in (first, second, third)], [drive.READ] * 3
+        )
+        self.assertEqual(locked, [True, True])
+
+    def _open_while(self, user, meanwhile):
+        """Open the share as `user`, running `meanwhile` right after their first look at it; answer whether the last look locked it."""
+        look_up = content_share._active
+        pending = [meanwhile]
+
+        def look_up_then_run(*args, **kwargs):
+            share = look_up(*args, **kwargs)
+            if pending:
+                pending.pop()()
+                frappe.set_user(user)
+            return share
+
+        with patch.object(content_share, "_active", side_effect=look_up_then_run) as active:
+            self._current(user)
+        return active.call_args.kwargs.get("lock")
+
     def test_active_share_lookups_lock_when_the_room_is_locked(self):
         started = self._start()
         with patch.object(frappe.db, "get_value", wraps=frappe.db.get_value) as get_value:
