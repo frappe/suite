@@ -15,20 +15,10 @@ export interface StageShape {
   stripMaxColumns: number
 }
 
-export interface StripTile {
-  key: string
-  span: number
-}
-
 interface StageContents {
   main: readonly string[]
-  strip: readonly StripTile[]
+  strip: readonly { key: string; span: number }[]
   stripColumns: number
-}
-
-interface StageArrangement {
-  boxes: Map<string, TileBox>
-  signature: string
 }
 
 const GAP = 8
@@ -95,7 +85,7 @@ function fitTiles(count: number, area: StageArea) {
   return { columns, boxes }
 }
 
-export function arrangeStage(area: StageArea, contents: StageContents): StageArrangement {
+export function arrangeStage(area: StageArea, contents: StageContents) {
   const { main, strip } = contents
   const boxes = new Map<string, TileBox>()
   if (area.width <= 0 || area.height <= 0) return { boxes, signature: '' }

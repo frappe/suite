@@ -28,12 +28,10 @@ export class StageRanking {
     const present = new Map(members.map((member) => [member.id, member]))
     const known = new Map(this.standings.map((standing) => [standing.id, standing]))
     for (const id of this.voices.keys()) if (!present.has(id)) this.voices.delete(id)
-    const ids = [
-      ...this.standings.flatMap(({ id }) => (present.has(id) ? [id] : [])),
-      ...members.flatMap(({ id }) => (known.has(id) ? [] : [id])),
-    ]
+    const stayed = this.standings.filter(({ id }) => present.has(id))
+    const ids = new Set([...stayed, ...members].map(({ id }) => id))
     this.update(
-      ids.map((id) => {
+      [...ids].map((id) => {
         const before = known.get(id)
         const camera = present.get(id)!.video
         return {
@@ -72,18 +70,7 @@ export class StageRanking {
   }
 
   private update(standings: StageStanding[]): void {
-    const changed =
-      standings.length !== this.standings.length ||
-      standings.some((standing, index) => {
-        const before = this.standings[index]
-        return (
-          standing.id !== before.id ||
-          standing.speaking !== before.speaking ||
-          standing.handRaisedAt !== before.handRaisedAt ||
-          standing.camera !== before.camera
-        )
-      })
-    if (!changed) return
+    if (JSON.stringify(standings) === JSON.stringify(this.standings)) return
     this.standings = standings
     this.publish(standings)
   }

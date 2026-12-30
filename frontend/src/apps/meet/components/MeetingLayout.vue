@@ -48,9 +48,9 @@
       </template>
 
       <GroupTile
-        v-if="displayParticipants.extra > 0"
+        v-if="displayParticipants.hidden.length"
         key="layout-group"
-        :count="displayParticipants.extra"
+        :count="displayParticipants.hidden.length"
         :tooltip="hiddenParticipantsTooltip"
         :participants="displayParticipants.hidden"
         :size="mode === 'sidebar' ? 'xl' : '2xl'"
@@ -176,11 +176,9 @@ watch(
   { deep: true },
 )
 
-const isPinnedParticipant = (userId: string) =>
-  pinnedTiles.value.some((t) => t.type === 'participant' && t.id === userId)
-
-const isPinnedScreenShare = (pinId: string) =>
-  pinnedTiles.value.some((t) => t.type === 'screenshare' && t.id === pinId)
+const pinnedKeys = computed(
+  () => new Set(pinnedTiles.value.map(({ type, id }) => tileKey(type, id))),
+)
 
 const { screenShareTiles: allScreenShareTiles } = useScreenShareTiles({
   displayScreenShares,
@@ -216,28 +214,22 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
   }
 }
 
-const getParticipantTileBindings = (participant: Participant & { isVisible: boolean }) => {
-  const isPinned = isPinnedParticipant(participant.user_id)
-  const isVisible = participant.isVisible || isPinned
-
-  return {
-    participant,
-    inert: !isVisible && fullscreenCameraId.value !== participant.user_id,
-    isLocal: false,
-    interactive: interactive.value,
-    isVideoEnabled: participant.video_enabled,
-    isVideoPaused: pausedVideoParticipants.value.has(participant.user_id),
-    isAudioEnabled: participant.audio_enabled,
-    isActiveSpeaker: activeSpeakerIds.value.includes(participant.user_id),
-    videoRef: getRemoteVideoRef(participant.user_id),
-    showReaction: showActivity && pinnedTiles.value.length === 0,
-    showRaisedHand: showActivity,
-    showNetworkState: false,
-    audioStream: stage.audioStream(participant.user_id),
-    showPinButton: interactive.value,
-    style: tileStyle(tileKey('participant', participant.user_id)),
-  }
-}
+const getParticipantTileBindings = (participant: Participant) => ({
+  participant,
+  isLocal: false,
+  interactive: interactive.value,
+  isVideoEnabled: participant.video_enabled,
+  isVideoPaused: pausedVideoParticipants.value.has(participant.user_id),
+  isAudioEnabled: participant.audio_enabled,
+  isActiveSpeaker: activeSpeakerIds.value.includes(participant.user_id),
+  videoRef: getRemoteVideoRef(participant.user_id),
+  showReaction: showActivity && pinnedTiles.value.length === 0,
+  showRaisedHand: showActivity,
+  showNetworkState: false,
+  audioStream: stage.audioStream(participant.user_id),
+  showPinButton: interactive.value,
+  style: tileStyle(tileKey('participant', participant.user_id)),
+})
 
 const localParticipant = computed(() => {
   const userIdRaw = currentUser.value?.user_id
@@ -257,44 +249,31 @@ const localParticipant = computed(() => {
 
 const contentShare = useContentShare()
 const contentShared = computed(() => contentShare?.share.value ?? null)
-const isPinnedContent = computed(() =>
-  pinnedTiles.value.some((t) => t.type === 'content' && t.id === contentShared.value?.name),
+const unpinnedShareKeys = computed(() =>
+  [
+    ...(contentShared.value ? [tileKey('content', contentShared.value.name)] : []),
+    ...allScreenShareTiles.value.map((tile) => tileKey('screenshare', tile.pinId)),
+  ].filter((key) => !pinnedKeys.value.has(key)),
 )
 
-const extraTileCount = computed(
-  () =>
-    allScreenShareTiles.value.filter((tile) => !isPinnedScreenShare(tile.pinId)).length +
-    (contentShared.value && !isPinnedContent.value ? 1 : 0),
-)
+const { mode, stripColumns, stripPinSpan, displayParticipants, hiddenParticipantsTooltip } =
+  useLayout(
+    participants,
+    pinnedTiles,
+    computed(() => stage.standings?.value ?? []),
+    computed(() => unpinnedShareKeys.value.length),
+    {
+      localTileCount: props.showLocalTile ? 1 : 0,
+      shape: computed(() => stageShape({ width: stageWidth.value, height: stageHeight.value })),
+    },
+  )
 
-const {
-  mode,
-  stripColumns,
-  stripPinSpan,
-  displayParticipants,
-  allParticipants,
-  hiddenParticipantsTooltip,
-} = useLayout(
-  participants,
-  pinnedTiles,
-  computed(() => stage.standings?.value ?? []),
-  extraTileCount,
-  {
-    localTileCount: props.showLocalTile ? 1 : 0,
-    shape: computed(() => stageShape({ width: stageWidth.value, height: stageHeight.value })),
-  },
-)
-
-const renderedParticipants = computed(() =>
-  allParticipants.value
-    .filter(
-      (participant) =>
-        participant.isVisible ||
-        isPinnedParticipant(participant.user_id) ||
-        fullscreenCameraId.value === participant.user_id,
-    )
-    .sort((a, b) => (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0)),
-)
+const renderedParticipants = computed(() => {
+  const { list, hidden } = displayParticipants.value
+  return [...list, ...hidden.filter(({ user_id }) => fullscreenCameraId.value === user_id)].sort(
+    (a, b) => (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0),
+  )
+})
 
 watch(
   [
@@ -312,16 +291,11 @@ const arrangement = computed(() => {
   const pins = arrangePins(pinnedTiles.value)
   const others = [
     ...(showLocalTile.value ? [LOCAL_KEY] : []),
-    ...(contentShared.value && !isPinnedContent.value
-      ? [tileKey('content', contentShared.value.name)]
-      : []),
-    ...allScreenShareTiles.value
-      .filter((tile) => !isPinnedScreenShare(tile.pinId))
-      .map((tile) => tileKey('screenshare', tile.pinId)),
+    ...unpinnedShareKeys.value,
     ...displayParticipants.value.list
-      .filter(({ user_id }) => !isPinnedParticipant(user_id))
-      .map(({ user_id }) => tileKey('participant', user_id)),
-    ...(displayParticipants.value.extra > 0 ? [OVERFLOW_KEY] : []),
+      .map(({ user_id }) => tileKey('participant', user_id))
+      .filter((key) => !pinnedKeys.value.has(key)),
+    ...(displayParticipants.value.hidden.length ? [OVERFLOW_KEY] : []),
   ]
   const area = { width: stageWidth.value, height: stageHeight.value }
   if (mode.value === 'grid') {
@@ -340,7 +314,7 @@ const arrangement = computed(() => {
 const tileStyle = (key: string): StyleValue => {
   const box = arrangement.value.boxes.get(key)
   if (!box) return { visibility: 'hidden' }
-  const isPinned = pinnedTiles.value.some((tile) => tileKey(tile.type, tile.id) === key)
+  const isPinned = pinnedKeys.value.has(key)
   return {
     translate: `${box.left}px ${box.top}px`,
     width: `${box.width}px`,
@@ -429,19 +403,15 @@ const floatingReactions = computed(() => {
   contain: layout paint;
   transition:
     translate var(--arrange-time) var(--arrange-ease),
-    width var(--arrange-time) var(--arrange-ease),
-    height var(--arrange-time) var(--arrange-ease),
+    width var(--size-time, var(--arrange-time)) var(--arrange-ease),
+    height var(--size-time, var(--arrange-time)) var(--arrange-ease),
     z-index 0s var(--lower-after, var(--arrange-time)),
     scale 200ms ease-out 60ms,
     opacity 200ms ease-out 60ms;
 }
 
 .stage-tiles > :deep([data-content-share]) {
-  transition:
-    translate var(--arrange-time) var(--arrange-ease),
-    z-index 0s var(--lower-after, var(--arrange-time)),
-    scale 200ms ease-out 60ms,
-    opacity 200ms ease-out 60ms;
+  --size-time: 0s;
 }
 
 .stage-tiles > :deep(.tile-enter-from),
@@ -459,7 +429,6 @@ const floatingReactions = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .stage-tiles > :deep(*),
-  .stage-tiles > :deep([data-content-share]),
   .stage-tiles > :deep(.tile-leave-active) {
     transition: none;
   }

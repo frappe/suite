@@ -4,23 +4,17 @@ import { createApp, nextTick, ref } from 'vue'
 
 import MeetingLayout from './MeetingLayout.vue'
 
-const rows = ref([
-  { user_id: 'visible', isVisible: true },
-  { user_id: 'hidden', isVisible: false },
-  { user_id: 'pinned', isVisible: false },
-])
+const [visible, hidden, pinned] = ['visible', 'hidden', 'pinned'].map((user_id) => ({ user_id }))
+const shown = ref({ list: [visible, pinned], hidden: [hidden] })
 const grid = {
   pinnedTiles: ref([{ type: 'participant', id: 'pinned' }]),
   isOnStage: (_type: string, id: string) => id === 'pinned',
   displayScreenShares: ref([]),
 }
-const participants = Object.fromEntries(rows.value.map((p) => [p.user_id, p]))
+const setVisibleParticipants = vi.fn()
+const participants = { visible, hidden, pinned }
 vi.mock('../composables/useLayout', () => ({
-  useLayout: () => ({
-    allParticipants: rows,
-    mode: ref('grid'),
-    displayParticipants: ref({ list: [], extra: 0, hidden: [] }),
-  }),
+  useLayout: () => ({ mode: ref('grid'), displayParticipants: shown }),
 }))
 vi.mock('../composables/useMeetingStage', () => ({
   useMeetingStage: () => ({
@@ -29,7 +23,7 @@ vi.mock('../composables/useMeetingStage', () => ({
     video: {},
     activeSpeakerIds: ref([]),
     audioStream: () => null,
-    setVisibleParticipants: vi.fn(),
+    setVisibleParticipants,
   }),
 }))
 vi.mock('../composables/useResponsiveGrid', () => ({
@@ -44,7 +38,6 @@ vi.mock('./ParticipantTile.vue', () => ({
 vi.mock('./FloatingReactions.vue', () => ({ default: { render: () => null } }))
 
 it('mounts only the tiles on screen, pinned or in fullscreen', async () => {
-  rows.value[0].isVisible = true
   const root = document.createElement('div')
   const app = createApp(MeetingLayout, { showLocalTile: false })
   app.mount(root)
@@ -52,13 +45,14 @@ it('mounts only the tiles on screen, pinned or in fullscreen', async () => {
     const tile = (id: string) => root.querySelector('[data-tile-id="participant-' + id + '"]')
     expect(tile('hidden')).toBeNull()
     expect(tile('pinned')).toBeTruthy()
-    const visible = tile('visible')
-    expect(visible).toBeTruthy()
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: visible })
+    const element = tile('visible')
+    expect(element).toBeTruthy()
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: element })
     document.dispatchEvent(new Event('fullscreenchange'))
-    rows.value[0].isVisible = false
+    shown.value = { list: [pinned], hidden: [visible, hidden] }
     await nextTick()
-    expect(tile('visible')).toBe(visible)
+    expect(tile('visible')).toBe(element)
+    expect(setVisibleParticipants).toHaveBeenLastCalledWith(['pinned', 'visible'])
   } finally {
     Reflect.deleteProperty(document, 'fullscreenElement')
     app.unmount()
@@ -66,17 +60,14 @@ it('mounts only the tiles on screen, pinned or in fullscreen', async () => {
 })
 
 it('leaves tiles where they are in the page when pinning reorders them', async () => {
-  rows.value = [
-    { user_id: 'asha', isVisible: true },
-    { user_id: 'ben', isVisible: true },
-  ]
+  shown.value = { list: [{ user_id: 'asha' }, { user_id: 'ben' }], hidden: [] }
   const root = document.createElement('div')
   const app = createApp(MeetingLayout, { showLocalTile: false })
   app.mount(root)
   try {
     const tiles = () => [...root.querySelectorAll('[data-tile-id]')]
     const before = tiles()
-    rows.value = [rows.value[1], rows.value[0]]
+    shown.value = { list: shown.value.list.toReversed(), hidden: [] }
     await nextTick()
     expect(before).toHaveLength(2)
     expect(tiles().every((tile, index) => tile === before[index])).toBe(true)

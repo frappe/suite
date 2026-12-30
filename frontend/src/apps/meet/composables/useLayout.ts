@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue'
+import { computed, shallowRef, watch, watchEffect, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -11,20 +11,6 @@ import { arrangePins, type PinnedTile } from './useGridLayout'
 interface DisplayParticipantsResult {
   list: Participant[]
   hidden: Participant[]
-  extra: number
-}
-
-interface LayoutParticipant extends Participant {
-  isVisible: boolean
-}
-
-interface UseLayoutReturn {
-  mode: ComputedRef<'grid' | 'sidebar'>
-  stripColumns: ComputedRef<number>
-  stripPinSpan: ComputedRef<number>
-  displayParticipants: Readonly<Ref<DisplayParticipantsResult>>
-  allParticipants: ComputedRef<LayoutParticipant[]>
-  hiddenParticipantsTooltip: ComputedRef<string>
 }
 
 interface LayoutOptions {
@@ -37,29 +23,26 @@ export function useLayout(
   pinnedTiles: Ref<PinnedTile[]>,
   standings: Ref<readonly StageStanding[]>,
   extraTiles: Ref<number>,
-  options: LayoutOptions,
-): UseLayoutReturn {
-  const localTileCount = options.localTileCount ?? 1
-  const { shape } = options
+  { shape, localTileCount = 1 }: LayoutOptions,
+) {
   const isStripBelow = computed(() => shape.value.isStripBelow)
 
   const mode = computed<'grid' | 'sidebar'>(() =>
     pinnedTiles.value.length > 0 ? 'sidebar' : 'grid',
   )
 
-  const getPinnedParticipantId = (): string[] =>
-    pinnedTiles.value.filter((t) => t.type === 'participant').map((t) => t.id)
-
+  const pinnedIds = computed(() => {
+    const ids = pinnedTiles.value.filter((t) => t.type === 'participant').map((t) => t.id)
+    return [...new Set(ids)].filter((id) => id in participants.value)
+  })
+  const unpinnedCount = computed(
+    () => Object.keys(participants.value).length - pinnedIds.value.length,
+  )
   const stripPinCount = computed(() => arrangePins(pinnedTiles.value).strip.length)
 
   const sidebarColumnsFor = (): number => {
     if (isStripBelow.value) return 1
-    const pinned = new Set(getPinnedParticipantId())
-    const count =
-      Object.keys(participants.value).filter((id) => !pinned.has(id)).length +
-      localTileCount +
-      extraTiles.value +
-      stripPinCount.value
+    const count = unpinnedCount.value + localTileCount + extraTiles.value + stripPinCount.value
     return Math.min(shape.value.stripMaxColumns, count > shape.value.stripRows ? 2 : 1)
   }
   const sidebarColumns = shallowRef(1)
@@ -94,25 +77,19 @@ export function useLayout(
   })
 
   const stripPinSpan = computed<number>(() => {
-    const pinned = new Set(getPinnedParticipantId())
-    const hasOthers = Object.keys(participants.value).some((id) => !pinned.has(id))
-    const reserved = localTileCount + extraTiles.value + (hasOthers ? 1 : 0)
+    const reserved = localTileCount + extraTiles.value + Math.min(1, unpinnedCount.value)
     const columns = sidebarColumns.value
     return stripPinCount.value * columns + reserved <= maxVisibleTiles.value ? columns : 1
   })
 
   const seats = new StageSeats()
-  const displayParticipants = shallowRef<DisplayParticipantsResult>({
-    list: [],
-    hidden: [],
-    extra: 0,
-  })
+  const displayParticipants = shallowRef<DisplayParticipantsResult>({ list: [], hidden: [] })
   watchEffect(
     () => {
       const present = participants.value
       const isRosterLoading = !Object.keys(present).length && standings.value.length > 0
       if (isRosterLoading) {
-        displayParticipants.value = { list: [], hidden: [], extra: 0 }
+        displayParticipants.value = { list: [], hidden: [] }
         return
       }
       const ranked = standings.value.filter(({ id }) => id in present)
@@ -130,50 +107,37 @@ export function useLayout(
             cameraTurn: 0,
           })),
       ]
-      const pinnedIds = [...new Set(getPinnedParticipantId())].filter((id) => id in present)
       const reserved = localTileCount + extraTiles.value + stripPinCount.value * stripPinSpan.value
-      const unpinned = everyone.length - pinnedIds.length
       const room = maxVisibleTiles.value - reserved
       const { seated, hidden } = seats.arrange(
         everyone,
-        unpinned <= room ? unpinned : Math.max(0, room - 1),
-        pinnedIds,
+        unpinnedCount.value <= room ? unpinnedCount.value : Math.max(0, room - 1),
+        pinnedIds.value,
       )
       displayParticipants.value = {
-        list: [...seated, ...pinnedIds].map((id) => present[id]),
+        list: [...seated, ...pinnedIds.value].map((id) => present[id]),
         hidden: hidden.map((id) => present[id]),
-        extra: hidden.length,
       }
     },
     { flush: 'sync' },
   )
 
-  const allParticipants = computed<LayoutParticipant[]>(() => {
-    const { list, hidden } = displayParticipants.value
-    return [
-      ...list.map((p) => ({ ...p, isVisible: true })),
-      ...hidden.map((p) => ({ ...p, isVisible: false })),
-    ]
-  })
-
   const hiddenParticipantsTooltip = computed<string>(() => {
-    const hidden = displayParticipants.value.hidden || []
+    const hidden = displayParticipants.value.hidden
     if (!hidden.length) return ''
     const names = hidden.map((p) => p.user_name || p.user_id)
     const shown = names.slice(0, 3)
     const remaining = names.length - shown.length
     if (remaining > 0) return __('{0} and {1} more', [shown.join(', '), remaining])
     if (shown.length === 1) return shown[0]
-    if (shown.length === 2) return __('{0} and {1}', [shown[0], shown[1]])
     return __('{0} and {1}', [shown.slice(0, -1).join(', '), shown[shown.length - 1]])
   })
 
   return {
     mode,
-    stripColumns: computed(() => sidebarColumns.value),
+    stripColumns: sidebarColumns,
     stripPinSpan,
     displayParticipants,
-    allParticipants,
     hiddenParticipantsTooltip,
   }
 }

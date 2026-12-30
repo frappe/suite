@@ -278,11 +278,8 @@ export function useStage(
       pinnedTiles.value.filter((tile) => tile.type === 'participant').map((tile) => tile.id),
     )
     if (pipParticipant.value) pins.add(pipParticipant.value)
-    const pinLayer = (connection: string) => {
-      const layer = tileLayers.get(connection) ?? 2
-      if (connection === pipParticipant.value || layer === 2) return 2
-      return 1
-    }
+    const pinLayer = (connection: string) =>
+      connection === pipParticipant.value || (tileLayers.get(connection) ?? 2) === 2 ? 2 : 1
     const cameras = publications.value.filter((item) => item.source === 'camera')
     const visibleIds = new Set(visible.value)
     const gallery = cameras
