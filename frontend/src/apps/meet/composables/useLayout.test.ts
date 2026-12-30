@@ -39,6 +39,19 @@ describe('useLayout', () => {
     expect(normal.displayParticipants.value.list).toHaveLength(2)
     expect(recorder.displayParticipants.value.list).toHaveLength(4)
   })
+
+  it('names only the first three hidden people so the tooltip fits on screen', () => {
+    const participants = Object.fromEntries(
+      Array.from({ length: 10 }, (_, index) => [
+        `p${index}`,
+        { user_id: `p${index}`, user_name: `P${index}` },
+      ]),
+    )
+    const layout = useLayout(fromPartial(ref(participants)), ref([]), ref(3))
+
+    expect(layout.displayParticipants.value.hidden).toHaveLength(10)
+    expect(layout.hiddenParticipantsTooltip.value).toBe('P0, P1, P2 and 7 more')
+  })
 })
 
 function setupLayout() {

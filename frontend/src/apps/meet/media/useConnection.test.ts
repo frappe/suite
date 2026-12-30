@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     mutation: vi.fn(),
     loadSdk: vi.fn(),
     sessionOptions: vi.fn(),
+    setSource: vi.fn(),
     scope,
     sentry: {
       withScope: vi.fn((cb: (s: typeof scope) => void) => cb(scope)),
@@ -110,15 +111,25 @@ async function fixture(
         else emit({ state: 'joined', participants: [peer] })
       }
       async leave() {}
+      setSource = mocks.setSource
     },
   })
+  const reloadRoute = vi.fn()
   const onRestart = vi.fn()
   const scope = effectScope()
   const connection = scope.run(() =>
-    useConnection('test-room', Promise.resolve(route), vi.fn(), onRestart),
+    useConnection('test-room', Promise.resolve(route), reloadRoute, onRestart),
   )!
   await connection.enter()
-  return { connection, emit, onRestart, peer, recovery: recovery!, stop: () => scope.stop() }
+  return {
+    connection,
+    emit,
+    onRestart,
+    reloadRoute,
+    peer,
+    recovery: recovery!,
+    stop: () => scope.stop(),
+  }
 }
 
 afterEach(() => {
@@ -332,6 +343,46 @@ it.each([
   }
 })
 
+it('joins without a second click while the previous call is still ending', async () => {
+  const { connection, stop } = await fixture()
+  await connection.leave(Promise.resolve())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    mocks.mutation
+      .mockResolvedValueOnce({ status: 'route_changed' })
+      .mockResolvedValue({ status: 'waiting', route })
+    void connection.enter()
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(connection.state.value).toBe('waiting')
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
+
+it('asks again before joining a new call when the one a guest waited for has ended', async () => {
+  const { connection, reloadRoute, stop } = await fixture()
+  await connection.leave(Promise.resolve())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    mocks.mutation
+      .mockResolvedValueOnce({ status: 'waiting', route })
+      .mockResolvedValueOnce({ status: 'approved' })
+      .mockResolvedValueOnce({ status: 'route_changed' })
+      .mockResolvedValue({ status: 'waiting', route })
+    await connection.enter()
+    expect(connection.state.value).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(10000)
+
+    expect(reloadRoute).toHaveBeenCalledOnce()
+    expect(connection.state.value).not.toBe('waiting')
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
+
 it('reports a call that closes while it waits for the first encryption key', async () => {
   vi.stubGlobal('RTCRtpScriptTransform', class {})
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -351,5 +402,51 @@ it('reports a call that closes while it waits for the first encryption key', asy
   } finally {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  }
+})
+
+it('turns the microphone off once per host mute, trying again when that fails', async () => {
+  const { connection, stop } = await fixture()
+  const muted = (mute: string) =>
+    mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute })
+  try {
+    muted('first')
+    mocks.setSource.mockRejectedValueOnce(new Error('Not connected'))
+    await connection.refreshStatus()
+    await connection.refreshStatus()
+    await connection.refreshStatus()
+    expect(mocks.setSource.mock.calls).toEqual([
+      ['mic', false],
+      ['mic', false],
+    ])
+
+    muted('second')
+    await connection.refreshStatus()
+    expect(mocks.setSource).toHaveBeenCalledTimes(3)
+  } finally {
+    stop()
+  }
+})
+
+it('applies a host mute again after a reload only while the person has not unmuted', async () => {
+  const reload = async () => {
+    const page = await fixture()
+    mocks.setSource.mockClear()
+    mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute: 'first' })
+    await page.connection.refreshStatus()
+    return page
+  }
+  const pages = [await reload()]
+  try {
+    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+
+    pages.push(await reload())
+    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+
+    pages[1].connection.endHostMute()
+    pages.push(await reload())
+    expect(mocks.setSource).not.toHaveBeenCalled()
+  } finally {
+    for (const page of pages) page.stop()
   }
 })

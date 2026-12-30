@@ -4,10 +4,10 @@ from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
 MEET_MEDIA_RATE_LIMITS = [
     {"method_path": "suite.meet.api.media.route", "limit": 600, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.media.enter", "limit": 300, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.media.enter", "limit": 1200, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.media.renew", "limit": 600, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.media.leave", "limit": 600, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.media.status", "limit": 1200, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.media.status", "limit": 15000, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.media.control", "limit": 300, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.chat.history", "limit": 600, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.chat.send", "limit": 300, "seconds": 60, "ip_based": False},
@@ -18,9 +18,9 @@ MEET_MEDIA_RATE_LIMITS = [
     {"method_path": "suite.meet.api.activity.hand", "limit": 300, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.activity.create_poll", "limit": 60, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.activity.vote", "limit": 300, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.keys.offer", "limit": 300, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.keys.offer", "limit": 1200, "seconds": 60, "ip_based": False},
     {"method_path": "suite.meet.api.keys.commit", "limit": 300, "seconds": 60, "ip_based": False},
-    {"method_path": "suite.meet.api.keys.changes", "limit": 1200, "seconds": 60, "ip_based": False},
+    {"method_path": "suite.meet.api.keys.changes", "limit": 15000, "seconds": 60, "ip_based": False},
 ]
 
 
@@ -43,7 +43,7 @@ def add_rate_limits() -> None:
     room_method = "suite.meet.doctype.meet_room.meet_room.MeetRoom"
     rate_limits = [
         {"method_path": "suite.meet.api.meeting.create", "limit": 10, "seconds": 60 * 60},
-        {"method_path": "suite.meet.api.meeting.get_public_meeting_preview", "limit": 10, "seconds": 60},
+        {"method_path": "suite.meet.api.meeting.get_public_meeting_preview", "limit": 600, "seconds": 60},
         *MEET_MEDIA_RATE_LIMITS,
         {"method_path": f"{room_method}.approve_join_request", "limit": 60, "seconds": 60},
         {"method_path": f"{room_method}.approve_all_join_requests", "limit": 10, "seconds": 60},

@@ -160,7 +160,7 @@ export function useLayout(
     const hidden = displayParticipants.value.hidden || []
     if (!hidden.length) return ''
     const names = hidden.map((p) => p.user_name || p.user_id)
-    const shown = names.slice(0, 8)
+    const shown = names.slice(0, 3)
     const remaining = names.length - shown.length
     if (remaining > 0) return __('{0} and {1} more', [shown.join(', '), remaining])
     if (shown.length === 1) return shown[0]

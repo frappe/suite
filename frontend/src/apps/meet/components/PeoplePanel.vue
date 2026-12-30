@@ -145,7 +145,7 @@ const emit = defineEmits<{
   lowerHand: [participantId: string]
   promoteToCohost: [participantId: string]
   approveLobbyUser: [participantId: string]
-  approveAllLobbyUsers: [participantIds: string[]]
+  approveAllLobbyUsers: []
   rejectLobbyUser: [participantId: string]
 }>()
 
@@ -287,9 +287,6 @@ const handleRejectLobbyUser = (participantId: string) => {
 }
 
 const handleApproveAllLobbyUsers = () => {
-  emit(
-    'approveAllLobbyUsers',
-    props.lobbyUsers.map((user) => user.userId),
-  )
+  emit('approveAllLobbyUsers')
 }
 </script>

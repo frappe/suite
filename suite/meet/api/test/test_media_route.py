@@ -5,8 +5,9 @@ from uuid import uuid4
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.meet import flock, media_route
-from suite.meet.api.media import control, enter, route
+from suite.meet import flock, guest_access, media_route
+from suite.meet.api.keys import changes
+from suite.meet.api.media import control, enter, route, status
 from suite.meet.api.meeting import create
 from suite.meet.api.test_helpers import clear_rate_limits
 from suite.tests.utils import ensure_user
@@ -74,8 +75,10 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 },
             )
 
-    def test_retired_call_is_released(self):
+    def test_opening_the_page_only_reads_and_the_next_join_replaces_an_ended_call(self):
         meeting_id = create()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
         frappe.db.set_value(
             "Meet Room",
             meeting_id,
@@ -88,25 +91,27 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "project": "example",
                     "session": "old-session",
                     "incarnation": 1,
+                    "connections": {},
+                    "empty_until": 1.0,
+                    "end_operation": "e" * 32,
                 }
             ),
         )
+        before = frappe.db.get_value("Meet Room", meeting_id, "media_call")
+        ended = {**json.loads(before), "status": "ended", "accepted": True}
+        started = {**ended, "project": "p-acme", "session": "new-session", "status": "active"}
         with (
-            patch(
-                "suite.meet.media_route.platform",
-                return_value={
-                    "project": "example",
-                    "room": meeting_id,
-                    "session": "old-session",
-                    "incarnation": 1,
-                    "status": "ended",
-                },
-            ) as platform,
+            patch("suite.meet.flock.get_client", return_value=CLIENT),
+            patch("suite.meet.media_route.platform", side_effect=[ended, ended, started]) as platform,
         ):
-            self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
-            platform.assert_called_once()
-            self.assertEqual(platform.call_args.kwargs, {"retire_idle": True})
-        self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
+            self.assertIsNone(route(meeting_id)["call"])
+            platform.assert_not_called()
+            self.assertEqual(frappe.db.get_value("Meet Room", meeting_id, "media_call"), before)
+
+            room = frappe.get_doc("Meet Room", meeting_id, for_update=True)
+            call = media_route.open_call(room, None)
+        self.assertEqual((call["state"], call["session"]), ("active", "new-session"))
+        self.assertNotEqual(call["id"], "b" * 32)
 
     def test_every_room_of_a_connected_site_calls_flock_with_its_encryption(self):
         room = frappe.get_doc("Meet Room", create())
@@ -153,6 +158,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             ),
         )
         self.assertEqual(route(meeting_id), media_route.UNCONNECTED)
+        self.assertIsNone(media_route.open_call(frappe.get_doc("Meet Room", meeting_id), None))
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
         frappe.db.set_value(
@@ -244,6 +250,50 @@ class TestMeetingMediaRoute(IntegrationTestCase):
 
         self.assertEqual((joined["status"], joined["route"]["call"]), ("joined", call["id"]))
 
+    def test_only_a_page_still_in_the_call_asks_before_switching_devices(self):
+        meeting_id = create()
+        user = frappe.session.user
+        call = {
+            "id": "c" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {},
+        }
+        frappe.db.set_value("Meet Room", meeting_id, "media_call", json.dumps(call))
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        with (
+            patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
+            patch("suite.meet.media_route.close_endpoint"),
+            patch("suite.meet.media_route.time.time", return_value=100) as clock,
+            patch("suite.meet.api.media.chat_history_for"),
+            patch("suite.meet.api.media.chat_access"),
+            patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
+        ):
+
+            def join():
+                frappe.db.commit()
+                page = uuid4().hex
+                return enter(meeting_id, page)["status"], page
+
+            self.assertEqual(join()[0], "joined")
+            self.assertEqual(join()[0], "conflict")
+
+            clock.return_value = 130
+            answer, page = join()
+            self.assertEqual(answer, "joined")
+
+            self.assertEqual(status(meeting_id, call["id"], page)["status"], "joined")
+            clock.return_value = 1000
+            self.assertEqual(join()[0], "conflict")
+
+            media_route.set_away(meeting_id, media_route.subject(user), True)
+            self.assertEqual(join()[0], "joined")
+
     def test_a_guest_joins_by_name_and_comes_back_with_the_proof_until_guests_are_refused(self):
         meeting_id = create()
         call = {
@@ -260,16 +310,23 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         self.addCleanup(frappe.db.commit)
         self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
         self.addCleanup(frappe.set_user, frappe.session.user)
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        frappe.local.request_ip = frappe.generate_hash(length=12)
         frappe.set_user("Guest")
         with (
+            patch.object(guest_access, "NEW_GUESTS_PER_MEETING", 1),
             patch("suite.meet.media_route.platform", return_value={**call, "status": "active"}),
             patch("suite.meet.api.media.chat_history_for"),
             patch("suite.meet.api.media.issue", return_value={"status": "joined"}),
         ):
+            with self.assertRaises(frappe.ValidationError):
+                enter(meeting_id, uuid4().hex, guest_name="A")
             joined = enter(meeting_id, uuid4().hex, guest_name="Ada")
             proof = {key: joined[key] for key in ("guest_id", "guest_session_token")}
             self.assertEqual(joined["status"], "joined")
             self.assertEqual(enter(meeting_id, uuid4().hex, **proof)["guest_id"], proof["guest_id"])
+            with self.assertRaises(frappe.RateLimitExceededError):
+                enter(meeting_id, uuid4().hex, guest_name="Bob")
             for refused in ({}, {**proof, "guest_session_token": "forged"}):
                 with self.assertRaises(frappe.PermissionError):
                     enter(meeting_id, uuid4().hex, **refused)
@@ -277,6 +334,17 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             frappe.db.commit()
             with self.assertRaises(frappe.PermissionError):
                 enter(meeting_id, uuid4().hex, **proof)
+
+    def test_a_visitor_without_a_session_cannot_tell_which_meetings_exist(self):
+        meeting_id = create()
+        self.addCleanup(frappe.delete_doc, "Meet Room", meeting_id, force=True)
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Guest")
+        for link in (meeting_id, "no-such-meeting"):
+            with self.subTest(link=link):
+                self.assertEqual(status(link, uuid4().hex, uuid4().hex), {"status": "denied"})
+                with self.assertRaises(frappe.PermissionError):
+                    changes(link, uuid4().hex, uuid4().hex, after=0)
 
     def test_removing_authenticated_member_revokes_restricted_room_approval_and_cohost(self):
         host = "remove-member-host@example.com"

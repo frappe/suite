@@ -106,6 +106,31 @@ class TestAlternateCallChat(AlternateCallTestCase):
                 with self.assertRaises(frappe.PermissionError):
                     chat.history(**denied)
 
+    def test_muting_a_guest_reaches_them_at_once_and_stays_in_their_status(self):
+        guest = self.make_guest()
+        channel = media.status(self.room, self.call_id, self.host_connection)["chat"]["channel"]
+        with patch("frappe.publish_realtime") as publish:
+            media.control(self.room, self.call_id, self.host_connection, "mute", guest["guest_id"])
+        publish.assert_called_once_with(
+            "meet_chat",
+            {
+                "channel": channel,
+                "revision": None,
+                "events": [["participant:muted", {"participantId": media_route.subject(guest["guest_id"])}]],
+            },
+            room=f"task_progress:{channel}",
+            after_commit=True,
+        )
+        self.assertIsNone(media.status(self.room, self.call_id, self.host_connection)["mute"])
+        frappe.set_user("Guest")
+        self.assertTrue(media.status(**guest)["mute"])
+
+    def test_the_host_admits_everyone_waiting_in_one_request(self):
+        waiting = [self.make_guest(admitted=False, connected=False) for _ in range(3)]
+        media.control(self.room, self.call_id, self.host_connection, "admit_all")
+        frappe.set_user("Guest")
+        self.assertEqual({media.status(**guest)["status"] for guest in waiting}, {"approved"})
+
     def test_remove_and_ban_revoke_access_and_stop_publishing_to_the_old_room(self):
         removed = self.make_guest()
         banned = self.make_guest()

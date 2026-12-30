@@ -36,7 +36,8 @@ interface CallStatus {
   next_call_encrypted?: boolean
 }
 
-export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
+export type HostAction =
+  'admit' | 'admit_all' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
 
 const messages = () => ({
   removed: __('You were removed from the meeting.'),
@@ -98,6 +99,7 @@ export function useConnection(
   }))
   const connectionId = ref(sessionStorage.getItem(storageKey) || randomId())
   const guestKey = `${storageKey}:guest`
+  const endedMuteKey = `${storageKey}:ended-mute`
   let conflict: string | undefined
   let guestProof: { guest_id: string; guest_session_token: string } | undefined
   try {
@@ -109,11 +111,12 @@ export function useConnection(
   let participantId = ''
   let disposed = false
   let epoch = 0
-  let muteCommand: string | undefined
+  let muteCommand = sessionStorage.getItem(endedMuteKey) ?? undefined
   const WAITING_POLL_MS = 2000
   const JOINED_POLL_MS = 5000
   const ENCRYPTION_WAIT_MS = 5000
   const RESTART_RETRIES = 30
+  const JOIN_RETRIES = 3
   const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
   const safeLeaveClient = () => {
     closeEncryption()
@@ -379,11 +382,12 @@ export function useConnection(
         return
       }
       if (response.status === 'route_changed') {
-        if (options.retries) {
+        const retries = options.retries ?? (previous === 'waiting' ? 0 : JOIN_RETRIES)
+        if (retries) {
           await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500))
           if (disposed || activation !== epoch) return
           state.value = 'preview'
-          return enter({ retries: options.retries - 1 })
+          return enter({ retries: retries - 1 })
         }
         reloadRoute()
         return
@@ -467,8 +471,17 @@ export function useConnection(
     encryption.value?.observe(result.keys_revision)
     if (result.mute && result.mute !== muteCommand) {
       muteCommand = result.mute
-      await client.value?.setSource('mic', false)
+      try {
+        await client.value?.setSource('mic', false)
+      } catch (cause) {
+        muteCommand = undefined
+        throw cause
+      }
     }
+  }
+
+  function endHostMute() {
+    if (muteCommand) sessionStorage.setItem(endedMuteKey, muteCommand)
   }
 
   async function refreshStatus() {
@@ -521,6 +534,7 @@ export function useConnection(
     error.value = ''
     telemetry.reset()
     sessionStorage.removeItem(storageKey)
+    sessionStorage.removeItem(endedMuteKey)
     if (session.status.value !== 'authenticated') {
       guestProof = undefined
       sessionStorage.removeItem(guestKey)
@@ -557,6 +571,7 @@ export function useConnection(
     guestName,
     enter,
     control,
+    endHostMute,
     refreshStatus,
     leave,
     isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),

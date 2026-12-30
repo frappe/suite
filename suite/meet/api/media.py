@@ -1,5 +1,6 @@
 """Suite admission and application controls for a pinned alternate call."""
 
+import time
 import unicodedata
 from uuid import UUID, uuid4
 
@@ -12,10 +13,11 @@ from suite.meet.api.meeting import (
     _user_payload,
     complete_guest_join,
     guest_join_identity,
+    open_link,
 )
 from suite.meet.call_keys import CallKeys
 from suite.meet.media_route import subject
-from suite.meet.utils.user import get_user_info, validate_guest_name
+from suite.meet.utils.user import get_user_info
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_guest
 
@@ -84,18 +86,9 @@ def _preview_participants(room, call):
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def route(meeting_id: str):
-    if not frappe.db.exists("Meet Room", meeting_id):
+    room = open_link(meeting_id)
+    if not room:
         return media_route.DENIED
-    room = room_doc(meeting_id)
-    if frappe.session.user == "Guest":
-        if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
-            return media_route.DENIED
-    elif not room.can_join(frappe.session.user):
-        return media_route.DENIED
-    if media_route.load(room):
-        room.lock_for_update()
-        if call := media_route.load(room):
-            media_route.release_retired_call(room, call)
     described = media_route.describe(room)
     if "unavailable" not in described:
         described["participants"] = _preview_participants(room, media_route.load(room))
@@ -239,22 +232,13 @@ def enter(
 ):
     _redact_guest_proof_from_request()
     requested = connection(connection_id)
-    room = room_doc(meeting_id)
-    if frappe.session.user == "Guest" and (
-        not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest
-    ):
-        media_route.access_denied()
-    if frappe.session.user != "Guest" and not room.can_join(frappe.session.user):
+    room = open_link(meeting_id)
+    if not room:
         media_route.access_denied()
 
-    client_ip = str(getattr(frappe.local, "request_ip", None) or "unknown")
     if frappe.session.user == "Guest":
         if guest_name:
-            valid, message = validate_guest_name(guest_name)
-            if not valid:
-                frappe.throw(_(message))
-            if guest_access.resume_for_join(room.name, guest_id, guest_session_token) is None:
-                guest_access.check_fresh_join_rate_limit(client_ip)
+            guest_join_identity(room.name, guest_name, guest_id, guest_session_token, count=False)
         elif not guest_id or not guest_session_token:
             media_route.access_denied()
         else:
@@ -291,7 +275,7 @@ def enter(
             media_route.save(room, call)
             return {**response, "status": "waiting"}
     if slot and slot.get("connection") != requested and slot.get("endpoint"):
-        if switch_from != slot["endpoint"]:
+        if media_route.in_use(slot) and switch_from != slot["endpoint"]:
             return {**response, "status": "conflict", "conflict": slot["endpoint"]}
         media_route.close_endpoint(call, user, slot["endpoint"])
         chat_history.History(call["id"]).rotate()
@@ -300,6 +284,7 @@ def enter(
         chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
     slot.pop("away", None)
+    slot["joining"] = time.time()
     media_route.update_empty_grace(call)
     media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
@@ -372,15 +357,10 @@ def status(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ):
-    room = room_doc(meeting_id)
-    call = media_route.load(room)
-    if not call or call["id"] != call_id or call["state"] == "ending":
-        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
     lease = None
-    if frappe.session.user == "Guest":
+    user = frappe.session.user
+    if user == "Guest":
         _redact_guest_proof_from_request()
-        if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
-            return {"status": "denied"}
         try:
             lease = guest_access.authorize(
                 meeting_id, guest_id, guest_session_token, statuses=guest_access.ACTIVE_STATUSES
@@ -388,10 +368,12 @@ def status(
         except guest_access.GuestAccessDenied:
             return {"status": "denied"}
         user = lease.guest_id
-    else:
-        user = frappe.session.user
-        if not room.can_join(user):
-            return {"status": "denied"}
+    room = room_doc(meeting_id)
+    call = media_route.load(room)
+    if not call or call["id"] != call_id or call["state"] == "ending":
+        return {"status": "ended", "next_call_encrypted": bool(room.e2ee_enabled)}
+    if not (room.allows_guests() if lease else room.can_join(user)):
+        return {"status": "denied"}
 
     response = {"route": media_route.public_route(room, call)}
     slot = call["connections"].get(user, {})
@@ -406,7 +388,7 @@ def status(
         return {**response, "status": "removed"}
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}
-    if slot.get("away"):
+    if slot.get("away") or "joining" in slot:
         media_route.set_away(room.name, subject(user), False)
     response.update(
         status="joined",
@@ -460,6 +442,9 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     if action == "admit":
         room.approve_join_request(target)
         return {"ok": True}
+    if action == "admit_all":
+        room.approve_all_join_requests()
+        return {"ok": True}
     if action == "deny":
         room.reject_join_request(target)
         return {"ok": True}
@@ -468,6 +453,9 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     slot = slots[target]
     if action == "mute":
         slot["mute"] = uuid4().hex
+        chat_history.History(call["id"]).broadcast(
+            "participant:muted", {"participantId": subject(target)}, after_commit=True
+        )
     elif action == "remove":
         media_route.close_endpoint(call, target, slot["endpoint"])
         del slots[target]

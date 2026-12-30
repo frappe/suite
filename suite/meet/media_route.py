@@ -16,6 +16,7 @@ from suite.suite_core.utils import muted_messages
 DENIED = {"unavailable": "denied"}
 UNCONNECTED = {"unavailable": "unconnected"}
 HUMAN_EMPTY_GRACE_SECONDS = 60
+JOINING_TIMEOUT_SECONDS = 30
 STARTING_PIN_TIMEOUT_SECONDS = 30
 
 
@@ -33,6 +34,14 @@ def save(room, call):
 def present(call):
     slots = (call.get("connections") or {}).items()
     return [user for user, slot in slots if slot.get("endpoint") and not slot.get("away")]
+
+
+def in_use(slot):
+    """Whether another page holds this place: one that closed, or never finished joining, does not."""
+    if slot.get("away"):
+        return False
+    joining = slot.get("joining")
+    return joining is None or time.time() - joining < JOINING_TIMEOUT_SECONDS
 
 
 def update_empty_grace(call):
@@ -54,6 +63,7 @@ def set_away(room_id, participant, away):
     for user, slot in call["connections"].items():
         if slot.get("endpoint") and subject(user) == participant:
             slot["away"] = away
+            slot.pop("joining", None)
             update_empty_grace(call)
             save(room, call)
 
@@ -150,8 +160,9 @@ def flock_call(project, operation, payload=None):
 
 
 def describe(room):
+    """What the page shows before joining. It only reads: the next join retires a finished call."""
     call = load(room)
-    if call:
+    if call and not finished(call):
         return public_route(room, call)
     config = configuration(room)
     return public_route(room, config) if config else UNCONNECTED
@@ -172,17 +183,20 @@ def check_session(call, observed):
         unavailable()
 
 
-def release_retired_call(room, call):
+def finished(call):
     if call["state"] == "starting":
         started_at = call.get("started_at")
-        if started_at is not None and time.time() - started_at < STARTING_PIN_TIMEOUT_SECONDS:
-            return False
+        return started_at is None or time.time() - started_at >= STARTING_PIN_TIMEOUT_SECONDS
+    return call["state"] == "ending" or time.time() >= call.get("empty_until", float("inf"))
+
+
+def release_retired_call(room, call):
+    if not finished(call) and (call["state"] == "starting" or call.get("empty_until")):
+        return False
+    if call["state"] == "starting":
         save(room, None)
         return True
-    if empty_until := call.get("empty_until"):
-        if time.time() < empty_until:
-            return False
-        call.pop("empty_until")
+    if call.pop("empty_until", None):
         call["state"] = "ending"
         save(room, call)
     if call["state"] == "ending":
@@ -203,7 +217,9 @@ def open_call(room, expected):
     if expected and (not call or expected != call["id"]):
         access_denied()
     if call and release_retired_call(room, call):
-        return None
+        if expected:
+            return None
+        call = None
     if call and call["state"] == "ending":
         return None
     if call and call["state"] == "active":
