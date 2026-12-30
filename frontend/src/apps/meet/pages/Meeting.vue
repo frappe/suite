@@ -845,13 +845,10 @@ async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
     if (previewGeneration[source] === generation) {
       console.error(`Could not open the ${source}:`, cause)
       toast.error(
-        captureErrorMessage(
-          source,
-          cause,
-          source === 'mic'
-            ? __('Could not open the microphone.')
-            : __('Could not open the camera.'),
-        ),
+        captureErrorMessage(source, cause, {
+          mic: __('Could not open the microphone.'),
+          camera: __('Could not open the camera.'),
+        }),
       )
     }
   } finally {
@@ -870,12 +867,10 @@ async function toggleSource(
 ) {
   if (source === 'mic' && enabled) endHostMute()
   if (!enabled && source !== 'screen') void setPreview(source, false)
-  const change = async () => {
-    if (source === 'screen' || !enabled) return client.value?.setSource(source, enabled)
-    return withDefaultDevice(deviceId(source), (id) =>
-      Promise.resolve(client.value?.setSource(source, true, id || undefined)),
+  const change = () =>
+    withDefaultDevice(source === 'screen' ? '' : deviceId(source), async (id) =>
+      client.value?.setSource(source, enabled, id || undefined),
     )
-  }
   try {
     try {
       await change()
@@ -895,13 +890,10 @@ async function toggleSource(
     toast.error(
       source === 'screen'
         ? __('Could not change screen sharing.')
-        : captureErrorMessage(
-            source,
-            cause,
-            source === 'mic'
-              ? __('Could not change the microphone.')
-              : __('Could not change the camera.'),
-          ),
+        : captureErrorMessage(source, cause, {
+            mic: __('Could not change the microphone.'),
+            camera: __('Could not change the camera.'),
+          }),
     )
   }
 }

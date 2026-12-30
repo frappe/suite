@@ -31,7 +31,11 @@ export function openInput(source: LocalInput, deviceId: string): Promise<MediaSt
   })
 }
 
-export function captureErrorMessage(source: LocalInput, error: unknown, fallback: string): string {
+export function captureErrorMessage(
+  source: LocalInput,
+  error: unknown,
+  fallback: Record<LocalInput, string>,
+): string {
   const isMic = source === 'mic'
   if (errorName(error) === 'NotAllowedError')
     return isMic
@@ -42,5 +46,5 @@ export function captureErrorMessage(source: LocalInput, error: unknown, fallback
       ? __('Could not start the microphone. Another app may be using it.')
       : __('Could not start the camera. Another app may be using it.')
   if (isMissingDevice(error)) return isMic ? __('No microphone found.') : __('No camera found.')
-  return fallback
+  return fallback[source]
 }

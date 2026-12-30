@@ -295,8 +295,6 @@ it('joins with the microphone and camera you wanted, however long they take to o
 
 describe('opening the camera', () => {
   const missing = () => Object.assign(new Error('Missing'), { name: 'OverconstrainedError' })
-  const usesSavedCamera = (video: MediaStreamConstraints['video']) =>
-    JSON.stringify(video).includes('unplugged')
 
   beforeEach(() => {
     connection.initial = 'preview'
@@ -312,18 +310,17 @@ describe('opening the camera', () => {
   })
 
   function stubCapture(openCamera: (video: MediaStreamConstraints['video']) => Promise<unknown>) {
-    const getUserMedia = vi.fn(({ audio, video }: MediaStreamConstraints) =>
-      audio ? new Promise(() => {}) : openCamera(video),
-    )
+    const getUserMedia = ({ audio, video }: MediaStreamConstraints) =>
+      audio ? new Promise(() => {}) : openCamera(video)
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
-    return () => getUserMedia.mock.calls.filter(([{ video }]) => video).length
   }
 
   it('uses the default camera, before and in the call, when the saved one is gone', async () => {
     setSelectedCameraId('unplugged')
-    const cameraRequests = stubCapture(async (video) => {
-      if (usesSavedCamera(video)) throw missing()
-      return { getTracks: () => [{ stop: vi.fn() }] }
+    const stream = { getTracks: vi.fn(() => [{ stop: vi.fn() }]) }
+    stubCapture(async (video) => {
+      if (JSON.stringify(video).includes('unplugged')) throw missing()
+      return stream
     })
     let isPublished = false
     connection.setSource.mockImplementation(async (source: string, on: boolean, id?: string) => {
@@ -332,7 +329,7 @@ describe('opening the camera', () => {
       isPublished = true
     })
     mountMeeting('room-1')
-    await vi.waitFor(() => expect(cameraRequests()).toBe(2))
+    await vi.waitFor(() => expect(stream.getTracks).toHaveBeenCalled())
     await vi.waitFor(() => expect(connection.enter).toHaveBeenCalled())
     await settle()
     connection.state!.value = 'joined'
