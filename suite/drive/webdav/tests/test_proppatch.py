@@ -188,7 +188,7 @@ class TestWebDAVProppatch(IntegrationTestCase):
         `restrict_owner` cuts off the caller's Manage from the root and gives
         them Read on the file alone, so the folder above it stays MANAGE.
         """
-        restrict_owner(self.file.name, READ)
+        restrict_owner(self, self.file.name, READ)
         with self.assertRaises(DriveForbidden) as caught:
             self._proppatch(SET_CUSTOM)
         self.assertEqual(map_exception(caught.exception).status, 403)
@@ -201,7 +201,7 @@ class TestWebDAVProppatch(IntegrationTestCase):
         answer covers a path that is not in the caller's mount at all, which is
         every path in another user's root.
         """
-        restrict_owner(self.file.name, NONE)
+        restrict_owner(self, self.file.name, NONE)
         with self.assertRaises(DriveNotFound) as caught:
             self._proppatch(SET_CUSTOM)
         self.assertEqual(map_exception(caught.exception).status, 404)

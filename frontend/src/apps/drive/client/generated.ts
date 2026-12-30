@@ -984,10 +984,18 @@ const operationNodePatchStamp: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodePatchStamp,
 }
 
-export type NodeMovePreviewOutputAccessGainShape = {
+export type NodeMovePreviewOutputAccessChangeShape = {
   principal: string
-  role: number
+  role_before: number
+  role_after: number
   person?: NodeMovePreviewOutputPerson
+}
+
+export type NodeMovePreviewOutputMoverAccessShape = {
+  role_before: number
+  role_after: number
+  gains: boolean
+  loses: boolean
 }
 
 export type NodeMovePreviewOutputPerson = {
@@ -1001,9 +1009,11 @@ export type NodeMovePreviewOutputPerson = {
 export type NodeMovePreviewInput = { parent_node: string; node: string }
 
 export type NodeMovePreviewOutput = {
-  gains: Array<NodeMovePreviewOutputAccessGainShape>
-  role_now: number
-  role_after: number
+  gains: Array<NodeMovePreviewOutputAccessChangeShape>
+  losses: Array<NodeMovePreviewOutputAccessChangeShape>
+  mover: NodeMovePreviewOutputMoverAccessShape
+  new_owner: NodeMovePreviewOutputPerson | null
+  changes_closed_items: boolean
 }
 
 export type NodeMovePreviewError =

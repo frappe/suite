@@ -66,6 +66,7 @@
     <MoveAccessDialog
       v-model:open="reviewingAccess"
       :change="accessChange"
+      :restoring="mode === 'restore'"
       @confirm="confirmMove"
     />
   </Dialog>
@@ -77,12 +78,15 @@ import { computed, ref } from 'vue'
 
 import { api, useQuery } from '@/api'
 import { DRIVE_ROLES } from '@/apps/drive/client/types'
+import { toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 import { useWorkspace } from '@/platform/workspace'
 
 import { nodeIcon, nodeIconTint } from '../internal/icons'
+import { refusal } from './batches'
 import DriveBrowser, { type BrowserLocation } from './DriveBrowser.vue'
 import {
+  canMoveBack,
   canOpenFolder,
   destination,
   itemsRoot,
@@ -108,7 +112,7 @@ const props = withDefaults(
 const TITLES = { move: 'Move to', copy: 'Make a copy', restore: 'Restore to' } as const
 const ACTIONS = { move: 'Move here', copy: 'Copy here', restore: 'Restore here' } as const
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ choose: [node: string, title: string] }>()
+const emit = defineEmits<{ choose: [node: string, title: string, undoable: boolean] }>()
 const discovered = useQuery(api.drive.roots.list, {})
 const startingRoot = computed(() =>
   discovered.data ? itemsRoot(props.items, discovered.data) : null,
@@ -133,12 +137,18 @@ let confirmMove = () => {}
 async function choose() {
   if (!current.value || target.value.status !== 'allowed' || props.busy || checking.value) return
   const { node, label } = current.value
-  accessChange.value = props.mode === 'move' ? await previewAccessChange(node) : null
-  if (!accessChange.value) {
-    emit('choose', node, label)
+  try {
+    accessChange.value = props.mode === 'copy' ? null : await previewAccessChange(node)
+  } catch (cause) {
+    toast.error(refusal(node, cause).message)
     return
   }
-  confirmMove = () => emit('choose', node, label)
+  if (!accessChange.value) {
+    emit('choose', node, label, true)
+    return
+  }
+  const undoable = canMoveBack(accessChange.value)
+  confirmMove = () => emit('choose', node, label, undoable)
   reviewingAccess.value = true
 }
 async function previewAccessChange(folder: string): Promise<MoveAccessChange | null> {

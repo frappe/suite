@@ -147,6 +147,11 @@ test("a file moves from My files to Organization files and back through the pick
 		await dialog.getByRole("radio", { name: "My files" }).click();
 		await dialog.getByRole("button", { name: home.title, exact: true }).click();
 		await dialog.getByRole("button", { name: "Move here", exact: true }).click();
+		const narrowing = page.getByRole("dialog", {
+			name: "Some people will have less access",
+			exact: true,
+		});
+		await narrowing.getByRole("button", { name: "Move", exact: true }).click();
 		await expect(dialog).toBeHidden();
 		await expect(page.locator(`[data-node='${file.name}']`)).toHaveCount(0);
 		expect((await children(api, shared.name)).rows).toEqual([]);

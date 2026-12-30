@@ -151,7 +151,7 @@ class TestPredicateAgreement(IntegrationTestCase):
         return nodes, grants
 
     def _callers(self, grants) -> list[tuple[str, Principals]]:
-        """The list callers to compare: a member, a guest, each with and without links."""
+        """The list callers to compare: the owner, a member, a guest, the last two with and without links."""
         links = tuple(sorted({row.principal for row in grants if row.principal.startswith("$LINK:")}))
         exp = int(time.time()) + 600
         tickets = tuple(
@@ -166,6 +166,7 @@ class TestPredicateAgreement(IntegrationTestCase):
         return [
             ("member", Principals(VIEWER, OWN_PRINCIPALS, ("$PUBLIC",))),
             ("member with links", Principals(VIEWER, OWN_PRINCIPALS, ("$PUBLIC", *links))),
+            ("owner", Principals(OWNER, (OWNER, "$GENERAL"), ("$PUBLIC",), home=self.root.node)),
             ("guest", Principals("Guest", (), ("$PUBLIC",))),
             ("guest with links", Principals("Guest", (), ("$PUBLIC", *links))),
             (

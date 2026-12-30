@@ -173,7 +173,7 @@ class TestWriterCollabAccess(CollabCase):
             with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
                 pushed = call_route(routes.updates_post, node, body=body)
 
-        expected_statements = 20 if frappe.db.db_type == "sqlite" else 16
+        expected_statements = 21 if frappe.db.db_type == "sqlite" else 17
         self.assertEqual((pushed.status_code, sql.call_count), (200, expected_statements))
 
     def test_open_with_collab_sid_mints_session_inline_for_editors_only(self):

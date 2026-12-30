@@ -4540,14 +4540,19 @@
       "body": null,
       "output": {
         "$defs": {
-          "AccessGainShape": {
+          "AccessChangeShape": {
+            "description": "Equal roles mean only how long the access lasts changes.",
             "properties": {
               "principal": {
                 "title": "Principal",
                 "type": "string"
               },
-              "role": {
-                "title": "Role",
+              "role_before": {
+                "title": "Role Before",
+                "type": "integer"
+              },
+              "role_after": {
+                "title": "Role After",
                 "type": "integer"
               },
               "person": {
@@ -4556,9 +4561,38 @@
             },
             "required": [
               "principal",
-              "role"
+              "role_before",
+              "role_after"
             ],
-            "title": "AccessGainShape",
+            "title": "AccessChangeShape",
+            "type": "object"
+          },
+          "MoverAccessShape": {
+            "properties": {
+              "role_before": {
+                "title": "Role Before",
+                "type": "integer"
+              },
+              "role_after": {
+                "title": "Role After",
+                "type": "integer"
+              },
+              "gains": {
+                "title": "Gains",
+                "type": "boolean"
+              },
+              "loses": {
+                "title": "Loses",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "role_before",
+              "role_after",
+              "gains",
+              "loses"
+            ],
+            "title": "MoverAccessShape",
             "type": "object"
           },
           "Person": {
@@ -4609,28 +4643,46 @@
             "type": "object"
           }
         },
-        "description": "`GET /nodes/<id>/move-preview`: who a move would give access to (UF \u00a75.7).",
+        "description": "`GET /nodes/<id>/move-preview`: whose access a move would change (UF \u00a75.7).",
         "properties": {
           "gains": {
             "items": {
-              "$ref": "#/$defs/AccessGainShape"
+              "$ref": "#/$defs/AccessChangeShape"
             },
             "title": "Gains",
             "type": "array"
           },
-          "role_now": {
-            "title": "Role Now",
-            "type": "integer"
+          "losses": {
+            "items": {
+              "$ref": "#/$defs/AccessChangeShape"
+            },
+            "title": "Losses",
+            "type": "array"
           },
-          "role_after": {
-            "title": "Role After",
-            "type": "integer"
+          "mover": {
+            "$ref": "#/$defs/MoverAccessShape"
+          },
+          "new_owner": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changes_closed_items": {
+            "title": "Changes Closed Items",
+            "type": "boolean"
           }
         },
         "required": [
           "gains",
-          "role_now",
-          "role_after"
+          "losses",
+          "mover",
+          "new_owner",
+          "changes_closed_items"
         ],
         "title": "MovePreviewShape",
         "type": "object"

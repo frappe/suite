@@ -57,7 +57,10 @@ def stored_agent(via: str | None, name: str | None) -> Agent | None:
 
 @dataclass(frozen=True)
 class Principals:
-    """The identity principals and explicitly presented open principals of a caller."""
+    """The identity principals and explicitly presented open principals of a caller.
+
+    `home` is the root node of their own active Personal root, if they have one.
+    """
 
     user: str
     own: tuple[str, ...]
@@ -73,14 +76,17 @@ class Principals:
         """Cap what a grant in the tree under `root` gives a Guest at Edit, outside their own Personal root.
 
         A Guest is a person from outside the company. They never hold Manage on
-        what is shared with them, whatever the grant says. `home` is the root
-        node of their own Personal root, if they have one: what they keep
-        anywhere in it is theirs. They still share nothing, even there
+        what is shared with them, whatever the grant says. What they keep
+        anywhere in their own Personal root is theirs. They still share nothing, even there
         (`access.can_share`).
         """
-        if not self.is_guest or (root is not None and root == self.home):
+        if not self.is_guest or self.owns(root):
             return role
         return min(role, EDIT)
+
+    def owns(self, root: str | None) -> bool:
+        """Whether `root` is the root node of this person's own Personal root."""
+        return root is not None and root == self.home
 
     def all(self) -> tuple[str, ...]:
         """Return principals in their structural own/open order."""

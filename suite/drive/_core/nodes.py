@@ -22,7 +22,6 @@ from frappe.utils import get_datetime, now, now_datetime
 
 from suite.drive._core import activity, content, previews
 from suite.drive._core.access import (
-    EXPLAIN_SQL,
     POINT_SQL,
     _describe_rows,
     _system_description,
@@ -32,14 +31,12 @@ from suite.drive._core.access import (
     chain_roles,
     check,
     describe_page,
-    effective_role,
     effective_roles,
     holds_without_grant,
     reaching,
     require,
     require_from_rows,
     require_link,
-    roles_by_principal,
 )
 from suite.drive._core.errors import (
     DriveConflict,
@@ -51,6 +48,7 @@ from suite.drive._core.errors import (
 from suite.drive._core.errors import (
     rollback_savepoint as _rollback_savepoint,
 )
+from suite.drive._core.move_access import MoveAccess
 from suite.drive._core.principals import Principals, agent_columns
 from suite.drive._core.quota import admit, consume_storage_reservation, release, root_for_node
 from suite.drive._core.roles import EDIT, MANAGE, READ, UPLOAD
@@ -1594,6 +1592,9 @@ def _move(
         _validate_stored_position(current, for_update=True)
         destination_link = require(destination, UPLOAD, principals)
         _validate_generic_destination(current, destination, operation="move")
+        access = MoveAccess(current, destination, principals, destination_link=destination_link)
+        access.require_allowed()
+        mover_keeps_edit = access.mover_keeps_edit
         _validate_subtree(current, subtree)
         _validate_move_depth(current, destination, subtree)
         if current.state == "Active":
@@ -1607,14 +1608,14 @@ def _move(
         from suite.drive._core.changes import emit_for_node
 
         emit_for_node(current.name)
-        role_before = effective_role(current, principals)
         _rewrite_subtree(current, destination, destination_root, actor=principals.user)
         if source_root != destination_root:
             release(source_root, delta)
 
         moved = _node(current.name)
         activity_link = source_link or destination_link
-        _add_mover_grant(moved, principals, role_before=role_before, destination_link=destination_link)
+        if mover_keeps_edit:
+            _set_edit_grant(moved.name, principals.user)
         announce_access(moved)
         _record_activity(
             moved.name,
@@ -1653,79 +1654,37 @@ def _lock_move_rows(
     return current, destination, subtree
 
 
-def _add_mover_grant(
-    node: Mapping, principals: Principals, *, role_before: int, destination_link: str | None
-) -> bool:
-    """Give a mover back the role they had, when it does not travel with the node (§8.7)."""
-    role = _kept_mover_role(node, principals, role_before=role_before, destination_link=destination_link)
-    if role is None:
-        return False
-    frappe.get_doc(
-        {
-            "doctype": "Drive Grant",
-            "node": node.get("name"),
-            "principal": principals.user,
-            "role": role,
-        }
-    ).insert(ignore_permissions=True)
-    return True
-
-
-def _kept_mover_role(
-    node: Mapping, principals: Principals, *, role_before: int, destination_link: str | None
-) -> int | None:
-    """Answer the role a mover's own grant must keep on `node` at its new place, or None.
-
-    A move must not cost the mover the right to share their own file: someone
-    with Manage in My files who moves a file into a folder where they can only
-    upload keeps Manage on it. A Guest, and a caller who reached the
-    destination through a link, get no row, as with the creator grant (§4.5).
-    A grant the mover already has on the node travels with it and stays as
-    whoever wrote it left it.
-    """
-    if principals.user == "Guest" or destination_link or effective_role(node, principals) >= role_before:
-        return None
-    if frappe.db.exists("Drive Grant", {"node": node.get("name"), "principal": principals.user}):
-        return None
-    return role_before
+def _set_edit_grant(node: str, user: str) -> None:
+    """Give a user lasting Edit on a node, on the grant they already have there if there is one."""
+    held = frappe.db.get_value("Drive Grant", {"node": node, "principal": user}, for_update=True)
+    if held:
+        frappe.db.set_value("Drive Grant", held, {"role": EDIT, "expires_on": None})
+        return
+    frappe.get_doc({"doctype": "Drive Grant", "node": node, "principal": user, "role": EDIT}).insert(
+        ignore_permissions=True
+    )
 
 
 def preview_move(principals: Principals, node_id: str, destination_id: str) -> dict:
     """Answer what moving a node into `destination_id` would change in who can reach it.
 
-    Unified frontend §5.7: a move that widens access is confirmed first, and
-    the client cannot work this out itself, because reading the destination's
-    grants needs Manage there. `gains` lists each principal whose own grants
-    would give it a higher role under the destination than they do now, as `{principal, role}`; every share link is `$LINK`, because a token is a
-    secret this caller may not hold. `role_now` and `role_after` are the
-    mover's own role on the node before and after the move.
-
-    Nothing is written or locked. It checks the access the move checks (EDIT
-    on the node, UPLOAD on the destination) and leaves cycles, title
-    conflicts and quota to the move.
+    A trash root is a restore into another folder, which changes access the
+    same way. The answer only informs: nothing is written or locked, the move
+    decides again under its lock, and cycles, title conflicts and quota are
+    left to it. A move the caller may not make is refused as the move refuses
+    it, before anyone is named.
     """
     current = _node(node_id)
-    require(current, EDIT, principals)
+    if current.state == "Trashed" and current.trash_root == current.name:
+        _require_restore_actor(current, principals)
+    else:
+        require(current, EDIT, principals)
     reject_illegal_root_operation(current, "move")
     destination = _node(destination_id)
     destination_link = require(destination, UPLOAD, principals)
-    before_chain = chain_ids(current)
-    after_chain = [*chain_ids(destination), current.name]
-    moved = {**current, "root": after_chain[0], "path": "/".join(after_chain[1:-1])}
-    rows = frappe.db.sql(EXPLAIN_SQL, {"chain": [*before_chain, *after_chain], "now": now()}, as_dict=True)
-    before = roles_by_principal(rows, before_chain)
-    gains: dict[str, int] = {}
-    for principal, role in roles_by_principal(rows, after_chain).items():
-        if principal != principals.user and role > before.get(principal, 0):
-            shown = "$LINK" if principal.startswith("$LINK:") else principal
-            gains[shown] = max(gains.get(shown, 0), role)
-    role_now = effective_role(current, principals)
-    kept = _kept_mover_role(moved, principals, role_before=role_now, destination_link=destination_link)
-    return {
-        "gains": [{"principal": principal, "role": role} for principal, role in sorted(gains.items())],
-        "role_now": role_now,
-        "role_after": kept if kept is not None else effective_role(moved, principals),
-    }
+    access = MoveAccess(current, destination, principals, destination_link=destination_link)
+    access.require_allowed()
+    return access.preview()
 
 
 def _trash(principals: Principals, node_id: str) -> dict:
@@ -1820,6 +1779,7 @@ def _restore(principals: Principals, node_id: str, *, parent_node: str | None) -
         _validate_move_depth(current, destination, subtree)
         restored_title = _deduplicated_title(destination.name, current.title, exclude=current.name)
         if destination.name != current.parent_node:
+            MoveAccess(current, destination, principals).require_allowed()
             _rewrite_subtree(current, destination, current.root, actor=principals.user)
         if restored_title != current.title:
             frappe.db.set_value("Drive Node", current.name, "title", restored_title, update_modified=False)

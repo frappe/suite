@@ -1,6 +1,7 @@
 """Atomic lifecycle for the one-to-one Drive root pair."""
 
 import mimetypes
+from collections.abc import Iterable
 from uuid import uuid4
 
 import frappe
@@ -137,6 +138,21 @@ def active_root_for(*, kind: str, user: str | None = None, for_update: bool = Fa
 def personal_root_for(user: str) -> str | None:
     """Return a user's active Personal root node id."""
     return active_root_for(kind=PERSONAL, user=user)
+
+
+def personal_root_owners(roots: Iterable[str]) -> dict[str, str]:
+    """Answer the person who owns each active Personal root among `roots`, in one query."""
+    rows = frappe.get_all(
+        "Drive Root",
+        filters={
+            "name": ("in", sorted(roots)),
+            "kind": PERSONAL,
+            "state": ACTIVE,
+            "user": ("!=", "Administrator"),
+        },
+        fields=["name", "user"],
+    )
+    return {row.name: row.user for row in rows}
 
 
 def discover(principals: Principals) -> dict:

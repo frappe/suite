@@ -479,7 +479,7 @@ class TestGrantWorkflows(_GrantFixture):
         revoke(file, "$GENERAL", owner)
         self.assertEqual(effective_role(node, owner), MANAGE)
 
-    def test_denying_everyone_or_a_group_raises_the_owners_own_lower_row_to_manage(self):
+    def test_denying_everyone_or_a_group_leaves_the_owner_in_full_control(self):
         frappe.set_user("Administrator")
         group = frappe.get_doc(
             {
@@ -519,7 +519,7 @@ class TestGrantWorkflows(_GrantFixture):
                         filters={"node": file, "principal": TARGET},
                         fields=["role", "expires_on"],
                     )
-                    self.assertEqual([(row.role, row.expires_on) for row in rows], [(MANAGE, None)])
+                    self.assertEqual([(row.role, row.expires_on) for row in rows], [(own_role, own_expiry)])
 
     def test_explain_is_authorized_ordered_fresh_and_includes_unheld_rows(self):
         for principal, role in (

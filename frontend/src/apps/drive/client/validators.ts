@@ -1812,14 +1812,27 @@ export const operationNodeMovePreview: Validators<NodeMovePreviewInput, NodeMove
       value,
       {
         $defs: {
-          AccessGainShape: {
+          AccessChangeShape: {
+            description: 'Equal roles mean only how long the access lasts changes.',
             properties: {
               principal: { title: 'Principal', type: 'string' },
-              role: { title: 'Role', type: 'integer' },
+              role_before: { title: 'Role Before', type: 'integer' },
+              role_after: { title: 'Role After', type: 'integer' },
               person: { $ref: '#/$defs/Person' },
             },
-            required: ['principal', 'role'],
-            title: 'AccessGainShape',
+            required: ['principal', 'role_before', 'role_after'],
+            title: 'AccessChangeShape',
+            type: 'object',
+          },
+          MoverAccessShape: {
+            properties: {
+              role_before: { title: 'Role Before', type: 'integer' },
+              role_after: { title: 'Role After', type: 'integer' },
+              gains: { title: 'Gains', type: 'boolean' },
+              loses: { title: 'Loses', type: 'boolean' },
+            },
+            required: ['role_before', 'role_after', 'gains', 'loses'],
+            title: 'MoverAccessShape',
             type: 'object',
           },
           Person: {
@@ -1835,13 +1848,15 @@ export const operationNodeMovePreview: Validators<NodeMovePreviewInput, NodeMove
             type: 'object',
           },
         },
-        description: '`GET /nodes/<id>/move-preview`: who a move would give access to (UF §5.7).',
+        description: '`GET /nodes/<id>/move-preview`: whose access a move would change (UF §5.7).',
         properties: {
-          gains: { items: { $ref: '#/$defs/AccessGainShape' }, title: 'Gains', type: 'array' },
-          role_now: { title: 'Role Now', type: 'integer' },
-          role_after: { title: 'Role After', type: 'integer' },
+          gains: { items: { $ref: '#/$defs/AccessChangeShape' }, title: 'Gains', type: 'array' },
+          losses: { items: { $ref: '#/$defs/AccessChangeShape' }, title: 'Losses', type: 'array' },
+          mover: { $ref: '#/$defs/MoverAccessShape' },
+          new_owner: { anyOf: [{ $ref: '#/$defs/Person' }, { type: 'null' }] },
+          changes_closed_items: { title: 'Changes Closed Items', type: 'boolean' },
         },
-        required: ['gains', 'role_now', 'role_after'],
+        required: ['gains', 'losses', 'mover', 'new_owner', 'changes_closed_items'],
         title: 'MovePreviewShape',
         type: 'object',
       },

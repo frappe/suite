@@ -821,7 +821,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
     expect(writes()).toHaveLength(2)
   })
 
-  it('still asks before removing the group that gives the caller Manage in their own Drive', async () => {
+  it('does not ask before removing a group in the caller’s own Drive, where they always hold Manage', async () => {
     const { share, asked, writes } = setup(
       [grant('$GROUP:Leads', 50), grant('$GENERAL', 10)],
       [row('doc', 2, '$GROUP:Leads', 50), row('doc', 2, '$GENERAL', 10)],
@@ -830,8 +830,8 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
     await share.load()
 
     await share.remove(share.sections.value!.people[0]!)
-    expect(asked).toEqual([10])
-    expect(writes()).toEqual([])
+    expect(asked).toEqual([])
+    expect(writes().map((call) => call.id)).toEqual(['node_delete_grant'])
   })
 
   it('asks before denying everyone cuts off Manage from above, never before a lower share', async () => {
