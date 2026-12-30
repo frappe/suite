@@ -46,6 +46,7 @@ PRESETS: dict[SourceKind, dict[Provider, Preset]] = {
         "Yahoo": Preset("https://caldav.calendar.yahoo.com"),
     },
     "CardDAV": {
+        "Gmail": Preset("https://www.googleapis.com/.well-known/carddav", ("OAuth",)),
         "iCloud": Preset("https://contacts.icloud.com"),
         "Yahoo": Preset("https://carddav.address.yahoo.com"),
     },

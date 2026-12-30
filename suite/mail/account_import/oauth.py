@@ -49,6 +49,7 @@ IDENTITY_SCOPES = "openid email"
 GOOGLE_SCOPES: dict[SourceKind, str] = {
     "IMAP": "https://mail.google.com/",
     "CalDAV": "https://www.googleapis.com/auth/calendar",
+    "CardDAV": "https://www.googleapis.com/auth/carddav",
 }
 
 

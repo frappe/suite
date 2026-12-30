@@ -5,7 +5,7 @@ An import from a server (ADR 0002) signed in with a name and an app password onl
 | `authentication` | Vandelay is told | The import keeps | Where it is offered |
 |---|---|---|---|
 | Password | `--auth-basic=<login>`, and `--auth-as=<mailbox>` for a password that acts as someone else, such as a master user's | the password | every server; `--auth-as` only at a mail or filter server of one's own |
-| OAuth | `--auth-bearer`, with `--auth-user=<login>` at a mail or filter server | a refresh token | Gmail (mail, calendars), Outlook (mail) and Yahoo (mail) once the site holds a client; any server of one's own |
+| OAuth | `--auth-bearer`, with `--auth-user=<login>` at a mail or filter server | a refresh token | Gmail (mail, calendars, contacts), Outlook (mail) and Yahoo (mail) once the site holds a client; any server of one's own |
 | Access Token | the same as OAuth | the token the person pasted | any server of one's own |
 | Service Account | `--auth-service-account=<file>` and `--auth-user=<mailbox>` | the Google service account's JSON key | Gmail mail, from the desk, by a System Manager |
 
@@ -38,6 +38,5 @@ A refused password or token is entered again on resume, as before. A refused OAu
 
 ## What was left out
 
-- Google contacts over CardDAV. Vandelay's documentation names no address for them, and none could be tried here; contacts still come through a Takeout.
 - Exchange over EWS or Microsoft Graph, and JMAP and WebDAV sources: other kinds of source, not other ways to sign in.
-- The Google calendar address (`https://apidata.googleusercontent.com/caldav/v2/`) is the one Vandelay's documentation gives; it was not signed in to. Nor were Gmail, Outlook or Yahoo signed in to with OAuth from here: that needs an app registered at each.
+- The Google calendar address (`https://apidata.googleusercontent.com/caldav/v2/`) is the one Vandelay's documentation gives. The Google contacts address (`https://www.googleapis.com/.well-known/carddav`) is the one Google names as where a client starts; Vandelay finds the address book from there by the principal the server answers. Neither was signed in to. The Google Cloud project behind the site's client needs the CalDAV API and the CardDAV API turned on. Nor were Gmail, Outlook or Yahoo signed in to with OAuth from here: that needs an app registered at each.

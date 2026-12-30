@@ -384,7 +384,7 @@ class TestAccountImport(IntegrationTestCase):
         self.assertEqual(ways("IMAP")["Gmail"], ["OAuth", "Password"])
         self.assertEqual((ways("IMAP")["Outlook"], ways("IMAP")["Yahoo"]), (["OAuth"], ["Password"]))
         self.assertEqual(ways("CalDAV")["Gmail"], ["OAuth"])
-        self.assertNotIn("Gmail", ways("CardDAV"))
+        self.assertEqual(ways("CardDAV")["Gmail"], ["OAuth"])
         self.assertRegex(
             listed["redirect_uri"],
             r"^https?://[^/]+/api/method/suite\.mail\.http\.account_imports\.finish_account_import_sign_in$",
@@ -1998,6 +1998,18 @@ class TestAccountImportSource(UnitTestCase):
                 source = sources.get_source(kind, provider, "me@example.com", **server)
                 self.assertEqual(source.address, address)
                 self.assertNotIn("--allow-cleartext", source.arguments)
+
+    def test_google_calendars_and_contacts_are_read_with_a_token_alone(self) -> None:
+        cases = (
+            ("CalDAV", "https://apidata.googleusercontent.com/caldav/v2/"),
+            ("CardDAV", "https://www.googleapis.com/.well-known/carddav"),
+        )
+        for kind, address in cases:
+            with self.subTest(kind=kind):
+                source = sources.get_source(kind, "Gmail", "me@gmail.com", authentication="OAuth")
+                self.assertEqual(source.arguments[2:], [f"--url={address}", "--auth-bearer"])
+                with self.assertRaisesRegex(frappe.ValidationError, "Choose how to sign in"):
+                    sources.get_source(kind, "Gmail", "me@gmail.com")
 
     def test_a_calendar_or_contacts_address_must_be_https_on_the_public_internet(self) -> None:
         refused = (
