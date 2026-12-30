@@ -225,7 +225,13 @@ def keep_alive(meeting_id: str, share: str) -> bool:
 def current(
     meeting_id: str, guest_id: str | None = None, guest_session_token: str | None = None
 ) -> ContentShare | None:
-    """Answer the share on the stage, with its token, to an admitted participant."""
+    """Answer the share on the stage, with its token, to an admitted participant.
+
+    A member not yet granted access is added to its list under the share's lock, so nobody opening it
+    at the same moment is dropped, and nobody is given a role the Sharer has just changed. A request
+    that has only read starts its transaction again first, so what it reads after the lock, the member's
+    place in the room and the link's token included, is as new as the share.
+    """
     _redact_guest_proof_from_request()
     if not frappe.db.exists("Meet Room", meeting_id):
         frappe.throw(_("You are not in this meeting"), frappe.PermissionError)
@@ -236,15 +242,21 @@ def current(
         frappe.local.response["data"] = None
         return None
     caller = frappe.session.user
-    if caller != "Guest" and caller != active.sharer:
+    if caller not in ("Guest", active.sharer, *_granted_users(active)):
+        if not frappe.db.transaction_writes:
+            frappe.db.rollback()
+        active = _active(room.name, lock=True)
+        _signed_in_participant(frappe.get_doc("Meet Room", meeting_id))
+        if not active:
+            frappe.local.response["data"] = None
+            return None
         granted = _granted_users(active)
-        if caller not in granted:
+        if caller not in (active.sharer, *granted):
             with _as_sharer(active.sharer):
                 added = _grant_members(active.node, [caller], active.role)
             if added:
-                granted = list(dict.fromkeys([*granted, *added]))
-                active.db_set("granted_users", json.dumps(granted), update_modified=False)
-                active.granted_users = json.dumps(granted)
+                active.granted_users = json.dumps([*granted, *added])
+                active.db_set("granted_users", active.granted_users, update_modified=False)
     return _view(active, with_token=True)
 
 
