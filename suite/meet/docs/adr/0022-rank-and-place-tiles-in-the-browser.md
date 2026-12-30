@@ -38,14 +38,15 @@ unpinned.
 One calculation places every tile from the size of the stage, not the window: gallery, pins and
 strip alike. Tiles take the rows and columns that show the largest 16:9 picture. The strip sits
 beside a wide stage and below a tall one, and nothing is placed outside the stage. It has at
-least three places, for you, one other person and the overflow tile (a second share takes one), and gets a second column
-only where both stay about 140 px wide. CSS animates tiles between positions; a tile's place in
-the page stays fixed, because moving a video element cancels its animation and interrupts
-playback. A gradual resize that rearranges nothing is followed without animation. The side panel
-takes its width at once, so tiles make one move instead of chasing a moving edge.
+least three places, for you, one other person and the overflow tile (a second share takes one),
+and gets a second column only where both stay about 140 px wide. CSS animates tiles between
+positions; a tile's place in the page stays fixed, because moving a video element cancels its
+animation and interrupts playback. A gradual resize that rearranges nothing is followed without
+animation. The side panel takes its width at once, so tiles make one move instead of chasing a
+moving edge.
 
 Pinned layouts keep their panels in pin order. The newest pinned share or document takes the
-main area alone; other pins then lead the strip, shares first. Strip column count is set by
-stage capacity when the layout session starts. A join that overflows a one-column strip widens
-it once to two columns, resetting its slots; departures never narrow it, so the pinned panel
-resizes at most once per session.
+main area alone; other pins then lead the strip, shares first. Strip columns are chosen again
+when pins, shares or the shape of the stage change. In between, a join that overflows one column
+adds a second, and departures never remove it, so people coming and going resize the main area
+at most once.

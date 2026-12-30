@@ -27,6 +27,7 @@ export class StageSeats {
     const byId = new Map(standings.map((standing) => [standing.id, standing]))
     const spokeRecently = (person: StageStanding) =>
       person.speaking || (person.spokeAt > 0 && now - person.spokeAt < RECENT_SPEECH_MS)
+    const spokenAt = (person: StageStanding) => (spokeRecently(person) ? person.spokeAt : 0)
     const byHand = (a: string, b: string) =>
       compareText(byId.get(a)!.handRaisedAt!, byId.get(b)!.handRaisedAt!)
     const level = (person: StageStanding) => {
@@ -40,7 +41,7 @@ export class StageSeats {
       return (
         level(left) - level(right) ||
         (level(left) === 1 ? byHand(a, b) : 0) ||
-        (level(left) < 3 ? right.spokeAt - left.spokeAt : 0)
+        spokenAt(right) - spokenAt(left)
       )
     }
     const byRank = (a: string, b: string) => byStanding(a, b) || arrivals.get(a)! - arrivals.get(b)!

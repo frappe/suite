@@ -46,8 +46,9 @@ export function useScreenShareTiles({
           gridLayout.unpinTile('screenshare', tile.id)
         }
       }
-      const newest = sharing.filter((id) => !before.includes(id)).at(-1)
-      if (newest) gridLayout.pinTile('screenshare', newest)
+      for (const id of sharing) {
+        if (!before.includes(id)) gridLayout.pinTile('screenshare', id)
+      }
     },
     { immediate: true },
   )

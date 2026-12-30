@@ -193,3 +193,11 @@ it('fills a free tile by arrival once everyone has been quiet for two minutes', 
   vi.advanceTimersByTime(121_000)
   expect(stage.leave('a')).toBe('cb+2')
 })
+
+it('ignores old speech between hands raised at the same time', () => {
+  const stage = call('abc', 5)
+  stage.speak('b')
+  vi.advanceTimersByTime(121_000)
+  for (const id of 'ab') stage.hand(id, '2026-10-01T10:00:00Z')
+  expect(stage.resize(2)).toBe('a+2')
+})

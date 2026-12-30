@@ -5,16 +5,15 @@
     :data-content-share="share.name"
   >
     <div
-      class="flex h-10 shrink-0 items-center gap-2 border-b border-outline-gray-1 px-3"
-      :class="{ 'pointer-events-auto': isPinned }"
+      class="flex h-10 shrink-0 items-center border-b border-outline-gray-1"
+      :class="[isInStrip ? 'gap-1 px-1' : 'gap-2 px-3', { 'pointer-events-auto': isPinned }]"
     >
-      <span class="size-4 shrink-0 text-ink-gray-6" :class="icon" aria-hidden="true" />
-      <span class="min-w-0 truncate text-base font-medium" :title="share.title">
+      <span class="size-4 min-w-0 text-ink-gray-6" :class="icon" aria-hidden="true" />
+      <span class="min-w-0 flex-1 truncate text-base font-medium" :title="share.title">
         {{ share.title || __('Untitled') }}
       </span>
-      <span class="min-w-0 flex-1" />
       <Badge
-        v-if="isEncryptedCall"
+        v-if="isEncryptedCall && !isInStrip"
         variant="subtle"
         theme="amber"
         size="sm"

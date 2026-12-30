@@ -62,6 +62,12 @@ describe('useScreenShareTiles', () => {
     displayScreenShares.value = [share('asha')]
     await nextTick()
     expect(grid.pinnedTiles.value).toEqual([])
+
+    displayScreenShares.value = [share('asha'), share('ben'), share('cy')]
+    await nextTick()
+    displayScreenShares.value = [share('asha'), share('ben')]
+    await nextTick()
+    expect(grid.pinnedTiles.value).toEqual([{ type: 'screenshare', id: 'ben' }])
   })
 
   it("names your own share 'Your screen' and anyone else's by their name", () => {
