@@ -14,7 +14,8 @@ PWA-only enhancement; it does not require a native application.
   Meet’s name pill with speaking and mute indicators.
 - Follow participant pins from the main meeting for the remote camera. During
   an active screen share, show both participant tiles side by side above a
-  full-width presentation tile. Prefer a pinned share when several are active.
+  full-width presentation tile. Prefer the newest pinned share when several are
+  active.
 - Register the browser's automatic picture-in-picture media-session action during
   an active meeting only when Settings → Layout → Automatic picture-in-picture
   is enabled. This browser-local preference persists and defaults to enabled.

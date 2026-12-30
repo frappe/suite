@@ -1,6 +1,7 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue'
 
-import type { Participant, SharedStageState } from '../types'
+import type { StageStanding } from '../media/stageRanking'
+import type { Participant } from '../types'
 import type { User } from './useCurrentUser'
 import type { GridLayout } from './useGridLayout'
 import type { RaiseHandStore } from './useRaiseHandStore'
@@ -29,7 +30,7 @@ export interface MeetingStage {
   micOn: Ref<boolean>
   participants: Ref<Record<string, Participant>>
   activeSpeakerIds: Ref<string[]>
-  sharedStage?: Ref<SharedStageState | null>
+  standings?: Ref<readonly StageStanding[]>
   grid: GridLayout
   activity?: {
     raisedHands: Ref<RaiseHandStore['raisedHands']>

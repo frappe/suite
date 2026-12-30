@@ -38,35 +38,16 @@ export function useScreenShareTiles({
   gridLayout,
   getParticipantName,
 }: UseScreenShareTilesOptions) {
-  const screenShareSignature = computed(() =>
-    displayScreenShares.value.map((share) => share.participantId).join(','),
-  )
-
   watch(
-    screenShareSignature,
-    (signature, previousSignature) => {
-      const shares = displayScreenShares.value
-      const primaryShareId = shares[0]?.participantId
-
-      const activePinnedShares = pinnedTiles.value.filter((t) => t.type === 'screenshare')
-      activePinnedShares.forEach((share) => {
-        if (!shares.some((s) => s.participantId === share.id)) {
-          gridLayout.unpinTile('screenshare', share.id)
+    () => displayScreenShares.value.map((share) => share.participantId),
+    (sharing, before = []) => {
+      for (const tile of pinnedTiles.value) {
+        if (tile.type === 'screenshare' && !sharing.includes(tile.id)) {
+          gridLayout.unpinTile('screenshare', tile.id)
         }
-      })
-
-      if (!signature) return
-
-      const hasNewShare = signature !== previousSignature
-
-      const isPrimaryPinned = pinnedTiles.value.some(
-        (t) => t.type === 'screenshare' && t.id === primaryShareId,
-      )
-
-      const shouldAutoPin = primaryShareId && (hasNewShare || !isPrimaryPinned)
-
-      if (shouldAutoPin) {
-        gridLayout.pinTile('screenshare', primaryShareId)
+      }
+      for (const id of sharing) {
+        if (!before.includes(id)) gridLayout.pinTile('screenshare', id)
       }
     },
     { immediate: true },

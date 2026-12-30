@@ -2,6 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
+import { createGridLayout } from '../useGridLayout'
 import { useScreenShareTiles } from '../useScreenShareTiles'
 
 describe('useScreenShareTiles', () => {
@@ -20,6 +21,9 @@ describe('useScreenShareTiles', () => {
         displayScreenShares: fromPartial(displayScreenShares),
         pinTile,
         unpinTile,
+        unpinAll: vi.fn(),
+        isOnStage: () => true,
+        spotlight: vi.fn(),
       },
       getParticipantName: () => 'Alice',
     })
@@ -33,6 +37,37 @@ describe('useScreenShareTiles', () => {
     expect(screenShareTiles.value[0]?.pinId).toBe('user-1')
     expect(pinnedTiles.value).toEqual([{ type: 'screenshare', id: 'user-1' }])
     expect(unpinTile).not.toHaveBeenCalled()
+  })
+
+  it('pins a share once, when it starts, and drops it when it stops', async () => {
+    const share = (participantId: string) => ({
+      consumerId: `screen-${participantId}`,
+      participantId,
+      source: 'remote' as const,
+    })
+    const displayScreenShares = ref([share('asha')])
+    const grid = createGridLayout()
+    useScreenShareTiles({
+      displayScreenShares,
+      pinnedTiles: grid.pinnedTiles,
+      gridLayout: grid,
+      getParticipantName: (id) => id,
+    })
+    grid.unpinTile('screenshare', 'asha')
+
+    displayScreenShares.value = [share('asha'), share('ben')]
+    await nextTick()
+    expect(grid.pinnedTiles.value).toEqual([{ type: 'screenshare', id: 'ben' }])
+
+    displayScreenShares.value = [share('asha')]
+    await nextTick()
+    expect(grid.pinnedTiles.value).toEqual([])
+
+    displayScreenShares.value = [share('asha'), share('ben'), share('cy')]
+    await nextTick()
+    displayScreenShares.value = [share('asha'), share('ben')]
+    await nextTick()
+    expect(grid.pinnedTiles.value).toEqual([{ type: 'screenshare', id: 'ben' }])
   })
 
   it("names your own share 'Your screen' and anyone else's by their name", () => {
@@ -49,6 +84,9 @@ describe('useScreenShareTiles', () => {
         displayScreenShares: fromPartial(displayScreenShares),
         pinTile: vi.fn(),
         unpinTile: vi.fn(),
+        unpinAll: vi.fn(),
+        isOnStage: () => true,
+        spotlight: vi.fn(),
       },
       getParticipantName: (id) => (id === 'user-2' ? 'Leo Park' : 'Maya Chen'),
     })

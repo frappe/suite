@@ -12,12 +12,14 @@ import {
 import type { User } from '../composables/useCurrentUser'
 import { createGridLayout, type DisplayScreenShare } from '../composables/useGridLayout'
 import { provideMeetingStage, type StageActivity } from '../composables/useMeetingStage'
-import type { Participant, ParticipantPreview, SharedStageState } from '../types'
+import type { Participant, ParticipantPreview } from '../types'
 import { getInitials } from '../utils/text'
 import type { MediaSdk, MediaSnapshot, MeetingSession, Source } from './sdk'
-import { StageRanking } from './stageRanking'
+import { StageRanking, type StageStanding } from './stageRanking'
 
-const SPEAKER_HOLD_MS = 800
+const TILE_SETTLE_MS = 200
+const LISTEN_SAMPLES = 8192
+const VOICE_POWER = 0.0002
 
 function holdPicture(video: HTMLMediaElement) {
   if (!(video instanceof HTMLVideoElement) || !video.videoWidth) return
@@ -150,14 +152,24 @@ export function useStage(
       dimension >= 640 ? 2 : dimension >= 480 ? 1 : dimension >= 320 ? 'adaptive' : 0,
     )
   }
+  const pendingTiles = new Map<string, { width: number; height: number }>()
+  let settle: ReturnType<typeof setTimeout> | undefined
+  function measureSettledTiles() {
+    for (const [id, { width, height }] of pendingTiles) {
+      if (videoElements.has(id)) measureTile(id, width, height)
+    }
+    pendingTiles.clear()
+  }
   const tileObserver =
     typeof ResizeObserver === 'undefined'
       ? undefined
       : new ResizeObserver((entries) => {
           for (const { target, contentRect } of entries) {
             const id = cameraTiles.get(target)
-            if (id) measureTile(id, contentRect.width, contentRect.height)
+            if (id) pendingTiles.set(id, contentRect)
           }
+          clearTimeout(settle)
+          settle = setTimeout(measureSettledTiles, TILE_SETTLE_MS)
         })
   function setCameraTile(id: string, element: HTMLVideoElement | null) {
     const previous = videoElements.get(id)
@@ -209,10 +221,14 @@ export function useStage(
         const track = audioTracks.value.get(id)
         if (track) wanted.set(element, track)
       }
+      const shown = new Set(videoElements.values())
       for (const [element, attached] of attachments) {
         const next = wanted.get(element)
         if (next === attached.track) continue
-        if (next && element === videoElements.get('local-camera')) holdPicture(element)
+        const isLeaving = !shown.has(element) && element.isConnected
+        if (isLeaving || (next && element === videoElements.get('local-camera'))) {
+          holdPicture(element)
+        }
         attached.detach()
         attachments.delete(element)
       }
@@ -262,6 +278,8 @@ export function useStage(
       pinnedTiles.value.filter((tile) => tile.type === 'participant').map((tile) => tile.id),
     )
     if (pipParticipant.value) pins.add(pipParticipant.value)
+    const pinLayer = (connection: string) =>
+      connection === pipParticipant.value || (tileLayers.get(connection) ?? 2) === 2 ? 2 : 1
     const cameras = publications.value.filter((item) => item.source === 'camera')
     const visibleIds = new Set(visible.value)
     const gallery = cameras
@@ -282,7 +300,7 @@ export function useStage(
       }),
       pins: cameras.flatMap(({ id, connection }) =>
         connection && pins.has(connection)
-          ? [{ producerId: id, spatialLayer: 2, temporalLayer: 2 }]
+          ? [{ producerId: id, spatialLayer: pinLayer(connection), temporalLayer: 2 }]
           : [],
       ),
     }
@@ -320,7 +338,6 @@ export function useStage(
     string,
     { track: MediaStreamTrack; source: MediaStreamAudioSourceNode; analyser: AnalyserNode }
   >()
-  const heardAt = new Map<string, number>()
   function startSpeakerDetection() {
     if (audioContext || !window.AudioContext) return
     audioContext = new AudioContext()
@@ -335,25 +352,22 @@ export function useStage(
         if (analysers.has(id) || !audioContext) continue
         const source = audioContext.createMediaStreamSource(new MediaStream([track]))
         const analyser = audioContext.createAnalyser()
-        analyser.fftSize = 256
+        analyser.fftSize = LISTEN_SAMPLES
         source.connect(analyser)
         analysers.set(id, { track, source, analyser })
       }
-      const samples = new Float32Array(256)
+      const samples = new Float32Array(LISTEN_SAMPLES)
       const speakers = []
       for (const [id, { analyser }] of analysers) {
         analyser.getFloatTimeDomainData(samples)
-        const energy = samples.reduce((sum, sample) => sum + sample * sample, 0)
-        if (energy > 0.05) speakers.push({ id, energy })
+        const energy = samples.reduce((sum, sample) => sum + sample * sample, 0) / LISTEN_SAMPLES
+        if (energy > VOICE_POWER) speakers.push({ id, energy })
       }
       activeSpeakerIds.value = speakers
         .sort((left, right) => right.energy - left.energy)
         .slice(0, 3)
         .map(({ id }) => id)
-      const now = Date.now()
-      for (const { id } of speakers) heardAt.set(id, now)
-      for (const [id, at] of heardAt) if (now - at > SPEAKER_HOLD_MS) heardAt.delete(id)
-      ranking.activity([...heardAt.keys()])
+      ranking.hear(speakers.map(({ id }) => id))
     }, 250)
   }
 
@@ -367,9 +381,9 @@ export function useStage(
   const raisedHands = computed(() =>
     activity ? activityByConnection(activity.hands.raisedHands) : {},
   )
-  const sharedStage = shallowRef<SharedStageState | null>(null)
-  const ranking = new StageRanking((state) => {
-    sharedStage.value = state
+  const standings = shallowRef<StageStanding[]>([])
+  const ranking = new StageRanking((next) => {
+    standings.value = next
   })
   watch(
     [participants, raisedHands, () => snapshot.value?.recovery],
@@ -422,7 +436,7 @@ export function useStage(
     micOn: computed(() => Boolean(localTracks.value.mic ?? waitingTracks?.value.mic)),
     participants,
     activeSpeakerIds,
-    sharedStage,
+    standings,
     grid,
     localNetworkQuality,
     activity: activity && {
@@ -456,9 +470,9 @@ export function useStage(
   })
   onScopeDispose(() => {
     tileObserver?.disconnect()
+    clearTimeout(settle)
     for (const { detach } of attachments.values()) detach()
     clearInterval(speakerTimer)
-    ranking.close()
     void audioContext?.close()
   })
 

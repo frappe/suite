@@ -5,16 +5,15 @@
     :data-content-share="share.name"
   >
     <div
-      class="flex h-10 shrink-0 items-center gap-2 border-b border-outline-gray-1 px-3"
-      :class="{ 'pointer-events-auto': isPinned }"
+      class="flex h-10 shrink-0 items-center border-b border-outline-gray-1"
+      :class="[isInStrip ? 'gap-1 px-1' : 'gap-2 px-3', { 'pointer-events-auto': isPinned }]"
     >
-      <span class="size-4 shrink-0 text-ink-gray-6" :class="icon" aria-hidden="true" />
-      <span class="min-w-0 truncate text-base font-medium" :title="share.title">
+      <span class="size-4 min-w-0 text-ink-gray-6" :class="icon" aria-hidden="true" />
+      <span class="min-w-0 flex-1 truncate text-base font-medium" :title="share.title">
         {{ share.title || __('Untitled') }}
       </span>
-      <span class="min-w-0 flex-1" />
       <Badge
-        v-if="isEncryptedCall"
+        v-if="isEncryptedCall && !isInStrip"
         variant="subtle"
         theme="amber"
         size="sm"
@@ -24,19 +23,21 @@
         v-if="interactive && !isPinned"
         size="sm"
         variant="ghost"
-        icon="lucide-pin"
-        :tooltip="__('Pin document')"
-        :aria-label="__('Pin document')"
+        :icon="isInStrip ? 'lucide-maximize-2' : 'lucide-pin'"
+        :tooltip="isInStrip ? __('Show in main area') : __('Pin document')"
+        :aria-label="isInStrip ? __('Show in main area') : __('Pin document')"
         @click="togglePin"
       />
+      <Button
+        v-if="interactive && controller?.canStop.value"
+        size="sm"
+        variant="subtle"
+        :icon="isPinned ? undefined : 'lucide-x'"
+        :label="__('Stop sharing')"
+        :tooltip="isPinned ? undefined : __('Stop sharing')"
+        @click="controller.stop()"
+      />
       <template v-if="isPinned && interactive">
-        <Button
-          v-if="controller?.canStop.value"
-          size="sm"
-          variant="subtle"
-          :label="__('Stop sharing')"
-          @click="controller.stop()"
-        />
         <Dropdown
           v-if="followOptions.length"
           :options="followOptions"
@@ -204,10 +205,15 @@ watch(followablePeers, (peers) => {
 const followedPeer = computed(() =>
   followablePeers.value.find((peer) => peer.id === followedUser.value),
 )
-const isPinned = computed(() =>
-  grid
-    ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
-    : props.pinned,
+const isPinned = computed(
+  () => isFullscreen.value || (grid ? grid.isOnStage('content', props.share.name) : props.pinned),
+)
+const isInStrip = computed(
+  () =>
+    !isPinned.value &&
+    !!grid?.pinnedTiles.value.some(
+      (tile) => tile.type === 'content' && tile.id === props.share.name,
+    ),
 )
 function avatarOf(peer: FollowablePeer) {
   return () => h(MeetAvatar, { image: peer.avatar, label: peer.name, size: 'xs' })
@@ -267,6 +273,13 @@ const moreOptions = computed(() => {
       onClick: togglePin,
     },
   ]
+  if ((grid?.pinnedTiles.value.length ?? 0) > 1) {
+    options.push({
+      icon: 'lucide-pin-off',
+      label: __('Unpin all'),
+      onClick: unpinAll,
+    })
+  }
   if (controller?.isSharer.value && props.share.granted) {
     options.unshift(
       props.share.role === 'edit'
@@ -314,14 +327,23 @@ function openInTab() {
   window.open(driveNodeRoute(props.share.node, props.share.title).path, '_blank', 'noopener')
 }
 
+function leaveFullscreen() {
+  if (tile.value && document.fullscreenElement === tile.value) {
+    void document.exitFullscreen?.().catch(() => {})
+  }
+}
+
+function unpinAll() {
+  leaveFullscreen()
+  grid?.unpinAll()
+}
+
 function togglePin() {
   if (!grid) return
   if (isPinned.value) {
-    if (tile.value && document.fullscreenElement === tile.value) {
-      void document.exitFullscreen?.().catch(() => {})
-    }
+    leaveFullscreen()
     grid.unpinTile('content', props.share.name)
-  } else grid.pinTile('content', props.share.name)
+  } else grid.spotlight('content', props.share.name)
 }
 
 watch(

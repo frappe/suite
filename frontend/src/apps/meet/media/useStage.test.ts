@@ -109,6 +109,31 @@ it('adapts a 468 px camera when the gallery crosses nine visible cameras without
   }
 })
 
+it.each([
+  [180, 1],
+  [560, 1],
+  [748, 2],
+])('requests the layer a %i px pinned tile needs, never a thumbnail', async (width, layer) => {
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    (stage) => {
+      const tile = document.createElement('video')
+      Object.defineProperty(tile, 'clientWidth', { value: width })
+      stage.video.remote('remote', tile)
+      stage.grid.pinTile('participant', 'remote')
+    },
+  )
+  try {
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [],
+      pins: [{ producerId: 'camera', spatialLayer: layer, temporalLayer: 2 }],
+    })
+  } finally {
+    unmount()
+  }
+})
+
 it('requests full quality for a pinned camera within the automatic camera budget', async () => {
   const { setReceiverDemand, unmount } = mountDemandStage(
     [
@@ -322,4 +347,52 @@ it('shows the people you expect until the call lists them, in the same tiles', (
   expect(tiles()).toEqual(people)
   expect(Object.keys(participants.value).sort()).toEqual(['x1', 'x3'])
   scope.stop()
+})
+
+it('keeps the last picture on a tile while it leaves, so it never fades out black', async () => {
+  // SAFETY: The stage uses track identity and hands the track to the mocked attachment function.
+  const track = new EventTarget() as MediaStreamTrack
+  const detach = vi.fn()
+  const snapshot = shallowRef<MediaSnapshot>({
+    state: 'joined',
+    participants: [{ connection: 'remote', subject: 'remote', name: 'Remote' }],
+    publications: [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    remoteTracks: [{ id: 'camera', track }],
+    localTracks: {},
+    visibleCameraLimit: 16,
+  })
+  let stage: ReturnType<typeof useMeetingStage>
+  const Stage = defineComponent({
+    setup() {
+      stage = useMeetingStage()
+      return () => null
+    },
+  })
+  const app = createApp({
+    components: { Stage },
+    setup() {
+      useStage(snapshot, ref({ user_id: 'local' }), () => detach, shallowRef())
+    },
+    template: '<Stage />',
+  })
+  app.mount(document.createElement('div'))
+  const tile = document.createElement('div')
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'videoWidth', { value: 640 })
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  tile.append(video)
+  document.body.append(tile)
+  try {
+    stage!.video.remote('remote', video)
+    await nextTick()
+    expect(tile.querySelector('canvas')).toBeNull()
+    stage!.video.remote('remote', null)
+    await nextTick()
+    expect(detach).toHaveBeenCalledOnce()
+    expect(tile.querySelector('canvas')).not.toBeNull()
+  } finally {
+    context.mockRestore()
+    tile.remove()
+    app.unmount()
+  }
 })
