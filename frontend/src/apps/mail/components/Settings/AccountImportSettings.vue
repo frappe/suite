@@ -489,8 +489,6 @@ function ownServer() {
   }
 }
 
-/** The sign-in opens in a window of its own, opened before the request so no browser blocks it:
- *  this one stays on the import, and follows it once the person has signed in. */
 async function startSignIn() {
   const opened = window.open('', '_blank')
   try {
