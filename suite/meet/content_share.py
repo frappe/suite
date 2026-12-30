@@ -225,7 +225,11 @@ def keep_alive(meeting_id: str, share: str) -> bool:
 def current(
     meeting_id: str, guest_id: str | None = None, guest_session_token: str | None = None
 ) -> ContentShare | None:
-    """Answer the share on the stage, with its token, to an admitted participant."""
+    """Answer the share on the stage, with its token, to an admitted participant.
+
+    A member not yet granted access is added to its list under the share's lock, so nobody opening it
+    at the same moment is dropped, and nobody is given a role the Sharer has just changed.
+    """
     _redact_guest_proof_from_request()
     if not frappe.db.exists("Meet Room", meeting_id):
         frappe.throw(_("You are not in this meeting"), frappe.PermissionError)
@@ -237,7 +241,6 @@ def current(
         return None
     caller = frappe.session.user
     if caller not in ("Guest", active.sharer, *_granted_users(active)):
-        # another member opening it, or the Sharer changing the role, may be writing the list this read
         active = _active(room.name, lock=True)
         if not active:
             frappe.local.response["data"] = None
