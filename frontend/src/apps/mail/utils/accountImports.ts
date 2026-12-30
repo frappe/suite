@@ -3,6 +3,8 @@ import { translate as __ } from '@/platform/translation'
 
 export type AccountImport = OutputOf<typeof api.mail.accountImports.start>
 type Kind = AccountImport['source']
+type Authentication = AccountImport['authentication']
+type Provider = AccountImport['provider']
 type Result = AccountImport['results'][number]
 type Holder = Extract<Result['type'], 'Mailboxes' | 'Calendars' | 'Address books'>
 type Item = Exclude<Result['type'], Holder>
@@ -90,6 +92,33 @@ export function accountName(
   return accounts?.find((account) => account.id === id)?._name || id
 }
 
+export function signInLabel(authentication: Authentication, provider: Provider) {
+  if (authentication === 'OAuth')
+    return provider === 'Other' ? __('OAuth sign-in') : __('Sign in with {0}', [provider])
+  if (authentication === 'Access Token') return __('Access token')
+  return __('App password')
+}
+
+export function describeSecret(authentication: Authentication, provider: Provider) {
+  if (authentication === 'Access Token')
+    return __(
+      'A token you were given for this account. It stops working when it runs out: a large account may need a new one to carry on.',
+    )
+  if (provider === 'Gmail')
+    return __(
+      'Not your Google password. Turn on 2-Step Verification, then create an app password in your Google Account under Security.',
+    )
+  if (provider === 'iCloud')
+    return __(
+      'Not your Apple Account password. Sign in at account.apple.com, open Sign-In and Security, then App-Specific Passwords.',
+    )
+  if (provider === 'Yahoo')
+    return __(
+      'Not your Yahoo password. Open Account Security in your Yahoo account, then Generate app password.',
+    )
+  return __('A password made for other apps, not the one you sign in with.')
+}
+
 export function importOrigin(row: Pick<AccountImport, 'is_upload' | 'provider' | 'email_address'>) {
   if (row.is_upload) return __('Uploaded file')
   return row.provider === 'Other' ? row.email_address : row.provider
@@ -169,6 +198,17 @@ function progressText(row: AccountImport) {
 }
 
 function refusedText(row: AccountImport) {
+  if (row.authentication === 'OAuth')
+    return __('Couldn’t sign in as {0}. Start a new import and sign in again.', [row.email_address])
+  if (row.authentication === 'Access Token')
+    return __('Couldn’t sign in as {0}. The access token may have run out: enter a new one.', [
+      row.email_address,
+    ])
+  if (row.authentication === 'Service Account')
+    return __(
+      'Couldn’t sign in as {0}. Ask your administrator to check the service account key and import again.',
+      [row.email_address],
+    )
   if (row.source === 'IMAP')
     return __(
       'Couldn’t sign in as {0}. Check the app password, and that IMAP is turned on for the account.',

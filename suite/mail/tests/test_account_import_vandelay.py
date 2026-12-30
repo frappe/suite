@@ -25,12 +25,13 @@ import requests
 from frappe.tests import UnitTestCase
 
 from suite.mail import account_import
-from suite.mail.account_import import archives, disk, egress, sources, vandelay
+from suite.mail.account_import import archives, disk, egress, oauth, sources, vandelay
 
 PROGRAM = b"#!/bin/sh\nexit 0\n"
 STAND_IN = """#!/bin/sh
 printf '%s\\n' "$@" > "$0.command"
 printf '%s\\n' "$VANDELAY_PASSWORD" > "$0.password"
+printf '%s\\n' "$VANDELAY_TOKEN" > "$0.token"
 env | grep -i '_proxy=' | sort > "$0.proxies"
 cat "$0.logged" >&2
 cat "$0.printed"
@@ -153,6 +154,16 @@ class TestVandelay(UnitTestCase):
         self.assertNotIn("app-password", command)
         with open(f"{program}.password") as file:
             self.assertEqual(file.read().strip(), "app-password")
+
+        signed_in = sources.Source("IMAP", "me@example.com", "imap.example.com", 993, authentication="OAuth")
+        vandelay.count(signed_in, "an-access-token", "/srv/archive.sqlite", threads=4, timeout=60)
+
+        with open(f"{program}.command") as file:
+            command = file.read().splitlines()
+        self.assertEqual(command[3:6], ["--auth-bearer", "--auth-user=me@example.com", "--dry-run"])
+        self.assertNotIn("an-access-token", command)
+        with open(f"{program}.token") as token, open(f"{program}.password") as password:
+            self.assertEqual((token.read().strip(), password.read().strip()), ("an-access-token", ""))
 
     def test_an_extracted_upload_is_read_from_its_folder_with_no_sign_in(self) -> None:
         for kind in ("Maildir", "Takeout"):
@@ -371,20 +382,27 @@ class Listener(http.server.ThreadingHTTPServer):
 
 
 class ImapListener(socketserver.ThreadingTCPServer):
-    """An IMAP server on the loopback address that answers every sign-in with ``answer``."""
+    """An IMAP server on the loopback address that answers every sign-in with ``answer``, having
+    said it takes the ``mechanism`` of sign-in. With ``challenge`` it first answers a sign-in with
+    that, as a server does that says why it refuses a token, and waits for the reply."""
 
     daemon_threads = True
 
-    def __init__(self, answer: bytes) -> None:
+    def __init__(self, answer: bytes, mechanism: bytes = b"PLAIN", challenge: bytes = b"") -> None:
+        capability = b"CAPABILITY IMAP4rev1 AUTH=" + mechanism
+
         class Handler(socketserver.StreamRequestHandler):
             def handle(self) -> None:
-                self.wfile.write(b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n")
+                self.wfile.write(b"* OK [" + capability + b"] ready\r\n")
                 while line := self.rfile.readline():
                     tag, _, command = line.partition(b" ")
                     if command.upper().startswith(b"CAPABILITY"):
-                        self.wfile.write(b"* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n" + tag + b" OK done\r\n")
-                    else:
-                        self.wfile.write(tag + b" " + answer + b"\r\n")
+                        self.wfile.write(b"* " + capability + b"\r\n" + tag + b" OK done\r\n")
+                        continue
+                    if challenge and command.upper().startswith(b"AUTHENTICATE"):
+                        self.wfile.write(b"+ " + challenge + b"\r\n")
+                        self.rfile.readline()
+                    self.wfile.write(tag + b" " + answer + b"\r\n")
 
         super().__init__(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -408,17 +426,11 @@ class TestVandelaySignIn(UnitTestCase):
         self.addCleanup(server.shutdown)
         return server.address
 
-    def read(self, kind: str, url: str) -> vandelay.Run:
+    def read(self, kind: str, url: str, sign_in: tuple[str, ...] = ("--auth-basic=me",)) -> vandelay.Run:
         archive = os.path.join(tempfile.mkdtemp(dir=self.directory), "archive.sqlite")
-        arguments = [
-            "import",
-            kind,
-            f"--url={url}",
-            "--auth-basic=me",
-            "--allow-cleartext",
-            "--max-retries=0",
-        ]
-        return vandelay.run_step(arguments, "app-password", archive, 60, threads=4)
+        arguments = ["import", kind, f"--url={url}", *sign_in, "--allow-cleartext", "--max-retries=0"]
+        variable = "VANDELAY_TOKEN" if "--auth-bearer" in sign_in else "VANDELAY_PASSWORD"
+        return vandelay.run_step(arguments, "a-secret", archive, 60, threads=4, variable=variable)
 
     def test_only_a_server_that_refuses_the_sign_in_is_told_from_one_not_reached(self) -> None:
         with socket.create_server(("127.0.0.1", 0)) as closed:
@@ -436,6 +448,25 @@ class TestVandelaySignIn(UnitTestCase):
             with self.subTest(kind=kind, answer=answer):
                 read = self.read(kind, url.format(self.serve(server)))
                 self.assertEqual((read.status, read.is_sign_in_refused), (2, is_refused), read.output)
+
+        token = ("--auth-bearer", "--auth-user=me")
+        master = ("--auth-basic=master", "--auth-as=me")
+        no, busy = b"NO AUTHENTICATE failed.", b"NO [UNAVAILABLE] Try again later"
+        why = b"eyJzdGF0dXMiOiI0MDAifQ=="
+        other_ways = (
+            ("token refused", "imap", imap, ImapListener(no, b"XOAUTH2"), token, True),
+            ("token refused, saying why", "imap", imap, ImapListener(no, b"XOAUTH2", why), token, True),
+            ("token refused as a bearer", "imap", imap, ImapListener(no, b"OAUTHBEARER"), token, True),
+            ("busy", "imap", imap, ImapListener(busy, b"XOAUTH2"), token, False),
+            ("no tokens taken", "imap", imap, ImapListener(no), token, True),
+            ("master refused", "imap", imap, ImapListener(no), master, True),
+            ("401", "caldav", dav, Listener("127.0.0.1", (401, {})), ("--auth-bearer",), True),
+        )
+        for answer, kind, url, server, sign_in, is_refused in other_ways:
+            with self.subTest(kind=kind, answer=answer):
+                read = self.read(kind, url.format(self.serve(server)), sign_in)
+                self.assertEqual((read.status, read.is_sign_in_refused), (2, is_refused), read.output)
+                self.assertNotIn("a-secret", read.output)
         read = self.read("imap", f"imap://127.0.0.1:{closed_port}")
         self.assertEqual((read.status, read.is_sign_in_refused), (2, False), read.output)
 
@@ -472,6 +503,18 @@ class TestEgress(UnitTestCase):
                 client.sendall(b"GET /through HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
                 answer += client.recv(4096)
             return answer
+
+    def test_a_token_address_is_reached_through_the_proxy_and_only_on_the_public_internet(self) -> None:
+        public = self.listen("127.0.0.1")
+        private = self.listen("127.0.0.2")
+
+        grant = {"grant_type": "refresh_token"}
+        with self.assertRaises(requests.exceptions.SSLError):
+            oauth.post(f"https://{public.address}/token", grant)
+        with self.assertRaises(requests.exceptions.ProxyError):
+            oauth.post(f"https://{private.address}/token", grant)
+        self.assertEqual(oauth.post(f"http://{public.address}/token", grant).status_code, 403)
+        self.assertEqual((public.heard, private.heard), ([], []))
 
     def test_only_the_step_the_proxy_runs_for_can_use_it(self) -> None:
         public = self.listen("127.0.0.1")

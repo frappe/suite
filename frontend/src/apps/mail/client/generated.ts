@@ -397,7 +397,8 @@ export type GetAccountImportsOutputAccountImport = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  provider: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  authentication: 'Password' | 'OAuth' | 'Access Token' | 'Service Account'
   email_address: string
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
@@ -426,6 +427,11 @@ export type GetAccountImportsOutputAccountImport = {
   completed_at: string | null
 }
 
+export type GetAccountImportsOutputProviderOption = {
+  provider: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  authentications: Array<'Password' | 'OAuth' | 'Access Token' | 'Service Account'>
+}
+
 export type GetAccountImportsOutputResult = {
   type:
     | 'Mailboxes'
@@ -442,7 +448,8 @@ export type GetAccountImportsOutputResult = {
 
 export type GetAccountImportsOutputSourceOption = {
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  providers: Array<'Gmail' | 'iCloud' | 'Yahoo' | 'Other'>
+  providers: Array<GetAccountImportsOutputProviderOption>
+  authentications: Array<'Password' | 'OAuth' | 'Access Token' | 'Service Account'>
   default_port: number | null
   is_upload: boolean
 }
@@ -452,6 +459,7 @@ export type GetAccountImportsInput = { account: string }
 export type GetAccountImportsOutput = {
   is_available: boolean
   sources: Array<GetAccountImportsOutputSourceOption>
+  redirect_uri: string
   rows: Array<GetAccountImportsOutputAccountImport>
 }
 
@@ -480,7 +488,8 @@ export type GetAccountImportHistoryOutputAccountImport = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  provider: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  authentication: 'Password' | 'OAuth' | 'Access Token' | 'Service Account'
   email_address: string
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
@@ -575,20 +584,23 @@ export type StartAccountImportOutputResult = {
 export type StartAccountImportInput = {
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider?: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  provider?: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
   email_address?: string | null
   password?: string | null
   host?: string | null
   port?: number | null
   url?: string | null
   upload_id?: string | null
+  authentication?: 'Password' | 'OAuth' | 'Access Token' | 'Service Account'
+  act_as?: string | null
 }
 
 export type StartAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  provider: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  authentication: 'Password' | 'OAuth' | 'Access Token' | 'Service Account'
   email_address: string
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
@@ -637,6 +649,45 @@ const operationStartAccountImport: MutationRef<
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
   loadValidators: async () => (await import('./validators')).operationStartAccountImport,
+}
+
+export type BeginAccountImportSignInInput = {
+  account: string
+  source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
+  provider?: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  email_address?: string | null
+  host?: string | null
+  port?: number | null
+  url?: string | null
+  authorization_url?: string | null
+  token_url?: string | null
+  client_id?: string | null
+  client_secret?: string | null
+  scope?: string | null
+}
+
+export type BeginAccountImportSignInOutput = { authorize_url: string }
+
+export type BeginAccountImportSignInError =
+  'BadRequest' | 'PermissionError' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationBeginAccountImportSignIn: MutationRef<
+  BeginAccountImportSignInInput,
+  BeginAccountImportSignInOutput,
+  BeginAccountImportSignInError
+> = {
+  id: 'begin_account_import_sign_in',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'accountImports.signIn',
+  method: 'POST',
+  path: 'account-imports/sign-in',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationBeginAccountImportSignIn,
 }
 
 export type OpenAccountImportUploadInput = { filename: string; size: number }
@@ -716,7 +767,8 @@ export type ResumeAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  provider: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  authentication: 'Password' | 'OAuth' | 'Access Token' | 'Service Account'
   email_address: string
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
@@ -787,7 +839,8 @@ export type CancelAccountImportOutput = {
   name: string
   account: string
   source: 'IMAP' | 'CalDAV' | 'CardDAV' | 'ManageSieve' | 'Maildir' | 'Takeout'
-  provider: 'Gmail' | 'iCloud' | 'Yahoo' | 'Other'
+  provider: 'Gmail' | 'Outlook' | 'iCloud' | 'Yahoo' | 'Other'
+  authentication: 'Password' | 'OAuth' | 'Access Token' | 'Service Account'
   email_address: string
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Cancelled'
   stage: ('Reading' | 'Copying') | ''
@@ -8582,6 +8635,7 @@ export const api = {
     list: operationGetAccountImports,
     history: operationGetAccountImportHistory,
     start: operationStartAccountImport,
+    signIn: operationBeginAccountImportSignIn,
     uploads: {
       create: operationOpenAccountImportUpload,
       chunk: operationUploadAccountImportChunk,

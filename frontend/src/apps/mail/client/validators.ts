@@ -45,6 +45,8 @@ import type {
   AllowScreeningSendersOutput,
   AttachDriveFilesInput,
   AttachDriveFilesOutput,
+  BeginAccountImportSignInInput,
+  BeginAccountImportSignInOutput,
   BlockSendersInput,
   BlockSendersOutput,
   BookInput,
@@ -981,8 +983,13 @@ export const operationGetAccountImports: Validators<
                 type: 'string',
               },
               provider: {
-                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+                enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
                 title: 'Provider',
+                type: 'string',
+              },
+              authentication: {
+                enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+                title: 'Authentication',
                 type: 'string',
               },
               email_address: { title: 'Email Address', type: 'string' },
@@ -1040,6 +1047,7 @@ export const operationGetAccountImports: Validators<
               'account',
               'source',
               'provider',
+              'authentication',
               'email_address',
               'status',
               'stage',
@@ -1057,6 +1065,28 @@ export const operationGetAccountImports: Validators<
               'completed_at',
             ],
             title: 'AccountImport',
+            type: 'object',
+          },
+          ProviderOption: {
+            description:
+              'A provider Suite knows the server of, and the ways a person can sign in there now.',
+            properties: {
+              provider: {
+                enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
+                title: 'Provider',
+                type: 'string',
+              },
+              authentications: {
+                items: {
+                  enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+                  type: 'string',
+                },
+                title: 'Authentications',
+                type: 'array',
+              },
+            },
+            required: ['provider', 'authentications'],
+            title: 'ProviderOption',
             type: 'object',
           },
           Result: {
@@ -1086,7 +1116,7 @@ export const operationGetAccountImports: Validators<
           },
           SourceOption: {
             description:
-              "One kind of source as a person chooses it: the providers Suite knows the server of, the\nport a server of one's own takes unless told otherwise, and whether it is an upload.",
+              "One kind of source as a person chooses it: the providers Suite knows the server of, the\nways to sign in to a server of one's own, the port it takes unless told otherwise, and\nwhether it is an upload.",
             properties: {
               source: {
                 enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
@@ -1094,8 +1124,16 @@ export const operationGetAccountImports: Validators<
                 type: 'string',
               },
               providers: {
-                items: { enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'], type: 'string' },
+                items: { $ref: '#/$defs/ProviderOption' },
                 title: 'Providers',
+                type: 'array',
+              },
+              authentications: {
+                items: {
+                  enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+                  type: 'string',
+                },
+                title: 'Authentications',
                 type: 'array',
               },
               default_port: {
@@ -1104,7 +1142,7 @@ export const operationGetAccountImports: Validators<
               },
               is_upload: { title: 'Is Upload', type: 'boolean' },
             },
-            required: ['source', 'providers', 'default_port', 'is_upload'],
+            required: ['source', 'providers', 'authentications', 'default_port', 'is_upload'],
             title: 'SourceOption',
             type: 'object',
           },
@@ -1112,9 +1150,10 @@ export const operationGetAccountImports: Validators<
         properties: {
           is_available: { title: 'Is Available', type: 'boolean' },
           sources: { items: { $ref: '#/$defs/SourceOption' }, title: 'Sources', type: 'array' },
+          redirect_uri: { title: 'Redirect Uri', type: 'string' },
           rows: { items: { $ref: '#/$defs/AccountImport' }, title: 'Rows', type: 'array' },
         },
-        required: ['is_available', 'sources', 'rows'],
+        required: ['is_available', 'sources', 'redirect_uri', 'rows'],
         title: 'AccountImports',
         type: 'object',
       },
@@ -1168,8 +1207,13 @@ export const operationGetAccountImportHistory: Validators<
                 type: 'string',
               },
               provider: {
-                enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+                enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
                 title: 'Provider',
+                type: 'string',
+              },
+              authentication: {
+                enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+                title: 'Authentication',
                 type: 'string',
               },
               email_address: { title: 'Email Address', type: 'string' },
@@ -1227,6 +1271,7 @@ export const operationGetAccountImportHistory: Validators<
               'account',
               'source',
               'provider',
+              'authentication',
               'email_address',
               'status',
               'stage',
@@ -1302,7 +1347,7 @@ export const operationStartAccountImport: Validators<
             type: 'string',
           },
           provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
             title: 'Provider',
             type: 'string',
           },
@@ -1312,6 +1357,12 @@ export const operationStartAccountImport: Validators<
           port: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Port' },
           url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
           upload_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Upload Id' },
+          authentication: {
+            enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+            title: 'Authentication',
+            type: 'string',
+          },
+          act_as: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Act As' },
         },
         required: ['account', 'source'],
         additionalProperties: false,
@@ -1360,8 +1411,13 @@ export const operationStartAccountImport: Validators<
             type: 'string',
           },
           provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
             title: 'Provider',
+            type: 'string',
+          },
+          authentication: {
+            enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+            title: 'Authentication',
             type: 'string',
           },
           email_address: { title: 'Email Address', type: 'string' },
@@ -1413,6 +1469,7 @@ export const operationStartAccountImport: Validators<
           'account',
           'source',
           'provider',
+          'authentication',
           'email_address',
           'status',
           'stage',
@@ -1433,6 +1490,63 @@ export const operationStartAccountImport: Validators<
         type: 'object',
       },
       'start_account_import output',
+    )
+  },
+}
+
+export const operationBeginAccountImportSignIn: Validators<
+  BeginAccountImportSignInInput,
+  BeginAccountImportSignInOutput
+> = {
+  validateInput(value: unknown): asserts value is BeginAccountImportSignInInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          source: {
+            enum: ['IMAP', 'CalDAV', 'CardDAV', 'ManageSieve', 'Maildir', 'Takeout'],
+            title: 'Source',
+            type: 'string',
+          },
+          provider: {
+            enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
+            title: 'Provider',
+            type: 'string',
+          },
+          email_address: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Email Address' },
+          host: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host' },
+          port: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Port' },
+          url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
+          authorization_url: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            title: 'Authorization Url',
+          },
+          token_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Token Url' },
+          client_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Client Id' },
+          client_secret: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Client Secret' },
+          scope: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Scope' },
+        },
+        required: ['account', 'source'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'begin_account_import_sign_in input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BeginAccountImportSignInOutput {
+    assertSchema(
+      value,
+      {
+        description:
+          'Where to send a person to sign in at the source of the import they asked for.',
+        properties: { authorize_url: { title: 'Authorize Url', type: 'string' } },
+        required: ['authorize_url'],
+        title: 'SignIn',
+        type: 'object',
+      },
+      'begin_account_import_sign_in output',
     )
   },
 }
@@ -1574,8 +1688,13 @@ export const operationResumeAccountImport: Validators<
             type: 'string',
           },
           provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
             title: 'Provider',
+            type: 'string',
+          },
+          authentication: {
+            enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+            title: 'Authentication',
             type: 'string',
           },
           email_address: { title: 'Email Address', type: 'string' },
@@ -1627,6 +1746,7 @@ export const operationResumeAccountImport: Validators<
           'account',
           'source',
           'provider',
+          'authentication',
           'email_address',
           'status',
           'stage',
@@ -1708,8 +1828,13 @@ export const operationCancelAccountImport: Validators<
             type: 'string',
           },
           provider: {
-            enum: ['Gmail', 'iCloud', 'Yahoo', 'Other'],
+            enum: ['Gmail', 'Outlook', 'iCloud', 'Yahoo', 'Other'],
             title: 'Provider',
+            type: 'string',
+          },
+          authentication: {
+            enum: ['Password', 'OAuth', 'Access Token', 'Service Account'],
+            title: 'Authentication',
             type: 'string',
           },
           email_address: { title: 'Email Address', type: 'string' },
@@ -1761,6 +1886,7 @@ export const operationCancelAccountImport: Validators<
           'account',
           'source',
           'provider',
+          'authentication',
           'email_address',
           'status',
           'stage',

@@ -989,11 +989,22 @@
               "provider": {
                 "enum": [
                   "Gmail",
+                  "Outlook",
                   "iCloud",
                   "Yahoo",
                   "Other"
                 ],
                 "title": "Provider",
+                "type": "string"
+              },
+              "authentication": {
+                "enum": [
+                  "Password",
+                  "OAuth",
+                  "Access Token",
+                  "Service Account"
+                ],
+                "title": "Authentication",
                 "type": "string"
               },
               "email_address": {
@@ -1116,6 +1127,7 @@
               "account",
               "source",
               "provider",
+              "authentication",
               "email_address",
               "status",
               "stage",
@@ -1133,6 +1145,41 @@
               "completed_at"
             ],
             "title": "AccountImport",
+            "type": "object"
+          },
+          "ProviderOption": {
+            "description": "A provider Suite knows the server of, and the ways a person can sign in there now.",
+            "properties": {
+              "provider": {
+                "enum": [
+                  "Gmail",
+                  "Outlook",
+                  "iCloud",
+                  "Yahoo",
+                  "Other"
+                ],
+                "title": "Provider",
+                "type": "string"
+              },
+              "authentications": {
+                "items": {
+                  "enum": [
+                    "Password",
+                    "OAuth",
+                    "Access Token",
+                    "Service Account"
+                  ],
+                  "type": "string"
+                },
+                "title": "Authentications",
+                "type": "array"
+              }
+            },
+            "required": [
+              "provider",
+              "authentications"
+            ],
+            "title": "ProviderOption",
             "type": "object"
           },
           "Result": {
@@ -1174,7 +1221,7 @@
             "type": "object"
           },
           "SourceOption": {
-            "description": "One kind of source as a person chooses it: the providers Suite knows the server of, the\nport a server of one's own takes unless told otherwise, and whether it is an upload.",
+            "description": "One kind of source as a person chooses it: the providers Suite knows the server of, the\nways to sign in to a server of one's own, the port it takes unless told otherwise, and\nwhether it is an upload.",
             "properties": {
               "source": {
                 "enum": [
@@ -1190,15 +1237,22 @@
               },
               "providers": {
                 "items": {
+                  "$ref": "#/$defs/ProviderOption"
+                },
+                "title": "Providers",
+                "type": "array"
+              },
+              "authentications": {
+                "items": {
                   "enum": [
-                    "Gmail",
-                    "iCloud",
-                    "Yahoo",
-                    "Other"
+                    "Password",
+                    "OAuth",
+                    "Access Token",
+                    "Service Account"
                   ],
                   "type": "string"
                 },
-                "title": "Providers",
+                "title": "Authentications",
                 "type": "array"
               },
               "default_port": {
@@ -1220,6 +1274,7 @@
             "required": [
               "source",
               "providers",
+              "authentications",
               "default_port",
               "is_upload"
             ],
@@ -1239,6 +1294,10 @@
             "title": "Sources",
             "type": "array"
           },
+          "redirect_uri": {
+            "title": "Redirect Uri",
+            "type": "string"
+          },
           "rows": {
             "items": {
               "$ref": "#/$defs/AccountImport"
@@ -1250,6 +1309,7 @@
         "required": [
           "is_available",
           "sources",
+          "redirect_uri",
           "rows"
         ],
         "title": "AccountImports",
@@ -1341,11 +1401,22 @@
               "provider": {
                 "enum": [
                   "Gmail",
+                  "Outlook",
                   "iCloud",
                   "Yahoo",
                   "Other"
                 ],
                 "title": "Provider",
+                "type": "string"
+              },
+              "authentication": {
+                "enum": [
+                  "Password",
+                  "OAuth",
+                  "Access Token",
+                  "Service Account"
+                ],
+                "title": "Authentication",
                 "type": "string"
               },
               "email_address": {
@@ -1468,6 +1539,7 @@
               "account",
               "source",
               "provider",
+              "authentication",
               "email_address",
               "status",
               "stage",
@@ -1585,6 +1657,7 @@
           "provider": {
             "enum": [
               "Gmail",
+              "Outlook",
               "iCloud",
               "Yahoo",
               "Other"
@@ -1657,6 +1730,27 @@
               }
             ],
             "title": "Upload Id"
+          },
+          "authentication": {
+            "enum": [
+              "Password",
+              "OAuth",
+              "Access Token",
+              "Service Account"
+            ],
+            "title": "Authentication",
+            "type": "string"
+          },
+          "act_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Act As"
           }
         },
         "required": [
@@ -1731,11 +1825,22 @@
           "provider": {
             "enum": [
               "Gmail",
+              "Outlook",
               "iCloud",
               "Yahoo",
               "Other"
             ],
             "title": "Provider",
+            "type": "string"
+          },
+          "authentication": {
+            "enum": [
+              "Password",
+              "OAuth",
+              "Access Token",
+              "Service Account"
+            ],
+            "title": "Authentication",
             "type": "string"
           },
           "email_address": {
@@ -1858,6 +1963,7 @@
           "account",
           "source",
           "provider",
+          "authentication",
           "email_address",
           "status",
           "stage",
@@ -1875,6 +1981,177 @@
           "completed_at"
         ],
         "title": "AccountImport",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "begin_account_import_sign_in",
+      "kind": "mutation",
+      "publicName": "accountImports.signIn",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "account-imports/sign-in",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "IMAP",
+              "CalDAV",
+              "CardDAV",
+              "ManageSieve",
+              "Maildir",
+              "Takeout"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "Gmail",
+              "Outlook",
+              "iCloud",
+              "Yahoo",
+              "Other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "email_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Address"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "authorization_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization Url"
+          },
+          "token_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Url"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "account",
+          "source"
+        ],
+        "title": "SignInInput",
+        "type": "object"
+      },
+      "output": {
+        "description": "Where to send a person to sign in at the source of the import they asked for.",
+        "properties": {
+          "authorize_url": {
+            "title": "Authorize Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorize_url"
+        ],
+        "title": "SignIn",
         "type": "object"
       },
       "errors": [
@@ -2095,11 +2372,22 @@
           "provider": {
             "enum": [
               "Gmail",
+              "Outlook",
               "iCloud",
               "Yahoo",
               "Other"
             ],
             "title": "Provider",
+            "type": "string"
+          },
+          "authentication": {
+            "enum": [
+              "Password",
+              "OAuth",
+              "Access Token",
+              "Service Account"
+            ],
+            "title": "Authentication",
             "type": "string"
           },
           "email_address": {
@@ -2222,6 +2510,7 @@
           "account",
           "source",
           "provider",
+          "authentication",
           "email_address",
           "status",
           "stage",
@@ -2335,11 +2624,22 @@
           "provider": {
             "enum": [
               "Gmail",
+              "Outlook",
               "iCloud",
               "Yahoo",
               "Other"
             ],
             "title": "Provider",
+            "type": "string"
+          },
+          "authentication": {
+            "enum": [
+              "Password",
+              "OAuth",
+              "Access Token",
+              "Service Account"
+            ],
+            "title": "Authentication",
             "type": "string"
           },
           "email_address": {
@@ -2462,6 +2762,7 @@
           "account",
           "source",
           "provider",
+          "authentication",
           "email_address",
           "status",
           "stage",

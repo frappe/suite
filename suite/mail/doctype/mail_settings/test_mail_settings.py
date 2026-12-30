@@ -39,6 +39,24 @@ class IntegrationTestMailSettings(IntegrationTestCase):
                 with self.assertRaisesRegex(frappe.ValidationError, f"{label} must be at least 1"):
                     settings.save()
 
+    def test_an_oauth_client_saved_on_a_site_with_no_https_address_says_so(self):
+        """Providers send people back to the site's address from its config, and take only https."""
+
+        callback = "/api/method/suite.mail.http.account_imports.finish_account_import_sign_in"
+        self.addCleanup(frappe.clear_document_cache, "Mail Settings")
+        for address, is_warned in (
+            ("http://suite.example.test", True),
+            ("https://suite.example.test", False),
+        ):
+            with self.subTest(address=address), patch.dict(frappe.local.conf, {"host_name": address}):
+                settings = frappe.get_doc("Mail Settings")
+                settings.set("account_import_oauth_clients", [{"provider": "Gmail", "client_id": "a-client"}])
+                frappe.clear_messages()
+                settings.save()
+                said = " ".join(message["message"] for message in frappe.get_message_log())
+                self.assertEqual(f"{address}{callback}" in said, is_warned, said)
+                frappe.db.rollback()
+
     def test_turning_classification_on_or_off_rebuilds_every_automation_script(self):
         """The automation Sieve script marks mail with its category only while mail is classified,
         and each account keeps its stored script until something rebuilds it."""

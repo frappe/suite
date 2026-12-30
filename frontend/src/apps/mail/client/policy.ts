@@ -208,6 +208,7 @@ export const registration: OwnerRegistration = {
         effects: { invalidates: ['mail.get_own_credentials', 'mail.get_member_credentials'] },
       }
     if (reference.publicName?.startsWith('accountImports.uploads.')) return { effects: 'none' }
+    if (reference.publicName === 'accountImports.signIn') return { effects: 'none' }
     if (reference.kind === 'mutation' && reference.publicName?.startsWith('accountImports.'))
       return {
         effects: {

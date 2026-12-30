@@ -58,6 +58,7 @@ ACCOUNT_IMPORT_RATE_LIMITS = [
     for handler, limit in (
         ("start_account_import", 10),
         ("resume_account_import", 10),
+        ("begin_account_import_sign_in", 10),
         ("open_account_import_upload", 20),
         ("upload_account_import_chunk", 2000),
     )

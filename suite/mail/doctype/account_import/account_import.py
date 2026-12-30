@@ -25,6 +25,11 @@ class AccountImport(Document):
         from suite.mail.doctype.account_import_result.account_import_result import AccountImportResult
 
         account: DF.Link
+        act_as: DF.Data | None
+        authentication: DF.Literal["Password", "OAuth", "Access Token", "Service Account"]
+        authorization_url: DF.Data | None
+        client_id: DF.Data | None
+        client_secret: DF.Password | None
         completed_at: DF.Datetime | None
         email_address: DF.Data | None
         estimated_end: DF.Datetime | None
@@ -49,14 +54,16 @@ class AccountImport(Document):
         password: DF.Password | None
         port: DF.Int
         progress: DF.Percent
-        provider: DF.Literal["Gmail", "iCloud", "Yahoo", "Other"]
+        provider: DF.Literal["Gmail", "Outlook", "iCloud", "Yahoo", "Other"]
         results: DF.Table[AccountImportResult]
         retries: DF.Int
+        scope: DF.Data | None
         source: DF.Literal["IMAP", "CalDAV", "CardDAV", "ManageSieve", "Maildir", "Takeout"]
         stage: DF.Literal["", "Reading", "Copying"]
         started_at: DF.Datetime | None
         status: DF.Literal["Queued", "In Progress", "Completed", "Failed", "Cancelled"]
         title: DF.Data | None
+        token_url: DF.Data | None
         url: DF.Data | None
         user: DF.Link
     # end: auto-generated types
