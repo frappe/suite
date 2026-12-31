@@ -11,6 +11,7 @@ const openInNewTab = (url: string) => window.open(url, '_blank', 'noopener,noref
 export function useFirstTimeSenders(
   account: () => string,
   messages: () => Mail[],
+  toldOnOpening: () => readonly string[] | undefined,
   isWaiting: (mail: Mail) => boolean,
   isAccepted: (mail: Mail) => boolean,
 ) {
@@ -29,7 +30,9 @@ export function useFirstTimeSenders(
   )
 
   const isFirstTime = (mail: Mail) =>
-    marked.value.has(keyOf(mail.id)) && !mail.dsn_blob_id && !isAccepted(mail)
+    (marked.value.has(keyOf(mail.id)) || !!toldOnOpening()?.includes(mail.id)) &&
+    !mail.dsn_blob_id &&
+    !isAccepted(mail)
   const asksBeforeLinks = (mail: Mail) => isFirstTime(mail) && isWaiting(mail)
 
   const agreed = new Set<string>()

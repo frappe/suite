@@ -5723,6 +5723,7 @@
           "subject": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "acting": {"anyOf": [{"$ref": "#/$defs/Acting"}, {"type": "null"}]},
           "index": {"items": {"$ref": "#/$defs/IndexEntry"}, "type": "array"},
+          "first_time": {"items": {"type": "string"}, "type": "array"},
           "messages": {"items": {"$ref": "#/$defs/MessageContent"}, "type": "array"}
         },
         "required": ["thread_id", "subject", "index", "messages"],

@@ -1532,6 +1532,7 @@ const filterRelevantMails = (mail: Mail) => {
 const { isFirstTime, asksBeforeLinks, openLink } = useFirstTimeSenders(
   () => scopeAccountId.value,
   () => thread.value,
+  () => latest.value?.first_time,
   (mail) => isWaiting(mail),
   (mail) => isAccepted(mail),
 )

@@ -22,12 +22,17 @@ const open = vi.fn()
 let scope: EffectScope
 const setUp = (
   thread: Mail[],
-  { waiting = true, accepted = false }: { waiting?: boolean; accepted?: boolean } = {},
+  {
+    waiting = true,
+    accepted = false,
+    told,
+  }: { waiting?: boolean; accepted?: boolean; told?: string[] } = {},
 ) =>
   scope.run(() =>
     useFirstTimeSenders(
       () => 'acc',
       () => thread,
+      () => told,
       () => waiting,
       () => accepted,
     ),
@@ -102,4 +107,11 @@ it('asks before links only while the question about the sender waits, and before
   await accepted.openLink(stranger, 'https://fox.example/leave', block)
   expect(open).toHaveBeenCalledTimes(2)
   expect(confirm).toHaveBeenCalledOnce()
+})
+
+it('knows a first-time sender from the opened conversation, before the separate answer is in', () => {
+  const stranger = mail('a', 'ann@fox.example')
+  const known = mail('b', 'omar@known.example')
+  const { isFirstTime } = setUp([stranger, known], { told: ['a'] })
+  expect([stranger, known].filter(isFirstTime)).toEqual([stranger])
 })

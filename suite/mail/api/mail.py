@@ -1391,6 +1391,14 @@ def relevant_in_view(
     return [m for m in messages if not is_in(m, trash) and not m.get("junk")]
 
 
+def _waiting_first_time_ids(account: str, index: list[dict]) -> list[str]:
+    """Which messages of an opened conversation wait in the Screener and are from a first-time sender,
+    so that the Screener's question is whole from the start. Any other conversation costs no request."""
+
+    waiting = [entry["id"] for entry in index if entry["unscreened"]]
+    return first_time_ids(account, waiting[-conversations.READ_LIMIT :]) if waiting else []
+
+
 def index_entry(message: dict, inbox: str | None = None) -> dict:
     """A message of a conversation as the view's index lists it, every copy of it beside it."""
 
@@ -1481,6 +1489,7 @@ def open_conversation(
         "subject": written_messages(skeletons)[0]["subject"],
         "acting": conversation_actions.acting(account, [thread_id]).get(thread_id),
         "index": index,
+        "first_time": _waiting_first_time_ids(account, index),
         "messages": read_contents(account, conversations.open_ids(index, match))
         if cint(contents) or str(contents).lower() == "true"
         else [],

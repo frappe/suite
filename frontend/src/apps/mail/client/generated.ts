@@ -2502,6 +2502,7 @@ export type OpenConversationOutput = {
   subject: string | null
   acting?: Acting | null
   index: Array<IndexEntry>
+  first_time?: Array<string>
   messages: Array<MessageContent>
 }
 

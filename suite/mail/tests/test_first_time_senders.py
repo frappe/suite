@@ -8,7 +8,7 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from suite.mail import first_time_senders
-from suite.mail.api.mail import get_first_time_sender_mail
+from suite.mail.api.mail import get_first_time_sender_mail, open_conversation
 from suite.mail.jmap import account_view
 from suite.mail.tests.fake_mail_server import ACCOUNT, USER, FakeEmail, FakeMailServer, minutes_after
 from suite.mail.tests.test_large_conversations import clear_store
@@ -73,6 +73,16 @@ class TestFirstTimeSenders(UnitTestCase):
                 happens()
                 self.add("new", 60)
                 self.assertEqual(get_first_time_sender_mail(ACCOUNT, ["new"]), ["new"] if first_time else [])
+
+    def test_opening_a_conversation_tells_only_of_mail_that_waits_in_the_screener(self):
+        for waits in (True, False):
+            with self.subTest(waits=waits):
+                self.server.emails.clear()
+                clear_store()
+                self.add("new", 60)
+                self.server.emails["new"].keywords["unscreened"] = waits
+                opened = open_conversation(ACCOUNT, "t-new", view="inbox")
+                self.assertEqual(opened["first_time"], ["new"] if waits else [])
 
     def test_your_own_mail_is_never_from_a_first_time_sender(self):
         self.assertEqual(get_first_time_sender_mail(ACCOUNT, [self.add("mine", 1, USER.upper())]), [])
