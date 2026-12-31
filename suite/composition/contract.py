@@ -72,8 +72,8 @@ def export(registration: HttpOwner) -> dict:
             operation_ids.add(operation_id)
             answers_bytes = route.response_bytes or (route.stream and route.method == "GET")
             query_schema, body_schema, output_schema = (
-                _schema(route.query, definitions),
-                _schema(body, definitions),
+                _input_schema(route.query, definitions),
+                _input_schema(body, definitions),
                 None if answers_bytes else _schema(output, definitions),
             )
             _check_page(route, query_schema, body_schema, output_schema)
@@ -139,6 +139,14 @@ def _schema(annotation, definitions: dict[str, dict]) -> dict | None:
     for name, definition in schema.pop("$defs", {}).items():
         if definitions.setdefault(name, definition) != definition:
             raise ValueError(f"Two different types are named {name}; rename one")
+    return schema
+
+
+def _input_schema(annotation, definitions: dict[str, dict]) -> dict | None:
+    """Export a query or body, whose fields the client joins with the path's into one flat input."""
+    schema = _schema(annotation, definitions)
+    if schema and (schema.get("type") != "object" or schema.get("additionalProperties")):
+        raise ValueError(f"A query or body must list its fields: {annotation}")
     return schema
 
 

@@ -11,6 +11,7 @@ import type { Schema } from './schema'
 
 export interface ContractOperation {
   id: string
+  method: HttpMethod
   path: string
   query?: Schema
   body?: Schema
@@ -34,7 +35,7 @@ export function pathParamsOf(path: string): string[] {
 }
 
 export function sendsBytes(operation: ContractOperation): boolean {
-  return operation.stream === true && !operation.bytes
+  return operation.stream === true && operation.method !== 'GET'
 }
 
 export function inputSchemaOf(operation: ContractOperation): Schema {

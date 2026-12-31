@@ -7,7 +7,9 @@ import { useSession } from '@/platform/session'
 import type { CalendarEvent } from './events'
 import { validatorsOf } from './validators'
 
-const validateEvents: (value: unknown) => void = validatorsOf('events_get').validateOutput
+const validateEvents: (value: unknown) => void = validatorsOf(
+  api.calendar.events.list.id,
+).validateOutput
 
 interface Snapshot {
   user: string

@@ -103,7 +103,10 @@ function typeOf(schema) {
   if (schema.type === 'array') return `Array<${typeOf(schema.items ?? {})}>`
   if (schema.type === 'object') return objectType(schema)
   if (schema.type === 'integer') return 'number'
-  return schema.type ?? 'unknown'
+  if (schema.type) return schema.type
+  if (Object.keys(schema).length)
+    throw new Error(`Cannot write a type for ${JSON.stringify(schema)}`)
+  return 'unknown'
 }
 
 function objectType({ properties = {}, required = [], additionalProperties }) {

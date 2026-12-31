@@ -131,6 +131,26 @@ class TestContract(UnitTestCase):
                         export(owner)["$defs"]["Shape"]["properties"], {"name": {"type": "string"}}
                     )
 
+    def test_a_field_named_like_a_schema_keyword_is_kept(self):
+        class Answer(TypedDict):
+            title: str
+            description: str
+            default: bool
+
+        owner = replace(framework.HTTP, routes=(replace(framework.HTTP.routes[0], output=Answer),))
+        self.assertEqual(
+            export(owner)["operations"][0]["output"]["properties"],
+            {"title": {"type": "string"}, "description": {"type": "string"}, "default": {"type": "boolean"}},
+        )
+
+    def test_refuses_an_input_whose_fields_it_cannot_list(self):
+        route = next(route for route in framework.HTTP.routes if route.handler == "node_get")
+        for query in (dict[str, int], list[str]):
+            with self.subTest(query=query):
+                owner = replace(framework.HTTP, routes=(replace(route, query=query),))
+                with self.assertRaisesRegex(ValueError, "must list its fields"):
+                    export(owner)
+
     def test_refuses_incomplete_and_conflicting_references(self):
         node = next(route for route in framework.HTTP.routes if route.handler == "node_get")
         page = next(route for route in framework.HTTP.routes if route.handler == "node_children")
