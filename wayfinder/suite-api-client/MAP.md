@@ -29,7 +29,7 @@ and migration gates are settled. Another session can implement from the recorded
   Use Wayfinder, grilling, and domain-modeling for decisions. Use research for external facts,
   prototype for caller examples, and technical-writing for records.
 - Existing guidance is an input, not an automatic decision for this redesign:
-  [Server-state client guideline](../unified-frontend/references/server-state-client.md)
+  Server-state client guideline (in git history at `b1c0407c2`)
   and Shell and platform interface.
   That guideline uses descriptors, places effects outside Python, and specifies non-throwing
   request results. Record any replacement rule here before updating its implementation.
@@ -67,12 +67,12 @@ and migration gates are settled. Another session can implement from the recorded
   defines the next implementation effort and its verification gates.
 - Faris requested a spec and implementation plan through a GPT-6 Sol subagent.
   The [specification](suite-api-client-spec.md) consolidates the target caller contract.
-  The [implementation plan](suite-api-client-plan.md) defines stages, file ownership, and checks.
+  The implementation plan (in git history at `b1c0407c2`) defines stages, file ownership, and checks.
   Tickets retain decision rationale. Implementation defaults in the spec are identified explicitly.
 
 ## Decisions so far
 
-- Convex client guarantees we can adopt: [research note](references/convex-client-guarantees.md) recorded. No client policy selected.
+- Convex client guarantees we can adopt: research note (in git history at `b1c0407c2`) recorded. No client policy selected.
 - Operation kinds and generated references — explicit backend kinds and generated contracts, with client-owned policies attached once.
 - Suite API catalog and product ownership — one namespaced catalog, lightweight owner API entries, and resource-oriented names.
 - Reactive and imperative call semantics — awaited failures reject, one-shot reads fetch by default, and both forms share policies.

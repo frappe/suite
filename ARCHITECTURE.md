@@ -4,8 +4,6 @@ Status: Accepted for the Drive rewrite on 2026-09-05
 Scope: Python modules, Frappe integration, frontend modules, tests, and ownership  
 Behavior source of truth:
 [`wayfinder/drive-layer-spec/drive-layer-spec.md`](wayfinder/drive-layer-spec/drive-layer-spec.md)  
-Implementation plan:
-[`wayfinder/drive-layer-spec/drive-layer-plan.md`](wayfinder/drive-layer-spec/drive-layer-plan.md)
 
 ## Architecture in one sentence
 
