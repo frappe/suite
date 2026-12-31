@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import frappe
 from frappe.core.doctype.user.user import User
+from frappe.model.base_document import get_controller
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import check_password
@@ -152,6 +153,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         frappe.db.after_commit.reset()
         frappe.set_user("Administrator")
         self.provider = Provider()
+        get_controller("Suite Settings")
         for target in (
             "suite.mail.directory.get_client",
             "suite.mail.api.admin.get_client",

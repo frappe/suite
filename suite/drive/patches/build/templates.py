@@ -68,10 +68,6 @@ WRITER_FIELDS = (
 )
 
 
-class BuildTemplateError(RuntimeError):
-    """A template target collision prevents exact conversion."""
-
-
 class Place(NamedTuple):
     """Where a template node sits: parent folder, root, and canonical path."""
 

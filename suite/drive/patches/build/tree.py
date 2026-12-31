@@ -55,7 +55,6 @@ URL_CAPACITY = 500
 CONTAINER_KINDS = ("root", "folder", "document")
 
 DOCUMENT_DOCTYPES = ("Writer Document", "Presentation", "Sheet")
-ATTACHMENT_DOCTYPE = "File"
 
 PARENT_CHUNK = 200
 
