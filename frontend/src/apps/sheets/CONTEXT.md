@@ -2,11 +2,11 @@
 
 Terms used across the Sheets codebase. How they fit together is in
 [ADR 0002](../../../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its
-design, [ADR 0005](../../../../docs/adr/0005-design-server-sync.md).
+design, [ADR 0006](../../../../docs/adr/0006-design-server-sync.md).
 
 Where the other Sheets docs are:
 
-- Decisions: `docs/adr/` (0001 engine, 0002 and 0005 server sync, 0004 agents).
+- Decisions: `docs/adr/` (0001 engine, 0002 and 0006 server sync, 0004 agents).
 - Specs of behaviour: `specs/sheets/` (001 calculation core and 004 the grid are
   current; 002 and 003 are superseded).
 - For AI agents that use Sheets: `skills/suite-sheets/`, which tests read.

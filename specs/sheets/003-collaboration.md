@@ -1,12 +1,12 @@
 # Sheets: editing together
 
-Status: superseded by [ADR 0002](../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0005](../../docs/adr/0005-design-server-sync.md). Read those for how people edit together today. The sections below "Historical design" are the designs from before that: a command sequencer that was never built, and Yjs, which Sheets no longer uses. They do not describe the code.
+Status: superseded by [ADR 0002](../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0006](../../docs/adr/0006-design-server-sync.md). Read those for how people edit together today. The sections below "Historical design" are the designs from before that: a command sequencer that was never built, and Yjs, which Sheets no longer uses. They do not describe the code.
 
 ## How editing together works today
 
 - **The server puts every change in one order.** A change is one user action. The server gives it the next rev and sends it to everyone who has the sheet open. Every browser applies the changes in rev order with the same IronCalc build (`APPLY_VERSION` in `suite/sheets/sync/upgrades.py` and `frontend/src/apps/sheets/sync/version.ts`).
-- **The server never calculates.** It checks ids and labels. When a change would land in the wrong place, it sends the change back, and the browser adjusts it and sends it again (ADR 0005, "What the server checks" and "After a refusal"). Code: `suite/sheets/sync/saves.py`, `suite/sheets/sync/changes.py`, `frontend/src/apps/sheets/sync/session/`.
-- **A cell, a row, a column and a tab have permanent ids,** `<browser number>.<counter>`. Inserting a row above a cell leaves the cell's identity intact (ADR 0005, "Ids").
+- **The server never calculates.** It checks ids and labels. When a change would land in the wrong place, it sends the change back, and the browser adjusts it and sends it again (ADR 0006, "What the server checks" and "After a refusal"). Code: `suite/sheets/sync/saves.py`, `suite/sheets/sync/changes.py`, `frontend/src/apps/sheets/sync/session/`.
+- **A cell, a row, a column and a tab have permanent ids,** `<browser number>.<counter>`. Inserting a row above a cell leaves the cell's identity intact (ADR 0006, "Ids").
 - **When two people edit the same cell at once,** the later edit is skipped and its author gets a notice. Formats and sizes always apply, and the last one stays.
 - **Live updates and presence** use the content layer's rooms and socket code (`frontend/src/apps/sheets/sync/editor/presence.ts`, `sync/session/`). Access is Drive's.
 - **Undo** is a change too, per person and per tab.

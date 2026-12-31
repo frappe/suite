@@ -1,11 +1,11 @@
 # Sheets: when a sheet is saved
 
-Status: superseded by [ADR 0002](../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0005](../../docs/adr/0005-design-server-sync.md). Read those for how a sheet is saved today. The text below is the design from before server sync. It is kept as history and does not describe the code.
+Status: superseded by [ADR 0002](../../docs/adr/0002-server-sync-ironcalc-on-server.md) and its design, [ADR 0006](../../docs/adr/0006-design-server-sync.md). Read those for how a sheet is saved today. The text below is the design from before server sync. It is kept as history and does not describe the code.
 
 ## How a sheet is saved today
 
-- One user action is one change. The browser sends it to the server, which checks it, gives it a rev and stores it. The code is `suite/sheets/sync/saves.py` and `changes.py` (the server), and `frontend/src/apps/sheets/sync/session/` (the browser). The rules are in ADR 0005, sections "A change" and "What the server checks".
-- The tables are `__sheets_sync_doc`, `__sheets_sync_change`, `__sheets_sync_session`, `__sheets_sync_lines` and `__sheets_sync_copy` (`suite/sheets/sync/tables.py`). A background job writes a saved copy: the whole sheet at one rev. A sheet opens from its newest saved copy and the changes after it ([ADR 0005, "The saved copy"](../../docs/adr/0005-design-server-sync.md#the-saved-copy)).
+- One user action is one change. The browser sends it to the server, which checks it, gives it a rev and stores it. The code is `suite/sheets/sync/saves.py` and `changes.py` (the server), and `frontend/src/apps/sheets/sync/session/` (the browser). The rules are in ADR 0006, sections "A change" and "What the server checks".
+- The tables are `__sheets_sync_doc`, `__sheets_sync_change`, `__sheets_sync_session`, `__sheets_sync_lines` and `__sheets_sync_copy` (`suite/sheets/sync/tables.py`). A background job writes a saved copy: the whole sheet at one rev. A sheet opens from its newest saved copy and the changes after it ([ADR 0006, "The saved copy"](../../docs/adr/0006-design-server-sync.md#the-saved-copy)).
 - Unsent changes are kept on the device and sent again after a reload. An edit that the server refuses is adjusted by the browser and sent again, or dropped with a notice to its author.
 - Versions are Drive's, as before. Sheets answers Drive through `suite/sheets/drive.py` and `suite/sheets/sync/versions.py`. A version is the same format as a saved copy, in one file.
 - `Sheet Op Log`, `Sheet Seq`, `Sheet Collab State` and `Sheet Cell` are gone: `suite.sheets.patches.drop_dead_doctypes` drops them. `Sheet.sheets_data`, which held the body of an old sheet, is not the place where edits are saved any more.

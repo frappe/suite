@@ -6,7 +6,7 @@ status: accepted
 
 Decision and context: [`0002-server-sync-ironcalc-on-server.md`](0002-server-sync-ironcalc-on-server.md). The calculation engine was chosen in [ADR 0001](0001-sheets-ironcalc-calculation-core.md).
 
-This file was `0002-design-server-sync.md`. It has the number 0005 so that each ADR number is used once. It is the design of ADR 0002, not a second decision.
+This file was `0002-design-server-sync.md`. It has the number 0006 so that each ADR number is used once. It is the design of ADR 0002, not a second decision.
 
 Results marked A1 to A12 come from the [appendix](#appendix-measurements). Limits, targets and settings are choices, not results. Paths are relative to the suite repo.
 
