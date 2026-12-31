@@ -74,11 +74,6 @@ export function formatEventTime(
   return `${startTime} – ${formatter.format(end)}`
 }
 
-export function toLocalDateTimeInput(date: Date): string {
-  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return shifted.toISOString().slice(0, 16)
-}
-
 function compareEventStart(
   left: Pick<CalendarEvent, 'start'>,
   right: Pick<CalendarEvent, 'start'>,

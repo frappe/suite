@@ -134,10 +134,6 @@ def find_account(email: str) -> dict | None:
         return None
 
 
-def account_exists(email: str) -> bool:
-    return find_account(email) is not None
-
-
 def create_account(
     email: str,
     display_name: str | None = None,

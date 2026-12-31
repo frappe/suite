@@ -22,8 +22,6 @@ export interface SheetFilter {
 
 export type SortFilterSnapshot = Record<string, SheetFilter>
 
-export type SortFilter = ReturnType<typeof createSortFilter>
-
 const HEADER_PROBE_ROWS = 256
 
 const TOTALS_FORMULA =

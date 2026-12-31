@@ -8,7 +8,6 @@ from frappe.utils.caching import request_cache
 from suite.mail.store import Entity, get_data_store
 from suite.utils import reconnect_on_failure
 from suite.utils.dt import utcnow
-from suite.utils.user import is_system_manager
 
 UNDO_SEND_PERIODS = (5, 10, 20, 30)
 DEFAULT_UNDO_SEND_PERIOD = 5
@@ -89,27 +88,6 @@ def get_user_account_ids(user: str) -> list[str]:
     from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
 
     return get_user_jmap_accounts(user)
-
-
-def get_account_user(account: str, user: str | None = None) -> str:
-    """Resolve the user whose JMAP connection authenticates requests for ``account``.
-
-    Defaults to the explicitly provided ``user`` or the session user. An Administrator or
-    System Manager may not personally have JMAP access to the account, so for them we fall
-    back to any user linked to the account via User Account.
-    """
-
-    if user:
-        return user
-
-    from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
-
-    user = frappe.session.user
-    if is_system_manager(user):
-        if linked := get_user_for_jmap_account(account, ignore_permissions=True):
-            return linked
-
-    return user
 
 
 def get_account_email(user: str | None = None) -> str | None:

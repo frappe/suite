@@ -8,9 +8,7 @@ export { default as NewMeetDialog } from './components/NewMeetDialog.vue'
 export { default as ScheduleMeetingDialog } from './components/ScheduleMeetingDialog.vue'
 
 export type {
-  RoomsPostInput as CreateRoomInput,
   RoomsPostOutput as Room,
-  ScheduledMeetingsPostInput as ScheduleMeetingInput,
   ScheduledMeetingsPostOutput as ScheduledMeeting,
 } from '@/apps/meet/client/generated'
 

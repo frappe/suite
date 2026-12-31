@@ -12,7 +12,7 @@ import { useRouter, type RouteLocationPathRaw, type Router } from 'vue-router'
 import { api, client, useQuery } from '@/api'
 import FilesIcon from '@/apps/drive/AreaIcon.vue'
 import { driveLinks } from '@/apps/drive/client/links'
-import { createDocument, defaultDocumentTitle, recordVisit } from '@/apps/drive/client/nodes'
+import { createDocument, defaultDocumentTitle } from '@/apps/drive/client/nodes'
 import { openDriveDocumentSession, type DocumentSession } from '@/apps/drive/client/session'
 import { DRIVE_ROLES, type DriveBreadcrumb, type DriveNode } from '@/apps/drive/client/types'
 import { announceTrash } from '@/apps/drive/files/features/changeToast'
@@ -242,10 +242,6 @@ export async function downloadDriveDocument(session: DocumentSession): Promise<v
       access: session.access.value,
     },
   ])
-}
-
-export function recordDriveVisit(node: string): Promise<void> {
-  return recordVisit(node)
 }
 
 export const DOCUMENT_VIEW_SEGMENTS = ['present']

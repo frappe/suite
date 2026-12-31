@@ -183,20 +183,6 @@ def get_calendars(client: SuiteJMAPClient, ids: list[str] | None = None) -> list
     return [c.to_wire() for c in h.result.items]
 
 
-def set_calendar_ids(client: SuiteJMAPClient, mapping: dict[str, dict[str, bool]]) -> SetResult:
-    """Replaces the calendarIds of each given event with the provided map.
-
-    `updated` is server-managed for CalendarEvent (the server strips it on create), so patch
-    calendarIds only and let the server set the timestamp itself.
-    """
-
-    return chunked_set(
-        client,
-        lambda b, chunk: b.calendars.calendar_event.set(update=chunk),
-        {id: {"calendarIds": calendar_ids} for id, calendar_ids in mapping.items()},
-    )
-
-
 def delete_events(
     client: SuiteJMAPClient, ids: list[str], send_scheduling_messages: bool = False
 ) -> SetResult:

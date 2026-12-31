@@ -545,19 +545,6 @@ def crumb(row: frappe._dict, role: int) -> dict:
     return {"name": row.name, "title": row.title, "kind": row.kind, "role": role}
 
 
-def content_url(principals: Principals, node: str, *, expires_in: int = CONTENT_TTL_SECONDS) -> dict:
-    """Mint one readable file node's signed blob URL after a READ check (§6.8).
-
-    Every byte that leaves Drive by URL leaves through here or through the
-    preview and media expansions, and all three check first. The signature
-    names the blob and the filename, so a minted URL cannot be widened into
-    another node's bytes.
-    """
-    row = _node(node)
-    require(row, READ, principals)
-    return signed_content_url(row, expires_in=expires_in)
-
-
 def signed_content_url(
     row: frappe._dict, *, expires_in: int = CONTENT_TTL_SECONDS, as_attachment: bool = False
 ) -> dict:
@@ -680,27 +667,6 @@ def blob_checksums(blobs: list[str]) -> dict[str, str]:
     return {row.name: row.checksum for row in rows if row.checksum}
 
 
-def title_taken(principals: Principals, parent: str, title: str) -> bool:
-    """Answer whether an active child of `parent` already carries `title`.
-
-    The one question §11.7's legacy `does_entity_exist` asks and no §11.2 route
-    answers: a folder page is by id, not by title. It is answered here rather
-    than in the adapter because the answer is derived from names the caller may
-    not be entitled to see, so the check that guards it is Drive policy.
-
-    UPLOAD, not READ, and deliberately: the reply is a fact about siblings, and
-    the only caller is a client naming a file it is about to write. `create`
-    resolves the same parent at the same level, so a caller who may not write
-    here learns nothing they could not already learn by trying.
-    """
-    parent_row = _node(parent)
-    require(parent_row, UPLOAD, principals)
-    _validate_parent(parent_row)
-    if not isinstance(title, str) or not title.strip():
-        frappe.throw(_("A Drive node title is required"), frappe.ValidationError)
-    return _title_exists(parent_row.name, title, for_update=False)
-
-
 def readable_child_counts(principals: Principals, parents: list[str]) -> dict[str, int]:
     """Count each named folder's listed children that the caller may read.
 
@@ -770,29 +736,6 @@ def readable_child_counts(principals: Principals, parents: list[str]) -> dict[st
         if row.name not in readable and row.parent_node in counts:
             counts[row.parent_node] -= 1
     return counts
-
-
-def available_title(principals: Principals, parent: str, title: str) -> str:
-    """Answer the title `title` becomes below `parent` when a sibling holds it.
-
-    §8.6's dedupe rule, read rather than written: the oldest keeps the plain
-    title and later ones get ` (2)`, ` (3)`. The rule is stated there for the
-    paths that create a node with no user in the loop, and this read is how the
-    §11.7 compatibility layer keeps that promise for a legacy client that has
-    no dialog to ask a new title with.
-
-    The gate is UPLOAD, the one the retired `get_new_title` carried, and for
-    its reason: the suffix counts the siblings, so it says more than
-    `title_taken` does. It reads without `FOR UPDATE`, unlike
-    `_deduplicated_title`, because the answer is advisory and no write follows
-    it here; `create_file` still refuses a collision under its own lock.
-    """
-    parent_row = _node(parent)
-    require(parent_row, UPLOAD, principals)
-    _validate_parent(parent_row)
-    if not isinstance(title, str) or not title.strip():
-        frappe.throw(_("A Drive node title is required"), frappe.ValidationError)
-    return _free_title(parent_row.name, title, for_update=False)
 
 
 def create_folder(principals: Principals, parent: str, title: str) -> str:
