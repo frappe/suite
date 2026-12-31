@@ -1,7 +1,6 @@
 """§14.2 steps 1 to 3 against the real `File` table.
 
-The rules are proved site-free in `suite/drive/patches/build/tests/`. This
-module proves the wiring: that the queries match the shipped schema, that
+This module proves the wiring: that the queries match the shipped schema, that
 the framework backfill really does link local bytes in place, and that a
 copied S3 object produces a `File Blob` the framework can read back.
 

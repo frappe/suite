@@ -33,8 +33,6 @@ LINK_CEILING = EDIT
 
 PRINCIPAL_LENGTH = 200
 
-CONTENT_FLAGS = ("read", "comment", "upload", "write")
-
 
 def role_for_flags(flags: dict) -> int | None:
     """The role one collapsed `Drive Permission` row maps to, or None to drop.
