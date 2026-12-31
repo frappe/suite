@@ -1,245 +1,11 @@
 // Generated from src/platform/transport/contract.json. Do not edit.
-import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
+import { operationsOf } from '@/platform/transport/operations'
 
-export type AdminHealthGetInput = Record<string, never>
+const { query, page, mutation } = operationsOf('suite', '/api/suite/', () => import('./validators'))
 
-export type AdminHealthGetOutput = {
-  has_mail_directory: boolean
-  suspended: boolean
-  stale: boolean
-  fetched_at: string | null
-  alerts: Array<string>
-  mail_service: ('available' | 'unavailable' | 'suspended') | null
-}
+export type SharedDrive = { id: string; title: string }
 
-export type AdminHealthGetError = 'PermissionError'
-
-const operationAdminHealthGet: QueryRef<
-  AdminHealthGetInput,
-  AdminHealthGetOutput,
-  AdminHealthGetError
-> = {
-  id: 'admin_health_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'admin.health',
-  method: 'GET',
-  path: 'admin/health',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('admin_health_get'),
-}
-
-export type UsersPostInput = { email: string; first_name: string; last_name?: string }
-
-export type UsersPostOutput = { user: string; temporary_password: string; expires_at: string }
-
-export type UsersPostError = 'BadRequest' | 'PermissionError'
-
-const operationUsersPost: MutationRef<UsersPostInput, UsersPostOutput, UsersPostError> = {
-  id: 'users_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'users.create',
-  method: 'POST',
-  path: 'users',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('users_post'),
-}
-
-export type TemporaryPasswordPostInput = { user: string }
-
-export type TemporaryPasswordPostOutput = {
-  user: string
-  temporary_password: string
-  expires_at: string
-}
-
-export type TemporaryPasswordPostError = 'BadRequest' | 'PermissionError'
-
-const operationTemporaryPasswordPost: MutationRef<
-  TemporaryPasswordPostInput,
-  TemporaryPasswordPostOutput,
-  TemporaryPasswordPostError
-> = {
-  id: 'temporary_password_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'users.replaceTemporaryPassword',
-  method: 'POST',
-  path: 'users/{user}/temporary-password',
-  prefix: '/api/suite/',
-  pathParams: ['user'],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('temporary_password_post'),
-}
-
-export type MailAccountPostInput = { user: string; address: string }
-
-export type MailAccountPostOutput = {
-  success: boolean
-  user: string
-  status: string
-  error: string | null
-  temporary_password: string | null
-  expires_at: string | null
-}
-
-export type MailAccountPostError = 'BadRequest' | 'PermissionError'
-
-const operationMailAccountPost: MutationRef<
-  MailAccountPostInput,
-  MailAccountPostOutput,
-  MailAccountPostError
-> = {
-  id: 'mail_account_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'users.recreateMail',
-  method: 'POST',
-  path: 'users/{user}/mail-account',
-  prefix: '/api/suite/',
-  pathParams: ['user'],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('mail_account_post'),
-}
-
-export type MailAccountDeleteInput = { user: string; confirmation: string }
-
-export type MailAccountDeleteOutput = {
-  success: boolean
-  user: string
-  status: string
-  error: string | null
-  temporary_password: string | null
-  expires_at: string | null
-}
-
-export type MailAccountDeleteError = 'BadRequest' | 'PermissionError'
-
-const operationMailAccountDelete: MutationRef<
-  MailAccountDeleteInput,
-  MailAccountDeleteOutput,
-  MailAccountDeleteError
-> = {
-  id: 'mail_account_delete',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'users.deleteMail',
-  method: 'DELETE',
-  path: 'users/{user}/mail-account',
-  prefix: '/api/suite/',
-  pathParams: ['user'],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('mail_account_delete'),
-}
-
-export type OnboardingGetInput = Record<string, never>
-
-export type OnboardingGetOutput = {
-  has_mail_directory: boolean
-  domains: Array<string>
-  supplied_domain: string | null
-  account: string | null
-  ready: boolean
-  backup_email: string
-}
-
-export type OnboardingGetError = 'BadRequest' | 'PermissionError'
-
-const operationOnboardingGet: QueryRef<
-  OnboardingGetInput,
-  OnboardingGetOutput,
-  OnboardingGetError
-> = {
-  id: 'onboarding_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'site.mailOnboarding',
-  method: 'GET',
-  path: 'onboarding/mail',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('onboarding_get'),
-}
-
-export type OnboardingPostInput = { address: string; password: string }
-
-export type OnboardingPostOutput = {
-  success: boolean
-  user: string
-  status: string
-  error: string | null
-  temporary_password: string | null
-  expires_at: string | null
-}
-
-export type OnboardingPostError = 'BadRequest' | 'PermissionError'
-
-const operationOnboardingPost: MutationRef<
-  OnboardingPostInput,
-  OnboardingPostOutput,
-  OnboardingPostError
-> = {
-  id: 'onboarding_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'site.setupMail',
-  method: 'POST',
-  path: 'onboarding/mail',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('onboarding_post'),
-}
-
-export type SharedDrivesListOutputSharedDrive = { id: string; title: string }
-
-export type SharedDrivesListInput = Record<string, never>
-
-export type SharedDrivesListOutput = Array<SharedDrivesListOutputSharedDrive>
-
-export type SharedDrivesListError = 'PermissionError'
-
-const operationSharedDrivesList: QueryRef<
-  SharedDrivesListInput,
-  SharedDrivesListOutput,
-  SharedDrivesListError
-> = {
-  id: 'shared_drives_list',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'admin.sharedDrives.list',
-  method: 'GET',
-  path: 'admin/shared-drives',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('shared_drives_list'),
-}
-
-export type UserTransferPreviewOutputDestinationCapacity = {
+export type DestinationCapacity = {
   stored_bytes: number
   mail_bytes: number | null
   reserved_bytes: number
@@ -252,96 +18,11 @@ export type UserTransferPreviewOutputDestinationCapacity = {
   blocker: ('personal_limit' | 'unknown_usage' | 'drive_limit') | null
 }
 
-export type UserTransferPreviewOutputInheritedGrant = { principal: string; role: number }
+export type InheritedGrant = { principal: string; role: number }
 
-export type UserTransferPreviewInput = {
-  user: string
-  to_user: string | null
-  to_drive: string | null
-}
+export type TransferItem = { node: string; title: string; success: boolean; error: string | null }
 
-export type UserTransferPreviewOutput = {
-  destination_capacity: UserTransferPreviewOutputDestinationCapacity
-  source_root: string
-  destination: string
-  destination_user: string | null
-  folder_title: string
-  destination_title: string
-  bytes: number
-  item_count: number
-  fingerprint: string
-  inherited_grants: Array<UserTransferPreviewOutputInheritedGrant>
-}
-
-export type UserTransferPreviewError =
-  'PermissionError' | 'DriveConflict' | 'DriveForbidden' | 'DriveNotFound' | 'DriveOverQuota'
-
-const operationUserTransferPreview: QueryRef<
-  UserTransferPreviewInput,
-  UserTransferPreviewOutput,
-  UserTransferPreviewError
-> = {
-  id: 'user_transfer_preview',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'users.previewTransfer',
-  method: 'GET',
-  path: 'users/{user}/drive-transfer',
-  prefix: '/api/suite/',
-  pathParams: ['user'],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'DriveConflict', 'DriveForbidden', 'DriveNotFound', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('user_transfer_preview'),
-}
-
-export type UserTransferOutputTransferItem = {
-  node: string
-  title: string
-  success: boolean
-  error: string | null
-}
-
-export type UserTransferInput = {
-  user: string
-  to_user: string | null
-  to_drive: string | null
-  fingerprint: string
-  confirm_access: boolean
-}
-
-export type UserTransferOutput = {
-  results: Array<UserTransferOutputTransferItem>
-  remaining: number
-  complete: boolean
-}
-
-export type UserTransferError =
-  'PermissionError' | 'DriveConflict' | 'DriveForbidden' | 'DriveNotFound' | 'DriveOverQuota'
-
-const operationUserTransfer: MutationRef<UserTransferInput, UserTransferOutput, UserTransferError> =
-  {
-    id: 'user_transfer',
-    owner: 'suite',
-    kind: 'mutation',
-    publicName: 'users.transferDrive',
-    method: 'POST',
-    path: 'users/{user}/drive-transfer',
-    prefix: '/api/suite/',
-    pathParams: ['user'],
-    nodeParams: [],
-    entity: null,
-    errors: [
-      'PermissionError',
-      'DriveConflict',
-      'DriveForbidden',
-      'DriveNotFound',
-      'DriveOverQuota',
-    ],
-    loadValidators: async () => (await import('./validators')).validatorsOf('user_transfer'),
-  }
-
-export type StorageGetOutputStorageRoot = {
+export type StorageRoot = {
   name: string
   user: string | null
   kind: string
@@ -352,7 +33,7 @@ export type StorageGetOutputStorageRoot = {
   effective_quota_bytes: number
 }
 
-export type StorageGetOutputStorageUser = {
+export type StorageUser = {
   name: string
   email: string
   full_name: string
@@ -366,6 +47,206 @@ export type StorageGetOutputStorageUser = {
   cap_bytes: number | null
   effective_cap_bytes: number | null
   mail_fetched_at: string | null
+}
+
+export type LimitResult = { user: string; success: boolean; error: string | null }
+
+export type SessionInfo = {
+  sid: string
+  device: string
+  device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown'
+  ip_address: string | null
+  last_active: string
+  is_current: boolean
+}
+
+export type SocialLoginProvider = {
+  name: string
+  provider_name: string
+  auth_url: string
+  icon: string | null
+}
+
+export type CredentialSummary = {
+  name: string
+  label: string
+  created_at: string
+  last_used_at: string | null
+}
+
+export type SignInProvider = { name: string; provider_name: string }
+
+export type AdminUserSecurityRow = {
+  name: string
+  email: string
+  full_name: string
+  is_admin: boolean
+  enabled: boolean
+  state: 'enrolled' | 'overdue' | 'in_grace' | 'optional'
+  enrolled_methods_count: number
+  grace_deadline: string | null
+  grace_days_used: number
+}
+
+export type Language = { name: string; language_name: string }
+
+export type Account = {
+  name: string
+  email: string
+  full_name: string
+  avatar: string | null
+  time_zone: string | null
+  roles: AccountRoles
+  is_jmap_configured: boolean
+  is_mail_server_configured: boolean
+  is_mail_directory_configured: boolean
+  must_change_password: boolean
+  security_enrollment_required: boolean
+  security_enrollment_deadline: string | null
+  setup_required: boolean
+  needs_welcome: boolean
+  get_started_hidden: boolean
+  frappe_account: boolean
+}
+
+export type AccountRoles = { system_manager: boolean; suite_admin: boolean; suite_guest: boolean }
+
+export type User = {
+  name: string
+  email: string
+  full_name: string
+  user_image: string | null
+  is_admin: boolean
+  is_guest: boolean
+  enabled: boolean
+  account: string | null
+  setup_status: string
+  must_change_password: boolean
+}
+
+export type Invitation = {
+  name: string
+  email: string
+  creation: string
+  invited_by: string
+  invited_by_name: string | null
+}
+
+export type PersonGroup = { kind: 'group'; name: string; member_count: number }
+
+export type PersonUser = {
+  kind: 'user'
+  name: string
+  email: string
+  full_name: string | null
+  user_image: string | null
+  is_guest: boolean
+  has_access?: boolean
+  is_blocked?: boolean
+}
+
+export type AdminHealthGetInput = Record<string, never>
+
+export type AdminHealthGetOutput = {
+  has_mail_directory: boolean
+  suspended: boolean
+  stale: boolean
+  fetched_at: string | null
+  alerts: Array<string>
+  mail_service: ('available' | 'unavailable' | 'suspended') | null
+}
+
+export type UsersPostInput = { email: string; first_name: string; last_name?: string }
+
+export type UsersPostOutput = { user: string; temporary_password: string; expires_at: string }
+
+export type TemporaryPasswordPostInput = { user: string }
+
+export type TemporaryPasswordPostOutput = {
+  user: string
+  temporary_password: string
+  expires_at: string
+}
+
+export type MailAccountPostInput = { user: string; address: string }
+
+export type MailAccountPostOutput = {
+  success: boolean
+  user: string
+  status: string
+  error: string | null
+  temporary_password: string | null
+  expires_at: string | null
+}
+
+export type MailAccountDeleteInput = { user: string; confirmation: string }
+
+export type MailAccountDeleteOutput = {
+  success: boolean
+  user: string
+  status: string
+  error: string | null
+  temporary_password: string | null
+  expires_at: string | null
+}
+
+export type OnboardingGetInput = Record<string, never>
+
+export type OnboardingGetOutput = {
+  has_mail_directory: boolean
+  domains: Array<string>
+  supplied_domain: string | null
+  account: string | null
+  ready: boolean
+  backup_email: string
+}
+
+export type OnboardingPostInput = { address: string; password: string }
+
+export type OnboardingPostOutput = {
+  success: boolean
+  user: string
+  status: string
+  error: string | null
+  temporary_password: string | null
+  expires_at: string | null
+}
+
+export type SharedDrivesListInput = Record<string, never>
+
+export type SharedDrivesListOutput = Array<SharedDrive>
+
+export type UserTransferPreviewInput = {
+  user: string
+  to_user: string | null
+  to_drive: string | null
+}
+
+export type UserTransferPreviewOutput = {
+  destination_capacity: DestinationCapacity
+  source_root: string
+  destination: string
+  destination_user: string | null
+  folder_title: string
+  destination_title: string
+  bytes: number
+  item_count: number
+  fingerprint: string
+  inherited_grants: Array<InheritedGrant>
+}
+
+export type UserTransferInput = {
+  user: string
+  to_user: string | null
+  to_drive: string | null
+  fingerprint: string
+  confirm_access: boolean
+}
+
+export type UserTransferOutput = {
+  results: Array<TransferItem>
+  remaining: number
+  complete: boolean
 }
 
 export type StorageGetInput = Record<string, never>
@@ -386,84 +267,13 @@ export type StorageGetOutput = {
   stale: boolean
   fetched_at: string | null
   default_cap_bytes: number | null
-  users: Array<StorageGetOutputStorageUser>
-  roots: Array<StorageGetOutputStorageRoot>
-}
-
-export type StorageGetError = 'PermissionError'
-
-const operationStorageGet: QueryRef<StorageGetInput, StorageGetOutput, StorageGetError> = {
-  id: 'storage_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'storage.get',
-  method: 'GET',
-  path: 'storage',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('storage_get'),
-}
-
-export type StorageLimitsOutputLimitResult = {
-  user: string
-  success: boolean
-  error: string | null
+  users: Array<StorageUser>
+  roots: Array<StorageRoot>
 }
 
 export type StorageLimitsInput = { users: Array<string>; cap_bytes: number | null }
 
-export type StorageLimitsOutput = Array<StorageLimitsOutputLimitResult>
-
-export type StorageLimitsError = 'BadRequest' | 'PermissionError'
-
-const operationStorageLimits: MutationRef<
-  StorageLimitsInput,
-  StorageLimitsOutput,
-  StorageLimitsError
-> = {
-  id: 'storage_limits',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'storage.setLimits',
-  method: 'PATCH',
-  path: 'storage/limits',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('storage_limits'),
-}
-
-export type StorageDefaultOutputStorageRoot = {
-  name: string
-  user: string | null
-  kind: string
-  state: string
-  stored_bytes: number
-  reserved_bytes: number
-  quota_bytes: number
-  effective_quota_bytes: number
-}
-
-export type StorageDefaultOutputStorageUser = {
-  name: string
-  email: string
-  full_name: string
-  user_image: string | null
-  enabled: boolean
-  is_admin: boolean
-  drive_bytes: number
-  reserved_bytes: number
-  mail_bytes: number | null
-  combined_bytes: number | null
-  cap_bytes: number | null
-  effective_cap_bytes: number | null
-  mail_fetched_at: string | null
-}
+export type StorageLimitsOutput = Array<LimitResult>
 
 export type StorageDefaultInput = { cap_bytes: number | null }
 
@@ -483,29 +293,8 @@ export type StorageDefaultOutput = {
   stale: boolean
   fetched_at: string | null
   default_cap_bytes: number | null
-  users: Array<StorageDefaultOutputStorageUser>
-  roots: Array<StorageDefaultOutputStorageRoot>
-}
-
-export type StorageDefaultError = 'BadRequest' | 'PermissionError'
-
-const operationStorageDefault: MutationRef<
-  StorageDefaultInput,
-  StorageDefaultOutput,
-  StorageDefaultError
-> = {
-  id: 'storage_default',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'storage.setDefault',
-  method: 'PATCH',
-  path: 'storage/default',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('storage_default'),
+  users: Array<StorageUser>
+  roots: Array<StorageRoot>
 }
 
 export type ErrorsPostInput = {
@@ -517,24 +306,6 @@ export type ErrorsPostInput = {
 
 export type ErrorsPostOutput = null
 
-export type ErrorsPostError = never
-
-const operationErrorsPost: MutationRef<ErrorsPostInput, ErrorsPostOutput, ErrorsPostError> = {
-  id: 'errors_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'errors.report',
-  empty: true,
-  method: 'POST',
-  path: 'errors',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('errors_post'),
-}
-
 export type FrappeAccountGetInput = Record<string, never>
 
 export type FrappeAccountGetOutput = {
@@ -543,143 +314,21 @@ export type FrappeAccountGetOutput = {
   site_user: string | null
 }
 
-export type FrappeAccountGetError = 'PermissionError'
-
-const operationFrappeAccountGet: QueryRef<
-  FrappeAccountGetInput,
-  FrappeAccountGetOutput,
-  FrappeAccountGetError
-> = {
-  id: 'frappe_account_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'frappeAccount.get',
-  method: 'GET',
-  path: 'account/frappe',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_get'),
-}
-
 export type FrappeAccountConnectInput = { return_to?: string }
 
 export type FrappeAccountConnectOutput = { authorize_url: string }
-
-export type FrappeAccountConnectError = 'BadRequest'
-
-const operationFrappeAccountConnect: MutationRef<
-  FrappeAccountConnectInput,
-  FrappeAccountConnectOutput,
-  FrappeAccountConnectError
-> = {
-  id: 'frappe_account_connect',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'frappeAccount.connect',
-  method: 'POST',
-  path: 'account/frappe/connect',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_connect'),
-}
 
 export type FrappeAccountDeleteInput = Record<string, never>
 
 export type FrappeAccountDeleteOutput = { count: number }
 
-export type FrappeAccountDeleteError = 'PermissionError'
-
-const operationFrappeAccountDelete: MutationRef<
-  FrappeAccountDeleteInput,
-  FrappeAccountDeleteOutput,
-  FrappeAccountDeleteError
-> = {
-  id: 'frappe_account_delete',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'frappeAccount.disconnect',
-  method: 'DELETE',
-  path: 'account/frappe',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_delete'),
-}
-
-export type AccountSessionsListOutputSessionInfo = {
-  sid: string
-  device: string
-  device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown'
-  ip_address: string | null
-  last_active: string
-  is_current: boolean
-}
-
 export type AccountSessionsListInput = Record<string, never>
 
-export type AccountSessionsListOutput = Array<AccountSessionsListOutputSessionInfo>
-
-export type AccountSessionsListError = never
-
-const operationAccountSessionsList: QueryRef<
-  AccountSessionsListInput,
-  AccountSessionsListOutput,
-  AccountSessionsListError
-> = {
-  id: 'account_sessions_list',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'account.listSessions',
-  method: 'GET',
-  path: 'account/sessions',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('account_sessions_list'),
-}
+export type AccountSessionsListOutput = Array<SessionInfo>
 
 export type AccountSessionsRevokeInput = { session_id?: string | null }
 
 export type AccountSessionsRevokeOutput = { count: number }
-
-export type AccountSessionsRevokeError = 'BadRequest' | 'DoesNotExistError' | 'PermissionError'
-
-const operationAccountSessionsRevoke: MutationRef<
-  AccountSessionsRevokeInput,
-  AccountSessionsRevokeOutput,
-  AccountSessionsRevokeError
-> = {
-  id: 'account_sessions_revoke',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'account.revokeSessions',
-  method: 'POST',
-  path: 'account/sessions/revoke',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'DoesNotExistError', 'PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('account_sessions_revoke'),
-}
-
-export type SecurityLoginConfigGetOutputSocialLoginProvider = {
-  name: string
-  provider_name: string
-  auth_url: string
-  icon: string | null
-}
 
 export type SecurityLoginConfigGetInput = { redirect_to?: string | null }
 
@@ -691,29 +340,7 @@ export type SecurityLoginConfigGetOutput = {
   email_link_enabled: boolean
   passkey_supported: boolean
   trusted_sign_in_url: string
-  social_providers: Array<SecurityLoginConfigGetOutputSocialLoginProvider>
-}
-
-export type SecurityLoginConfigGetError = never
-
-const operationSecurityLoginConfigGet: QueryRef<
-  SecurityLoginConfigGetInput,
-  SecurityLoginConfigGetOutput,
-  SecurityLoginConfigGetError
-> = {
-  id: 'security_login_config_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'security.loginConfig',
-  method: 'GET',
-  path: 'security/login-config',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_login_config_get'),
+  social_providers: Array<SocialLoginProvider>
 }
 
 export type SecurityLoginPasswordInput = { usr: string; pwd: string; redirect_to?: string | null }
@@ -728,66 +355,9 @@ export type SecurityLoginPasswordOutput = {
   grace_deadline: string | null
 }
 
-export type SecurityLoginPasswordError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'RateLimited'
-
-const operationSecurityLoginPassword: MutationRef<
-  SecurityLoginPasswordInput,
-  SecurityLoginPasswordOutput,
-  SecurityLoginPasswordError
-> = {
-  id: 'security_login_password',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.loginPassword',
-  method: 'POST',
-  path: 'security/login/password',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_login_password'),
-}
-
 export type SecurityLoginEmailLinkInput = { email: string; redirect_to?: string | null }
 
 export type SecurityLoginEmailLinkOutput = { ok: boolean }
-
-export type SecurityLoginEmailLinkError = 'RateLimitExceededError'
-
-const operationSecurityLoginEmailLink: MutationRef<
-  SecurityLoginEmailLinkInput,
-  SecurityLoginEmailLinkOutput,
-  SecurityLoginEmailLinkError
-> = {
-  id: 'security_login_email_link',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.sendLoginLink',
-  method: 'POST',
-  path: 'security/login/email-link',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['RateLimitExceededError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_login_email_link'),
-}
 
 export type SecurityLoginVerifyCodeInput = {
   challenge_id: string
@@ -805,81 +375,11 @@ export type SecurityLoginVerifyCodeOutput = {
   grace_deadline: string | null
 }
 
-export type SecurityLoginVerifyCodeError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'RateLimited'
-
-const operationSecurityLoginVerifyCode: MutationRef<
-  SecurityLoginVerifyCodeInput,
-  SecurityLoginVerifyCodeOutput,
-  SecurityLoginVerifyCodeError
-> = {
-  id: 'security_login_verify_code',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.verifyMfaCode',
-  method: 'POST',
-  path: 'security/login/verify-code',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_login_verify_code'),
-}
-
 export type SecurityLoginWebauthnBeginInput = { challenge_id?: string | null }
 
 export type SecurityLoginWebauthnBeginOutput = {
   challenge_id: string
   options: { [key: string]: unknown }
-}
-
-export type SecurityLoginWebauthnBeginError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'RateLimited'
-
-const operationSecurityLoginWebauthnBegin: MutationRef<
-  SecurityLoginWebauthnBeginInput,
-  SecurityLoginWebauthnBeginOutput,
-  SecurityLoginWebauthnBeginError
-> = {
-  id: 'security_login_webauthn_begin',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.beginWebAuthnLogin',
-  method: 'POST',
-  path: 'security/login/webauthn/begin',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_login_webauthn_begin'),
 }
 
 export type SecurityLoginWebauthnFinishInput = {
@@ -899,50 +399,6 @@ export type SecurityLoginWebauthnFinishOutput = {
   grace_deadline: string | null
 }
 
-export type SecurityLoginWebauthnFinishError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'RateLimited'
-
-const operationSecurityLoginWebauthnFinish: MutationRef<
-  SecurityLoginWebauthnFinishInput,
-  SecurityLoginWebauthnFinishOutput,
-  SecurityLoginWebauthnFinishError
-> = {
-  id: 'security_login_webauthn_finish',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.finishWebAuthnLogin',
-  method: 'POST',
-  path: 'security/login/webauthn/finish',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_login_webauthn_finish'),
-}
-
-export type SecurityStatusGetOutputCredentialSummary = {
-  name: string
-  label: string
-  created_at: string
-  last_used_at: string | null
-}
-
-export type SecurityStatusGetOutputSignInProvider = { name: string; provider_name: string }
-
 export type SecurityStatusGetInput = Record<string, never>
 
 export type SecurityStatusGetOutput = {
@@ -952,32 +408,11 @@ export type SecurityStatusGetOutput = {
   grace_deadline: string | null
   totp_enabled: boolean
   recovery_codes_remaining: number
-  credentials: Array<SecurityStatusGetOutputCredentialSummary>
+  credentials: Array<CredentialSummary>
   passkey_supported: boolean
   trusted_sign_in_url: string
   has_password: boolean
-  sign_in_providers: Array<SecurityStatusGetOutputSignInProvider>
-}
-
-export type SecurityStatusGetError = never
-
-const operationSecurityStatusGet: QueryRef<
-  SecurityStatusGetInput,
-  SecurityStatusGetOutput,
-  SecurityStatusGetError
-> = {
-  id: 'security_status_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'security.getStatus',
-  method: 'GET',
-  path: 'security/status',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('security_status_get'),
+  sign_in_providers: Array<SignInProvider>
 }
 
 export type SecurityReauthWebauthnBeginInput = Record<string, never>
@@ -985,51 +420,6 @@ export type SecurityReauthWebauthnBeginInput = Record<string, never>
 export type SecurityReauthWebauthnBeginOutput = {
   challenge_id: string
   options: { [key: string]: unknown }
-}
-
-export type SecurityReauthWebauthnBeginError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityReauthWebauthnBegin: MutationRef<
-  SecurityReauthWebauthnBeginInput,
-  SecurityReauthWebauthnBeginOutput,
-  SecurityReauthWebauthnBeginError
-> = {
-  id: 'security_reauth_webauthn_begin',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.beginReauthWebAuthn',
-  method: 'POST',
-  path: 'security/reauth/webauthn/begin',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_reauth_webauthn_begin'),
 }
 
 export type SecurityReauthVerifyInput = {
@@ -1043,107 +433,11 @@ export type SecurityReauthVerifyInput = {
 
 export type SecurityReauthVerifyOutput = { ok: boolean }
 
-export type SecurityReauthVerifyError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityReauthVerify: MutationRef<
-  SecurityReauthVerifyInput,
-  SecurityReauthVerifyOutput,
-  SecurityReauthVerifyError
-> = {
-  id: 'security_reauth_verify',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.reauthVerify',
-  method: 'POST',
-  path: 'security/reauth/verify',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () => (await import('./validators')).validatorsOf('security_reauth_verify'),
-}
-
 export type SecurityWebauthnRegisterBeginInput = Record<string, never>
 
 export type SecurityWebauthnRegisterBeginOutput = {
   challenge_id: string
   options: { [key: string]: unknown }
-}
-
-export type SecurityWebauthnRegisterBeginError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityWebauthnRegisterBegin: MutationRef<
-  SecurityWebauthnRegisterBeginInput,
-  SecurityWebauthnRegisterBeginOutput,
-  SecurityWebauthnRegisterBeginError
-> = {
-  id: 'security_webauthn_register_begin',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.beginPasskeyRegister',
-  method: 'POST',
-  path: 'security/webauthn/register/begin',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_webauthn_register_begin'),
-}
-
-export type SecurityWebauthnRegisterFinishOutputCredentialSummary = {
-  name: string
-  label: string
-  created_at: string
-  last_used_at: string | null
 }
 
 export type SecurityWebauthnRegisterFinishInput = {
@@ -1152,103 +446,13 @@ export type SecurityWebauthnRegisterFinishInput = {
 }
 
 export type SecurityWebauthnRegisterFinishOutput = {
-  credential: SecurityWebauthnRegisterFinishOutputCredentialSummary
+  credential: CredentialSummary
   recovery_codes: Array<string> | null
-}
-
-export type SecurityWebauthnRegisterFinishError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityWebauthnRegisterFinish: MutationRef<
-  SecurityWebauthnRegisterFinishInput,
-  SecurityWebauthnRegisterFinishOutput,
-  SecurityWebauthnRegisterFinishError
-> = {
-  id: 'security_webauthn_register_finish',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.finishPasskeyRegister',
-  method: 'POST',
-  path: 'security/webauthn/register/finish',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_webauthn_register_finish'),
 }
 
 export type SecurityCredentialRenameInput = { label: string; credential: string }
 
 export type SecurityCredentialRenameOutput = { ok: boolean }
-
-export type SecurityCredentialRenameError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityCredentialRename: MutationRef<
-  SecurityCredentialRenameInput,
-  SecurityCredentialRenameOutput,
-  SecurityCredentialRenameError
-> = {
-  id: 'security_credential_rename',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.renameCredential',
-  method: 'PATCH',
-  path: 'security/webauthn/credentials/{credential}',
-  prefix: '/api/suite/',
-  pathParams: ['credential'],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_credential_rename'),
-}
 
 export type SecurityFactorRemoveInput = {
   kind: 'credential' | 'totp' | 'all'
@@ -1256,50 +460,6 @@ export type SecurityFactorRemoveInput = {
 }
 
 export type SecurityFactorRemoveOutput = { ok: boolean }
-
-export type SecurityFactorRemoveError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityFactorRemove: MutationRef<
-  SecurityFactorRemoveInput,
-  SecurityFactorRemoveOutput,
-  SecurityFactorRemoveError
-> = {
-  id: 'security_factor_remove',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.removeFactor',
-  method: 'POST',
-  path: 'security/factors/remove',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () => (await import('./validators')).validatorsOf('security_factor_remove'),
-}
 
 export type SecurityTotpBeginInput = Record<string, never>
 
@@ -1309,50 +469,6 @@ export type SecurityTotpBeginOutput = {
   qr_svg_data_uri: string
 }
 
-export type SecurityTotpBeginError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityTotpBegin: MutationRef<
-  SecurityTotpBeginInput,
-  SecurityTotpBeginOutput,
-  SecurityTotpBeginError
-> = {
-  id: 'security_totp_begin',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.beginTotpSetup',
-  method: 'POST',
-  path: 'security/totp/begin',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () => (await import('./validators')).validatorsOf('security_totp_begin'),
-}
-
 export type SecurityTotpConfirmInput = { challenge_id: string; code: string }
 
 export type SecurityTotpConfirmOutput = {
@@ -1360,139 +476,16 @@ export type SecurityTotpConfirmOutput = {
   recovery_codes: Array<string> | null
 }
 
-export type SecurityTotpConfirmError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityTotpConfirm: MutationRef<
-  SecurityTotpConfirmInput,
-  SecurityTotpConfirmOutput,
-  SecurityTotpConfirmError
-> = {
-  id: 'security_totp_confirm',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.confirmTotpSetup',
-  method: 'POST',
-  path: 'security/totp/confirm',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () => (await import('./validators')).validatorsOf('security_totp_confirm'),
-}
-
 export type SecurityRecoveryCodesRegenerateInput = Record<string, never>
 
 export type SecurityRecoveryCodesRegenerateOutput = { recovery_codes: Array<string> }
-
-export type SecurityRecoveryCodesRegenerateError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityRecoveryCodesRegenerate: MutationRef<
-  SecurityRecoveryCodesRegenerateInput,
-  SecurityRecoveryCodesRegenerateOutput,
-  SecurityRecoveryCodesRegenerateError
-> = {
-  id: 'security_recovery_codes_regenerate',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.regenerateRecoveryCodes',
-  method: 'POST',
-  path: 'security/recovery-codes/regenerate',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_recovery_codes_regenerate'),
-}
-
-export type SecurityAdminPolicyGetOutputAdminUserSecurityRow = {
-  name: string
-  email: string
-  full_name: string
-  is_admin: boolean
-  enabled: boolean
-  state: 'enrolled' | 'overdue' | 'in_grace' | 'optional'
-  enrolled_methods_count: number
-  grace_deadline: string | null
-  grace_days_used: number
-}
 
 export type SecurityAdminPolicyGetInput = Record<string, never>
 
 export type SecurityAdminPolicyGetOutput = {
   policy: 'Optional' | 'Admins only' | 'Everyone'
   grace_days: number
-  users: Array<SecurityAdminPolicyGetOutputAdminUserSecurityRow>
-}
-
-export type SecurityAdminPolicyGetError = 'PermissionError'
-
-const operationSecurityAdminPolicyGet: QueryRef<
-  SecurityAdminPolicyGetInput,
-  SecurityAdminPolicyGetOutput,
-  SecurityAdminPolicyGetError
-> = {
-  id: 'security_admin_policy_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'security.adminGetPolicy',
-  method: 'GET',
-  path: 'security/admin/policy',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_admin_policy_get'),
+  users: Array<AdminUserSecurityRow>
 }
 
 export type SecurityAdminPolicyPatchInput = {
@@ -1502,99 +495,9 @@ export type SecurityAdminPolicyPatchInput = {
 
 export type SecurityAdminPolicyPatchOutput = { ok: boolean }
 
-export type SecurityAdminPolicyPatchError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityAdminPolicyPatch: MutationRef<
-  SecurityAdminPolicyPatchInput,
-  SecurityAdminPolicyPatchOutput,
-  SecurityAdminPolicyPatchError
-> = {
-  id: 'security_admin_policy_patch',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.adminUpdatePolicy',
-  method: 'PATCH',
-  path: 'security/admin/policy',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_admin_policy_patch'),
-}
-
 export type SecurityAdminUserResetInput = { user: string }
 
 export type SecurityAdminUserResetOutput = { ok: boolean }
-
-export type SecurityAdminUserResetError =
-  | 'BadRequest'
-  | 'AuthenticationError'
-  | 'PermissionError'
-  | 'DoesNotExistError'
-  | 'SecurityError'
-  | 'ChallengeExpired'
-  | 'ChallengeInvalid'
-  | 'CredentialConflict'
-  | 'FreshProofRequired'
-  | 'LastMethodRequired'
-  | 'RateLimited'
-
-const operationSecurityAdminUserReset: MutationRef<
-  SecurityAdminUserResetInput,
-  SecurityAdminUserResetOutput,
-  SecurityAdminUserResetError
-> = {
-  id: 'security_admin_user_reset',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'security.adminResetUser',
-  method: 'POST',
-  path: 'security/admin/users/{user:path}/reset',
-  prefix: '/api/suite/',
-  pathParams: ['user'],
-  nodeParams: [],
-  entity: null,
-  errors: [
-    'BadRequest',
-    'AuthenticationError',
-    'PermissionError',
-    'DoesNotExistError',
-    'SecurityError',
-    'ChallengeExpired',
-    'ChallengeInvalid',
-    'CredentialConflict',
-    'FreshProofRequired',
-    'LastMethodRequired',
-    'RateLimited',
-  ],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('security_admin_user_reset'),
-}
 
 export type GetPreferencesInput = Record<string, never>
 
@@ -1607,27 +510,6 @@ export type GetPreferencesOutput = {
   language: string | null
   time_zone: string | null
   desk_theme: string | null
-}
-
-export type GetPreferencesError = never
-
-const operationGetPreferences: QueryRef<
-  GetPreferencesInput,
-  GetPreferencesOutput,
-  GetPreferencesError
-> = {
-  id: 'get_preferences',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'preferences.get',
-  method: 'GET',
-  path: 'preferences',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('get_preferences'),
 }
 
 export type UpdatePreferencesInput = {
@@ -1649,101 +531,13 @@ export type UpdatePreferencesOutput = {
   desk_theme: string | null
 }
 
-export type UpdatePreferencesError = never
-
-const operationUpdatePreferences: MutationRef<
-  UpdatePreferencesInput,
-  UpdatePreferencesOutput,
-  UpdatePreferencesError
-> = {
-  id: 'update_preferences',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'preferences.update',
-  method: 'PATCH',
-  path: 'preferences',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('update_preferences'),
-}
-
-export type LanguagesOutputLanguage = { name: string; language_name: string }
-
 export type LanguagesInput = Record<string, never>
 
-export type LanguagesOutput = Array<LanguagesOutputLanguage>
-
-export type LanguagesError = never
-
-const operationLanguages: QueryRef<LanguagesInput, LanguagesOutput, LanguagesError> = {
-  id: 'languages',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'locales.languages',
-  method: 'GET',
-  path: 'languages',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('languages'),
-}
-
-export type AccountGetOutputAccount = {
-  name: string
-  email: string
-  full_name: string
-  avatar: string | null
-  time_zone: string | null
-  roles: AccountGetOutputAccountRoles
-  is_jmap_configured: boolean
-  is_mail_server_configured: boolean
-  is_mail_directory_configured: boolean
-  must_change_password: boolean
-  security_enrollment_required: boolean
-  security_enrollment_deadline: string | null
-  setup_required: boolean
-  needs_welcome: boolean
-  get_started_hidden: boolean
-  frappe_account: boolean
-}
-
-export type AccountGetOutputAccountRoles = {
-  system_manager: boolean
-  suite_admin: boolean
-  suite_guest: boolean
-}
+export type LanguagesOutput = Array<Language>
 
 export type AccountGetInput = Record<string, never>
 
-export type AccountGetOutput = AccountGetOutputAccount | null
-
-export type AccountGetError = never
-
-const operationAccountGet: QueryRef<AccountGetInput, AccountGetOutput, AccountGetError> = {
-  id: 'account_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'account.get',
-  method: 'GET',
-  path: 'account',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('account_get'),
-}
-
-export type AccountPatchOutputAccountRoles = {
-  system_manager: boolean
-  suite_admin: boolean
-  suite_guest: boolean
-}
+export type AccountGetOutput = Account | null
 
 export type AccountPatchInput = { welcomed?: true; get_started_hidden?: boolean }
 
@@ -1753,7 +547,7 @@ export type AccountPatchOutput = {
   full_name: string
   avatar: string | null
   time_zone: string | null
-  roles: AccountPatchOutputAccountRoles
+  roles: AccountRoles
   is_jmap_configured: boolean
   is_mail_server_configured: boolean
   is_mail_directory_configured: boolean
@@ -1765,24 +559,6 @@ export type AccountPatchOutput = {
   get_started_hidden: boolean
   frappe_account: boolean
 }
-
-export type AccountPatchError = 'BadRequest'
-
-const operationAccountPatch: MutationRef<AccountPatchInput, AccountPatchOutput, AccountPatchError> =
-  {
-    id: 'account_patch',
-    owner: 'suite',
-    kind: 'mutation',
-    publicName: 'account.update',
-    method: 'PATCH',
-    path: 'account',
-    prefix: '/api/suite/',
-    pathParams: [],
-    nodeParams: [],
-    entity: null,
-    errors: ['BadRequest'],
-    loadValidators: async () => (await import('./validators')).validatorsOf('account_patch'),
-  }
 
 export type SiteGetInput = Record<string, never>
 
@@ -1796,43 +572,9 @@ export type SiteGetOutput = {
     'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
-export type SiteGetError = never
-
-const operationSiteGet: QueryRef<SiteGetInput, SiteGetOutput, SiteGetError> = {
-  id: 'site_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'site.get',
-  method: 'GET',
-  path: 'site',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('site_get'),
-}
-
 export type WorkspaceGetInput = Record<string, never>
 
 export type WorkspaceGetOutput = { workspace_name: string; workspace_logo: string }
-
-export type WorkspaceGetError = never
-
-const operationWorkspaceGet: QueryRef<WorkspaceGetInput, WorkspaceGetOutput, WorkspaceGetError> = {
-  id: 'workspace_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'site.workspace',
-  method: 'GET',
-  path: 'workspace',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('workspace_get'),
-}
 
 export type SitePatchCompleteOnboardingInput = { is_onboarded: true; timezone?: string }
 
@@ -1844,28 +586,6 @@ export type SitePatchCompleteOnboardingOutput = {
   allow_public_links: boolean
   first_day_of_the_week:
     'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
-}
-
-export type SitePatchCompleteOnboardingError = 'BadRequest' | 'PermissionError'
-
-const operationSitePatchCompleteOnboarding: MutationRef<
-  SitePatchCompleteOnboardingInput,
-  SitePatchCompleteOnboardingOutput,
-  SitePatchCompleteOnboardingError
-> = {
-  id: 'site_patch.complete_onboarding',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'site.completeOnboarding',
-  method: 'PATCH',
-  path: 'site',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('site_patch.complete_onboarding'),
 }
 
 export type SitePatchUpdateSiteSettingsInput = {
@@ -1886,107 +606,13 @@ export type SitePatchUpdateSiteSettingsOutput = {
     'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 }
 
-export type SitePatchUpdateSiteSettingsError = 'BadRequest' | 'PermissionError'
-
-const operationSitePatchUpdateSiteSettings: MutationRef<
-  SitePatchUpdateSiteSettingsInput,
-  SitePatchUpdateSiteSettingsOutput,
-  SitePatchUpdateSiteSettingsError
-> = {
-  id: 'site_patch.update_site_settings',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'site.updateSettings',
-  method: 'PATCH',
-  path: 'site',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('site_patch.update_site_settings'),
-}
-
-export type UsersGetOutputUser = {
-  name: string
-  email: string
-  full_name: string
-  user_image: string | null
-  is_admin: boolean
-  is_guest: boolean
-  enabled: boolean
-  account: string | null
-  setup_status: string
-  must_change_password: boolean
-}
-
 export type UsersGetInput = Record<string, never>
 
-export type UsersGetOutput = Array<UsersGetOutputUser>
-
-export type UsersGetError = 'PermissionError'
-
-const operationUsersGet: QueryRef<UsersGetInput, UsersGetOutput, UsersGetError> = {
-  id: 'users_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'users.list',
-  method: 'GET',
-  path: 'users',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('users_get'),
-}
-
-export type InvitationsGetOutputInvitation = {
-  name: string
-  email: string
-  creation: string
-  invited_by: string
-  invited_by_name: string | null
-}
+export type UsersGetOutput = Array<User>
 
 export type InvitationsGetInput = Record<string, never>
 
-export type InvitationsGetOutput = Array<InvitationsGetOutputInvitation>
-
-export type InvitationsGetError = 'PermissionError'
-
-const operationInvitationsGet: QueryRef<
-  InvitationsGetInput,
-  InvitationsGetOutput,
-  InvitationsGetError
-> = {
-  id: 'invitations_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'invitations.list',
-  method: 'GET',
-  path: 'invitations',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('invitations_get'),
-}
-
-export type UsersPatchOutputUser = {
-  name: string
-  email: string
-  full_name: string
-  user_image: string | null
-  is_admin: boolean
-  is_guest: boolean
-  enabled: boolean
-  account: string | null
-  setup_status: string
-  must_change_password: boolean
-}
+export type InvitationsGetOutput = Array<Invitation>
 
 export type UsersPatchInput = {
   user: string
@@ -1996,24 +622,7 @@ export type UsersPatchInput = {
   full_name?: string
 }
 
-export type UsersPatchOutput = Array<UsersPatchOutputUser>
-
-export type UsersPatchError = 'BadRequest' | 'PermissionError' | 'DoesNotExistError'
-
-const operationUsersPatch: MutationRef<UsersPatchInput, UsersPatchOutput, UsersPatchError> = {
-  id: 'users_patch',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'users.update',
-  method: 'PATCH',
-  path: 'users',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('users_patch'),
-}
+export type UsersPatchOutput = Array<User>
 
 export type InvitationsPostInput = { emails: string; guest?: boolean; drive_bytes?: number | null }
 
@@ -2024,478 +633,640 @@ export type InvitationsPostOutput = {
   invited_emails: Array<string>
 }
 
-export type InvitationsPostError = 'BadRequest' | 'PermissionError'
-
-const operationInvitationsPost: MutationRef<
-  InvitationsPostInput,
-  InvitationsPostOutput,
-  InvitationsPostError
-> = {
-  id: 'invitations_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'invitations.create',
-  method: 'POST',
-  path: 'invitations',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('invitations_post'),
-}
-
 export type SignupPostInput = { email: string }
 
 export type SignupPostOutput = null
 
-export type SignupPostError = 'BadRequest'
-
-const operationSignupPost: MutationRef<SignupPostInput, SignupPostOutput, SignupPostError> = {
-  id: 'signup_post',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'signup.request',
-  empty: true,
-  method: 'POST',
-  path: 'signup',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('signup_post'),
-}
-
-export type PeopleGetOutputPersonGroup = { kind: 'group'; name: string; member_count: number }
-
-export type PeopleGetOutputPersonUser = {
-  kind: 'user'
-  name: string
-  email: string
-  full_name: string | null
-  user_image: string | null
-  is_guest: boolean
-  has_access?: boolean
-  is_blocked?: boolean
-}
-
 export type PeopleGetInput = { q?: string; cursor?: string; node?: string }
 
-export type PeopleGetOutput = {
-  rows: Array<PeopleGetOutputPersonUser | PeopleGetOutputPersonGroup>
-  next_cursor: string | null
-}
-
-export type PeopleGetError =
-  'BadRequest' | 'BadCursor' | 'PermissionError' | 'DriveForbidden' | 'DriveNotFound'
-
-const operationPeopleGet: PageRef<
-  PeopleGetInput,
-  PeopleGetOutputPersonUser | PeopleGetOutputPersonGroup,
-  PeopleGetError,
-  PeopleGetOutput
-> = {
-  id: 'people_get',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'people.list',
-  page: { cursor: 'cursor', rows: 'rows', next: 'next_cursor' },
-  method: 'GET',
-  path: 'people',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'BadCursor', 'PermissionError', 'DriveForbidden', 'DriveNotFound'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('people_get'),
-}
-
-export type PeopleLookupOutputPersonUser = {
-  kind: 'user'
-  name: string
-  email: string
-  full_name: string | null
-  user_image: string | null
-  is_guest: boolean
-  has_access?: boolean
-  is_blocked?: boolean
-}
+export type PeopleGetOutput = { rows: Array<PersonUser | PersonGroup>; next_cursor: string | null }
 
 export type PeopleLookupInput = { node: string; users: Array<string> }
 
-export type PeopleLookupOutput = Array<PeopleLookupOutputPersonUser>
-
-export type PeopleLookupError =
-  'BadRequest' | 'BadLookup' | 'PermissionError' | 'DriveForbidden' | 'DriveNotFound'
-
-const operationPeopleLookup: QueryRef<PeopleLookupInput, PeopleLookupOutput, PeopleLookupError> = {
-  id: 'people_lookup',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'people.lookup',
-  method: 'GET',
-  path: 'people/lookup',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'BadLookup', 'PermissionError', 'DriveForbidden', 'DriveNotFound'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('people_lookup'),
-}
+export type PeopleLookupOutput = Array<PersonUser>
 
 export type FrappeLoginInput = { usr: string; pwd: string }
 
 export type FrappeLoginOutput = unknown
 
-export type FrappeLoginError = 'AuthenticationError'
-
-const operationFrappeLogin: MutationRef<FrappeLoginInput, FrappeLoginOutput, FrappeLoginError> = {
-  id: 'frappe.login',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'auth.login',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/login',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('frappe.login'),
-}
-
 export type FrappeLogoutInput = Record<string, never>
 
 export type FrappeLogoutOutput = unknown
-
-export type FrappeLogoutError = never
-
-const operationFrappeLogout: MutationRef<FrappeLogoutInput, FrappeLogoutOutput, FrappeLogoutError> =
-  {
-    id: 'frappe.logout',
-    owner: 'suite',
-    kind: 'mutation',
-    publicName: 'auth.logout',
-    method: 'POST',
-    path: '/api/v2/method/logout',
-    prefix: '/api/suite/',
-    pathParams: [],
-    nodeParams: [],
-    entity: null,
-    errors: [],
-    loadValidators: async () => (await import('./validators')).validatorsOf('frappe.logout'),
-  }
 
 export type FrappeTranslateGetBootTranslationsInput = Record<string, never>
 
 export type FrappeTranslateGetBootTranslationsOutput = { [key: string]: string }
 
-export type FrappeTranslateGetBootTranslationsError = never
-
-const operationFrappeTranslateGetBootTranslations: QueryRef<
-  FrappeTranslateGetBootTranslationsInput,
-  FrappeTranslateGetBootTranslationsOutput,
-  FrappeTranslateGetBootTranslationsError
-> = {
-  id: 'frappe.translate.get_boot_translations',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'translations.get',
-  method: 'GET',
-  path: '/api/v2/method/frappe.translate.get_boot_translations',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('frappe.translate.get_boot_translations'),
-}
-
 export type SuitePushSubscribeInput = { fcm_token: string; apps: Array<'mail' | 'calendar'> }
 
 export type SuitePushSubscribeOutput = { success: boolean; message: string }
-
-export type SuitePushSubscribeError = never
-
-const operationSuitePushSubscribe: MutationRef<
-  SuitePushSubscribeInput,
-  SuitePushSubscribeOutput,
-  SuitePushSubscribeError
-> = {
-  id: 'suite.push.subscribe',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'push.subscribe',
-  method: 'POST',
-  path: '/api/v2/method/suite.suite_core.push.subscribe',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('suite.push.subscribe'),
-}
 
 export type SuitePushUnsubscribeInput = { fcm_token: string; apps: Array<'mail' | 'calendar'> }
 
 export type SuitePushUnsubscribeOutput = { success: boolean; message: string }
 
-export type SuitePushUnsubscribeError = never
-
-const operationSuitePushUnsubscribe: MutationRef<
-  SuitePushUnsubscribeInput,
-  SuitePushUnsubscribeOutput,
-  SuitePushUnsubscribeError
-> = {
-  id: 'suite.push.unsubscribe',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'push.unsubscribe',
-  method: 'POST',
-  path: '/api/v2/method/suite.suite_core.push.unsubscribe',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('suite.push.unsubscribe'),
-}
-
 export type FrappeUserSwitchThemeInput = { theme: 'Light' | 'Dark' | 'Automatic' }
 
 export type FrappeUserSwitchThemeOutput = null
-
-export type FrappeUserSwitchThemeError = never
-
-const operationFrappeUserSwitchTheme: MutationRef<
-  FrappeUserSwitchThemeInput,
-  FrappeUserSwitchThemeOutput,
-  FrappeUserSwitchThemeError
-> = {
-  id: 'frappe.user.switch_theme',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'preferences.setTheme',
-  empty: true,
-  method: 'POST',
-  path: '/api/v2/method/frappe.core.doctype.user.user.switch_theme',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('frappe.user.switch_theme'),
-}
 
 export type FrappeUserResetPasswordInput = { key: string; new_password: string }
 
 export type FrappeUserResetPasswordOutput = string
 
-export type FrappeUserResetPasswordError = 'AuthenticationError' | 'ValidationError'
-
-const operationFrappeUserResetPassword: MutationRef<
-  FrappeUserResetPasswordInput,
-  FrappeUserResetPasswordOutput,
-  FrappeUserResetPasswordError
-> = {
-  id: 'frappe.user.reset_password',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'account.resetPassword',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/frappe.core.doctype.user.user.update_password',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['AuthenticationError', 'ValidationError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('frappe.user.reset_password'),
-}
-
 export type FrappeUserGetTimezonesInput = Record<string, never>
 
 export type FrappeUserGetTimezonesOutput = { timezones: Array<string> }
-
-export type FrappeUserGetTimezonesError = never
-
-const operationFrappeUserGetTimezones: QueryRef<
-  FrappeUserGetTimezonesInput,
-  FrappeUserGetTimezonesOutput,
-  FrappeUserGetTimezonesError
-> = {
-  id: 'frappe.user.get_timezones',
-  owner: 'suite',
-  kind: 'query',
-  publicName: 'locales.timezones',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/frappe.core.doctype.user.user.get_timezones',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('frappe.user.get_timezones'),
-}
 
 export type FrappeUserUpdatePasswordInput = { old_password: string; new_password: string }
 
 export type FrappeUserUpdatePasswordOutput = string
 
-export type FrappeUserUpdatePasswordError =
-  'AuthenticationError' | 'ValidationError' | 'FreshProofRequired'
-
-const operationFrappeUserUpdatePassword: MutationRef<
-  FrappeUserUpdatePasswordInput,
-  FrappeUserUpdatePasswordOutput,
-  FrappeUserUpdatePasswordError
-> = {
-  id: 'frappe.user.update_password',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'account.changePassword',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/frappe.core.doctype.user.user.update_password',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['AuthenticationError', 'ValidationError', 'FreshProofRequired'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('frappe.user.update_password'),
-}
-
 export type SuiteGenerateUserKeysInput = { user: string }
 
 export type SuiteGenerateUserKeysOutput = { api_key: string; api_secret: string }
 
-export type SuiteGenerateUserKeysError = 'PermissionError'
-
-const operationSuiteGenerateUserKeys: MutationRef<
-  SuiteGenerateUserKeysInput,
-  SuiteGenerateUserKeysOutput,
-  SuiteGenerateUserKeysError
-> = {
-  id: 'suite.generate_user_keys',
-  owner: 'suite',
-  kind: 'mutation',
-  publicName: 'account.generateKeys',
-  method: 'POST',
-  path: '/api/v2/method/suite.utils.user.generate_user_keys',
-  prefix: '/api/suite/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('suite.generate_user_keys'),
-}
-
 export const api = {
   admin: {
-    health: operationAdminHealthGet,
+    health: query<AdminHealthGetInput, AdminHealthGetOutput, 'PermissionError'>(
+      'admin_health_get',
+      'admin.health',
+      'GET',
+      'admin/health',
+    ),
     sharedDrives: {
-      list: operationSharedDrivesList,
+      list: query<SharedDrivesListInput, SharedDrivesListOutput, 'PermissionError'>(
+        'shared_drives_list',
+        'admin.sharedDrives.list',
+        'GET',
+        'admin/shared-drives',
+      ),
     },
   },
   users: {
-    create: operationUsersPost,
-    replaceTemporaryPassword: operationTemporaryPasswordPost,
-    recreateMail: operationMailAccountPost,
-    deleteMail: operationMailAccountDelete,
-    previewTransfer: operationUserTransferPreview,
-    transferDrive: operationUserTransfer,
-    list: operationUsersGet,
-    update: operationUsersPatch,
+    create: mutation<UsersPostInput, UsersPostOutput, 'BadRequest' | 'PermissionError'>(
+      'users_post',
+      'users.create',
+      'POST',
+      'users',
+    ),
+    replaceTemporaryPassword: mutation<
+      TemporaryPasswordPostInput,
+      TemporaryPasswordPostOutput,
+      'BadRequest' | 'PermissionError'
+    >(
+      'temporary_password_post',
+      'users.replaceTemporaryPassword',
+      'POST',
+      'users/{user}/temporary-password',
+    ),
+    recreateMail: mutation<
+      MailAccountPostInput,
+      MailAccountPostOutput,
+      'BadRequest' | 'PermissionError'
+    >('mail_account_post', 'users.recreateMail', 'POST', 'users/{user}/mail-account'),
+    deleteMail: mutation<
+      MailAccountDeleteInput,
+      MailAccountDeleteOutput,
+      'BadRequest' | 'PermissionError'
+    >('mail_account_delete', 'users.deleteMail', 'DELETE', 'users/{user}/mail-account'),
+    previewTransfer: query<
+      UserTransferPreviewInput,
+      UserTransferPreviewOutput,
+      'PermissionError' | 'DriveConflict' | 'DriveForbidden' | 'DriveNotFound' | 'DriveOverQuota'
+    >('user_transfer_preview', 'users.previewTransfer', 'GET', 'users/{user}/drive-transfer'),
+    transferDrive: mutation<
+      UserTransferInput,
+      UserTransferOutput,
+      'PermissionError' | 'DriveConflict' | 'DriveForbidden' | 'DriveNotFound' | 'DriveOverQuota'
+    >('user_transfer', 'users.transferDrive', 'POST', 'users/{user}/drive-transfer'),
+    list: query<UsersGetInput, UsersGetOutput, 'PermissionError'>(
+      'users_get',
+      'users.list',
+      'GET',
+      'users',
+    ),
+    update: mutation<
+      UsersPatchInput,
+      UsersPatchOutput,
+      'BadRequest' | 'PermissionError' | 'DoesNotExistError'
+    >('users_patch', 'users.update', 'PATCH', 'users'),
   },
   site: {
-    mailOnboarding: operationOnboardingGet,
-    setupMail: operationOnboardingPost,
-    get: operationSiteGet,
-    workspace: operationWorkspaceGet,
-    completeOnboarding: operationSitePatchCompleteOnboarding,
-    updateSettings: operationSitePatchUpdateSiteSettings,
+    mailOnboarding: query<
+      OnboardingGetInput,
+      OnboardingGetOutput,
+      'BadRequest' | 'PermissionError'
+    >('onboarding_get', 'site.mailOnboarding', 'GET', 'onboarding/mail'),
+    setupMail: mutation<
+      OnboardingPostInput,
+      OnboardingPostOutput,
+      'BadRequest' | 'PermissionError'
+    >('onboarding_post', 'site.setupMail', 'POST', 'onboarding/mail'),
+    get: query<SiteGetInput, SiteGetOutput>('site_get', 'site.get', 'GET', 'site'),
+    workspace: query<WorkspaceGetInput, WorkspaceGetOutput>(
+      'workspace_get',
+      'site.workspace',
+      'GET',
+      'workspace',
+    ),
+    completeOnboarding: mutation<
+      SitePatchCompleteOnboardingInput,
+      SitePatchCompleteOnboardingOutput,
+      'BadRequest' | 'PermissionError'
+    >('site_patch.complete_onboarding', 'site.completeOnboarding', 'PATCH', 'site'),
+    updateSettings: mutation<
+      SitePatchUpdateSiteSettingsInput,
+      SitePatchUpdateSiteSettingsOutput,
+      'BadRequest' | 'PermissionError'
+    >('site_patch.update_site_settings', 'site.updateSettings', 'PATCH', 'site'),
   },
   storage: {
-    get: operationStorageGet,
-    setLimits: operationStorageLimits,
-    setDefault: operationStorageDefault,
+    get: query<StorageGetInput, StorageGetOutput, 'PermissionError'>(
+      'storage_get',
+      'storage.get',
+      'GET',
+      'storage',
+    ),
+    setLimits: mutation<StorageLimitsInput, StorageLimitsOutput, 'BadRequest' | 'PermissionError'>(
+      'storage_limits',
+      'storage.setLimits',
+      'PATCH',
+      'storage/limits',
+    ),
+    setDefault: mutation<
+      StorageDefaultInput,
+      StorageDefaultOutput,
+      'BadRequest' | 'PermissionError'
+    >('storage_default', 'storage.setDefault', 'PATCH', 'storage/default'),
   },
   errors: {
-    report: operationErrorsPost,
+    report: mutation<ErrorsPostInput, ErrorsPostOutput>(
+      'errors_post',
+      'errors.report',
+      'POST',
+      'errors',
+      { empty: true },
+    ),
   },
   frappeAccount: {
-    get: operationFrappeAccountGet,
-    connect: operationFrappeAccountConnect,
-    disconnect: operationFrappeAccountDelete,
+    get: query<FrappeAccountGetInput, FrappeAccountGetOutput, 'PermissionError'>(
+      'frappe_account_get',
+      'frappeAccount.get',
+      'GET',
+      'account/frappe',
+    ),
+    connect: mutation<FrappeAccountConnectInput, FrappeAccountConnectOutput, 'BadRequest'>(
+      'frappe_account_connect',
+      'frappeAccount.connect',
+      'POST',
+      'account/frappe/connect',
+    ),
+    disconnect: mutation<FrappeAccountDeleteInput, FrappeAccountDeleteOutput, 'PermissionError'>(
+      'frappe_account_delete',
+      'frappeAccount.disconnect',
+      'DELETE',
+      'account/frappe',
+    ),
   },
   account: {
-    listSessions: operationAccountSessionsList,
-    revokeSessions: operationAccountSessionsRevoke,
-    get: operationAccountGet,
-    update: operationAccountPatch,
-    resetPassword: operationFrappeUserResetPassword,
-    changePassword: operationFrappeUserUpdatePassword,
-    generateKeys: operationSuiteGenerateUserKeys,
+    listSessions: query<AccountSessionsListInput, AccountSessionsListOutput>(
+      'account_sessions_list',
+      'account.listSessions',
+      'GET',
+      'account/sessions',
+    ),
+    revokeSessions: mutation<
+      AccountSessionsRevokeInput,
+      AccountSessionsRevokeOutput,
+      'BadRequest' | 'DoesNotExistError' | 'PermissionError'
+    >('account_sessions_revoke', 'account.revokeSessions', 'POST', 'account/sessions/revoke'),
+    get: query<AccountGetInput, AccountGetOutput>('account_get', 'account.get', 'GET', 'account'),
+    update: mutation<AccountPatchInput, AccountPatchOutput, 'BadRequest'>(
+      'account_patch',
+      'account.update',
+      'PATCH',
+      'account',
+    ),
+    resetPassword: mutation<
+      FrappeUserResetPasswordInput,
+      FrappeUserResetPasswordOutput,
+      'AuthenticationError' | 'ValidationError'
+    >(
+      'frappe.user.reset_password',
+      'account.resetPassword',
+      'POST',
+      '/api/method/frappe.core.doctype.user.user.update_password',
+      { envelope: 'message' },
+    ),
+    changePassword: mutation<
+      FrappeUserUpdatePasswordInput,
+      FrappeUserUpdatePasswordOutput,
+      'AuthenticationError' | 'ValidationError' | 'FreshProofRequired'
+    >(
+      'frappe.user.update_password',
+      'account.changePassword',
+      'POST',
+      '/api/method/frappe.core.doctype.user.user.update_password',
+      { envelope: 'message' },
+    ),
+    generateKeys: mutation<
+      SuiteGenerateUserKeysInput,
+      SuiteGenerateUserKeysOutput,
+      'PermissionError'
+    >(
+      'suite.generate_user_keys',
+      'account.generateKeys',
+      'POST',
+      '/api/v2/method/suite.utils.user.generate_user_keys',
+    ),
   },
   security: {
-    loginConfig: operationSecurityLoginConfigGet,
-    loginPassword: operationSecurityLoginPassword,
-    sendLoginLink: operationSecurityLoginEmailLink,
-    verifyMfaCode: operationSecurityLoginVerifyCode,
-    beginWebAuthnLogin: operationSecurityLoginWebauthnBegin,
-    finishWebAuthnLogin: operationSecurityLoginWebauthnFinish,
-    getStatus: operationSecurityStatusGet,
-    beginReauthWebAuthn: operationSecurityReauthWebauthnBegin,
-    reauthVerify: operationSecurityReauthVerify,
-    beginPasskeyRegister: operationSecurityWebauthnRegisterBegin,
-    finishPasskeyRegister: operationSecurityWebauthnRegisterFinish,
-    renameCredential: operationSecurityCredentialRename,
-    removeFactor: operationSecurityFactorRemove,
-    beginTotpSetup: operationSecurityTotpBegin,
-    confirmTotpSetup: operationSecurityTotpConfirm,
-    regenerateRecoveryCodes: operationSecurityRecoveryCodesRegenerate,
-    adminGetPolicy: operationSecurityAdminPolicyGet,
-    adminUpdatePolicy: operationSecurityAdminPolicyPatch,
-    adminResetUser: operationSecurityAdminUserReset,
+    loginConfig: query<SecurityLoginConfigGetInput, SecurityLoginConfigGetOutput>(
+      'security_login_config_get',
+      'security.loginConfig',
+      'GET',
+      'security/login-config',
+    ),
+    loginPassword: mutation<
+      SecurityLoginPasswordInput,
+      SecurityLoginPasswordOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'RateLimited'
+    >('security_login_password', 'security.loginPassword', 'POST', 'security/login/password'),
+    sendLoginLink: mutation<
+      SecurityLoginEmailLinkInput,
+      SecurityLoginEmailLinkOutput,
+      'RateLimitExceededError'
+    >('security_login_email_link', 'security.sendLoginLink', 'POST', 'security/login/email-link'),
+    verifyMfaCode: mutation<
+      SecurityLoginVerifyCodeInput,
+      SecurityLoginVerifyCodeOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'RateLimited'
+    >('security_login_verify_code', 'security.verifyMfaCode', 'POST', 'security/login/verify-code'),
+    beginWebAuthnLogin: mutation<
+      SecurityLoginWebauthnBeginInput,
+      SecurityLoginWebauthnBeginOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'RateLimited'
+    >(
+      'security_login_webauthn_begin',
+      'security.beginWebAuthnLogin',
+      'POST',
+      'security/login/webauthn/begin',
+    ),
+    finishWebAuthnLogin: mutation<
+      SecurityLoginWebauthnFinishInput,
+      SecurityLoginWebauthnFinishOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'RateLimited'
+    >(
+      'security_login_webauthn_finish',
+      'security.finishWebAuthnLogin',
+      'POST',
+      'security/login/webauthn/finish',
+    ),
+    getStatus: query<SecurityStatusGetInput, SecurityStatusGetOutput>(
+      'security_status_get',
+      'security.getStatus',
+      'GET',
+      'security/status',
+    ),
+    beginReauthWebAuthn: mutation<
+      SecurityReauthWebauthnBeginInput,
+      SecurityReauthWebauthnBeginOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_reauth_webauthn_begin',
+      'security.beginReauthWebAuthn',
+      'POST',
+      'security/reauth/webauthn/begin',
+    ),
+    reauthVerify: mutation<
+      SecurityReauthVerifyInput,
+      SecurityReauthVerifyOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >('security_reauth_verify', 'security.reauthVerify', 'POST', 'security/reauth/verify'),
+    beginPasskeyRegister: mutation<
+      SecurityWebauthnRegisterBeginInput,
+      SecurityWebauthnRegisterBeginOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_webauthn_register_begin',
+      'security.beginPasskeyRegister',
+      'POST',
+      'security/webauthn/register/begin',
+    ),
+    finishPasskeyRegister: mutation<
+      SecurityWebauthnRegisterFinishInput,
+      SecurityWebauthnRegisterFinishOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_webauthn_register_finish',
+      'security.finishPasskeyRegister',
+      'POST',
+      'security/webauthn/register/finish',
+    ),
+    renameCredential: mutation<
+      SecurityCredentialRenameInput,
+      SecurityCredentialRenameOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_credential_rename',
+      'security.renameCredential',
+      'PATCH',
+      'security/webauthn/credentials/{credential}',
+    ),
+    removeFactor: mutation<
+      SecurityFactorRemoveInput,
+      SecurityFactorRemoveOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >('security_factor_remove', 'security.removeFactor', 'POST', 'security/factors/remove'),
+    beginTotpSetup: mutation<
+      SecurityTotpBeginInput,
+      SecurityTotpBeginOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >('security_totp_begin', 'security.beginTotpSetup', 'POST', 'security/totp/begin'),
+    confirmTotpSetup: mutation<
+      SecurityTotpConfirmInput,
+      SecurityTotpConfirmOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >('security_totp_confirm', 'security.confirmTotpSetup', 'POST', 'security/totp/confirm'),
+    regenerateRecoveryCodes: mutation<
+      SecurityRecoveryCodesRegenerateInput,
+      SecurityRecoveryCodesRegenerateOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_recovery_codes_regenerate',
+      'security.regenerateRecoveryCodes',
+      'POST',
+      'security/recovery-codes/regenerate',
+    ),
+    adminGetPolicy: query<
+      SecurityAdminPolicyGetInput,
+      SecurityAdminPolicyGetOutput,
+      'PermissionError'
+    >('security_admin_policy_get', 'security.adminGetPolicy', 'GET', 'security/admin/policy'),
+    adminUpdatePolicy: mutation<
+      SecurityAdminPolicyPatchInput,
+      SecurityAdminPolicyPatchOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_admin_policy_patch',
+      'security.adminUpdatePolicy',
+      'PATCH',
+      'security/admin/policy',
+    ),
+    adminResetUser: mutation<
+      SecurityAdminUserResetInput,
+      SecurityAdminUserResetOutput,
+      | 'BadRequest'
+      | 'AuthenticationError'
+      | 'PermissionError'
+      | 'DoesNotExistError'
+      | 'SecurityError'
+      | 'ChallengeExpired'
+      | 'ChallengeInvalid'
+      | 'CredentialConflict'
+      | 'FreshProofRequired'
+      | 'LastMethodRequired'
+      | 'RateLimited'
+    >(
+      'security_admin_user_reset',
+      'security.adminResetUser',
+      'POST',
+      'security/admin/users/{user:path}/reset',
+    ),
   },
   preferences: {
-    get: operationGetPreferences,
-    update: operationUpdatePreferences,
-    setTheme: operationFrappeUserSwitchTheme,
+    get: query<GetPreferencesInput, GetPreferencesOutput>(
+      'get_preferences',
+      'preferences.get',
+      'GET',
+      'preferences',
+    ),
+    update: mutation<UpdatePreferencesInput, UpdatePreferencesOutput>(
+      'update_preferences',
+      'preferences.update',
+      'PATCH',
+      'preferences',
+    ),
+    setTheme: mutation<FrappeUserSwitchThemeInput, FrappeUserSwitchThemeOutput>(
+      'frappe.user.switch_theme',
+      'preferences.setTheme',
+      'POST',
+      '/api/v2/method/frappe.core.doctype.user.user.switch_theme',
+      { empty: true },
+    ),
   },
   locales: {
-    languages: operationLanguages,
-    timezones: operationFrappeUserGetTimezones,
+    languages: query<LanguagesInput, LanguagesOutput>(
+      'languages',
+      'locales.languages',
+      'GET',
+      'languages',
+    ),
+    timezones: query<FrappeUserGetTimezonesInput, FrappeUserGetTimezonesOutput>(
+      'frappe.user.get_timezones',
+      'locales.timezones',
+      'POST',
+      '/api/method/frappe.core.doctype.user.user.get_timezones',
+      { envelope: 'message' },
+    ),
   },
   invitations: {
-    list: operationInvitationsGet,
-    create: operationInvitationsPost,
+    list: query<InvitationsGetInput, InvitationsGetOutput, 'PermissionError'>(
+      'invitations_get',
+      'invitations.list',
+      'GET',
+      'invitations',
+    ),
+    create: mutation<InvitationsPostInput, InvitationsPostOutput, 'BadRequest' | 'PermissionError'>(
+      'invitations_post',
+      'invitations.create',
+      'POST',
+      'invitations',
+    ),
   },
   signup: {
-    request: operationSignupPost,
+    request: mutation<SignupPostInput, SignupPostOutput, 'BadRequest'>(
+      'signup_post',
+      'signup.request',
+      'POST',
+      'signup',
+      { empty: true },
+    ),
   },
   people: {
-    list: operationPeopleGet,
-    lookup: operationPeopleLookup,
+    list: page<
+      PeopleGetInput,
+      PeopleGetOutput,
+      PeopleGetOutput['rows'][number],
+      'BadRequest' | 'BadCursor' | 'PermissionError' | 'DriveForbidden' | 'DriveNotFound'
+    >(
+      { cursor: 'cursor', rows: 'rows', next: 'next_cursor' },
+      'people_get',
+      'people.list',
+      'GET',
+      'people',
+    ),
+    lookup: query<
+      PeopleLookupInput,
+      PeopleLookupOutput,
+      'BadRequest' | 'BadLookup' | 'PermissionError' | 'DriveForbidden' | 'DriveNotFound'
+    >('people_lookup', 'people.lookup', 'GET', 'people/lookup'),
   },
   auth: {
-    login: operationFrappeLogin,
-    logout: operationFrappeLogout,
+    login: mutation<FrappeLoginInput, FrappeLoginOutput, 'AuthenticationError'>(
+      'frappe.login',
+      'auth.login',
+      'POST',
+      '/api/method/login',
+      { envelope: 'message' },
+    ),
+    logout: mutation<FrappeLogoutInput, FrappeLogoutOutput>(
+      'frappe.logout',
+      'auth.logout',
+      'POST',
+      '/api/v2/method/logout',
+    ),
   },
   translations: {
-    get: operationFrappeTranslateGetBootTranslations,
+    get: query<FrappeTranslateGetBootTranslationsInput, FrappeTranslateGetBootTranslationsOutput>(
+      'frappe.translate.get_boot_translations',
+      'translations.get',
+      'GET',
+      '/api/v2/method/frappe.translate.get_boot_translations',
+    ),
   },
   push: {
-    subscribe: operationSuitePushSubscribe,
-    unsubscribe: operationSuitePushUnsubscribe,
+    subscribe: mutation<SuitePushSubscribeInput, SuitePushSubscribeOutput>(
+      'suite.push.subscribe',
+      'push.subscribe',
+      'POST',
+      '/api/v2/method/suite.suite_core.push.subscribe',
+    ),
+    unsubscribe: mutation<SuitePushUnsubscribeInput, SuitePushUnsubscribeOutput>(
+      'suite.push.unsubscribe',
+      'push.unsubscribe',
+      'POST',
+      '/api/v2/method/suite.suite_core.push.unsubscribe',
+    ),
   },
 } as const

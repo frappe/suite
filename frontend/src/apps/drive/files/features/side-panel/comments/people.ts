@@ -2,7 +2,7 @@ import type { MentionSuggestionItem } from 'frappe-ui/editor'
 
 import { api, client } from '@/api'
 import { documentCredentials } from '@/apps/drive/client/session'
-import type { PeopleLookupOutputPersonUser } from '@/platform/transport/generated'
+import type { PersonUser } from '@/platform/transport/generated'
 
 export interface MentionUser extends MentionSuggestionItem {
   name: string
@@ -16,7 +16,7 @@ export interface MentionUser extends MentionSuggestionItem {
   is_guest?: boolean
 }
 
-function mentionUser(person: PeopleLookupOutputPersonUser): MentionUser {
+function mentionUser(person: PersonUser): MentionUser {
   return {
     name: person.name,
     email: person.email,

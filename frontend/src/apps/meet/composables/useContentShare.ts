@@ -15,14 +15,11 @@ import { api, client } from '@/api'
 import { toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
-import type {
-  ContentShareCurrentOutputContentShare,
-  ContentShareStartNewInput,
-} from '../client/generated'
+import type { ContentShare, ContentShareStartNewInput } from '../client/generated'
 import { isUnknownRecord } from '../types'
 import type { GridLayout } from './useGridLayout'
 
-export type ContentShare = ContentShareCurrentOutputContentShare
+export type { ContentShare }
 export type ShareRole = ContentShare['role']
 export type NewDocumentType = ContentShareStartNewInput['content_doctype']
 

@@ -28,6 +28,7 @@ from werkzeug.wrappers import Request
 from suite import drive
 from suite.composition import lifecycle
 from suite.composition.contract import _contract_path
+from suite.composition.http import compile_template
 from suite.content import (
     checker,
     compaction,
@@ -1680,7 +1681,7 @@ class TestConversion(DriveCallbackCase):
         if not path.startswith("/"):
             path = contract["prefix"] + path
 
-        for name in operation["pathParams"]:
+        for name in compile_template(path).names:
             value = quote(params.pop(name), safe="")
             path = path.replace("{" + name + "}", value)
 

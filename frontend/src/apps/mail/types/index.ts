@@ -186,7 +186,7 @@ export interface Thread {
   before_draft?: Pick<Thread, 'from_name' | 'from_email' | 'preview' | 'recipients'> | null
   draft_message?: Mail | null
   match_copies?: MailCopy[]
-  acting?: import('../client/generated').GetThreadsOutputActing | null
+  acting?: import('../client/generated').Acting | null
 }
 export type MailboxData = import('../client/generated').GetMailboxesOutput[number]
 

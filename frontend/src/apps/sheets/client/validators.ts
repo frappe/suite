@@ -1,6 +1,6 @@
 // Generated from src/apps/sheets/client/contract.json. Do not edit.
 import type { Validators } from '@/platform/transport'
-import { contractValidators } from '@/platform/transport/contractValidators'
+import { contractValidators } from '@/platform/transport/contract'
 
 import contract from './contract.json'
 

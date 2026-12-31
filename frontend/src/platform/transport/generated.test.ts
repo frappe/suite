@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { api } from './__fixtures__/generated'
-import { contractValidators } from './contractValidators'
+import { contractValidators } from './contract'
 
 describe('generated contract fixture', () => {
   it('emits nested operations and lazy typed input validators', async () => {
@@ -19,9 +19,10 @@ describe('generated contract fixture', () => {
 
   it('requires bytes where an upload sends them and a download returns them', () => {
     const contract = {
+      $defs: {},
       operations: [
-        { id: 'send', method: 'PUT', path: 'uploads/{id}', pathParams: ['id'], stream: true },
-        { id: 'download', method: 'GET', path: 'files', stream: true },
+        { id: 'send', method: 'PUT', path: 'uploads/{id}', stream: true },
+        { id: 'download', method: 'GET', path: 'files', stream: true, bytes: true },
       ],
     }
     const send = contractValidators(contract, 'send')

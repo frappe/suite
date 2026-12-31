@@ -42,13 +42,13 @@
 import { Dialog } from 'frappe-ui'
 import { computed, provide } from 'vue'
 
-import type { GetTemplatesOutputTemplate } from '@/apps/slides/client/generated'
+import type { Template } from '@/apps/slides/client/generated'
 import SlidePreview from '@/apps/slides/components/SlidePreview.vue'
 import { presentationTheme, templateList } from '@/apps/slides/stores/presentation'
 import { firstLayout, templateMediaUrl } from '@/apps/slides/stores/templateLayouts'
 import { getThumbnailCardStyles } from '@/apps/slides/utils/helpers'
 
-type Theme = GetTemplatesOutputTemplate
+type Theme = Template
 
 const THEME_PREVIEW_SCALE = 300 / 960
 

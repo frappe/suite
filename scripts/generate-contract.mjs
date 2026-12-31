@@ -3,257 +3,127 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format, resolveConfig } from 'prettier'
 
-import {
-  inputSchemaOf,
-  returnsBytes,
-  sendsBytes,
-} from '../frontend/src/platform/transport/contractSchemas.ts'
+import { inputSchemaOf, sendsBytes } from '../frontend/src/platform/transport/contract.ts'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../frontend')
-const sourceRoot = path.join(frontendRoot, 'src')
+const validators = `
+import type { Validators } from '@/platform/transport'
+import { contractValidators } from '@/platform/transport/contract'
 
-const schemaNames = new WeakMap()
+import contract from './contract.json'
+
+export const validatorsOf = <I, O>(id: string): Validators<I, O> => contractValidators(contract, id)
+`
 
 const checking = process.argv.includes('--check')
-const contracts = await findContracts(sourceRoot)
-for (const contractPath of contracts) {
+const contracts = await Array.fromAsync(fs.glob('src/**/contract.json', { cwd: frontendRoot }))
+for (const source of contracts) {
+  const contractPath = path.join(frontendRoot, source)
   const contract = JSON.parse(await fs.readFile(contractPath, 'utf8'))
-  const { output, validators } = generate(contract, path.relative(frontendRoot, contractPath))
-  for (const [name, source] of [
-    ['generated.ts', output],
+  for (const [name, code] of [
+    ['generated.ts', references(contract)],
     ['validators.ts', validators],
   ]) {
     const target = path.join(path.dirname(contractPath), name)
-    const formatted = await format(source, { ...(await resolveConfig(target)), filepath: target })
-    if (checking) {
-      if ((await fs.readFile(target, 'utf8').catch(() => '')) !== formatted)
-        throw new Error(`${target}: contract drift; run pnpm generate:contract`)
-    } else await fs.writeFile(target, formatted)
+    const options = { ...(await resolveConfig(target)), filepath: target }
+    const formatted = await format(`// Generated from ${source}. Do not edit.${code}`, options)
+    if (!checking) await fs.writeFile(target, formatted)
+    else if ((await fs.readFile(target, 'utf8').catch(() => '')) !== formatted)
+      throw new Error(`${target}: contract drift; run pnpm generate:contract`)
   }
 }
 console.log(`${checking ? 'Checked' : 'Generated'} ${contracts.length} contracts.`)
 
-async function findContracts(directory) {
-  const found = []
-  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-    if (entry.name === 'node_modules') continue
-    const target = path.join(directory, entry.name)
-    if (entry.isDirectory()) found.push(...(await findContracts(target)))
-    else if (entry.name === 'contract.json') found.push(target)
+function references({ owner, prefix, $defs, operations }) {
+  const types = new Map()
+  const declare = (name, type) => {
+    if (types.has(name)) throw new Error(`${owner}: two types are named ${name}`)
+    types.set(name, `export type ${name} = ${type}`)
   }
-  return found.sort()
+  for (const [name, schema] of Object.entries($defs)) declare(pascal(name), typeOf(schema))
+
+  const api = {}
+  for (const operation of operations) {
+    const name = pascal(operation.id)
+    const input = typeOf(inputSchemaOf(operation))
+    declare(`${name}Input`, sendsBytes(operation) ? `${input} & { chunk: Blob }` : input)
+    declare(`${name}Output`, operation.bytes ? 'Blob' : typeOf(operation.output ?? {}))
+
+    const branch = operation.publicName.split('.')
+    const leaf = branch.pop()
+    branch.reduce((node, key) => (node[key] ??= {}), api)[leaf] = reference(operation, name)
+  }
+
+  return `
+import { operationsOf } from '@/platform/transport/operations'
+
+const { query, page, mutation } = operationsOf(${literal(owner)}, ${literal(prefix)}, () => import('./validators'))
+
+${[...types.values()].join('\n\n')}
+
+export const api = ${tree(api)} as const
+`
 }
 
-function generate(contract, source) {
-  if (!contract || typeof contract.owner !== 'string' || !Array.isArray(contract.operations)) {
-    throw new Error(`${source}: invalid contract root`)
+function reference(operation, name) {
+  const { id, kind, publicName, method, path: address, page, entity, envelope, bytes } = operation
+  const errors = (operation.errors ?? []).map(literal).join(' | ')
+  const facts = {
+    entity,
+    envelope,
+    bytes,
+    empty: operation.output?.type === 'null' || undefined,
+    body: sendsBytes(operation) ? 'chunk' : undefined,
   }
-  const names = new Set()
-  const declarations = []
-  const publicLeaves = []
-  const publicNames = new Set()
-
-  for (const operation of contract.operations) {
-    validateOperation(operation, source)
-    if (
-      [...publicNames].some(
-        (name) =>
-          name === operation.publicName ||
-          name.startsWith(operation.publicName + '.') ||
-          operation.publicName.startsWith(name + '.'),
-      )
-    )
-      throw new Error(`${source}: duplicate public name ${operation.publicName}`)
-    publicNames.add(operation.publicName)
-    if (contract.operations.filter((row) => row.id === operation.id).length !== 1)
-      throw new Error(`${source}: duplicate operation ID ${operation.id}`)
-    const name = uniqueName(pascal(operation.id), names)
-    const inputSchema = inputSchemaOf(operation)
-    const outputSchema = operation.output ?? {}
-    const uploads = sendsBytes(operation)
-    const downloads = returnsBytes(operation)
-    const inputType = `${name}Input`
-    const outputType = `${name}Output`
-    const errorType = `${name}Error`
-    const variable = `operation${name}`
-    declarations.push(...namedDefinitions(inputSchema, inputType))
-    if (!downloads) declarations.push(...namedDefinitions(outputSchema, outputType))
-    declarations.push(
-      `export type ${inputType} = ${schemaType(inputSchema, inputSchema)}${uploads ? ' & { chunk: Blob }' : ''}`,
-    )
-    declarations.push(
-      `export type ${outputType} = ${downloads ? 'Blob' : schemaType(outputSchema, outputSchema)}`,
-    )
-    declarations.push(
-      `export type ${errorType} = ${operation.errors?.length ? operation.errors.map(JSON.stringify).join(' | ') : 'never'}`,
-    )
-    declarations.push(`const ${variable}: ${operation.page ? 'PageRef' : operation.kind === 'query' ? 'QueryRef' : 'MutationRef'}<${inputType}, ${operation.page ? schemaType(outputSchema.properties[operation.page.rows].items, outputSchema) : outputType}, ${errorType}${operation.page ? `, ${outputType}` : ''}> = {
-  id: ${JSON.stringify(operation.id)},
-  owner: ${JSON.stringify(contract.owner)},
-  kind: ${JSON.stringify(operation.kind)},
-  publicName: ${JSON.stringify(operation.publicName)},${outputSchema.type === 'null' ? '\n  empty: true,' : ''}${operation.envelope === 'message' ? '\n  envelope: "message",' : ''}${operation.page ? `\n  page: ${JSON.stringify(operation.page)},` : ''}${downloads ? '\n  bytes: true,' : ''}
-  method: ${JSON.stringify(operation.method)},
-  path: ${JSON.stringify(operation.path)},
-  prefix: ${JSON.stringify(contract.prefix ?? `/api/suite/${contract.owner}/`)},
-  pathParams: ${JSON.stringify(operation.pathParams ?? [])},
-  nodeParams: ${JSON.stringify(operation.nodeParams ?? [])},
-  entity: ${JSON.stringify(operation.entity ?? null)},
-  errors: ${JSON.stringify(operation.errors ?? [])},${uploads ? "\n  body: 'chunk'," : ''}
-  loadValidators: async () => (await import('./validators')).validatorsOf('${operation.id}'),
-}`)
-    publicLeaves.push({ path: operation.publicName.split('.'), variable })
-  }
-
-  return {
-    output: `// Generated from ${source}. Do not edit.
-import type { QueryRef, MutationRef, PageRef } from '@/platform/transport'
-
-${declarations.join('\n\n')}
-
-export const api = ${renderApiTree(publicLeaves)} as const
-`,
-    validators: `// Generated from ${source}. Do not edit.
-import type { Validators } from '@/platform/transport'
-import { contractValidators } from '@/platform/transport/contractValidators'
-
-import contract from './contract.json'
-
-export const validatorsOf = <I, O>(id: string): Validators<I, O> =>
-  contractValidators(contract, id)
-`,
-  }
+  const types = [`${name}Input`, `${name}Output`]
+  if (page) types.push(`${name}Output[${literal(page.rows)}][number]`)
+  if (errors) types.push(errors)
+  const values = [id, publicName, method, address]
+  if (page) values.unshift(page)
+  if (Object.values(facts).some(Boolean)) values.push(facts)
+  return `${page ? 'page' : kind}<${types.join(', ')}>(${values.map(literal).join(', ')})`
 }
 
-function namedDefinitions(schema, prefix) {
-  const definitions = Object.entries(schema.$defs ?? {})
-  const names = new Map(definitions.map(([key]) => [`#/$defs/${key}`, `${prefix}${pascal(key)}`]))
-  schemaNames.set(schema, names)
-  return definitions.map(
-    ([key, definition]) =>
-      `export type ${names.get(`#/$defs/${key}`)} = ${schemaType(definition, schema)}`,
-  )
+function tree(node) {
+  if (typeof node === 'string') return node
+  return `{ ${Object.entries(node)
+    .map(([key, child]) => `${literal(key)}: ${tree(child)}`)
+    .join(', ')} }`
 }
 
-function schemaType(schema, root) {
-  if (!schema || Object.keys(schema).length === 0) return 'unknown'
-  if (schema.$ref)
-    return (
-      schemaNames.get(root)?.get(schema.$ref) ??
-      schemaType(resolveSchemaRef(root, schema.$ref), root)
-    )
-  if (schema.const !== undefined) return JSON.stringify(schema.const)
-  if (Array.isArray(schema.enum))
-    return schema.enum.map((value) => JSON.stringify(value)).join(' | ') || 'never'
-  if (Array.isArray(schema.anyOf))
-    return schema.anyOf.map((part) => `(${schemaType(part, root)})`).join(' | ')
-  if (Array.isArray(schema.oneOf))
-    return schema.oneOf.map((part) => `(${schemaType(part, root)})`).join(' | ')
-  if (Array.isArray(schema.allOf))
-    return schema.allOf.map((part) => `(${schemaType(part, root)})`).join(' & ')
+function typeOf(schema) {
+  if (schema.$ref) return pascal(schema.$ref.split('/').at(-1))
+  if ('const' in schema) return literal(schema.const)
+  if (schema.enum) return schema.enum.map(literal).join(' | ')
+  const union = schema.anyOf ?? schema.oneOf
+  if (union) return union.map((part) => `(${typeOf(part)})`).join(' | ')
   if (Array.isArray(schema.type))
-    return schema.type.map((type) => schemaType({ ...schema, type }, root)).join(' | ')
-  if (schema.type === 'array' && schema.prefixItems)
-    return `[${schema.prefixItems.map((item) => schemaType(item, root)).join(', ')}]`
-  if (schema.type === 'array') return `Array<${schemaType(schema.items ?? {}, root)}>`
-  if (schema.type === 'object' || schema.properties) {
-    const required = new Set(schema.required ?? [])
-    const fields = Object.entries(schema.properties ?? {}).map(
-      ([key, child]) =>
-        `${JSON.stringify(key)}${required.has(key) ? '' : '?'}: ${schemaType(child, root)}`,
-    )
-    if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
-      fields.push(`[key: string]: ${schemaType(schema.additionalProperties, root)}`)
-    }
-    if (schema.additionalProperties === true) fields.push('[key: string]: unknown')
-    if (!fields.length && schema.additionalProperties === false) return 'Record<string, never>'
-    return `{ ${fields.join('; ')} }`
-  }
-  if (schema.type === 'string') return 'string'
-  if (schema.type === 'number' || schema.type === 'integer') return 'number'
-  if (schema.type === 'boolean') return 'boolean'
-  if (schema.type === 'null') return 'null'
-  return 'unknown'
+    return schema.type.map((type) => typeOf({ ...schema, type })).join(' | ')
+  if (schema.prefixItems) return `[${schema.prefixItems.map(typeOf).join(', ')}]`
+  if (schema.type === 'array') return `Array<${typeOf(schema.items ?? {})}>`
+  if (schema.type === 'object') return objectType(schema)
+  if (schema.type === 'integer') return 'number'
+  return schema.type ?? 'unknown'
 }
 
-function resolveSchemaRef(root, ref) {
-  if (!ref.startsWith('#/')) return {}
-  return (
-    ref
-      .slice(2)
-      .split('/')
-      .reduce((value, part) => value?.[part.replace(/~1/g, '/').replace(/~0/g, '~')], root) ?? {}
+function objectType({ properties = {}, required = [], additionalProperties }) {
+  const fields = Object.entries(properties).map(
+    ([key, child]) => `${literal(key)}${required.includes(key) ? '' : '?'}: ${typeOf(child)}`,
   )
-}
-
-function renderApiTree(leaves) {
-  const root = {}
-  for (const leaf of leaves) {
-    let node = root
-    for (const part of leaf.path.slice(0, -1)) node = node[part] ??= {}
-    node[leaf.path.at(-1)] = leaf.variable
-  }
-  const render = (node, depth = 0) => {
-    const pad = '  '.repeat(depth)
-    const entries = Object.entries(node).map(([key, value]) => {
-      const rendered = typeof value === 'string' ? value : render(value, depth + 1)
-      return `${pad}  ${JSON.stringify(key)}: ${rendered}`
-    })
-    return `{\n${entries.join(',\n')}\n${pad}}`
-  }
-  return render(root)
-}
-
-function validateOperation(operation, source) {
-  if (!operation || typeof operation.id !== 'string' || typeof operation.path !== 'string') {
-    throw new Error(`${source}: operation is missing id or path`)
-  }
-  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.method)) {
-    throw new Error(`${source}: ${operation.id} has an invalid method`)
-  }
-  if (!['query', 'mutation'].includes(operation.kind))
-    throw new Error(`${source}: ${operation.id} is missing its kind`)
-  if (
-    typeof operation.publicName !== 'string' ||
-    !/^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(operation.publicName)
-  )
-    throw new Error(`${source}: ${operation.id} has no valid public path`)
-  if (operation.page) {
-    const page = operation.page
-    const input = inputSchemaOf(operation)
-    const fields = input.properties ?? {}
-    const result = operation.output?.properties ?? {}
-    const keys = Object.keys(page).sort().join(',')
-    const cursor =
-      keys === 'cursor,next,rows' && fields[page.cursor]?.type === 'string' && !!result[page.next]
-    const offset =
-      keys === 'offset,rows,total' &&
-      fields[page.offset]?.type === 'integer' &&
-      result[page.total]?.type === 'integer'
-    const more =
-      keys === 'more,offset,rows' &&
-      fields[page.offset]?.type === 'integer' &&
-      result[page.more]?.type === 'boolean'
-    if (
-      operation.kind !== 'query' ||
-      !Object.values(page).every((value) => typeof value === 'string' && value) ||
-      result[page.rows]?.type !== 'array' ||
-      !(cursor || offset || more)
+  if (additionalProperties)
+    fields.push(
+      `[key: string]: ${additionalProperties === true ? 'unknown' : typeOf(additionalProperties)}`,
     )
-      throw new Error(`${source}: ${operation.id} has invalid page metadata`)
-  }
+  if (!fields.length && additionalProperties === false) return 'Record<string, never>'
+  return `{ ${fields.join('; ')} }`
+}
+
+function literal(value) {
+  return JSON.stringify(value)
 }
 
 function pascal(value) {
-  const result = value.replace(/(^|[^a-zA-Z0-9]+)([a-zA-Z0-9])/g, (_match, _separator, letter) =>
+  return value.replace(/(^|[^a-zA-Z0-9]+)([a-zA-Z0-9])/g, (_match, _separator, letter) =>
     letter.toUpperCase(),
   )
-  return result || 'Operation'
-}
-
-function uniqueName(name, names) {
-  let next = name
-  let index = 2
-  while (names.has(next)) next = `${name}${index++}`
-  names.add(next)
-  return next
 }

@@ -1,110 +1,137 @@
 // Generated from src/apps/meet/client/contract.json. Do not edit.
-import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
+import { operationsOf } from '@/platform/transport/operations'
+
+const { query, page, mutation } = operationsOf(
+  'meet',
+  '/api/suite/meet/',
+  () => import('./validators'),
+)
+
+export type Attendee = { email: string; name?: string }
+
+export type Room = { code: string; url: string }
+
+export type RecordingSummary = {
+  name: string
+  meet_room: string
+  room_title: string | null
+  started_at: string | null
+  artifact: string
+  artifact_duration: number | null
+  status: 'Ready' | 'Partial'
+}
+
+export type ContentShare = {
+  name: string
+  version: number
+  sharer: string
+  sharer_name: string
+  node: string
+  content_doctype: string
+  title: string
+  role: 'view' | 'edit'
+  granted: boolean
+  token?: string | null
+}
+
+export type InviteRoom = { room: string; title: string | null; meeting_url: string }
+
+export type MyRoom = {
+  name: string
+  title: string | null
+  meeting_type: 'open' | 'restricted'
+  owner: string
+  modified: string
+  url: string
+}
+
+export type RoomSummary = { name: string; title: string | null }
+
+export type Message = {
+  messageId: string
+  fromName: string
+  message: string
+  fromUser: string
+  timestamp: string
+  edited?: boolean
+  replyTo?: Quote
+  roomId?: string
+  clientId?: string
+}
+
+export type PinnedMessage = {
+  messageId: string
+  fromName: string
+  message: string
+  fromUser: string
+  timestamp: string
+  edited?: boolean
+  replyTo?: Quote
+}
+
+export type PollOption = { id: string; text: string; votes: number }
+
+export type PollSnapshot = {
+  pollId: string
+  createdBy: string
+  createdByName: string
+  question: string
+  options: Array<PollOption>
+  isActive: boolean
+  createdAt: string
+  hasVoted: boolean
+}
+
+export type Quote = { messageId: string; fromName: string; message: string }
+
+export type Reaction = { emoji: string; userIds: Array<string> }
+
+export type ReactionUpdate = { messageId: string; reactions: Array<Reaction> }
+
+export type KeyEpoch = {
+  epoch: number
+  commit: string | null
+  joined: Array<number>
+  welcome?: string
+}
+
+export type KeyMember = {
+  participant: string
+  sender_id: number
+  key_package: string
+  keyed: boolean
+}
+
+export type RoomUser = { user: string }
+
+export type WaitingUser = {
+  user_id: string
+  full_name: string
+  user_name: string
+  user_image: string | null
+  is_guest: boolean
+}
 
 export type RoomsPostInput = { type: 'open' | 'restricted'; title?: string; link?: string }
 
 export type RoomsPostOutput = { code: string; url: string }
 
-export type RoomsPostError = 'BadRequest' | 'LinkError'
-
-const operationRoomsPost: MutationRef<RoomsPostInput, RoomsPostOutput, RoomsPostError> = {
-  id: 'rooms_post',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.create',
-  method: 'POST',
-  path: 'rooms',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest', 'LinkError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('rooms_post'),
-}
-
 export type RoomLinkAvailabilityInput = { link: string }
 
 export type RoomLinkAvailabilityOutput = { status: 'available' | 'invalid' | 'reserved' | 'taken' }
-
-export type RoomLinkAvailabilityError = 'RateLimitExceededError'
-
-const operationRoomLinkAvailability: QueryRef<
-  RoomLinkAvailabilityInput,
-  RoomLinkAvailabilityOutput,
-  RoomLinkAvailabilityError
-> = {
-  id: 'room_link_availability',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.linkAvailability',
-  method: 'GET',
-  path: 'rooms/link-availability',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('room_link_availability'),
-}
-
-export type ScheduledMeetingsPostInputAttendee = { email: string; name?: string }
-
-export type ScheduledMeetingsPostOutputRoom = { code: string; url: string }
 
 export type ScheduledMeetingsPostInput = {
   title: string
   start: string
   end: string
-  attendees: Array<ScheduledMeetingsPostInputAttendee>
+  attendees: Array<Attendee>
 }
 
-export type ScheduledMeetingsPostOutput = {
-  meeting: ScheduledMeetingsPostOutputRoom
-  calendar_event_id: string
-}
-
-export type ScheduledMeetingsPostError = 'BadRequest'
-
-const operationScheduledMeetingsPost: MutationRef<
-  ScheduledMeetingsPostInput,
-  ScheduledMeetingsPostOutput,
-  ScheduledMeetingsPostError
-> = {
-  id: 'scheduled_meetings_post',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'meetings.schedule',
-  method: 'POST',
-  path: 'scheduled-meetings',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['BadRequest'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('scheduled_meetings_post'),
-}
+export type ScheduledMeetingsPostOutput = { meeting: Room; calendar_event_id: string }
 
 export type RoomPreviewInput = { meeting_id: string }
 
 export type RoomPreviewOutput = { title: string }
-
-export type RoomPreviewError = never
-
-const operationRoomPreview: QueryRef<RoomPreviewInput, RoomPreviewOutput, RoomPreviewError> = {
-  id: 'room_preview',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.preview',
-  method: 'GET',
-  path: 'rooms/preview',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('room_preview'),
-}
 
 export type CalendarMeetingInput = {
   account: string
@@ -132,82 +159,13 @@ export type CalendarMeetingInput = {
 
 export type CalendarMeetingOutput = { meeting_id: string; meeting_url: string; event_id: string }
 
-export type CalendarMeetingError = never
-
-const operationCalendarMeeting: MutationRef<
-  CalendarMeetingInput,
-  CalendarMeetingOutput,
-  CalendarMeetingError
-> = {
-  id: 'calendar_meeting',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'meetings.createCalendar',
-  method: 'POST',
-  path: 'calendar-meetings',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('calendar_meeting'),
-}
-
 export type RoomLinkInput = { account: string; title?: string; meeting_type?: string }
 
 export type RoomLinkOutput = { meeting_id: string; meeting_url: string }
 
-export type RoomLinkError = never
-
-const operationRoomLink: MutationRef<RoomLinkInput, RoomLinkOutput, RoomLinkError> = {
-  id: 'room_link',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.createLink',
-  method: 'POST',
-  path: 'room-links',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('room_link'),
-}
-
-export type RecordingListOutputRecordingSummary = {
-  name: string
-  meet_room: string
-  room_title: string | null
-  started_at: string | null
-  artifact: string
-  artifact_duration: number | null
-  status: 'Ready' | 'Partial'
-}
-
 export type RecordingListInput = Record<string, never>
 
-export type RecordingListOutput = Array<RecordingListOutputRecordingSummary>
-
-export type RecordingListError = never
-
-const operationRecordingList: QueryRef<
-  RecordingListInput,
-  RecordingListOutput,
-  RecordingListError
-> = {
-  id: 'recording_list',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'recordings.list',
-  method: 'GET',
-  path: 'recordings',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('recording_list'),
-}
+export type RecordingListOutput = Array<RecordingSummary>
 
 export type ContentShareStartInput = {
   meeting_id: string
@@ -227,27 +185,6 @@ export type ContentShareStartOutput = {
   role: 'view' | 'edit'
   granted: boolean
   token?: string | null
-}
-
-export type ContentShareStartError = 'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
-
-const operationContentShareStart: MutationRef<
-  ContentShareStartInput,
-  ContentShareStartOutput,
-  ContentShareStartError
-> = {
-  id: 'content_share_start',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'contentShares.start',
-  method: 'POST',
-  path: 'content-shares',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_start'),
 }
 
 export type ContentShareStartNewInput = {
@@ -270,29 +207,6 @@ export type ContentShareStartNewOutput = {
   token?: string | null
 }
 
-export type ContentShareStartNewError =
-  'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
-
-const operationContentShareStartNew: MutationRef<
-  ContentShareStartNewInput,
-  ContentShareStartNewOutput,
-  ContentShareStartNewError
-> = {
-  id: 'content_share_start_new',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'contentShares.startNew',
-  method: 'POST',
-  path: 'content-shares/new',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('content_share_start_new'),
-}
-
 export type ContentShareRoleInput = { meeting_id: string; share: string; role: 'view' | 'edit' }
 
 export type ContentShareRoleOutput = {
@@ -308,91 +222,13 @@ export type ContentShareRoleOutput = {
   token?: string | null
 }
 
-export type ContentShareRoleError = 'LinkStuck' | 'PermissionError' | 'DoesNotExistError'
-
-const operationContentShareRole: MutationRef<
-  ContentShareRoleInput,
-  ContentShareRoleOutput,
-  ContentShareRoleError
-> = {
-  id: 'content_share_role',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'contentShares.setRole',
-  method: 'POST',
-  path: 'content-shares/role',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['LinkStuck', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_role'),
-}
-
 export type ContentShareStopInput = { meeting_id: string; share: string }
 
 export type ContentShareStopOutput = null
 
-export type ContentShareStopError = 'PermissionError' | 'DoesNotExistError'
-
-const operationContentShareStop: MutationRef<
-  ContentShareStopInput,
-  ContentShareStopOutput,
-  ContentShareStopError
-> = {
-  id: 'content_share_stop',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'contentShares.stop',
-  empty: true,
-  method: 'POST',
-  path: 'content-shares/stop',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_stop'),
-}
-
 export type ContentShareKeepAliveInput = { meeting_id: string; share: string }
 
 export type ContentShareKeepAliveOutput = boolean
-
-export type ContentShareKeepAliveError = never
-
-const operationContentShareKeepAlive: MutationRef<
-  ContentShareKeepAliveInput,
-  ContentShareKeepAliveOutput,
-  ContentShareKeepAliveError
-> = {
-  id: 'content_share_keep_alive',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'contentShares.keepAlive',
-  method: 'POST',
-  path: 'content-shares/keep-alive',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('content_share_keep_alive'),
-}
-
-export type ContentShareCurrentOutputContentShare = {
-  name: string
-  version: number
-  sharer: string
-  sharer_name: string
-  node: string
-  content_doctype: string
-  title: string
-  role: 'view' | 'edit'
-  granted: boolean
-  token?: string | null
-}
 
 export type ContentShareCurrentInput = {
   meeting_id: string
@@ -400,164 +236,31 @@ export type ContentShareCurrentInput = {
   guest_session_token?: string
 }
 
-export type ContentShareCurrentOutput = ContentShareCurrentOutputContentShare | null
-
-export type ContentShareCurrentError = 'PermissionError'
-
-const operationContentShareCurrent: MutationRef<
-  ContentShareCurrentInput,
-  ContentShareCurrentOutput,
-  ContentShareCurrentError
-> = {
-  id: 'content_share_current',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'contentShares.current',
-  method: 'POST',
-  path: 'content-shares/current',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_current'),
-}
-
-export type DefaultInviteRoomOutputInviteRoom = {
-  room: string
-  title: string | null
-  meeting_url: string
-}
+export type ContentShareCurrentOutput = ContentShare | null
 
 export type DefaultInviteRoomInput = Record<string, never>
 
 export type DefaultInviteRoomOutput = {
   room: string | null
   meeting_url: string | null
-  rooms: Array<DefaultInviteRoomOutputInviteRoom>
-}
-
-export type DefaultInviteRoomError = never
-
-const operationDefaultInviteRoom: QueryRef<
-  DefaultInviteRoomInput,
-  DefaultInviteRoomOutput,
-  DefaultInviteRoomError
-> = {
-  id: 'default_invite_room',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.defaultInvite',
-  method: 'GET',
-  path: 'rooms/default-invite',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('default_invite_room'),
+  rooms: Array<InviteRoom>
 }
 
 export type SetDefaultInviteRoomInput = { room: string | null }
 
 export type SetDefaultInviteRoomOutput = null
 
-export type SetDefaultInviteRoomError = 'PermissionError'
-
-const operationSetDefaultInviteRoom: MutationRef<
-  SetDefaultInviteRoomInput,
-  SetDefaultInviteRoomOutput,
-  SetDefaultInviteRoomError
-> = {
-  id: 'set_default_invite_room',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.setDefaultInvite',
-  empty: true,
-  method: 'POST',
-  path: 'rooms/default-invite',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError'],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('set_default_invite_room'),
-}
-
-export type MyRoomsOutputMyRoom = {
-  name: string
-  title: string | null
-  meeting_type: 'open' | 'restricted'
-  owner: string
-  modified: string
-  url: string
-}
-
 export type MyRoomsInput = Record<string, never>
 
-export type MyRoomsOutput = Array<MyRoomsOutputMyRoom>
-
-export type MyRoomsError = never
-
-const operationMyRooms: QueryRef<MyRoomsInput, MyRoomsOutput, MyRoomsError> = {
-  id: 'my_rooms',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.mine',
-  method: 'GET',
-  path: 'rooms/mine',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('my_rooms'),
-}
-
-export type RoomSearchOutputRoomSummary = { name: string; title: string | null }
+export type MyRoomsOutput = Array<MyRoom>
 
 export type RoomSearchInput = { q: string }
 
-export type RoomSearchOutput = Array<RoomSearchOutputRoomSummary>
-
-export type RoomSearchError = never
-
-const operationRoomSearch: QueryRef<RoomSearchInput, RoomSearchOutput, RoomSearchError> = {
-  id: 'room_search',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.search',
-  method: 'GET',
-  path: 'rooms/search',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('room_search'),
-}
+export type RoomSearchOutput = Array<RoomSummary>
 
 export type MediaRouteInput = { meeting_id: string }
 
 export type MediaRouteOutput = { [key: string]: unknown }
-
-export type MediaRouteError = never
-
-const operationMediaRoute: MutationRef<MediaRouteInput, MediaRouteOutput, MediaRouteError> = {
-  id: 'media_route',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'media.route',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.media.route',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('media_route'),
-}
 
 export type MediaEnterInput = {
   meeting_id: string
@@ -573,23 +276,6 @@ export type MediaEnterInput = {
 
 export type MediaEnterOutput = { [key: string]: unknown }
 
-export type MediaEnterError = never
-
-const operationMediaEnter: MutationRef<MediaEnterInput, MediaEnterOutput, MediaEnterError> = {
-  id: 'media_enter',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'media.enter',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.media.enter',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('media_enter'),
-}
-
 export type MediaRenewInput = {
   meeting_id: string
   connection_id: string
@@ -603,23 +289,6 @@ export type MediaRenewInput = {
 }
 
 export type MediaRenewOutput = { [key: string]: unknown }
-
-export type MediaRenewError = never
-
-const operationMediaRenew: MutationRef<MediaRenewInput, MediaRenewOutput, MediaRenewError> = {
-  id: 'media_renew',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'media.renew',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.media.renew',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('media_renew'),
-}
 
 export type MediaStatusInput = {
   meeting_id: string
@@ -635,23 +304,6 @@ export type MediaStatusInput = {
 
 export type MediaStatusOutput = { [key: string]: unknown }
 
-export type MediaStatusError = never
-
-const operationMediaStatus: MutationRef<MediaStatusInput, MediaStatusOutput, MediaStatusError> = {
-  id: 'media_status',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'media.status',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.media.status',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('media_status'),
-}
-
 export type MediaLeaveInput = {
   meeting_id: string
   connection_id: string
@@ -665,23 +317,6 @@ export type MediaLeaveInput = {
 }
 
 export type MediaLeaveOutput = { [key: string]: unknown }
-
-export type MediaLeaveError = never
-
-const operationMediaLeave: MutationRef<MediaLeaveInput, MediaLeaveOutput, MediaLeaveError> = {
-  id: 'media_leave',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'media.leave',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.media.leave',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('media_leave'),
-}
 
 export type MediaControlInput = {
   meeting_id: string
@@ -697,68 +332,6 @@ export type MediaControlInput = {
 
 export type MediaControlOutput = { [key: string]: unknown }
 
-export type MediaControlError = never
-
-const operationMediaControl: MutationRef<MediaControlInput, MediaControlOutput, MediaControlError> =
-  {
-    id: 'media_control',
-    owner: 'meet',
-    kind: 'mutation',
-    publicName: 'media.control',
-    method: 'POST',
-    path: '/api/v2/method/suite.meet.api.media.control',
-    prefix: '/api/suite/meet/',
-    pathParams: [],
-    nodeParams: [],
-    entity: null,
-    errors: [],
-    loadValidators: async () => (await import('./validators')).validatorsOf('media_control'),
-  }
-
-export type ChatHistoryOutputMessage = {
-  messageId: string
-  fromName: string
-  message: string
-  fromUser: string
-  timestamp: string
-  edited?: boolean
-  replyTo?: ChatHistoryOutputQuote
-  roomId?: string
-  clientId?: string
-}
-
-export type ChatHistoryOutputPinnedMessage = {
-  messageId: string
-  fromName: string
-  message: string
-  fromUser: string
-  timestamp: string
-  edited?: boolean
-  replyTo?: ChatHistoryOutputQuote
-}
-
-export type ChatHistoryOutputPollOption = { id: string; text: string; votes: number }
-
-export type ChatHistoryOutputPollSnapshot = {
-  pollId: string
-  createdBy: string
-  createdByName: string
-  question: string
-  options: Array<ChatHistoryOutputPollOption>
-  isActive: boolean
-  createdAt: string
-  hasVoted: boolean
-}
-
-export type ChatHistoryOutputQuote = { messageId: string; fromName: string; message: string }
-
-export type ChatHistoryOutputReaction = { emoji: string; userIds: Array<string> }
-
-export type ChatHistoryOutputReactionUpdate = {
-  messageId: string
-  reactions: Array<ChatHistoryOutputReaction>
-}
-
 export type ChatHistoryInput = {
   meeting_id: string
   call_id: string
@@ -768,33 +341,16 @@ export type ChatHistoryInput = {
 }
 
 export type ChatHistoryOutput = {
-  messages: Array<ChatHistoryOutputMessage>
-  reactions: Array<ChatHistoryOutputReactionUpdate>
+  messages: Array<Message>
+  reactions: Array<ReactionUpdate>
   pinnedId: string | null
   pinnedRetained: boolean
   hostOnlyChat: boolean
-  pinned: ChatHistoryOutputPinnedMessage | null
+  pinned: PinnedMessage | null
   channel: string
   revision: number
   hands: { [key: string]: string }
-  polls: Array<ChatHistoryOutputPollSnapshot>
-}
-
-export type ChatHistoryError = never
-
-const operationChatHistory: MutationRef<ChatHistoryInput, ChatHistoryOutput, ChatHistoryError> = {
-  id: 'chat_history',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'chat.history',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.chat.history',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('chat_history'),
+  polls: Array<PollSnapshot>
 }
 
 export type ChatSendInput = {
@@ -810,23 +366,6 @@ export type ChatSendInput = {
 
 export type ChatSendOutput = { messageId: string; timestamp: string; success: boolean }
 
-export type ChatSendError = never
-
-const operationChatSend: MutationRef<ChatSendInput, ChatSendOutput, ChatSendError> = {
-  id: 'chat_send',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'chat.send',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.chat.send',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('chat_send'),
-}
-
 export type ChatEditInput = {
   meeting_id: string
   call_id: string
@@ -838,23 +377,6 @@ export type ChatEditInput = {
 }
 
 export type ChatEditOutput = { ok: boolean }
-
-export type ChatEditError = never
-
-const operationChatEdit: MutationRef<ChatEditInput, ChatEditOutput, ChatEditError> = {
-  id: 'chat_edit',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'chat.edit',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.chat.edit',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('chat_edit'),
-}
 
 export type ChatReactInput = {
   meeting_id: string
@@ -869,23 +391,6 @@ export type ChatReactInput = {
 
 export type ChatReactOutput = { ok: boolean }
 
-export type ChatReactError = never
-
-const operationChatReact: MutationRef<ChatReactInput, ChatReactOutput, ChatReactError> = {
-  id: 'chat_react',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'chat.react',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.chat.react',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('chat_react'),
-}
-
 export type ChatPinInput = {
   meeting_id: string
   call_id: string
@@ -898,23 +403,6 @@ export type ChatPinInput = {
 
 export type ChatPinOutput = { ok: boolean }
 
-export type ChatPinError = never
-
-const operationChatPin: MutationRef<ChatPinInput, ChatPinOutput, ChatPinError> = {
-  id: 'chat_pin',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'chat.pin',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.chat.pin',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('chat_pin'),
-}
-
 export type ActivityReactInput = {
   meeting_id: string
   call_id: string
@@ -925,27 +413,6 @@ export type ActivityReactInput = {
 }
 
 export type ActivityReactOutput = { ok: boolean }
-
-export type ActivityReactError = never
-
-const operationActivityReact: MutationRef<
-  ActivityReactInput,
-  ActivityReactOutput,
-  ActivityReactError
-> = {
-  id: 'activity_react',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'activity.react',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.activity.react',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('activity_react'),
-}
 
 export type ActivityHandInput = {
   meeting_id: string
@@ -958,26 +425,6 @@ export type ActivityHandInput = {
 }
 
 export type ActivityHandOutput = { ok: boolean }
-
-export type ActivityHandError = never
-
-const operationActivityHand: MutationRef<ActivityHandInput, ActivityHandOutput, ActivityHandError> =
-  {
-    id: 'activity_hand',
-    owner: 'meet',
-    kind: 'mutation',
-    publicName: 'activity.hand',
-    method: 'POST',
-    path: '/api/v2/method/suite.meet.api.activity.hand',
-    prefix: '/api/suite/meet/',
-    pathParams: [],
-    nodeParams: [],
-    entity: null,
-    errors: [],
-    loadValidators: async () => (await import('./validators')).validatorsOf('activity_hand'),
-  }
-
-export type ActivityCreatePollOutputPollOption = { id: string; text: string; votes: number }
 
 export type ActivityCreatePollInput = {
   meeting_id: string
@@ -994,30 +441,9 @@ export type ActivityCreatePollOutput = {
   createdBy: string
   createdByName: string
   question: string
-  options: Array<ActivityCreatePollOutputPollOption>
+  options: Array<PollOption>
   isActive: boolean
   createdAt: string
-}
-
-export type ActivityCreatePollError = never
-
-const operationActivityCreatePoll: MutationRef<
-  ActivityCreatePollInput,
-  ActivityCreatePollOutput,
-  ActivityCreatePollError
-> = {
-  id: 'activity_create_poll',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'activity.create_poll',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.activity.create_poll',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('activity_create_poll'),
 }
 
 export type ActivityVoteInput = {
@@ -1032,24 +458,6 @@ export type ActivityVoteInput = {
 
 export type ActivityVoteOutput = { ok: boolean }
 
-export type ActivityVoteError = never
-
-const operationActivityVote: MutationRef<ActivityVoteInput, ActivityVoteOutput, ActivityVoteError> =
-  {
-    id: 'activity_vote',
-    owner: 'meet',
-    kind: 'mutation',
-    publicName: 'activity.vote',
-    method: 'POST',
-    path: '/api/v2/method/suite.meet.api.activity.vote',
-    prefix: '/api/suite/meet/',
-    pathParams: [],
-    nodeParams: [],
-    entity: null,
-    errors: [],
-    loadValidators: async () => (await import('./validators')).validatorsOf('activity_vote'),
-  }
-
 export type KeysOfferInput = {
   meeting_id: string
   call_id: string
@@ -1061,23 +469,6 @@ export type KeysOfferInput = {
 }
 
 export type KeysOfferOutput = { accepted: boolean }
-
-export type KeysOfferError = never
-
-const operationKeysOffer: MutationRef<KeysOfferInput, KeysOfferOutput, KeysOfferError> = {
-  id: 'keys_offer',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'keys.offer',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.keys.offer',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('keys_offer'),
-}
 
 export type KeysCommitInput = {
   meeting_id: string
@@ -1093,37 +484,6 @@ export type KeysCommitInput = {
 
 export type KeysCommitOutput = { accepted: boolean }
 
-export type KeysCommitError = never
-
-const operationKeysCommit: MutationRef<KeysCommitInput, KeysCommitOutput, KeysCommitError> = {
-  id: 'keys_commit',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'keys.commit',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.keys.commit',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('keys_commit'),
-}
-
-export type KeysChangesOutputKeyEpoch = {
-  epoch: number
-  commit: string | null
-  joined: Array<number>
-  welcome?: string
-}
-
-export type KeysChangesOutputKeyMember = {
-  participant: string
-  sender_id: number
-  key_package: string
-  keyed: boolean
-}
-
 export type KeysChangesInput = {
   meeting_id: string
   call_id: string
@@ -1136,28 +496,9 @@ export type KeysChangesInput = {
 export type KeysChangesOutput = {
   revision: number
   epoch: number
-  epochs: Array<KeysChangesOutputKeyEpoch>
-  members: Array<KeysChangesOutputKeyMember>
+  epochs: Array<KeyEpoch>
+  members: Array<KeyMember>
 }
-
-export type KeysChangesError = never
-
-const operationKeysChanges: MutationRef<KeysChangesInput, KeysChangesOutput, KeysChangesError> = {
-  id: 'keys_changes',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'keys.changes',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.keys.changes',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('keys_changes'),
-}
-
-export type RoomDocumentOutputRoomUser = { user: string }
 
 export type RoomDocumentInput = { name: string }
 
@@ -1165,209 +506,40 @@ export type RoomDocumentOutput = {
   name: string
   owner: string
   title: string | null
-  co_hosts: Array<RoomDocumentOutputRoomUser>
+  co_hosts: Array<RoomUser>
   allow_guest: boolean | (0 | 1)
   meeting_type: 'open' | 'restricted'
   host_only_chat: boolean | (0 | 1)
   e2ee_enabled: boolean | (0 | 1)
 }
 
-export type RoomDocumentError = never
-
-const operationRoomDocument: QueryRef<RoomDocumentInput, RoomDocumentOutput, RoomDocumentError> = {
-  id: 'room_document',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.get',
-  method: 'GET',
-  path: '/api/v2/document/Meet Room/{name}',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('room_document'),
-}
-
 export type ApproveJoinRequestInput = { user_id: string; name: string }
 
 export type ApproveJoinRequestOutput = { meeting_id: string; message: string; user_id?: string }
-
-export type ApproveJoinRequestError = never
-
-const operationApproveJoinRequest: MutationRef<
-  ApproveJoinRequestInput,
-  ApproveJoinRequestOutput,
-  ApproveJoinRequestError
-> = {
-  id: 'approve_join_request',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.approve',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/approve_join_request',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('approve_join_request'),
-}
 
 export type ApproveAllJoinRequestsInput = { name: string }
 
 export type ApproveAllJoinRequestsOutput = { meeting_id: string; message: string; user_id?: string }
 
-export type ApproveAllJoinRequestsError = never
-
-const operationApproveAllJoinRequests: MutationRef<
-  ApproveAllJoinRequestsInput,
-  ApproveAllJoinRequestsOutput,
-  ApproveAllJoinRequestsError
-> = {
-  id: 'approve_all_join_requests',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.approveAll',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/approve_all_join_requests',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('approve_all_join_requests'),
-}
-
 export type RejectJoinRequestInput = { user_id: string; name: string }
 
 export type RejectJoinRequestOutput = { meeting_id: string; message: string; user_id?: string }
 
-export type RejectJoinRequestError = never
-
-const operationRejectJoinRequest: MutationRef<
-  RejectJoinRequestInput,
-  RejectJoinRequestOutput,
-  RejectJoinRequestError
-> = {
-  id: 'reject_join_request',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.reject',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/reject_join_request',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('reject_join_request'),
-}
-
-export type GetWaitingRoomDetailsOutputWaitingUser = {
-  user_id: string
-  full_name: string
-  user_name: string
-  user_image: string | null
-  is_guest: boolean
-}
-
 export type GetWaitingRoomDetailsInput = { name: string }
 
-export type GetWaitingRoomDetailsOutput = {
-  meeting_id: string
-  waiting_users: Array<GetWaitingRoomDetailsOutputWaitingUser>
-}
-
-export type GetWaitingRoomDetailsError = never
-
-const operationGetWaitingRoomDetails: QueryRef<
-  GetWaitingRoomDetailsInput,
-  GetWaitingRoomDetailsOutput,
-  GetWaitingRoomDetailsError
-> = {
-  id: 'get_waiting_room_details',
-  owner: 'meet',
-  kind: 'query',
-  publicName: 'rooms.waiting',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/get_waiting_room_details',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () =>
-    (await import('./validators')).validatorsOf('get_waiting_room_details'),
-}
+export type GetWaitingRoomDetailsOutput = { meeting_id: string; waiting_users: Array<WaitingUser> }
 
 export type BanGuestInput = { guest_id: string; name: string }
 
 export type BanGuestOutput = { meeting_id: string; guest_id: string; status: 'banned' }
 
-export type BanGuestError = never
-
-const operationBanGuest: MutationRef<BanGuestInput, BanGuestOutput, BanGuestError> = {
-  id: 'ban_guest',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.banGuest',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/ban_guest',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('ban_guest'),
-}
-
 export type PromoteToCohostInput = { user_id: string; name: string }
 
 export type PromoteToCohostOutput = { meeting_id: string; message: string; user_id?: string }
 
-export type PromoteToCohostError = never
-
-const operationPromoteToCohost: MutationRef<
-  PromoteToCohostInput,
-  PromoteToCohostOutput,
-  PromoteToCohostError
-> = {
-  id: 'promote_to_cohost',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.promote',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/promote_to_cohost',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('promote_to_cohost'),
-}
-
 export type EnableE2eeInput = { name: string }
 
 export type EnableE2eeOutput = boolean
-
-export type EnableE2eeError = never
-
-const operationEnableE2ee: MutationRef<EnableE2eeInput, EnableE2eeOutput, EnableE2eeError> = {
-  id: 'enable_e2ee',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.enableEncryption',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/enable_e2ee',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('enable_e2ee'),
-}
 
 export type UpdateSettingsInput = {
   allow_guest?: boolean | (0 | 1)
@@ -1382,86 +554,276 @@ export type UpdateSettingsOutput = {
   host_only_chat?: boolean
 }
 
-export type UpdateSettingsError = never
-
-const operationUpdateSettings: MutationRef<
-  UpdateSettingsInput,
-  UpdateSettingsOutput,
-  UpdateSettingsError
-> = {
-  id: 'update_settings',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'rooms.updateSettings',
-  method: 'POST',
-  path: '/api/v2/document/Meet Room/{name}/method/update_settings',
-  prefix: '/api/suite/meet/',
-  pathParams: ['name'],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).validatorsOf('update_settings'),
-}
-
 export const api = {
   rooms: {
-    create: operationRoomsPost,
-    linkAvailability: operationRoomLinkAvailability,
-    preview: operationRoomPreview,
-    createLink: operationRoomLink,
-    defaultInvite: operationDefaultInviteRoom,
-    setDefaultInvite: operationSetDefaultInviteRoom,
-    mine: operationMyRooms,
-    search: operationRoomSearch,
-    get: operationRoomDocument,
-    approve: operationApproveJoinRequest,
-    approveAll: operationApproveAllJoinRequests,
-    reject: operationRejectJoinRequest,
-    waiting: operationGetWaitingRoomDetails,
-    banGuest: operationBanGuest,
-    promote: operationPromoteToCohost,
-    enableEncryption: operationEnableE2ee,
-    updateSettings: operationUpdateSettings,
+    create: mutation<RoomsPostInput, RoomsPostOutput, 'BadRequest' | 'LinkError'>(
+      'rooms_post',
+      'rooms.create',
+      'POST',
+      'rooms',
+    ),
+    linkAvailability: query<
+      RoomLinkAvailabilityInput,
+      RoomLinkAvailabilityOutput,
+      'RateLimitExceededError'
+    >('room_link_availability', 'rooms.linkAvailability', 'GET', 'rooms/link-availability'),
+    preview: query<RoomPreviewInput, RoomPreviewOutput>(
+      'room_preview',
+      'rooms.preview',
+      'GET',
+      'rooms/preview',
+    ),
+    createLink: mutation<RoomLinkInput, RoomLinkOutput>(
+      'room_link',
+      'rooms.createLink',
+      'POST',
+      'room-links',
+    ),
+    defaultInvite: query<DefaultInviteRoomInput, DefaultInviteRoomOutput>(
+      'default_invite_room',
+      'rooms.defaultInvite',
+      'GET',
+      'rooms/default-invite',
+    ),
+    setDefaultInvite: mutation<
+      SetDefaultInviteRoomInput,
+      SetDefaultInviteRoomOutput,
+      'PermissionError'
+    >('set_default_invite_room', 'rooms.setDefaultInvite', 'POST', 'rooms/default-invite', {
+      empty: true,
+    }),
+    mine: query<MyRoomsInput, MyRoomsOutput>('my_rooms', 'rooms.mine', 'GET', 'rooms/mine'),
+    search: query<RoomSearchInput, RoomSearchOutput>(
+      'room_search',
+      'rooms.search',
+      'GET',
+      'rooms/search',
+    ),
+    get: query<RoomDocumentInput, RoomDocumentOutput>(
+      'room_document',
+      'rooms.get',
+      'GET',
+      '/api/v2/document/Meet Room/{name}',
+    ),
+    approve: mutation<ApproveJoinRequestInput, ApproveJoinRequestOutput>(
+      'approve_join_request',
+      'rooms.approve',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/approve_join_request',
+    ),
+    approveAll: mutation<ApproveAllJoinRequestsInput, ApproveAllJoinRequestsOutput>(
+      'approve_all_join_requests',
+      'rooms.approveAll',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/approve_all_join_requests',
+    ),
+    reject: mutation<RejectJoinRequestInput, RejectJoinRequestOutput>(
+      'reject_join_request',
+      'rooms.reject',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/reject_join_request',
+    ),
+    waiting: query<GetWaitingRoomDetailsInput, GetWaitingRoomDetailsOutput>(
+      'get_waiting_room_details',
+      'rooms.waiting',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/get_waiting_room_details',
+    ),
+    banGuest: mutation<BanGuestInput, BanGuestOutput>(
+      'ban_guest',
+      'rooms.banGuest',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/ban_guest',
+    ),
+    promote: mutation<PromoteToCohostInput, PromoteToCohostOutput>(
+      'promote_to_cohost',
+      'rooms.promote',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/promote_to_cohost',
+    ),
+    enableEncryption: mutation<EnableE2eeInput, EnableE2eeOutput>(
+      'enable_e2ee',
+      'rooms.enableEncryption',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/enable_e2ee',
+    ),
+    updateSettings: mutation<UpdateSettingsInput, UpdateSettingsOutput>(
+      'update_settings',
+      'rooms.updateSettings',
+      'POST',
+      '/api/v2/document/Meet Room/{name}/method/update_settings',
+    ),
   },
   meetings: {
-    schedule: operationScheduledMeetingsPost,
-    createCalendar: operationCalendarMeeting,
+    schedule: mutation<ScheduledMeetingsPostInput, ScheduledMeetingsPostOutput, 'BadRequest'>(
+      'scheduled_meetings_post',
+      'meetings.schedule',
+      'POST',
+      'scheduled-meetings',
+    ),
+    createCalendar: mutation<CalendarMeetingInput, CalendarMeetingOutput>(
+      'calendar_meeting',
+      'meetings.createCalendar',
+      'POST',
+      'calendar-meetings',
+    ),
   },
   recordings: {
-    list: operationRecordingList,
+    list: query<RecordingListInput, RecordingListOutput>(
+      'recording_list',
+      'recordings.list',
+      'GET',
+      'recordings',
+    ),
   },
   contentShares: {
-    start: operationContentShareStart,
-    startNew: operationContentShareStartNew,
-    setRole: operationContentShareRole,
-    stop: operationContentShareStop,
-    keepAlive: operationContentShareKeepAlive,
-    current: operationContentShareCurrent,
+    start: mutation<
+      ContentShareStartInput,
+      ContentShareStartOutput,
+      'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
+    >('content_share_start', 'contentShares.start', 'POST', 'content-shares'),
+    startNew: mutation<
+      ContentShareStartNewInput,
+      ContentShareStartNewOutput,
+      'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
+    >('content_share_start_new', 'contentShares.startNew', 'POST', 'content-shares/new'),
+    setRole: mutation<
+      ContentShareRoleInput,
+      ContentShareRoleOutput,
+      'LinkStuck' | 'PermissionError' | 'DoesNotExistError'
+    >('content_share_role', 'contentShares.setRole', 'POST', 'content-shares/role'),
+    stop: mutation<
+      ContentShareStopInput,
+      ContentShareStopOutput,
+      'PermissionError' | 'DoesNotExistError'
+    >('content_share_stop', 'contentShares.stop', 'POST', 'content-shares/stop', { empty: true }),
+    keepAlive: mutation<ContentShareKeepAliveInput, ContentShareKeepAliveOutput>(
+      'content_share_keep_alive',
+      'contentShares.keepAlive',
+      'POST',
+      'content-shares/keep-alive',
+    ),
+    current: mutation<ContentShareCurrentInput, ContentShareCurrentOutput, 'PermissionError'>(
+      'content_share_current',
+      'contentShares.current',
+      'POST',
+      'content-shares/current',
+    ),
   },
   media: {
-    route: operationMediaRoute,
-    enter: operationMediaEnter,
-    renew: operationMediaRenew,
-    status: operationMediaStatus,
-    leave: operationMediaLeave,
-    control: operationMediaControl,
+    route: mutation<MediaRouteInput, MediaRouteOutput>(
+      'media_route',
+      'media.route',
+      'POST',
+      '/api/v2/method/suite.meet.api.media.route',
+    ),
+    enter: mutation<MediaEnterInput, MediaEnterOutput>(
+      'media_enter',
+      'media.enter',
+      'POST',
+      '/api/v2/method/suite.meet.api.media.enter',
+    ),
+    renew: mutation<MediaRenewInput, MediaRenewOutput>(
+      'media_renew',
+      'media.renew',
+      'POST',
+      '/api/v2/method/suite.meet.api.media.renew',
+    ),
+    status: mutation<MediaStatusInput, MediaStatusOutput>(
+      'media_status',
+      'media.status',
+      'POST',
+      '/api/v2/method/suite.meet.api.media.status',
+    ),
+    leave: mutation<MediaLeaveInput, MediaLeaveOutput>(
+      'media_leave',
+      'media.leave',
+      'POST',
+      '/api/v2/method/suite.meet.api.media.leave',
+    ),
+    control: mutation<MediaControlInput, MediaControlOutput>(
+      'media_control',
+      'media.control',
+      'POST',
+      '/api/v2/method/suite.meet.api.media.control',
+    ),
   },
   chat: {
-    history: operationChatHistory,
-    send: operationChatSend,
-    edit: operationChatEdit,
-    react: operationChatReact,
-    pin: operationChatPin,
+    history: mutation<ChatHistoryInput, ChatHistoryOutput>(
+      'chat_history',
+      'chat.history',
+      'POST',
+      '/api/v2/method/suite.meet.api.chat.history',
+    ),
+    send: mutation<ChatSendInput, ChatSendOutput>(
+      'chat_send',
+      'chat.send',
+      'POST',
+      '/api/v2/method/suite.meet.api.chat.send',
+    ),
+    edit: mutation<ChatEditInput, ChatEditOutput>(
+      'chat_edit',
+      'chat.edit',
+      'POST',
+      '/api/v2/method/suite.meet.api.chat.edit',
+    ),
+    react: mutation<ChatReactInput, ChatReactOutput>(
+      'chat_react',
+      'chat.react',
+      'POST',
+      '/api/v2/method/suite.meet.api.chat.react',
+    ),
+    pin: mutation<ChatPinInput, ChatPinOutput>(
+      'chat_pin',
+      'chat.pin',
+      'POST',
+      '/api/v2/method/suite.meet.api.chat.pin',
+    ),
   },
   activity: {
-    react: operationActivityReact,
-    hand: operationActivityHand,
-    create_poll: operationActivityCreatePoll,
-    vote: operationActivityVote,
+    react: mutation<ActivityReactInput, ActivityReactOutput>(
+      'activity_react',
+      'activity.react',
+      'POST',
+      '/api/v2/method/suite.meet.api.activity.react',
+    ),
+    hand: mutation<ActivityHandInput, ActivityHandOutput>(
+      'activity_hand',
+      'activity.hand',
+      'POST',
+      '/api/v2/method/suite.meet.api.activity.hand',
+    ),
+    create_poll: mutation<ActivityCreatePollInput, ActivityCreatePollOutput>(
+      'activity_create_poll',
+      'activity.create_poll',
+      'POST',
+      '/api/v2/method/suite.meet.api.activity.create_poll',
+    ),
+    vote: mutation<ActivityVoteInput, ActivityVoteOutput>(
+      'activity_vote',
+      'activity.vote',
+      'POST',
+      '/api/v2/method/suite.meet.api.activity.vote',
+    ),
   },
   keys: {
-    offer: operationKeysOffer,
-    commit: operationKeysCommit,
-    changes: operationKeysChanges,
+    offer: mutation<KeysOfferInput, KeysOfferOutput>(
+      'keys_offer',
+      'keys.offer',
+      'POST',
+      '/api/v2/method/suite.meet.api.keys.offer',
+    ),
+    commit: mutation<KeysCommitInput, KeysCommitOutput>(
+      'keys_commit',
+      'keys.commit',
+      'POST',
+      '/api/v2/method/suite.meet.api.keys.commit',
+    ),
+    changes: mutation<KeysChangesInput, KeysChangesOutput>(
+      'keys_changes',
+      'keys.changes',
+      'POST',
+      '/api/v2/method/suite.meet.api.keys.changes',
+    ),
   },
 } as const

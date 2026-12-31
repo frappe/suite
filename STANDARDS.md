@@ -141,7 +141,8 @@ suite/<product>/
 - The route table is exported as `frontend/src/apps/<owner>/client/contract.json`
   by `suite.composition.contract.write_all`, and `pnpm generate:contract`
   turns that into `generated.ts`. Change the table, regenerate both, commit
-  all three.
+  all three. The contract lists each named type once per owner, so two
+  different types in one owner cannot share a name; the export refuses them.
 
 ### Errors
 

@@ -1,90 +1,45 @@
 {
   "owner": "drive",
   "prefix": "/api/suite/drive/",
+  "$defs": {},
   "operations": [
     {
       "id": "node_get",
+      "kind": "query",
+      "publicName": "nodes.get",
       "method": "GET",
       "path": "nodes/{node}",
-      "pathParams": ["node"],
-      "nodeParams": ["node"],
-      "query": {
-        "type": "object",
-        "properties": {
-          "expand": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "body": null,
+      "entity": {"tag": "Drive Node", "id": "name", "version": "modified"},
+      "query": {"type": "object", "properties": {"expand": {"type": "array", "items": {"type": "string"}}}},
       "output": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "modified": {
-            "type": ["string", "null"]
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "modified": {"type": ["string", "null"]}
         },
         "required": ["name", "title"]
       },
-      "errors": ["DriveNotFound", "DriveForbidden"],
-      "entity": {
-        "tag": "Drive Node",
-        "id": "name",
-        "version": "modified"
-      },
-      "kind": "query",
-      "publicName": "nodes.get",
-      "page": null
+      "errors": ["DriveNotFound", "DriveForbidden"]
     },
     {
       "id": "node_patch.rename",
+      "kind": "mutation",
+      "publicName": "nodes.rename",
       "method": "PATCH",
       "path": "nodes/{node}",
-      "pathParams": ["node"],
-      "nodeParams": ["node"],
-      "query": null,
-      "body": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": ["title"]
-      },
+      "entity": {"tag": "Drive Node", "id": "name", "version": "modified"},
+      "body": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]},
       "output": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "modified": {
-            "type": ["string", "null"]
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "modified": {"type": ["string", "null"]}
         },
         "required": ["name", "title"]
       },
-      "errors": ["DriveForbidden", "DriveConflict"],
-      "entity": {
-        "tag": "Drive Node",
-        "id": "name",
-        "version": "modified"
-      },
-      "kind": "mutation",
-      "publicName": "nodes.rename",
-      "page": null
+      "errors": ["DriveForbidden", "DriveConflict"]
     }
   ]
 }

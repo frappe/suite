@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import TypedDict
 
 import frappe
 from frappe.tests import UnitTestCase
@@ -76,25 +77,23 @@ class TestContract(UnitTestCase):
         operations = {operation["id"]: operation for operation in export(framework.HTTP)["operations"]}
         chunk = operations["upload_chunk"]
         self.assertTrue(chunk["stream"])
-        self.assertIsNone(chunk["body"])
+        self.assertNotIn("body", chunk)
         self.assertIn("offset", chunk["query"]["properties"])
         self.assertIn("received", chunk["output"]["properties"])
         download = operations["node_get_content"]
         self.assertTrue(download["stream"])
-        self.assertIsNone(download["body"])
-        self.assertIsNone(download["output"])
-        self.assertFalse(operations["node_get"]["stream"])
+        self.assertNotIn("body", download)
+        self.assertNotIn("output", download)
+        self.assertNotIn("stream", operations["node_get"])
 
     def test_every_operation_has_a_typed_answer_or_is_a_stream(self):
         for operation in export(framework.HTTP)["operations"]:
             with self.subTest(operation=operation["id"]):
-                if operation["stream"]:
-                    self.assertIsNone(operation["body"])
+                if operation.get("stream"):
+                    self.assertNotIn("body", operation)
                 else:
-                    self.assertIsNotNone(operation["output"])
-                    self.assertEqual(
-                        operation["body"] is not None, operation["method"] in ("POST", "PUT", "PATCH")
-                    )
+                    self.assertIn("output", operation)
+                    self.assertEqual("body" in operation, operation["method"] in ("POST", "PUT", "PATCH"))
 
     def test_page_and_entity_metadata_are_exported(self):
         contract = export(framework.HTTP)
@@ -104,7 +103,6 @@ class TestContract(UnitTestCase):
             operations["node_get"]["entity"],
             {"tag": "DriveNode", "id": "name", "version": "modified"},
         )
-        self.assertEqual(operations["node_get"]["nodeParams"], ["node"])
 
     def test_references_declare_kind_public_path_and_page_facts(self):
         rows = {row["id"]: row for row in export(framework.HTTP)["operations"]}
@@ -115,6 +113,23 @@ class TestContract(UnitTestCase):
         self.assertEqual(
             rows["node_children"]["page"], {"cursor": "cursor", "rows": "rows", "next": "next_cursor"}
         )
+
+    def test_refuses_two_different_types_with_one_name(self):
+        def shape(**fields):
+            return TypedDict("Shape", fields)
+
+        first, second = framework.HTTP.routes[0], framework.HTTP.routes[1]
+        rows = replace(first, output=list[shape(name=str)])
+        for other, refused in ((shape(name=str), False), (shape(name=int), True)):
+            with self.subTest(refused=refused):
+                owner = replace(framework.HTTP, routes=(rows, replace(second, output=list[other])))
+                if refused:
+                    with self.assertRaisesRegex(ValueError, "Two different types are named Shape"):
+                        export(owner)
+                else:
+                    self.assertEqual(
+                        export(owner)["$defs"]["Shape"]["properties"], {"name": {"type": "string"}}
+                    )
 
     def test_refuses_incomplete_and_conflicting_references(self):
         node = next(route for route in framework.HTTP.routes if route.handler == "node_get")

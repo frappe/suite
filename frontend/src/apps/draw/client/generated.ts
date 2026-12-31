@@ -1,13 +1,15 @@
 // Generated from src/apps/draw/client/contract.json. Do not edit.
-import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
+import { operationsOf } from '@/platform/transport/operations'
 
-export type DocumentOutputConversionStatus = {
-  state: string
-  reason?: string
-  rooms?: DocumentOutputRooms
-}
+const { query, page, mutation } = operationsOf(
+  'draw',
+  '/api/suite/draw/',
+  () => import('./validators'),
+)
 
-export type DocumentOutputRooms = {
+export type ConversionStatus = { state: string; reason?: string; rooms?: Rooms }
+
+export type Rooms = {
   epoch: number
   keys: Array<string>
   epoch_seconds: number
@@ -21,28 +23,16 @@ export type DocumentOutput = {
   node: string
   content: string
   modified: string
-  conversion?: DocumentOutputConversionStatus
-}
-
-export type DocumentError = 'DrawingNotFound' | 'PermissionError'
-
-const operationDocument: QueryRef<DocumentInput, DocumentOutput, DocumentError> = {
-  id: 'document',
-  owner: 'draw',
-  kind: 'query',
-  publicName: 'documents.get',
-  method: 'GET',
-  path: 'documents/{node}',
-  prefix: '/api/suite/draw/',
-  pathParams: ['node'],
-  nodeParams: ['node'],
-  entity: null,
-  errors: ['DrawingNotFound', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).validatorsOf('document'),
+  conversion?: ConversionStatus
 }
 
 export const api = {
   documents: {
-    get: operationDocument,
+    get: query<DocumentInput, DocumentOutput, 'DrawingNotFound' | 'PermissionError'>(
+      'document',
+      'documents.get',
+      'GET',
+      'documents/{node}',
+    ),
   },
 } as const
