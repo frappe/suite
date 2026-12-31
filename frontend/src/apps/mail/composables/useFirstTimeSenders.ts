@@ -42,7 +42,7 @@ export function useFirstTimeSenders(
       title: unsubscribing ? __('Unsubscribe on {0}?', [host]) : __('Open {0}?', [host]),
       message: unsubscribing
         ? __(
-            'You’ll need to finish on their site. This sender is new to you, so only continue if you trust it.',
+            'This sender is new to you, and you’ll need to finish on their site. If you don’t trust it, block the sender instead.',
           )
         : __('This sender is new to you. Only continue if you trust this site.'),
       confirmLabel: unsubscribing ? __('Open site') : __('Open anyway'),
