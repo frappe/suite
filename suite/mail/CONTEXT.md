@@ -99,9 +99,10 @@ _Avoid_: Main, Important
 
 **First-time sender**:
 An address the account has had no mail from before, Junk aside, and has never written to. Everything it
-sends in that first Conversation is marked, until you write to it. While it is, the Screener's question
-says so and its links ask before they open, even once you accept the address. Links from a domain you
-trust open without asking; a subdomain is a domain of its own.
+sends in that first Conversation is marked, until you write to it or accept the address or its domain; a
+subdomain is a domain of its own. While it is marked, the Screener's question says so, and links ask
+before they open for as long as that question is waiting. An unsubscribe page asks too, though no question
+is waiting then: Unsubscribe isn't offered while one is.
 _Avoid_: New sender, Unknown sender (that is one waiting in the Screener)
 
 ### Whose mail it is

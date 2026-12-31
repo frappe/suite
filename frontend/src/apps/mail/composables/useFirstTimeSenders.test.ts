@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, type EffectScope } from 'vue'
 
 import { useFirstTimeSenders } from '@/apps/mail/composables/useFirstTimeSenders'
-import type { Mail, ScreenedAddress } from '@/apps/mail/types'
+import type { Mail } from '@/apps/mail/types'
 
 const answer = await vi.hoisted(async () => {
   const { reactive: observed } = await import('vue')
@@ -20,12 +20,16 @@ const mail = (id: string, from: string, fields: Partial<Mail> = {}) =>
   fromPartial<Mail>({ id, name: `acc|${id}`, from_email: from, ...fields })
 const open = vi.fn()
 let scope: EffectScope
-const setUp = (thread: Mail[], screened: ScreenedAddress[] = []) =>
+const setUp = (
+  thread: Mail[],
+  { waiting = true, accepted = false }: { waiting?: boolean; accepted?: boolean } = {},
+) =>
   scope.run(() =>
     useFirstTimeSenders(
       () => 'acc',
       () => thread,
-      () => screened,
+      () => waiting,
+      () => accepted,
     ),
   )!
 
@@ -78,38 +82,24 @@ it('opens a link of a sender you know, or in a bounce, without asking', async ()
   expect(confirm).not.toHaveBeenCalled()
 })
 
-it('still asks on the links of an address you accepted', async () => {
-  const accepted = mail('a', 'ann@fox.example')
-  const { openLink } = setUp(
-    [accepted],
-    fromPartial<ScreenedAddress[]>([{ email: 'Ann@fox.example', action: 'Accepted' }]),
-  )
+it('asks before links only while the question about the sender waits, and before unsubscribing until you accept them', async () => {
+  const stranger = mail('a', 'ann@fox.example')
+  const block = { orBlock: () => {} }
+  confirm.mockResolvedValue(false)
+
+  const unasked = setUp([stranger], { waiting: false })
   answer.data = ['a']
   await nextTick()
-
-  confirm.mockResolvedValue(false)
-  await openLink(accepted, 'https://fox.example/')
-  expect(confirm).toHaveBeenCalledOnce()
-  expect(open).not.toHaveBeenCalled()
-})
-
-it('does not ask about a domain you trust, but does for its subdomains', async () => {
-  const colleague = mail('a', 'Ann@Fox.example')
-  const subdomain = mail('b', 'ann@mail.fox.example')
-  const { isFirstTime, openLink } = setUp(
-    [colleague, subdomain],
-    fromPartial<ScreenedAddress[]>([
-      { email: '@fox.example', action: 'Accepted' },
-      { email: '@mail.fox.example', action: 'Spam' },
-    ]),
-  )
-  answer.data = ['a', 'b']
-  await nextTick()
-  expect([colleague, subdomain].filter(isFirstTime)).toEqual([subdomain])
-
-  confirm.mockResolvedValue(false)
-  await openLink(colleague, 'https://fox.example/')
-  await openLink(subdomain, 'https://mail.fox.example/')
+  await unasked.openLink(stranger, 'https://fox.example/')
   expect(open).toHaveBeenCalledOnce()
+  expect(confirm).not.toHaveBeenCalled()
+  await unasked.openLink(stranger, 'https://fox.example/leave', block)
+  expect(open).toHaveBeenCalledOnce()
+  expect(confirm).toHaveBeenCalledOnce()
+
+  const accepted = setUp([stranger], { waiting: false, accepted: true })
+  await nextTick()
+  await accepted.openLink(stranger, 'https://fox.example/leave', block)
+  expect(open).toHaveBeenCalledTimes(2)
   expect(confirm).toHaveBeenCalledOnce()
 })

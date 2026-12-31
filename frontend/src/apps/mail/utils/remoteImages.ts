@@ -20,5 +20,5 @@ export const useRemoteImageRule = (scope: AccountScope) => {
     )
   const blocksImagesFrom = (email: string) =>
     (scope.account.value?.block_remote_images ?? true) && !isScreenedIn(email)
-  return { effectiveScreenedAddresses, isScreenedIn, blocksImagesFrom }
+  return { isScreenedIn, blocksImagesFrom }
 }

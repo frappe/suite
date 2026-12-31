@@ -1,7 +1,7 @@
 import { shallowRef, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
-import type { Mail, ScreenedAddress } from '@/apps/mail/types'
+import type { Mail } from '@/apps/mail/types'
 import { READ_LIMIT } from '@/apps/mail/utils/conversationContent'
 import { confirm } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
@@ -11,7 +11,8 @@ const openInNewTab = (url: string) => window.open(url, '_blank', 'noopener,noref
 export function useFirstTimeSenders(
   account: () => string,
   messages: () => Mail[],
-  screened: () => ScreenedAddress[] | undefined,
+  isWaiting: (mail: Mail) => boolean,
+  isAccepted: (mail: Mail) => boolean,
 ) {
   const keyOf = (id: string) => `${account()}|${id}`
   const answer = useQuery(api.mail.messages.fromFirstTimeSenders, () => {
@@ -27,14 +28,9 @@ export function useFirstTimeSenders(
     { immediate: true },
   )
 
-  const isFromTrustedDomain = (address: string) => {
-    const domain = address.slice(address.lastIndexOf('@')).toLowerCase()
-    return !!screened()?.some(
-      ({ email, action }) => action === 'Accepted' && email.toLowerCase() === domain,
-    )
-  }
   const isFirstTime = (mail: Mail) =>
-    marked.value.has(keyOf(mail.id)) && !mail.dsn_blob_id && !isFromTrustedDomain(mail.from_email)
+    marked.value.has(keyOf(mail.id)) && !mail.dsn_blob_id && !isAccepted(mail)
+  const asksBeforeLinks = (mail: Mail) => isFirstTime(mail) && isWaiting(mail)
 
   const agreed = new Set<string>()
   const askToOpen = (host: string, orBlock?: () => void) =>
@@ -55,7 +51,8 @@ export function useFirstTimeSenders(
           caution: true,
         })
   const openLink = async (mail: Mail, url: string, { orBlock }: { orBlock?: () => void } = {}) => {
-    if (!isFirstTime(mail)) return void openInNewTab(url)
+    const asks = orBlock ? isFirstTime(mail) : asksBeforeLinks(mail)
+    if (!asks) return void openInNewTab(url)
     const { host } = new URL(url)
     const agreement = `${mail.from_email.toLowerCase()} ${host}`
     if (!agreed.has(agreement)) {
@@ -65,5 +62,5 @@ export function useFirstTimeSenders(
     openInNewTab(url)
   }
 
-  return { isFirstTime, openLink }
+  return { isFirstTime, asksBeforeLinks, openLink }
 }

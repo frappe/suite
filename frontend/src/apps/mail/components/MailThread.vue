@@ -586,7 +586,7 @@
                           :highlight="isMatch(mail) ? searchTerm : ''"
                           :sent-at="offersEvents(mail) ? mail.received_at : undefined"
                           :as-sent="bodyViews[mail.name] === 'asSent'"
-                          :ask-before-links="isFirstTime(mail)"
+                          :ask-before-links="asksBeforeLinks(mail)"
                           @open-link="openLink(mail, $event)"
                           @pick-date="createEventAt(mail, $event)"
                           @adaptable="(adaptable: boolean) => onBodyAdaptable(mail, adaptable)"
@@ -597,7 +597,7 @@
                           :text="getPlainTextBody(mail)"
                           :term="isMatch(mail) ? searchTerm : ''"
                           :sent-at="offersEvents(mail) ? mail.received_at : undefined"
-                          :ask-before-links="isFirstTime(mail)"
+                          :ask-before-links="asksBeforeLinks(mail)"
                           class="font-sans !font-normal text-base !leading-5 sm:text-sm"
                           @open-link="openLink(mail, $event)"
                           @pick-date="createEventAt(mail, $event)"
@@ -1041,7 +1041,7 @@ const isSenderBlocked = (email: string) =>
     (a: ScreenedAddress) => a.action === 'Spam' && matchesScreenedValue(email, a.email),
   )
 
-const { effectiveScreenedAddresses, blocksImagesFrom, isScreenedIn } = useRemoteImageRule(scope)
+const { blocksImagesFrom, isScreenedIn } = useRemoteImageRule(scope)
 const shouldBlockImages = (mail: { from_email: string }) => blocksImagesFrom(mail.from_email)
 const { dataTheme } = useTheme()
 const route = useRoute()
@@ -1529,10 +1529,11 @@ const filterRelevantMails = (mail: Mail) => {
   return !mailboxes.includes(trash) && !mail.junk
 }
 
-const { isFirstTime, openLink } = useFirstTimeSenders(
+const { isFirstTime, asksBeforeLinks, openLink } = useFirstTimeSenders(
   () => scopeAccountId.value,
   () => thread.value,
-  () => effectiveScreenedAddresses.value,
+  (mail) => isWaiting(mail),
+  (mail) => isAccepted(mail),
 )
 
 const {
@@ -1551,9 +1552,7 @@ const {
     isReceived(mail, mailboxIds.value.sent) &&
     !mail.junk &&
     mailbox !== mailboxIds.value.junk &&
-    !screenedSenders.value.some(
-      (sender) => sender.email.toLowerCase() === (mail.from_email || '').toLowerCase(),
-    ),
+    !isWaiting(mail),
   (mail, url) => openLink(mail, url, { orBlock: () => blockSender(mail) }),
 )
 
@@ -1567,6 +1566,10 @@ const screenedSenders = computed(() => {
         senders.set(email.toLowerCase(), { email, name: mail.from_name })
   return [...senders.values()]
 })
+const isWaiting = (mail: Mail) =>
+  screenedSenders.value.some(
+    (sender) => sender.email.toLowerCase() === (mail.from_email || '').toLowerCase(),
+  )
 const screenerMail = computed(() => {
   if (!screenedSenders.value.length) return undefined
   const drawn = (mail: Mail) =>
@@ -1595,8 +1598,8 @@ const trustHere = (email: string) =>
   (trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()]))
 const isTrustedHere = (email: string) =>
   [...trustedHere.value].some((value) => matchesScreenedValue(email, value))
-const showsAddress = (mail: Mail) =>
-  !isTrustedHere(mail.from_email) && !isScreenedIn(mail.from_email)
+const isAccepted = (mail: Mail) => isTrustedHere(mail.from_email) || isScreenedIn(mail.from_email)
+const showsAddress = (mail: Mail) => !isAccepted(mail)
 const isBlocked = (mail: Mail) =>
   !imagesShownIn.value.has(mail.name) && !isTrustedHere(mail.from_email) && shouldBlockImages(mail)
 const hiddenImagesByMail = computed(() => {
