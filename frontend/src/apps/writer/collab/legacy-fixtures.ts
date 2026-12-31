@@ -33,6 +33,7 @@ const MAX_STATE_MIB = 4
 const HEADING_LEVEL = 2
 export const MAX_STATE = MAX_STATE_MIB * KIB * KIB
 export const SRC = '/private/files/chart.png'
+export const REFUSED = { kind: 'failed', reason: 'check' }
 export const INK = 'style="color: rgb(31, 39, 46)"'
 
 export const DRIVE_THREAD = JSON.stringify({
@@ -121,6 +122,10 @@ export function legacyDoc(...blocks: XmlElement[]) {
 
 export function stored(doc: Doc): LegacyBody {
   return { content: toBase64(encodeStateAsUpdate(doc)), html: '', collab: 1, ycomments: null }
+}
+
+export function oldHtml(html: string): LegacyBody {
+  return { content: null, html, collab: 0, ycomments: null }
 }
 
 export function oldComment(doc: Doc, id: string, from: number, to: number) {
@@ -218,6 +223,10 @@ export function drawnColours(
     text,
     marks.filter(({ attrs }) => attrs.color != null).map(({ type, attrs }) => [type, attrs.color]),
   ])
+}
+
+export function coloursOf(legacy: LegacyBody) {
+  return drawnColours(bodyOf(convert(legacy).state).content[0].content)
 }
 
 export function page(...content: object[]) {

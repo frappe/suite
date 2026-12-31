@@ -14,11 +14,13 @@ import {
   headingIds,
   legacyDoc,
   MAX_STATE,
+  oldHtml,
   oldMedia,
   openConverted,
   opened,
   page,
   paragraph,
+  REFUSED,
   SRC,
   stored,
   toBase64,
@@ -89,7 +91,7 @@ describe('convertLegacy', () => {
     const name = '0065001669'
     const html = `<p><img src="${name}"></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const image = { type: 'image', attrs: { src: name, align: 'left' } }
     expect(bodyOf(result.state)).toEqual(page(paragraph(image)))
@@ -252,7 +254,7 @@ describe('convertLegacy', () => {
   ])("refuses the old editor's resizable media holding $name", ({ stored: attrs }) => {
     const doc = legacyDoc(yParagraph('one'), oldMedia({ src: SRC, 'media-type': 'img', ...attrs }))
 
-    expect(convertLegacy(stored(doc), MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(stored(doc), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -311,10 +313,7 @@ describe('convertLegacy', () => {
     const part = yParagraph('one')
     part.setAttribute('uploadId', 'u1')
 
-    expect(convertLegacy(stored(legacyDoc(part)), MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(stored(legacyDoc(part)), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("drops Drive's table of contents with its stored hint and records it (R341)", () => {
@@ -370,7 +369,7 @@ describe('convertLegacy', () => {
   ])("refuses Drive's table of contents holding $name besides its hint (R346)", ({ toc }) => {
     const legacy = stored(legacyDoc(yParagraph('one'), toc(), yParagraph('two')))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('converts a body holding an empty list, which the editor hides, and records it', () => {
@@ -411,14 +410,14 @@ describe('convertLegacy', () => {
   it('refuses a part the editor cannot hold that holds text (R316)', () => {
     const legacy = stored(legacyDoc(yParagraph('one'), yElement('callout', yParagraph('note'))))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses text the editor has no place for, with no part around it (R484)', () => {
     const doc = legacyDoc(yParagraph('one'))
     doc.getXmlFragment(BODY_FIELD).insert(1, [new XmlText('stray')])
 
-    expect(convertLegacy(stored(doc), MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(stored(doc), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -427,7 +426,7 @@ describe('convertLegacy', () => {
   ])('refuses a part the editor cannot hold that has an image in it $name (R316)', ({ inside }) => {
     const legacy = stored(legacyDoc(yParagraph('one'), yElement('callout', inside())))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -449,14 +448,14 @@ describe('convertLegacy', () => {
     ({ outer }) => {
       const legacy = stored(legacyDoc(yParagraph('one'), outer()))
 
-      expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+      expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
     },
   )
 
   it('refuses a part the editor cannot hold that stores an attribute', () => {
     const legacy = stored(legacyDoc(yParagraph('one'), yAtom('callout', { kind: 'note' })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('records text Yjs holds back because the change it follows was never stored', () => {
@@ -614,7 +613,7 @@ describe('convertLegacy', () => {
     doc.getArray('docAnnotations').insert(0, [{ id: 'a1' }])
     const legacy = { ...stored(doc), html: '<p>typed later</p>' }
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('records text Yjs holds back in a body holding nothing read past for the HTML', () => {
@@ -675,14 +674,9 @@ describe('convertLegacy', () => {
   })
 
   it('refuses a body that would lose text it does not record', () => {
-    const legacy = {
-      content: null,
-      html: '<p>kept</p><script>gone()</script>',
-      collab: 0,
-      ycomments: null,
-    }
+    const legacy = oldHtml('<p>kept</p><script>gone()</script>')
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('fails rather than falling back to the HTML when readable bytes break the conversion', () => {
@@ -691,26 +685,21 @@ describe('convertLegacy', () => {
     })
     const legacy = { ...stored(legacyDoc(yParagraph('typed'))), html: '<p>older</p>' }
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses, rather than throwing, an old body the editor cannot read', () => {
     vi.mocked(generateJSON).mockImplementationOnce(() => {
       throw new TypeError('unreadable')
     })
-    const legacy = { content: null, html: '<p>one</p>', collab: 0, ycomments: null }
+    const legacy = oldHtml('<p>one</p>')
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps a tag saved in the HTML with no label, reading its label from its words', () => {
     addInnerText(window)
-    const legacy = {
-      content: null,
-      html: '<p><span class="tag-item">#plan</span></p>',
-      collab: 0,
-      ycomments: null,
-    }
+    const legacy = oldHtml('<p><span class="tag-item">#plan</span></p>')
 
     const result = convert(legacy)
 
@@ -722,7 +711,7 @@ describe('convertLegacy', () => {
   it('keeps a mention saved in the HTML, its words matching its label', () => {
     const mention =
       '<span class="mention" data-type="mention" data-id="x" data-label="Ann">@Ann</span>'
-    const legacy = { content: null, html: `<p>hi ${mention}</p>`, collab: 0, ycomments: null }
+    const legacy = oldHtml(`<p>hi ${mention}</p>`)
 
     const result = convert(legacy)
 
@@ -792,7 +781,7 @@ describe('convertLegacy', () => {
     },
     { name: 'horizontal rule', doc: () => legacyDoc(yAtom('horizontalRule', { colour: 'red' })) },
   ])('refuses an old Yjs $name holding a key Writer does not declare', ({ doc }) => {
-    expect(convertLegacy(stored(doc()), MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(stored(doc()), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps an old Yjs mention whose bold is stored under an overlap suffix', () => {
@@ -821,7 +810,7 @@ describe('convertLegacy', () => {
       '<span class="mention" data-type="mention" data-id="y" data-label="Bo" data-author="a@b.c">@Bo</span>'
     const html = `<p>${ann} ${bo}</p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect([bodyOf(result.state), result.dropped]).toEqual([
       page(
@@ -841,7 +830,7 @@ describe('convertLegacy', () => {
       const mention = `<span data-type="${type}" class="mention" data-id="x" data-label="Ann" data-author="a@b.c">@Ann</span>`
       const html = `<p>hi ${mention}</p>`
 
-      const result = convert({ content: null, html, collab: 0, ycomments: null })
+      const result = convert(oldHtml(html))
 
       expect(bodyOf(result.state)).toEqual(
         page(
@@ -877,16 +866,13 @@ describe('convertLegacy', () => {
   ])("refuses old Drive's HTML mention with $name", ({ mention }) => {
     const html = `<p>hi ${mention}</p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("keeps Drive's HTML page break, its id and look going since the editor draws the same", () => {
     const html = `<p>one</p><div ${DRIVE_PAGE_BREAK} data-page-break="true"></div><p>two</p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect([bodyOf(result.state), result.dropped]).toEqual([
       page(words('one'), { type: 'pageBreak' }, words('two')),
@@ -909,10 +895,7 @@ describe('convertLegacy', () => {
   ])('refuses an HTML page break holding $name', ({ attributes }) => {
     const html = `<p>one</p><div ${attributes} data-page-break="true"></div><p>two</p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -920,19 +903,11 @@ describe('convertLegacy', () => {
     { name: 'a paragraph', html: '<p data-author="a@b.c">hi</p>' },
     { name: 'a link', html: '<p><a href="/a" data-author="a@b.c">hi</a></p>' },
   ])('refuses an author on $name, only mentions dropping theirs', ({ html }) => {
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps a heading holding a non-breaking space and a line break', () => {
-    const legacy = {
-      content: null,
-      html: '<h2>Big&nbsp;plan<br>today</h2>',
-      collab: 0,
-      ycomments: null,
-    }
+    const legacy = oldHtml('<h2>Big&nbsp;plan<br>today</h2>')
 
     const result = convert(legacy)
 
@@ -945,12 +920,7 @@ describe('convertLegacy', () => {
   })
 
   it('keeps an image saved in the HTML', () => {
-    const legacy = {
-      content: null,
-      html: `<p>one</p><p><img src="${SRC}"></p>`,
-      collab: 0,
-      ycomments: null,
-    }
+    const legacy = oldHtml(`<p>one</p><p><img src="${SRC}"></p>`)
 
     const result = convert(legacy)
 
@@ -960,25 +930,15 @@ describe('convertLegacy', () => {
 
   it('refuses HTML whose parse leaves out an image, which changes no text', () => {
     vi.mocked(generateJSON).mockImplementationOnce(() => ({ type: 'doc', content: [words('one')] }))
-    const legacy = {
-      content: null,
-      html: `<p>one</p><p><img src="${SRC}"></p>`,
-      collab: 0,
-      ycomments: null,
-    }
+    const legacy = oldHtml(`<p>one</p><p><img src="${SRC}"></p>`)
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses HTML holding media the editor has no place for', () => {
-    const legacy = {
-      content: null,
-      html: '<p>a</p><iframe src="x"></iframe>',
-      collab: 0,
-      ycomments: null,
-    }
+    const legacy = oldHtml('<p>a</p><iframe src="x"></iframe>')
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -992,16 +952,16 @@ describe('convertLegacy', () => {
     },
     { name: 'video fallback', html: `<video src="/v.mp4">Can't play</video>` },
   ])("refuses HTML whose $name holds what the editor wouldn't draw", ({ html }) => {
-    const legacy = { content: null, html, collab: 0, ycomments: null }
+    const legacy = oldHtml(html)
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('drops a link to nowhere, keeping its words, and records it', () => {
     const link = 'target="_blank" rel="noopener noreferrer nofollow" href=""'
     const html = `<p>see <a ${link}>here</a> and <a href="">there</a></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect([bodyOf(result.state), result.dropped]).toEqual([
       page(words('see here and there')),
@@ -1012,16 +972,13 @@ describe('convertLegacy', () => {
   it('refuses a link to nowhere holding anything more than a link does', () => {
     const html = '<p><a id="top" href="">here</a></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps a Drive video whose source repeats its src', () => {
     const html = '<video src="/v.mp4" controls><source src="/v.mp4" type="video/mp4"></video>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const media = bodyOf(result.state).content.map(({ type, attrs }: JSONContent) => [
       type,
@@ -1033,12 +990,7 @@ describe('convertLegacy', () => {
   it("draws the old editor's alignment over its float, recording the float once", () => {
     const layout = 'dataalign="center" datafloat="right"'
     const image = `<img src="${SRC}" media-type="img" width="100%" height="auto" ${layout}>`
-    const result = convert({
-      content: null,
-      html: `<p>${image}</p><p>${image}</p>`,
-      collab: 0,
-      ycomments: null,
-    })
+    const result = convert(oldHtml(`<p>${image}</p><p>${image}</p>`))
 
     const element = document.createElement('div')
     element.innerHTML = openConverted(result.state).getHTML()
@@ -1072,7 +1024,7 @@ describe('convertLegacy', () => {
       drawn: { tag: 'video', align: 'left', float: null, width: '100%', height: 'auto' },
     },
   ])("draws the old editor's resizable media as it showed it: $name", ({ html, drawn }) => {
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const element = document.createElement('div')
     element.innerHTML = openConverted(result.state).getHTML()
@@ -1105,10 +1057,7 @@ describe('convertLegacy', () => {
       html: `<p><img src="${SRC}" media-type="img" datafloat="center"></p>`,
     },
   ])('refuses old resizable media the mapping leaves alone: $name', ({ html }) => {
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -1123,7 +1072,7 @@ describe('convertLegacy', () => {
       html: '<video src="/v.mp4" controls uploadid="upload-1" error="true"></video>',
     },
   ])('records the upload marks frappe-ui never read back from HTML on a $tag', ({ src, html }) => {
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const element = document.createElement('div')
     element.innerHTML = openConverted(result.state).getHTML()
@@ -1144,16 +1093,13 @@ describe('convertLegacy', () => {
     },
     { name: 'one on a span', html: '<p><span uploadid="upload-1">x</span></p>' },
   ])('still refuses beside the upload marks: $name', ({ html }) => {
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps an attachment saved in the HTML with its name', () => {
     const html = '<p><a data-attachment href="/f.pdf" data-file-name="r.pdf">r.pdf</a></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const attachment = { type: 'attachment', attrs: { src: '/f.pdf', fileName: 'r.pdf' } }
     expect(bodyOf(result.state)).toEqual(page(paragraph(attachment)))
@@ -1161,18 +1107,13 @@ describe('convertLegacy', () => {
 
   it('refuses HTML holding a table of contents, which the editor has no node for', () => {
     const toc = '<div data-type="toc-node"><ol><li>Intro</li></ol></div>'
-    const legacy = { content: null, html: `${toc}<h2>Intro</h2>`, collab: 0, ycomments: null }
+    const legacy = oldHtml(`${toc}<h2>Intro</h2>`)
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps an HTML link, which gains a target and rel', () => {
-    const result = convert({
-      content: null,
-      html: '<p><a href="/a">go</a></p>',
-      collab: 0,
-      ycomments: null,
-    })
+    const result = convert(oldHtml('<p><a href="/a">go</a></p>'))
 
     const [{ content }] = bodyOf(result.state).content
     expect(content[0].marks[0].attrs.href).toBe('/a')
@@ -1191,7 +1132,7 @@ describe('convertLegacy', () => {
   it('refuses an old Yjs highlight stored as true', () => {
     const legacy = stored(legacyDoc(yMarked('hi', { namedHighlight: true })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps a Yjs link, which gains the link mark defaults', () => {
@@ -1206,7 +1147,7 @@ describe('convertLegacy', () => {
     const html = '<p><a href="/a" target="_blank" rel="noopener noreferrer nofollow">go</a></p>'
     const yjs = stored(legacyDoc(yMarked('go', { link: { href: '/a', ...drive, class: null } })))
 
-    const results = [{ content: null, html, collab: 0, ycomments: null }, yjs].map(convert)
+    const results = [oldHtml(html), yjs].map(convert)
 
     for (const { state, dropped } of results) {
       const [{ content }] = bodyOf(state).content
@@ -1238,6 +1179,6 @@ describe('convertLegacy', () => {
     })
     const legacy = stored(legacyDoc(oldMedia({ src: SRC, 'media-type': 'img' })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 })

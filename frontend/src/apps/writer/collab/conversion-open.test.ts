@@ -12,6 +12,7 @@ import {
   MAX_STATE,
   oldComment,
   openConverted,
+  REFUSED,
   shown,
   stored,
   yComments,
@@ -94,14 +95,14 @@ describe('convertLegacy', () => {
 
     const legacy = stored(legacyDoc(yParagraph('one')))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a body a tab would open frozen', () => {
     opener.open = withUnbuildable
     const legacy = stored(legacyDoc(yParagraph('one')))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a body when the tab check throws', () => {
@@ -111,7 +112,7 @@ describe('convertLegacy', () => {
 
     const legacy = stored(legacyDoc(yParagraph('one')))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a body when the tab opens with no sync binding', () => {
@@ -120,7 +121,7 @@ describe('convertLegacy', () => {
 
     const legacy = stored(legacyDoc(yParagraph('one')))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -130,7 +131,7 @@ describe('convertLegacy', () => {
     opener.open = withoutFirstWords
     const legacy = stored(legacyDoc(yMarked('see', mark), yParagraph('two')))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a body where a tab would not show a comment kept beside it on its words', () => {
@@ -138,6 +139,6 @@ describe('convertLegacy', () => {
     const doc = legacyDoc(yParagraph('see'), yParagraph('two'))
     const legacy = { ...stored(doc), ycomments: yComments({ c1: oldComment(doc, 'c1', 1, 4) }) }
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 })
