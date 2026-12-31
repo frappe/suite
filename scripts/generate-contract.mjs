@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format, resolveConfig } from 'prettier'
 
-import { inputSchemaOf, sendsBytes } from '../frontend/src/platform/transport/contract.ts'
+import { inputSchemaOf, sendsBytes } from '../frontend/src/platform/transport/operations.ts'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../frontend')
 const validators = `
