@@ -6,7 +6,7 @@ import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
 import { useConnectionState } from '../composables/useConnectionState'
-import { autoHideToolbar } from '../data/mediaPreferences'
+import { autoHideToolbar, setSelectedCameraId } from '../data/mediaPreferences'
 import { presenceToastsEnabled } from '../data/notificationPreferences'
 import Meeting from './Meeting.vue'
 
@@ -291,6 +291,64 @@ it('joins with the microphone and camera you wanted, however long they take to o
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+describe('opening the camera', () => {
+  const missing = () => Object.assign(new Error('Missing'), { name: 'OverconstrainedError' })
+
+  beforeEach(() => {
+    connection.initial = 'preview'
+    connection.setSource.mockReset()
+    vi.mocked(toast.error).mockClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('MediaStream', vi.fn())
+  })
+  afterEach(() => {
+    setSelectedCameraId('')
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  function stubCapture(openCamera: (video: MediaStreamConstraints['video']) => Promise<unknown>) {
+    const getUserMedia = ({ audio, video }: MediaStreamConstraints) =>
+      audio ? new Promise(() => {}) : openCamera(video)
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
+  }
+
+  it('uses the default camera, before and in the call, when the saved one is gone', async () => {
+    setSelectedCameraId('unplugged')
+    const stream = { getTracks: vi.fn(() => [{ stop: vi.fn() }]) }
+    stubCapture(async (video) => {
+      if (JSON.stringify(video).includes('unplugged')) throw missing()
+      return stream
+    })
+    let isPublished = false
+    connection.setSource.mockImplementation(async (source: string, on: boolean, id?: string) => {
+      if (source !== 'camera' || !on) return
+      if (id === 'unplugged') throw missing()
+      isPublished = true
+    })
+    mountMeeting('room-1')
+    await vi.waitFor(() => expect(stream.getTracks).toHaveBeenCalled())
+    await vi.waitFor(() => expect(connection.enter).toHaveBeenCalled())
+    await settle()
+    connection.state!.value = 'joined'
+    await connection.enter.mock.lastCall![0].onJoined()
+
+    expect(isPublished).toBe(true)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['NotAllowedError', 'Camera access is blocked. Allow it in your browser and system settings.'],
+    ['NotReadableError', 'Could not start the camera. Another app may be using it.'],
+    ['NotFoundError', 'No camera found.'],
+    ['AbortError', 'Could not open the camera.'],
+  ])('explains a %s', async (name, message) => {
+    stubCapture(() => Promise.reject(new DOMException('', name)))
+    mountMeeting()
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+  })
 })
 
 it('shows the call while it connects, and the preview again when that fails', async () => {
