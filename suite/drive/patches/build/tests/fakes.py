@@ -8,7 +8,6 @@ S3 does.
 import hashlib
 from types import SimpleNamespace
 
-
 from suite.drive.patches.build.copy_ledger import CopyLedger
 from suite.drive.patches.build.environment import BuildEnvironment, LegacyS3Config
 from suite.drive.patches.build.legacy import S3_URL_PREFIX, get_s3_url
