@@ -412,14 +412,13 @@
                                   :reply
                                   :reply-all
                                   :forward
-                                  :reload-mails="handleReload"
-                                  :drop-mail
                                   :thread="thread"
                                   :hide-star="isCollapsed(mail)"
                                   :body-view="bodyViews[mail.name]"
                                   @set-flagged="onSetFlagged"
                                   @toggle-as-sent="toggleAsSent(mail)"
                                   @trust-domain="allowDomain"
+                                  @block-sender="blockSender(mail)"
                                   @sync-unseen="handleSyncUnseen"
                                   @move-mail="
                                     (m: Mail, target: string) => emit('moveMail', m, target)
@@ -448,13 +447,12 @@
                                 :reply
                                 :reply-all
                                 :forward
-                                :reload-mails="handleReload"
-                                :drop-mail
                                 :thread="thread"
                                 :body-view="bodyViews[mail.name]"
                                 @set-flagged="onSetFlagged"
                                 @toggle-as-sent="toggleAsSent(mail)"
                                 @trust-domain="allowDomain"
+                                @block-sender="blockSender(mail)"
                                 @sync-unseen="handleSyncUnseen"
                                 @move-mail="
                                   (m: Mail, target: string) => emit('moveMail', m, target)
@@ -884,6 +882,7 @@ import {
   matchesScreenedValue,
   plainTextToHtml,
   raiseError,
+  raiseOptimisticToast,
   raiseToast,
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
@@ -1555,7 +1554,7 @@ const {
     !screenedSenders.value.some(
       (sender) => sender.email.toLowerCase() === (mail.from_email || '').toLowerCase(),
     ),
-  (mail, url) => openLink(mail, url, { unsubscribing: true }),
+  (mail, url) => openLink(mail, url, { orBlock: () => blockSender(mail) }),
 )
 
 const screener = useScreener()
@@ -2057,6 +2056,36 @@ const dropMail = (mailId: string) => {
   const { emptied, rollback } = removeMailFromView(mailId)
   if (emptied) goToMailbox()
   return rollback
+}
+const blockSender = (mail: Mail) => {
+  const account = scopeAccountId.value
+  const from_emails = [mail.from_email]
+  const ids = mailCopyIds(mail)
+  const putBack = dropMail(mail.id)
+  const landed = client
+    .mutation(api.mail.screening.block, { account, from_emails, ids })
+    .then((blocked) => blocked.inbox)
+  void landed.catch((error) => {
+    putBack()
+    raiseError(error)
+  })
+  screener.raiseBlocked(
+    from_emails,
+    () => {
+      putBack()
+      const back = Promise.all([
+        client.mutation(
+          api.mail.screening.remove,
+          { account, emails: from_emails },
+          { silent: true },
+        ),
+        client.mutation(api.mail.messages.spam, { account, ids, spam: false }, { silent: true }),
+      ]).then(() => handleReload(true))
+      raiseOptimisticToast(back, { onClick: __('Sender unblocked') })
+    },
+    landed,
+    account,
+  )
 }
 const conversationMessages = (id: string): Mail[] =>
   id === threadID ? (sourceMessages() ?? []) : []

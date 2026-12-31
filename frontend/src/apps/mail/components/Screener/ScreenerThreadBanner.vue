@@ -1,6 +1,8 @@
 <template>
   <div role="region" :aria-label="__('Unknown sender')">
-    <div class="border-outline-amber-3 flex items-center gap-3 rounded-6 border px-3 py-2">
+    <div
+      class="border-outline-amber-3 flex items-center gap-3 rounded-6 border px-3 py-2 max-sm:flex-col max-sm:items-stretch max-sm:pb-3"
+    >
       <div class="flex min-w-0 flex-1 items-start gap-3">
         <span
           class="lucide-shield-alert text-ink-amber-6 mt-0.5 size-4 shrink-0"
@@ -30,10 +32,24 @@
           </div>
         </div>
       </div>
-      <div class="-mr-1 flex shrink-0 items-center gap-0.5">
-        <Button variant="ghost" class="!text-sm" :label="__('No')" @click="emit('deny')" />
-        <div class="flex items-center">
-          <Button variant="ghost" class="!text-sm" :label="__('Yes')" @click="emit('allow')" />
+      <div
+        class="-mr-1 flex shrink-0 items-center gap-0.5 max-sm:mr-0 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2"
+      >
+        <Button
+          variant="ghost"
+          class="!text-sm max-sm:flex-1 max-sm:border max-sm:border-outline-gray-2"
+          :class="PHONE_ACTION"
+          :label="__('No')"
+          @click="emit('deny')"
+        />
+        <div class="flex items-center max-sm:min-w-0 max-sm:flex-1">
+          <Button
+            variant="ghost"
+            class="!text-sm max-sm:flex-1 max-sm:border max-sm:border-outline-gray-2"
+            :class="PHONE_ACTION"
+            :label="__('Yes')"
+            @click="emit('allow')"
+          />
           <Dropdown v-if="moreAnswers.length" :options="moreAnswers" align="end">
             <Button variant="ghost" class="!px-1.5" :aria-label="__('More ways to say yes')">
               <template #icon
@@ -50,6 +66,8 @@
 <script setup lang="ts">
 import { Button, Dropdown } from 'frappe-ui'
 import { computed } from 'vue'
+
+import { PHONE_ACTION } from '@/platform/phone-width'
 
 type Sender = { email: string; name?: string }
 

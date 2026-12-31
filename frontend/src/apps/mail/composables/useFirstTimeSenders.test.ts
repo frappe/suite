@@ -61,7 +61,7 @@ it('opens a link of a first-time sender only once they say so, and asks once a s
   ])
   expect(confirm).toHaveBeenCalledTimes(2)
 
-  await openLink(stranger, 'https://elsewhere.example/', { unsubscribing: true })
+  await openLink(stranger, 'https://elsewhere.example/', { orBlock: () => {} })
   expect(confirm).toHaveBeenCalledTimes(3)
   expect(confirm.mock.calls[2][0].title).toContain('Unsubscribe on elsewhere.example?')
 })

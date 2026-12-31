@@ -96,8 +96,6 @@ const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail], current: Mail = m
         reply: () => {},
         replyAll: () => {},
         forward: () => {},
-        reloadMails: () => {},
-        dropMail: () => () => {},
         thread,
         bodyView,
         onToggleAsSent,
