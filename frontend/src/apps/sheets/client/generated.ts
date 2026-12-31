@@ -112,7 +112,7 @@ const operationSpreadsheetCreate: MutationRef<
     'WriteBusy',
     'DriveConflict',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_create'),
 }
 
 export type SpreadsheetCellsWriteOutputAccessShape = {
@@ -221,7 +221,8 @@ const operationSpreadsheetCellsWrite: MutationRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetCellsWrite,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('spreadsheet_cells_write'),
 }
 
 export type SpreadsheetRowsAppendOutputAccessShape = {
@@ -328,7 +329,8 @@ const operationSpreadsheetRowsAppend: MutationRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetRowsAppend,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('spreadsheet_rows_append'),
 }
 
 export type SpreadsheetSheetAddOutputAccessShape = {
@@ -435,7 +437,7 @@ const operationSpreadsheetSheetAdd: MutationRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetSheetAdd,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_sheet_add'),
 }
 
 export type SpreadsheetRowHeightsSetOutputAccessShape = {
@@ -544,7 +546,8 @@ const operationSpreadsheetRowHeightsSet: MutationRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetRowHeightsSet,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('spreadsheet_row_heights_set'),
 }
 
 export type SpreadsheetStepsApplyOutputAccessShape = {
@@ -651,7 +654,8 @@ const operationSpreadsheetStepsApply: MutationRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetStepsApply,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('spreadsheet_steps_apply'),
 }
 
 export type SpreadsheetReadOutputLineSizes = {
@@ -717,7 +721,7 @@ const operationSpreadsheetRead: QueryRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetRead,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_read'),
 }
 
 export type SpreadsheetValuesOutputLineSizes = {
@@ -786,7 +790,7 @@ const operationSpreadsheetValues: QueryRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetValues,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_values'),
 }
 
 export type SpreadsheetDescribeOutputFrozen = { rows: number; cols: number }
@@ -847,7 +851,7 @@ const operationSpreadsheetDescribe: QueryRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetDescribe,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_describe'),
 }
 
 export type SpreadsheetXlsxInput = { node: string }
@@ -890,7 +894,7 @@ const operationSpreadsheetXlsx: QueryRef<
     'SheetsRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsx,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_xlsx'),
 }
 
 export type SpreadsheetXlsxSaveOutputAccessShape = {
@@ -991,7 +995,7 @@ const operationSpreadsheetXlsxSave: MutationRef<
     'WriteBusy',
     'DriveConflict',
   ],
-  loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsxSave,
+  loadValidators: async () => (await import('./validators')).validatorsOf('spreadsheet_xlsx_save'),
 }
 
 export type AgentGuideInput = Record<string, never>
@@ -1013,7 +1017,7 @@ const operationAgentGuide: QueryRef<AgentGuideInput, AgentGuideOutput, AgentGuid
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAgentGuide,
+  loadValidators: async () => (await import('./validators')).validatorsOf('agent_guide'),
 }
 
 export type SyncGetInput = { node: string }
@@ -1035,7 +1039,7 @@ const operationSyncGet: QueryRef<SyncGetInput, SyncGetOutput, SyncGetError> = {
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationSyncGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_get'),
 }
 
 export type SyncChangesGetInput = { node: string }
@@ -1061,7 +1065,7 @@ const operationSyncChangesGet: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationSyncChangesGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_changes_get'),
 }
 
 export type SyncChangesPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -1087,7 +1091,7 @@ const operationSyncChangesPost: MutationRef<
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationSyncChangesPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_changes_post'),
 }
 
 export type SyncSessionPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -1113,7 +1117,7 @@ const operationSyncSessionPost: MutationRef<
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationSyncSessionPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_session_post'),
 }
 
 export type SyncCopyGetInput = { node: string; rev: string; file: string }
@@ -1135,7 +1139,7 @@ const operationSyncCopyGet: QueryRef<SyncCopyGetInput, SyncCopyGetOutput, SyncCo
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationSyncCopyGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_copy_get'),
 }
 
 export type SyncVersionPostInput = { node: string; seq: string; chunk: unknown } & { chunk: Blob }
@@ -1161,7 +1165,7 @@ const operationSyncVersionPost: MutationRef<
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationSyncVersionPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_version_post'),
 }
 
 export type SyncCopiedVersionPostInput = {
@@ -1192,7 +1196,8 @@ const operationSyncCopiedVersionPost: MutationRef<
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationSyncCopiedVersionPost,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('sync_copied_version_post'),
 }
 
 export type SyncImportNotesGetInput = { node: string }
@@ -1218,7 +1223,7 @@ const operationSyncImportNotesGet: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationSyncImportNotesGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_import_notes_get'),
 }
 
 export type SyncPreviewGetInput = { node: string }
@@ -1244,7 +1249,7 @@ const operationSyncPreviewGet: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationSyncPreviewGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_preview_get'),
 }
 
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
@@ -1273,7 +1278,7 @@ const operationGetSheet: QueryRef<GetSheetInput, GetSheetOutput, GetSheetError> 
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetSheet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_sheet'),
 }
 
 export type GetConversionInput = { name: string }
@@ -1303,7 +1308,7 @@ const operationGetConversion: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetConversion,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_conversion'),
 }
 
 export type GetAiSettingsInput = Record<string, never>
@@ -1329,7 +1334,7 @@ const operationGetAiSettings: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetAiSettings,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_ai_settings'),
 }
 
 export type SaveAiSettingsInput = { api_key?: string; enabled?: 0 | 1; model?: string }
@@ -1355,7 +1360,7 @@ const operationSaveAiSettings: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSaveAiSettings,
+  loadValidators: async () => (await import('./validators')).validatorsOf('save_ai_settings'),
 }
 
 export type AiAssistInput = {
@@ -1387,7 +1392,7 @@ const operationAiAssist: QueryRef<AiAssistInput, AiAssistOutput, AiAssistError> 
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAiAssist,
+  loadValidators: async () => (await import('./validators')).validatorsOf('ai_assist'),
 }
 
 export type GetLinkPreviewOutputLinkFailure = { error: true }
@@ -1422,7 +1427,7 @@ const operationGetLinkPreview: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetLinkPreview,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_link_preview'),
 }
 
 export const api = {

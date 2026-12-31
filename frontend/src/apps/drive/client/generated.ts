@@ -80,7 +80,8 @@ const operationNodeCreateCreateFolder: MutationRef<
   nodeParams: [],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveForbidden', 'DriveConflict', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).operationNodeCreateCreateFolder,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('node_create.create_folder'),
 }
 
 export type NodeCreateCreateFileOutputAccessShape = {
@@ -170,7 +171,8 @@ const operationNodeCreateCreateFile: MutationRef<
   nodeParams: [],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveForbidden', 'DriveConflict', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).operationNodeCreateCreateFile,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('node_create.create_file'),
 }
 
 export type NodeCreateCreateLinkOutputAccessShape = {
@@ -257,7 +259,8 @@ const operationNodeCreateCreateLink: MutationRef<
   nodeParams: [],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveForbidden', 'DriveConflict', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).operationNodeCreateCreateLink,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('node_create.create_link'),
 }
 
 export type NodeCreateCreateDocumentOutputAccessShape = {
@@ -347,7 +350,8 @@ const operationNodeCreateCreateDocument: MutationRef<
   nodeParams: [],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveForbidden', 'DriveConflict', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).operationNodeCreateCreateDocument,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('node_create.create_document'),
 }
 
 export type NodeBatchInputBatchPatch = {
@@ -378,7 +382,7 @@ const operationNodeBatch: MutationRef<NodeBatchInput, NodeBatchOutput, NodeBatch
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationNodeBatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_batch'),
 }
 
 export type NodeBatchPurgeOutputBatchFailure = { node: string; type: string; message: string }
@@ -408,7 +412,7 @@ const operationNodeBatchPurge: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationNodeBatchPurge,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_batch_purge'),
 }
 
 export type NodeGetOutputAccessShape = {
@@ -486,7 +490,7 @@ const operationNodeGet: QueryRef<NodeGetInput, NodeGetOutput, NodeGetError> = {
   nodeParams: ['node'],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired'],
-  loadValidators: async () => (await import('./validators')).operationNodeGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_get'),
 }
 
 export type NodePatchRenameOutputAccessShape = {
@@ -585,7 +589,7 @@ const operationNodePatchRename: MutationRef<
     'DriveRestoreDestinationRequired',
     'DriveOverQuota',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodePatchRename,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_patch.rename'),
 }
 
 export type NodePatchMoveOutputAccessShape = {
@@ -684,7 +688,7 @@ const operationNodePatchMove: MutationRef<
     'DriveRestoreDestinationRequired',
     'DriveOverQuota',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodePatchMove,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_patch.move'),
 }
 
 export type NodePatchTrashOutputAccessShape = {
@@ -783,7 +787,7 @@ const operationNodePatchTrash: MutationRef<
     'DriveRestoreDestinationRequired',
     'DriveOverQuota',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodePatchTrash,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_patch.trash'),
 }
 
 export type NodePatchRestoreOutputAccessShape = {
@@ -882,7 +886,7 @@ const operationNodePatchRestore: MutationRef<
     'DriveRestoreDestinationRequired',
     'DriveOverQuota',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodePatchRestore,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_patch.restore'),
 }
 
 export type NodePatchStampOutputAccessShape = {
@@ -981,7 +985,7 @@ const operationNodePatchStamp: MutationRef<
     'DriveRestoreDestinationRequired',
     'DriveOverQuota',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodePatchStamp,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_patch.stamp'),
 }
 
 export type NodeMovePreviewOutputAccessGainShape = {
@@ -1025,7 +1029,7 @@ const operationNodeMovePreview: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationNodeMovePreview,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_move_preview'),
 }
 
 export type NodePurgeInput = { node: string }
@@ -1047,7 +1051,7 @@ const operationNodePurge: MutationRef<NodePurgeInput, NodePurgeOutput, NodePurge
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodePurge,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_purge'),
 }
 
 export type NodeChildrenOutputAccessShape = {
@@ -1145,7 +1149,7 @@ const operationNodeChildren: PageRef<
   nodeParams: ['node'],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeChildren,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_children'),
 }
 
 export type NodeCopyOutputAccessShape = {
@@ -1236,7 +1240,7 @@ const operationNodeCopy: MutationRef<NodeCopyInput, NodeCopyOutput, NodeCopyErro
     'DriveConflict',
     'DriveOverQuota',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodeCopy,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_copy'),
 }
 
 export type NodePutContentOutputAccessShape = {
@@ -1338,7 +1342,7 @@ const operationNodePutContent: MutationRef<
     'DriveOverQuota',
     'DriveFileTooLarge',
   ],
-  loadValidators: async () => (await import('./validators')).operationNodePutContent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_put_content'),
 }
 
 export type NodeContentUrlInput = { download?: boolean; node: string }
@@ -1364,7 +1368,7 @@ const operationNodeContentUrl: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeContentUrl,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_content_url'),
 }
 
 export type NodeGetContentInput = { format?: string; download?: boolean; node: string }
@@ -1391,7 +1395,7 @@ const operationNodeGetContent: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeGetContent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_get_content'),
 }
 
 export type NodeMediaOutputMediaItem = {
@@ -1421,7 +1425,7 @@ const operationNodeMedia: QueryRef<NodeMediaInput, NodeMediaOutput, NodeMediaErr
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeMedia,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_media'),
 }
 
 export type NodePreviewOutputPreviewShape = { url: string; expires: number }
@@ -1445,7 +1449,7 @@ const operationNodePreview: MutationRef<NodePreviewInput, NodePreviewOutput, Nod
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationNodePreview,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_preview'),
 }
 
 export type UploadCreateOutputChunkedUpload = { upload_id: string; mode: 'chunked' }
@@ -1489,7 +1493,7 @@ const operationUploadCreate: MutationRef<UploadCreateInput, UploadCreateOutput, 
       'DriveOverQuota',
       'DriveFileTooLarge',
     ],
-    loadValidators: async () => (await import('./validators')).operationUploadCreate,
+    loadValidators: async () => (await import('./validators')).validatorsOf('upload_create'),
   }
 
 export type UploadChunkInput = { offset: number; upload_id: string; chunk: unknown } & {
@@ -1514,7 +1518,7 @@ const operationUploadChunk: MutationRef<UploadChunkInput, UploadChunkOutput, Upl
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict', 'DriveFileTooLarge'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationUploadChunk,
+  loadValidators: async () => (await import('./validators')).validatorsOf('upload_chunk'),
 }
 
 export type UploadFinishOutputAccessShape = {
@@ -1607,7 +1611,7 @@ const operationUploadFinish: MutationRef<UploadFinishInput, UploadFinishOutput, 
       'DriveOverQuota',
       'DriveFileTooLarge',
     ],
-    loadValidators: async () => (await import('./validators')).operationUploadFinish,
+    loadValidators: async () => (await import('./validators')).validatorsOf('upload_finish'),
   }
 
 export type UploadFromFileOutputAccessShape = {
@@ -1690,7 +1694,7 @@ const operationUploadFromFile: MutationRef<
   nodeParams: [],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).operationUploadFromFile,
+  loadValidators: async () => (await import('./validators')).validatorsOf('upload_from_file'),
 }
 
 export type NodeActivityOutputActivityShape = {
@@ -1746,7 +1750,7 @@ const operationNodeActivity: PageRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeActivity,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_activity'),
 }
 
 export type NodeVisitInput = { node: string }
@@ -1767,7 +1771,7 @@ const operationNodeVisit: MutationRef<NodeVisitInput, NodeVisitOutput, NodeVisit
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVisit,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_visit'),
 }
 
 export type NodePutFavouriteInput = { node: string }
@@ -1793,7 +1797,7 @@ const operationNodePutFavourite: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationNodePutFavourite,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_put_favourite'),
 }
 
 export type NodeDeleteFavouriteInput = { node: string }
@@ -1818,7 +1822,7 @@ const operationNodeDeleteFavourite: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired'],
-  loadValidators: async () => (await import('./validators')).operationNodeDeleteFavourite,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_delete_favourite'),
 }
 
 export type NodeGrantsOutputExplainRowShape = {
@@ -1906,7 +1910,7 @@ const operationNodeGrants: QueryRef<NodeGrantsInput, NodeGrantsOutput, NodeGrant
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationNodeGrants,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_grants'),
 }
 
 export type NodePutGrantOutputPerson = {
@@ -1955,7 +1959,7 @@ const operationNodePutGrant: MutationRef<NodePutGrantInput, NodePutGrantOutput, 
     nodeParams: ['node'],
     entity: null,
     errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden'],
-    loadValidators: async () => (await import('./validators')).operationNodePutGrant,
+    loadValidators: async () => (await import('./validators')).validatorsOf('node_put_grant'),
   }
 
 export type NodeDeleteGrantInput = { below?: boolean; node: string; principal: string }
@@ -1981,7 +1985,7 @@ const operationNodeDeleteGrant: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationNodeDeleteGrant,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_delete_grant'),
 }
 
 export type GrantPatchOutputPerson = {
@@ -2025,7 +2029,7 @@ const operationGrantPatch: MutationRef<GrantPatchInput, GrantPatchOutput, GrantP
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationGrantPatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('grant_patch'),
 }
 
 export type GrantDeleteInput = { grant: string }
@@ -2046,7 +2050,7 @@ const operationGrantDelete: MutationRef<GrantDeleteInput, GrantDeleteOutput, Gra
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationGrantDelete,
+  loadValidators: async () => (await import('./validators')).validatorsOf('grant_delete'),
 }
 
 export type GrantRotateOutputPerson = {
@@ -2085,7 +2089,7 @@ const operationGrantRotate: MutationRef<GrantRotateInput, GrantRotateOutput, Gra
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationGrantRotate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('grant_rotate'),
 }
 
 export type LinkUnlockInput = { token: string; password: string }
@@ -2113,7 +2117,7 @@ const operationLinkUnlock: MutationRef<LinkUnlockInput, LinkUnlockOutput, LinkUn
     'DriveLinkExpired',
     'RateLimitExceededError',
   ],
-  loadValidators: async () => (await import('./validators')).operationLinkUnlock,
+  loadValidators: async () => (await import('./validators')).validatorsOf('link_unlock'),
 }
 
 export type ViewClearRecentsInput = { nodes?: Array<string> }
@@ -2138,7 +2142,7 @@ const operationViewClearRecents: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationViewClearRecents,
+  loadValidators: async () => (await import('./validators')).validatorsOf('view_clear_recents'),
 }
 
 export type ViewListOutputAccessShape = {
@@ -2243,7 +2247,7 @@ const operationViewList: PageRef<
   nodeParams: [],
   entity: { tag: 'DriveNode', id: 'name', version: 'modified' },
   errors: ['DriveNotFound', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationViewList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('view_list'),
 }
 
 export type NodeVersionsOutputAgentShape = { via: string; name: string | null }
@@ -2299,7 +2303,7 @@ const operationNodeVersions: PageRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVersions,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_versions'),
 }
 
 export type NodeVersionCreateOutputAgentShape = { via: string; name: string | null }
@@ -2352,7 +2356,7 @@ const operationNodeVersionCreate: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVersionCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_version_create'),
 }
 
 export type NodeVersionPatchOutputAgentShape = { via: string; name: string | null }
@@ -2401,7 +2405,7 @@ const operationNodeVersionPatch: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVersionPatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_version_patch'),
 }
 
 export type NodeVersionDeleteInput = { node: string; seq: string }
@@ -2427,7 +2431,7 @@ const operationNodeVersionDelete: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVersionDelete,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_version_delete'),
 }
 
 export type NodeVersionContentInput = { node: string; seq: string }
@@ -2454,7 +2458,7 @@ const operationNodeVersionContent: QueryRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVersionContent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_version_content'),
 }
 
 export type NodeVersionRestoreOutputAgentShape = { via: string; name: string | null }
@@ -2505,7 +2509,7 @@ const operationNodeVersionRestore: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeVersionRestore,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_version_restore'),
 }
 
 export type NodeThreadsOutputAgentShape = { via: string; name: string | null }
@@ -2562,7 +2566,7 @@ const operationNodeThreads: QueryRef<NodeThreadsInput, NodeThreadsOutput, NodeTh
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeThreads,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_threads'),
 }
 
 export type NodeThreadCreateOutputAgentShape = { via: string; name: string | null }
@@ -2627,7 +2631,7 @@ const operationNodeThreadCreate: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeThreadCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_thread_create'),
 }
 
 export type NodeThreadsReanchorOutputAgentShape = { via: string; name: string | null }
@@ -2688,7 +2692,7 @@ const operationNodeThreadsReanchor: MutationRef<
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodeThreadsReanchor,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_threads_reanchor'),
 }
 
 export type ThreadPatchOutputAgentShape = { via: string; name: string | null }
@@ -2742,7 +2746,7 @@ const operationThreadPatch: MutationRef<ThreadPatchInput, ThreadPatchOutput, Thr
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationThreadPatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('thread_patch'),
 }
 
 export type ThreadCommentCreateOutputAgentShape = { via: string; name: string | null }
@@ -2794,7 +2798,7 @@ const operationThreadCommentCreate: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationThreadCommentCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('thread_comment_create'),
 }
 
 export type CommentPatchOutputAgentShape = { via: string; name: string | null }
@@ -2838,7 +2842,7 @@ const operationCommentPatch: MutationRef<CommentPatchInput, CommentPatchOutput, 
     nodeParams: [],
     entity: null,
     errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-    loadValidators: async () => (await import('./validators')).operationCommentPatch,
+    loadValidators: async () => (await import('./validators')).validatorsOf('comment_patch'),
   }
 
 export type CommentDeleteInput = { comment: string }
@@ -2863,7 +2867,7 @@ const operationCommentDelete: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationCommentDelete,
+  loadValidators: async () => (await import('./validators')).validatorsOf('comment_delete'),
 }
 
 export type NotificationsListOutputActivityShape = {
@@ -2978,7 +2982,7 @@ const operationNotificationsList: PageRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationNotificationsList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('notifications_list'),
 }
 
 export type NotificationsUnreadCountInput = Record<string, never>
@@ -3003,7 +3007,8 @@ const operationNotificationsUnreadCount: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationNotificationsUnreadCount,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('notifications_unread_count'),
 }
 
 export type NotificationsReadNotificationNamesInput = { notifications: Array<string> }
@@ -3029,7 +3034,7 @@ const operationNotificationsReadNotificationNames: MutationRef<
   entity: null,
   errors: [],
   loadValidators: async () =>
-    (await import('./validators')).operationNotificationsReadNotificationNames,
+    (await import('./validators')).validatorsOf('notifications_read.notification_names'),
 }
 
 export type NotificationsReadAllNotificationsInput = { all: true }
@@ -3055,7 +3060,7 @@ const operationNotificationsReadAllNotifications: MutationRef<
   entity: null,
   errors: [],
   loadValidators: async () =>
-    (await import('./validators')).operationNotificationsReadAllNotifications,
+    (await import('./validators')).validatorsOf('notifications_read.all_notifications'),
 }
 
 export type DownloadStartInput = { nodes: Array<string> }
@@ -3090,7 +3095,7 @@ const operationDownloadStart: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveLocked', 'DriveLinkExpired', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationDownloadStart,
+  loadValidators: async () => (await import('./validators')).validatorsOf('download_start'),
 }
 
 export type DownloadGetInput = { download: string }
@@ -3120,7 +3125,7 @@ const operationDownloadGet: QueryRef<DownloadGetInput, DownloadGetOutput, Downlo
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound'],
-  loadValidators: async () => (await import('./validators')).operationDownloadGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('download_get'),
 }
 
 export type DownloadContentInput = { download: string }
@@ -3146,7 +3151,7 @@ const operationDownloadContent: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound'],
-  loadValidators: async () => (await import('./validators')).operationDownloadContent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('download_content'),
 }
 
 export type RootsDiscoverOutputRootLocation = { node: string; title: string }
@@ -3176,7 +3181,7 @@ const operationRootsDiscover: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRootsDiscover,
+  loadValidators: async () => (await import('./validators')).validatorsOf('roots_discover'),
 }
 
 export type RootUsageOutputLargestNode = {
@@ -3215,7 +3220,7 @@ const operationRootUsage: QueryRef<RootUsageInput, RootUsageOutput, RootUsageErr
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationRootUsage,
+  loadValidators: async () => (await import('./validators')).validatorsOf('root_usage'),
 }
 
 export type RootPatchRootQuotaInput = { quota_bytes: number; root: string }
@@ -3249,7 +3254,7 @@ const operationRootPatchRootQuota: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationRootPatchRootQuota,
+  loadValidators: async () => (await import('./validators')).validatorsOf('root_patch.root_quota'),
 }
 
 export type RootPatchRootArchiveInput = { state: 'Archived'; root: string }
@@ -3283,7 +3288,8 @@ const operationRootPatchRootArchive: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationRootPatchRootArchive,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('root_patch.root_archive'),
 }
 
 export type RootPurgeInput = { root: string }
@@ -3304,7 +3310,7 @@ const operationRootPurge: MutationRef<RootPurgeInput, RootPurgeOutput, RootPurge
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationRootPurge,
+  loadValidators: async () => (await import('./validators')).validatorsOf('root_purge'),
 }
 
 export type RootEmptyTrashInput = { root: string }
@@ -3329,7 +3335,7 @@ const operationRootEmptyTrash: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationRootEmptyTrash,
+  loadValidators: async () => (await import('./validators')).validatorsOf('root_empty_trash'),
 }
 
 export type SettingsGetInput = Record<string, never>
@@ -3353,7 +3359,7 @@ const operationSettingsGet: QueryRef<SettingsGetInput, SettingsGetOutput, Settin
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSettingsGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('settings_get'),
 }
 
 export type SettingsPatchInput = { webdav_enabled: boolean }
@@ -3381,7 +3387,7 @@ const operationSettingsPatch: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSettingsPatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('settings_patch'),
 }
 
 export type SiteSettingsGetOutputAdminSiteSettings = {
@@ -3418,7 +3424,7 @@ const operationSiteSettingsGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSiteSettingsGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('site_settings_get'),
 }
 
 export type SiteSettingsPatchInput = { webdav_enabled: boolean }
@@ -3450,7 +3456,7 @@ const operationSiteSettingsPatch: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationSiteSettingsPatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('site_settings_patch'),
 }
 
 export type WebdavGetOutputWebdavConnection = {
@@ -3486,7 +3492,7 @@ const operationWebdavGet: QueryRef<WebdavGetInput, WebdavGetOutput, WebdavGetErr
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationWebdavGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('webdav_get'),
 }
 
 export const api = {

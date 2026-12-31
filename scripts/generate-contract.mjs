@@ -3,6 +3,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format, resolveConfig } from 'prettier'
 
+import {
+  inputSchemaOf,
+  returnsBytes,
+  sendsBytes,
+} from '../frontend/src/platform/transport/contractSchemas.ts'
+
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../frontend')
 const sourceRoot = path.join(frontendRoot, 'src')
 
@@ -46,7 +52,6 @@ function generate(contract, source) {
   const declarations = []
   const publicLeaves = []
   const publicNames = new Set()
-  const validators = []
 
   for (const operation of contract.operations) {
     validateOperation(operation, source)
@@ -63,15 +68,10 @@ function generate(contract, source) {
     if (contract.operations.filter((row) => row.id === operation.id).length !== 1)
       throw new Error(`${source}: duplicate operation ID ${operation.id}`)
     const name = uniqueName(pascal(operation.id), names)
-    const inputSchema = combineInputSchemas(operation)
+    const inputSchema = inputSchemaOf(operation)
     const outputSchema = operation.output ?? {}
-    const uploads = operation.stream === true && operation.method !== 'GET'
-    const downloads =
-      operation.bytes === true || (operation.stream === true && operation.method === 'GET')
-    if (uploads) {
-      inputSchema.properties.chunk = {}
-      inputSchema.required.push('chunk')
-    }
+    const uploads = sendsBytes(operation)
+    const downloads = returnsBytes(operation)
     const inputType = `${name}Input`
     const outputType = `${name}Output`
     const errorType = `${name}Error`
@@ -99,12 +99,8 @@ function generate(contract, source) {
   nodeParams: ${JSON.stringify(operation.nodeParams ?? [])},
   entity: ${JSON.stringify(operation.entity ?? null)},
   errors: ${JSON.stringify(operation.errors ?? [])},${uploads ? "\n  body: 'chunk'," : ''}
-  loadValidators: async () => (await import('./validators')).${variable},
+  loadValidators: async () => (await import('./validators')).validatorsOf('${operation.id}'),
 }`)
-    validators.push(`export const ${variable}: Validators<${inputType}, ${outputType}> = {
-      validateInput(value: unknown): asserts value is ${inputType} { assertSchema(value, ${JSON.stringify(inputSchema)}, '${operation.id} input') },
-      validateOutput(value: unknown): asserts value is ${outputType} { ${downloads ? "if (!(value instanceof Blob)) throw new TypeError('Expected Blob')" : `assertSchema(value, ${JSON.stringify(outputSchema)}, '${operation.id} output')`} },
-    }`)
     publicLeaves.push({ path: operation.publicName.split('.'), variable })
   }
 
@@ -117,44 +113,15 @@ ${declarations.join('\n\n')}
 export const api = ${renderApiTree(publicLeaves)} as const
 `,
     validators: `// Generated from ${source}. Do not edit.
-import { assertSchema } from '@/platform/transport/schema'
 import type { Validators } from '@/platform/transport'
-import type { ${contract.operations
-      .map((operation) => {
-        const name = pascal(operation.id)
-        return name + 'Input, ' + name + 'Output'
-      })
-      .join(', ')} } from './generated'
-${validators.join('\n\n')}
+import { contractValidators } from '@/platform/transport/contractValidators'
 
+import contract from './contract.json'
+
+export const validatorsOf = <I, O>(id: string): Validators<I, O> =>
+  contractValidators(contract, id)
 `,
   }
-}
-
-function combineInputSchemas(operation) {
-  const schemas = [operation.query, operation.body].filter(Boolean)
-  const properties = {}
-  const required = new Set()
-  let objectOnly = true
-  for (const schema of schemas) {
-    if (schema.type && schema.type !== 'object') objectOnly = false
-    Object.assign(properties, schema.properties ?? {})
-    for (const key of schema.required ?? []) required.add(key)
-  }
-  for (const name of operation.pathParams ?? []) {
-    properties[name] ??= { type: 'string' }
-    required.add(name)
-  }
-  if (objectOnly) {
-    return {
-      type: 'object',
-      properties,
-      required: [...required],
-      additionalProperties: false,
-      $defs: Object.assign({}, ...schemas.map((schema) => schema.$defs ?? {})),
-    }
-  }
-  return { allOf: [...schemas, { type: 'object', properties, required: [...required] }] }
 }
 
 function namedDefinitions(schema, prefix) {
@@ -252,7 +219,7 @@ function validateOperation(operation, source) {
     throw new Error(`${source}: ${operation.id} has no valid public path`)
   if (operation.page) {
     const page = operation.page
-    const input = combineInputSchemas(operation)
+    const input = inputSchemaOf(operation)
     const fields = input.properties ?? {}
     const result = operation.output?.properties ?? {}
     const keys = Object.keys(page).sort().join(',')

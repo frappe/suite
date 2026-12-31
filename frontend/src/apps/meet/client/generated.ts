@@ -19,7 +19,7 @@ const operationRoomsPost: MutationRef<RoomsPostInput, RoomsPostOutput, RoomsPost
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'LinkError'],
-  loadValidators: async () => (await import('./validators')).operationRoomsPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('rooms_post'),
 }
 
 export type RoomLinkAvailabilityInput = { link: string }
@@ -44,7 +44,7 @@ const operationRoomLinkAvailability: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationRoomLinkAvailability,
+  loadValidators: async () => (await import('./validators')).validatorsOf('room_link_availability'),
 }
 
 export type ScheduledMeetingsPostInputAttendee = { email: string; name?: string }
@@ -81,7 +81,8 @@ const operationScheduledMeetingsPost: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationScheduledMeetingsPost,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('scheduled_meetings_post'),
 }
 
 export type RoomPreviewInput = { meeting_id: string }
@@ -102,7 +103,7 @@ const operationRoomPreview: QueryRef<RoomPreviewInput, RoomPreviewOutput, RoomPr
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRoomPreview,
+  loadValidators: async () => (await import('./validators')).validatorsOf('room_preview'),
 }
 
 export type CalendarMeetingInput = {
@@ -149,7 +150,7 @@ const operationCalendarMeeting: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationCalendarMeeting,
+  loadValidators: async () => (await import('./validators')).validatorsOf('calendar_meeting'),
 }
 
 export type RoomLinkInput = { account: string; title?: string; meeting_type?: string }
@@ -170,7 +171,7 @@ const operationRoomLink: MutationRef<RoomLinkInput, RoomLinkOutput, RoomLinkErro
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRoomLink,
+  loadValidators: async () => (await import('./validators')).validatorsOf('room_link'),
 }
 
 export type RecordingListOutputRecordingSummary = {
@@ -205,7 +206,7 @@ const operationRecordingList: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRecordingList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('recording_list'),
 }
 
 export type ContentShareStartInput = {
@@ -246,7 +247,7 @@ const operationContentShareStart: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationContentShareStart,
+  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_start'),
 }
 
 export type ContentShareStartNewInput = {
@@ -288,7 +289,8 @@ const operationContentShareStartNew: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationContentShareStartNew,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('content_share_start_new'),
 }
 
 export type ContentShareRoleInput = { meeting_id: string; share: string; role: 'view' | 'edit' }
@@ -324,7 +326,7 @@ const operationContentShareRole: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['LinkStuck', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationContentShareRole,
+  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_role'),
 }
 
 export type ContentShareStopInput = { meeting_id: string; share: string }
@@ -350,7 +352,7 @@ const operationContentShareStop: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationContentShareStop,
+  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_stop'),
 }
 
 export type ContentShareKeepAliveInput = { meeting_id: string; share: string }
@@ -375,7 +377,8 @@ const operationContentShareKeepAlive: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationContentShareKeepAlive,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('content_share_keep_alive'),
 }
 
 export type ContentShareCurrentOutputContentShare = {
@@ -417,7 +420,7 @@ const operationContentShareCurrent: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationContentShareCurrent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('content_share_current'),
 }
 
 export type DefaultInviteRoomOutputInviteRoom = {
@@ -452,7 +455,7 @@ const operationDefaultInviteRoom: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationDefaultInviteRoom,
+  loadValidators: async () => (await import('./validators')).validatorsOf('default_invite_room'),
 }
 
 export type SetDefaultInviteRoomInput = { room: string | null }
@@ -478,7 +481,8 @@ const operationSetDefaultInviteRoom: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationSetDefaultInviteRoom,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('set_default_invite_room'),
 }
 
 export type MyRoomsOutputMyRoom = {
@@ -508,7 +512,7 @@ const operationMyRooms: QueryRef<MyRoomsInput, MyRoomsOutput, MyRoomsError> = {
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationMyRooms,
+  loadValidators: async () => (await import('./validators')).validatorsOf('my_rooms'),
 }
 
 export type RoomSearchOutputRoomSummary = { name: string; title: string | null }
@@ -531,7 +535,7 @@ const operationRoomSearch: QueryRef<RoomSearchInput, RoomSearchOutput, RoomSearc
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRoomSearch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('room_search'),
 }
 
 export type MediaRouteInput = { meeting_id: string }
@@ -552,7 +556,7 @@ const operationMediaRoute: MutationRef<MediaRouteInput, MediaRouteOutput, MediaR
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationMediaRoute,
+  loadValidators: async () => (await import('./validators')).validatorsOf('media_route'),
 }
 
 export type MediaEnterInput = {
@@ -583,7 +587,7 @@ const operationMediaEnter: MutationRef<MediaEnterInput, MediaEnterOutput, MediaE
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationMediaEnter,
+  loadValidators: async () => (await import('./validators')).validatorsOf('media_enter'),
 }
 
 export type MediaRenewInput = {
@@ -614,7 +618,7 @@ const operationMediaRenew: MutationRef<MediaRenewInput, MediaRenewOutput, MediaR
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationMediaRenew,
+  loadValidators: async () => (await import('./validators')).validatorsOf('media_renew'),
 }
 
 export type MediaStatusInput = {
@@ -645,7 +649,7 @@ const operationMediaStatus: MutationRef<MediaStatusInput, MediaStatusOutput, Med
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationMediaStatus,
+  loadValidators: async () => (await import('./validators')).validatorsOf('media_status'),
 }
 
 export type MediaLeaveInput = {
@@ -676,7 +680,7 @@ const operationMediaLeave: MutationRef<MediaLeaveInput, MediaLeaveOutput, MediaL
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationMediaLeave,
+  loadValidators: async () => (await import('./validators')).validatorsOf('media_leave'),
 }
 
 export type MediaControlInput = {
@@ -708,7 +712,7 @@ const operationMediaControl: MutationRef<MediaControlInput, MediaControlOutput, 
     nodeParams: [],
     entity: null,
     errors: [],
-    loadValidators: async () => (await import('./validators')).operationMediaControl,
+    loadValidators: async () => (await import('./validators')).validatorsOf('media_control'),
   }
 
 export type ChatHistoryOutputMessage = {
@@ -790,7 +794,7 @@ const operationChatHistory: MutationRef<ChatHistoryInput, ChatHistoryOutput, Cha
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationChatHistory,
+  loadValidators: async () => (await import('./validators')).validatorsOf('chat_history'),
 }
 
 export type ChatSendInput = {
@@ -820,7 +824,7 @@ const operationChatSend: MutationRef<ChatSendInput, ChatSendOutput, ChatSendErro
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationChatSend,
+  loadValidators: async () => (await import('./validators')).validatorsOf('chat_send'),
 }
 
 export type ChatEditInput = {
@@ -849,7 +853,7 @@ const operationChatEdit: MutationRef<ChatEditInput, ChatEditOutput, ChatEditErro
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationChatEdit,
+  loadValidators: async () => (await import('./validators')).validatorsOf('chat_edit'),
 }
 
 export type ChatReactInput = {
@@ -879,7 +883,7 @@ const operationChatReact: MutationRef<ChatReactInput, ChatReactOutput, ChatReact
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationChatReact,
+  loadValidators: async () => (await import('./validators')).validatorsOf('chat_react'),
 }
 
 export type ChatPinInput = {
@@ -908,7 +912,7 @@ const operationChatPin: MutationRef<ChatPinInput, ChatPinOutput, ChatPinError> =
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationChatPin,
+  loadValidators: async () => (await import('./validators')).validatorsOf('chat_pin'),
 }
 
 export type ActivityReactInput = {
@@ -940,7 +944,7 @@ const operationActivityReact: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationActivityReact,
+  loadValidators: async () => (await import('./validators')).validatorsOf('activity_react'),
 }
 
 export type ActivityHandInput = {
@@ -970,7 +974,7 @@ const operationActivityHand: MutationRef<ActivityHandInput, ActivityHandOutput, 
     nodeParams: [],
     entity: null,
     errors: [],
-    loadValidators: async () => (await import('./validators')).operationActivityHand,
+    loadValidators: async () => (await import('./validators')).validatorsOf('activity_hand'),
   }
 
 export type ActivityCreatePollOutputPollOption = { id: string; text: string; votes: number }
@@ -1013,7 +1017,7 @@ const operationActivityCreatePoll: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationActivityCreatePoll,
+  loadValidators: async () => (await import('./validators')).validatorsOf('activity_create_poll'),
 }
 
 export type ActivityVoteInput = {
@@ -1043,7 +1047,7 @@ const operationActivityVote: MutationRef<ActivityVoteInput, ActivityVoteOutput, 
     nodeParams: [],
     entity: null,
     errors: [],
-    loadValidators: async () => (await import('./validators')).operationActivityVote,
+    loadValidators: async () => (await import('./validators')).validatorsOf('activity_vote'),
   }
 
 export type KeysOfferInput = {
@@ -1072,7 +1076,7 @@ const operationKeysOffer: MutationRef<KeysOfferInput, KeysOfferOutput, KeysOffer
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationKeysOffer,
+  loadValidators: async () => (await import('./validators')).validatorsOf('keys_offer'),
 }
 
 export type KeysCommitInput = {
@@ -1103,7 +1107,7 @@ const operationKeysCommit: MutationRef<KeysCommitInput, KeysCommitOutput, KeysCo
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationKeysCommit,
+  loadValidators: async () => (await import('./validators')).validatorsOf('keys_commit'),
 }
 
 export type KeysChangesOutputKeyEpoch = {
@@ -1150,7 +1154,7 @@ const operationKeysChanges: MutationRef<KeysChangesInput, KeysChangesOutput, Key
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationKeysChanges,
+  loadValidators: async () => (await import('./validators')).validatorsOf('keys_changes'),
 }
 
 export type RoomDocumentOutputRoomUser = { user: string }
@@ -1182,7 +1186,7 @@ const operationRoomDocument: QueryRef<RoomDocumentInput, RoomDocumentOutput, Roo
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRoomDocument,
+  loadValidators: async () => (await import('./validators')).validatorsOf('room_document'),
 }
 
 export type ApproveJoinRequestInput = { user_id: string; name: string }
@@ -1207,7 +1211,7 @@ const operationApproveJoinRequest: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationApproveJoinRequest,
+  loadValidators: async () => (await import('./validators')).validatorsOf('approve_join_request'),
 }
 
 export type ApproveAllJoinRequestsInput = { name: string }
@@ -1232,7 +1236,8 @@ const operationApproveAllJoinRequests: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationApproveAllJoinRequests,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('approve_all_join_requests'),
 }
 
 export type RejectJoinRequestInput = { user_id: string; name: string }
@@ -1257,7 +1262,7 @@ const operationRejectJoinRequest: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRejectJoinRequest,
+  loadValidators: async () => (await import('./validators')).validatorsOf('reject_join_request'),
 }
 
 export type GetWaitingRoomDetailsOutputWaitingUser = {
@@ -1293,7 +1298,8 @@ const operationGetWaitingRoomDetails: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetWaitingRoomDetails,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_waiting_room_details'),
 }
 
 export type BanGuestInput = { guest_id: string; name: string }
@@ -1314,7 +1320,7 @@ const operationBanGuest: MutationRef<BanGuestInput, BanGuestOutput, BanGuestErro
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationBanGuest,
+  loadValidators: async () => (await import('./validators')).validatorsOf('ban_guest'),
 }
 
 export type PromoteToCohostInput = { user_id: string; name: string }
@@ -1339,7 +1345,7 @@ const operationPromoteToCohost: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationPromoteToCohost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('promote_to_cohost'),
 }
 
 export type EnableE2eeInput = { name: string }
@@ -1360,7 +1366,7 @@ const operationEnableE2ee: MutationRef<EnableE2eeInput, EnableE2eeOutput, Enable
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationEnableE2ee,
+  loadValidators: async () => (await import('./validators')).validatorsOf('enable_e2ee'),
 }
 
 export type UpdateSettingsInput = {
@@ -1394,7 +1400,7 @@ const operationUpdateSettings: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateSettings,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_settings'),
 }
 
 export const api = {

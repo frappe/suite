@@ -30,7 +30,7 @@ const operationAdminHealthGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationAdminHealthGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('admin_health_get'),
 }
 
 export type UsersPostInput = { email: string; first_name: string; last_name?: string }
@@ -51,7 +51,7 @@ const operationUsersPost: MutationRef<UsersPostInput, UsersPostOutput, UsersPost
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationUsersPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('users_post'),
 }
 
 export type TemporaryPasswordPostInput = { user: string }
@@ -80,7 +80,8 @@ const operationTemporaryPasswordPost: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationTemporaryPasswordPost,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('temporary_password_post'),
 }
 
 export type MailAccountPostInput = { user: string; address: string }
@@ -112,7 +113,7 @@ const operationMailAccountPost: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationMailAccountPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('mail_account_post'),
 }
 
 export type MailAccountDeleteInput = { user: string; confirmation: string }
@@ -144,7 +145,7 @@ const operationMailAccountDelete: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationMailAccountDelete,
+  loadValidators: async () => (await import('./validators')).validatorsOf('mail_account_delete'),
 }
 
 export type OnboardingGetInput = Record<string, never>
@@ -176,7 +177,7 @@ const operationOnboardingGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationOnboardingGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('onboarding_get'),
 }
 
 export type OnboardingPostInput = { address: string; password: string }
@@ -208,7 +209,7 @@ const operationOnboardingPost: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationOnboardingPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('onboarding_post'),
 }
 
 export type SharedDrivesListOutputSharedDrive = { id: string; title: string }
@@ -235,7 +236,7 @@ const operationSharedDrivesList: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationSharedDrivesList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('shared_drives_list'),
 }
 
 export type UserTransferPreviewOutputDestinationCapacity = {
@@ -291,7 +292,7 @@ const operationUserTransferPreview: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'DriveConflict', 'DriveForbidden', 'DriveNotFound', 'DriveOverQuota'],
-  loadValidators: async () => (await import('./validators')).operationUserTransferPreview,
+  loadValidators: async () => (await import('./validators')).validatorsOf('user_transfer_preview'),
 }
 
 export type UserTransferOutputTransferItem = {
@@ -337,7 +338,7 @@ const operationUserTransfer: MutationRef<UserTransferInput, UserTransferOutput, 
       'DriveNotFound',
       'DriveOverQuota',
     ],
-    loadValidators: async () => (await import('./validators')).operationUserTransfer,
+    loadValidators: async () => (await import('./validators')).validatorsOf('user_transfer'),
   }
 
 export type StorageGetOutputStorageRoot = {
@@ -403,7 +404,7 @@ const operationStorageGet: QueryRef<StorageGetInput, StorageGetOutput, StorageGe
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationStorageGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('storage_get'),
 }
 
 export type StorageLimitsOutputLimitResult = {
@@ -434,7 +435,7 @@ const operationStorageLimits: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationStorageLimits,
+  loadValidators: async () => (await import('./validators')).validatorsOf('storage_limits'),
 }
 
 export type StorageDefaultOutputStorageRoot = {
@@ -504,7 +505,7 @@ const operationStorageDefault: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationStorageDefault,
+  loadValidators: async () => (await import('./validators')).validatorsOf('storage_default'),
 }
 
 export type ErrorsPostInput = {
@@ -531,7 +532,7 @@ const operationErrorsPost: MutationRef<ErrorsPostInput, ErrorsPostOutput, Errors
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationErrorsPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('errors_post'),
 }
 
 export type FrappeAccountGetInput = Record<string, never>
@@ -560,7 +561,7 @@ const operationFrappeAccountGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_get'),
 }
 
 export type FrappeAccountConnectInput = { return_to?: string }
@@ -585,7 +586,7 @@ const operationFrappeAccountConnect: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountConnect,
+  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_connect'),
 }
 
 export type FrappeAccountDeleteInput = Record<string, never>
@@ -610,7 +611,7 @@ const operationFrappeAccountDelete: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
+  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_delete'),
 }
 
 export type AccountSessionsListOutputSessionInfo = {
@@ -644,7 +645,7 @@ const operationAccountSessionsList: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAccountSessionsList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('account_sessions_list'),
 }
 
 export type AccountSessionsRevokeInput = { session_id?: string | null }
@@ -669,7 +670,8 @@ const operationAccountSessionsRevoke: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'DoesNotExistError', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationAccountSessionsRevoke,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('account_sessions_revoke'),
 }
 
 export type SecurityLoginConfigGetOutputSocialLoginProvider = {
@@ -710,7 +712,8 @@ const operationSecurityLoginConfigGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSecurityLoginConfigGet,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_login_config_get'),
 }
 
 export type SecurityLoginPasswordInput = { usr: string; pwd: string; redirect_to?: string | null }
@@ -756,7 +759,8 @@ const operationSecurityLoginPassword: MutationRef<
     'ChallengeInvalid',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityLoginPassword,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_login_password'),
 }
 
 export type SecurityLoginEmailLinkInput = { email: string; redirect_to?: string | null }
@@ -781,7 +785,8 @@ const operationSecurityLoginEmailLink: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationSecurityLoginEmailLink,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_login_email_link'),
 }
 
 export type SecurityLoginVerifyCodeInput = {
@@ -831,7 +836,8 @@ const operationSecurityLoginVerifyCode: MutationRef<
     'ChallengeInvalid',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityLoginVerifyCode,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_login_verify_code'),
 }
 
 export type SecurityLoginWebauthnBeginInput = { challenge_id?: string | null }
@@ -872,7 +878,8 @@ const operationSecurityLoginWebauthnBegin: MutationRef<
     'ChallengeInvalid',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityLoginWebauthnBegin,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_login_webauthn_begin'),
 }
 
 export type SecurityLoginWebauthnFinishInput = {
@@ -923,7 +930,8 @@ const operationSecurityLoginWebauthnFinish: MutationRef<
     'ChallengeInvalid',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityLoginWebauthnFinish,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_login_webauthn_finish'),
 }
 
 export type SecurityStatusGetOutputCredentialSummary = {
@@ -969,7 +977,7 @@ const operationSecurityStatusGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSecurityStatusGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('security_status_get'),
 }
 
 export type SecurityReauthWebauthnBeginInput = Record<string, never>
@@ -1020,7 +1028,8 @@ const operationSecurityReauthWebauthnBegin: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityReauthWebauthnBegin,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_reauth_webauthn_begin'),
 }
 
 export type SecurityReauthVerifyInput = {
@@ -1075,7 +1084,7 @@ const operationSecurityReauthVerify: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityReauthVerify,
+  loadValidators: async () => (await import('./validators')).validatorsOf('security_reauth_verify'),
 }
 
 export type SecurityWebauthnRegisterBeginInput = Record<string, never>
@@ -1126,7 +1135,8 @@ const operationSecurityWebauthnRegisterBegin: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityWebauthnRegisterBegin,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_webauthn_register_begin'),
 }
 
 export type SecurityWebauthnRegisterFinishOutputCredentialSummary = {
@@ -1188,7 +1198,7 @@ const operationSecurityWebauthnRegisterFinish: MutationRef<
     'RateLimited',
   ],
   loadValidators: async () =>
-    (await import('./validators')).operationSecurityWebauthnRegisterFinish,
+    (await import('./validators')).validatorsOf('security_webauthn_register_finish'),
 }
 
 export type SecurityCredentialRenameInput = { label: string; credential: string }
@@ -1236,7 +1246,8 @@ const operationSecurityCredentialRename: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityCredentialRename,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_credential_rename'),
 }
 
 export type SecurityFactorRemoveInput = {
@@ -1287,7 +1298,7 @@ const operationSecurityFactorRemove: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityFactorRemove,
+  loadValidators: async () => (await import('./validators')).validatorsOf('security_factor_remove'),
 }
 
 export type SecurityTotpBeginInput = Record<string, never>
@@ -1339,7 +1350,7 @@ const operationSecurityTotpBegin: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityTotpBegin,
+  loadValidators: async () => (await import('./validators')).validatorsOf('security_totp_begin'),
 }
 
 export type SecurityTotpConfirmInput = { challenge_id: string; code: string }
@@ -1390,7 +1401,7 @@ const operationSecurityTotpConfirm: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityTotpConfirm,
+  loadValidators: async () => (await import('./validators')).validatorsOf('security_totp_confirm'),
 }
 
 export type SecurityRecoveryCodesRegenerateInput = Record<string, never>
@@ -1439,7 +1450,7 @@ const operationSecurityRecoveryCodesRegenerate: MutationRef<
     'RateLimited',
   ],
   loadValidators: async () =>
-    (await import('./validators')).operationSecurityRecoveryCodesRegenerate,
+    (await import('./validators')).validatorsOf('security_recovery_codes_regenerate'),
 }
 
 export type SecurityAdminPolicyGetOutputAdminUserSecurityRow = {
@@ -1480,7 +1491,8 @@ const operationSecurityAdminPolicyGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationSecurityAdminPolicyGet,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_admin_policy_get'),
 }
 
 export type SecurityAdminPolicyPatchInput = {
@@ -1531,7 +1543,8 @@ const operationSecurityAdminPolicyPatch: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityAdminPolicyPatch,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_admin_policy_patch'),
 }
 
 export type SecurityAdminUserResetInput = { user: string }
@@ -1579,7 +1592,8 @@ const operationSecurityAdminUserReset: MutationRef<
     'LastMethodRequired',
     'RateLimited',
   ],
-  loadValidators: async () => (await import('./validators')).operationSecurityAdminUserReset,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('security_admin_user_reset'),
 }
 
 export type GetPreferencesInput = Record<string, never>
@@ -1613,7 +1627,7 @@ const operationGetPreferences: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetPreferences,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_preferences'),
 }
 
 export type UpdatePreferencesInput = {
@@ -1653,7 +1667,7 @@ const operationUpdatePreferences: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdatePreferences,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_preferences'),
 }
 
 export type LanguagesOutputLanguage = { name: string; language_name: string }
@@ -1676,7 +1690,7 @@ const operationLanguages: QueryRef<LanguagesInput, LanguagesOutput, LanguagesErr
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationLanguages,
+  loadValidators: async () => (await import('./validators')).validatorsOf('languages'),
 }
 
 export type AccountGetOutputAccount = {
@@ -1722,7 +1736,7 @@ const operationAccountGet: QueryRef<AccountGetInput, AccountGetOutput, AccountGe
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAccountGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('account_get'),
 }
 
 export type AccountPatchOutputAccountRoles = {
@@ -1767,7 +1781,7 @@ const operationAccountPatch: MutationRef<AccountPatchInput, AccountPatchOutput, 
     nodeParams: [],
     entity: null,
     errors: ['BadRequest'],
-    loadValidators: async () => (await import('./validators')).operationAccountPatch,
+    loadValidators: async () => (await import('./validators')).validatorsOf('account_patch'),
   }
 
 export type SiteGetInput = Record<string, never>
@@ -1796,7 +1810,7 @@ const operationSiteGet: QueryRef<SiteGetInput, SiteGetOutput, SiteGetError> = {
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSiteGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('site_get'),
 }
 
 export type WorkspaceGetInput = Record<string, never>
@@ -1817,7 +1831,7 @@ const operationWorkspaceGet: QueryRef<WorkspaceGetInput, WorkspaceGetOutput, Wor
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationWorkspaceGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('workspace_get'),
 }
 
 export type SitePatchCompleteOnboardingInput = { is_onboarded: true; timezone?: string }
@@ -1850,7 +1864,8 @@ const operationSitePatchCompleteOnboarding: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationSitePatchCompleteOnboarding,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('site_patch.complete_onboarding'),
 }
 
 export type SitePatchUpdateSiteSettingsInput = {
@@ -1889,7 +1904,8 @@ const operationSitePatchUpdateSiteSettings: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationSitePatchUpdateSiteSettings,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('site_patch.update_site_settings'),
 }
 
 export type UsersGetOutputUser = {
@@ -1923,7 +1939,7 @@ const operationUsersGet: QueryRef<UsersGetInput, UsersGetOutput, UsersGetError> 
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationUsersGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('users_get'),
 }
 
 export type InvitationsGetOutputInvitation = {
@@ -1956,7 +1972,7 @@ const operationInvitationsGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationInvitationsGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('invitations_get'),
 }
 
 export type UsersPatchOutputUser = {
@@ -1996,7 +2012,7 @@ const operationUsersPatch: MutationRef<UsersPatchInput, UsersPatchOutput, UsersP
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationUsersPatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('users_patch'),
 }
 
 export type InvitationsPostInput = { emails: string; guest?: boolean; drive_bytes?: number | null }
@@ -2026,7 +2042,7 @@ const operationInvitationsPost: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationInvitationsPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('invitations_post'),
 }
 
 export type SignupPostInput = { email: string }
@@ -2048,7 +2064,7 @@ const operationSignupPost: MutationRef<SignupPostInput, SignupPostOutput, Signup
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationSignupPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('signup_post'),
 }
 
 export type PeopleGetOutputPersonGroup = { kind: 'group'; name: string; member_count: number }
@@ -2092,7 +2108,7 @@ const operationPeopleGet: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'BadCursor', 'PermissionError', 'DriveForbidden', 'DriveNotFound'],
-  loadValidators: async () => (await import('./validators')).operationPeopleGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('people_get'),
 }
 
 export type PeopleLookupOutputPersonUser = {
@@ -2125,7 +2141,7 @@ const operationPeopleLookup: QueryRef<PeopleLookupInput, PeopleLookupOutput, Peo
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'BadLookup', 'PermissionError', 'DriveForbidden', 'DriveNotFound'],
-  loadValidators: async () => (await import('./validators')).operationPeopleLookup,
+  loadValidators: async () => (await import('./validators')).validatorsOf('people_lookup'),
 }
 
 export type FrappeLoginInput = { usr: string; pwd: string }
@@ -2147,7 +2163,7 @@ const operationFrappeLogin: MutationRef<FrappeLoginInput, FrappeLoginOutput, Fra
   nodeParams: [],
   entity: null,
   errors: ['AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationFrappeLogin,
+  loadValidators: async () => (await import('./validators')).validatorsOf('frappe.login'),
 }
 
 export type FrappeLogoutInput = Record<string, never>
@@ -2169,7 +2185,7 @@ const operationFrappeLogout: MutationRef<FrappeLogoutInput, FrappeLogoutOutput, 
     nodeParams: [],
     entity: null,
     errors: [],
-    loadValidators: async () => (await import('./validators')).operationFrappeLogout,
+    loadValidators: async () => (await import('./validators')).validatorsOf('frappe.logout'),
   }
 
 export type FrappeTranslateGetBootTranslationsInput = Record<string, never>
@@ -2195,7 +2211,7 @@ const operationFrappeTranslateGetBootTranslations: QueryRef<
   entity: null,
   errors: [],
   loadValidators: async () =>
-    (await import('./validators')).operationFrappeTranslateGetBootTranslations,
+    (await import('./validators')).validatorsOf('frappe.translate.get_boot_translations'),
 }
 
 export type SuitePushSubscribeInput = { fcm_token: string; apps: Array<'mail' | 'calendar'> }
@@ -2220,7 +2236,7 @@ const operationSuitePushSubscribe: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSuitePushSubscribe,
+  loadValidators: async () => (await import('./validators')).validatorsOf('suite.push.subscribe'),
 }
 
 export type SuitePushUnsubscribeInput = { fcm_token: string; apps: Array<'mail' | 'calendar'> }
@@ -2245,7 +2261,7 @@ const operationSuitePushUnsubscribe: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSuitePushUnsubscribe,
+  loadValidators: async () => (await import('./validators')).validatorsOf('suite.push.unsubscribe'),
 }
 
 export type FrappeUserSwitchThemeInput = { theme: 'Light' | 'Dark' | 'Automatic' }
@@ -2271,7 +2287,8 @@ const operationFrappeUserSwitchTheme: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationFrappeUserSwitchTheme,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe.user.switch_theme'),
 }
 
 export type FrappeUserResetPasswordInput = { key: string; new_password: string }
@@ -2297,7 +2314,8 @@ const operationFrappeUserResetPassword: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationFrappeUserResetPassword,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe.user.reset_password'),
 }
 
 export type FrappeUserGetTimezonesInput = Record<string, never>
@@ -2323,7 +2341,8 @@ const operationFrappeUserGetTimezones: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationFrappeUserGetTimezones,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe.user.get_timezones'),
 }
 
 export type FrappeUserUpdatePasswordInput = { old_password: string; new_password: string }
@@ -2350,7 +2369,8 @@ const operationFrappeUserUpdatePassword: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['AuthenticationError', 'ValidationError', 'FreshProofRequired'],
-  loadValidators: async () => (await import('./validators')).operationFrappeUserUpdatePassword,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe.user.update_password'),
 }
 
 export type SuiteGenerateUserKeysInput = { user: string }
@@ -2375,7 +2395,8 @@ const operationSuiteGenerateUserKeys: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationSuiteGenerateUserKeys,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('suite.generate_user_keys'),
 }
 
 export const api = {

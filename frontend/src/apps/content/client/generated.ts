@@ -20,7 +20,7 @@ const operationDocumentGet: QueryRef<DocumentGetInput, DocumentGetOutput, Docume
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationDocumentGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('document_get'),
 }
 
 export type UpdatesGetInput = { node: string }
@@ -42,7 +42,7 @@ const operationUpdatesGet: QueryRef<UpdatesGetInput, UpdatesGetOutput, UpdatesGe
   nodeParams: ['node'],
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationUpdatesGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('updates_get'),
 }
 
 export type UpdatesPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -64,7 +64,7 @@ const operationUpdatesPost: MutationRef<UpdatesPostInput, UpdatesPostOutput, Upd
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationUpdatesPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('updates_post'),
 }
 
 export type StagePutInput = {
@@ -91,7 +91,7 @@ const operationStagePut: MutationRef<StagePutInput, StagePutOutput, StagePutErro
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationStagePut,
+  loadValidators: async () => (await import('./validators')).validatorsOf('stage_put'),
 }
 
 export type SessionsPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -114,7 +114,7 @@ const operationSessionsPost: MutationRef<SessionsPostInput, SessionsPostOutput, 
     entity: null,
     errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
     body: 'chunk',
-    loadValidators: async () => (await import('./validators')).operationSessionsPost,
+    loadValidators: async () => (await import('./validators')).validatorsOf('sessions_post'),
   }
 
 export type SuspectPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -136,7 +136,7 @@ const operationSuspectPost: MutationRef<SuspectPostInput, SuspectPostOutput, Sus
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationSuspectPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('suspect_post'),
 }
 
 export type HtmlPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -158,7 +158,7 @@ const operationHtmlPost: MutationRef<HtmlPostInput, HtmlPostOutput, HtmlPostErro
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationHtmlPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('html_post'),
 }
 
 export type RestorePostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -180,7 +180,7 @@ const operationRestorePost: MutationRef<RestorePostInput, RestorePostOutput, Res
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationRestorePost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('restore_post'),
 }
 
 export type RestoreCancelPostInput = { node: string; chunk: unknown } & { chunk: Blob }
@@ -206,7 +206,7 @@ const operationRestoreCancelPost: MutationRef<
   entity: null,
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationRestoreCancelPost,
+  loadValidators: async () => (await import('./validators')).validatorsOf('restore_cancel_post'),
 }
 
 export const api = {

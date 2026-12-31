@@ -93,7 +93,7 @@ const operationEventsGet: QueryRef<EventsGetInput, EventsGetOutput, EventsGetErr
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationEventsGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('events_get'),
 }
 
 export type UpcomingSummaryOutputAccountUpcoming = {
@@ -127,7 +127,7 @@ const operationUpcomingSummary: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationUpcomingSummary,
+  loadValidators: async () => (await import('./validators')).validatorsOf('upcoming_summary'),
 }
 
 export type BookingPageGetOutputBookingHost = { full_name: string; user_image: string | null }
@@ -169,7 +169,7 @@ const operationBookingPageGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_get'),
 }
 
 export type BookingPageSlotsInput = { from: string; to: string; slug: string }
@@ -194,7 +194,7 @@ const operationBookingPageSlots: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageSlots,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_slots'),
 }
 
 export type BookingPageCodeInput = { email: string; slug: string }
@@ -219,7 +219,7 @@ const operationBookingPageCode: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageCode,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_code'),
 }
 
 export type BookingPageBookInput = {
@@ -266,7 +266,7 @@ const operationBookingPageBook: MutationRef<
     'BookingSlotTaken',
     'BookingCodeRefused',
   ],
-  loadValidators: async () => (await import('./validators')).operationBookingPageBook,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_book'),
 }
 
 export type BookingGetOutputBookingHost = { full_name: string; user_image: string | null }
@@ -303,7 +303,7 @@ const operationBookingGet: QueryRef<BookingGetInput, BookingGetOutput, BookingGe
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationBookingGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_get'),
 }
 
 export type BookingSlotsInput = { from: string; to: string; token: string }
@@ -325,7 +325,7 @@ const operationBookingSlots: QueryRef<BookingSlotsInput, BookingSlotsOutput, Boo
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError', 'BookingClosed'],
-  loadValidators: async () => (await import('./validators')).operationBookingSlots,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_slots'),
 }
 
 export type BookingMoveOutputBookingHost = { full_name: string; user_image: string | null }
@@ -373,7 +373,7 @@ const operationBookingMove: MutationRef<BookingMoveInput, BookingMoveOutput, Boo
     'BookingClosed',
     'BookingSlotTaken',
   ],
-  loadValidators: async () => (await import('./validators')).operationBookingMove,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_move'),
 }
 
 export type BookingCancelOutputBookingHost = { full_name: string; user_image: string | null }
@@ -415,7 +415,7 @@ const operationBookingCancel: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError', 'BookingClosed'],
-  loadValidators: async () => (await import('./validators')).operationBookingCancel,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_cancel'),
 }
 
 export type BookingPagesListOutputBookingQuestion = {
@@ -473,7 +473,7 @@ const operationBookingPagesList: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationBookingPagesList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_pages_list'),
 }
 
 export type BookingPageCreateInputPageQuestion = {
@@ -559,7 +559,7 @@ const operationBookingPageCreate: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'BookingSlugRefused', 'BookingHoursRefused'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_create'),
 }
 
 export type BookingPagePatchInputPageQuestion = {
@@ -647,7 +647,7 @@ const operationBookingPagePatch: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'BookingSlugRefused', 'BookingHoursRefused', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationBookingPagePatch,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_patch'),
 }
 
 export type BookingPageBookingsOutputBookingAnswer = { question: string; answer: string }
@@ -687,7 +687,7 @@ const operationBookingPageBookings: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageBookings,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_bookings'),
 }
 
 export type BookedEventGetOutputBookingAnswer = { question: string; answer: string }
@@ -733,7 +733,7 @@ const operationBookedEventGet: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationBookedEventGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booked_event_get'),
 }
 
 export type BookingPageBookingCancelOutputBookingAnswer = { question: string; answer: string }
@@ -775,7 +775,8 @@ const operationBookingPageBookingCancel: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'DoesNotExistError', 'BookingClosed'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageBookingCancel,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('booking_page_booking_cancel'),
 }
 
 export type BookingPageDeleteInput = { page: string }
@@ -800,7 +801,7 @@ const operationBookingPageDelete: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationBookingPageDelete,
+  loadValidators: async () => (await import('./validators')).validatorsOf('booking_page_delete'),
 }
 
 export type FrappeAccountEventsOutputConferencing = { meeting_id: string; url: string }
@@ -907,7 +908,7 @@ const operationFrappeAccountEvents: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountEvents,
+  loadValidators: async () => (await import('./validators')).validatorsOf('frappe_account_events'),
 }
 
 export type FrappeAccountLeaveFormOutputLeaveApprover = { email: string; full_name: string }
@@ -945,7 +946,8 @@ const operationFrappeAccountLeaveForm: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveForm,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe_account_leave_form'),
 }
 
 export type FrappeAccountLeaveDaysInput = {
@@ -975,7 +977,8 @@ const operationFrappeAccountLeaveDays: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveDays,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe_account_leave_days'),
 }
 
 export type FrappeAccountLeaveDaysOffInput = { year: string }
@@ -1000,7 +1003,8 @@ const operationFrappeAccountLeaveDaysOff: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveDaysOff,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe_account_leave_days_off'),
 }
 
 export type FrappeAccountLeaveApplyInput = {
@@ -1032,7 +1036,8 @@ const operationFrappeAccountLeaveApply: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveApply,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe_account_leave_apply'),
 }
 
 export type FrappeAccountLeaveActInput = { name: string; action: 'approve' | 'cancel' | 'delete' }
@@ -1057,7 +1062,8 @@ const operationFrappeAccountLeaveAct: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveAct,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('frappe_account_leave_act'),
 }
 
 export type CalendarGetCalendarEventsOutputCalendarEvent = {
@@ -1162,7 +1168,8 @@ const operationCalendarGetCalendarEvents: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationCalendarGetCalendarEvents,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('calendar.get_calendar_events'),
 }
 
 export type GetParticipantAvailabilityOutputPersonAvailability = {
@@ -1201,7 +1208,8 @@ const operationGetParticipantAvailability: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetParticipantAvailability,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_participant_availability'),
 }
 
 export type GetCalendarsWithSharedOutputCalendarRow = {
@@ -1240,7 +1248,8 @@ const operationGetCalendarsWithShared: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetCalendarsWithShared,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_calendars_with_shared'),
 }
 
 export type GetCalendarEventsWithSharedOutputCalendarEvent = {
@@ -1346,7 +1355,8 @@ const operationGetCalendarEventsWithShared: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetCalendarEventsWithShared,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_calendar_events_with_shared'),
 }
 
 export type SearchCalendarEventsWithSharedOutputCalendarEvent = {
@@ -1454,7 +1464,7 @@ const operationSearchCalendarEventsWithShared: QueryRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () =>
-    (await import('./validators')).operationSearchCalendarEventsWithShared,
+    (await import('./validators')).validatorsOf('search_calendar_events_with_shared'),
 }
 
 export type CreateCalendarInput = { account: string; name: string; color?: string | null }
@@ -1480,7 +1490,7 @@ const operationCreateCalendar: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateCalendar,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_calendar'),
 }
 
 export type EditCalendarInput = {
@@ -1511,7 +1521,7 @@ const operationEditCalendar: MutationRef<EditCalendarInput, EditCalendarOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationEditCalendar,
+    loadValidators: async () => (await import('./validators')).validatorsOf('edit_calendar'),
   }
 
 export type DeleteCalendarInput = { account: string; id: string }
@@ -1538,7 +1548,7 @@ const operationDeleteCalendar: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteCalendar,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_calendar'),
 }
 
 export type AddCalendarEventInput = {
@@ -1586,7 +1596,7 @@ const operationAddCalendarEvent: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddCalendarEvent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_calendar_event'),
 }
 
 export type UpdateCalendarEventInput = {
@@ -1637,7 +1647,7 @@ const operationUpdateCalendarEvent: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateCalendarEvent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_calendar_event'),
 }
 
 export type EditCalendarEventInput = {
@@ -1687,7 +1697,7 @@ const operationEditCalendarEvent: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationEditCalendarEvent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('edit_calendar_event'),
 }
 
 export type UpdateCalendarEventInstanceInput = {
@@ -1720,7 +1730,8 @@ const operationUpdateCalendarEventInstance: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateCalendarEventInstance,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('update_calendar_event_instance'),
 }
 
 export type DeleteCalendarEventsInput = {
@@ -1751,7 +1762,7 @@ const operationDeleteCalendarEvents: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteCalendarEvents,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_calendar_events'),
 }
 
 export type DeleteCalendarEventInstanceInput = {
@@ -1783,7 +1794,8 @@ const operationDeleteCalendarEventInstance: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteCalendarEventInstance,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('delete_calendar_event_instance'),
 }
 
 export type SplitCalendarEventSeriesInput = {
@@ -1833,7 +1845,8 @@ const operationSplitCalendarEventSeries: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSplitCalendarEventSeries,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('split_calendar_event_series'),
 }
 
 export type DeleteCalendarEventSeriesFromInput = {
@@ -1865,7 +1878,8 @@ const operationDeleteCalendarEventSeriesFrom: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteCalendarEventSeriesFrom,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('delete_calendar_event_series_from'),
 }
 
 export type RsvpCalendarEventInput = {
@@ -1897,7 +1911,7 @@ const operationRsvpCalendarEvent: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRsvpCalendarEvent,
+  loadValidators: async () => (await import('./validators')).validatorsOf('rsvp_calendar_event'),
 }
 
 export type GetInviteDetailsOutputCalendarEvent = {
@@ -2007,7 +2021,7 @@ const operationGetInviteDetails: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetInviteDetails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_invite_details'),
 }
 
 export type AddInviteToCalendarOutputConferencing = { meeting_id: string; url: string }
@@ -2105,7 +2119,7 @@ const operationAddInviteToCalendar: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAddInviteToCalendar,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_invite_to_calendar'),
 }
 
 export type RsvpToInviteOutputConferencing = { meeting_id: string; url: string }
@@ -2204,7 +2218,7 @@ const operationRsvpToInvite: MutationRef<RsvpToInviteInput, RsvpToInviteOutput, 
     nodeParams: [],
     entity: null,
     errors: [],
-    loadValidators: async () => (await import('./validators')).operationRsvpToInvite,
+    loadValidators: async () => (await import('./validators')).validatorsOf('rsvp_to_invite'),
   }
 
 export const api = {

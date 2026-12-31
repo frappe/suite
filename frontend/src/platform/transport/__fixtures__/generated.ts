@@ -19,7 +19,7 @@ const operationNodeGet: QueryRef<NodeGetInput, NodeGetOutput, NodeGetError> = {
   nodeParams: ['node'],
   entity: { tag: 'Drive Node', id: 'name', version: 'modified' },
   errors: ['DriveNotFound', 'DriveForbidden'],
-  loadValidators: async () => (await import('./validators')).operationNodeGet,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_get'),
 }
 
 export type NodePatchRenameInput = { title: string; node: string }
@@ -44,7 +44,7 @@ const operationNodePatchRename: MutationRef<
   nodeParams: ['node'],
   entity: { tag: 'Drive Node', id: 'name', version: 'modified' },
   errors: ['DriveForbidden', 'DriveConflict'],
-  loadValidators: async () => (await import('./validators')).operationNodePatchRename,
+  loadValidators: async () => (await import('./validators')).validatorsOf('node_patch.rename'),
 }
 
 export const api = {

@@ -111,7 +111,7 @@ const operationPresentationCreate: MutationRef<
     'DriveStorageUnmeasured',
     'DriveConflict',
   ],
-  loadValidators: async () => (await import('./validators')).operationPresentationCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('presentation_create'),
 }
 
 export type PresentationWriteOutputAccessShape = {
@@ -221,7 +221,7 @@ const operationPresentationWrite: MutationRef<
     'DriveOverQuota',
     'DriveStorageUnmeasured',
   ],
-  loadValidators: async () => (await import('./validators')).operationPresentationWrite,
+  loadValidators: async () => (await import('./validators')).validatorsOf('presentation_write'),
 }
 
 export type PresentationSlideWriteOutputAccessShape = {
@@ -331,7 +331,8 @@ const operationPresentationSlideWrite: MutationRef<
     'DriveOverQuota',
     'DriveStorageUnmeasured',
   ],
-  loadValidators: async () => (await import('./validators')).operationPresentationSlideWrite,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('presentation_slide_write'),
 }
 
 export type PresentationReadInput = { node: string }
@@ -375,7 +376,7 @@ const operationPresentationRead: QueryRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationPresentationRead,
+  loadValidators: async () => (await import('./validators')).validatorsOf('presentation_read'),
 }
 
 export type AgentGuideInput = Record<string, never>
@@ -397,7 +398,7 @@ const operationAgentGuide: QueryRef<AgentGuideInput, AgentGuideOutput, AgentGuid
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAgentGuide,
+  loadValidators: async () => (await import('./validators')).validatorsOf('agent_guide'),
 }
 
 export type GetPublicPresentationOutputConversionStatus = {
@@ -471,7 +472,8 @@ const operationGetPublicPresentation: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetPublicPresentation,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_public_presentation'),
 }
 
 export type GetCompositePresentationOutputConversionStatus = {
@@ -545,7 +547,8 @@ const operationGetCompositePresentation: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetCompositePresentation,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_composite_presentation'),
 }
 
 export type IsCompositePresentationInput = { name: string }
@@ -571,7 +574,8 @@ const operationIsCompositePresentation: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationIsCompositePresentation,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('is_composite_presentation'),
 }
 
 export type ApplyThemeInput = { name: string; theme: string }
@@ -593,7 +597,7 @@ const operationApplyTheme: MutationRef<ApplyThemeInput, ApplyThemeOutput, ApplyT
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationApplyTheme,
+  loadValidators: async () => (await import('./validators')).validatorsOf('apply_theme'),
 }
 
 export type UpdateThemeInput = { name: string; theme: string }
@@ -615,7 +619,7 @@ const operationUpdateTheme: MutationRef<UpdateThemeInput, UpdateThemeOutput, Upd
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateTheme,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_theme'),
 }
 
 export type GetTemplatesOutputSlide = {
@@ -663,7 +667,7 @@ const operationGetTemplates: QueryRef<GetTemplatesInput, GetTemplatesOutput, Get
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetTemplates,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_templates'),
 }
 
 export type GetUpdatedJsonInput = {
@@ -692,7 +696,7 @@ const operationGetUpdatedJson: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetUpdatedJson,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_updated_json'),
 }
 
 export type UpdateSlideAttachmentsInput = {
@@ -721,7 +725,8 @@ const operationUpdateSlideAttachments: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateSlideAttachments,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('update_slide_attachments'),
 }
 
 export type CompositeManifestOutputReference = {
@@ -761,7 +766,7 @@ const operationCompositeManifest: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationCompositeManifest,
+  loadValidators: async () => (await import('./validators')).validatorsOf('composite_manifest'),
 }
 
 export type CompositeGroupOutputReferenceAnswer = {
@@ -815,7 +820,7 @@ const operationCompositeGroup: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationCompositeGroup,
+  loadValidators: async () => (await import('./validators')).validatorsOf('composite_group'),
 }
 
 export type GetEditorAccessInput = { presentation_id: string }
@@ -841,7 +846,7 @@ const operationGetEditorAccess: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationGetEditorAccess,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_editor_access'),
 }
 
 export type ConvertVersionInput = { node: string; seq: number }
@@ -867,7 +872,7 @@ const operationConvertVersion: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationConvertVersion,
+  loadValidators: async () => (await import('./validators')).validatorsOf('convert_version'),
 }
 
 export type RecoveryNamesOutputRecoveryName = {
@@ -900,7 +905,7 @@ const operationRecoveryNames: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRecoveryNames,
+  loadValidators: async () => (await import('./validators')).validatorsOf('recovery_names'),
 }
 
 export const api = {

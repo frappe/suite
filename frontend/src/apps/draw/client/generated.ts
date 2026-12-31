@@ -38,7 +38,7 @@ const operationDocument: QueryRef<DocumentInput, DocumentOutput, DocumentError> 
   nodeParams: ['node'],
   entity: null,
   errors: ['DrawingNotFound', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationDocument,
+  loadValidators: async () => (await import('./validators')).validatorsOf('document'),
 }
 
 export const api = {

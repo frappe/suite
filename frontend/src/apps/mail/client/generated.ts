@@ -24,7 +24,7 @@ const operationInboxSummary: QueryRef<InboxSummaryInput, InboxSummaryOutput, Inb
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationInboxSummary,
+  loadValidators: async () => (await import('./validators')).validatorsOf('inbox_summary'),
 }
 
 export type GetAccountRequestOutputAccountRequest = {
@@ -64,7 +64,7 @@ const operationGetAccountRequest: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountRequest,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_account_request'),
 }
 
 export type GetAccountSetupOptionsOutputOption = { value: string; label: string }
@@ -94,7 +94,8 @@ const operationGetAccountSetupOptions: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['InvitationClosed', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountSetupOptions,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_account_setup_options'),
 }
 
 export type CreateAccountInput = {
@@ -142,7 +143,7 @@ const operationCreateAccount: MutationRef<
     'AccountActivationFailed',
     'RateLimitExceededError',
   ],
-  loadValidators: async () => (await import('./validators')).operationCreateAccount,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_account'),
 }
 
 export type RegionalPreferencesOutputOption = { value: string; label: string }
@@ -174,7 +175,7 @@ const operationRegionalPreferences: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationRegionalPreferences,
+  loadValidators: async () => (await import('./validators')).validatorsOf('regional_preferences'),
 }
 
 export type UpdateRegionalPreferencesInput = { locale: string; time_zone: string }
@@ -200,7 +201,8 @@ const operationUpdateRegionalPreferences: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateRegionalPreferences,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('update_regional_preferences'),
 }
 
 export type CredentialsInput = Record<string, never>
@@ -226,7 +228,7 @@ const operationCredentials: QueryRef<CredentialsInput, CredentialsOutput, Creden
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationCredentials,
+  loadValidators: async () => (await import('./validators')).validatorsOf('credentials'),
 }
 
 export type UpdateCredentialsInput = {
@@ -256,7 +258,7 @@ const operationUpdateCredentials: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateCredentials,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_credentials'),
 }
 
 export type UpdatePreferencesInput = {
@@ -291,7 +293,7 @@ const operationUpdatePreferences: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdatePreferences,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_preferences'),
 }
 
 export type AccountPreferencesInput = { account: string }
@@ -325,7 +327,7 @@ const operationAccountPreferences: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAccountPreferences,
+  loadValidators: async () => (await import('./validators')).validatorsOf('account_preferences'),
 }
 
 export type UpdateAccountPreferencesInputAccountChanges = {
@@ -364,7 +366,8 @@ const operationUpdateAccountPreferences: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateAccountPreferences,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('update_account_preferences'),
 }
 
 export type SubscribeMailboxInput = { name: string; subscribed: 0 | 1 }
@@ -390,7 +393,7 @@ const operationSubscribeMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSubscribeMailbox,
+  loadValidators: async () => (await import('./validators')).validatorsOf('subscribe_mailbox'),
 }
 
 export type GetAccountImportsOutputAccountImport = {
@@ -481,7 +484,7 @@ const operationGetAccountImports: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountImports,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_account_imports'),
 }
 
 export type GetAccountImportHistoryOutputAccountImport = {
@@ -564,7 +567,8 @@ const operationGetAccountImportHistory: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountImportHistory,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_account_import_history'),
 }
 
 export type StartAccountImportOutputResult = {
@@ -648,7 +652,7 @@ const operationStartAccountImport: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationStartAccountImport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('start_account_import'),
 }
 
 export type BeginAccountImportSignInInput = {
@@ -687,7 +691,8 @@ const operationBeginAccountImportSignIn: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationBeginAccountImportSignIn,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('begin_account_import_sign_in'),
 }
 
 export type OpenAccountImportUploadInput = { filename: string; size: number }
@@ -713,7 +718,8 @@ const operationOpenAccountImportUpload: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationOpenAccountImportUpload,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('open_account_import_upload'),
 }
 
 export type UploadAccountImportChunkInput = {
@@ -744,7 +750,8 @@ const operationUploadAccountImportChunk: MutationRef<
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
   body: 'chunk',
-  loadValidators: async () => (await import('./validators')).operationUploadAccountImportChunk,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('upload_account_import_chunk'),
 }
 
 export type ResumeAccountImportOutputResult = {
@@ -816,7 +823,7 @@ const operationResumeAccountImport: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationResumeAccountImport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('resume_account_import'),
 }
 
 export type CancelAccountImportOutputResult = {
@@ -887,7 +894,7 @@ const operationCancelAccountImport: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCancelAccountImport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('cancel_account_import'),
 }
 
 export type GetAccountExportsOutputAccountExport = {
@@ -938,7 +945,7 @@ const operationGetAccountExports: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountExports,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_account_exports'),
 }
 
 export type GetAccountExportHistoryOutputAccountExport = {
@@ -995,7 +1002,8 @@ const operationGetAccountExportHistory: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountExportHistory,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_account_export_history'),
 }
 
 export type StartAccountExportInput = {
@@ -1045,7 +1053,7 @@ const operationStartAccountExport: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationStartAccountExport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('start_account_export'),
 }
 
 export type CancelAccountExportInput = { name: string }
@@ -1091,7 +1099,7 @@ const operationCancelAccountExport: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCancelAccountExport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('cancel_account_export'),
 }
 
 export type DownloadAccountExportInput = { name: string }
@@ -1117,7 +1125,8 @@ const operationDownloadAccountExport: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationDownloadAccountExport,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('download_account_export'),
 }
 
 export type SaveIdentityInputAddress = { display_name: string | null; email: string }
@@ -1150,7 +1159,7 @@ const operationSaveIdentity: MutationRef<SaveIdentityInput, SaveIdentityOutput, 
     nodeParams: [],
     entity: null,
     errors: [],
-    loadValidators: async () => (await import('./validators')).operationSaveIdentity,
+    loadValidators: async () => (await import('./validators')).validatorsOf('save_identity'),
   }
 
 export type SignaturesOutputSignature = {
@@ -1178,7 +1187,7 @@ const operationSignatures: QueryRef<SignaturesInput, SignaturesOutput, Signature
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationSignatures,
+  loadValidators: async () => (await import('./validators')).validatorsOf('signatures'),
 }
 
 export type CreateSignatureInput = { signature_name: string; html_body: string | null }
@@ -1203,7 +1212,7 @@ const operationCreateSignature: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationCreateSignature,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_signature'),
 }
 
 export type UpdateSignatureInput = {
@@ -1233,7 +1242,7 @@ const operationUpdateSignature: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateSignature,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_signature'),
 }
 
 export type DeleteSignatureInput = { name: string }
@@ -1259,7 +1268,7 @@ const operationDeleteSignature: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationDeleteSignature,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_signature'),
 }
 
 export type InviteInput = { name: string }
@@ -1295,7 +1304,7 @@ const operationInvite: QueryRef<InviteInput, InviteOutput, InviteError> = {
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationInvite,
+  loadValidators: async () => (await import('./validators')).validatorsOf('invite'),
 }
 
 export type UpdateInviteInput = {
@@ -1324,7 +1333,7 @@ const operationUpdateInvite: MutationRef<UpdateInviteInput, UpdateInviteOutput, 
     nodeParams: [],
     entity: null,
     errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-    loadValidators: async () => (await import('./validators')).operationUpdateInvite,
+    loadValidators: async () => (await import('./validators')).validatorsOf('update_invite'),
   }
 
 export type SendInviteInput = { name: string }
@@ -1346,7 +1355,7 @@ const operationSendInvite: MutationRef<SendInviteInput, SendInviteOutput, SendIn
   nodeParams: [],
   entity: null,
   errors: ['BadRequest', 'PermissionError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationSendInvite,
+  loadValidators: async () => (await import('./validators')).validatorsOf('send_invite'),
 }
 
 export type ContactOutputBookMembership = {
@@ -1415,7 +1424,7 @@ const operationContact: QueryRef<ContactInput, ContactOutput, ContactError> = {
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationContact,
+  loadValidators: async () => (await import('./validators')).validatorsOf('contact'),
 }
 
 export type UpdateContactInputBookMembership = {
@@ -1486,7 +1495,7 @@ const operationUpdateContact: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateContact,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_contact'),
 }
 
 export type BookInput = { account: string; id: string }
@@ -1522,7 +1531,7 @@ const operationBook: QueryRef<BookInput, BookOutput, BookError> = {
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationBook,
+  loadValidators: async () => (await import('./validators')).validatorsOf('book'),
 }
 
 export type UpdateBookInputBookChanges = {
@@ -1552,7 +1561,7 @@ const operationUpdateBook: MutationRef<UpdateBookInput, UpdateBookOutput, Update
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationUpdateBook,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_book'),
 }
 
 export type NotificationPictureInput = { token: string }
@@ -1578,7 +1587,7 @@ const operationNotificationPicture: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError', 'RateLimitExceededError'],
-  loadValidators: async () => (await import('./validators')).operationNotificationPicture,
+  loadValidators: async () => (await import('./validators')).validatorsOf('notification_picture'),
 }
 
 export type GetUserInfoOutputUserAccount = {
@@ -1645,7 +1654,7 @@ const operationGetUserInfo: QueryRef<GetUserInfoInput, GetUserInfoOutput, GetUse
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetUserInfo,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_user_info'),
 }
 
 export type GetAllInboxUnreadCountInput = Record<string, never>
@@ -1671,7 +1680,8 @@ const operationGetAllInboxUnreadCount: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetAllInboxUnreadCount,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_all_inbox_unread_count'),
 }
 
 export type GetUnifiedFoldersOutputUnifiedFolder = {
@@ -1708,7 +1718,7 @@ const operationGetUnifiedFolders: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetUnifiedFolders,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_unified_folders'),
 }
 
 export type GetMailboxesOutputAutomationRules = {
@@ -1755,7 +1765,7 @@ const operationGetMailboxes: QueryRef<GetMailboxesInput, GetMailboxesOutput, Get
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMailboxes,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_mailboxes'),
 }
 
 export type GetIdentitiesOutputAddress = { display_name: string | null; email: string }
@@ -1800,7 +1810,7 @@ const operationGetIdentities: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetIdentities,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_identities'),
 }
 
 export type GetParticipantIdentitiesOutputParticipantIdentity = {
@@ -1840,7 +1850,8 @@ const operationGetParticipantIdentities: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetParticipantIdentities,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_participant_identities'),
 }
 
 export type GetAddressBooksOutputAddressBook = {
@@ -1873,7 +1884,7 @@ const operationGetAddressBooks: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetAddressBooks,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_address_books'),
 }
 
 export type GetScreenedAddressesOutputScreenedAddress = {
@@ -1906,7 +1917,7 @@ const operationGetScreenedAddresses: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetScreenedAddresses,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_screened_addresses'),
 }
 
 export type GetGlobalScreenedAddressesOutputScreenedAddress = {
@@ -1940,7 +1951,8 @@ const operationGetGlobalScreenedAddresses: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetGlobalScreenedAddresses,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_global_screened_addresses'),
 }
 
 export type GetSieveScriptsOutputSieveScript = {
@@ -1979,7 +1991,7 @@ const operationGetSieveScripts: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationGetSieveScripts,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_sieve_scripts'),
 }
 
 export type GetDomainsOutputDomainRow = {
@@ -2027,7 +2039,7 @@ const operationGetDomains: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDomains,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_domains'),
 }
 
 export type GetMembersOutputMemberRow = {
@@ -2074,7 +2086,7 @@ const operationGetMembers: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMembers,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_members'),
 }
 
 export type GetAccountRequestsOutputInviteRow = {
@@ -2120,7 +2132,7 @@ const operationGetAccountRequests: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountRequests,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_account_requests'),
 }
 
 export type GetGroupsOutputGroupRow = {
@@ -2159,7 +2171,7 @@ const operationGetGroups: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetGroups,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_groups'),
 }
 
 export type GetMailingListsOutputMailingListRow = {
@@ -2198,7 +2210,7 @@ const operationGetMailingLists: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMailingLists,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_mailing_lists'),
 }
 
 export type GetMailingListRecipientsOutputRecipientRow = { email: string; enabled: boolean }
@@ -2236,7 +2248,8 @@ const operationGetMailingListRecipients: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMailingListRecipients,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_mailing_list_recipients'),
 }
 
 export type GetDmarcReportsOutputDmarcPolicy = {
@@ -2304,7 +2317,7 @@ const operationGetDmarcReports: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDmarcReports,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_dmarc_reports'),
 }
 
 export type GetTlsReportsOutputTlsRow = {
@@ -2358,7 +2371,7 @@ const operationGetTlsReports: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetTlsReports,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_tls_reports'),
 }
 
 export type ScreenEmailAddressesInput = {
@@ -2390,7 +2403,7 @@ const operationScreenEmailAddresses: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationScreenEmailAddresses,
+  loadValidators: async () => (await import('./validators')).validatorsOf('screen_email_addresses'),
 }
 
 export type AttachDriveFilesOutputAttachedFile = {
@@ -2423,7 +2436,7 @@ const operationAttachDriveFiles: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAttachDriveFiles,
+  loadValidators: async () => (await import('./validators')).validatorsOf('attach_drive_files'),
 }
 
 export type SyncChangesInput = Record<string, never>
@@ -2445,7 +2458,7 @@ const operationSyncChanges: MutationRef<SyncChangesInput, SyncChangesOutput, Syn
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError'],
-  loadValidators: async () => (await import('./validators')).operationSyncChanges,
+  loadValidators: async () => (await import('./validators')).validatorsOf('sync_changes'),
 }
 
 export type UnscreenEmailAddressesInput = { account: string; emails: Array<string> }
@@ -2472,7 +2485,8 @@ const operationUnscreenEmailAddresses: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUnscreenEmailAddresses,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('unscreen_email_addresses'),
 }
 
 export type GetCalendarClientConfigInput = Record<string, never>
@@ -2502,7 +2516,8 @@ const operationGetCalendarClientConfig: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationGetCalendarClientConfig,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_calendar_client_config'),
 }
 
 export type GetRecentThreadsFromOutputRecentThread = {
@@ -2537,7 +2552,8 @@ const operationGetRecentThreadsFrom: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationGetRecentThreadsFrom,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_recent_threads_from'),
 }
 
 export type GetEmailSuggestionsOutputEmailSuggestion = {
@@ -2569,7 +2585,7 @@ const operationGetEmailSuggestions: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationGetEmailSuggestions,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_email_suggestions'),
 }
 
 export type AddParticipantIdentityInput = {
@@ -2600,7 +2616,8 @@ const operationAddParticipantIdentity: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddParticipantIdentity,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('add_participant_identity'),
 }
 
 export type UpdateParticipantIdentityInput = {
@@ -2633,7 +2650,8 @@ const operationUpdateParticipantIdentity: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateParticipantIdentity,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('update_participant_identity'),
 }
 
 export type DeleteParticipantIdentitiesInput = { names: Array<string> }
@@ -2660,7 +2678,8 @@ const operationDeleteParticipantIdentities: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteParticipantIdentities,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('delete_participant_identities'),
 }
 
 export type GetBrandingInput = Record<string, never>
@@ -2686,7 +2705,7 @@ const operationGetBranding: QueryRef<GetBrandingInput, GetBrandingOutput, GetBra
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetBranding,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_branding'),
 }
 
 export type GetSignupSettingsInput = Record<string, never>
@@ -2712,7 +2731,7 @@ const operationGetSignupSettings: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetSignupSettings,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_signup_settings'),
 }
 
 export type GetSignupDomainsInput = Record<string, never>
@@ -2738,7 +2757,7 @@ const operationGetSignupDomains: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetSignupDomains,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_signup_domains'),
 }
 
 export type ValidateEmailAssignedInput = { email: string }
@@ -2766,7 +2785,8 @@ const operationValidateEmailAssigned: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationValidateEmailAssigned,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('validate_email_assigned'),
 }
 
 export type SignupInput = { username: string; domain: string; email: string }
@@ -2788,7 +2808,7 @@ const operationSignup: MutationRef<SignupInput, SignupOutput, SignupError> = {
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSignup,
+  loadValidators: async () => (await import('./validators')).validatorsOf('signup'),
 }
 
 export type ResendOtpInput = { account_request: string }
@@ -2811,7 +2831,7 @@ const operationResendOtp: MutationRef<ResendOtpInput, ResendOtpOutput, ResendOtp
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationResendOtp,
+  loadValidators: async () => (await import('./validators')).validatorsOf('resend_otp'),
 }
 
 export type VerifyOtpInput = { account_request: string; otp: string }
@@ -2833,7 +2853,7 @@ const operationVerifyOtp: MutationRef<VerifyOtpInput, VerifyOtpOutput, VerifyOtp
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationVerifyOtp,
+  loadValidators: async () => (await import('./validators')).validatorsOf('verify_otp'),
 }
 
 export type SendResetPasswordLinkInput = { user: string }
@@ -2861,7 +2881,8 @@ const operationSendResetPasswordLink: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSendResetPasswordLink,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('send_reset_password_link'),
 }
 
 export type GetUserForResetPasswordKeyInput = { key: string }
@@ -2888,7 +2909,8 @@ const operationGetUserForResetPasswordKey: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'AuthenticationError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetUserForResetPasswordKey,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_user_for_reset_password_key'),
 }
 
 export type FetchAttachmentInput = { account: string; blob_id: string }
@@ -2914,7 +2936,7 @@ const operationFetchAttachment: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationFetchAttachment,
+  loadValidators: async () => (await import('./validators')).validatorsOf('fetch_attachment'),
 }
 
 export type FetchAttachmentsAsZipInputZipAttachment = { blob_id: string; filename?: string | null }
@@ -2945,7 +2967,8 @@ const operationFetchAttachmentsAsZip: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationFetchAttachmentsAsZip,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('fetch_attachments_as_zip'),
 }
 
 export type GetMailClientConfigOutputMailClientConfig = {
@@ -2978,7 +3001,7 @@ const operationGetMailClientConfig: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMailClientConfig,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_mail_client_config'),
 }
 
 export type GetQuotaInput = { account: string }
@@ -3000,7 +3023,7 @@ const operationGetQuota: QueryRef<GetQuotaInput, GetQuotaOutput, GetQuotaError> 
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetQuota,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_quota'),
 }
 
 export type SetSignatureInput = { identity: string; signature: string }
@@ -3024,7 +3047,7 @@ const operationSetSignature: MutationRef<SetSignatureInput, SetSignatureOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationSetSignature,
+    loadValidators: async () => (await import('./validators')).validatorsOf('set_signature'),
   }
 
 export type CreateMailboxInputAutomationRules = {
@@ -3066,7 +3089,7 @@ const operationCreateMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateMailbox,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_mailbox'),
 }
 
 export type UpdateMailboxInputAutomationRules = {
@@ -3112,7 +3135,7 @@ const operationUpdateMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateMailbox,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_mailbox'),
 }
 
 export type DeleteMailboxInput = { account: string; id: string; name: string }
@@ -3139,7 +3162,7 @@ const operationDeleteMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteMailbox,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_mailbox'),
 }
 
 export type ScreenEmailAddressInput = {
@@ -3170,7 +3193,7 @@ const operationScreenEmailAddress: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationScreenEmailAddress,
+  loadValidators: async () => (await import('./validators')).validatorsOf('screen_email_address'),
 }
 
 export type CreateSieveScriptInput = {
@@ -3202,7 +3225,7 @@ const operationCreateSieveScript: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateSieveScript,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_sieve_script'),
 }
 
 export type UpdateSieveScriptInput = {
@@ -3235,7 +3258,7 @@ const operationUpdateSieveScript: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateSieveScript,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_sieve_script'),
 }
 
 export type DeleteSieveScriptInput = { account: string; id: string }
@@ -3262,7 +3285,7 @@ const operationDeleteSieveScript: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteSieveScript,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_sieve_script'),
 }
 
 export type CreateAutomationScriptInput = { account: string; active?: boolean }
@@ -3289,7 +3312,8 @@ const operationCreateAutomationScript: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateAutomationScript,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('create_automation_script'),
 }
 
 export type RebuildAutomationScriptForAccountInput = { account: string }
@@ -3317,7 +3341,7 @@ const operationRebuildAutomationScriptForAccount: MutationRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () =>
-    (await import('./validators')).operationRebuildAutomationScriptForAccount,
+    (await import('./validators')).validatorsOf('rebuild_automation_script_for_account'),
 }
 
 export type GetVacationResponseInput = { account: string }
@@ -3353,7 +3377,7 @@ const operationGetVacationResponse: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetVacationResponse,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_vacation_response'),
 }
 
 export type UpdateVacationResponseInput = {
@@ -3388,7 +3412,8 @@ const operationUpdateVacationResponse: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateVacationResponse,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('update_vacation_response'),
 }
 
 export type AddDomainInput = { name: string; description?: string | null }
@@ -3410,7 +3435,7 @@ const operationAddDomain: MutationRef<AddDomainInput, AddDomainOutput, AddDomain
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddDomain,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_domain'),
 }
 
 export type AddGroupInput = {
@@ -3439,7 +3464,7 @@ const operationAddGroup: MutationRef<AddGroupInput, AddGroupOutput, AddGroupErro
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddGroup,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_group'),
 }
 
 export type AddGroupEmailInput = { group_id: string; email: string; description?: string | null }
@@ -3466,7 +3491,7 @@ const operationAddGroupEmail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddGroupEmail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_group_email'),
 }
 
 export type AddGroupMembersInput = { group_id: string; account_ids: Array<string> }
@@ -3493,7 +3518,7 @@ const operationAddGroupMembers: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddGroupMembers,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_group_members'),
 }
 
 export type AddMailingListInput = {
@@ -3524,7 +3549,7 @@ const operationAddMailingList: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMailingList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_mailing_list'),
 }
 
 export type AddMailingListEmailInput = {
@@ -3555,7 +3580,7 @@ const operationAddMailingListEmail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMailingListEmail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_mailing_list_email'),
 }
 
 export type AddMailingListRecipientsInput = { list_id: string; recipients: Array<string> }
@@ -3582,7 +3607,8 @@ const operationAddMailingListRecipients: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMailingListRecipients,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('add_mailing_list_recipients'),
 }
 
 export type AddMemberInput = {
@@ -3628,7 +3654,7 @@ const operationAddMember: MutationRef<AddMemberInput, AddMemberOutput, AddMember
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMember,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_member'),
 }
 
 export type AddMemberEmailInput = { member_id: string; email: string; description?: string | null }
@@ -3655,7 +3681,7 @@ const operationAddMemberEmail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMemberEmail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_member_email'),
 }
 
 export type AddMemberToGroupsInput = { member_id: string; group_ids: Array<string> }
@@ -3682,7 +3708,7 @@ const operationAddMemberToGroups: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMemberToGroups,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_member_to_groups'),
 }
 
 export type AddMemberToMailingListsInput = { member_id: string; list_ids: Array<string> }
@@ -3709,7 +3735,8 @@ const operationAddMemberToMailingLists: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMemberToMailingLists,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('add_member_to_mailing_lists'),
 }
 
 export type ChangeMemberPasswordInput = { member_id: string; new_password: string }
@@ -3736,7 +3763,7 @@ const operationChangeMemberPassword: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationChangeMemberPassword,
+  loadValidators: async () => (await import('./validators')).validatorsOf('change_member_password'),
 }
 
 export type ConvertGroupToMemberInput = {
@@ -3773,7 +3800,8 @@ const operationConvertGroupToMember: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationConvertGroupToMember,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('convert_group_to_member'),
 }
 
 export type ConvertMemberToGroupInput = { member_id: string; confirmation: string }
@@ -3806,7 +3834,8 @@ const operationConvertMemberToGroup: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationConvertMemberToGroup,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('convert_member_to_group'),
 }
 
 export type DeleteAccountRequestsInput = { names: Array<string> }
@@ -3833,7 +3862,8 @@ const operationDeleteAccountRequests: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteAccountRequests,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('delete_account_requests'),
 }
 
 export type RemoveFailedCreationInput = { name: string }
@@ -3860,7 +3890,7 @@ const operationRemoveFailedCreation: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveFailedCreation,
+  loadValidators: async () => (await import('./validators')).validatorsOf('remove_failed_creation'),
 }
 
 export type RetryAccountCreationInput = { name: string }
@@ -3893,7 +3923,7 @@ const operationRetryAccountCreation: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRetryAccountCreation,
+  loadValidators: async () => (await import('./validators')).validatorsOf('retry_account_creation'),
 }
 
 export type DeleteDomainInput = { domain_id: string }
@@ -3917,7 +3947,7 @@ const operationDeleteDomain: MutationRef<DeleteDomainInput, DeleteDomainOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationDeleteDomain,
+    loadValidators: async () => (await import('./validators')).validatorsOf('delete_domain'),
   }
 
 export type DeleteGroupsInput = { ids: Array<string> }
@@ -3941,7 +3971,7 @@ const operationDeleteGroups: MutationRef<DeleteGroupsInput, DeleteGroupsOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationDeleteGroups,
+    loadValidators: async () => (await import('./validators')).validatorsOf('delete_groups'),
   }
 
 export type DeleteMailingListsInput = { ids: Array<string> }
@@ -3968,7 +3998,7 @@ const operationDeleteMailingLists: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteMailingLists,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_mailing_lists'),
 }
 
 export type DeleteMembersInput = { names: Array<string>; confirmation?: string }
@@ -4001,7 +4031,7 @@ const operationDeleteMembers: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteMembers,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_members'),
 }
 
 export type DisableMembersOutputMemberOutcome = {
@@ -4033,7 +4063,7 @@ const operationDisableMembers: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDisableMembers,
+  loadValidators: async () => (await import('./validators')).validatorsOf('disable_members'),
 }
 
 export type EnableMembersOutputMemberOutcome = {
@@ -4065,7 +4095,7 @@ const operationEnableMembers: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationEnableMembers,
+  loadValidators: async () => (await import('./validators')).validatorsOf('enable_members'),
 }
 
 export type GetAccountOptionsOutputOption = { value: string; label: string }
@@ -4096,7 +4126,7 @@ const operationGetAccountOptions: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetAccountOptions,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_account_options'),
 }
 
 export type GetAccountsOutputAddressRef = { id: string; name: string; email: string }
@@ -4120,7 +4150,7 @@ const operationGetAccounts: QueryRef<GetAccountsInput, GetAccountsOutput, GetAcc
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetAccounts,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_accounts'),
 }
 
 export type GetDomainOutputDnsGroup = {
@@ -4180,7 +4210,7 @@ const operationGetDomain: QueryRef<GetDomainInput, GetDomainOutput, GetDomainErr
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDomain,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_domain'),
 }
 
 export type GetDomainDnsCsvInput = { domain_id: string }
@@ -4206,7 +4236,7 @@ const operationGetDomainDnsCsv: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDomainDnsCsv,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_domain_dns_csv'),
 }
 
 export type GetDomainDnsJsonInput = { domain_id: string }
@@ -4232,7 +4262,7 @@ const operationGetDomainDnsJson: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDomainDnsJson,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_domain_dns_json'),
 }
 
 export type GetDomainDnsZoneInput = { domain_id: string }
@@ -4258,7 +4288,7 @@ const operationGetDomainDnsZone: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDomainDnsZone,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_domain_dns_zone'),
 }
 
 export type GetDomainOwnershipRecordOutputOwnershipRecord = {
@@ -4294,7 +4324,8 @@ const operationGetDomainOwnershipRecord: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDomainOwnershipRecord,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_domain_ownership_record'),
 }
 
 export type GetEnabledDomainsInput = Record<string, never>
@@ -4320,7 +4351,7 @@ const operationGetEnabledDomains: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetEnabledDomains,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_enabled_domains'),
 }
 
 export type GetGroupOutputAddress = {
@@ -4377,7 +4408,7 @@ const operationGetGroup: QueryRef<GetGroupInput, GetGroupOutput, GetGroupError> 
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetGroup,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_group'),
 }
 
 export type GetMailingListOutputAddress = {
@@ -4427,7 +4458,7 @@ const operationGetMailingList: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMailingList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_mailing_list'),
 }
 
 export type GetMemberOutputAddress = {
@@ -4485,7 +4516,7 @@ const operationGetMember: QueryRef<GetMemberInput, GetMemberOutput, GetMemberErr
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMember,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_member'),
 }
 
 export type RemoveGroupEmailInput = { group_id: string; email: string }
@@ -4512,7 +4543,7 @@ const operationRemoveGroupEmail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveGroupEmail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('remove_group_email'),
 }
 
 export type RemoveGroupMemberInput = { group_id: string; account_id: string }
@@ -4539,7 +4570,7 @@ const operationRemoveGroupMember: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveGroupMember,
+  loadValidators: async () => (await import('./validators')).validatorsOf('remove_group_member'),
 }
 
 export type RemoveMailingListEmailInput = { list_id: string; email: string }
@@ -4566,7 +4597,8 @@ const operationRemoveMailingListEmail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveMailingListEmail,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('remove_mailing_list_email'),
 }
 
 export type RemoveMailingListRecipientInput = { list_id: string; email: string }
@@ -4593,7 +4625,8 @@ const operationRemoveMailingListRecipient: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveMailingListRecipient,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('remove_mailing_list_recipient'),
 }
 
 export type RemoveMemberEmailInput = { member_id: string; email: string }
@@ -4620,7 +4653,7 @@ const operationRemoveMemberEmail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveMemberEmail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('remove_member_email'),
 }
 
 export type RemoveMemberFromGroupInput = { member_id: string; group_id: string }
@@ -4647,7 +4680,8 @@ const operationRemoveMemberFromGroup: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveMemberFromGroup,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('remove_member_from_group'),
 }
 
 export type RemoveMemberFromMailingListInput = { member_id: string; list_id: string }
@@ -4674,7 +4708,8 @@ const operationRemoveMemberFromMailingList: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveMemberFromMailingList,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('remove_member_from_mailing_list'),
 }
 
 export type SetDomainEnabledInput = { domain_id: string; enabled: boolean }
@@ -4713,7 +4748,7 @@ const operationSetDomainEnabled: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetDomainEnabled,
+  loadValidators: async () => (await import('./validators')).validatorsOf('set_domain_enabled'),
 }
 
 export type SetGroupEmailEnabledInput = { group_id: string; email: string; enabled: number }
@@ -4740,7 +4775,8 @@ const operationSetGroupEmailEnabled: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetGroupEmailEnabled,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('set_group_email_enabled'),
 }
 
 export type SetGroupReceivingEnabledInput = { group_id: string; enabled: boolean }
@@ -4767,7 +4803,8 @@ const operationSetGroupReceivingEnabled: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetGroupReceivingEnabled,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('set_group_receiving_enabled'),
 }
 
 export type SetMailingListEmailEnabledInput = { list_id: string; email: string; enabled: number }
@@ -4794,7 +4831,8 @@ const operationSetMailingListEmailEnabled: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetMailingListEmailEnabled,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('set_mailing_list_email_enabled'),
 }
 
 export type SetMemberEmailEnabledInput = { member_id: string; email: string; enabled: number }
@@ -4821,7 +4859,8 @@ const operationSetMemberEmailEnabled: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetMemberEmailEnabled,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('set_member_email_enabled'),
 }
 
 export type SetMemberReceivingEnabledInput = { member_id: string; enabled: boolean }
@@ -4848,7 +4887,8 @@ const operationSetMemberReceivingEnabled: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetMemberReceivingEnabled,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('set_member_receiving_enabled'),
 }
 
 export type UpdateDomainOutputDnsGroup = {
@@ -4932,7 +4972,7 @@ const operationUpdateDomain: MutationRef<UpdateDomainInput, UpdateDomainOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationUpdateDomain,
+    loadValidators: async () => (await import('./validators')).validatorsOf('update_domain'),
   }
 
 export type UpdateGroupInput = {
@@ -4959,7 +4999,7 @@ const operationUpdateGroup: MutationRef<UpdateGroupInput, UpdateGroupOutput, Upd
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateGroup,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_group'),
 }
 
 export type UpdateMailingListInput = { list_id: string; description?: string | null }
@@ -4986,7 +5026,7 @@ const operationUpdateMailingList: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateMailingList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_mailing_list'),
 }
 
 export type UpdateMemberInput = {
@@ -5017,7 +5057,7 @@ const operationUpdateMember: MutationRef<UpdateMemberInput, UpdateMemberOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationUpdateMember,
+    loadValidators: async () => (await import('./validators')).validatorsOf('update_member'),
   }
 
 export type VerifyDomainInput = { domain_id: string }
@@ -5040,7 +5080,7 @@ const operationVerifyDomain: MutationRef<VerifyDomainInput, VerifyDomainOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationVerifyDomain,
+    loadValidators: async () => (await import('./validators')).validatorsOf('verify_domain'),
   }
 
 export type GetOwnCredentialsOutputCredential = {
@@ -5074,7 +5114,7 @@ const operationGetOwnCredentials: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationGetOwnCredentials,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_own_credentials'),
 }
 
 export type CreateOwnCredentialInput = {
@@ -5111,7 +5151,7 @@ const operationCreateOwnCredential: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCreateOwnCredential,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_own_credential'),
 }
 
 export type RevokeOwnCredentialInput = { kind: 'app_password' | 'api_key'; id: string }
@@ -5138,7 +5178,7 @@ const operationRevokeOwnCredential: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationRevokeOwnCredential,
+  loadValidators: async () => (await import('./validators')).validatorsOf('revoke_own_credential'),
 }
 
 export type GetMemberCredentialsOutputCredential = {
@@ -5172,7 +5212,7 @@ const operationGetMemberCredentials: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationGetMemberCredentials,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_member_credentials'),
 }
 
 export type CreateMemberCredentialInput = {
@@ -5211,7 +5251,8 @@ const operationCreateMemberCredential: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationCreateMemberCredential,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('create_member_credential'),
 }
 
 export type RevokeMemberCredentialInput = {
@@ -5243,7 +5284,8 @@ const operationRevokeMemberCredential: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationRevokeMemberCredential,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('revoke_member_credential'),
 }
 
 export type RenewMemberSuiteLoginInput = { member_id: string }
@@ -5270,7 +5312,8 @@ const operationRenewMemberSuiteLogin: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
-  loadValidators: async () => (await import('./validators')).operationRenewMemberSuiteLogin,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('renew_member_suite_login'),
 }
 
 export type AddIdentityInputAddress = { display_name: string | null; email: string }
@@ -5302,7 +5345,7 @@ const operationAddIdentity: MutationRef<AddIdentityInput, AddIdentityOutput, Add
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddIdentity,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_identity'),
 }
 
 export type DeleteIdentityNamesInput = { names: Array<string> }
@@ -5329,7 +5372,7 @@ const operationDeleteIdentityNames: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteIdentityNames,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_identity_names'),
 }
 
 export type GetDmarcReportOutputAuthenticationResult = {
@@ -5409,7 +5452,7 @@ const operationGetDmarcReport: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDmarcReport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_dmarc_report'),
 }
 
 export type GetDmarcSummaryOutputDmarcDomain = {
@@ -5485,7 +5528,7 @@ const operationGetDmarcSummary: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDmarcSummary,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_dmarc_summary'),
 }
 
 export type GetTlsReportOutputTlsFailure = {
@@ -5549,7 +5592,7 @@ const operationGetTlsReport: QueryRef<GetTlsReportInput, GetTlsReportOutput, Get
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetTlsReport,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_tls_report'),
 }
 
 export type GetTlsSummaryOutputFailureType = {
@@ -5614,7 +5657,7 @@ const operationGetTlsSummary: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetTlsSummary,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_tls_summary'),
 }
 
 export type GetOverviewOutputAttentionDomain = {
@@ -5697,7 +5740,7 @@ const operationGetOverview: QueryRef<GetOverviewInput, GetOverviewOutput, GetOve
   nodeParams: [],
   entity: null,
   errors: ['PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationGetOverview,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_overview'),
 }
 
 export type GetContactCardsInputContactFilter = {
@@ -5759,7 +5802,7 @@ const operationGetContactCards: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetContactCards,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_contact_cards'),
 }
 
 export type GetContactsInputContactFilter = {
@@ -5804,7 +5847,7 @@ const operationGetContacts: QueryRef<GetContactsInput, GetContactsOutput, GetCon
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetContacts,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_contacts'),
 }
 
 export type GetAddressBookContactCountInput = { account: string; address_book: string }
@@ -5830,7 +5873,8 @@ const operationGetAddressBookContactCount: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetAddressBookContactCount,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_address_book_contact_count'),
 }
 
 export type AddContactCardInputEmail = {
@@ -5890,7 +5934,7 @@ const operationAddContactCard: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddContactCard,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_contact_card'),
 }
 
 export type DeleteContactCardsInput = { account: string; ids: Array<string> }
@@ -5917,7 +5961,7 @@ const operationDeleteContactCards: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteContactCards,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_contact_cards'),
 }
 
 export type ContactCardAddToAddressBookInput = {
@@ -5948,7 +5992,8 @@ const operationContactCardAddToAddressBook: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationContactCardAddToAddressBook,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('contact_card_add_to_address_book'),
 }
 
 export type ContactCardRemoveFromAddressBookInput = {
@@ -5980,7 +6025,7 @@ const operationContactCardRemoveFromAddressBook: MutationRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () =>
-    (await import('./validators')).operationContactCardRemoveFromAddressBook,
+    (await import('./validators')).validatorsOf('contact_card_remove_from_address_book'),
 }
 
 export type AddAddressBookInput = {
@@ -6013,7 +6058,7 @@ const operationAddAddressBook: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddAddressBook,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_address_book'),
 }
 
 export type DeleteAddressBooksInput = { account: string; ids: Array<string> }
@@ -6040,7 +6085,7 @@ const operationDeleteAddressBooks: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteAddressBooks,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_address_books'),
 }
 
 export type GetThreadsOutputActing = {
@@ -6239,7 +6284,7 @@ const operationGetThreads: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetThreads,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_threads'),
 }
 
 export type GetUnifiedThreadsOutputActing = {
@@ -6436,7 +6481,7 @@ const operationGetUnifiedThreads: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetUnifiedThreads,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_unified_threads'),
 }
 
 export type GetTabCountsOutputTabCount = {
@@ -6470,7 +6515,7 @@ const operationGetTabCounts: QueryRef<GetTabCountsInput, GetTabCountsOutput, Get
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetTabCounts,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_tab_counts'),
 }
 
 export type GetUnifiedTabCountsOutputTabCount = {
@@ -6508,7 +6553,7 @@ const operationGetUnifiedTabCounts: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetUnifiedTabCounts,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_unified_tab_counts'),
 }
 
 export type ClearListOutputClearedMail = {
@@ -6545,7 +6590,7 @@ const operationClearList: MutationRef<ClearListInput, ClearListOutput, ClearList
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationClearList,
+  loadValidators: async () => (await import('./validators')).validatorsOf('clear_list'),
 }
 
 export type OpenConversationOutputActing = {
@@ -6669,7 +6714,7 @@ const operationOpenConversation: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationOpenConversation,
+  loadValidators: async () => (await import('./validators')).validatorsOf('open_conversation'),
 }
 
 export type ReadMessagesOutputAttachment = {
@@ -6738,7 +6783,7 @@ const operationReadMessages: QueryRef<ReadMessagesInput, ReadMessagesOutput, Rea
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationReadMessages,
+  loadValidators: async () => (await import('./validators')).validatorsOf('read_messages'),
 }
 
 export type SearchMailsInputSearchFilter = {
@@ -6956,7 +7001,7 @@ const operationSearchMails: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSearchMails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('search_mails'),
 }
 
 export type CountJunkAndTrashMatchesInputSearchFilter = {
@@ -7011,7 +7056,8 @@ const operationCountJunkAndTrashMatches: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCountJunkAndTrashMatches,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('count_junk_and_trash_matches'),
 }
 
 export type GetMimeMessageOutputMimeField = {
@@ -7055,7 +7101,7 @@ const operationGetMimeMessage: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetMimeMessage,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_mime_message'),
 }
 
 export type GetUnsubscribeOptionsOutputUnsubscribeOption = {
@@ -7090,7 +7136,8 @@ const operationGetUnsubscribeOptions: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetUnsubscribeOptions,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_unsubscribe_options'),
 }
 
 export type UnsubscribeMailInput = { account: string; id: string }
@@ -7116,7 +7163,7 @@ const operationUnsubscribeMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUnsubscribeMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('unsubscribe_mail'),
 }
 
 export type GetDeliveryStatusOutputDeliveryRecipient = {
@@ -7159,7 +7206,7 @@ const operationGetDeliveryStatus: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetDeliveryStatus,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_delivery_status'),
 }
 
 export type CreateMailInputDraftAttachment = {
@@ -7226,7 +7273,7 @@ const operationCreateMail: MutationRef<CreateMailInput, CreateMailOutput, Create
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCreateMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('create_mail'),
 }
 
 export type ReactInput = { account: string; id: string; emoji: string }
@@ -7248,7 +7295,7 @@ const operationReact: MutationRef<ReactInput, ReactOutput, ReactError> = {
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationReact,
+  loadValidators: async () => (await import('./validators')).validatorsOf('react'),
 }
 
 export type UpdateDraftMailInputDraftAttachment = {
@@ -7317,7 +7364,7 @@ const operationUpdateDraftMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUpdateDraftMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('update_draft_mail'),
 }
 
 export type DeleteMailInput = { account: string; id: string }
@@ -7340,7 +7387,7 @@ const operationDeleteMail: MutationRef<DeleteMailInput, DeleteMailOutput, Delete
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeleteMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_mail'),
 }
 
 export type ActOnConversationsInput = {
@@ -7399,7 +7446,7 @@ const operationActOnConversations: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationActOnConversations,
+  loadValidators: async () => (await import('./validators')).validatorsOf('act_on_conversations'),
 }
 
 export type UndoConversationActionInput = { token: string }
@@ -7425,7 +7472,8 @@ const operationUndoConversationAction: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUndoConversationAction,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('undo_conversation_action'),
 }
 
 export type GetConversationActionProgressInput = { token: string }
@@ -7456,7 +7504,8 @@ const operationGetConversationActionProgress: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetConversationActionProgress,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('get_conversation_action_progress'),
 }
 
 export type SetFlaggedInput = { account: string; ids: Array<string>; flagged: boolean }
@@ -7478,7 +7527,7 @@ const operationSetFlagged: MutationRef<SetFlaggedInput, SetFlaggedOutput, SetFla
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetFlagged,
+  loadValidators: async () => (await import('./validators')).validatorsOf('set_flagged'),
 }
 
 export type PinMailsInput = {
@@ -7505,7 +7554,7 @@ const operationPinMails: MutationRef<PinMailsInput, PinMailsOutput, PinMailsErro
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationPinMails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('pin_mails'),
 }
 
 export type SnoozeMailsInput = {
@@ -7532,7 +7581,7 @@ const operationSnoozeMails: MutationRef<SnoozeMailsInput, SnoozeMailsOutput, Sno
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSnoozeMails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('snooze_mails'),
 }
 
 export type UnsnoozeMailsOutputWaited = { until: string; ids: Array<string> }
@@ -7564,7 +7613,7 @@ const operationUnsnoozeMails: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUnsnoozeMails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('unsnooze_mails'),
 }
 
 export type RemindIfNoReplyInput = { account: string; ids: Array<string>; remind_at: string }
@@ -7590,7 +7639,7 @@ const operationRemindIfNoReply: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemindIfNoReply,
+  loadValidators: async () => (await import('./validators')).validatorsOf('remind_if_no_reply'),
 }
 
 export type CancelReplyReminderInput = { account: string; thread_id: string }
@@ -7617,7 +7666,7 @@ const operationCancelReplyReminder: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCancelReplyReminder,
+  loadValidators: async () => (await import('./validators')).validatorsOf('cancel_reply_reminder'),
 }
 
 export type GetReplyReminderInput = { account: string; thread_id: string }
@@ -7643,7 +7692,7 @@ const operationGetReplyReminder: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetReplyReminder,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_reply_reminder'),
 }
 
 export type DismissReturnedMailInput = { account: string; thread_ids: Array<string> }
@@ -7669,7 +7718,7 @@ const operationDismissReturnedMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDismissReturnedMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('dismiss_returned_mail'),
 }
 
 export type RestoreReturnedMailInput = {
@@ -7700,7 +7749,7 @@ const operationRestoreReturnedMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRestoreReturnedMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('restore_returned_mail'),
 }
 
 export type SetMailsSeenInput = { account: string; ids: Array<string>; seen: boolean }
@@ -7723,7 +7772,7 @@ const operationSetMailsSeen: MutationRef<SetMailsSeenInput, SetMailsSeenOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationSetMailsSeen,
+    loadValidators: async () => (await import('./validators')).validatorsOf('set_mails_seen'),
   }
 
 export type GetReadThreadsInputThreadRef = { account: string; thread_id: string }
@@ -7753,7 +7802,7 @@ const operationGetReadThreads: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetReadThreads,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_read_threads'),
 }
 
 export type MoveMailsInput = {
@@ -7781,7 +7830,7 @@ const operationMoveMails: MutationRef<MoveMailsInput, MoveMailsOutput, MoveMails
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationMoveMails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('move_mails'),
 }
 
 export type FileMailsInputShownFolder = {
@@ -7817,7 +7866,7 @@ const operationFileMails: MutationRef<FileMailsInput, FileMailsOutput, FileMails
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationFileMails,
+  loadValidators: async () => (await import('./validators')).validatorsOf('file_mails'),
 }
 
 export type AddMailsToMailboxInput = { account: string; ids: Array<string>; mailbox_id: string }
@@ -7844,7 +7893,7 @@ const operationAddMailsToMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddMailsToMailbox,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_mails_to_mailbox'),
 }
 
 export type RemoveMailsFromMailboxInput = {
@@ -7875,7 +7924,8 @@ const operationRemoveMailsFromMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRemoveMailsFromMailbox,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('remove_mails_from_mailbox'),
 }
 
 export type SetMailsMailboxesInputMembership = {
@@ -7912,7 +7962,7 @@ const operationSetMailsMailboxes: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetMailsMailboxes,
+  loadValidators: async () => (await import('./validators')).validatorsOf('set_mails_mailboxes'),
 }
 
 export type SetMailsSpamStatusInput = {
@@ -7943,7 +7993,7 @@ const operationSetMailsSpamStatus: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSetMailsSpamStatus,
+  loadValidators: async () => (await import('./validators')).validatorsOf('set_mails_spam_status'),
 }
 
 export type EmptyUserMailboxInput = { account: string; mailbox: string }
@@ -7970,7 +8020,7 @@ const operationEmptyUserMailbox: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationEmptyUserMailbox,
+  loadValidators: async () => (await import('./validators')).validatorsOf('empty_user_mailbox'),
 }
 
 export type AllowScreeningSendersInput = {
@@ -8000,7 +8050,8 @@ const operationAllowScreeningSenders: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAllowScreeningSenders,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('allow_screening_senders'),
 }
 
 export type ScreenOutSendersInput = { account: string; from_emails: Array<string> }
@@ -8026,7 +8077,7 @@ const operationScreenOutSenders: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationScreenOutSenders,
+  loadValidators: async () => (await import('./validators')).validatorsOf('screen_out_senders'),
 }
 
 export type UndoScreeningVerdictInput = {
@@ -8057,7 +8108,7 @@ const operationUndoScreeningVerdict: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationUndoScreeningVerdict,
+  loadValidators: async () => (await import('./validators')).validatorsOf('undo_screening_verdict'),
 }
 
 export type BlockSendersInput = { account: string; from_emails: Array<string>; ids?: Array<string> }
@@ -8080,7 +8131,7 @@ const operationBlockSenders: MutationRef<BlockSendersInput, BlockSendersOutput, 
     nodeParams: [],
     entity: null,
     errors: ['PermissionError', 'ValidationError'],
-    loadValidators: async () => (await import('./validators')).operationBlockSenders,
+    loadValidators: async () => (await import('./validators')).validatorsOf('block_senders'),
   }
 
 export type JunkSendersInboxMailInput = { account: string; from_emails: Array<string> }
@@ -8106,7 +8157,8 @@ const operationJunkSendersInboxMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationJunkSendersInboxMail,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('junk_senders_inbox_mail'),
 }
 
 export type GetSubmissionsOutputDeliveryError = { email: string | null; reason: string }
@@ -8198,7 +8250,7 @@ const operationGetSubmissions: PageRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetSubmissions,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_submissions'),
 }
 
 export type GetScheduledMailOutputDeliveryError = { email: string | null; reason: string }
@@ -8283,7 +8335,7 @@ const operationGetScheduledMail: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetScheduledMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('get_scheduled_mail'),
 }
 
 export type RescheduleMailInput = { account: string; id: string; send_at: string }
@@ -8309,7 +8361,7 @@ const operationRescheduleMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRescheduleMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('reschedule_mail'),
 }
 
 export type SendScheduledMailNowInput = { account: string; id: string }
@@ -8335,7 +8387,8 @@ const operationSendScheduledMailNow: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationSendScheduledMailNow,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('send_scheduled_mail_now'),
 }
 
 export type CancelScheduledMailInput = { account: string; id: string }
@@ -8361,7 +8414,7 @@ const operationCancelScheduledMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationCancelScheduledMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('cancel_scheduled_mail'),
 }
 
 export type RetryFailedMailInput = { account: string; id: string }
@@ -8387,7 +8440,7 @@ const operationRetryFailedMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRetryFailedMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('retry_failed_mail'),
 }
 
 export type DismissFailedMailInput = { account: string; id: string }
@@ -8414,7 +8467,7 @@ const operationDismissFailedMail: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDismissFailedMail,
+  loadValidators: async () => (await import('./validators')).validatorsOf('dismiss_failed_mail'),
 }
 
 export type DeleteMessagesInput = { names: Array<string> }
@@ -8441,7 +8494,7 @@ const operationDeleteMessages: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationDeleteMessages,
+  loadValidators: async () => (await import('./validators')).validatorsOf('delete_messages'),
 }
 
 export type FetchMailAsEmlInput = { name: string }
@@ -8467,7 +8520,7 @@ const operationFetchMailAsEml: QueryRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationFetchMailAsEml,
+  loadValidators: async () => (await import('./validators')).validatorsOf('fetch_mail_as_eml'),
 }
 
 export type FetchPushSubscriptionsOutputSubscription = {
@@ -8505,7 +8558,8 @@ const operationFetchPushSubscriptions: QueryRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationFetchPushSubscriptions,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('fetch_push_subscriptions'),
 }
 
 export type AddPushSubscriptionInput = {
@@ -8536,7 +8590,7 @@ const operationAddPushSubscription: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationAddPushSubscription,
+  loadValidators: async () => (await import('./validators')).validatorsOf('add_push_subscription'),
 }
 
 export type RenewPushSubscriptionInput = { user: string; id: string }
@@ -8563,7 +8617,8 @@ const operationRenewPushSubscription: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationRenewPushSubscription,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('renew_push_subscription'),
 }
 
 export type DeletePushSubscriptionsInput = { names: Array<string> }
@@ -8590,7 +8645,8 @@ const operationDeletePushSubscriptions: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationDeletePushSubscriptions,
+  loadValidators: async () =>
+    (await import('./validators')).validatorsOf('delete_push_subscriptions'),
 }
 
 export const api = {

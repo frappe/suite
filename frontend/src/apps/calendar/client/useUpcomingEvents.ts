@@ -5,9 +5,9 @@ import { api, useQuery, type InputOf } from '@/api'
 import { useSession } from '@/platform/session'
 
 import type { CalendarEvent } from './events'
-import { operationEventsGet } from './validators'
+import { validatorsOf } from './validators'
 
-const validateEvents: (value: unknown) => void = operationEventsGet.validateOutput
+const validateEvents: (value: unknown) => void = validatorsOf('events_get').validateOutput
 
 interface Snapshot {
   user: string

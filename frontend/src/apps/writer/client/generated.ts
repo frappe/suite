@@ -41,7 +41,7 @@ const operationDocument: QueryRef<DocumentInput, DocumentOutput, DocumentError> 
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError', 'PermissionError'],
-  loadValidators: async () => (await import('./validators')).operationDocument,
+  loadValidators: async () => (await import('./validators')).validatorsOf('document'),
 }
 
 export type DocumentSettingsInput = { data: string; name: string }
@@ -68,7 +68,7 @@ const operationDocumentSettings: MutationRef<
   nodeParams: [],
   entity: null,
   errors: ['DoesNotExistError', 'DriveNotFound', 'DriveForbidden', 'DriveLocked'],
-  loadValidators: async () => (await import('./validators')).operationDocumentSettings,
+  loadValidators: async () => (await import('./validators')).validatorsOf('document_settings'),
 }
 
 export type DocumentCreateOutputAccessShape = {
@@ -172,7 +172,7 @@ const operationDocumentCreate: MutationRef<
     'WriteBusy',
     'DriveConflict',
   ],
-  loadValidators: async () => (await import('./validators')).operationDocumentCreate,
+  loadValidators: async () => (await import('./validators')).validatorsOf('document_create'),
 }
 
 export type DocumentWriteOutputAccessShape = {
@@ -274,7 +274,7 @@ const operationDocumentWrite: MutationRef<
     'WriteRefused',
     'WriteBusy',
   ],
-  loadValidators: async () => (await import('./validators')).operationDocumentWrite,
+  loadValidators: async () => (await import('./validators')).validatorsOf('document_write'),
 }
 
 export type AgentGuideInput = Record<string, never>
@@ -296,7 +296,7 @@ const operationAgentGuide: QueryRef<AgentGuideInput, AgentGuideOutput, AgentGuid
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationAgentGuide,
+  loadValidators: async () => (await import('./validators')).validatorsOf('agent_guide'),
 }
 
 export type OldBodyInput = { node: string }
@@ -317,7 +317,7 @@ const operationOldBody: QueryRef<OldBodyInput, OldBodyOutput, OldBodyError> = {
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationOldBody,
+  loadValidators: async () => (await import('./validators')).validatorsOf('old_body'),
 }
 
 export type ConvertVersionInput = { node: string; seq: number }
@@ -342,7 +342,7 @@ const operationConvertVersion: MutationRef<
   nodeParams: [],
   entity: null,
   errors: [],
-  loadValidators: async () => (await import('./validators')).operationConvertVersion,
+  loadValidators: async () => (await import('./validators')).validatorsOf('convert_version'),
 }
 
 export const api = {
