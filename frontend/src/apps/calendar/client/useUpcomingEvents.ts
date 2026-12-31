@@ -7,10 +7,6 @@ import { useSession } from '@/platform/session'
 import type { CalendarEvent } from './events'
 import { validatorsOf } from './validators'
 
-const validateEvents: (value: unknown) => void = validatorsOf(
-  api.calendar.events.list.id,
-).validateOutput
-
 interface Snapshot {
   user: string
   from: string
@@ -19,6 +15,9 @@ interface Snapshot {
 }
 
 export function useUpcomingEvents(input: () => InputOf<typeof api.calendar.events.list>) {
+  const validateEvents: (value: unknown) => void = validatorsOf(
+    api.calendar.events.list.id,
+  ).validateOutput
   const session = useSession()
   const empty: Snapshot = { user: '', from: '', to: '', events: [] }
   const snapshot = useSessionStorage('suite-calendar-upcoming-v1', empty)
