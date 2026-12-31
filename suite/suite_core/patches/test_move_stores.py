@@ -3,11 +3,15 @@ import tempfile
 import unittest
 from unittest import mock
 
-from suite.suite_core.patches import move_blob_store_out_of_files, move_blob_store_out_of_private
+from suite.suite_core.patches import (
+    move_blob_store_out_of_files,
+    move_blob_store_out_of_private,
+    move_data_and_search_stores_out_of_files,
+)
 
 
-class MoveBlobStorePatchTests:
-    """Regression tests shared by both blob-store relocation patches.
+class MoveStorePatchTests:
+    """Regression tests shared by the store relocation patches.
 
     The patches move (or drop) directories on disk, so each branch is exercised against a
     throwaway bench laid out in a temp directory: a populated move, a pre-existing destination,
@@ -16,6 +20,7 @@ class MoveBlobStorePatchTests:
 
     module = None
     old_relative: tuple[str, ...] = ()
+    store = "blob-store"
 
     SITE = "blob-store-patch-test-site"
 
@@ -23,7 +28,7 @@ class MoveBlobStorePatchTests:
         self.bench_path = self.enterContext(tempfile.TemporaryDirectory())
         self.site_path = os.path.join(self.bench_path, "sites", self.SITE)
         self.old_path = os.path.join(self.site_path, *self.old_relative)
-        self.new_path = os.path.join(self.site_path, "blob-store")
+        self.new_path = os.path.join(self.site_path, self.store)
         os.makedirs(self.site_path)
 
         for name in (self.module.__name__, "suite.store"):
@@ -88,11 +93,23 @@ class MoveBlobStorePatchTests:
         self.assertEqual(self.read_blob(target, "mail", "data.mdb"), b"blob-bytes")
 
 
-class MoveBlobStoreOutOfFiles(MoveBlobStorePatchTests, unittest.TestCase):
+class MoveBlobStoreOutOfFiles(MoveStorePatchTests, unittest.TestCase):
     module = move_blob_store_out_of_files
     old_relative = ("private", "files", "blob-store")
 
 
-class MoveBlobStoreOutOfPrivate(MoveBlobStorePatchTests, unittest.TestCase):
+class MoveBlobStoreOutOfPrivate(MoveStorePatchTests, unittest.TestCase):
     module = move_blob_store_out_of_private
     old_relative = ("private", "blob-store")
+
+
+class MoveDataStoreOutOfFiles(MoveStorePatchTests, unittest.TestCase):
+    module = move_data_and_search_stores_out_of_files
+    old_relative = ("private", "files", "data-store")
+    store = "data-store"
+
+
+class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
+    module = move_data_and_search_stores_out_of_files
+    old_relative = ("private", "files", "search-index")
+    store = "search-index"

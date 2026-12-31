@@ -3509,7 +3509,7 @@ def upload_file():
     doctype = frappe.form_dict.doctype
     docname = frappe.form_dict.docname
     fieldname = frappe.form_dict.fieldname
-    file_url = frappe.form_dict.file_url
+    file_url = None
     folder = frappe.form_dict.folder or "Home"
     filename = frappe.form_dict.file_name
     optimize = frappe.form_dict.optimize
@@ -3529,6 +3529,9 @@ def upload_file():
 
     if not ignore_permissions:
         check_write_permission(doctype, docname)
+
+    if "file" not in files and not file_url:
+        frappe.throw(_("Choose a file to upload"), frappe.ValidationError)
 
     if "file" in files:
         file = files["file"]
