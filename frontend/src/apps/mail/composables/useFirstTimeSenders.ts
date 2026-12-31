@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { shallowRef, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
 import type { Mail, ScreenedAddress } from '@/apps/mail/types'
@@ -11,7 +11,6 @@ const openInNewTab = (url: string) => window.open(url, '_blank', 'noopener,noref
 export function useFirstTimeSenders(
   account: () => string,
   messages: () => Mail[],
-  isShown: (mail: Mail) => boolean,
   screened: () => ScreenedAddress[] | undefined,
 ) {
   const keyOf = (id: string) => `${account()}|${id}`
@@ -28,29 +27,14 @@ export function useFirstTimeSenders(
     { immediate: true },
   )
 
-  const accepts = (value: string) =>
-    !!screened()?.some(
-      ({ email, action }) => action === 'Accepted' && email.toLowerCase() === value,
+  const isFromTrustedDomain = (address: string) => {
+    const domain = address.slice(address.lastIndexOf('@')).toLowerCase()
+    return !!screened()?.some(
+      ({ email, action }) => action === 'Accepted' && email.toLowerCase() === domain,
     )
-  const isFromTrustedDomain = (address: string) =>
-    accepts(address.slice(address.lastIndexOf('@')).toLowerCase())
+  }
   const isFirstTime = (mail: Mail) =>
     marked.value.has(keyOf(mail.id)) && !mail.dsn_blob_id && !isFromTrustedDomain(mail.from_email)
-  const vetted = shallowRef(new Set<string>())
-  const vet = (email: string) =>
-    (vetted.value = new Set([...vetted.value, keyOf(email.toLowerCase())]))
-  const isVetted = (address: string) => vetted.value.has(keyOf(address)) || accepts(address)
-  const isUnvetted = (mail: Mail) => isFirstTime(mail) && !isVetted(mail.from_email.toLowerCase())
-
-  const warned = computed(() => {
-    const earliest = new Map<string, string>()
-    for (const mail of messages()) {
-      if (!isUnvetted(mail) || !isShown(mail)) continue
-      const address = mail.from_email.toLowerCase()
-      if (!earliest.has(address)) earliest.set(address, mail.name)
-    }
-    return new Set(earliest.values())
-  })
 
   const agreed = new Set<string>()
   const openLink = async (mail: Mail, url: string) => {
@@ -70,5 +54,5 @@ export function useFirstTimeSenders(
     openInNewTab(url)
   }
 
-  return { isFirstTime, warned, vet, openLink }
+  return { isFirstTime, openLink }
 }

@@ -504,11 +504,6 @@
                       @allow-one="(email: string) => allowSenders([email])"
                       @deny="denySenders()"
                     />
-                    <FirstTimeSenderNote
-                      v-else-if="firstTimeWarned.has(mail.name)"
-                      class="mb-4"
-                      :email="mail.from_email"
-                    />
                     <div v-if="openedNames.has(mail.name)" v-show="!isCollapsed(mail)">
                       <div
                         v-if="!readonly && isSenderBlocked(mail.from_email)"
@@ -823,7 +818,6 @@ import CalendarInviteBanner from '@/apps/mail/components/CalendarInviteBanner.vu
 import DeliveryStatusBanner from '@/apps/mail/components/DeliveryStatusBanner.vue'
 import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
 import EmailContent from '@/apps/mail/components/EmailContent.vue'
-import FirstTimeSenderNote from '@/apps/mail/components/FirstTimeSenderNote.vue'
 import HiddenImagesBanner from '@/apps/mail/components/HiddenImagesBanner.vue'
 import NoMails from '@/apps/mail/components/Icons/NoMails.vue'
 import { LazyComposeMailEditor } from '@/apps/mail/components/lazyComposeEditor'
@@ -1536,15 +1530,9 @@ const filterRelevantMails = (mail: Mail) => {
   return !mailboxes.includes(trash) && !mail.junk
 }
 
-const {
-  isFirstTime,
-  warned: firstTimeWarned,
-  vet,
-  openLink,
-} = useFirstTimeSenders(
+const { isFirstTime, openLink } = useFirstTimeSenders(
   () => scopeAccountId.value,
   () => thread.value,
-  (mail) => !collapsedMailNames.value.has(mail.name) && !isCollapsed(mail),
   () => effectiveScreenedAddresses.value,
 )
 
@@ -1604,10 +1592,8 @@ watch(
 )
 const showImagesOf = (mail: Mail) =>
   (imagesShownIn.value = new Set([...imagesShownIn.value, mail.name]))
-const trustHere = (email: string) => {
-  vet(email)
-  trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()])
-}
+const trustHere = (email: string) =>
+  (trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()]))
 const isTrustedHere = (email: string) =>
   [...trustedHere.value].some((value) => matchesScreenedValue(email, value))
 const showsAddress = (mail: Mail) =>
@@ -1650,7 +1636,6 @@ const allowSenders = async (emails = screenedSenders.value.map((sender) => sende
 
 const allowDomain = async (domain: string) => {
   trustHere(domain)
-  for (const { email } of screenedSenders.value) if (matchesScreenedValue(email, domain)) vet(email)
   await screener.allow([domain], {
     account: scopeAccountId.value,
     message: __('{0} marked as trusted', [domain.slice(1)]),
