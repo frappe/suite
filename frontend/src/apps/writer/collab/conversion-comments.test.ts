@@ -9,10 +9,12 @@ import {
   convert,
   legacyDoc,
   MAX_STATE,
+  oldHtml,
   openConverted,
   opened,
   page,
   paragraph,
+  REFUSED,
   shown,
   stored,
   storedRuns,
@@ -40,7 +42,7 @@ describe('convertLegacy', () => {
   ])('refuses a Yjs body holding $name, which no thread is made from yet', ({ mark }) => {
     const legacy = stored(legacyDoc(yMarked('see', mark)))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a Yjs body holding an annotation on a mention', () => {
@@ -50,7 +52,7 @@ describe('convertLegacy', () => {
     mention.setAttribute('annotation', fromAny({ annotationID: 'a1' }))
     const legacy = stored(legacyDoc(yElement('paragraph', new XmlText('hi '), mention)))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a comment beside an annotation, which no thread is made from yet', () => {
@@ -58,14 +60,14 @@ describe('convertLegacy', () => {
     const annotation = { annotation: { annotationID: 'a1' } }
     const legacy = stored(legacyDoc(yRuns(['one', comment], [' '], ['two', annotation])))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a Yjs document whose annotations list holds a thread no comment mark carries', () => {
     const doc = legacyDoc(yMarked('see', { comment: { commentId: 'c1' } }))
     doc.getArray('docAnnotations').insert(0, [{ id: 'c1' }, { id: 'a1' }])
 
-    expect(convertLegacy(stored(doc), MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(stored(doc), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -84,21 +86,13 @@ describe('convertLegacy', () => {
   it('refuses HTML holding an annotation', () => {
     const html = '<p><span data-annotation-id="a1">see</span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('converts comments that carry their thread ids, in Yjs, as a lone overlapping copy read by its mark name and in HTML', () => {
     const yjs = stored(legacyDoc(yMarked('see', { comment: { commentId: 'c1' } })))
     const overlap = stored(legacyDoc(yMarked('see', { 'comment--a+/=bC9z': { commentId: 'c2' } })))
-    const html = {
-      content: null,
-      html: '<p><span data-comment-id="c1">see</span></p>',
-      collab: 0,
-      ycomments: null,
-    }
+    const html = oldHtml('<p><span data-comment-id="c1">see</span></p>')
 
     const results = [yjs, overlap, html].map(convert)
 
@@ -109,7 +103,7 @@ describe('convertLegacy', () => {
     const both = { comment: { commentId: 'c1' }, 'comment--a+/=bC9z': { commentId: 'c2' } }
     const legacy = stored(legacyDoc(yMarked('see', both)))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('anchors an old comment on its words and leaves no comment mark', () => {
@@ -136,7 +130,7 @@ describe('convertLegacy', () => {
   it('anchors an old comment saved in the HTML on its words', () => {
     const html = '<p>one <span data-comment-id="c1">two</span> three</p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect(shown(openConverted(result.state), result.anchors.c1)).toEqual({
       from: 5,
@@ -239,14 +233,9 @@ describe('convertLegacy', () => {
     },
     {
       name: 'HTML',
-      legacy: {
-        content: null,
-        html: '<p><span data-comment-id="__proto__">see</span></p>',
-        collab: 0,
-        ycomments: null,
-      },
+      legacy: oldHtml('<p><span data-comment-id="__proto__">see</span></p>'),
     },
   ])('refuses a comment whose id names the prototype, from $name', ({ legacy }) => {
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 })

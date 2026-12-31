@@ -19,6 +19,7 @@ import {
   oldComment,
   oldMedia,
   openConverted,
+  REFUSED,
   shown,
   SRC,
   stored,
@@ -31,7 +32,6 @@ import {
 } from '@/apps/writer/collab/legacy-fixtures'
 import { placeThread } from '@/apps/writer/collab/places'
 
-const REFUSED = { kind: 'failed', reason: 'check' }
 const MENTION = '<span class="mention" data-type="mention" data-id="x" data-label="Ann">@Ann</span>'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))

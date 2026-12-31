@@ -9,9 +9,11 @@ import {
   DRIVE_THREAD,
   legacyDoc,
   MAX_STATE,
+  oldHtml,
   openConverted,
   page,
   paragraph,
+  REFUSED,
   shown,
   stored,
   storedRuns,
@@ -33,13 +35,9 @@ function thread(uuid: string, ...comments: object[]) {
   return JSON.stringify({ uuid, comments })
 }
 
-function html(body: string) {
-  return { content: null, html: body, collab: 0, ycomments: null }
-}
-
 function markedHtml(...pieces: [string, string][]) {
   const blocks = pieces.map(([text, json]) => `<p><span data-comment='${json}'>${text}</span></p>`)
-  return html(blocks.join(''))
+  return oldHtml(blocks.join(''))
 }
 
 function yCode(text: string, attributes: Record<string, unknown>) {
@@ -47,8 +45,6 @@ function yCode(text: string, attributes: Record<string, unknown>) {
   content.insert(0, text, attributes)
   return yElement('codeBlock', content)
 }
-
-const REFUSED = { kind: 'failed', reason: 'check' }
 
 describe("convertLegacy, Drive's 2023 threads", () => {
   it.each([
@@ -60,7 +56,7 @@ describe("convertLegacy, Drive's 2023 threads", () => {
     },
     {
       name: 'HTML',
-      legacy: html(`<p>one <span data-comment='${DRIVE_THREAD}'>two</span></p>`),
+      legacy: oldHtml(`<p>one <span data-comment='${DRIVE_THREAD}'>two</span></p>`),
       from: 'html',
       dropped: [],
     },
@@ -197,7 +193,7 @@ describe("convertLegacy, Drive's 2023 threads", () => {
       legacy: stored(legacyDoc(yMarked('see', { comment: { comment: thread('u1') } }))),
     },
     { name: 'HTML', legacy: markedHtml(['see', thread('u1')]) },
-    { name: 'blank HTML', legacy: html('<p><span data-comment=" ">see</span></p>') },
+    { name: 'blank HTML', legacy: oldHtml('<p><span data-comment=" ">see</span></p>') },
   ])('refuses a mark with no comments, from $name', ({ legacy }) => {
     expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
@@ -231,7 +227,9 @@ describe("convertLegacy, Drive's 2023 threads", () => {
   })
 
   it('refuses an HTML thread whose mark sits in a code block', () => {
-    const legacy = html(`<pre><code><span data-comment='${DRIVE_THREAD}'>see</span></code></pre>`)
+    const legacy = oldHtml(
+      `<pre><code><span data-comment='${DRIVE_THREAD}'>see</span></code></pre>`,
+    )
 
     expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
@@ -239,15 +237,15 @@ describe("convertLegacy, Drive's 2023 threads", () => {
   it.each([
     {
       name: 'an empty span',
-      legacy: html(`<p>one <span data-comment='${DRIVE_THREAD}'></span></p>`),
+      legacy: oldHtml(`<p>one <span data-comment='${DRIVE_THREAD}'></span></p>`),
     },
     {
       name: 'a span holding only a space the page drops',
-      legacy: html(`<p>one <span data-comment='${DRIVE_THREAD}'> </span></p>`),
+      legacy: oldHtml(`<p>one <span data-comment='${DRIVE_THREAD}'> </span></p>`),
     },
     {
       name: 'a paragraph holding only a space',
-      legacy: html(`<p><span data-comment='${DRIVE_THREAD}'> </span></p><p>two</p>`),
+      legacy: oldHtml(`<p><span data-comment='${DRIVE_THREAD}'> </span></p><p>two</p>`),
     },
   ])('refuses an HTML thread on $name, which leaves it no place', ({ legacy }) => {
     expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
@@ -256,7 +254,7 @@ describe("convertLegacy, Drive's 2023 threads", () => {
   it('refuses an HTML mark holding a thread id beside its thread', () => {
     const span = `<span data-comment='${DRIVE_THREAD}' data-comment-id="c1">see</span>`
 
-    expect(convertLegacy(html(`<p>${span}</p>`), MAX_STATE)).toEqual(REFUSED)
+    expect(convertLegacy(oldHtml(`<p>${span}</p>`), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
