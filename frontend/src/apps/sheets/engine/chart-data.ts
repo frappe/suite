@@ -52,8 +52,6 @@ export type BuiltChart =
   | { kind: 'scatter'; props: ScatterProps }
   | { kind: 'donut'; props: DonutProps }
 
-export type ChartKind = BuiltChart['kind']
-
 const X = 'x'
 const Y = 'y'
 const SERIES = 'series'

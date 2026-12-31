@@ -1,4 +1,3 @@
-import re
 import socket
 
 import frappe
@@ -17,80 +16,6 @@ def get_host_by_ip(ip_address: str, raise_exception: bool = False) -> str | None
 
     if raise_exception and err_msg:
         frappe.throw(err_msg)
-
-
-def parse_dns_zone_file(zone_file: str) -> list[dict]:
-    """Parses a DNS zone file content and returns a list of DNS records with their components."""
-
-    merged_records = []
-    buffer = []
-    inside_multiline = False
-
-    for line in zone_file.splitlines():
-        line = line.strip()
-
-        if not line:
-            continue
-
-        if "(" in line:
-            inside_multiline = True
-
-        buffer.append(line)
-
-        if inside_multiline:
-            if ")" in line:
-                merged_records.append(" ".join(buffer))
-                buffer = []
-                inside_multiline = False
-        else:
-            merged_records.append(line)
-            buffer = []
-
-    if buffer:
-        merged_records.append(" ".join(buffer))
-
-    dns_records = []
-
-    for record in merged_records:
-        record = record.replace("(", "").replace(")", "").strip()
-
-        record = re.sub(r"\s+", " ", record)
-
-        parts = record.split()
-
-        if len(parts) < 4:
-            continue
-
-        name = parts[0]
-
-        if re.fullmatch(r"\d+", parts[1]):
-            ttl = parts[1]
-            record_class = parts[2]
-            record_type = parts[3]
-            value = " ".join(parts[4:])
-        else:
-            ttl = None
-            record_class = parts[1]
-            record_type = parts[2]
-            value = " ".join(parts[3:])
-
-        if record_type == "TXT":
-            quoted_parts = re.findall(r'"([^"]*)"', value)
-
-            if quoted_parts:
-                value = "".join(quoted_parts)
-
-        dns_records.append(
-            {
-                "name": name,
-                "ttl": ttl,
-                "class": record_class,
-                "type": record_type,
-                "value": value,
-            }
-        )
-
-    return dns_records
 
 
 class ZoneFileRecord:

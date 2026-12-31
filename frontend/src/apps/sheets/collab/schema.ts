@@ -227,10 +227,6 @@ function tailStart(lastId: string | undefined): TailStartResult {
   return { base: lastId, n: 0 }
 }
 
-export function isTailId(id: string): boolean {
-  return ROOT_TAIL.test(id) || SUFFIX_TAIL.test(id)
-}
-
 function tailId(base: string, n: number): string {
   return base === 'e' ? `e${n}` : `${base}.${n}`
 }

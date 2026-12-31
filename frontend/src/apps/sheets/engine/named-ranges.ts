@@ -15,8 +15,6 @@ export interface NamedRangesSnapshot {
   entries: Record<string, NamedRange>
 }
 
-export type NamedRanges = ReturnType<typeof createNamedRanges>
-
 const _RESERVED = new Set(['TRUE', 'FALSE', 'NULL'])
 
 const _CELL_RE = /^[A-Z]+\d+$/

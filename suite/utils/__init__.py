@@ -107,13 +107,6 @@ def user_context(user: str) -> Generator[None]:
         frappe.local.form_dict = form_dict
 
 
-def snake_to_camel(input) -> str:
-    """Convert snake_case string to camelCase."""
-
-    parts = input.split("_")
-    return parts[0] + "".join(word.capitalize() for word in parts[1:])
-
-
 def generate_otp(length: int = 5) -> int:
     """Generates a random OTP."""
 

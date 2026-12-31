@@ -77,12 +77,6 @@ export function notificationParts(
   return sentence(actor, notification.node_title, notification, reader)
 }
 
-export function notificationSentence(notification: DriveNotification, reader?: string): string {
-  return notificationParts(notification, reader)
-    .map((part) => part.text)
-    .join('')
-}
-
 export function notificationExcerpt(
   notification: DriveNotification,
   now = new Date(),

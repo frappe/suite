@@ -187,5 +187,3 @@ export function nodeGrants(node: string, requester: ImperativeClient = client) {
     },
   }
 }
-
-export type NodeGrants = ReturnType<typeof nodeGrants>

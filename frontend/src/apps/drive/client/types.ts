@@ -1,13 +1,5 @@
-export const DRIVE_NODE_TAG = 'DriveNode'
-
 export type DriveListingType =
   'folder' | 'document' | 'spreadsheet' | 'presentation' | 'pdf' | 'image' | 'video' | 'audio'
-
-export function listingTypesParam(
-  types: readonly DriveListingType[] | undefined,
-): string | undefined {
-  return types?.length ? types.join(',') : undefined
-}
 
 export const DRIVE_ROLES = {
   read: 10,
@@ -79,11 +71,6 @@ export interface DriveNode {
   contents_size?: number
   opened_at?: string | null
   favourite?: boolean
-}
-
-export interface DrivePage<Row = DriveNode> {
-  rows: Row[]
-  next_cursor: string | null
 }
 
 export interface DriveFailure {
