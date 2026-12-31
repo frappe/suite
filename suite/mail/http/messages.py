@@ -340,6 +340,7 @@ class ComposeInput(AccountInput):
     send_at: NotRequired[str | None]
     undo_send: NotRequired[bool]
     remind_at: NotRequired[str | None]
+    draft_key: NotRequired[str | None]
 
 
 class CreateInput(ComposeInput):

@@ -44,9 +44,11 @@
           @keydown.enter="restore"
           @keydown.space="restore"
         >
-          <h2 class="text-ink-gray-9 mr-auto truncate !text-base font-medium">
+          <h2 class="text-ink-gray-9 truncate !text-base font-medium">
             {{ title }}
           </h2>
+          <ComposeSaveState v-if="editor?.saveState" :state="editor.saveState" class="ml-1" />
+          <span class="flex-1" />
           <Button
             v-if="!minimised"
             variant="ghost"
@@ -103,6 +105,7 @@ import { Button, usePortalTarget } from 'frappe-ui'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import type ComposeMailEditor from '@/apps/mail/components/ComposeMailEditor.vue'
+import ComposeSaveState from '@/apps/mail/components/ComposeSaveState.vue'
 import { LazyComposeMailEditor } from '@/apps/mail/components/lazyComposeEditor'
 import { claimComposeWindow } from '@/apps/mail/composables/useComposeWindow'
 import type { ComposeMailData } from '@/apps/mail/types'
@@ -114,11 +117,13 @@ const show = defineModel<boolean>()
 const {
   mailDetails,
   startExpanded = false,
+  startMinimised = false,
   account,
   closesWithPage = false,
 } = defineProps<{
   mailDetails?: ComposeMailData
   startExpanded?: boolean
+  startMinimised?: boolean
   account?: string
   closesWithPage?: boolean
 }>()
@@ -131,11 +136,14 @@ const overlayLayer = usePortalTarget()
 
 claimComposeWindow(show, () => editor.value?.mail?.id || mailDetails?.id)
 
-defineExpose({ mail: computed(() => editor.value?.mail) })
+defineExpose({
+  mail: computed(() => editor.value?.mail),
+  passOn: () => editor.value?.passOn?.(),
+})
 
 const prefersExpanded = useStorage('mail-compose-expanded', false)
 const expanded = ref(startExpanded || prefersExpanded.value)
-const minimised = ref(false)
+const minimised = ref(startMinimised)
 const setExpanded = (value: boolean) => {
   expanded.value = value
   prefersExpanded.value = value
@@ -145,6 +153,13 @@ watch(show, (open) => {
   expanded.value = startExpanded || prefersExpanded.value
   minimised.value = false
 })
+
+watch(
+  () => editor.value?.saveState?.status,
+  (status) => {
+    if (status === 'gone') minimised.value = false
+  },
+)
 
 const windowName = computed(() => composeName(mailDetails))
 

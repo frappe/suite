@@ -8,6 +8,7 @@ import type { ComposeMailData } from '@/apps/mail/types'
 import { downloadUrlAsFile, raiseToast } from '@/apps/mail/utils'
 import { CustomImageExtension, mailEditorKit } from '@/apps/mail/utils/text-editor'
 
+import { flushDraftSavers, stopDraftSavers } from './draftSaver'
 import { useComposeMail } from './useComposeMail'
 
 const server = vi.hoisted(() => ({ updateDraft: vi.fn(), create: vi.fn(), mutation: vi.fn() }))
@@ -31,31 +32,23 @@ vi.mock('frappe-ui/editor', async (importOriginal) => ({
 vi.mock('@/apps/mail/utils/mentionSuggestion', () => ({ createMentionSuggestion: () => ({}) }))
 vi.mock('@/apps/mail/resources', () => ({ getAttachmentUrl: vi.fn() }))
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
-vi.mock('@/api', async () => {
-  const { getCurrentScope, onScopeDispose } = await import('vue')
-  return {
-    api: {
-      mail: {
-        messages: { create: 'create', updateDraft: 'updateDraft', deleteDraft: 'deleteDraft' },
-        scheduled: { cancel: 'cancel' },
-        attachments: { fromDrive: 'fromDrive' },
-      },
+vi.mock('@/api', () => ({
+  api: {
+    mail: {
+      messages: { create: 'create', updateDraft: 'updateDraft', deleteDraft: 'deleteDraft' },
+      scheduled: { cancel: 'cancel' },
+      attachments: { fromDrive: 'fromDrive' },
     },
-    client: { mutation: (reference: string, input: unknown) => server.mutation(reference, input) },
-    useMutation: (reference: 'create' | 'updateDraft') => {
-      const cancels = new Set<() => void>()
-      if (getCurrentScope()) onScopeDispose(() => cancels.forEach((cancel) => cancel()))
-      return {
-        run: (input: unknown) =>
-          new Promise((resolve, reject) => {
-            cancels.add(() => reject(new DOMException('Aborted', 'AbortError')))
-            server[reference](input).then(resolve, reject)
-          }),
-        isPending: false,
-      }
+  },
+  client: {
+    mutation: (reference: string, input: unknown, options?: { keepalive?: boolean }) => {
+      if (reference === 'create') return server.create(input, options)
+      if (reference === 'updateDraft') return server.updateDraft(input, options)
+      return server.mutation(reference, input)
     },
-  }
-})
+  },
+  useMutation: () => ({ run: vi.fn(), isPending: false }),
+}))
 vi.mock('@/apps/mail/utils', () => ({
   commitAfterUndo: vi.fn(),
   downloadUrlAsFile: vi.fn(),
@@ -99,7 +92,7 @@ vi.mock('@/apps/mail/utils/accountScope', async () => {
   }
 })
 vi.mock('@/apps/mail/utils/composables', () => ({
-  useComposeMail: () => ({ requestCompose }),
+  useComposeMail: () => ({ requestCompose, composeRequest: { value: undefined } }),
   useDiscardingDrafts: () => ({ holdDraft: vi.fn(), releaseDraft: vi.fn(), restoreDraft: vi.fn() }),
   useListReload: () => ({ requestListReload: vi.fn() }),
   useUndo: () => ({ setUndoAction: vi.fn(), retireUndoAction: vi.fn() }),
@@ -180,6 +173,8 @@ beforeEach(() => {
   vi.mocked(raiseToast).mockReset()
 })
 afterEach(() => {
+  stopDraftSavers()
+  localStorage.clear()
   for (const app of apps.splice(0)) app.unmount()
 })
 
@@ -295,115 +290,6 @@ describe('the body and the editor', () => {
   })
 })
 
-describe('saving a draft', () => {
-  it('shows a refused save until a retry lands', async () => {
-    const composer = compose()
-    server.updateDraft.mockRejectedValueOnce(new Error('Attachment is not a site file'))
-    composer.mail.html_body = '<p>See the brief. Edited.</p>'
-    await composer.saveDraft()
-    expect(composer.isSaveFailed.value).toBe(true)
-
-    server.updateDraft.mockResolvedValueOnce({ id: 'draft-2', status: 'Drafted', error: null })
-    await composer.saveDraft()
-    expect(server.updateDraft).toHaveBeenCalledTimes(2)
-    expect(composer.isSaveFailed.value).toBe(false)
-  })
-
-  it('does not start a second save while one is under way', async () => {
-    const composer = compose()
-    server.updateDraft.mockResolvedValueOnce({ id: 'draft-2', status: 'Drafted', error: null })
-    composer.mail.html_body = '<p>See the brief. Edited.</p>'
-    await Promise.all([composer.saveDraft(), composer.saveDraft()])
-    expect(server.updateDraft).toHaveBeenCalledOnce()
-  })
-
-  it('keeps the draft dirty when the server answers with an error', async () => {
-    const composer = compose()
-    server.updateDraft.mockResolvedValueOnce({ id: 'draft-1', status: 'Draft', error: 'Refused' })
-    composer.mail.subject = 'Fwd: Brief v2'
-    await composer.saveDraft()
-    expect(composer.isSaveFailed.value).toBe(true)
-    expect(composer.isDraftUpdated.value).toBe(true)
-  })
-
-  it('lets an autosave already on its way land when the composer closes', async () => {
-    const composer = compose()
-    let answer!: (value: unknown) => void
-    server.updateDraft.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    composer.mail.html_body = '<p>Last words.</p>'
-    const saving = composer.saveDraft()
-
-    open = false
-    apps.splice(0).forEach((app) => app.unmount())
-    answer({ id: 'draft-2', status: 'Drafted', error: null })
-    await saving
-
-    expect(toastError).not.toHaveBeenCalled()
-    expect(composer.isSaveFailed.value).toBe(false)
-  })
-
-  it('keeps what was typed while a save was out still to be saved', async () => {
-    const composer = compose()
-    let answer!: (value: unknown) => void
-    server.updateDraft.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    composer.mail.html_body = '<p>First.</p>'
-    const saving = composer.saveDraft()
-    await vi.waitFor(() => expect(server.updateDraft).toHaveBeenCalled())
-
-    composer.mail.html_body = '<p>First. Second.</p>'
-    answer({ id: 'draft-2', status: 'Drafted', error: null })
-    await saving
-
-    expect(composer.isDraftUpdated.value).toBe(true)
-  })
-
-  it('saves what was typed while a save was out, once the composer has closed', async () => {
-    const composer = compose()
-    let answer!: (value: unknown) => void
-    server.updateDraft
-      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-      .mockResolvedValueOnce({ id: 'draft-3', status: 'Drafted', error: null })
-    composer.mail.html_body = '<p>First.</p>'
-    void composer.saveDraft()
-    await vi.waitFor(() => expect(server.updateDraft).toHaveBeenCalled())
-
-    composer.mail.html_body = '<p>First. Second.</p>'
-    open = false
-    apps.splice(0).forEach((app) => app.unmount())
-    const onTheWayOut = composer.saveDraft()
-    answer({ id: 'draft-2', status: 'Drafted', error: null })
-    await onTheWayOut
-
-    expect(server.updateDraft).toHaveBeenCalledTimes(2)
-    expect(server.updateDraft.mock.calls[1][0]).toMatchObject({
-      id: 'draft-2',
-      html_body: '<p>First. Second.</p>',
-    })
-  })
-
-  it('keeps a draft whose save on close was refused, ready to reopen', async () => {
-    const composer = compose()
-    server.updateDraft.mockRejectedValueOnce(new Error('Attachment is not a site file'))
-    composer.mail.html_body = '<p>Last words.</p>'
-    open = false
-    await composer.saveDraft()
-    await nextTick()
-
-    expect(toastError).toHaveBeenCalledOnce()
-    const [message, options] = toastError.mock.calls[0]
-    expect(message).toBe('Draft not saved')
-    options.action.onClick()
-    expect(requestCompose).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'draft-1',
-        html_body: '<p>Last words.</p>',
-        account: 'account',
-        restored: true,
-      }),
-    )
-  })
-})
-
 describe('an image held in the body as a data URL', () => {
   const png =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -429,7 +315,7 @@ describe('an image held in the body as a data URL', () => {
     server.updateDraft.mockResolvedValue({ id: 'draft-1', status: 'Drafted', error: null })
     composer.onEditorChange(`<div>See this:</div><img src="${png}">`)
 
-    const saving = composer.saveDraft()
+    const saving = flushDraftSavers()
     await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
     composer.onEditorChange(`<div>See this, and the rest:</div><img src="${png}">`)
     finish()
@@ -486,7 +372,7 @@ describe('an image held in the body as a data URL', () => {
 
     editor.commands.setTextSelection({ from: 9, to: 9 })
     editor.commands.insertContent(':')
-    const saving = composer.saveDraft()
+    const saving = flushDraftSavers()
     await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
     editor
       .chain()
@@ -534,7 +420,7 @@ describe('an image held in the body as a data URL', () => {
 
     const sending = composer.sendMail()
     await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
-    await composer.saveDraft()
+    await flushDraftSavers()
     finish()
     await sending
 
@@ -551,12 +437,12 @@ describe('an image held in the body as a data URL', () => {
     server.updateDraft.mockResolvedValue({ id: 'draft-1', status: 'Drafted', error: null })
 
     composer.onEditorChange(`<div>See this:</div><img src="${png}">`)
-    await composer.saveDraft()
-    expect(composer.isSaveFailed.value).toBe(false)
+    await flushDraftSavers()
+    expect(composer.saveState.value.status).toBe('saved')
     expect(imagesOf(savedBody(0))).toEqual([png])
 
     composer.onEditorChange(`<div>See this, again:</div><img src="${png}">`)
-    await composer.saveDraft()
+    await flushDraftSavers()
     expect(upload).toHaveBeenCalledTimes(2)
     expect(imagesOf(savedBody(1))).toEqual(['/private/files/pasted.png'])
   })
@@ -593,9 +479,9 @@ describe('an image held in the body as a data URL', () => {
     server.updateDraft.mockResolvedValue({ id: 'draft-1', status: 'Drafted', error: null })
     composer.onEditorChange(`<div>See this:</div><img src="${png}">`)
 
-    await composer.saveDraft()
+    await flushDraftSavers()
     composer.onEditorChange(`<div>See this, again:</div><img src="${png}">`)
-    await composer.saveDraft()
+    await flushDraftSavers()
     expect(server.updateDraft).toHaveBeenCalledTimes(2)
     expect(upload).not.toHaveBeenCalled()
     expect(raiseToast).not.toHaveBeenCalled()
@@ -615,7 +501,7 @@ describe('a reminder if nobody replies', () => {
 
     server.updateDraft.mockResolvedValueOnce({ id: 'draft-1', status: 'Drafted', error: null })
     composer.mail.html_body = '<p>Still writing.</p>'
-    await composer.saveDraft()
+    await flushDraftSavers()
     expect(server.updateDraft.mock.calls[0][0].remind_at).toBeUndefined()
 
     server.updateDraft.mockResolvedValueOnce({ id: 'sent-1', status: 'Submitted', error: null })
@@ -759,7 +645,7 @@ describe('a sent message', () => {
     composer.mail.html_body = '<p>Typed after Send.</p>'
     answer({ id: 'sent-1', status: 'Submitted', error: null })
     await sending
-    await composer.saveDraft()
+    await flushDraftSavers()
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(server.updateDraft).toHaveBeenCalledOnce()
@@ -951,7 +837,7 @@ describe("a thread's reply, once sent", () => {
     server.updateDraft.mockResolvedValueOnce({ id: 'draft-2', status: 'Drafted', error: null })
     composer.mail.html_body = '<p>More.</p>'
 
-    await composer.saveDraft()
+    await flushDraftSavers()
 
     expect(showSent).not.toHaveBeenCalled()
   })

@@ -2576,6 +2576,7 @@ export type CreateMailInput = {
   send_at?: string | null
   undo_send?: boolean
   remind_at?: string | null
+  draft_key?: string | null
   in_reply_to?: string | null
   in_reply_to_id?: string | null
   forwarded_from_id?: string | null
@@ -2592,6 +2593,7 @@ export type CreateMailOutput = {
   refused_recipients: Array<RefusedRecipient>
   send_at: string | null
   undo_send_period: number | null
+  sent_other_words?: boolean
 }
 
 export type ReactInput = { account: string; id: string; emoji: string }
@@ -2611,6 +2613,7 @@ export type UpdateDraftMailInput = {
   send_at?: string | null
   undo_send?: boolean
   remind_at?: string | null
+  draft_key?: string | null
   id: string
   submit?: boolean
 }
@@ -2625,6 +2628,7 @@ export type UpdateDraftMailOutput = {
   refused_recipients: Array<RefusedRecipient>
   send_at: string | null
   undo_send_period: number | null
+  sent_other_words?: boolean
 }
 
 export type DeleteMailInput = { account: string; id: string }

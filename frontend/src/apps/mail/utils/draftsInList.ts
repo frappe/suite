@@ -13,7 +13,7 @@ let saves = 0
 
 const key = (account: string, threadId: string) => `${account}|${threadId}`
 
-const previewOf = (html: string) => {
+export const previewOf = (html: string) => {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   for (const br of doc.querySelectorAll('br')) br.replaceWith(' ')
   for (const block of doc.querySelectorAll('p, div, li, h1, h2, h3, blockquote')) block.append(' ')

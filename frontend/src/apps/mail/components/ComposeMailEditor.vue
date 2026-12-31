@@ -9,22 +9,26 @@
     @dragleave.prevent="handleDragLeave"
     @drop.prevent="handleDrop"
   >
-    <Editor
-      ref="textEditor"
-      :model-value="editorContent"
-      :extensions="editorExtensions"
-      :upload-function="uploadInlineImage"
-      @change="onEditorChange"
+    <ComposeDraftNotice
+      :is-gone="saveState.status === 'gone'"
+      @keep-as-new="keepAsNewDraft"
+      @discard="discardMail"
     >
-      <template #default="{ editor }">
-        <template v-if="!isMobile">
-          <div class="max-h-[40vh] min-h-0 shrink-0 overflow-y-auto">
-            <div
-              v-if="showsFromAndSubject && (showsFrom || isInThread)"
-              class="flex items-center gap-2 border-b px-4 py-2"
-              :class="{ 'border-transparent': isDragging }"
-            >
-              <template v-if="showsFrom">
+      <Editor
+        ref="textEditor"
+        :model-value="editorContent"
+        :extensions="editorExtensions"
+        :upload-function="uploadInlineImage"
+        @change="onEditorChange"
+      >
+        <template #default="{ editor }">
+          <template v-if="!isMobile">
+            <div class="max-h-[40vh] min-h-0 shrink-0 overflow-y-auto">
+              <div
+                v-if="showsFromAndSubject && showsFrom"
+                class="flex items-center gap-2 border-b px-4 py-2"
+                :class="{ 'border-transparent': isDragging }"
+              >
                 <span class="text-ink-gray-5 flex h-7 w-10 shrink-0 items-center text-base">
                   {{ __('From') }}
                 </span>
@@ -35,12 +39,134 @@
                   variant="ghost"
                   class="-ml-[9px] min-w-0 max-w-full !text-ink-gray-8"
                 />
+              </div>
+              <div
+                class="flex items-start gap-2 border-b px-4 py-2"
+                :class="{ 'border-transparent': isDragging }"
+              >
+                <Dropdown v-if="isInThread && mailDetails?.type" :options="localDraftActions">
+                  <Button
+                    variant="ghost"
+                    class="-ml-1.5"
+                    :icon="TYPE_ICON_MAP[mailDetails.type]"
+                    :aria-label="__('Reply type')"
+                  />
+                </Dropdown>
+                <Tooltip :text="__('Select from contacts')">
+                  <button
+                    type="button"
+                    class="text-ink-gray-5 hover:text-ink-gray-8 flex h-7 w-10 shrink-0 items-center text-base"
+                    @click="insertContacts('to')"
+                  >
+                    {{ __('To') }}
+                  </button>
+                </Tooltip>
+                <RecipientInput
+                  ref="toInput"
+                  v-model="mail.to"
+                  field="to"
+                  @move="moveRecipient"
+                  @show-cc-bcc="showCcBcc = true"
+                />
+                <ComposeSaveState v-if="isInThread" :state="saveState" brief class="h-7" />
+                <Button
+                  v-if="!(mail.cc?.length || mail.bcc?.length)"
+                  variant="ghost"
+                  class="shrink-0"
+                  :label="__('Cc and Bcc')"
+                  :tooltip="__('Cc and Bcc')"
+                  :aria-expanded="showCcBcc"
+                  @click="toggleCcBcc"
+                >
+                  <template #icon>
+                    <span
+                      :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+                      class="text-ink-gray-5 h-4 w-4"
+                      aria-hidden="true"
+                    />
+                  </template>
+                </Button>
+                <Button
+                  v-if="isInThread && showsFromAndSubject"
+                  variant="ghost"
+                  class="shrink-0"
+                  :tooltip="__('Open in a window')"
+                  :aria-label="__('Open in a window')"
+                  :disabled="isLoading"
+                  @click="popOut()"
+                >
+                  <template #icon>
+                    <span class="lucide-external-link text-ink-gray-5 h-4 w-4" aria-hidden="true" />
+                  </template>
+                </Button>
+              </div>
+              <template v-if="showCcBcc">
+                <div
+                  class="flex items-start gap-2 border-b px-4 py-2"
+                  :class="{ 'border-transparent': isDragging }"
+                >
+                  <Tooltip :text="__('Select from contacts')">
+                    <button
+                      type="button"
+                      class="text-ink-gray-5 hover:text-ink-gray-8 flex h-7 w-10 shrink-0 items-center text-base"
+                      @click="insertContacts('cc')"
+                    >
+                      {{ __('Cc') }}
+                    </button>
+                  </Tooltip>
+                  <RecipientInput
+                    ref="ccInput"
+                    v-model="mail.cc"
+                    field="cc"
+                    @move="moveRecipient"
+                  />
+                </div>
+                <div
+                  class="flex items-start gap-2 border-b px-4 py-2"
+                  :class="{ 'border-transparent': isDragging }"
+                >
+                  <Tooltip :text="__('Select from contacts')">
+                    <button
+                      type="button"
+                      class="text-ink-gray-5 hover:text-ink-gray-8 flex h-7 w-10 shrink-0 items-center text-base"
+                      @click="insertContacts('bcc')"
+                    >
+                      {{ __('Bcc') }}
+                    </button>
+                  </Tooltip>
+                  <RecipientInput v-model="mail.bcc" field="bcc" @move="moveRecipient" />
+                </div>
               </template>
+            </div>
+            <input
+              v-if="showsFromAndSubject"
+              ref="subjectInput"
+              v-model="mail.subject"
+              :placeholder="__('Subject')"
+              :aria-label="__('Subject')"
+              class="border-outline-gray-1 text-ink-gray-9 placeholder:text-ink-gray-4 focus:border-outline-gray-1 h-11 w-full shrink-0 border-0 border-b bg-transparent px-4 text-base focus:ring-0"
+              :class="{ 'border-transparent': isDragging }"
+            />
+          </template>
+          <div
+            v-else
+            class="flex flex-col gap-2.5 border-b px-3 py-2.5"
+            :class="{ 'border-transparent': isDragging }"
+          >
+            <div v-if="showsFrom || isInThread" class="flex justify-between gap-2">
+              <div v-if="showsFrom" class="flex items-center gap-2">
+                <span class="text-ink-gray-4 text-sm">{{ __('From') }}</span>
+                <Combobox
+                  v-model="mail.from_email"
+                  :options="identityOptions"
+                  trigger="button"
+                  class="min-w-0 max-w-full !text-ink-gray-8"
+                />
+              </div>
+              <ComposeSaveState v-if="isInThread" :state="saveState" brief class="ml-auto h-7" />
               <Button
                 v-if="isInThread"
                 variant="ghost"
-                class="ml-auto shrink-0"
-                :tooltip="__('Open in a window')"
                 :aria-label="__('Open in a window')"
                 :disabled="isLoading"
                 @click="popOut()"
@@ -50,303 +176,188 @@
                 </template>
               </Button>
             </div>
-            <div
-              class="flex items-start gap-2 border-b px-4 py-2"
-              :class="{ 'border-transparent': isDragging }"
-            >
+            <div class="flex items-start gap-2">
               <Dropdown v-if="isInThread && mailDetails?.type" :options="localDraftActions">
                 <Button
                   variant="ghost"
-                  class="-ml-1.5"
                   :icon="TYPE_ICON_MAP[mailDetails.type]"
                   :aria-label="__('Reply type')"
                 />
               </Dropdown>
-              <Tooltip :text="__('Select from contacts')">
-                <button
-                  type="button"
-                  class="text-ink-gray-5 hover:text-ink-gray-8 flex h-7 w-10 shrink-0 items-center text-base"
-                  @click="insertContacts('to')"
-                >
-                  {{ __('To') }}
-                </button>
-              </Tooltip>
-              <RecipientInput
-                ref="toInput"
-                v-model="mail.to"
-                field="to"
-                @move="moveRecipient"
-                @show-cc-bcc="showCcBcc = true"
-              />
-              <Button
-                v-if="!(mail.cc?.length || mail.bcc?.length)"
-                variant="ghost"
-                class="shrink-0"
-                :label="__('Cc and Bcc')"
-                :tooltip="__('Cc and Bcc')"
-                :aria-expanded="showCcBcc"
-                @click="toggleCcBcc"
-              >
-                <template #icon>
-                  <span
-                    :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-                    class="text-ink-gray-5 h-4 w-4"
-                    aria-hidden="true"
-                  />
-                </template>
-              </Button>
-            </div>
-            <template v-if="showCcBcc">
-              <div
-                class="flex items-start gap-2 border-b px-4 py-2"
-                :class="{ 'border-transparent': isDragging }"
-              >
-                <Tooltip :text="__('Select from contacts')">
-                  <button
-                    type="button"
-                    class="text-ink-gray-5 hover:text-ink-gray-8 flex h-7 w-10 shrink-0 items-center text-base"
-                    @click="insertContacts('cc')"
-                  >
-                    {{ __('Cc') }}
-                  </button>
-                </Tooltip>
-                <RecipientInput ref="ccInput" v-model="mail.cc" field="cc" @move="moveRecipient" />
-              </div>
-              <div
-                class="flex items-start gap-2 border-b px-4 py-2"
-                :class="{ 'border-transparent': isDragging }"
-              >
-                <Tooltip :text="__('Select from contacts')">
-                  <button
-                    type="button"
-                    class="text-ink-gray-5 hover:text-ink-gray-8 flex h-7 w-10 shrink-0 items-center text-base"
-                    @click="insertContacts('bcc')"
-                  >
-                    {{ __('Bcc') }}
-                  </button>
-                </Tooltip>
-                <RecipientInput v-model="mail.bcc" field="bcc" @move="moveRecipient" />
-              </div>
-            </template>
-          </div>
-          <input
-            v-if="showsFromAndSubject"
-            ref="subjectInput"
-            v-model="mail.subject"
-            :placeholder="__('Subject')"
-            :aria-label="__('Subject')"
-            class="border-outline-gray-1 text-ink-gray-9 placeholder:text-ink-gray-4 focus:border-outline-gray-1 h-11 w-full shrink-0 border-0 border-b bg-transparent px-4 text-base focus:ring-0"
-            :class="{ 'border-transparent': isDragging }"
-          />
-        </template>
-        <div
-          v-else
-          class="flex flex-col gap-2.5 border-b px-3 py-2.5"
-          :class="{ 'border-transparent': isDragging }"
-        >
-          <div v-if="showsFrom || isInThread" class="flex justify-between gap-2">
-            <div v-if="showsFrom" class="flex items-center gap-2">
-              <span class="text-ink-gray-4 text-sm">{{ __('From') }}</span>
-              <Combobox
-                v-model="mail.from_email"
-                :options="identityOptions"
-                trigger="button"
-                class="min-w-0 max-w-full !text-ink-gray-8"
-              />
-            </div>
-            <Button
-              v-if="isInThread"
-              variant="ghost"
-              class="ml-auto"
-              :aria-label="__('Open in a window')"
-              :disabled="isLoading"
-              @click="popOut()"
-            >
-              <template #icon>
-                <span class="lucide-external-link text-ink-gray-5 h-4 w-4" aria-hidden="true" />
-              </template>
-            </Button>
-          </div>
-          <div class="flex items-start gap-2">
-            <Dropdown v-if="isInThread && mailDetails?.type" :options="localDraftActions">
-              <Button
-                variant="ghost"
-                :icon="TYPE_ICON_MAP[mailDetails.type]"
-                :aria-label="__('Reply type')"
-              />
-            </Dropdown>
-            <div class="flex flex-1 flex-col gap-2.5">
-              <div class="flex gap-2">
-                <Tooltip :text="__('Select from contacts')">
-                  <span
-                    class="text-ink-gray-4 cursor-pointer text-sm leading-7 hover:underline"
-                    @click="insertContacts('to')"
-                  >
-                    {{ __('To') }}
-                  </span>
-                </Tooltip>
-                <RecipientInput
-                  ref="toInput"
-                  v-model="mail.to"
-                  field="to"
-                  @move="moveRecipient"
-                  @show-cc-bcc="showCcBcc = true"
-                />
-                <div class="flex gap-1.5">
-                  <Button
-                    v-if="!(mail.cc?.length || mail.bcc?.length)"
-                    variant="ghost"
-                    class="shrink-0"
-                    :label="__('Cc and Bcc')"
-                    :tooltip="__('Cc and Bcc')"
-                    :aria-expanded="showCcBcc"
-                    @click="toggleCcBcc"
-                  >
-                    <template #icon>
-                      <span
-                        :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-                        class="text-ink-gray-5 h-4 w-4"
-                        aria-hidden="true"
-                      />
-                    </template>
-                  </Button>
-                </div>
-              </div>
-              <template v-if="showCcBcc">
+              <div class="flex flex-1 flex-col gap-2.5">
                 <div class="flex gap-2">
                   <Tooltip :text="__('Select from contacts')">
                     <span
                       class="text-ink-gray-4 cursor-pointer text-sm leading-7 hover:underline"
-                      @click="insertContacts('cc')"
+                      @click="insertContacts('to')"
                     >
-                      {{ __('Cc') }}
+                      {{ __('To') }}
                     </span>
                   </Tooltip>
                   <RecipientInput
-                    ref="ccInput"
-                    v-model="mail.cc"
-                    field="cc"
+                    ref="toInput"
+                    v-model="mail.to"
+                    field="to"
                     @move="moveRecipient"
+                    @show-cc-bcc="showCcBcc = true"
                   />
-                </div>
-                <div class="flex gap-2">
-                  <Tooltip :text="__('Select from contacts')">
-                    <span
-                      class="text-ink-gray-4 cursor-pointer text-sm leading-7 hover:underline"
-                      @click="insertContacts('bcc')"
+                  <div class="flex gap-1.5">
+                    <Button
+                      v-if="!(mail.cc?.length || mail.bcc?.length)"
+                      variant="ghost"
+                      class="shrink-0"
+                      :label="__('Cc and Bcc')"
+                      :tooltip="__('Cc and Bcc')"
+                      :aria-expanded="showCcBcc"
+                      @click="toggleCcBcc"
                     >
-                      {{ __('Bcc') }}
-                    </span>
-                  </Tooltip>
-                  <RecipientInput v-model="mail.bcc" field="bcc" @move="moveRecipient" />
+                      <template #icon>
+                        <span
+                          :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+                          class="text-ink-gray-5 h-4 w-4"
+                          aria-hidden="true"
+                        />
+                      </template>
+                    </Button>
+                  </div>
                 </div>
-              </template>
+                <template v-if="showCcBcc">
+                  <div class="flex gap-2">
+                    <Tooltip :text="__('Select from contacts')">
+                      <span
+                        class="text-ink-gray-4 cursor-pointer text-sm leading-7 hover:underline"
+                        @click="insertContacts('cc')"
+                      >
+                        {{ __('Cc') }}
+                      </span>
+                    </Tooltip>
+                    <RecipientInput
+                      ref="ccInput"
+                      v-model="mail.cc"
+                      field="cc"
+                      @move="moveRecipient"
+                    />
+                  </div>
+                  <div class="flex gap-2">
+                    <Tooltip :text="__('Select from contacts')">
+                      <span
+                        class="text-ink-gray-4 cursor-pointer text-sm leading-7 hover:underline"
+                        @click="insertContacts('bcc')"
+                      >
+                        {{ __('Bcc') }}
+                      </span>
+                    </Tooltip>
+                    <RecipientInput v-model="mail.bcc" field="bcc" @move="moveRecipient" />
+                  </div>
+                </template>
+              </div>
+            </div>
+            <label
+              v-if="!isInThread || !mailDetails?.type || isMobile"
+              class="flex cursor-text items-center gap-2"
+            >
+              <span class="text-ink-gray-4 text-sm">{{ __('Subject') }}</span>
+              <input
+                ref="subjectInput"
+                v-model="mail.subject"
+                class="flex-1 cursor-text border-none bg-inherit text-base focus-visible:!ring-0"
+              />
+            </label>
+          </div>
+          <div
+            class="relative flex cursor-text flex-col border-2 border-transparent px-3 py-2.5 text-sm sm:overflow-y-auto sm:px-4 sm:py-3"
+            :class="{
+              'flex-1': !windowed || expanded,
+              'h-72 min-h-16 shrink': windowed && !expanded,
+              'min-h-0': windowed && expanded,
+              'max-h-96 min-h-32': isInThread && !fillsHost,
+              'sm:min-h-0': fillsHost,
+              '!border-outline-gray-3 rounded-4 border-dashed': isDragging,
+            }"
+            @click="editor?.commands.focus('end')"
+          >
+            <div
+              v-if="isDragging"
+              class="bg-surface-gray-1/90 text-ink-gray-3 absolute inset-0 z-50 flex flex-col items-center justify-center space-y-1 rounded-4"
+            >
+              <span class="lucide-upload-cloud h-12 w-12" aria-hidden="true" />
+              <p class="text-lg-semibold">{{ __('Drop files to upload') }}</p>
+            </div>
+
+            <EditorContent
+              :editor
+              class="prose-sm max-w-none [&_ol]:ps-7 [&_ul]:ps-7 [&_[contenteditable=true]]:outline-none"
+              :class="{ 'opacity-30': isDragging }"
+              @click.stop
+            />
+
+            <div
+              class="mt-auto cursor-default space-y-2.5 pt-2.5"
+              :class="{ 'opacity-30': isDragging }"
+              @click.stop
+            >
+              <Button
+                v-if="mail?.quoted_content"
+                variant="subtle"
+                icon-left="lucide-align-left"
+                :label="__('Show quoted text')"
+                @click="openQuotedContent"
+              />
+
+              <div
+                v-if="attachedFiles.length || uploadingFiles.length"
+                class="flex flex-wrap gap-2"
+              >
+                <Tooltip
+                  v-for="file in attachedFiles"
+                  :key="`${file.blob_id}:${file.file_url}`"
+                  :text="nameOf(file)"
+                >
+                  <AttachmentCapsule
+                    :file-name="nameOf(file)"
+                    :type="file.type"
+                    :size="sizeOf(file)"
+                    removable
+                    truncate-middle
+                    class="max-w-64"
+                    @click="openFile(file)"
+                    @remove="mail.attachments.splice(mail.attachments.indexOf(file), 1)"
+                  />
+                </Tooltip>
+                <Tooltip
+                  v-for="(upload, id) in uploadingFiles"
+                  :key="`upload-${id}`"
+                  :text="upload.name"
+                >
+                  <AttachmentCapsule
+                    :file-name="upload.name"
+                    :progress="upload.progress"
+                    truncate-middle
+                    class="max-w-64 !cursor-default"
+                  />
+                </Tooltip>
+              </div>
             </div>
           </div>
-          <label
-            v-if="!isInThread || !mailDetails?.type || isMobile"
-            class="flex cursor-text items-center gap-2"
-          >
-            <span class="text-ink-gray-4 text-sm">{{ __('Subject') }}</span>
-            <input
-              ref="subjectInput"
-              v-model="mail.subject"
-              class="flex-1 cursor-text border-none bg-inherit text-base focus-visible:!ring-0"
-            />
-          </label>
-        </div>
-        <div
-          class="relative flex cursor-text flex-col border-2 border-transparent px-3 py-2.5 text-sm sm:overflow-y-auto sm:px-4 sm:py-3"
-          :class="{
-            'flex-1': !windowed || expanded,
-            'h-72 min-h-16 shrink': windowed && !expanded,
-            'min-h-0': windowed && expanded,
-            'max-h-96 min-h-32': isInThread && !fillsHost,
-            'sm:min-h-0': fillsHost,
-            '!border-outline-gray-3 rounded-4 border-dashed': isDragging,
-          }"
-          @click="editor?.commands.focus('end')"
-        >
-          <div
-            v-if="isDragging"
-            class="bg-surface-gray-1/90 text-ink-gray-3 absolute inset-0 z-50 flex flex-col items-center justify-center space-y-1 rounded-4"
-          >
-            <span class="lucide-upload-cloud h-12 w-12" aria-hidden="true" />
-            <p class="text-lg-semibold">{{ __('Drop files to upload') }}</p>
-          </div>
-
-          <EditorContent
-            :editor
-            class="prose-sm max-w-none [&_ol]:ps-7 [&_ul]:ps-7 [&_[contenteditable=true]]:outline-none"
-            :class="{ 'opacity-30': isDragging }"
-            @click.stop
+          <ComposeMailToolbar
+            :is-recipients-empty
+            :is-uploading
+            :is-sending
+            class="border-t sm:px-4 sm:pb-2.5"
+            :class="{ 'border-transparent': isDragging }"
+            :remind-at="remindAt"
+            @select-files="(files: File[]) => uploadFiles(files)"
+            @attach-from-drive="attachFromDrive"
+            @append-emoji="(emoji: string) => appendEmoji(emoji)"
+            @discard-mail="discardMail"
+            @send-mail="sendMail"
+            @schedule-send="openScheduleModal"
+            @remind="setRemindAt"
+            @clear-remind="setRemindAt()"
           />
-
-          <div
-            class="mt-auto cursor-default space-y-2.5 pt-2.5"
-            :class="{ 'opacity-30': isDragging }"
-            @click.stop
-          >
-            <Button
-              v-if="mail?.quoted_content"
-              variant="subtle"
-              icon-left="lucide-align-left"
-              :label="__('Show quoted text')"
-              @click="openQuotedContent"
-            />
-
-            <div v-if="attachedFiles.length || uploadingFiles.length" class="flex flex-wrap gap-2">
-              <Tooltip
-                v-for="file in attachedFiles"
-                :key="`${file.blob_id}:${file.file_url}`"
-                :text="nameOf(file)"
-              >
-                <AttachmentCapsule
-                  :file-name="nameOf(file)"
-                  :type="file.type"
-                  :size="sizeOf(file)"
-                  removable
-                  truncate-middle
-                  class="max-w-64"
-                  @click="openFile(file)"
-                  @remove="mail.attachments.splice(mail.attachments.indexOf(file), 1)"
-                />
-              </Tooltip>
-              <Tooltip
-                v-for="(upload, id) in uploadingFiles"
-                :key="`upload-${id}`"
-                :text="upload.name"
-              >
-                <AttachmentCapsule
-                  :file-name="upload.name"
-                  :progress="upload.progress"
-                  truncate-middle
-                  class="max-w-64 !cursor-default"
-                />
-              </Tooltip>
-            </div>
-          </div>
-        </div>
-        <ComposeMailToolbar
-          :is-recipients-empty
-          :is-uploading
-          :is-sending
-          :save-failed="isSaveFailed"
-          class="border-t sm:px-4 sm:pb-2.5"
-          :class="{ 'border-transparent': isDragging }"
-          :remind-at="remindAt"
-          @select-files="(files: File[]) => uploadFiles(files)"
-          @attach-from-drive="attachFromDrive"
-          @append-emoji="(emoji: string) => appendEmoji(emoji)"
-          @discard-mail="discardMail"
-          @send-mail="sendMail"
-          @schedule-send="openScheduleModal"
-          @remind="setRemindAt"
-          @clear-remind="setRemindAt()"
-          @retry-save="saveDraft"
-        />
-      </template>
-    </Editor>
+        </template>
+      </Editor>
+    </ComposeDraftNotice>
   </div>
 
   <ContactsModal
@@ -372,7 +383,9 @@ import {
 } from 'vue'
 
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
+import ComposeDraftNotice from '@/apps/mail/components/ComposeDraftNotice.vue'
 import ComposeMailToolbar from '@/apps/mail/components/ComposeMailToolbar.vue'
+import ComposeSaveState from '@/apps/mail/components/ComposeSaveState.vue'
 import { useComposeMail } from '@/apps/mail/composables/useComposeMail'
 import type {
   Attachment,
@@ -426,7 +439,6 @@ const ccInput = useTemplateRef('ccInput')
 const subjectInput = useTemplateRef<HTMLInputElement>('subjectInput')
 type FileUpload = ReturnType<typeof useFileUpload> & { name: string; size: number }
 const fileUploads = ref<FileUpload[]>([])
-const pendingInlineUploads = ref(0)
 const user = inject<UserResource>('$user')
 if (!user) throw new Error('Missing required user provider')
 
@@ -448,14 +460,9 @@ const uploadFailure = (file: File, reason: unknown) =>
   reason instanceof UploadError && reason.messages.length
     ? reason.messages.join('\n')
     : __('Could not upload {0}', [file.name])
-const uploadInlineImage = async (file: File) => {
+const uploadSizedImage = async (file: File) => {
   if (refuseOversized(file)) throw new Error(__('{0} is too large to attach.', [file.name]))
-  pendingInlineUploads.value++
-  try {
-    return await uploadFunction(file)
-  } finally {
-    pendingInlineUploads.value--
-  }
+  return uploadFunction(file)
 }
 
 let leaving = false
@@ -470,8 +477,11 @@ const {
   isRecipientsEmpty,
   moveRecipient,
   onOpened,
-  saveDraft,
-  isSaveFailed,
+  saveState,
+  keepAsNewDraft,
+  leave,
+  handOff,
+  isOver,
   payListDebt,
   sendMail,
   isSending,
@@ -488,6 +498,8 @@ const {
   attachFile,
   attachFromDrive,
   isUploading,
+  trackUpload,
+  uploadInlineImage,
   editorExtensions,
   appendEmoji,
   editorContent,
@@ -503,9 +515,7 @@ const {
   onDiscardStarted: () => emit('discardStarted'),
   host: () => textEditor.value,
   root: () => composerRoot.value,
-  isUploading: () =>
-    pendingInlineUploads.value > 0 || fileUploads.value.some((upload) => upload.isUploading),
-  uploadInlineImage,
+  uploadInlineImage: uploadSizedImage,
 })
 
 const identityOptions = computed(() =>
@@ -555,20 +565,29 @@ onMounted(() => {
 let handedOff = false
 const popOut = () => {
   handedOff = true
-  emit('popOut', mail)
+  emit('popOut', handOff())
+}
+const passOn = () => {
+  if (isSending.value || isOver()) return undefined
+  handedOff = true
+  const draft = handOff()
+  if (!draft.restored) payListDebt()
+  return draft
 }
 
 onUnmounted(async () => {
   if (handedOff) return
-  await saveDraft()
+  await leave()
   payListDebt()
 })
 
 defineExpose({
   mail,
+  passOn,
   sendMail,
   discardMail,
   isUntouched,
+  saveState,
   openScheduleModal,
 })
 
@@ -641,6 +660,7 @@ const isDragging = ref(false)
 let dragCounter = 0
 const handleDragEnter = (e: DragEvent) => {
   e.preventDefault()
+  if (saveState.value.status === 'gone') return
   dragCounter++
   if (e.dataTransfer?.types.includes('Files')) isDragging.value = true
 }
@@ -661,9 +681,12 @@ const handleDrop = (e: DragEvent) => {
   uploadFiles(files)
 }
 const uploadFiles = async (files: File[]) => {
+  if (saveState.value.status === 'gone') return
   const accepted = files.filter((file) => !refuseOversized(file))
   if (!accepted.length) return
-  const results = await Promise.allSettled(accepted.map(uploadFile))
+  const results = await Promise.allSettled(
+    accepted.map((file) => trackUpload(file.name, uploadFile(file))),
+  )
   results.forEach((res, i) => {
     if (res.status === 'rejected') raiseToast(uploadFailure(accepted[i], res.reason), 'error')
   })

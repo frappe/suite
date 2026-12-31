@@ -165,13 +165,26 @@
           </div>
 
           <div
-            v-else-if="threadRows.length"
+            v-else-if="threadRows.length || unsavedRows.length"
             ref="mailList"
             class="h-full overflow-y-auto overscroll-contain max-sm:pb-[calc(9rem+env(safe-area-inset-bottom))]"
             :style="pull.listStyle"
             @focusin="onListFocusIn"
           >
             <div ref="listTop" />
+            <UnsavedDraftRow
+              v-for="draft in unsavedRows"
+              :key="draft.key"
+              :draft
+              @reopen="unsaved.reopen(draft)"
+              @discard="unsaved.discard(draft)"
+            />
+            <LoadError
+              v-if="!threadRows.length && listState === 'error'"
+              :title="__('Could not load the list.')"
+              :error="activeThreads.error"
+              @retry="retryList"
+            />
             <div v-for="(group, key) in groupedThreads" :key="key">
               <MailGroupHeader
                 v-if="headersVisible"
@@ -230,6 +243,8 @@
                     :drafts="mailbox === mailboxIds.drafts"
                     :unarchive="!isAllAccountsSearch"
                     :mail="row.thread"
+                    :unsaved="unsaved.unsavedIn(row.thread)"
+                    @open-unsaved="reopenUnsavedIn(row.thread)"
                     :account-id="mailbox === 'search' ? row.thread.account : undefined"
                     :account-label="
                       isAllAccountsSearch ? store.accountLabel(row.thread.account_name) : undefined
@@ -450,6 +465,7 @@ import SearchResultsHeader from '@/apps/mail/components/SearchResultsHeader.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import StackListItem from '@/apps/mail/components/StackListItem.vue'
 import ThreadPane from '@/apps/mail/components/ThreadPane.vue'
+import UnsavedDraftRow from '@/apps/mail/components/UnsavedDraftRow.vue'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
@@ -466,6 +482,7 @@ import { useScreener } from '@/apps/mail/composables/useScreener'
 import { useThreadDrag } from '@/apps/mail/composables/useThreadDrag'
 import { useThreadPin } from '@/apps/mail/composables/useThreadPin'
 import { useThreadSwipe } from '@/apps/mail/composables/useThreadSwipe'
+import { useUnsavedDrafts } from '@/apps/mail/composables/useUnsavedDrafts'
 import { useMailSocket } from '@/apps/mail/socket'
 import { takesPins, userStore, type MailboxRole } from '@/apps/mail/stores/user'
 import type { Thread } from '@/apps/mail/types'
@@ -566,11 +583,26 @@ const {
   openThreadID: () => threadID,
   onEdgeThread: (id, action) => (action === 'open' ? goToThread(id) : focusOnThread(id)),
   fillProgress: () => visibleThreadCount.value,
-  framed: () => mailbox === 'search' || !!inboxTab.value || !!filter.value || filterChanged.value,
+  framed: () =>
+    mailbox === 'search' ||
+    !!inboxTab.value ||
+    !!filter.value ||
+    filterChanged.value ||
+    !!unsavedRows.value.length,
   busy: () => emptyMailbox.isPending || refillPending.value,
   asked: () => mailbox !== 'search' || hasSearchQuery.value,
   refreshesFirst: () => mailbox !== 'search',
 })
+const unsaved = useUnsavedDrafts({
+  user: () => store.userResource.data?.name,
+  accounts: () => (mailbox === mailboxIds.value.drafts ? [viewedAccount.value] : []),
+  rows: () => threadRows.value,
+})
+const reopenUnsavedIn = (row: Thread) => {
+  const draft = unsaved.unsavedIn(row)
+  if (draft) unsaved.reopen(draft)
+}
+const unsavedRows = computed(() => (filter.value ? [] : unsaved.unlisted.value))
 hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelectionActive })
 const listTop = ref<HTMLElement | null>(null)
 

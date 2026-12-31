@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
+import { stopDraftSavers } from '@/apps/mail/composables/draftSaver'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import { useListReload } from '@/apps/mail/utils/composables'
 import { translate } from '@/platform/translation'
@@ -104,9 +105,12 @@ beforeEach(() => {
   toasts.success.mockReset()
   handoff.draft = undefined
   handoff.startAt = undefined
+  localStorage.clear()
+  window.history.replaceState(null, '')
   identity.arrive?.(undefined)
 })
 afterEach(() => {
+  stopDraftSavers()
   vi.useRealTimers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
@@ -407,6 +411,56 @@ describe("the compose page's reminder", () => {
     expect(sheet).toMatch(/Reminder set for /)
     expect(sheet).toContain('Change to')
     expect(sheetRows()).toContain('Remove reminder')
+  })
+})
+
+describe('a draft the compose page cannot save', () => {
+  const writeWhileSavesFail = async (status: number, ms = 5_000) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    server.answer = (method) =>
+      method === 'update_draft_mail' ? reply({ exc_type: 'X' }, status) : reply({ message: [] })
+    handoff.draft = {
+      id: 'draft-1',
+      to: [{ email: 'dana@brightwave.example' }],
+      subject: 'Brief',
+      html_body: '<p>Looks good.</p>',
+      attachments: [],
+    }
+    await openComposePage()
+    const subject = document.querySelector<HTMLInputElement>('input[aria-label="Subject"]')!
+    subject.value = 'Brief, again'
+    subject.dispatchEvent(new Event('input'))
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+
+  it('says so beside the title', async () => {
+    await writeWhileSavesFail(502, 35_000)
+    expect(document.querySelector('header')?.textContent).toContain('Server down · On this device')
+  })
+
+  it('has the text back after a reload of the page, and saves it', async () => {
+    await writeWhileSavesFail(502)
+    stopDraftSavers()
+    apps.pop()?.unmount()
+    server.answer = () => reply({ message: { id: 'd1', status: 'Drafted' } })
+    server.asked = []
+    handoff.draft = undefined
+    await openComposePage()
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Subject"]')?.value).toBe(
+      'Brief, again',
+    )
+    await vi.waitFor(() => expect(server.asked).toContain('update_draft_mail'))
+  })
+
+  it('locks the text of one gone from Drafts until it is kept as a new draft', async () => {
+    await writeWhileSavesFail(404)
+    const isLocked = () =>
+      !!document.querySelector('input[aria-label="Subject"]')?.closest('[inert]')
+    expect(isLocked()).toBe(true)
+    expect(button('Keep as new draft')?.closest('[inert]')).toBeNull()
+    button('Keep as new draft')?.click()
+    await nextTick()
+    expect(isLocked()).toBe(false)
   })
 })
 

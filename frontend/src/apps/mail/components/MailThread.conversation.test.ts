@@ -66,7 +66,7 @@ vi.mock('@/apps/mail/components/ComposeMailEditor.vue', async () => {
             // SAFETY: MailThread passes showSent as an async function of no arguments.
             composers.set(props.mailDetails.name, props.showSent as () => Promise<void>)
         })
-        return () => h('div', { 'data-composer': '' })
+        return () => h('div', { 'data-composer': '' }, props.mailDetails?.html_body)
       },
     }),
   }
@@ -332,6 +332,21 @@ it('asks how to unsubscribe from a read message only once it is expanded', async
   actedOn.get('alice@example.com|m0')!.collapsed = false
   await settle()
   expect(asksAbout()).toEqual(['m0', 'm2'])
+})
+
+it('opens a draft only once its text is here, never blank', async () => {
+  let arrive = () => {}
+  server.holding = new Promise((resolve) => (arrive = resolve))
+  const draft = entry('reply', 1, { draft: 1, mailbox_ids: ['drafts'] })
+  await openConversation([entry('m0', 0), draft], ['m0'])
+  const composer = () => root.querySelector('[data-composer]')
+  expect(composer()).toBeNull()
+  expect(root.textContent).toContain('Loading draft')
+
+  arrive()
+  await settle()
+  expect(composer()?.textContent).toBe('<p>reply</p>')
+  server.holding = undefined
 })
 
 it('reads a clipped message whole when asked, and shows it in place', async () => {
