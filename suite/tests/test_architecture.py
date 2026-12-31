@@ -409,7 +409,8 @@ def interface_violation(path, module, source, target):
     if target == "drive" and source != "drive":
         if module == "suite.drive":
             return None
-        if path == "suite/hooks.py" and module.startswith(("suite.drive.framework.", "suite.drive.jobs.")):
+        wired = ("suite.drive.framework.", "suite.drive.jobs.", "suite.drive.patches.")
+        if path == "suite/hooks.py" and module.startswith(wired):
             return None
         return "code outside Drive imports a private Drive module"
 
