@@ -1,4 +1,4 @@
-"""Every savepoint on the HTTP, WebDAV, Build, and content-app surface.
+"""Every savepoint on the HTTP, WebDAV, patch, and content-app surface.
 
 A Drive workflow opens a savepoint and takes `FOR UPDATE` locks inside it, so
 any request that reaches one can be the InnoDB deadlock victim. InnoDB rolls
@@ -121,7 +121,7 @@ class TestNoBareSavepointRollbackOnTheSurface(UnitTestCase):
         for expected in (
             "suite/drive/http/routes.py",
             "suite/drive/webdav/structure.py",
-            "suite/drive/patches/build/ports.py",
+            "suite/drive/patches/webdav_property_index.py",
             "suite/writer/api/docs.py",
             "suite/slides/doctype/presentation/presentation.py",
         ):

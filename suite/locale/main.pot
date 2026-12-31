@@ -506,10 +506,6 @@ msgstr ""
 msgid "A drawing cannot contain more than {0} objects."
 msgstr ""
 
-#: suite/drive/patches/adopt_drawings.py:91
-msgid "A drawing disappeared during adoption. Keep the site in maintenance mode."
-msgstr ""
-
 #: suite/draw/doctype/drawing/drawing.py:138
 msgid "A drawing line has invalid geometry."
 msgstr ""
@@ -528,10 +524,6 @@ msgstr ""
 
 #: suite/draw/doctype/drawing/drawing.py:125
 msgid "A drawing object has invalid style or metadata."
-msgstr ""
-
-#: suite/drive/patches/adopt_drawings.py:134
-msgid "A drawing share has no unambiguous Drive node."
 msgstr ""
 
 #: suite/meet/doctype/meet_recording/meet_recording.py:254
@@ -590,10 +582,6 @@ msgstr ""
 
 #: frontend/src/apps/sheets/components/SheetEditor/AISettingsDialog.vue:47
 msgid "A key is currently configured."
-msgstr ""
-
-#: suite/drive/patches/adopt_drawings.py:151
-msgid "A legacy drawing grant names an unsupported user. Review it before adoption."
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/share/SharePicker.vue:188
@@ -2944,10 +2932,6 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/document/DocumentHeader.vue:14
 #, python-brace-format
 msgid "Back to {0}"
-msgstr ""
-
-#: suite/drive/patches/adopt_drawings.py:39
-msgid "Back up this site and record the backup path in draw_adoption_backup before adopting drawings."
 msgstr ""
 
 #. Label of the background (Data) field in DocType 'Slide'
@@ -8219,21 +8203,6 @@ msgstr ""
 msgid "Drawing tools"
 msgstr ""
 
-#: suite/drive/patches/adopt_drawings.py:108
-#, python-brace-format
-msgid "Drawing {0} collides with an existing Drive identity."
-msgstr ""
-
-#: suite/drive/patches/adopt_drawings.py:103
-#, python-brace-format
-msgid "Drawing {0} has an inconsistent Drive identity."
-msgstr ""
-
-#: suite/drive/patches/adopt_drawings.py:111
-#, python-brace-format
-msgid "Drawing {0} has no valid owner for adoption."
-msgstr ""
-
 #. Description of the 'Site-wide' (Check) field in DocType 'External Calendar'
 #: suite/calendar/doctype/external_calendar/external_calendar.json:31
 msgid "Drawn for every user of this site, whatever is assigned."
@@ -8402,7 +8371,7 @@ msgstr ""
 
 #: suite/drive/framework.py:240
 #, python-brace-format
-msgid "Drive cannot govern {0}: {1} rows have no {2}. Run the Drive Build migration first."
+msgid "Drive cannot govern {0}: {1} rows have no {2}."
 msgstr ""
 
 #: suite/drive/doctype/drive_comment_thread/drive_comment_thread.py:9

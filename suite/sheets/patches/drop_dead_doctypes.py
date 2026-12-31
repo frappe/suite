@@ -4,14 +4,13 @@
 the old save path. This patch deletes their DocType records, any `DocShare`
 rows on them, and their tables.
 
-Drive's migration (`suite.drive.patches.build`) is the last reader: it takes
+Drive's migration (`suite.drive.patches.build`, since removed) was the last reader: it took
 the fallback author and time of a sheet comment with no stamp from
-`Sheet Op Log`, and drops the shares on the op log and the collaborative state.
-`suite/patches.txt` runs this patch after `suite.drive.patches.cleanup`, so a
-plain `migrate` has run Build before it gets here. With `--skip-failing` a
-failed Build or Cleanup is logged as skipped and the migrate goes on, so the
-patch refuses until the Patch Log holds both as run, not skipped. A refused
-patch is logged as skipped too and tried again on the next `migrate`.
+`Sheet Op Log`, and dropped the shares on the op log and the collaborative state.
+`suite.drive.patches.require_v0_1_0` keeps a site that has not finished it from
+upgrading, and this patch still refuses until the Patch Log holds both as run,
+not skipped. A refused patch is logged as skipped and tried again on the next
+`migrate`.
 """
 
 import frappe

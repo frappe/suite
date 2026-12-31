@@ -55,8 +55,7 @@ MAX_PUSHED_PREVIEW_PIXELS = 25_000_000
 SWEEP_BATCH = 500
 SWEEP_CURSOR_KEY = "drive:preview-sweep-cursor"
 BACKFILL_CURSOR_KEY = "drive:preview-backfill-cursor"
-BACKFILL_JOB_ID = "drive-preview-backfill"
-BACKFILL_TIMEOUT_SECONDS = 6 * 60 * 60
+
 
 IMAGE_MIMES = frozenset(
     {
@@ -285,23 +284,6 @@ def sweep_missing() -> dict:
         "cursor": rows[-1].name if rows else None,
         "wrapped": wrapped,
     }
-
-
-def enqueue_backfill() -> None:
-    """Queue one preview backfill on the long queue, after the caller commits.
-
-    Cleanup calls this once at the end of the migration, so `bench migrate`
-    does not wait for thousands of renders. The fixed job id means a second
-    call while a backfill is queued or running adds nothing.
-    """
-    frappe.enqueue(
-        "suite.drive._core.previews.backfill_missing",
-        queue="long",
-        timeout=BACKFILL_TIMEOUT_SECONDS,
-        job_id=BACKFILL_JOB_ID,
-        deduplicate=True,
-        enqueue_after_commit=True,
-    )
 
 
 def backfill_missing() -> dict:

@@ -1,14 +1,15 @@
-import itertools
 import json
 import pathlib
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.utils import get_datetime, get_system_timezone
+from frappe.utils import get_system_timezone
 
 from suite import drive
 from suite.api import people
@@ -37,7 +38,6 @@ from suite.drive._core.roots import create_root
 from suite.drive._core.versions import list_versions
 from suite.drive.framework import principals_for
 from suite.drive.http import routes
-from suite.drive.patches.build.content_mapping import InvalidLegacyContent, epoch_millis
 from suite.drive.tests.fixtures import ensure_rootless_user
 from suite.tests.utils import ensure_user, stub_db
 
@@ -390,7 +390,7 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual(listed[1]["comments"], [earlier, later])
 
     def test_installing_writes_old_threads_under_the_owner_at_their_own_times(self):
-        zone = get_system_timezone()
+        zone = ZoneInfo(get_system_timezone())
         times = (1_690_000_000_000, 1_690_000_000_123.5, 1_690_000_100_000)
         frappe.db.set_value("Drive Node", self.document.name, "owner", OWNER)
         new_threads = [
@@ -414,7 +414,7 @@ class TestCommentWorkflows(IntegrationTestCase):
 
         fields = ["anchor", "owner", "modified_by", "creation", "modified", "resolved", "client_id"]
         rows = [frappe.db.get_value("Drive Comment Thread", name, fields, as_dict=True) for name in installed]
-        stamp = [get_datetime(epoch_millis(time, zone)) for time in times]
+        stamp = [datetime.fromtimestamp(time / 1000, zone).replace(tzinfo=None) for time in times]
         self.assertEqual(
             [tuple(row.values()) for row in rows],
             [
@@ -1377,20 +1377,22 @@ class TestMigratedCommentOrdering(UnitTestCase):
 
 
 class TestSiteTime(UnitTestCase):
-    """`install_threads` stamps an old comment as Build stamps a migrated one."""
+    """`install_threads` stamps an old comment at the site's local time."""
 
-    def test_a_time_reads_as_builds_epoch_millis_reads_it(self):
-        spring = 1_678_604_400_000
-        values = (0, 1_690_000_000_123, 1_690_000_000_123.5, 0.4, spring - 1, spring, spring + 1)
-        for zone, value in itertools.product(("UTC", "Asia/Kolkata", "America/New_York"), values):
+    def test_a_time_reads_as_the_sites_wall_clock(self):
+        for value, zone, expected in (
+            (0, "UTC", "1970-01-01 00:00:00.000000"),
+            (1_690_000_000_123, "Asia/Kolkata", "2023-07-22 09:56:40.123000"),
+            (1_690_000_000_123.5, "UTC", "2023-07-22 04:26:40.123500"),
+            (0.4, "America/New_York", "1969-12-31 19:00:00.000400"),
+            (1_678_604_399_999, "America/New_York", "2023-03-12 01:59:59.999000"),
+            (1_678_604_400_000, "America/New_York", "2023-03-12 03:00:00.000000"),
+        ):
             with self.subTest(zone=zone, value=value):
-                self.assertEqual(site_time(value, zone), epoch_millis(value, zone))
+                self.assertEqual(site_time(value, zone), expected)
 
-    def test_a_time_build_cannot_read_is_refused(self):
+    def test_a_time_that_is_not_epoch_milliseconds_is_refused(self):
         for value in (True, "0", None, 1e20, -1e20, float("nan"), float("inf")):
-            with self.subTest(value=value), self.assertRaises(InvalidLegacyContent):
-                epoch_millis(value, "UTC")
-
             with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
                 site_time(value, "UTC")
 

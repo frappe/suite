@@ -434,7 +434,7 @@ def insert_old_comment(thread: Document, owner: str, comment: dict, stamp: str, 
 
 
 def site_time(value: object, timezone: str) -> str:
-    """Answer one UTC epoch-millisecond time as a naive site datetime, as Build's `epoch_millis` does."""
+    """Answer one UTC epoch-millisecond time as a naive site datetime."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise frappe.ValidationError(_("An old Drive comment time must be epoch milliseconds"))
 

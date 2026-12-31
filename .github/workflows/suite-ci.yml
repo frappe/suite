@@ -392,20 +392,6 @@ jobs:
               pilot frappe --site tail_site execute suite.tests.ci_smoke.enqueue_worker_smoke
               timeout 60 bash -c 'until [ -f /home/runner/pilot/benches/frappe-bench/sites/tail_site/private/suite-ci-worker-ready ]; do sleep 1; done'
 
-              mkdir -p "$GITHUB_WORKSPACE/test-results/drive-migration"
-              jq '. + {allow_tests: true, storage_v2: 1, drive_migration_rehearsal: 1}' \
-                sites/rehearsal_site/site_config.json > "$RUNNER_TEMP/rehearsal_site_config.json"
-              mv "$RUNNER_TEMP/rehearsal_site_config.json" sites/rehearsal_site/site_config.json
-              mig_status=0
-              pilot frappe --site rehearsal_site run-tests --module suite.drive.tests.test_migration --junit-xml-output "$GITHUB_WORKSPACE/test-results/drive-migration/junit-fragments.xml" || mig_status=$?
-              python "$GITHUB_WORKSPACE/.github/scripts/merge_junit.py" \
-                "$GITHUB_WORKSPACE/test-results/drive-migration/junit-fragments.xml" \
-                "$GITHUB_WORKSPACE/test-results/drive-migration/junit.xml"
-              rm -f "$GITHUB_WORKSPACE/test-results/drive-migration/junit-fragments.xml"
-              if [[ "$mig_status" -ne 0 ]]; then
-                exit "$mig_status"
-              fi
-
               PATH="/tmp/node22/bin:$PATH" bash -c 'test "$(node --version)" = v22.13.0 && pilot frappe --site tail_site run-tests --module suite.writer.content.tests.test_converter'
 
       - name: Save backend test timings
@@ -415,15 +401,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/suite-test-timings.json
           key: be-timings-v1-${{ env.DB_ENGINE }}-${{ github.run_id }}
-
-      - name: Upload Drive Migration Evidence
-        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: suite-drive-migration-evidence
-          path: test-results/drive-migration/
-          if-no-files-found: warn
-          retention-days: 30
 
       - name: Collect Pilot Logs
         if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.start-pilot.outcome == 'success' }}
@@ -437,9 +414,7 @@ jobs:
             uses: actions/upload-artifact@v7
             with:
               name: suite-backend-evidence
-              path: |
-                test-results/
-                !test-results/drive-migration/
+              path: test-results/
               retention-days: 30
 
           - name: Upload SQLite test results

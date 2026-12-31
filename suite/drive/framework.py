@@ -305,11 +305,7 @@ def _refuse_unlinked(doctype: str, field: str) -> None:
     unlinked = frappe.db.count(doctype, {field: ["is", "not set"]})
     if not unlinked:
         return
-    raise DriveConflict(
-        _("Drive cannot govern {0}: {1} rows have no {2}. Run the Drive Build migration first.").format(
-            doctype, unlinked, field
-        )
-    )
+    raise DriveConflict(_("Drive cannot govern {0}: {1} rows have no {2}.").format(doctype, unlinked, field))
 
 
 def refuse_governed_share(doc, method=None) -> None:

@@ -48,25 +48,23 @@ fi
 jq '. + {root_login: "root", root_password: "root"}' sites/common_site_config.json > "$RUNNER_TEMP/common_site_config.json"
 mv "$RUNNER_TEMP/common_site_config.json" sites/common_site_config.json
 
-for index in rehearsal tail; do
-  (
-    site="${index}_site"
-    database="suitetest$index"
-    mariadb "${client[@]}" <<SQL
+(
+  site=tail_site
+  database=suitetesttail
+  mariadb "${client[@]}" <<SQL
 DROP DATABASE IF EXISTS \`$database\`;
 CREATE DATABASE \`$database\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$database'@'%' IDENTIFIED BY 'suite-ci';
 ALTER USER '$database'@'%' IDENTIFIED BY 'suite-ci';
 GRANT ALL ON \`$database\`.* TO '$database'@'%';
 SQL
-    mariadb "${client[@]}" "$database" < "$snapshot"
-    rm -rf "sites/$site"
-    cp -a "$template" "sites/$site"
-    jq --arg db "$database" '. + {db_name: $db, db_user: $db, db_password: "suite-ci"}' \
-      "$template/site_config.json" > "sites/$site/site_config.json"
-  ) &
-  pids+=("$!")
-done
+  mariadb "${client[@]}" "$database" < "$snapshot"
+  rm -rf "sites/$site"
+  cp -a "$template" "sites/$site"
+  jq --arg db "$database" '. + {db_name: $db, db_user: $db, db_password: "suite-ci"}' \
+    "$template/site_config.json" > "sites/$site/site_config.json"
+) &
+pids+=("$!")
 
 status=0
 for pid in "${pids[@]}"; do

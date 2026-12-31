@@ -2,6 +2,7 @@ import base64
 import contextlib
 import dataclasses
 import functools
+import hashlib
 import io
 import json
 import os
@@ -18,7 +19,7 @@ import frappe
 import pycrdt
 from bs4 import BeautifulSoup
 from frappe.tests.test_api import make_request
-from frappe.utils import CallbackManager, get_datetime, get_system_timezone, get_test_client
+from frappe.utils import CallbackManager, get_system_timezone, get_test_client
 from frappe.utils.background_jobs import create_job_id, get_redis_conn
 from frappe.utils.logging import connection_for
 from rq.job import Job, JobStatus
@@ -48,7 +49,6 @@ from suite.drive._core.principals import Principals
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.versions import read_version, restore_version
 from suite.drive.framework import begin_drive_write
-from suite.drive.patches.build.content_mapping import derived_name, epoch_millis
 from suite.suite_core import storage
 from suite.tests.utils import session_for
 from suite.writer import content as writer_content
@@ -77,7 +77,8 @@ def old_comments(*comments: tuple[str, str, list[str]]) -> str:
 
 
 def renamed(node: str, source_id: str) -> str:
-    return derived_name("drive-comment-rename/1", node, source_id)
+    source = f'["drive-comment-rename/1","{node}","{source_id}"]'
+    return hashlib.sha256(source.encode()).hexdigest()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -409,7 +410,7 @@ class TestConversion(DriveCallbackCase):
         self.assertEqual(json.loads(thread.anchor)["q"], "old")
         fields = ["content", "author_name", "creation"]
         [comment] = frappe.get_all("Drive Comment", {"thread": thread.name}, fields)
-        stamp = get_datetime(epoch_millis(TIME, get_system_timezone()))
+        stamp = datetime.fromtimestamp(TIME / 1000, ZoneInfo(get_system_timezone())).replace(tzinfo=None)
         self.assertEqual((comment.content, comment.author_name, comment.creation), ("Old note", "Ann", stamp))
         self.assertEqual(frappe.db.count("Drive Notification"), notifications)
         self.assertEqual(frappe.db.count("Drive Node Version", {"node": node, "kind": "milestone"}), 1)

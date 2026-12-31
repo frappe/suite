@@ -309,22 +309,6 @@ class TestPreviewContract(UnitTestCase):
             node="node",
         )
 
-    @patch("suite.drive._core.previews.frappe.enqueue")
-    def test_the_backfill_is_one_post_commit_long_job(self, enqueue):
-        from suite.drive._core.previews import enqueue_backfill
-
-        enqueue_backfill()
-
-        enqueue.assert_called_once()
-        self.assertEqual(enqueue.call_args.args, ("suite.drive._core.previews.backfill_missing",))
-        kwargs = enqueue.call_args.kwargs
-        self.assertEqual(kwargs["queue"], "long")
-        self.assertTrue(kwargs["enqueue_after_commit"])
-        self.assertTrue(kwargs["deduplicate"])
-        self.assertTrue(kwargs["job_id"])
-        self.assertGreaterEqual(kwargs["timeout"], 60 * 60)
-        self.assertIs(frappe.get_attr(enqueue.call_args.args[0]), backfill_missing)
-
     @patch("suite.drive._core.previews.frappe.log_error")
     @patch("suite.drive._core.previews.frappe.enqueue")
     def test_a_refused_queue_is_logged_and_not_raised(self, enqueue, log_error):

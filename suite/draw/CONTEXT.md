@@ -13,21 +13,11 @@ lifecycle, and versions after adoption.
 
 ## Adoption status
 
-This branch registers `SPEC` and applies Drive's point and list permission hooks
-to Drawing. `suite.drive.patches.adopt_drawings` runs between Drive Build and
-Cleanup. It binds existing drawings before registry validation. The current
-development site has not run these changes.
-
-The migration preserves drawing names, bodies, owners, timestamps, and legacy
-titles. The new node has the same name as the Drawing. It lives in the owner's
-personal root. Duplicate sibling titles use Drive's numbered suffixes. Invalid
-owners, conflicting identities, and ambiguous shares stop adoption. They do not
-cause drawings to be skipped or deleted.
-
-Existing System Managers receive Manage grants on the legacy drawings they could
-previously administer. These grants capture access at migration time. Later role
-changes do not remove or add those grants. New drawings follow Drive's normal
-grant rules. No user is promoted to Suite Admin.
+Drawing registers `SPEC` and uses Drive's point and list permission hooks.
+Drawings made before Drive governed them were bound to nodes by a migration that
+shipped in Suite v0.1.0 and has since been removed. Each kept its name, body,
+owner and timestamps, and its node has the same name as the Drawing. System
+Managers of that time hold Manage grants on them.
 
 Sharing is Drive's: a drawing can be shared with people, with a link, or with
 anyone (Drive's public links, when Suite Settings allows them). A guest who
@@ -38,21 +28,8 @@ preview (`suite/www/suite.py`, `case "Drawing"`) shows the title and the Draw
 icon. Drawing's baseline permissions remain for authenticated users, narrowed
 by Drive's grants.
 
-Existing DocShares become Drive grants. Their full rows are journaled under the
-site's private directory before removal. Adoption does not commit. A failure
-rolls the patch back, and completed links are verified rather than recreated on
-a rerun. The legacy title column remains, frozen by `legacy_fields`. New titles
-belong to Drive alone. Frappe's body change tracking is disabled in favor of
-Drive versions.
-
-Adoption belongs to the Drive migration package. Draw does not import private
-Drive modules, and the runtime Drive facade does not gain a migration operation.
-
-Before migrating a site with existing drawings, take a database and file backup.
-Record its path in the `draw_adoption_backup` site config value. Suite's separate
-Drive Cleanup backup requirement still applies. Keep the site in maintenance
-mode during the upgrade. A fresh site with no drawings or shares needs no Draw
-adoption backup marker.
+The legacy title column remains, frozen by `legacy_fields`. New titles belong to
+Drive alone. Frappe's body change tracking is disabled in favor of Drive versions.
 
 ## Content and lifecycle
 
@@ -115,8 +92,7 @@ so. A refused drawing stays read only.
 
 Pictures are Drive files below the drawing. An image shape's `src` names the
 file's node, and the editor shows it through the session's signed media URL.
-After Drive adoption binds each drawing to its node, and before any drawing
-converts, migrate moves each embedded data URL into such a file
+Before any drawing converts, migrate moves each embedded data URL into such a file
 (`patches/store_pictures_in_drive.py`). A drawing that patch could not move,
 or one in the trash, keeps its data URLs, and converts only if they fit.
 
@@ -143,19 +119,18 @@ writing and keeps what was not sent.
 
 Use two ordinary users and an isolated Suite site with a recorded backup.
 
-1. Adopt an existing drawing. Verify its name, title, owner, and scene survive.
-2. Create a drawing through Files. Reload it and compare its scene.
-3. Copy the drawing. Verify the copy has its own identity and the same artwork.
-4. Save a version, edit, and restore it. Verify only the scene changes.
-5. Grant the second user Read. Verify reads succeed and body writes fail.
-6. Grant Edit, then revoke it. Verify subsequent writes fail without data loss.
-7. Attempt node reassignment and generic document deletion. Verify both fail.
-8. Trash and restore through Files. Verify the scene survives. Purge only a
+1. Create a drawing through Files. Reload it and compare its scene.
+2. Copy the drawing. Verify the copy has its own identity and the same artwork.
+3. Save a version, edit, and restore it. Verify only the scene changes.
+4. Grant the second user Read. Verify reads succeed and body writes fail.
+5. Grant Edit, then revoke it. Verify subsequent writes fail without data loss.
+6. Attempt node reassignment and generic document deletion. Verify both fail.
+7. Trash and restore through Files. Verify the scene survives. Purge only a
    disposable drawing and verify its body has no Deleted Document copy.
-9. Open one drawing as both users. Draw, move and delete in both tabs. Verify
+8. Open one drawing as both users. Draw, move and delete in both tabs. Verify
    each tab shows the other's shapes, pointer and selection, and that undo takes
    back only that tab's own change.
-10. Open an old drawing with an embedded picture before migrating. After
+9. Open an old drawing with an embedded picture before migrating. After
     migrating, verify the picture shows and is a file below the drawing.
 
 These journeys have not run. The current development Bench still serves the

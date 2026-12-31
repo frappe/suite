@@ -1,17 +1,11 @@
 # Patches consolidated in Phase 3 (grouped by source app, preserving order).
 
 [pre_model_sync]
+# Drive's own migration was removed after v0.1.0: refuse a site that never ran it, before anything changes.
+suite.drive.patches.require_v0_1_0
 # --- meet ---
 suite.meet.patches.rename_sae_meeting_to_meet_room
 suite.meet.patches.rename_sae_settings_to_meet_settings
-# --- drive ---
-# Only sites that have run `drop_team_doctypes #2` below are supported. Every
-# older Drive patch was deleted; Build refuses a site whose Patch Log stops
-# before it (`suite.drive.patches.build.gate.UPGRADE_FLOOR_PATCH`).
-# §3.9 and §14.6: `Drive Entity Log` is `Drive Recent` under its real name.
-# Must precede model sync: sync applies the new columns and then adds
-# `UNIQUE recent_user_node`, and both need the rename to have happened.
-suite.drive.patches.rename_entity_log_to_recent
 # --- mail ---
 # --- writer ---
 suite.writer.patches.remove_frappe_writer_module
@@ -39,13 +33,8 @@ suite.slides.doctype.presentation.patches.move_slide_thumbnail_to_presentation
 suite.slides.doctype.presentation.patches.cleanup_unused_thumbnail_files
 suite.slides.doctype.presentation.patches.clear_missing_presentation_thumbnails
 suite.slides.doctype.presentation.patches.set_default_theme
-# T3-21: media uploaded as Files after Build. It only reads decks already linked to nodes;
-# on a site Build has not reached, none are, and Build converts their media itself.
+# T3-21: media uploaded as Files after Drive's migration. It only reads decks already linked to nodes.
 suite.slides.patches.move_file_media_to_drive
-# --- drive (legacy tree, before Build) ---
-# Build walks the legacy `File` tree by `folder`, which core leaves unindexed.
-suite.drive.patches.index_file_folder
-suite.drive.patches.drop_team_doctypes #2
 # --- meet ---
 suite.meet.patches.migrate_meeting_fields_to_table_multiselect
 suite.meet.patches.switch_meet_user_to_suite_user
@@ -140,29 +129,14 @@ suite.suite_core.patches.rename_suite_cloud_credentials
 suite.suite_core.patches.drop_notification_email_account
 suite.drive.patches.webdav_property_index
 # §9.2 redefined `preview_size` from a megabyte cutoff to pixels; resets any
-# value outside the pixel range to 512, idempotent, ahead of Build so its
-# report reads the corrected value. The date suffix reruns it on sites where
-# the first version only translated the value 100.
+# value outside the pixel range to 512, idempotent. The date suffix reruns it on
+# sites where the first version only translated the value 100.
 suite.drive.patches.migrate_preview_size_unit #2026-10-06
-# --- drive (the Drive migration, spec §14) ---
-# Last in the file, in this order. Build reads the legacy Drive tables after
-# every patch above has finished reshaping them and writes only new rows.
-# Draw adoption links the app's existing bodies and converts its shares.
-# Cleanup then drops the legacy Drive tables, columns and files in the same
-# `bench migrate`: model sync never drops a column and orphan doctypes are
-# removed only after the patches, so everything Build read is still there
-# when Cleanup starts. Cleanup refuses until the operator has recorded the
-# backup taken before this migrate (`drive_cleanup_backup` in site config);
-# restoring that backup is the only rollback (§14.11).
-suite.drive.patches.build
-suite.drive.patches.adopt_drawings
-suite.drive.patches.cleanup
-# Draw: pictures a scene embeds become Drive files, once adoption has bound each
-# drawing to its node, and before any drawing converts.
+# Draw: pictures a scene embeds become Drive files, before any drawing converts.
 suite.draw.patches.store_pictures_in_drive
 # Draw: the same move again, for drawings the first run skipped or could not move.
 suite.draw.patches.store_remaining_pictures
-# The old Sheets tables go once Build has read them; refused, and tried again, until it has.
+# The old Sheets tables go: Drive's migration was the last to read them.
 suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
 suite.drive.patches.grant_admin_creators_edit

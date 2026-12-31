@@ -11,7 +11,7 @@ LEFT JOIN `tabDrive Node` p ON p.name = n.parent_node
 WHERE n.owner IN %(admins)s
   AND n.kind <> 'root'
   AND n.parent_node IS NOT NULL
-  -- Media under a presentation takes its rights from it: the rule of `build.grants.is_presentation_media`
+  -- Media under a presentation takes its rights from it
   AND COALESCE(p.content_doctype, '') <> 'Presentation'
   AND NOT EXISTS (
     SELECT 1 FROM `tabDrive Grant` g WHERE g.node = n.name AND g.principal = n.owner

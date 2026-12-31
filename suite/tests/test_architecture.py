@@ -161,7 +161,6 @@ BASELINE_DEBT = {
         (
             "suite/writer/content/tests/test_conversion.py|drive-table-write|Drive Comment",
             "suite/writer/content/tests/test_conversion.py|drive-table-write|Drive Comment Thread",
-            "suite/writer/content/tests/test_conversion.py|import|suite.drive.patches.build.content_mapping",
         ),
     ),
     **_debt(

@@ -81,4 +81,4 @@ if [[ "$DB_ENGINE" == mariadb ]]; then
   mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci'; SET GLOBAL innodb_snapshot_isolation = OFF; SET GLOBAL innodb_flush_log_at_trx_commit = 0; SET GLOBAL sync_binlog = 0; SET GLOBAL innodb_buffer_pool_size = 536870912; SET GLOBAL table_open_cache = 4000; SET GLOBAL innodb_adaptive_hash_index = OFF; SET GLOBAL innodb_stats_on_metadata = OFF"
 fi
 
-rm -rf "$bench_dir/logs"/* "$bench_dir/sites/test_site"* "$bench_dir/sites/rehearsal_site" "$bench_dir/sites/tail_site"
+rm -rf "$bench_dir/logs"/* "$bench_dir/sites/test_site"* "$bench_dir/sites/tail_site"
