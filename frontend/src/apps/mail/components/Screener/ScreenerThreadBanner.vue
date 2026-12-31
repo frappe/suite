@@ -37,7 +37,7 @@
       >
         <Button
           variant="ghost"
-          class="!text-sm max-sm:flex-1 max-sm:border max-sm:border-outline-gray-2"
+          class="!text-sm max-sm:flex-1 max-sm:bg-surface-gray-2 max-sm:active:bg-surface-gray-4"
           :class="PHONE_ACTION"
           :label="__('No')"
           @click="emit('deny')"
@@ -45,7 +45,7 @@
         <div class="flex items-center max-sm:min-w-0 max-sm:flex-1">
           <Button
             variant="ghost"
-            class="!text-sm max-sm:flex-1 max-sm:border max-sm:border-outline-gray-2"
+            class="!text-sm max-sm:flex-1 max-sm:bg-surface-gray-2 max-sm:active:bg-surface-gray-4"
             :class="PHONE_ACTION"
             :label="__('Yes')"
             @click="emit('allow')"
