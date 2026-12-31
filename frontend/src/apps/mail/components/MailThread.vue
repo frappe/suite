@@ -1555,7 +1555,7 @@ const {
     !screenedSenders.value.some(
       (sender) => sender.email.toLowerCase() === (mail.from_email || '').toLowerCase(),
     ),
-  openLink,
+  (mail, url) => openLink(mail, url, { unsubscribing: true }),
 )
 
 const screener = useScreener()

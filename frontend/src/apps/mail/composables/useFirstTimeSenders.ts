@@ -37,18 +37,23 @@ export function useFirstTimeSenders(
     marked.value.has(keyOf(mail.id)) && !mail.dsn_blob_id && !isFromTrustedDomain(mail.from_email)
 
   const agreed = new Set<string>()
-  const openLink = async (mail: Mail, url: string) => {
+  const askToOpen = (host: string, unsubscribing: boolean) =>
+    confirm({
+      title: unsubscribing ? __('Unsubscribe on {0}?', [host]) : __('Open {0}?', [host]),
+      message: unsubscribing
+        ? __(
+            'You’ll need to finish on their site. This sender is new to you, so only continue if you trust it.',
+          )
+        : __('This sender is new to you. Only continue if you trust this site.'),
+      confirmLabel: unsubscribing ? __('Open site') : __('Open anyway'),
+      caution: true,
+    })
+  const openLink = async (mail: Mail, url: string, { unsubscribing = false } = {}) => {
     if (!isFirstTime(mail)) return void openInNewTab(url)
     const { host } = new URL(url)
     const agreement = `${mail.from_email.toLowerCase()} ${host}`
     if (!agreed.has(agreement)) {
-      const goAhead = await confirm({
-        title: __('Open {0}?', [host]),
-        message: __('This sender is new to you. Only continue if you trust this site.'),
-        confirmLabel: __('Open anyway'),
-        caution: true,
-      })
-      if (!goAhead) return
+      if (!(await askToOpen(host, unsubscribing))) return
       agreed.add(agreement)
     }
     openInNewTab(url)

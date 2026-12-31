@@ -30,10 +30,10 @@
           </div>
         </div>
       </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <Button variant="ghost" :label="__('No')" @click="emit('deny')" />
+      <div class="-mr-1 flex shrink-0 items-center gap-0.5">
+        <Button variant="ghost" class="!text-sm" :label="__('No')" @click="emit('deny')" />
         <div class="flex items-center">
-          <Button variant="ghost" :label="__('Yes')" @click="emit('allow')" />
+          <Button variant="ghost" class="!text-sm" :label="__('Yes')" @click="emit('allow')" />
           <Dropdown v-if="moreAnswers.length" :options="moreAnswers" align="end">
             <Button variant="ghost" class="!px-1.5" :aria-label="__('More ways to say yes')">
               <template #icon

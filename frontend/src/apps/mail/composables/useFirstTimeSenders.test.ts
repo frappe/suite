@@ -61,8 +61,9 @@ it('opens a link of a first-time sender only once they say so, and asks once a s
   ])
   expect(confirm).toHaveBeenCalledTimes(2)
 
-  await openLink(stranger, 'https://elsewhere.example/')
+  await openLink(stranger, 'https://elsewhere.example/', { unsubscribing: true })
   expect(confirm).toHaveBeenCalledTimes(3)
+  expect(confirm.mock.calls[2][0].title).toContain('Unsubscribe on elsewhere.example?')
 })
 
 it('opens a link of a sender you know, or in a bounce, without asking', async () => {
