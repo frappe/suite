@@ -15,7 +15,7 @@ implementation effort can execute from the documents alone.
 
 Status: complete on 2026-09-05. Every ticket is closed. The destination
 documents are [`drive-layer-spec.md`](drive-layer-spec.md) and
-[`drive-layer-plan.md`](drive-layer-plan.md). The repository architecture
+`drive-layer-plan.md` (in git history at `b1c0407c2`). The repository architecture
 charter is [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md). Not yet specified
 holds two conditional items only.
 
@@ -27,7 +27,7 @@ and Node-only grant/activity targets.
 
 
 - The file-layer decision record is local:
-  [`references/drive-file-layer-designs.md`](references/drive-file-layer-designs.md).
+  `references/drive-file-layer-designs.md` (in git history at `b1c0407c2`).
   The engine: new Drive
   Node doctype with `path` column; `Drive Grant` is the only permission
   table, read batched, highest-wins in Python (ADR 0003); deny = role 0; per-token
@@ -180,7 +180,7 @@ and Node-only grant/activity targets.
 - Draft the spec — the destination:
   [`drive-layer-spec.md`](drive-layer-spec.md) (fourteen sections, every
   schema, query, route, and number) and
-  [`drive-layer-plan.md`](drive-layer-plan.md) (file ownership, an architecture
+  `drive-layer-plan.md` (in git history at `b1c0407c2`) (file ownership, an architecture
   gate, and nine numbered stages); agents wrote and audited both. Thirteen
   spec picks and one new framework ask (upload gates for Drive and guests)
   are listed on the ticket for review.

@@ -5,7 +5,7 @@
 | Status | Decisions accepted; implementation and measurement pending |
 | Date | 2026-09-05 |
 | Source map | [`MAP.md`](MAP.md) |
-| Companion plan | [`drive-layer-plan.md`](drive-layer-plan.md) (file ownership and build order) |
+| Companion plan | `drive-layer-plan.md` (in git history at `b1c0407c2`) (file ownership and build order) |
 | Architecture | [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md) (module placement and dependency rules) |
 
 Implementation-ready spec for the Drive layer of the `suite` app. Every
@@ -19,7 +19,7 @@ It supersedes conflicting proposals in the original decision tickets and
 reference explainers. Required measurements remain implementation work.
 
 Citation `[design]` refers to the repository-local
-[`references/drive-file-layer-designs.md`](references/drive-file-layer-designs.md).
+`references/drive-file-layer-designs.md` (in git history at `b1c0407c2`).
 The framework storage assumptions are preserved in
 [`references/frappe-file-storage-v2-spec.md`](references/frappe-file-storage-v2-spec.md).
 
