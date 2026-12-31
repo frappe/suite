@@ -29,7 +29,7 @@ class Signature(TypedDict):
     signature: str
 
 
-class AutomationRules(TypedDict):
+class AutomationRulesInput(TypedDict):
     emails_from: str
     subject_contains: str
     match_if: Literal["any", "all"]
@@ -43,7 +43,7 @@ class CreateMailbox(AccountInput):
     icon: NotRequired[str | None]
     color: NotRequired[str | None]
     disable_push_notification: NotRequired[bool]
-    automation_rules: NotRequired[AutomationRules | None]
+    automation_rules: NotRequired[AutomationRulesInput | None]
 
 
 class UpdateMailbox(CreateMailbox):

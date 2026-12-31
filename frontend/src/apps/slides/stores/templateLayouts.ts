@@ -2,7 +2,7 @@ import { reactive, toRaw } from 'vue'
 import type * as Y from 'yjs'
 
 import { api, client } from '@/api'
-import type { GetTemplatesOutputTemplate } from '@/apps/slides/client/generated'
+import type { Template } from '@/apps/slides/client/generated'
 import { drawnSlides } from '@/apps/slides/collab/drawnDeck'
 import { templateList } from '@/apps/slides/stores/presentation'
 
@@ -18,7 +18,7 @@ export function firstLayout<Layout>(template: { title: string; layouts: Layout[]
 type ReadSaved = (nodeId: string) => Promise<Y.Doc | null>
 
 let readSaved: ReadSaved | null = null
-const drawings = new WeakMap<GetTemplatesOutputTemplate, Promise<void>>()
+const drawings = new WeakMap<Template, Promise<void>>()
 
 const MEDIA_FRESH_MS = 10 * 60_000
 const picturedNodes = new Set<string>()
@@ -63,7 +63,7 @@ function readMedia(node: string) {
     })
 }
 
-function drawOnce(template: GetTemplatesOutputTemplate) {
+function drawOnce(template: Template) {
   const read = readSaved
   if (!read) {
     return

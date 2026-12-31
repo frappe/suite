@@ -1,409 +1,197 @@
 {
   "owner": "slides",
   "prefix": "/api/suite/slides/",
+  "$defs": {
+    "AccessShape": {
+      "properties": {
+        "role": {"type": "integer"},
+        "via_link": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "own_role": {"type": "integer"},
+        "source_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "source_principal": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "can_manage": {"type": "boolean"}
+      },
+      "type": "object"
+    },
+    "AudienceShape": {
+      "properties": {
+        "kind": {"enum": ["public", "organization", "link", "people"], "type": "string"},
+        "people": {"type": "integer"}
+      },
+      "required": ["kind", "people"],
+      "type": "object"
+    },
+    "BreadcrumbShape": {
+      "properties": {
+        "name": {"type": "string"},
+        "title": {"type": "string"},
+        "kind": {"type": "string"},
+        "role": {"type": "integer"}
+      },
+      "required": ["name", "title", "kind", "role"],
+      "type": "object"
+    },
+    "Person": {
+      "properties": {
+        "id": {"type": "string"},
+        "full_name": {"type": "string"},
+        "user_image": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "email": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "is_guest": {"type": "boolean"}
+      },
+      "required": ["id", "full_name", "user_image", "email", "is_guest"],
+      "type": "object"
+    },
+    "PreviewShape": {
+      "properties": {"url": {"type": "string"}, "expires": {"type": "integer"}},
+      "required": ["url", "expires"],
+      "type": "object"
+    },
+    "ConversionStatus": {
+      "properties": {
+        "state": {"type": "string"},
+        "reason": {"type": "string"},
+        "rooms": {"$ref": "#/$defs/Rooms"}
+      },
+      "required": ["state"],
+      "type": "object"
+    },
+    "ReferenceAnswer": {
+      "properties": {
+        "reference": {"type": "string"},
+        "index": {"type": "integer"},
+        "presentation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "readable": {"type": "boolean"},
+        "composite": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+        "slides": {"anyOf": [{"items": {"$ref": "#/$defs/Slide"}, "type": "array"}, {"type": "null"}]}
+      },
+      "required": ["reference", "index", "presentation", "node", "readable", "composite", "slides"],
+      "type": "object"
+    },
+    "Rooms": {
+      "properties": {
+        "epoch": {"type": "integer"},
+        "keys": {"items": {"type": "string"}, "type": "array"},
+        "epoch_seconds": {"type": "integer"},
+        "server_time": {"type": "number"}
+      },
+      "required": ["epoch", "keys", "epoch_seconds", "server_time"],
+      "type": "object"
+    },
+    "Slide": {
+      "properties": {
+        "name": {"type": "string"},
+        "idx": {"type": "integer"},
+        "parent": {"type": "string"},
+        "client_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "background": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "elements": {
+          "anyOf": [
+            {"type": "string"},
+            {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+            {"type": "null"}
+          ]
+        },
+        "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "transition": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "transition_duration": {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "null"}]},
+        "fade_unmatched_elements": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]},
+        "advance_after": {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "null"}]}
+      },
+      "type": "object"
+    },
+    "Template": {
+      "properties": {
+        "name": {"type": "string"},
+        "node": {"type": "string"},
+        "title": {"type": "string"},
+        "slug": {"type": "string"},
+        "creation": {"type": "string"},
+        "is_template": {"const": 1, "type": "integer"},
+        "is_converted": {"type": "boolean"},
+        "thumbnails": {"items": {"type": "string"}, "type": "array"},
+        "layouts": {"items": {"$ref": "#/$defs/Slide"}, "type": "array"}
+      },
+      "required": [
+        "name",
+        "node",
+        "title",
+        "slug",
+        "creation",
+        "is_template",
+        "is_converted",
+        "thumbnails",
+        "layouts"
+      ],
+      "type": "object"
+    },
+    "Reference": {
+      "properties": {
+        "reference": {"type": "string"},
+        "index": {"type": "integer"},
+        "presentation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "node": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "required": ["reference", "index", "presentation", "node"],
+      "type": "object"
+    },
+    "RecoveryName": {
+      "properties": {
+        "presentation": {"type": "string"},
+        "node": {"type": "string"},
+        "title": {"type": "string"},
+        "can_edit": {"type": "boolean"}
+      },
+      "required": ["presentation", "node", "title", "can_edit"],
+      "type": "object"
+    }
+  },
   "operations": [
     {
       "id": "presentation_create",
       "kind": "mutation",
       "publicName": "presentations.create",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "presentations",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "parent": {
-            "title": "Parent",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "slides": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Slides",
-            "type": "array"
-          },
-          "template": {
-            "title": "Template",
-            "type": "string"
-          }
+          "parent": {"type": "string"},
+          "title": {"type": "string"},
+          "slides": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "template": {"type": "string"}
         },
-        "required": [
-          "parent",
-          "title",
-          "slides"
-        ],
-        "title": "CreatePresentation",
+        "required": ["parent", "title", "slides"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The presentation's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -426,7 +214,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenPresentation",
         "type": "object"
       },
       "errors": [
@@ -442,411 +229,50 @@
         "DriveOverQuota",
         "DriveStorageUnmeasured",
         "DriveConflict"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "presentation_write",
       "kind": "mutation",
       "publicName": "presentations.write",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "presentations/{node}/slides",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "slides": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Slides",
-            "type": "array"
-          },
-          "mode": {
-            "enum": [
-              "replace",
-              "append"
-            ],
-            "title": "Mode",
-            "type": "string"
-          }
+          "slides": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "mode": {"enum": ["replace", "append"], "type": "string"}
         },
-        "required": [
-          "slides",
-          "mode"
-        ],
-        "title": "WriteSlides",
+        "required": ["slides", "mode"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The presentation's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -869,7 +295,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenPresentation",
         "type": "object"
       },
       "errors": [
@@ -884,402 +309,47 @@
         "WriteBusy",
         "DriveOverQuota",
         "DriveStorageUnmeasured"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "presentation_slide_write",
       "kind": "mutation",
       "publicName": "presentations.writeSlide",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "presentations/{node}/slides/{slide_id}",
-      "pathParams": [
-        "node",
-        "slide_id"
-      ],
-      "query": null,
       "body": {
-        "properties": {
-          "slide": {
-            "additionalProperties": true,
-            "title": "Slide",
-            "type": "object"
-          }
-        },
-        "required": [
-          "slide"
-        ],
-        "title": "WriteSlide",
+        "properties": {"slide": {"additionalProperties": true, "type": "object"}},
+        "required": ["slide"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The presentation's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -1302,7 +372,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenPresentation",
         "type": "object"
       },
       "errors": [
@@ -1317,42 +386,17 @@
         "WriteBusy",
         "DriveOverQuota",
         "DriveStorageUnmeasured"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "presentation_read",
       "kind": "query",
       "publicName": "presentations.read",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "presentations/{node}",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
       "output": {
-        "properties": {
-          "slides": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Slides",
-            "type": "array"
-          }
-        },
-        "required": [
-          "slides"
-        ],
-        "title": "PresentationSlides",
+        "properties": {"slides": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"}},
+        "required": ["slides"],
         "type": "object"
       },
       "errors": [
@@ -1365,29 +409,14 @@
         "SlidesRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "agent_guide",
       "kind": "query",
       "publicName": "agentGuide.read",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "agent-guide",
-      "pathParams": [],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
       "stream": true,
       "bytes": true
     },
@@ -1395,1691 +424,230 @@
       "id": "get_public_presentation",
       "kind": "query",
       "publicName": "documents.get",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.get_public_presentation",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "DeckInput",
-        "type": "object"
-      },
-      "body": null,
+      "envelope": "message",
+      "query": {"properties": {"name": {"type": "string"}}, "required": ["name"], "type": "object"},
       "output": {
-        "$defs": {
-          "ConversionStatus": {
-            "properties": {
-              "state": {
-                "title": "State",
-                "type": "string"
-              },
-              "reason": {
-                "title": "Reason",
-                "type": "string"
-              },
-              "rooms": {
-                "$ref": "#/$defs/Rooms"
-              }
-            },
-            "required": [
-              "state"
-            ],
-            "title": "ConversionStatus",
-            "type": "object"
-          },
-          "ReferenceAnswer": {
-            "properties": {
-              "reference": {
-                "title": "Reference",
-                "type": "string"
-              },
-              "index": {
-                "title": "Index",
-                "type": "integer"
-              },
-              "presentation": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Presentation"
-              },
-              "node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Node"
-              },
-              "readable": {
-                "title": "Readable",
-                "type": "boolean"
-              },
-              "composite": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Composite"
-              },
-              "slides": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "$ref": "#/$defs/Slide"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Slides"
-              }
-            },
-            "required": [
-              "reference",
-              "index",
-              "presentation",
-              "node",
-              "readable",
-              "composite",
-              "slides"
-            ],
-            "title": "ReferenceAnswer",
-            "type": "object"
-          },
-          "Rooms": {
-            "properties": {
-              "epoch": {
-                "title": "Epoch",
-                "type": "integer"
-              },
-              "keys": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Keys",
-                "type": "array"
-              },
-              "epoch_seconds": {
-                "title": "Epoch Seconds",
-                "type": "integer"
-              },
-              "server_time": {
-                "title": "Server Time",
-                "type": "number"
-              }
-            },
-            "required": [
-              "epoch",
-              "keys",
-              "epoch_seconds",
-              "server_time"
-            ],
-            "title": "Rooms",
-            "type": "object"
-          },
-          "Slide": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "idx": {
-                "title": "Idx",
-                "type": "integer"
-              },
-              "parent": {
-                "title": "Parent",
-                "type": "string"
-              },
-              "client_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Client Id"
-              },
-              "background": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Background"
-              },
-              "elements": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "additionalProperties": true,
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Elements"
-              },
-              "thumbnail": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Thumbnail"
-              },
-              "transition": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition"
-              },
-              "transition_duration": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition Duration"
-              },
-              "fade_unmatched_elements": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "enum": [
-                      0,
-                      1
-                    ],
-                    "type": "integer"
-                  }
-                ],
-                "title": "Fade Unmatched Elements"
-              },
-              "advance_after": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Advance After"
-              }
-            },
-            "title": "Slide",
-            "type": "object"
-          }
-        },
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "modified": {
-            "title": "Modified",
-            "type": "string"
-          },
-          "modified_by": {
-            "title": "Modified By",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "is_composite": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "Is Composite"
-          },
-          "theme": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Theme"
-          },
-          "slides": {
-            "items": {
-              "$ref": "#/$defs/Slide"
-            },
-            "title": "Slides",
-            "type": "array"
-          },
-          "references": {
-            "items": {
-              "$ref": "#/$defs/ReferenceAnswer"
-            },
-            "title": "References",
-            "type": "array"
-          },
-          "is_converted": {
-            "title": "Is Converted",
-            "type": "boolean"
-          },
-          "conversion": {
-            "$ref": "#/$defs/ConversionStatus"
-          }
+          "name": {"type": "string"},
+          "modified": {"type": "string"},
+          "modified_by": {"type": "string"},
+          "node": {"type": "string"},
+          "is_composite": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]},
+          "theme": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "slides": {"items": {"$ref": "#/$defs/Slide"}, "type": "array"},
+          "references": {"items": {"$ref": "#/$defs/ReferenceAnswer"}, "type": "array"},
+          "is_converted": {"type": "boolean"},
+          "conversion": {"$ref": "#/$defs/ConversionStatus"}
         },
-        "required": [
-          "name",
-          "modified",
-          "modified_by",
-          "node",
-          "is_composite",
-          "theme"
-        ],
-        "title": "Deck",
+        "required": ["name", "modified", "modified_by", "node", "is_composite", "theme"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_composite_presentation",
       "kind": "query",
       "publicName": "documents.composite",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.get_composite_presentation",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "DeckInput",
-        "type": "object"
-      },
-      "body": null,
+      "envelope": "message",
+      "query": {"properties": {"name": {"type": "string"}}, "required": ["name"], "type": "object"},
       "output": {
-        "$defs": {
-          "ConversionStatus": {
-            "properties": {
-              "state": {
-                "title": "State",
-                "type": "string"
-              },
-              "reason": {
-                "title": "Reason",
-                "type": "string"
-              },
-              "rooms": {
-                "$ref": "#/$defs/Rooms"
-              }
-            },
-            "required": [
-              "state"
-            ],
-            "title": "ConversionStatus",
-            "type": "object"
-          },
-          "ReferenceAnswer": {
-            "properties": {
-              "reference": {
-                "title": "Reference",
-                "type": "string"
-              },
-              "index": {
-                "title": "Index",
-                "type": "integer"
-              },
-              "presentation": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Presentation"
-              },
-              "node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Node"
-              },
-              "readable": {
-                "title": "Readable",
-                "type": "boolean"
-              },
-              "composite": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Composite"
-              },
-              "slides": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "$ref": "#/$defs/Slide"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Slides"
-              }
-            },
-            "required": [
-              "reference",
-              "index",
-              "presentation",
-              "node",
-              "readable",
-              "composite",
-              "slides"
-            ],
-            "title": "ReferenceAnswer",
-            "type": "object"
-          },
-          "Rooms": {
-            "properties": {
-              "epoch": {
-                "title": "Epoch",
-                "type": "integer"
-              },
-              "keys": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Keys",
-                "type": "array"
-              },
-              "epoch_seconds": {
-                "title": "Epoch Seconds",
-                "type": "integer"
-              },
-              "server_time": {
-                "title": "Server Time",
-                "type": "number"
-              }
-            },
-            "required": [
-              "epoch",
-              "keys",
-              "epoch_seconds",
-              "server_time"
-            ],
-            "title": "Rooms",
-            "type": "object"
-          },
-          "Slide": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "idx": {
-                "title": "Idx",
-                "type": "integer"
-              },
-              "parent": {
-                "title": "Parent",
-                "type": "string"
-              },
-              "client_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Client Id"
-              },
-              "background": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Background"
-              },
-              "elements": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "additionalProperties": true,
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Elements"
-              },
-              "thumbnail": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Thumbnail"
-              },
-              "transition": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition"
-              },
-              "transition_duration": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition Duration"
-              },
-              "fade_unmatched_elements": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "enum": [
-                      0,
-                      1
-                    ],
-                    "type": "integer"
-                  }
-                ],
-                "title": "Fade Unmatched Elements"
-              },
-              "advance_after": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Advance After"
-              }
-            },
-            "title": "Slide",
-            "type": "object"
-          }
-        },
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "modified": {
-            "title": "Modified",
-            "type": "string"
-          },
-          "modified_by": {
-            "title": "Modified By",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "is_composite": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "Is Composite"
-          },
-          "theme": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Theme"
-          },
-          "slides": {
-            "items": {
-              "$ref": "#/$defs/Slide"
-            },
-            "title": "Slides",
-            "type": "array"
-          },
-          "references": {
-            "items": {
-              "$ref": "#/$defs/ReferenceAnswer"
-            },
-            "title": "References",
-            "type": "array"
-          },
-          "is_converted": {
-            "title": "Is Converted",
-            "type": "boolean"
-          },
-          "conversion": {
-            "$ref": "#/$defs/ConversionStatus"
-          }
+          "name": {"type": "string"},
+          "modified": {"type": "string"},
+          "modified_by": {"type": "string"},
+          "node": {"type": "string"},
+          "is_composite": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]},
+          "theme": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "slides": {"items": {"$ref": "#/$defs/Slide"}, "type": "array"},
+          "references": {"items": {"$ref": "#/$defs/ReferenceAnswer"}, "type": "array"},
+          "is_converted": {"type": "boolean"},
+          "conversion": {"$ref": "#/$defs/ConversionStatus"}
         },
-        "required": [
-          "name",
-          "modified",
-          "modified_by",
-          "node",
-          "is_composite",
-          "theme"
-        ],
-        "title": "Deck",
+        "required": ["name", "modified", "modified_by", "node", "is_composite", "theme"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "is_composite_presentation",
       "kind": "query",
       "publicName": "documents.isComposite",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.is_composite_presentation",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "DeckInput",
-        "type": "object"
-      },
-      "body": null,
-      "output": {
-        "type": "boolean"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "envelope": "message",
+      "query": {"properties": {"name": {"type": "string"}}, "required": ["name"], "type": "object"},
+      "output": {"type": "boolean"}
     },
     {
       "id": "apply_theme",
       "kind": "mutation",
       "publicName": "documents.applyTheme",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.apply_theme",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "theme": {
-            "title": "Theme",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "theme"
-        ],
-        "title": "DeckTheme",
+        "properties": {"name": {"type": "string"}, "theme": {"type": "string"}},
+        "required": ["name", "theme"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "modified": {
-            "title": "Modified",
-            "type": "string"
-          }
-        },
-        "required": [
-          "modified"
-        ],
-        "title": "SavedDeck",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"modified": {"type": "string"}}, "required": ["modified"], "type": "object"}
     },
     {
       "id": "update_theme",
       "kind": "mutation",
       "publicName": "documents.updateTheme",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.update_theme",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "theme": {
-            "title": "Theme",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "theme"
-        ],
-        "title": "DeckTheme",
+        "properties": {"name": {"type": "string"}, "theme": {"type": "string"}},
+        "required": ["name", "theme"],
         "type": "object"
       },
       "output": {
-        "properties": {
-          "modified": {
-            "title": "Modified",
-            "type": "string"
-          },
-          "base_modified": {
-            "title": "Base Modified",
-            "type": "string"
-          }
-        },
-        "required": [
-          "modified",
-          "base_modified"
-        ],
-        "title": "ThemedDeck",
+        "properties": {"modified": {"type": "string"}, "base_modified": {"type": "string"}},
+        "required": ["modified", "base_modified"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_templates",
       "kind": "query",
       "publicName": "templates.list",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.get_templates",
-      "pathParams": [],
-      "query": null,
-      "body": null,
-      "output": {
-        "$defs": {
-          "Slide": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "idx": {
-                "title": "Idx",
-                "type": "integer"
-              },
-              "parent": {
-                "title": "Parent",
-                "type": "string"
-              },
-              "client_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Client Id"
-              },
-              "background": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Background"
-              },
-              "elements": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "additionalProperties": true,
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Elements"
-              },
-              "thumbnail": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Thumbnail"
-              },
-              "transition": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition"
-              },
-              "transition_duration": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition Duration"
-              },
-              "fade_unmatched_elements": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "enum": [
-                      0,
-                      1
-                    ],
-                    "type": "integer"
-                  }
-                ],
-                "title": "Fade Unmatched Elements"
-              },
-              "advance_after": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Advance After"
-              }
-            },
-            "title": "Slide",
-            "type": "object"
-          },
-          "Template": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "node": {
-                "title": "Node",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "slug": {
-                "title": "Slug",
-                "type": "string"
-              },
-              "creation": {
-                "title": "Creation",
-                "type": "string"
-              },
-              "is_template": {
-                "const": 1,
-                "title": "Is Template",
-                "type": "integer"
-              },
-              "is_converted": {
-                "title": "Is Converted",
-                "type": "boolean"
-              },
-              "thumbnails": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Thumbnails",
-                "type": "array"
-              },
-              "layouts": {
-                "items": {
-                  "$ref": "#/$defs/Slide"
-                },
-                "title": "Layouts",
-                "type": "array"
-              }
-            },
-            "required": [
-              "name",
-              "node",
-              "title",
-              "slug",
-              "creation",
-              "is_template",
-              "is_converted",
-              "thumbnails",
-              "layouts"
-            ],
-            "title": "Template",
-            "type": "object"
-          }
-        },
-        "items": {
-          "$ref": "#/$defs/Template"
-        },
-        "type": "array"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "envelope": "message",
+      "output": {"items": {"$ref": "#/$defs/Template"}, "type": "array"}
     },
     {
       "id": "get_updated_json",
       "kind": "mutation",
       "publicName": "media.adoptElements",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.get_updated_json",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
         "properties": {
-          "presentation": {
-            "title": "Presentation",
-            "type": "string"
-          },
-          "elements": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Elements",
-            "type": "array"
-          }
+          "presentation": {"type": "string"},
+          "elements": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"}
         },
-        "required": [
-          "presentation",
-          "elements"
-        ],
-        "title": "AdoptElements",
+        "required": ["presentation", "elements"],
         "type": "object"
       },
-      "output": {
-        "items": {
-          "additionalProperties": true,
-          "type": "object"
-        },
-        "type": "array"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"}
     },
     {
       "id": "update_slide_attachments",
       "kind": "mutation",
       "publicName": "media.adoptSlide",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.update_slide_attachments",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
         "properties": {
-          "parent": {
-            "title": "Parent",
-            "type": "string"
-          },
-          "slide": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Slide"
-          }
+          "parent": {"type": "string"},
+          "slide": {"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "string"}]}
         },
-        "required": [
-          "parent",
-          "slide"
-        ],
-        "title": "AdoptSlide",
+        "required": ["parent", "slide"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "composite_manifest",
       "kind": "query",
       "publicName": "composites.manifest",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.slides.api.composite.composite_manifest",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "DeckInput",
-        "type": "object"
-      },
-      "body": null,
+      "envelope": "message",
+      "query": {"properties": {"name": {"type": "string"}}, "required": ["name"], "type": "object"},
       "output": {
-        "$defs": {
-          "Reference": {
-            "properties": {
-              "reference": {
-                "title": "Reference",
-                "type": "string"
-              },
-              "index": {
-                "title": "Index",
-                "type": "integer"
-              },
-              "presentation": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Presentation"
-              },
-              "node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Node"
-              }
-            },
-            "required": [
-              "reference",
-              "index",
-              "presentation",
-              "node"
-            ],
-            "title": "Reference",
-            "type": "object"
-          }
-        },
         "properties": {
-          "presentation": {
-            "title": "Presentation",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "modified": {
-            "title": "Modified",
-            "type": "string"
-          },
-          "group_limit": {
-            "title": "Group Limit",
-            "type": "integer"
-          },
-          "reference_count": {
-            "title": "Reference Count",
-            "type": "integer"
-          },
-          "references": {
-            "items": {
-              "$ref": "#/$defs/Reference"
-            },
-            "title": "References",
-            "type": "array"
-          }
+          "presentation": {"type": "string"},
+          "node": {"type": "string"},
+          "modified": {"type": "string"},
+          "group_limit": {"type": "integer"},
+          "reference_count": {"type": "integer"},
+          "references": {"items": {"$ref": "#/$defs/Reference"}, "type": "array"}
         },
-        "required": [
-          "presentation",
-          "node",
-          "modified",
-          "group_limit",
-          "reference_count",
-          "references"
-        ],
-        "title": "Manifest",
+        "required": ["presentation", "node", "modified", "group_limit", "reference_count", "references"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "composite_group",
       "kind": "query",
       "publicName": "composites.group",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.api.composite.composite_group",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "references": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "References"
-          }
+          "name": {"type": "string"},
+          "references": {"anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "string"}]}
         },
-        "required": [
-          "name",
-          "references"
-        ],
-        "title": "GroupInput",
+        "required": ["name", "references"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "ReferenceAnswer": {
-            "properties": {
-              "reference": {
-                "title": "Reference",
-                "type": "string"
-              },
-              "index": {
-                "title": "Index",
-                "type": "integer"
-              },
-              "presentation": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Presentation"
-              },
-              "node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Node"
-              },
-              "readable": {
-                "title": "Readable",
-                "type": "boolean"
-              },
-              "composite": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Composite"
-              },
-              "slides": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "$ref": "#/$defs/Slide"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Slides"
-              }
-            },
-            "required": [
-              "reference",
-              "index",
-              "presentation",
-              "node",
-              "readable",
-              "composite",
-              "slides"
-            ],
-            "title": "ReferenceAnswer",
-            "type": "object"
-          },
-          "Slide": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "idx": {
-                "title": "Idx",
-                "type": "integer"
-              },
-              "parent": {
-                "title": "Parent",
-                "type": "string"
-              },
-              "client_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Client Id"
-              },
-              "background": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Background"
-              },
-              "elements": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "items": {
-                      "additionalProperties": true,
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Elements"
-              },
-              "thumbnail": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Thumbnail"
-              },
-              "transition": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition"
-              },
-              "transition_duration": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Transition Duration"
-              },
-              "fade_unmatched_elements": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "enum": [
-                      0,
-                      1
-                    ],
-                    "type": "integer"
-                  }
-                ],
-                "title": "Fade Unmatched Elements"
-              },
-              "advance_after": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Advance After"
-              }
-            },
-            "title": "Slide",
-            "type": "object"
-          }
-        },
         "properties": {
-          "presentation": {
-            "title": "Presentation",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "references": {
-            "items": {
-              "$ref": "#/$defs/ReferenceAnswer"
-            },
-            "title": "References",
-            "type": "array"
-          }
+          "presentation": {"type": "string"},
+          "node": {"type": "string"},
+          "references": {"items": {"$ref": "#/$defs/ReferenceAnswer"}, "type": "array"}
         },
-        "required": [
-          "presentation",
-          "node",
-          "references"
-        ],
-        "title": "GroupResult",
+        "required": ["presentation", "node", "references"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_editor_access",
       "kind": "query",
       "publicName": "documents.access",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.slides.doctype.presentation.presentation.get_editor_access",
-      "pathParams": [],
+      "envelope": "message",
       "query": {
-        "properties": {
-          "presentation_id": {
-            "title": "Presentation Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "presentation_id"
-        ],
-        "title": "AccessInput",
+        "properties": {"presentation_id": {"type": "string"}},
+        "required": ["presentation_id"],
         "type": "object"
       },
-      "body": null,
-      "output": {
-        "enum": [
-          "edit",
-          "view",
-          "none"
-        ],
-        "type": "string"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"enum": ["edit", "view", "none"], "type": "string"}
     },
     {
       "id": "convert_version",
       "kind": "mutation",
       "publicName": "versions.convert",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.api.versions.convert_version",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
-        "properties": {
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "seq": {
-            "title": "Seq",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "node",
-          "seq"
-        ],
-        "title": "ConvertVersion",
+        "properties": {"node": {"type": "string"}, "seq": {"type": "integer"}},
+        "required": ["node", "seq"],
         "type": "object"
       },
       "output": {
-        "properties": {
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "pending": {
-            "title": "Pending",
-            "type": "boolean"
-          }
-        },
-        "title": "VersionConversion",
+        "properties": {"state": {"type": "string"}, "reason": {"type": "string"}, "pending": {"type": "boolean"}},
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "recovery_names",
       "kind": "query",
       "publicName": "recovery.names",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.slides.api.recovery.recovery_names",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
         "properties": {
-          "presentations": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Presentations",
-            "type": "array"
-          },
-          "nodes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Nodes",
-            "type": "array"
-          }
+          "presentations": {"items": {"type": "string"}, "type": "array"},
+          "nodes": {"items": {"type": "string"}, "type": "array"}
         },
-        "required": [
-          "presentations",
-          "nodes"
-        ],
-        "title": "RecoveryNamesInput",
+        "required": ["presentations", "nodes"],
         "type": "object"
       },
-      "output": {
-        "$defs": {
-          "RecoveryName": {
-            "properties": {
-              "presentation": {
-                "title": "Presentation",
-                "type": "string"
-              },
-              "node": {
-                "title": "Node",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "can_edit": {
-                "title": "Can Edit",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "presentation",
-              "node",
-              "title",
-              "can_edit"
-            ],
-            "title": "RecoveryName",
-            "type": "object"
-          }
-        },
-        "items": {
-          "$ref": "#/$defs/RecoveryName"
-        },
-        "type": "array"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"items": {"$ref": "#/$defs/RecoveryName"}, "type": "array"}
     }
   ]
 }

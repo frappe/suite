@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 
-import { operationGetMailboxes } from './validators'
+import { api } from './generated'
 
-it('accepts a Snoozed folder in the mailbox list', () => {
+it('accepts a Snoozed folder in the mailbox list', async () => {
+  const { validateOutput } = await api.mailboxes.list.loadValidators!()
   const snoozed = {
     name: 'h|l',
     id: 'l',
@@ -14,5 +15,5 @@ it('accepts a Snoozed folder in the mailbox list', () => {
     subscribed: true,
     slug: 'snoozed',
   }
-  expect(() => operationGetMailboxes.validateOutput([snoozed])).not.toThrow()
+  expect(() => validateOutput([snoozed])).not.toThrow()
 })

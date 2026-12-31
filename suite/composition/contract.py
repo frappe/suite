@@ -17,6 +17,8 @@ from suite.composition.http import HttpOwner, compile_template
 from suite.composition.registrations import HTTP_OWNERS
 
 REPO = Path(__file__).resolve().parents[2]
+LINE_WIDTH = 100
+ANNOTATIONS = {"title", "description", "default"}
 
 
 def write_all() -> dict[str, str]:
@@ -26,13 +28,15 @@ def write_all() -> dict[str, str]:
     for registration in _owners():
         path = _contract_path(registration.owner)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(export(registration), indent=2, sort_keys=False) + "\n")
+        path.write_text(_dump(export(registration)) + "\n")
         written[registration.owner] = str(path)
     return written
 
 
 def export(registration: HttpOwner) -> dict:
+    """Describe an owner's operations, leaving out a fact that is empty or can be read off the path."""
     operations = []
+    definitions: dict[str, dict] = {}
     public_names: set[str] = set()
     operation_ids: set[str] = set()
     handlers = import_module(registration.target)
@@ -66,34 +70,37 @@ def export(registration: HttpOwner) -> dict:
             if operation_id in operation_ids:
                 raise ValueError(f"Duplicate operation ID: {registration.owner}.{operation_id}")
             operation_ids.add(operation_id)
+            answers_bytes = route.response_bytes or (route.stream and route.method == "GET")
             query_schema, body_schema, output_schema = (
-                _schema(route.query),
-                _schema(body),
-                None if route.response_bytes or (route.stream and route.method == "GET") else _schema(output),
+                _input_schema(route.query, definitions),
+                _input_schema(body, definitions),
+                None if answers_bytes else _schema(output, definitions),
             )
             _check_page(route, query_schema, body_schema, output_schema)
-            path_params = list(compile_template(route.path).names)
-            operations.append(
-                {
-                    "id": operation_id,
-                    "kind": route.kind,
-                    "publicName": public_name,
-                    "page": route.page,
-                    "envelope": route.envelope,
-                    "method": route.method,
-                    "path": route.path,
-                    "pathParams": path_params,
-                    "query": query_schema,
-                    "body": body_schema,
-                    "output": output_schema,
-                    "errors": [error.__name__ for error in route.errors],
-                    "entity": route.entity,
-                    "nodeParams": [name for name in path_params if name == "node"],
-                    "stream": route.stream,
-                    "bytes": route.response_bytes or (route.stream and route.method == "GET"),
-                }
-            )
-    return {"owner": registration.owner, "prefix": registration.prefix, "operations": operations}
+            compile_template(route.path)
+            operation = {
+                "id": operation_id,
+                "kind": route.kind,
+                "publicName": public_name,
+                "method": route.method,
+                "path": route.path,
+                "page": route.page,
+                "entity": route.entity,
+                "envelope": "message" if route.envelope == "message" else None,
+                "stream": route.stream,
+                "bytes": answers_bytes,
+                "query": query_schema,
+                "body": body_schema,
+                "output": output_schema,
+                "errors": [error.__name__ for error in route.errors],
+            }
+            operations.append({key: value for key, value in operation.items() if value})
+    return {
+        "owner": registration.owner,
+        "prefix": registration.prefix,
+        "$defs": definitions,
+        "operations": operations,
+    }
 
 
 def _owners() -> list[HttpOwner]:
@@ -121,13 +128,55 @@ def _union_members(annotation) -> tuple:
     return (annotation,)
 
 
-def _schema(annotation) -> dict | None:
+def _schema(annotation, definitions: dict[str, dict]) -> dict | None:
+    """Export a type, moving the types it names into the owner's shared `definitions`."""
     if annotation is None:
         return None
     try:
-        return TypeAdapter(annotation).json_schema()
+        schema = _without_annotations(TypeAdapter(annotation).json_schema())
     except Exception as error:
         raise ValueError(f"Cannot export schema for {annotation}") from error
+    for name, definition in schema.pop("$defs", {}).items():
+        if definitions.setdefault(name, definition) != definition:
+            raise ValueError(f"Two different types are named {name}; rename one")
+    return schema
+
+
+def _input_schema(annotation, definitions: dict[str, dict]) -> dict | None:
+    """Export a query or body, whose fields the client joins with the path's into one flat input."""
+    schema = _schema(annotation, definitions)
+    if schema and (schema.get("type") != "object" or schema.get("additionalProperties")):
+        raise ValueError(f"A query or body must list its fields: {annotation}")
+    return schema
+
+
+def _without_annotations(schema):
+    if isinstance(schema, list):
+        return [_without_annotations(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    return {
+        key: {name: _without_annotations(item) for name, item in value.items()}
+        if key in ("properties", "$defs")
+        else _without_annotations(value)
+        for key, value in schema.items()
+        if key not in ANNOTATIONS
+    }
+
+
+def _dump(value, indent: str = "") -> str:
+    """Write JSON with each object or list on one line where it fits."""
+    line = json.dumps(value)
+    if not isinstance(value, dict | list) or len(indent) + len(line) <= LINE_WIDTH:
+        return line
+    inner = indent + "  "
+    if isinstance(value, dict):
+        rows = [f"{json.dumps(key)}: {_dump(item, inner)}" for key, item in value.items()]
+        opening, closing = "{", "}"
+    else:
+        rows = [_dump(item, inner) for item in value]
+        opening, closing = "[", "]"
+    return f"{opening}\n{inner}" + f",\n{inner}".join(rows) + f"\n{indent}{closing}"
 
 
 def _check_page(route, query: dict | None, body: dict | None, output: dict | None) -> None:
