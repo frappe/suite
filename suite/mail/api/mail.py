@@ -84,6 +84,7 @@ from suite.mail.doctype.user_account.user_account import (
 )
 from suite.mail.email_suggestions import EmailSuggestions
 from suite.mail.filing import Filed, file_messages
+from suite.mail.first_time_senders import first_time_ids
 from suite.mail.http.message_shapes import ThreadRef
 from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
@@ -2436,6 +2437,13 @@ def get_unsubscribe_options(account: str, ids: list[str]) -> dict:
     """How each of the given messages can be unsubscribed from (see suite.mail.unsubscribe)."""
 
     return unsubscribe.options(account, ids)
+
+
+@frappe.whitelist()
+def get_first_time_sender_mail(account: str, ids: list[str]) -> list[str]:
+    """Which of the given messages come from a first-time sender (see suite.mail.first_time_senders)."""
+
+    return first_time_ids(account, ids)
 
 
 @frappe.whitelist(methods=["POST"])

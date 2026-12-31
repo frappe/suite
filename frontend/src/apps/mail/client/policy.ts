@@ -386,7 +386,7 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
   if (sends || ['remind_if_no_reply', 'cancel_reply_reminder'].includes(id))
     readers.push('mail.get_reply_reminder')
   if (sends || publicName?.startsWith('scheduled.')) readers.push(...outgoingReaders)
-  if (sends) readers.push(...peopleReaders)
+  if (sends) readers.push(...peopleReaders, 'mail.get_first_time_sender_mail')
   if (
     publicName?.startsWith('screener.') ||
     ['block_senders', 'junk_senders_inbox_mail'].includes(id) ||

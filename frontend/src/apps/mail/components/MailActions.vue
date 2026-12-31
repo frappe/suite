@@ -61,7 +61,7 @@ import { inject, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, type InputOf } from '@/api'
-import { useScreener } from '@/apps/mail/composables/useScreener'
+import { trustableDomains, useScreener } from '@/apps/mail/composables/useScreener'
 import type { BodyView, ComposeMailData, Identity, Mail, ScreenedAddress } from '@/apps/mail/types'
 import {
   afterLanding,
@@ -119,6 +119,7 @@ const emit = defineEmits([
   'deleteMail',
   'print',
   'toggleAsSent',
+  'trustDomain',
 ])
 const { isMobile } = useScreenSize()
 const route = useRoute()
@@ -275,9 +276,9 @@ const moreActions = (mail: Mail): GroupedAction[] => [
       },
       {
         label: __('Mark domain as trusted'),
-        onClick: () => trustDomain(),
+        onClick: () => emit('trustDomain', trustableDomain()),
         icon: 'lucide-shield-check',
-        condition: () => !mail.draft && !!mail.from_email && !isDomainTrusted(mail.from_email),
+        condition: () => !mail.draft && !!trustableDomain() && !isDomainTrusted(mail.from_email),
       },
     ],
   },
@@ -370,7 +371,7 @@ const handleMarkUnreadFromHere = () => {
     })
 }
 
-const senderDomain = (email: string) => `@${(email ?? '').trim().toLowerCase().split('@').pop()}`
+const trustableDomain = () => trustableDomains([mail.from_email?.trim() ?? ''])[0]
 const isDomainTrusted = (email: string) =>
   !!screenedAddresses.value.data?.some(
     (a: ScreenedAddress) =>
@@ -378,19 +379,6 @@ const isDomainTrusted = (email: string) =>
       a.email.trim().startsWith('@') &&
       matchesScreenedValue(email, a.email),
   )
-const trustDomain = () => {
-  const shown = raiseToast(__('Domain marked as trusted'))
-  client
-    .mutation(api.mail.screening.set, {
-      account: scopeAccountId.value,
-      emails: [senderDomain(mail.from_email)],
-      action: 'Accepted',
-    })
-    .catch((error) => {
-      toast.dismiss(shown)
-      raiseError(error)
-    })
-}
 const handleBlockAddress = (block: boolean) => (block ? blockSender() : unblockSender())
 
 const unblockSender = (isUndo = false) => {

@@ -55,6 +55,7 @@ const setUp = async (allowed: (mail: Mail) => boolean = () => true) => {
       () => account.value,
       () => open.value,
       allowed,
+      (_mail, url) => window.open(url, '_blank', 'noopener'),
     ),
   )!
   await settle()

@@ -49,4 +49,10 @@ describe('a confirm dialog', () => {
       }),
     ).toBe('Cancel')
   })
+
+  it('opens with focus on Cancel when the action is risky', async () => {
+    expect(
+      await focusedOnOpen({ title: 'Open this site?', confirmLabel: 'Open anyway', caution: true }),
+    ).toBe('Cancel')
+  })
 })

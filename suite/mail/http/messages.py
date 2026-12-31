@@ -487,6 +487,14 @@ _OPERATIONS: tuple[
         None,
     ),
     (
+        mail.get_first_time_sender_mail,
+        "query",
+        "messages.fromFirstTimeSenders",
+        IdsInput,
+        list[str],
+        None,
+    ),
+    (
         mail.unsubscribe_mail,
         "mutation",
         "messages.unsubscribe",

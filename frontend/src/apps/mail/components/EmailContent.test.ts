@@ -544,6 +544,40 @@ describe('dates in a message', () => {
   })
 })
 
+describe('EmailContent asks before it opens a link of a first-time sender', () => {
+  const LINKS = '<a href="https://evil.example/login">Sign in</a><a href="tel:+15550100">Call</a>'
+
+  it('hands a web link to its thread however it is clicked, and opens the rest itself', async () => {
+    const onOpenLink = vi.fn()
+    const root = mount(LINKS, { askBeforeLinks: true, onOpenLink })
+    await nextTick()
+    const told = vi.spyOn(frame(root)!.contentWindow!, 'postMessage')
+    const { window: inner } = framed(root, { width: 400, content: 400 })
+    const opened = vi.fn()
+    Object.assign(inner, { open: opened })
+    for (const [data] of told.mock.calls) {
+      const event = new inner.MessageEvent('message', { data })
+      Object.defineProperty(event, 'source', { value: inner.parent })
+      inner.dispatchEvent(event)
+    }
+    const [web, phone] = [...inner.document.querySelectorAll('a')]
+    const click = (link: Element, type: string, button: number) =>
+      link.dispatchEvent(new inner.MouseEvent(type, { bubbles: true, cancelable: true, button }))
+
+    click(web, 'click', 0)
+    expect(click(web, 'auxclick', 1)).toBe(false)
+    expect(onOpenLink.mock.calls).toEqual([
+      ['https://evil.example/login'],
+      ['https://evil.example/login'],
+    ])
+    expect(opened).not.toHaveBeenCalled()
+
+    click(phone, 'click', 0)
+    expect(opened).toHaveBeenCalledWith('tel:+15550100', '_blank', 'noopener,noreferrer')
+    expect(onOpenLink).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('EmailContent widens a column too narrow for its words', () => {
   const CELL = 'padding: 0px 40px; font-size: 14px; width: 25%;'
   const squeezed = (pane: Pane) => (el: HTMLElement) => {

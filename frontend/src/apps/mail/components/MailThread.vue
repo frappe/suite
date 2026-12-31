@@ -320,6 +320,13 @@
                               />
                             </span>
                           </div>
+                          <WrappingAddress
+                            v-if="
+                              isMobile && !isCollapsed(mail) && mail.from_name && showsAddress(mail)
+                            "
+                            class="text-ink-gray-5 leading-5"
+                            :email="mail.from_email"
+                          />
                           <div
                             v-if="!isCollapsed(mail) && recipientsSummary(mail)"
                             class="flex items-center space-x-1.5 truncate"
@@ -412,6 +419,7 @@
                                   :body-view="bodyViews[mail.name]"
                                   @set-flagged="onSetFlagged"
                                   @toggle-as-sent="toggleAsSent(mail)"
+                                  @trust-domain="allowDomain"
                                   @sync-unseen="handleSyncUnseen"
                                   @move-mail="
                                     (m: Mail, target: string) => emit('moveMail', m, target)
@@ -446,6 +454,7 @@
                                 :body-view="bodyViews[mail.name]"
                                 @set-flagged="onSetFlagged"
                                 @toggle-as-sent="toggleAsSent(mail)"
+                                @trust-domain="allowDomain"
                                 @sync-unseen="handleSyncUnseen"
                                 @move-mail="
                                   (m: Mail, target: string) => emit('moveMail', m, target)
@@ -490,11 +499,15 @@
                       v-if="mail.name === screenerMail"
                       :class="isCollapsed(mail) ? 'mt-3' : 'mb-4'"
                       :senders="screenedSenders"
-                      :domains="trustableDomains(screenedSenders.map((sender) => sender.email))"
+                      :first-time="isFirstTime(mail)"
                       @allow="allowSenders()"
                       @allow-one="(email: string) => allowSenders([email])"
-                      @allow-domain="(domain: string) => allowDomain(domain)"
                       @deny="denySenders()"
+                    />
+                    <FirstTimeSenderNote
+                      v-else-if="firstTimeWarned.has(mail.name)"
+                      class="mb-4"
+                      :email="mail.from_email"
                     />
                     <div v-if="openedNames.has(mail.name)" v-show="!isCollapsed(mail)">
                       <div
@@ -580,6 +593,8 @@
                           :highlight="isMatch(mail) ? searchTerm : ''"
                           :sent-at="offersEvents(mail) ? mail.received_at : undefined"
                           :as-sent="bodyViews[mail.name] === 'asSent'"
+                          :ask-before-links="isFirstTime(mail)"
+                          @open-link="openLink(mail, $event)"
                           @pick-date="createEventAt(mail, $event)"
                           @adaptable="(adaptable: boolean) => onBodyAdaptable(mail, adaptable)"
                         />
@@ -589,7 +604,9 @@
                           :text="getPlainTextBody(mail)"
                           :term="isMatch(mail) ? searchTerm : ''"
                           :sent-at="offersEvents(mail) ? mail.received_at : undefined"
+                          :ask-before-links="isFirstTime(mail)"
                           class="font-sans !font-normal text-base !leading-5 sm:text-sm"
+                          @open-link="openLink(mail, $event)"
                           @pick-date="createEventAt(mail, $event)"
                         />
                         <button
@@ -806,6 +823,7 @@ import CalendarInviteBanner from '@/apps/mail/components/CalendarInviteBanner.vu
 import DeliveryStatusBanner from '@/apps/mail/components/DeliveryStatusBanner.vue'
 import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
 import EmailContent from '@/apps/mail/components/EmailContent.vue'
+import FirstTimeSenderNote from '@/apps/mail/components/FirstTimeSenderNote.vue'
 import HiddenImagesBanner from '@/apps/mail/components/HiddenImagesBanner.vue'
 import NoMails from '@/apps/mail/components/Icons/NoMails.vue'
 import { LazyComposeMailEditor } from '@/apps/mail/components/lazyComposeEditor'
@@ -828,15 +846,17 @@ import ThreadDivider from '@/apps/mail/components/ThreadDivider.vue'
 import ThreadHeader from '@/apps/mail/components/ThreadHeader.vue'
 import ThreadStrip from '@/apps/mail/components/ThreadStrip.vue'
 import UndeliveredBanner from '@/apps/mail/components/UndeliveredBanner.vue'
+import WrappingAddress from '@/apps/mail/components/WrappingAddress.vue'
 import { openComposePage, type PendingCompose } from '@/apps/mail/composables/composeHandoff'
 import {
   closeComposeWindow,
   composeWindowDraft,
   isComposeWindowOpen,
 } from '@/apps/mail/composables/useComposeWindow'
+import { useFirstTimeSenders } from '@/apps/mail/composables/useFirstTimeSenders'
 import { useMessageReactions } from '@/apps/mail/composables/useMessageReactions'
 import { useReplyReminder } from '@/apps/mail/composables/useReplyReminder'
-import { trustableDomains, useScreener } from '@/apps/mail/composables/useScreener'
+import { useScreener } from '@/apps/mail/composables/useScreener'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import { SETTLE_MS, type ThreadSwipe } from '@/apps/mail/composables/useThreadSwipe'
 import { useUnsubscribe } from '@/apps/mail/composables/useUnsubscribe'
@@ -1028,7 +1048,7 @@ const isSenderBlocked = (email: string) =>
     (a: ScreenedAddress) => a.action === 'Spam' && matchesScreenedValue(email, a.email),
   )
 
-const { blocksImagesFrom } = useRemoteImageRule(scope)
+const { effectiveScreenedAddresses, blocksImagesFrom, isScreenedIn } = useRemoteImageRule(scope)
 const shouldBlockImages = (mail: { from_email: string }) => blocksImagesFrom(mail.from_email)
 const { dataTheme } = useTheme()
 const route = useRoute()
@@ -1517,6 +1537,18 @@ const filterRelevantMails = (mail: Mail) => {
 }
 
 const {
+  isFirstTime,
+  warned: firstTimeWarned,
+  vet,
+  openLink,
+} = useFirstTimeSenders(
+  () => scopeAccountId.value,
+  () => thread.value,
+  (mail) => !collapsedMailNames.value.has(mail.name) && !isCollapsed(mail),
+  () => effectiveScreenedAddresses.value,
+)
+
+const {
   offers: offersUnsubscribe,
   isUnsubscribed,
   unsubscribe,
@@ -1535,6 +1567,7 @@ const {
     !screenedSenders.value.some(
       (sender) => sender.email.toLowerCase() === (mail.from_email || '').toLowerCase(),
     ),
+  openLink,
 )
 
 const screener = useScreener()
@@ -1571,12 +1604,16 @@ watch(
 )
 const showImagesOf = (mail: Mail) =>
   (imagesShownIn.value = new Set([...imagesShownIn.value, mail.name]))
-const trustHere = (email: string) =>
-  (trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()]))
+const trustHere = (email: string) => {
+  vet(email)
+  trustedHere.value = new Set([...trustedHere.value, email.toLowerCase()])
+}
+const isTrustedHere = (email: string) =>
+  [...trustedHere.value].some((value) => matchesScreenedValue(email, value))
+const showsAddress = (mail: Mail) =>
+  !isTrustedHere(mail.from_email) && !isScreenedIn(mail.from_email)
 const isBlocked = (mail: Mail) =>
-  !imagesShownIn.value.has(mail.name) &&
-  ![...trustedHere.value].some((value) => matchesScreenedValue(mail.from_email, value)) &&
-  shouldBlockImages(mail)
+  !imagesShownIn.value.has(mail.name) && !isTrustedHere(mail.from_email) && shouldBlockImages(mail)
 const hiddenImagesByMail = computed(() => {
   const held = new Map<string, number>()
   for (const mail of thread.value.filter(isBlocked)) {
@@ -1613,6 +1650,7 @@ const allowSenders = async (emails = screenedSenders.value.map((sender) => sende
 
 const allowDomain = async (domain: string) => {
   trustHere(domain)
+  for (const { email } of screenedSenders.value) if (matchesScreenedValue(email, domain)) vet(email)
   await screener.allow([domain], {
     account: scopeAccountId.value,
     message: __('{0} marked as trusted', [domain.slice(1)]),

@@ -41,14 +41,20 @@ const {
   highlight = '',
   sentAt,
   asSent = false,
+  askBeforeLinks = false,
 } = defineProps<{
   content: string
   blockImages?: boolean
   highlight?: string
   sentAt?: string
   asSent?: boolean
+  askBeforeLinks?: boolean
 }>()
-const emit = defineEmits<{ pickDate: [date: NamedDate]; adaptable: [adaptable: boolean] }>()
+const emit = defineEmits<{
+  pickDate: [date: NamedDate]
+  adaptable: [adaptable: boolean]
+  openLink: [url: string]
+}>()
 const mailDates = useMailDates()
 
 const { dataTheme } = useTheme()
@@ -58,6 +64,10 @@ const frame = useTemplateRef<HTMLIFrameElement>('frame')
 
 const height = ref<number>()
 const isMeasured = computed(() => height.value !== undefined)
+
+const tellLinkRule = () =>
+  frame.value?.contentWindow?.postMessage({ type: 'link-rule', ask: askBeforeLinks }, '*')
+watch(() => askBeforeLinks, tellLinkRule)
 
 const handleMessage = (event: MessageEvent) => {
   if (event.data?.type === 'height') {
@@ -103,6 +113,16 @@ const handleMessage = (event: MessageEvent) => {
 
     const draft = parseMailto(String(event.data.href ?? ''))
     if (draft) requestCompose(draft)
+    return
+  }
+  if (event.data?.type === 'link') {
+    if (event.source !== frame.value?.contentWindow) return
+    const url = String(event.data.href ?? '')
+    if (/^https?:/i.test(url) && URL.canParse(url)) emit('openLink', url)
+    return
+  }
+  if (event.data?.type === 'link-rule') {
+    if (askBeforeLinks && event.source === frame.value?.contentWindow) tellLinkRule()
     return
   }
   if (event.data?.type === 'inline-images') {
@@ -725,10 +745,26 @@ const srcdoc = computed(() => {
 
 				// Forward link clicks to parent. A link comes first, whatever is around it: the frame
 				// never follows one itself.
+				let asksBeforeLinks = false;
+				window.addEventListener('message', (e) => {
+					if (e.source === window.parent && e.data?.type === 'link-rule') asksBeforeLinks = e.data.ask;
+				});
+				window.parent.postMessage({ type: 'link-rule' }, '*');
+				const handedToPage = (anchor) => {
+					const href = String(anchor.href);
+					if (!asksBeforeLinks || !/^https?:/i.test(href)) return false;
+					window.parent.postMessage({ type: 'link', href }, '*');
+					return true;
+				};
+				document.addEventListener('auxclick', (e) => {
+					const anchor = e.button === 1 && e.target.closest('a, area');
+					if (anchor && handedToPage(anchor)) e.preventDefault();
+				});
 				document.addEventListener('click', (e) => {
-					const anchor = e.target.closest('a');
+					const anchor = e.target.closest('a, area');
 					if (anchor) {
 						e.preventDefault();
+						if (handedToPage(anchor)) return;
 						const href = anchor.getAttribute('href')?.trim();
 						if (!href) return;
 						// A mailto belongs to this app: opening it would hand the OS's default
