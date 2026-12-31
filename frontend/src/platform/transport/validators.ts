@@ -25,6 +25,12 @@ import type {
   FrappeLoginOutput,
   FrappeLogoutInput,
   FrappeLogoutOutput,
+  FrappeMultiAccountBeginAddAccountInput,
+  FrappeMultiAccountBeginAddAccountOutput,
+  FrappeMultiAccountListAccountsInput,
+  FrappeMultiAccountListAccountsOutput,
+  FrappeMultiAccountSwitchAccountInput,
+  FrappeMultiAccountSwitchAccountOutput,
   FrappeTranslateGetBootTranslationsInput,
   FrappeTranslateGetBootTranslationsOutput,
   FrappeUserGetTimezonesInput,
@@ -1176,6 +1182,7 @@ export const operationSecurityLoginConfigGet: Validators<
             title: 'Social Providers',
             type: 'array',
           },
+          allow_multiple_accounts: { title: 'Allow Multiple Accounts', type: 'boolean' },
         },
         required: [
           'workspace_name',
@@ -1186,6 +1193,7 @@ export const operationSecurityLoginConfigGet: Validators<
           'passkey_supported',
           'trusted_sign_in_url',
           'social_providers',
+          'allow_multiple_accounts',
         ],
         title: 'LoginConfig',
         type: 'object',
@@ -2167,6 +2175,7 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
               needs_welcome: { title: 'Needs Welcome', type: 'boolean' },
               get_started_hidden: { title: 'Get Started Hidden', type: 'boolean' },
               frappe_account: { title: 'Frappe Account', type: 'boolean' },
+              allow_multiple_accounts: { title: 'Allow Multiple Accounts', type: 'boolean' },
             },
             required: [
               'name',
@@ -2185,6 +2194,7 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
               'needs_welcome',
               'get_started_hidden',
               'frappe_account',
+              'allow_multiple_accounts',
             ],
             title: 'Account',
             type: 'object',
@@ -2260,6 +2270,7 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
           needs_welcome: { title: 'Needs Welcome', type: 'boolean' },
           get_started_hidden: { title: 'Get Started Hidden', type: 'boolean' },
           frappe_account: { title: 'Frappe Account', type: 'boolean' },
+          allow_multiple_accounts: { title: 'Allow Multiple Accounts', type: 'boolean' },
         },
         required: [
           'name',
@@ -2278,6 +2289,7 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
           'needs_welcome',
           'get_started_hidden',
           'frappe_account',
+          'allow_multiple_accounts',
         ],
         title: 'Account',
         type: 'object',
@@ -2828,6 +2840,82 @@ export const operationFrappeLogout: Validators<FrappeLogoutInput, FrappeLogoutOu
   },
   validateOutput(value: unknown): asserts value is FrappeLogoutOutput {
     assertSchema(value, {}, 'frappe.logout output')
+  },
+}
+
+export const operationFrappeMultiAccountListAccounts: Validators<
+  FrappeMultiAccountListAccountsInput,
+  FrappeMultiAccountListAccountsOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeMultiAccountListAccountsInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'frappe.multi_account.list_accounts input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeMultiAccountListAccountsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          SignedInAccount: {
+            properties: {
+              n: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'N' },
+              user: { title: 'User', type: 'string' },
+              email: { title: 'Email', type: 'string' },
+              full_name: { title: 'Full Name', type: 'string' },
+              user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              active: { title: 'Active', type: 'boolean' },
+            },
+            required: ['n', 'user', 'email', 'full_name', 'user_image', 'active'],
+            title: 'SignedInAccount',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/SignedInAccount' },
+        type: 'array',
+      },
+      'frappe.multi_account.list_accounts output',
+    )
+  },
+}
+
+export const operationFrappeMultiAccountSwitchAccount: Validators<
+  FrappeMultiAccountSwitchAccountInput,
+  FrappeMultiAccountSwitchAccountOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeMultiAccountSwitchAccountInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { n: { title: 'N', type: 'integer' } },
+        required: ['n'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe.multi_account.switch_account input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeMultiAccountSwitchAccountOutput {
+    assertSchema(value, { type: 'string' }, 'frappe.multi_account.switch_account output')
+  },
+}
+
+export const operationFrappeMultiAccountBeginAddAccount: Validators<
+  FrappeMultiAccountBeginAddAccountInput,
+  FrappeMultiAccountBeginAddAccountOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeMultiAccountBeginAddAccountInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'frappe.multi_account.begin_add_account input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeMultiAccountBeginAddAccountOutput {
+    assertSchema(value, { type: 'string' }, 'frappe.multi_account.begin_add_account output')
   },
 }
 

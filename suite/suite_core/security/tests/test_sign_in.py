@@ -577,6 +577,15 @@ class TestSignIn(IntegrationTestCase):
                 config = execute_cmd("suite.api.security.security_login_config_get")
                 self.assertIs(config["email_link_enabled"], offered)
 
+    def test_the_sign_in_page_is_told_whether_several_accounts_may_share_a_browser(self) -> None:
+        self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+        set_request(method="GET", path="/api/suite/security/login/config")
+        frappe.local.form_dict = frappe._dict()
+        for allowed in (0, 1):
+            with self.subTest(allowed=allowed), _system_settings(allow_multiple_accounts=allowed):
+                config = execute_cmd("suite.api.security.security_login_config_get")
+                self.assertIs(config["allow_multiple_accounts"], bool(allowed))
+
     def _open_email_link(self) -> str:
         """Follow a link Frappe emailed, and return where it leads."""
         link = _generate_temporary_login_link(USER, 10, get_url("/drive?tab=1"))

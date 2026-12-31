@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Transport } from '@/platform/transport'
 
-import { ACCOUNT_REQUEST_PATH, createSession, hasCapabilities, missingCapabilities } from './index'
+import {
+  ACCOUNT_REQUEST_PATH,
+  createSession,
+  hasCapabilities,
+  missingCapabilities,
+  type Session,
+} from './index'
 
 afterEach(() => {
   document.cookie = 'user_id=Guest; path=/'
@@ -35,6 +41,7 @@ describe('session', () => {
       systemManager: true,
       suiteAdmin: false,
       frappeAccount: false,
+      multipleAccounts: false,
       member: true,
     })
     expect(hasCapabilities(['jmap'], session)).toBe(true)
@@ -55,6 +62,7 @@ describe('session', () => {
       systemManager: false,
       suiteAdmin: false,
       frappeAccount: false,
+      multipleAccounts: false,
       member: true,
     })
   })
@@ -127,6 +135,65 @@ describe('session', () => {
     expect(order).toEqual(['unsubscribe', 'server', 'failing', 'clear'])
     expect(removed).not.toHaveBeenCalled()
     expect(session.status.value).toBe('guest')
+  })
+
+  it.each([
+    [
+      'switching',
+      'frappe.multi_account.switch_account',
+      (session: Session) => session.switchAccount(2),
+    ],
+    [
+      'adding',
+      'frappe.multi_account.begin_add_account',
+      (session: Session) => session.beginAddAccount(),
+    ],
+  ])(
+    'clears the leaving account like a log out when %s an account, and tells other tabs',
+    async (_, operationId, leave) => {
+      const request = vi.fn(async (_operation: { id: string }) => '/login')
+      const session = createSession(fromPartial<Transport>({ request }))
+      const cleanup = vi.fn()
+      session.onLogout(cleanup)
+      const otherTab = new BroadcastChannel('frappe_multi_account')
+      const told = new Promise((resolve) => otherTab.addEventListener('message', resolve))
+
+      await leave(session)
+
+      expect(request.mock.calls[0]?.[0].id).toBe(operationId)
+      expect(cleanup).toHaveBeenCalledOnce()
+      expect(session.status.value).toBe('guest')
+      await expect(told).resolves.toMatchObject({ data: 'changed' })
+      otherTab.close()
+    },
+  )
+
+  it('reloads a tab whose account another tab switched away from, once it is looked at again', async () => {
+    document.cookie = 'user_id=maya%40example.com; path=/'
+    const request = vi.fn(async () => ({ name: 'maya@example.com', roles: [] }))
+    const session = createSession(fromPartial<Transport>({ request }))
+    await session.refresh()
+    const reload = vi.fn()
+    const stop = session.watchAccountChanges(reload)
+
+    window.dispatchEvent(new Event('focus'))
+    expect(reload).not.toHaveBeenCalled()
+
+    document.cookie = 'user_id=leo%40example.com; path=/'
+    window.dispatchEvent(new Event('focus'))
+    expect(reload).toHaveBeenCalledOnce()
+    stop()
+  })
+
+  it('reloads a tab when another tab announces an account change', async () => {
+    const session = createSession(fromPartial<Transport>({ request: vi.fn() }))
+    const reloaded = new Promise((resolve) => session.watchAccountChanges(() => resolve(true)))
+    const otherTab = new BroadcastChannel('frappe_multi_account')
+
+    otherTab.postMessage('changed')
+
+    await expect(reloaded).resolves.toBe(true)
+    otherTab.close()
   })
 
   it('keeps per-user data when the server refuses the logout', async () => {

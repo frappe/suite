@@ -34,7 +34,9 @@ vi.mock('@/platform/build', () => ({ watchBuild: vi.fn() }))
 vi.mock('@/platform/cursor', () => ({ initializeCursor: vi.fn() }))
 vi.mock('@/platform/error-log', () => ({ installErrorLog: vi.fn() }))
 vi.mock('@/platform/server-state', () => ({ installApiErrorHandler: vi.fn() }))
-vi.mock('@/platform/session', () => ({ useSession: () => ({ onLogout: vi.fn() }) }))
+vi.mock('@/platform/session', () => ({
+  useSession: () => ({ onLogout: vi.fn(), watchAccountChanges: vi.fn() }),
+}))
 vi.mock('@/platform/theme', () => ({ initializeTheme: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/platform/time-zone', () => ({ installUserTimeZone: vi.fn() }))
 vi.mock('@/platform/translation', async () => ({

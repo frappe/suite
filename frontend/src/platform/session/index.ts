@@ -20,6 +20,7 @@ export interface SessionCapabilities {
   suiteAdmin?: boolean
   frappeAccount?: boolean
   member?: boolean
+  multipleAccounts?: boolean
 }
 
 export type PlatformCapability = keyof SessionCapabilities
@@ -30,6 +31,9 @@ export interface Session {
   capabilities: Readonly<Ref<SessionCapabilities>>
   login(email: string, password: string): Promise<void>
   logout(): Promise<void>
+  switchAccount(n: number): Promise<void>
+  beginAddAccount(): Promise<void>
+  watchAccountChanges(reload: () => void): () => void
   refresh(): Promise<void>
   expire(): void
   onLogout(cleanup: () => Promise<void> | void, options?: { whileSignedIn?: boolean }): () => void
@@ -47,9 +51,11 @@ type AccountResponse = Record<string, unknown> & {
   roles?: string[] | { system_manager?: boolean; suite_admin?: boolean; suite_guest?: boolean }
   is_jmap_configured?: boolean
   frappe_account?: boolean
+  allow_multiple_accounts?: boolean
   capabilities?: Partial<SessionCapabilities>
 }
 
+const ACCOUNT_CHANNEL = 'frappe_multi_account'
 export const ACCOUNT_REQUEST_PATH = '/api/suite/account'
 let accountReader: (() => Promise<AccountResponse | null>) | undefined
 export function registerAccountReader(reader: () => Promise<AccountResponse | null>): void {
@@ -66,6 +72,7 @@ export function createSession(client: Transport = defaultTransport): Session {
   let generation = 0
   const logoutCleanups = new Set<() => Promise<void> | void>()
   const signedInLogoutCleanups = new Set<() => Promise<void> | void>()
+  let accountChannel: BroadcastChannel | null = null
 
   async function refresh(): Promise<void> {
     if (refreshPromise) return refreshPromise
@@ -117,6 +124,7 @@ export function createSession(client: Transport = defaultTransport): Session {
               : !!account.roles?.suite_admin),
           jmap: account.capabilities?.jmap ?? !!account.is_jmap_configured,
           frappeAccount: !!account.frappe_account,
+          multipleAccounts: !!account.allow_multiple_accounts,
           systemManager:
             account.capabilities?.systemManager ??
             (Array.isArray(account.roles)
@@ -153,11 +161,50 @@ export function createSession(client: Transport = defaultTransport): Session {
     await refresh()
   }
 
-  async function logout(): Promise<void> {
+  async function leaveAccount(leave: () => Promise<unknown>): Promise<void> {
     await Promise.allSettled([...signedInLogoutCleanups].map(async (cleanup) => cleanup()))
-    await client.request(api.auth.logout, {})
+    await leave()
     await Promise.allSettled([...logoutCleanups].map(async (cleanup) => cleanup()))
     expire()
+  }
+
+  async function logout(): Promise<void> {
+    await leaveAccount(() => client.request(api.auth.logout, {}))
+  }
+
+  async function switchAccount(n: number): Promise<void> {
+    await leaveAccount(() => client.request(api.signedInAccounts.switch, { n }))
+    otherTabs()?.postMessage('changed')
+  }
+
+  async function beginAddAccount(): Promise<void> {
+    await leaveAccount(() => client.request(api.signedInAccounts.beginAdd, {}))
+    otherTabs()?.postMessage('changed')
+  }
+
+  function otherTabs(): BroadcastChannel | null {
+    if (typeof BroadcastChannel === 'undefined') return null
+    accountChannel ??= new BroadcastChannel(ACCOUNT_CHANNEL)
+    return accountChannel
+  }
+
+  function watchAccountChanges(reload: () => void): () => void {
+    const channel = otherTabs()
+    channel?.addEventListener('message', reload)
+    const reloadIfChanged = () => {
+      const signedIn = sessionIdFromCookies(readCookies())
+      if (signedIn && user.value && signedIn !== user.value.id) reload()
+    }
+    const reloadIfShownAndChanged = () => {
+      if (document.visibilityState === 'visible') reloadIfChanged()
+    }
+    window.addEventListener('focus', reloadIfChanged)
+    document.addEventListener('visibilitychange', reloadIfShownAndChanged)
+    return () => {
+      channel?.removeEventListener('message', reload)
+      window.removeEventListener('focus', reloadIfChanged)
+      document.removeEventListener('visibilitychange', reloadIfShownAndChanged)
+    }
   }
 
   function onLogout(
@@ -179,6 +226,9 @@ export function createSession(client: Transport = defaultTransport): Session {
     capabilities: readonly(capabilities),
     login,
     logout,
+    switchAccount,
+    beginAddAccount,
+    watchAccountChanges,
     refresh,
     expire,
     onLogout,

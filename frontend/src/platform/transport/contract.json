@@ -2191,6 +2191,10 @@
             },
             "title": "Social Providers",
             "type": "array"
+          },
+          "allow_multiple_accounts": {
+            "title": "Allow Multiple Accounts",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2201,7 +2205,8 @@
           "email_link_enabled",
           "passkey_supported",
           "trusted_sign_in_url",
-          "social_providers"
+          "social_providers",
+          "allow_multiple_accounts"
         ],
         "title": "LoginConfig",
         "type": "object"
@@ -4142,6 +4147,10 @@
               "frappe_account": {
                 "title": "Frappe Account",
                 "type": "boolean"
+              },
+              "allow_multiple_accounts": {
+                "title": "Allow Multiple Accounts",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4160,7 +4169,8 @@
               "setup_required",
               "needs_welcome",
               "get_started_hidden",
-              "frappe_account"
+              "frappe_account",
+              "allow_multiple_accounts"
             ],
             "title": "Account",
             "type": "object"
@@ -4339,6 +4349,10 @@
           "frappe_account": {
             "title": "Frappe Account",
             "type": "boolean"
+          },
+          "allow_multiple_accounts": {
+            "title": "Allow Multiple Accounts",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4357,7 +4371,8 @@
           "setup_required",
           "needs_welcome",
           "get_started_hidden",
-          "frappe_account"
+          "frappe_account",
+          "allow_multiple_accounts"
         ],
         "title": "Account",
         "type": "object"
@@ -5394,6 +5409,143 @@
       "body": null,
       "output": {},
       "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe.multi_account.list_accounts",
+      "kind": "query",
+      "publicName": "signedInAccounts.list",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/frappe.multi_account.list_accounts",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "SignedInAccount": {
+            "properties": {
+              "n": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "N"
+              },
+              "user": {
+                "title": "User",
+                "type": "string"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              },
+              "user_image": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Image"
+              },
+              "active": {
+                "title": "Active",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "n",
+              "user",
+              "email",
+              "full_name",
+              "user_image",
+              "active"
+            ],
+            "title": "SignedInAccount",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/SignedInAccount"
+        },
+        "type": "array"
+      },
+      "errors": [
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe.multi_account.switch_account",
+      "kind": "mutation",
+      "publicName": "signedInAccounts.switch",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/frappe.multi_account.switch_account",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n"
+        ],
+        "title": "AccountSwitch",
+        "type": "object"
+      },
+      "output": {
+        "type": "string"
+      },
+      "errors": [
+        "ValidationError",
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe.multi_account.begin_add_account",
+      "kind": "mutation",
+      "publicName": "signedInAccounts.beginAdd",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/frappe.multi_account.begin_add_account",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "type": "string"
+      },
+      "errors": [
+        "ValidationError",
+        "PermissionError"
+      ],
       "entity": null,
       "nodeParams": [],
       "stream": false,

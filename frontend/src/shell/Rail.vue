@@ -54,7 +54,7 @@
       <RailItem :label="__('Settings')" variant="ghost" @click="openSettings()">
         <span class="lucide-settings size-4" aria-hidden="true" />
       </RailItem>
-      <AccountMenu rail />
+      <AccountMenu rail :area="railAreaPath" />
     </div>
   </FrappeRail>
 </template>
@@ -93,6 +93,7 @@ const railAreas = computed(() =>
 )
 const workspaceAreas = computed(() => props.areas.filter((area) => area.placement === 'workspace'))
 const railArea = computed(() => owningAreaId(props.areas, props.activeArea))
+const railAreaPath = computed(() => props.areas.find((area) => area.id === railArea.value)?.to)
 
 defineSlots<{ bell?: () => unknown }>()
 

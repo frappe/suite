@@ -31,6 +31,8 @@ export const mutationEffects = {
   storage_buffers: { invalidates: ['storage_get'] },
   'frappe.login': 'none',
   'frappe.logout': 'none',
+  'frappe.multi_account.switch_account': 'none',
+  'frappe.multi_account.begin_add_account': 'none',
   'suite.push.subscribe': 'none',
   'suite.push.unsubscribe': 'none',
   errors_post: 'none',

@@ -30,7 +30,9 @@ const app = createApp(App)
 app.use(translationPlugin)
 app.provide(DOCUMENT_TYPES_KEY, documentTypes)
 
-useSession().onLogout(clearSlidesUserData)
+const session = useSession()
+session.onLogout(clearSlidesUserData)
+session.watchAccountChanges(() => window.location.reload())
 
 import('@/shell/ShellLayout.vue').catch(() => {})
 void translationsReady.then(() => preloadPage(window.location.pathname))

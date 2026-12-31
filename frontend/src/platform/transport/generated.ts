@@ -690,6 +690,7 @@ export type SecurityLoginConfigGetOutput = {
   passkey_supported: boolean
   trusted_sign_in_url: string
   social_providers: Array<SecurityLoginConfigGetOutputSocialLoginProvider>
+  allow_multiple_accounts: boolean
 }
 
 export type SecurityLoginConfigGetError = never
@@ -1696,6 +1697,7 @@ export type AccountGetOutputAccount = {
   needs_welcome: boolean
   get_started_hidden: boolean
   frappe_account: boolean
+  allow_multiple_accounts: boolean
 }
 
 export type AccountGetOutputAccountRoles = {
@@ -1750,6 +1752,7 @@ export type AccountPatchOutput = {
   needs_welcome: boolean
   get_started_hidden: boolean
   frappe_account: boolean
+  allow_multiple_accounts: boolean
 }
 
 export type AccountPatchError = 'BadRequest'
@@ -2172,6 +2175,94 @@ const operationFrappeLogout: MutationRef<FrappeLogoutInput, FrappeLogoutOutput, 
     loadValidators: async () => (await import('./validators')).operationFrappeLogout,
   }
 
+export type FrappeMultiAccountListAccountsOutputSignedInAccount = {
+  n: number | null
+  user: string
+  email: string
+  full_name: string
+  user_image: string | null
+  active: boolean
+}
+
+export type FrappeMultiAccountListAccountsInput = Record<string, never>
+
+export type FrappeMultiAccountListAccountsOutput =
+  Array<FrappeMultiAccountListAccountsOutputSignedInAccount>
+
+export type FrappeMultiAccountListAccountsError = 'PermissionError'
+
+const operationFrappeMultiAccountListAccounts: QueryRef<
+  FrappeMultiAccountListAccountsInput,
+  FrappeMultiAccountListAccountsOutput,
+  FrappeMultiAccountListAccountsError
+> = {
+  id: 'frappe.multi_account.list_accounts',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'signedInAccounts.list',
+  method: 'POST',
+  path: '/api/v2/method/frappe.multi_account.list_accounts',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () =>
+    (await import('./validators')).operationFrappeMultiAccountListAccounts,
+}
+
+export type FrappeMultiAccountSwitchAccountInput = { n: number }
+
+export type FrappeMultiAccountSwitchAccountOutput = string
+
+export type FrappeMultiAccountSwitchAccountError = 'ValidationError' | 'PermissionError'
+
+const operationFrappeMultiAccountSwitchAccount: MutationRef<
+  FrappeMultiAccountSwitchAccountInput,
+  FrappeMultiAccountSwitchAccountOutput,
+  FrappeMultiAccountSwitchAccountError
+> = {
+  id: 'frappe.multi_account.switch_account',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'signedInAccounts.switch',
+  method: 'POST',
+  path: '/api/v2/method/frappe.multi_account.switch_account',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['ValidationError', 'PermissionError'],
+  loadValidators: async () =>
+    (await import('./validators')).operationFrappeMultiAccountSwitchAccount,
+}
+
+export type FrappeMultiAccountBeginAddAccountInput = Record<string, never>
+
+export type FrappeMultiAccountBeginAddAccountOutput = string
+
+export type FrappeMultiAccountBeginAddAccountError = 'ValidationError' | 'PermissionError'
+
+const operationFrappeMultiAccountBeginAddAccount: MutationRef<
+  FrappeMultiAccountBeginAddAccountInput,
+  FrappeMultiAccountBeginAddAccountOutput,
+  FrappeMultiAccountBeginAddAccountError
+> = {
+  id: 'frappe.multi_account.begin_add_account',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'signedInAccounts.beginAdd',
+  method: 'POST',
+  path: '/api/v2/method/frappe.multi_account.begin_add_account',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['ValidationError', 'PermissionError'],
+  loadValidators: async () =>
+    (await import('./validators')).operationFrappeMultiAccountBeginAddAccount,
+}
+
 export type FrappeTranslateGetBootTranslationsInput = Record<string, never>
 
 export type FrappeTranslateGetBootTranslationsOutput = { [key: string]: string }
@@ -2469,6 +2560,11 @@ export const api = {
   auth: {
     login: operationFrappeLogin,
     logout: operationFrappeLogout,
+  },
+  signedInAccounts: {
+    list: operationFrappeMultiAccountListAccounts,
+    switch: operationFrappeMultiAccountSwitchAccount,
+    beginAdd: operationFrappeMultiAccountBeginAddAccount,
   },
   translations: {
     get: operationFrappeTranslateGetBootTranslations,

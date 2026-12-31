@@ -36,6 +36,23 @@ class TestHandlers(UnitTestCase):
         self.assertTrue(result["is_jmap_configured"])
 
     @patch.object(routes.account, "get_logged_in_user")
+    def test_account_tells_the_shell_whether_this_browser_may_hold_several_accounts(self, get_user):
+        get_user.return_value = {"name": "alice@example.com", "email": "alice@example.com", "roles": []}
+        read_setting = frappe.get_system_settings
+        for allowed in (0, 1):
+            with (
+                self.subTest(allowed=allowed),
+                patch.object(
+                    frappe,
+                    "get_system_settings",
+                    side_effect=lambda key, a=allowed: a
+                    if key == "allow_multiple_accounts"
+                    else read_setting(key),
+                ),
+            ):
+                self.assertIs(routes.account_get()["allow_multiple_accounts"], bool(allowed))
+
+    @patch.object(routes.account, "get_logged_in_user")
     def test_administrator_holding_every_role_is_not_a_guest(self, get_user):
         get_user.return_value = {
             "name": "Administrator",
