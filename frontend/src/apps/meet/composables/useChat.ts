@@ -1,5 +1,6 @@
 import { toast } from 'frappe-ui'
 
+import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
 
 import { isUnknownRecord, type ChatQuote } from '../types'
@@ -248,7 +249,7 @@ export function useChat(deps: {
       }
 
       const { timestamp, messageId } = await transport.sendChatMessage(text, {
-        clientId: currentUser.currentUser.value?.user_id,
+        clientId: randomId(),
         replyToId,
       })
 
