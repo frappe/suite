@@ -103,13 +103,28 @@ class MoveBlobStoreOutOfPrivate(MoveStorePatchTests, unittest.TestCase):
     old_relative = ("private", "blob-store")
 
 
-class MoveDataStoreOutOfFiles(MoveStorePatchTests, unittest.TestCase):
+class MoveAccountStorePatchTests(MoveStorePatchTests):
     module = move_data_and_search_stores_out_of_files
+    kept_when_in_both = b"new"
+
+    def test_an_account_opened_before_the_move_costs_no_other_account_its_store(self):
+        self.write_blob(self.old_path, "mail", "opened", "data.mdb", content=b"old")
+        self.write_blob(self.old_path, "mail", "untouched", "data.mdb", content=b"old")
+        self.write_blob(self.new_path, "mail", "opened", "data.mdb", content=b"new")
+
+        self.module.execute()
+
+        self.assertFalse(os.path.exists(self.old_path))
+        self.assertEqual(self.read_blob(self.new_path, "mail", "untouched", "data.mdb"), b"old")
+        self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "data.mdb"), self.kept_when_in_both)
+
+
+class MoveDataStoreOutOfFiles(MoveAccountStorePatchTests, unittest.TestCase):
     old_relative = ("private", "files", "data-store")
     store = "data-store"
 
 
-class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
-    module = move_data_and_search_stores_out_of_files
+class MoveSearchIndexOutOfFiles(MoveAccountStorePatchTests, unittest.TestCase):
     old_relative = ("private", "files", "search-index")
     store = "search-index"
+    kept_when_in_both = b"old"
