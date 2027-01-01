@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { bubbleMenuShouldShow } from '@/apps/writer/components/core-editor/bubble-menu'
 import { writerSchema } from '@/apps/writer/schema'
 
-import { applyLink, isEditingLink, LinkEditing, normalizeHref, removeLink } from './link-editing'
+import {
+  applyLink,
+  editableLinkText,
+  isEditingLink,
+  LinkEditing,
+  normalizeHref,
+  removeLink,
+} from './link-editing'
 
 let editor: Editor | null = null
 
@@ -50,6 +57,40 @@ describe('link editing', () => {
       '<a target="_blank" rel="noopener noreferrer nofollow" href="/d/abc">/d/abc</a>Read',
     )
     expect(target.getHTML()).toContain('href="https://frappe.io">the docs</a>')
+  })
+
+  it('shows the given text in place of the address', () => {
+    const target = open('<p>Try , today</p>')
+    target.commands.setTextSelection(5)
+    applyLink(target, 'https://frappe.io/crm', 'Frappe CRM')
+
+    expect(target.getHTML()).toContain('href="https://frappe.io/crm">Frappe CRM</a>')
+    expect(target.state.doc.textContent).toBe('Try Frappe CRM, today')
+  })
+
+  it('renames a link and keeps its other formatting, or keeps the text when it is unchanged', () => {
+    const target = open('<p>Read <a href="https://frappe.io"><strong>the docs</strong></a></p>')
+    target.commands.setTextSelection(10)
+    target.commands.openLinkEditor()
+    expect(editableLinkText(target.state)).toBe('the docs')
+    applyLink(target, 'https://frappe.io/docs', 'the guide')
+
+    expect(target.getHTML()).toContain(
+      'href="https://frappe.io/docs"><strong>the guide</strong></a>',
+    )
+
+    target.commands.setTextSelection(10)
+    target.commands.openLinkEditor()
+    applyLink(target, 'https://frappe.io/crm', 'the guide')
+    expect(target.getHTML()).toContain(
+      'href="https://frappe.io/crm"><strong>the guide</strong></a>',
+    )
+  })
+
+  it('offers no text field when the selection spans paragraphs', () => {
+    const target = open('<p>One</p><p>Two</p>')
+    target.commands.setTextSelection({ from: 2, to: 8 })
+    expect(editableLinkText(target.state)).toBeNull()
   })
 
   it('removes the link the caret is in and keeps its text', () => {

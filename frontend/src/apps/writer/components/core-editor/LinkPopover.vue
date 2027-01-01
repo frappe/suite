@@ -15,11 +15,24 @@
       role="dialog"
       :aria-label="__('Link')"
     >
-      <form v-if="editing" class="flex flex-1 items-center gap-0.5" @submit.prevent="apply">
+      <form
+        v-if="editing"
+        class="grid flex-1 grid-cols-[auto_1fr_auto] items-center gap-1"
+        @submit.prevent="apply"
+      >
+        <template v-if="textEditable">
+          <span class="lucide-type ms-1 size-3.5 text-ink-gray-5" aria-hidden="true" />
+          <TextInput
+            v-model="draftText"
+            size="sm"
+            :placeholder="__('Text to show')"
+            :aria-label="__('Link text')"
+          />
+        </template>
+        <span class="lucide-link col-start-1 ms-1 size-3.5 text-ink-gray-5" aria-hidden="true" />
         <TextInput
           ref="input"
           v-model="draft"
-          class="flex-1"
           size="sm"
           :placeholder="__('Paste or type a link')"
           :aria-label="__('Link address')"
@@ -60,6 +73,7 @@ import { nextTick, ref, toRef, useTemplateRef, watch } from 'vue'
 
 import {
   applyLink,
+  editableLinkText,
   isEditingLink,
   LINK_POPOVER,
   linkRange,
@@ -91,12 +105,17 @@ function getReferencedVirtualElement() {
 }
 
 const draft = ref('')
+const draftText = ref('')
+const textEditable = ref(false)
 const invalid = ref(false)
 const input = useTemplateRef<InstanceType<typeof TextInput>>('input')
 
 watch(editing, async (isEditing) => {
   if (!isEditing) return
   draft.value = href.value
+  const text = editableLinkText(props.editor.state)
+  textEditable.value = text !== null
+  draftText.value = text ?? ''
   invalid.value = false
   await nextTick()
   const element = input.value?.inputElement
@@ -107,7 +126,7 @@ watch(editing, async (isEditing) => {
 function apply() {
   const next = normalizeHref(draft.value)
   if (!draft.value.trim() && href.value) removeLink(props.editor)
-  else if (next) applyLink(props.editor, next)
+  else if (next) applyLink(props.editor, next, textEditable.value ? draftText.value : '')
   else invalid.value = true
 }
 
