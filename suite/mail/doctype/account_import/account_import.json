@@ -292,6 +292,7 @@
    "fieldname": "password",
    "fieldtype": "Password",
    "label": "Password, Token or Key",
+   "length": 10000,
    "mandatory_depends_on": "eval:doc.__islocal && [\"IMAP\", \"CalDAV\", \"CardDAV\", \"ManageSieve\"].includes(doc.source)",
    "no_copy": 1
   },
@@ -417,7 +418,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 18:00:00.000000",
+ "modified": "2027-01-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Account Import",
