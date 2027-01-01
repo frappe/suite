@@ -43,7 +43,17 @@ WHERE n.root = %(root)s AND n.path LIKE %(prefix)s AND n.owner <> %(user)s
 LIMIT 1
 """
 
-Level = frozenset[tuple[str, int, datetime | None]]
+
+class Held(NamedTuple):
+    """One grant on a path. A `locked` one still waits for a password the mover has not entered."""
+
+    principal: str
+    role: int
+    expires_on: datetime | None
+    locked: bool = False
+
+
+Level = frozenset[Held]
 Levels = tuple[Level, ...]
 
 
@@ -108,8 +118,11 @@ class MoveAccess:
         )
         inside = frappe.db.sql(GRANTS_INSIDE_SQL, {**subtree_values(node), "now": self.now}, as_dict=True)
         grants = defaultdict(set)
+        self.mover, locked_rows = admitted_by(rows, self.principals)
+        locked = {(row["node"], row["principal"]) for row in locked_rows}
         for row in (*rows, *inside):
-            grants[row.node].add((row.principal, row.role, row.expires_on))
+            is_locked = (row.node, row.principal) in locked
+            grants[row.node].add(Held(row.principal, row.role, row.expires_on, is_locked))
 
         def levels(chain: Iterable[str]) -> Levels:
             return tuple(frozenset(grants[node_id]) for node_id in chain if node_id in grants)
@@ -122,9 +135,7 @@ class MoveAccess:
             **{row.node: levels(chain_ids(row)[len(above) :]) for row in inside},
         }
         self.inside = set(self.levels_of.values()) - {self.moved}
-        self.mover, locked = admitted_by(rows, self.principals)
-        self.locked = frozenset((row.principal, row.role, row.expires_on) for row in locked)
-        self.named = {principal for held in grants.values() for principal, _role, _expiry in held}
+        self.named = {grant.principal for held in grants.values() for grant in held}
 
     def _read_roots(self) -> None:
         self.roots = {
@@ -256,7 +267,7 @@ class MoveAccess:
         if not _is_closed(self.above_source):
             return False
         without_denies = tuple(
-            frozenset(grant for grant in level if grant[1] != NONE) for level in self.above_source
+            frozenset(grant for grant in level if grant.role != NONE) for level in self.above_source
         )
         for standing in (self.principals, *self._others(levels)):
             for subject in self._with_links(standing):
@@ -274,9 +285,9 @@ class MoveAccess:
     def _is_denied_above(self, subject: Principals, moment: datetime) -> bool:
         held = subject.all()
         return any(
-            role == NONE and principal in held and (expires_on is None or expires_on > moment)
+            grant.role == NONE and grant.principal in held and _is_live(grant, moment)
             for level in self.above_source
-            for principal, role, expires_on in level
+            for grant in level
         )
 
     @property
@@ -317,14 +328,14 @@ class MoveAccess:
         """
         user = self.principals.user
         lasting = frozenset(
-            (principal, role, expires_on)
-            for principal, role, expires_on in level
-            if principal != user or role == NONE or expires_on is None
+            grant
+            for grant in level
+            if grant.principal != user or grant.role == NONE or grant.expires_on is None
         )
         own = self.principals.without_open()
         if self._role(own, self.destination_root, (*above, lasting), self.now) >= EDIT:
             return level
-        return frozenset({*(grant for grant in level if grant[0] != user), (user, EDIT, None)})
+        return frozenset({*(grant for grant in level if grant.principal != user), Held(user, EDIT, None)})
 
     def _may_move_back(self) -> bool:
         """Whether the mover's access would let them undo this move straight after making it."""
@@ -359,9 +370,9 @@ class MoveAccess:
     def _others(self, levels: Levels) -> list[Principals]:
         """Answer everyone but the mover, one for each set of principals that `levels` tells apart."""
         on_path = {
-            principal
+            grant.principal
             for level in (*self.above_source, *self.above_destination, *levels)
-            for principal, _role, _expiry in level
+            for grant in level
         }
         alike: dict[tuple[tuple[str, ...], bool, str | None], Principals] = {}
         for person in self.people.values():
@@ -387,8 +398,9 @@ class MoveAccess:
         after = self._unlocked(self.arrivals[self.moved].path)
         return self._compare(self.mover, before, after, self._moments(self.moved))
 
-    def _unlocked(self, levels: Levels) -> Levels:
-        return tuple(level - self.locked for level in levels)
+    @staticmethod
+    def _unlocked(levels: Levels) -> Levels:
+        return tuple(frozenset(grant for grant in level if not grant.locked) for level in levels)
 
     def _compare(
         self, subject: Principals, before: Levels, after: Levels, moments: tuple[datetime, ...]
@@ -401,15 +413,15 @@ class MoveAccess:
     def _moments(self, levels: Levels) -> tuple[datetime, ...]:
         """Answer now and each time a grant on either path expires."""
         paths = (*self.above_source, *self.above_destination, *levels)
-        expiries = {expires_on for level in paths for _principal, _role, expires_on in level if expires_on}
+        expiries = {grant.expires_on for level in paths for grant in level if grant.expires_on}
         return (self.now, *sorted(expiries))
 
     def _role(self, subject: Principals, root: str, levels: Levels, moment: datetime) -> int:
         acc = Acc(root=root, owner=subject.user if subject.owns(root) else None)
         for depth, level in enumerate(levels):
-            for principal, role, expires_on in level:
-                if expires_on is None or expires_on > moment:
-                    acc.offer(principal, role, depth, subject)
+            for grant in level:
+                if _is_live(grant, moment):
+                    acc.offer(grant.principal, grant.role, depth, subject)
         return acc.answer()
 
     def preview(self) -> dict:
@@ -481,7 +493,11 @@ class MoveAccess:
 
 
 def _is_closed(levels: Levels) -> bool:
-    return any(role == NONE for level in levels for _principal, role, _expiry in level)
+    return any(grant.role == NONE for level in levels for grant in level)
+
+
+def _is_live(grant: Held, moment: datetime) -> bool:
+    return grant.expires_on is None or grant.expires_on > moment
 
 
 def _holding(*own: str) -> Principals:

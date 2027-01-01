@@ -1609,7 +1609,7 @@ def _set_edit_grant(node: str, principals: Principals, *, via_link: str | None) 
         frappe.get_doc({"doctype": "Drive Grant", "node": node, "principal": user, "role": EDIT}).insert(
             ignore_permissions=True
         )
-    _record_activity(
+    _add_activity(
         node,
         "share_edit" if held else "share_add",
         principals,
@@ -2817,6 +2817,22 @@ def _record_activity(
     via_link: str | None,
     at: datetime | None = None,
 ) -> None:
+    _add_activity(node, action, principals, detail, via_link=via_link, at=at)
+    from suite.drive._core.changes import emit_for_node
+
+    emit_for_node(node)
+
+
+def _add_activity(
+    node: str,
+    action: str,
+    principals: Principals,
+    detail: dict,
+    *,
+    via_link: str | None,
+    at: datetime | None = None,
+) -> None:
+    """Write an activity row without telling open clients, for a workflow that tells them once itself."""
     frappe.get_doc(
         {
             "doctype": "Drive Activity",
@@ -2830,9 +2846,6 @@ def _record_activity(
             "detail": detail,
         }
     ).insert(ignore_permissions=True)
-    from suite.drive._core.changes import emit_for_node
-
-    emit_for_node(node)
 
 
 def children(

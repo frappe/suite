@@ -675,6 +675,24 @@ class TestMovePreview(MoveAccessTestCase):
         self.assertEqual((preview["mover"]["role_after"], preview["can_move_back"]), (UPLOAD, False))
         self.assertEqual(self.role(item, mover), UPLOAD)
 
+    def test_a_locked_deny_does_not_hide_an_open_one_on_the_same_link(self):
+        space = create_folder(self.admin, self.shared_drive(), "Space")
+        source, destination = (create_folder(self.admin, space, title) for title in ("Source", "Destination"))
+        self.share(source, BOB, MANAGE)
+        item = create_folder(self.bob, source, "Item")
+        editing = self.share(space, "$LINK", EDIT)
+        denied = self.share(create_folder(self.admin, space, "Other"), "$LINK", READ)
+        for folder in (source, destination):
+            self.share(folder, denied, NONE)
+        frappe.db.set_value("Drive Grant", {"node": source, "principal": denied}, "password_hash", "hash")
+        mover = presenting(self.bob, editing, denied)
+
+        preview = preview_move(mover, item, destination)
+        update(mover, item, parent_node=destination)
+
+        self.assertEqual((preview["mover"]["role_after"], preview["can_move_back"]), (UPLOAD, False))
+        self.assertEqual(self.role(item, mover), UPLOAD)
+
     def test_the_preview_knows_whether_the_move_can_be_undone(self):
         space = create_folder(self.admin, self.shared_drive(), "Space")
         opened = create_folder(self.admin, space, "Open")

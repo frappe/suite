@@ -145,17 +145,13 @@ function mixedAccess(
   principal: string,
   previews: readonly NodeMovePreviewOutput[],
 ): MoveAccessRow['access'] {
-  const rolesByItem = previews
-    .map(({ gains, losses }) =>
-      [...gains, ...losses]
-        .filter((change) => change.principal === principal)
-        .map((change) => change.role_after),
-    )
-    .filter((roles) => roles.length > 0)
-  const roles = new Set(rolesByItem.flat())
+  const roles = new Set(
+    previews
+      .flatMap(({ gains, losses }) => [...gains, ...losses])
+      .flatMap((change) => (change.principal === principal ? [change.role_after] : [])),
+  )
   if (roles.size === 1) return { kind: 'role', role: Math.max(...roles), lasts: null }
-  const differs = rolesByItem.some((held) => new Set(held).size !== roles.size)
-  return { kind: 'varies', by: differs ? 'item' : 'link' }
+  return { kind: 'varies', by: principalKind(principal) === 'link' ? 'link' : 'item' }
 }
 
 function roleAfterMove(

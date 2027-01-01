@@ -827,6 +827,12 @@ describe('move access change', () => {
       by: 'item',
     })
     expect(await access({ gains: [gained] }, { losses: [lost] })).toEqual(edit)
+    const newLink = { principal: '$LINK', role_before: 0, role_after: 40 }
+    const oldLink = { principal: '$LINK', role_before: 40, role_after: 0 }
+    expect(await access({ gains: [newLink], losses: [oldLink] }, { gains: [newLink] })).toEqual({
+      kind: 'varies',
+      by: 'link',
+    })
     expect(await access({ gains: [gained], losses: [lost] })).toEqual(edit)
   })
 
