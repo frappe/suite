@@ -37,7 +37,7 @@
             ref="textEditor"
             :model-value="editorContent"
             :extensions="editorExtensions"
-            :upload-function="uploadFunction"
+            :upload-function="uploadInlineImage"
             @change="onEditorChange"
           >
             <template #default="{ editor }">
@@ -46,62 +46,77 @@
                 :class="{ '*:opacity-50': isSending }"
                 @mousedown="keepFocus"
               >
-                <div class="flex items-start gap-1 px-1 py-[3px]">
-                  <Button
-                    variant="ghost"
-                    size="lg"
-                    class="text-ink-gray-5 shrink-0 !rounded-full"
-                    :label="__('Discard')"
-                    @click="discard"
-                  >
-                    <template #icon>
-                      <span class="lucide-x size-5" aria-hidden="true" />
-                    </template>
-                  </Button>
-                  <div v-if="isForward" class="flex min-w-0 flex-1 items-start gap-2 py-1.5">
-                    <span class="text-ink-gray-5 shrink-0 text-base leading-7">{{ __('To') }}</span>
-                    <RecipientInput
-                      ref="toInput"
-                      v-model="mail.to"
-                      field="to"
-                      :suggestions-to="suggestions"
-                      :movable="false"
-                      class="min-w-0 flex-1"
-                      @move="moveRecipient"
+                <ComposeDraftNotice
+                  inline
+                  :is-gone="saveState.status === 'gone'"
+                  @keep-as-new="keepAsNewDraft"
+                  @discard="discardMail"
+                >
+                  <div class="flex items-start gap-1 px-1 py-[3px]">
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      class="text-ink-gray-5 shrink-0 !rounded-full"
+                      :label="__('Discard')"
+                      @click="discard"
+                    >
+                      <template #icon>
+                        <span class="lucide-x size-5" aria-hidden="true" />
+                      </template>
+                    </Button>
+                    <div v-if="isForward" class="flex min-w-0 flex-1 items-start gap-2 py-1.5">
+                      <span class="text-ink-gray-5 shrink-0 text-base leading-7">{{
+                        __('To')
+                      }}</span>
+                      <RecipientInput
+                        ref="toInput"
+                        v-model="mail.to"
+                        field="to"
+                        :suggestions-to="suggestions"
+                        :movable="false"
+                        class="min-w-0 flex-1"
+                        @move="moveRecipient"
+                      />
+                    </div>
+                    <button
+                      v-else
+                      type="button"
+                      class="flex h-10 min-w-0 flex-1 items-center gap-2 text-base"
+                      :aria-label="__('Change recipients')"
+                      @click="expand('to')"
+                    >
+                      <span class="text-ink-gray-5 shrink-0">{{ __('To') }}</span>
+                      <span class="text-ink-gray-8 truncate">{{ recipientNames }}</span>
+                    </button>
+                    <ComposeSaveState
+                      v-if="saveState.isFailing"
+                      :state="saveState"
+                      brief
+                      class="h-10"
                     />
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      class="text-ink-gray-5 shrink-0 !rounded-full"
+                      :label="__('Expand')"
+                      @click="expand()"
+                    >
+                      <template #icon>
+                        <span class="lucide-maximize-2 size-4" aria-hidden="true" />
+                      </template>
+                    </Button>
+                    <ReuseSend v-if="isForward" />
                   </div>
-                  <button
-                    v-else
-                    type="button"
-                    class="flex h-10 min-w-0 flex-1 items-center gap-2 text-base"
-                    :aria-label="__('Change recipients')"
-                    @click="expand('to')"
-                  >
-                    <span class="text-ink-gray-5 shrink-0">{{ __('To') }}</span>
-                    <span class="text-ink-gray-8 truncate">{{ recipientNames }}</span>
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="lg"
-                    class="text-ink-gray-5 shrink-0 !rounded-full"
-                    :label="__('Expand')"
-                    @click="expand()"
-                  >
-                    <template #icon>
-                      <span class="lucide-maximize-2 size-4" aria-hidden="true" />
-                    </template>
-                  </Button>
-                  <ReuseSend v-if="isForward" />
-                </div>
-                <div v-if="!isForward" class="flex items-end">
-                  <EditorContent
-                    :editor
-                    class="prose-sm max-h-40 min-w-0 max-w-none flex-1 overflow-y-auto pb-3 pl-12 [&_[contenteditable=true]]:outline-none"
-                  />
-                  <div class="shrink-0 px-1 pb-[3px]">
-                    <ReuseSend />
+                  <div v-if="!isForward" class="flex items-end">
+                    <EditorContent
+                      :editor
+                      class="prose-sm max-h-40 min-w-0 max-w-none flex-1 overflow-y-auto pb-3 pl-12 [&_[contenteditable=true]]:outline-none"
+                    />
+                    <div class="shrink-0 px-1 pb-[3px]">
+                      <ReuseSend />
+                    </div>
                   </div>
-                </div>
+                </ComposeDraftNotice>
               </div>
             </template>
           </Editor>
@@ -117,6 +132,8 @@ import { Button, usePortalTarget } from 'frappe-ui'
 import { Editor, EditorContent } from 'frappe-ui/editor'
 import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
 
+import ComposeDraftNotice from '@/apps/mail/components/ComposeDraftNotice.vue'
+import ComposeSaveState from '@/apps/mail/components/ComposeSaveState.vue'
 import RecipientInput from '@/apps/mail/components/Controls/RecipientInput.vue'
 import type { PendingCompose } from '@/apps/mail/composables/composeHandoff'
 import { useComposeMail } from '@/apps/mail/composables/useComposeMail'
@@ -153,12 +170,16 @@ const {
   mail,
   isRecipientsEmpty,
   moveRecipient,
-  saveDraft,
+  saveState,
+  keepAsNewDraft,
+  leave,
+  handOff,
   sendMail,
   isSending,
   discardMail,
   isUntouched,
   isUploading,
+  uploadInlineImage,
   editorExtensions,
   editorContent,
   onEditorChange,
@@ -186,10 +207,9 @@ const recipientNames = computed(() =>
     .map((recipient: DraftRecipient) => recipient.display_name?.split(/\s+/)[0] || recipient.email)
     .join(', '),
 )
-const expand = async (startAt?: PendingCompose['startAt']) => {
-  if (!isForward.value && !isUntouched.value) await saveDraft()
+const expand = (startAt?: PendingCompose['startAt']) => {
   closed = true
-  emit('expand', JSON.parse(JSON.stringify(mail)), startAt)
+  emit('expand', handOff(), startAt)
 }
 
 const discard = () => {
@@ -220,7 +240,7 @@ onMounted(() => {
 onUnmounted(async () => {
   if (closed || isForward.value) return
   if (isUntouched.value) return void discardMail()
-  await saveDraft()
+  await leave()
   payListDebt()
 })
 </script>

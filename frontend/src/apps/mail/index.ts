@@ -58,6 +58,17 @@ export function installMailReminders({ open }: { open: (path: string) => void })
   }
 }
 
+export function installDraftSessionEnd(): void {
+  const session = useSession()
+  const drafts = () => import('@/apps/mail/composables/draftSaver')
+  session.onLogout(async () => (await drafts()).flushDraftSavers(), { whileSignedIn: true })
+  session.onLogout(async () => {
+    const user = session.user.value?.id
+    ;(await drafts()).stopDraftSavers()
+    if (user) await (await import('@/apps/mail/utils/draftCopies')).clearDraftCopies(user)
+  })
+}
+
 export { mailSettings } from '@/apps/mail/settings'
 
 export const loadMailAdminRoutes = () => import('@/apps/mail/adminRoutes')

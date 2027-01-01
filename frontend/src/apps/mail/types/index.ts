@@ -136,6 +136,9 @@ export interface ComposeMailData {
   account?: string
   composed?: boolean
   restored?: boolean
+  minimised?: boolean
+  draft_key?: string
+  saved_at?: string
 }
 export interface Thread {
   name: string

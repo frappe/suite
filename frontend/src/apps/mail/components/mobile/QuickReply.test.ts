@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { stopDraftSavers } from '@/apps/mail/composables/draftSaver'
 import type { ComposeMailData } from '@/apps/mail/types'
 import { translate } from '@/platform/translation'
 
@@ -99,6 +100,7 @@ beforeEach(() => {
   server.answer = () => reply({ message: [] })
 })
 afterEach(() => {
+  stopDraftSavers()
   vi.useRealTimers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
@@ -261,16 +263,14 @@ describe('the quick reply', () => {
     expect(press.defaultPrevented).toBe(true)
   })
 
-  it('hands the reply to the full page as the draft it saved, with what was written', async () => {
-    server.answer = (method) =>
-      method === 'create_mail' ? reply({ message: savedDraft }) : reply({ message: [] })
+  it('hands the reply to the full page at once, for it to save what was written', async () => {
     const handed = await openQuickReply()
     write('On my way')
 
     button('Expand')!.click()
 
     await vi.waitFor(() => expect(handed.expanded).toHaveLength(1))
-    expect(handed.expanded[0].id).toBe('draft-9')
+    expect(handed.expanded[0].restored).toBe(true)
     expect(handed.expanded[0].html_body).toContain('On my way')
     expect(handed.expanded[0].to).toEqual(danasMail.to)
   })

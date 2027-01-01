@@ -4,9 +4,11 @@ import { createApp, h, nextTick, reactive, type App } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import MailThread from '@/apps/mail/components/MailThread.vue'
+import { createDraftCopy } from '@/apps/mail/composables/useDraftRecovery'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import type { Mail, MailCopy } from '@/apps/mail/types'
 import { contents } from '@/apps/mail/utils/conversationContent'
+import { writeDraftCopy } from '@/apps/mail/utils/draftCopies'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
@@ -31,7 +33,20 @@ vi.mock('@/apps/mail/components/MailActions.vue', async () => {
   }
 })
 vi.mock('@/apps/mail/components/ThreadHeader.vue', empty)
-vi.mock('@/apps/mail/components/SendMail.vue', empty)
+const composeWindow = vi.hoisted(() => ({ close: () => {} }))
+vi.mock('@/apps/mail/components/SendMail.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    default: defineComponent({
+      emits: ['update:modelValue'],
+      setup(_, { emit, expose }) {
+        composeWindow.close = () => emit('update:modelValue', false)
+        expose({ passOn: () => ({ html_body: '<p>Typed in the window</p>', restored: true }) })
+        return () => null
+      },
+    }),
+  }
+})
 vi.mock('@/apps/mail/components/lazyComposeEditor', async () => ({
   LazyComposeMailEditor: (await import('@/apps/mail/components/ComposeMailEditor.vue')).default,
 }))
@@ -43,13 +58,19 @@ vi.mock('@/apps/mail/components/ComposeMailEditor.vue', async () => {
         mailDetails: { type: Object, default: undefined },
         showSent: { type: Function, default: undefined },
       },
-      setup(props) {
+      emits: ['popOut'],
+      setup(props, { emit }) {
         watchEffect(() => {
           if (props.mailDetails && props.showSent)
             // SAFETY: MailThread passes showSent as an async function of no arguments.
             composers.set(props.mailDetails.name, props.showSent as () => Promise<void>)
         })
-        return () => h('div', { 'data-composer': '' })
+        return () =>
+          h(
+            'div',
+            { 'data-composer': '', onClick: () => emit('popOut', props.mailDetails) },
+            props.mailDetails?.html_body,
+          )
       },
     }),
   }
@@ -194,7 +215,7 @@ const openThread = async (mailbox = 'inbox'): Promise<Router> => {
   })
   app.config.globalProperties.__ = window.__
   app.use(router)
-  app.provide('$user', { data: {} })
+  app.provide('$user', { data: { name: 'maya@example.com' } })
   app.provide('$dayjs', dayjs)
   document.body.appendChild(root)
   app.mount(root)
@@ -278,6 +299,54 @@ const draftOfReply = message('draft', {
   draft: 1,
   mailboxes: [{ mailbox_id: 'drafts', mailbox_name: 'Drafts' }],
   received_at: '2026-10-30T09:30:00Z',
+})
+
+it('opens a draft with the words this device kept, when they never reached the server', async () => {
+  writeDraftCopy({
+    key: 'k1',
+    user: 'maya@example.com',
+    account: 'alice@example.com',
+    ids: ['draft'],
+    savedAt: Date.now(),
+    uploading: [],
+    mail: { html_body: '<p>Written offline</p>' },
+  })
+  query.current = reactive({
+    data: [message('bob'), draftOfReply],
+    status: 'success',
+    refetch: async () => {},
+  })
+  await openThread()
+  expect(root.querySelector('[data-composer]')?.textContent).toBe('<p>Written offline</p>')
+  localStorage.clear()
+})
+
+it('opens a draft as it was last saved here, when the conversation was read before that save', async () => {
+  const saved = createDraftCopy(() => ({ account: 'alice@example.com', key: 'k2' }))
+  saved.noteSaved({ mail: { html_body: '<p>Saved just now</p>' }, ids: ['draft-2', 'draft'] })
+  query.current = reactive({
+    data: [message('bob'), draftOfReply],
+    status: 'success',
+    refetch: async () => {},
+  })
+  await openThread()
+  expect(root.querySelector('[data-composer]')?.textContent).toBe('<p>Saved just now</p>')
+  saved.drop()
+})
+
+it('takes back what was typed in the window when it closes', async () => {
+  query.current = reactive({
+    data: [message('bob'), draftOfReply],
+    status: 'success',
+    refetch: async () => {},
+  })
+  await openThread()
+  root.querySelector<HTMLElement>('[data-composer]')?.click()
+  await nextTick()
+  expect(root.querySelector('[data-composer]')).toBeNull()
+  composeWindow.close()
+  await nextTick()
+  expect(root.querySelector('[data-composer]')?.textContent).toBe('<p>Typed in the window</p>')
 })
 
 it('puts the sent reply where its composer was', async () => {

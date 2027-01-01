@@ -5915,6 +5915,7 @@
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "undo_send": {"type": "boolean"},
           "remind_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "draft_key": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "in_reply_to": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "in_reply_to_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "forwarded_from_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
@@ -5933,7 +5934,8 @@
           "submission_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "refused_recipients": {"items": {"$ref": "#/$defs/RefusedRecipient"}, "type": "array"},
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+          "sent_other_words": {"type": "boolean"}
         },
         "required": [
           "name",
@@ -5995,6 +5997,7 @@
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "undo_send": {"type": "boolean"},
           "remind_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "draft_key": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "id": {"type": "string"},
           "submit": {"type": "boolean"}
         },
@@ -6011,7 +6014,8 @@
           "submission_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "refused_recipients": {"items": {"$ref": "#/$defs/RefusedRecipient"}, "type": "array"},
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+          "sent_other_words": {"type": "boolean"}
         },
         "required": [
           "name",
