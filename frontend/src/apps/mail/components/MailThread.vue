@@ -185,8 +185,24 @@
                   @pointercancel="pressedDraft = null"
                   @pointerleave="pressedDraft = null"
                 >
+                  <div
+                    v-if="mail.draft && !draftMails[mail.name]"
+                    class="text-ink-gray-5 flex items-center gap-2 p-4 text-sm"
+                    :role="unreadable.has(mail.id) ? 'alert' : 'status'"
+                  >
+                    <template v-if="unreadable.has(mail.id)">
+                      {{ __('This draft couldn’t be loaded.') }}
+                      <Button variant="ghost" size="sm" @click="readBodies([mail.id])">
+                        {{ __('Try again') }}
+                      </Button>
+                    </template>
+                    <template v-else>
+                      <span class="lucide-loader-circle size-3.5 animate-spin" aria-hidden="true" />
+                      {{ __('Loading draft') }}
+                    </template>
+                  </div>
                   <LazyComposeMailEditor
-                    v-if="mail.draft && !isMobile"
+                    v-else-if="mail.draft && !isMobile"
                     v-model="mail.show"
                     :reload-mails="reload"
                     :mail-details="draftMails[mail.name]"
@@ -676,7 +692,7 @@
                   {{ __('This draft is open in another window.') }}
                   <button
                     class="text-ink-blue-6 cursor-pointer font-medium hover:underline"
-                    @click="showDraftInThread()"
+                    @click="showSendModal = false"
                   >
                     {{ __('Edit here instead') }}
                   </button>
@@ -845,6 +861,11 @@ import {
   composeWindowDraft,
   isComposeWindowOpen,
 } from '@/apps/mail/composables/useComposeWindow'
+import {
+  noteThreadDraftsShown,
+  savedSince,
+  takeDraftCopy,
+} from '@/apps/mail/composables/useDraftRecovery'
 import { useFirstTimeSenders } from '@/apps/mail/composables/useFirstTimeSenders'
 import { useMessageReactions } from '@/apps/mail/composables/useMessageReactions'
 import { useReplyReminder } from '@/apps/mail/composables/useReplyReminder'
@@ -866,6 +887,7 @@ import type {
   Recipient,
   ScreenedAddress,
   Thread,
+  UserResource,
 } from '@/apps/mail/types'
 import {
   analyzeRemoteAssets,
@@ -1062,7 +1084,8 @@ onLongPress(
 const draftMails = reactive<{
   [key: string]: ComposeMailData
 }>({})
-const user = inject('$user')
+const user = inject<UserResource>('$user')
+if (!user) throw new Error('Missing required user provider')
 const mailsByDay = computed(() => {
   const groups: { date: string; mails: Mail[] }[] = []
   for (const mail of thread.value || []) {
@@ -1205,8 +1228,9 @@ const threadSubject = computed(() => {
 const fill = (mail: Mail) => {
   const bare = mail.has_body === 0
   fillContent(scopeAccountId.value, mail)
-  if (bare && mail.has_body !== 0)
-    mail.groupedRecipients = getGroupedRecipients(mail.recipients, false)
+  if (!bare || mail.has_body === 0) return
+  mail.groupedRecipients = getGroupedRecipients(mail.recipients, false)
+  if (mail.draft && !draftMails[mail.name]) populateDraftMails(mail)
 }
 watchEffect(() => thread.value.forEach(fill))
 const unreadable = reactive(new Set<string>())
@@ -1376,6 +1400,7 @@ const loadThread = () => {
   const data = transformThreadMails(source)
   if (!data.length) {
     if (beside) return
+    noteThreadDraftsShown()
     goToMailbox()
     emit('reloadMails')
     return
@@ -1394,6 +1419,7 @@ const loadThread = () => {
       populateDraftMails(mail)
     }
   })
+  if (!beside) noteThreadDraftsShown()
 
   markSeen(source)
 }
@@ -1890,10 +1916,24 @@ const showReplyAll = (mail: Mail) =>
   mail.groupedRecipients?.to
     ?.concat(mail.groupedRecipients?.cc)
     .filter((m) => !isUserEmail(m.email)).length > 0
+const newerOnThisDevice = (id: string) => {
+  const name = user.data?.name
+  if (!name || beside || readonly) return undefined
+  return (
+    takeDraftCopy({ user: name, account: scopeAccountId.value, id }, { opens: !isMobile.value }) ??
+    savedSince(scopeAccountId.value, id)
+  )
+}
 const populateDraftMails = (mail: Mail) => {
-  const restored = takeRestoredDraft(mail.id)
-  if (restored) return (draftMails[mail.name] = { ...restored, name: mail.name })
-  draftMails[mail.name] = composeOfDraft(mail)
+  const restored = takeRestoredDraft(mail.id) ?? newerOnThisDevice(mail.id)
+  if (restored)
+    return (draftMails[mail.name] = {
+      ...restored,
+      name: mail.name,
+      saved_at: restored.saved_at ?? mail.received_at,
+    })
+  if (mail.has_body === 0) delete draftMails[mail.name]
+  else draftMails[mail.name] = composeOfDraft(mail)
 }
 
 const reply = async (mail: Mail) => {
@@ -2130,16 +2170,13 @@ const isDraftInWindow = (mail: Mail) => {
 const isPoppedOut = (mail: Mail) =>
   showSendModal.value && !!focusedDraft.value && isDraftInWindow(mail)
 
-const showDraftInThread = () => {
-  const live = composeWindow.value?.mail
+const takeBackDraft = () => {
   const name = focusedDraft.value
-  if (live && name)
-    draftMails[name] = {
-      ...draftMails[name],
-      ...JSON.parse(JSON.stringify(live)),
-    }
-  showSendModal.value = false
+  if (!name || !draftMails[name] || !thread.value.some((mail: Mail) => mail.name === name)) return
+  const draft = composeWindow.value?.passOn()
+  if (draft) draftMails[name] = { ...draftMails[name], ...draft, name }
 }
+watch(showSendModal, (open) => !open && takeBackDraft(), { flush: 'sync' })
 
 const dropPoppedOutDraft = () => {
   if (!focusedDraft.value) return

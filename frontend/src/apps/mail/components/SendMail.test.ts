@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createApp, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { stopDraftSavers } from '@/apps/mail/composables/draftSaver'
+import { listDraftCopies } from '@/apps/mail/utils/draftCopies'
 import { translate } from '@/platform/translation'
 
 import SendMail from './SendMail.vue'
@@ -70,18 +72,20 @@ Range.prototype.getBoundingClientRect = () => new DOMRect()
 
 const apps: ReturnType<typeof createApp>[] = []
 beforeEach(() => {
+  localStorage.clear()
   server.asked = []
   toasts.error.mockReset()
   toasts.success.mockReset()
   pickFiles.mockReset()
 })
 afterEach(() => {
+  stopDraftSavers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
   vi.useRealTimers()
 })
 
-async function openComposer() {
+async function openComposer({ startMinimised = false, restored = false } = {}) {
   const show = ref(true)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -93,12 +97,14 @@ async function openComposer() {
       h(SendMail, {
         modelValue: show.value,
         'onUpdate:modelValue': (open: boolean) => (show.value = open),
+        startMinimised,
         mailDetails: {
           id: 'draft-1',
           to: [{ email: 'dana@brightwave.example' }],
           subject: 'Brief',
           html_body: '<p>See the brief.</p>',
           attachments: [],
+          restored,
         },
       }),
   })
@@ -156,6 +162,43 @@ describe('typing a recipient', () => {
     await vi.waitFor(() =>
       expect(chips()).toEqual(['dana@brightwave.example', 'jordan@northwind.example']),
     )
+  })
+})
+
+describe('a draft brought back after a reload', () => {
+  const isMinimised = () => document.querySelector('[aria-label="Restore"]') !== null
+
+  it('waits minimised under its subject and saves itself', async () => {
+    server.answer = (method) =>
+      reply({
+        message:
+          method === 'update_draft_mail'
+            ? {
+                name: 'draft-2',
+                id: 'draft-2',
+                status: 'Drafted',
+                error: null,
+                thread_id: null,
+                submission_id: null,
+                refused_recipients: [],
+                send_at: null,
+                undo_send_period: null,
+              }
+            : [],
+      })
+    await openComposer({ startMinimised: true, restored: true })
+    expect(isMinimised()).toBe(true)
+    await vi.waitFor(() => expect(server.asked).toContain('update_draft_mail'))
+    expect(document.querySelector('h2')?.textContent?.trim()).toBe('Brief')
+  })
+
+  it('opens up when the draft is gone from Drafts, to ask what to do with the text', async () => {
+    server.answer = (method) =>
+      method === 'update_draft_mail'
+        ? reply({ exc_type: 'DoesNotExistError' }, 404)
+        : reply({ message: [] })
+    await openComposer({ startMinimised: true, restored: true })
+    await vi.waitFor(() => expect(isMinimised()).toBe(false))
   })
 })
 
@@ -283,8 +326,8 @@ describe('leaving with the composer open while a save is out', () => {
     ['a thread’s reply', 'saved', 'thread', saved],
     ['a thread’s reply', 'refused', 'thread', refused],
   ] as const)(
-    '%s, its save %s, shows none of the Close’s toasts',
-    async (_, _outcome, where, answer) => {
+    '%s, its save %s, still saves the last words quietly, or keeps them on this device',
+    async (_, outcome, where, answer) => {
       const { subject, leave } = await openOwn(where)
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let release!: () => void
@@ -303,13 +346,14 @@ describe('leaving with the composer open while a save is out', () => {
       leave()
       release()
       await vi.advanceTimersByTimeAsync(2_000)
-      expect(saves()).toHaveLength(1)
+      expect(saves()).toHaveLength(2)
 
       const said = [...toasts.success.mock.calls, ...toasts.error.mock.calls].map(
         ([message]) => message,
       )
-      expect(said).not.toContain('Draft saved')
-      expect(said).not.toContain('Draft not saved')
+      expect(said).toEqual([])
+      const kept = listDraftCopies('maya@example.com').map((copy) => copy.mail.subject)
+      expect(kept).toEqual(outcome === 'refused' ? ['Brief, v3'] : [])
     },
   )
 })

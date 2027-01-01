@@ -1,12 +1,26 @@
 import type { Transaction } from '@tiptap/pm/state'
-import { watchDebounced } from '@vueuse/core'
 import { toast } from 'frappe-ui'
 import { Mention } from 'frappe-ui/editor'
-import { computed, effectScope, inject, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { api, client, useMutation, type InputOf, type OutputOf } from '@/api'
+import { api, client, type InputOf, type OutputOf } from '@/api'
 import { useDriveDialogs } from '@/apps/drive'
+import {
+  classifySaveError,
+  createDraftSaver,
+  type SaveFailure,
+  type SaveStatus,
+  type WriteOptions,
+} from '@/apps/mail/composables/draftSaver'
+import {
+  createDraftCopy,
+  leaveSavingDraft,
+  noteDraftOpen,
+  saySentWithoutChanges,
+  takeOverDraft,
+  useReopenDraft,
+} from '@/apps/mail/composables/useDraftRecovery'
 import { getAttachmentUrl } from '@/apps/mail/resources'
 import type {
   Attachment,
@@ -15,13 +29,7 @@ import type {
   Identity,
   UserResource,
 } from '@/apps/mail/types'
-import {
-  commitAfterUndo,
-  downloadUrlAsFile,
-  formatBytes,
-  raiseError,
-  raiseToast,
-} from '@/apps/mail/utils'
+import { commitAfterUndo, downloadUrlAsFile, formatBytes, raiseToast } from '@/apps/mail/utils'
 import { injectAccountScope, type AccountScope } from '@/apps/mail/utils/accountScope'
 import {
   useComposeMail as useComposeRequest,
@@ -29,6 +37,7 @@ import {
   useListReload,
   useUndo,
 } from '@/apps/mail/utils/composables'
+import { DRAFT_COPY_FIELDS } from '@/apps/mail/utils/draftCopies'
 import { forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 import { createEditorBody } from '@/apps/mail/utils/editorBody'
 import { embeddedImagesIn, uploadEmbeddedImages } from '@/apps/mail/utils/embeddedImages'
@@ -48,6 +57,7 @@ import {
 } from '@/apps/mail/utils/text-editor'
 import { undoSendPeriodOf } from '@/apps/mail/utils/undoSend'
 import { mailboxParam } from '@/apps/mail/utils/unifiedFolders'
+import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
 
 interface EditorHost {
@@ -81,11 +91,22 @@ interface ComposeMailOptions {
   onDiscardStarted?: () => void
   host: () => EditorHost | null | undefined
   root: () => HTMLElement | null | undefined
-  isUploading?: () => boolean
   uploadInlineImage: typeof uploadFunction
 }
 
+export interface SaveState {
+  status: SaveStatus
+  failure?: SaveFailure
+  isFailing: boolean
+  isCopyKept: boolean
+  isInDrafts: boolean
+  lastSavedAt?: string
+}
+
+const movingUploads = new Map<string, { names: string[]; files: Promise<Attachment[]> }>()
+
 class UnsentImageError extends Error {}
+class SentWithoutChangesError extends Error {}
 class OversizedImageError extends Error {
   constructor(
     readonly size: number,
@@ -121,11 +142,10 @@ const OPENS_IN_TAB = new Set([
 export const useComposeMail = (options: ComposeMailOptions) => {
   const { mailDetails, isInThread = false, reloadMails, close, isOpen, host } = options
 
-  let disposed = false
   const { requestCompose } = useComposeRequest()
+  const reopenDraft = useReopenDraft()
   const { requestListReload } = useListReload()
   const { holdDraft, releaseDraft, restoreDraft } = useDiscardingDrafts()
-  onScopeDispose(() => (disposed = true))
   const router = useRouter()
   const route = useRoute()
 
@@ -180,13 +200,28 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     in_reply_to_id: mailDetails?.in_reply_to_id || '',
     forwarded_from_id: mailDetails?.forwarded_from_id || '',
     composed: true,
+    restored: false,
+    draft_key: mailDetails?.draft_key || randomId(),
   })
-  const originalMail = ref<ComposeMailData>()
-  const updateOriginalMail = (saved = JSON.stringify(mail)) =>
-    (originalMail.value = { ...JSON.parse(saved), id: mail.id })
-  const isDraftUpdated = computed(() => JSON.stringify(mail) !== JSON.stringify(originalMail.value))
+  const writing = () => JSON.stringify(DRAFT_COPY_FIELDS.map((field) => mail[field]))
 
   const isRecipientsEmpty = computed(() => [mail.to, mail.cc, mail.bcc].every((d) => !d.length))
+
+  const uploads = ref<string[]>([])
+  const inUpload = new Set<Promise<unknown>>()
+  const isUploading = computed(() => uploads.value.length > 0)
+  const trackUpload = <T>(name: string, upload: Promise<T>): Promise<T> => {
+    uploads.value = [...uploads.value, name]
+    const done = upload.finally(() => {
+      const index = uploads.value.indexOf(name)
+      uploads.value = uploads.value.filter((_, at) => at !== index)
+      inUpload.delete(done)
+    })
+    inUpload.add(done)
+    return done
+  }
+  const uploadInlineImage: typeof uploadFunction = (file) =>
+    trackUpload(file.name, options.uploadInlineImage(file))
 
   const moveRecipient = (recipient: DraftRecipient, from: RecipientField, to: RecipientField) =>
     moveRecipientBetweenFields(mail, recipient.email, from, to)
@@ -216,6 +251,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
   const isUntouched = computed(
     () =>
       !isSavedDraft &&
+      !isUploading.value &&
       fieldsOf() === openedWith &&
       bodyText(mail.html_body) === bodyText(buildSignature(mail.from_email) + prefilledBody) &&
       imageCount(mail.html_body) === imageCount(buildSignature(mail.from_email) + prefilledBody),
@@ -268,11 +304,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     },
   )
 
-  const isSavingDraft = ref(false)
   const isDiscarding = ref(false)
-  const isSaveFailed = ref(false)
-
-  let discarded = false
 
   let listOwesReload = false
   let shownInList: { account: string; threadId: string } | undefined
@@ -287,9 +319,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     reloadMails()
   }
   const formerIds = new Set<string>()
-  let pendingSave: Promise<void> | undefined
   const isSending = ref(false)
-  let submitted = false
   let heldFocus = false
   const holdKeys = (e: KeyboardEvent) => {
     if (!isSending.value || !heldFocus) return
@@ -298,80 +328,211 @@ export const useComposeMail = (options: ComposeMailOptions) => {
   }
   window.addEventListener('keydown', holdKeys, true)
   onScopeDispose(() => window.removeEventListener('keydown', holdKeys, true))
-  let saving: Promise<void> | undefined
-  const saveDraft = (): Promise<void> => {
-    if (pendingSave) return saving ?? Promise.resolve()
-    return (saving = saveNow())
-  }
-  const saveNow = async () => {
-    if (
-      isSending.value ||
-      submitted ||
-      discarded ||
-      !isDraftUpdated.value ||
-      isLoading.value ||
-      isDiscarding.value
-    )
-      return
-    isSavingDraft.value = true
-    pendingSave = mail.id
-      ? updateDraftSubmit({
-          submit: false,
-        })
-      : !isMailEmpty.value
-        ? createMailSubmit({
-            save_as_draft: true,
-          })
-        : Promise.resolve()
-    try {
-      await pendingSave
-      isSaveFailed.value = false
-    } catch {
-      isSaveFailed.value = true
-      if (!isOpen()) keepUnsavedDraft()
-    } finally {
-      isSavingDraft.value = false
-      pendingSave = undefined
-    }
-    if (!isSaveFailed.value && !isOpen()) await saveDraft()
-  }
-  watchDebounced(
-    mail,
-    () => {
-      if (disposed || options.autosave === false || isUntouched.value) return
-      saveDraft()
-    },
-    {
-      debounce: 2000,
-    },
-  )
 
-  const onOpened = () => (mailDetails?.restored ? void saveDraft() : updateOriginalMail())
+  let savedIn = mailDetails?.id ? scopeAccountId.value : ''
+  const draftAccount = () => savedIn || scopeAccountId.value
+
+  const localCopy = createDraftCopy(() => ({
+    user: user.data?.name,
+    account: draftAccount(),
+    key: mail.draft_key,
+  }))
+
+  let finished = false
+  let left = false
+  const draftIds = () => [mail.id, ...formerIds].filter((id): id is string => !!id)
+  const keepCopy = () =>
+    localCopy.keep({
+      mail,
+      ids: draftIds(),
+      uploading: [...uploads.value],
+      lastSavedAt: saveState.value.lastSavedAt,
+    })
+  const saver = createDraftSaver({
+    read: writing,
+    canSave: () =>
+      options.autosave !== false && (!!mail.id || (!isMailEmpty.value && !isUntouched.value)),
+    prepare: () => uploadBodyImages(),
+    write: (write) =>
+      mail.id
+        ? updateDraftSubmit({ submit: false }, write)
+        : createMailSubmit({ save_as_draft: true }, write),
+    keepCopy: () => {
+      keepCopy()
+      if (left) sayIfStuck()
+    },
+    dropCopy: () => {
+      localCopy.drop()
+      localCopy.noteSaved({ mail, ids: draftIds() })
+      dismissRefusal()
+      settledAfterLeaving()
+    },
+    isCopyKept: () => localCopy.isKept.value,
+    onRefused: (message) => {
+      if (!left) refusalToast = toast.error(__('Draft not saved'), { description: message })
+    },
+    onStopped: () => {
+      finished = true
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      document.removeEventListener('visibilitychange', onHidden)
+      localCopy.release()
+    },
+  })
+  watch(writing, () => saver.edited())
+
+  const saveState = computed<SaveState>(() => ({
+    status: saver.status.value,
+    failure: saver.failure.value,
+    isFailing: saver.isFailing.value,
+    isCopyKept: localCopy.isKept.value,
+    isInDrafts: !!mail.id,
+    lastSavedAt: saver.lastSavedAt.value ?? mailDetails?.saved_at,
+  }))
+
+  const isSafeToClose = () =>
+    !isUploading.value &&
+    (!saver.hasUnsaved() || (saver.status.value !== 'saving' && localCopy.isKept.value))
+
+  const KEEPALIVE_LIMIT = 60_000
+  const leavingOptions = (): WriteOptions =>
+    new TextEncoder().encode(writing()).length < KEEPALIVE_LIMIT ? { keepalive: true } : {}
+
+  const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (isSafeToClose()) return
+    void saver.saveNow(leavingOptions())
+    event.preventDefault()
+  }
+  const onHidden = () => {
+    if (document.visibilityState !== 'hidden' || !saver.hasUnsaved()) return
+    keepCopy()
+    if (!saver.failure.value || !localCopy.isKept.value) void saver.saveNow(leavingOptions())
+  }
+  window.addEventListener('beforeunload', onBeforeUnload)
+  document.addEventListener('visibilitychange', onHidden)
+
+  let refusalToast: ReturnType<typeof toast.error> | undefined
+  const dismissRefusal = () => {
+    if (refusalToast !== undefined) toast.dismiss(refusalToast)
+    refusalToast = undefined
+  }
+  let unsavedToast: ReturnType<typeof toast.error> | undefined
+  const dismissUnsavedToast = () => {
+    if (unsavedToast === undefined) return false
+    toast.dismiss(unsavedToast)
+    unsavedToast = undefined
+    return true
+  }
+  function settledAfterLeaving() {
+    if (!left || isUploading.value) return
+    if (dismissUnsavedToast()) raiseToast(__('Draft saved'))
+    saver.stop()
+  }
+
+  let sending: Promise<void> | undefined
+  const leave = async () => {
+    noteClosed?.()
+    if (finished) return
+    left = true
+    await sending?.catch(() => {})
+    await Promise.allSettled(inUpload)
+    const saved = await saver.saveNow()
+    if (finished) return
+    if (saved || !saver.hasUnsaved()) saver.stop()
+    else keepUnsavedDraft()
+  }
+
+  const handOffUploads = () => {
+    if (!inUpload.size) return
+    const attached = mail.attachments.length
+    movingUploads.set(mail.draft_key, {
+      names: [...uploads.value],
+      files: Promise.allSettled(inUpload).then(() => mail.attachments.slice(attached)),
+    })
+  }
+  const takeOverUploads = () => {
+    const moving = movingUploads.get(mail.draft_key)
+    if (!moving) return
+    movingUploads.delete(mail.draft_key)
+    const arrived = moving.files.then((files) => void mail.attachments.push(...files))
+    void trackUpload(moving.names.join(', '), arrived)
+  }
+  const handOff = (): ComposeMailData => {
+    noteClosed?.()
+    handOffUploads()
+    mail.restored = saver.hasUnsaved()
+    saver.stop()
+    return { ...JSON.parse(JSON.stringify(mail)), saved_at: saveState.value.lastSavedAt }
+  }
+
+  let noteClosed: (() => void) | undefined
+  onScopeDispose(() => noteClosed?.())
+  const onOpened = () => {
+    takeOverDraft(mail.draft_key)
+    noteClosed = noteDraftOpen(() => mail.draft_key)
+    takeOverUploads()
+    if (mailDetails?.restored) void saver.saveNow()
+    else saver.baseline(!!mailDetails?.id)
+  }
+
+  const detachFromGoneDraft = () => {
+    localCopy.drop()
+    formerIds.clear()
+    savedIn = ''
+    mail.id = ''
+    mail.draft_key = randomId()
+  }
+  const keepAsNewDraft = () => {
+    detachFromGoneDraft()
+    void nextTick(() => host()?.editor?.commands.focus())
+    return saver.startOver()
+  }
 
   const undoSendWindowMs = (period?: number | null) =>
     (period ?? undoSendPeriodOf(user.data)) * 1000
 
   const sendMode = ref<'undo' | 'scheduled'>('undo')
-  let sentAs = scopeAccountId.value
+  const refuseSend = (message: string, sendAt?: string) => {
+    if (sendAt) throw new Error(message)
+    raiseToast(message, 'error')
+  }
+  let sendFailureToast: ReturnType<typeof toast.error> | undefined
+  const dismissSendFailure = () => {
+    if (sendFailureToast !== undefined) toast.dismiss(sendFailureToast)
+    sendFailureToast = undefined
+  }
   const sendMail = async (sendAt?: string) => {
-    if (isSending.value || submitted) return
-    if (isUploading.value) {
-      const message = __('Wait for attachments to finish uploading')
-      if (sendAt) throw new Error(message)
-      return raiseToast(message, 'error')
+    if (isSending.value || finished) return
+    dismissSendFailure()
+    if (saver.status.value === 'gone')
+      return refuseSend(
+        __('This draft changed elsewhere. Keep yours as a new draft to send it.'),
+        sendAt,
+      )
+    if (isUploading.value) return refuseSend(__('Wait for attachments to finish uploading'), sendAt)
+    if (isRecipientsEmpty.value) return refuseSend(__('Add at least one recipient'), sendAt)
+    sending = send(sendAt)
+    try {
+      await sending
+    } catch (error) {
+      if (error instanceof SentWithoutChangesError) return
+      const { title, reason } = whyNotSent(error)
+      if (sendAt) throw new Error(reason)
+      if (error instanceof UnsentImageError) raiseToast(error.message, 'error')
+      else sendFailureToast = toast.error(title, { description: reason })
+    } finally {
+      sending = undefined
     }
-    if (isRecipientsEmpty.value) {
-      const message = __('Add at least one recipient')
-      if (sendAt) throw new Error(message)
-      return raiseToast(message, 'error')
-    }
+  }
+  const send = async (sendAt?: string) => {
     sendMode.value = sendAt ? 'scheduled' : 'undo'
-    isSavingDraft.value = false
     heldFocus = !!options.root()?.contains(document.activeElement)
     isSending.value = true
     try {
-      await pendingSave
-      sentAs = scopeAccountId.value
+      const { draft_key } = mail
+      await saver.hold()
+      if (finished) return
+      if (mail.draft_key !== draft_key) throw new SentWithoutChangesError()
+      refuseUnsentImages(await uploadBodyImages())
       if (mail.id)
         await updateDraftSubmit({
           submit: true,
@@ -384,37 +545,75 @@ export const useComposeMail = (options: ComposeMailOptions) => {
           send_at: sendAt,
           undo_send: !sendAt,
         })
-      submitted = true
       close()
     } catch (error) {
-      if (sendAt) throw error
-      if (error instanceof UnsentImageError) raiseToast(error.message, 'error')
+      if (error instanceof SentWithoutChangesError) void saver.startOver()
+      else saver.resume(error)
+      throw error
     } finally {
       isSending.value = false
-      if (!submitted && heldFocus) void nextTick(() => host()?.editor?.commands.focus())
+      if (!finished && heldFocus) void nextTick(() => host()?.editor?.commands.focus())
     }
   }
+  const whyNotSent = (error: unknown) => {
+    const result = classifySaveError(error, navigator.onLine)
+    const notSent = (reason: string) => ({ title: __('Message not sent'), reason })
+    if (result.kind === 'gone')
+      return notSent(__('This draft was sent, edited or discarded elsewhere.'))
+    if (result.kind === 'refused') return notSent(result.message)
+    if (result.kind === 'offline')
+      return notSent(__('You are offline. Send it again when you are back.'))
+    if (result.cause === 'connection')
+      return {
+        title: __('Message may not have been sent'),
+        reason: __('The connection dropped. You can safely send it again.'),
+      }
+    return notSent(
+      result.cause === 'server'
+        ? __('The server is down. Try again in a moment.')
+        : __('Something went wrong. Try again in a moment.'),
+    )
+  }
   const keepUnsavedDraft = () => {
-    const draft: ComposeMailData = JSON.parse(JSON.stringify(mail))
-    const account = scopeAccountId.value
-    toast.error(__('Draft not saved'), {
-      description: __('Your changes are kept here until you reopen the draft'),
+    leaveSavingDraft(mail.draft_key, () => {
+      dismissUnsavedToast()
+      saver.stop()
+    })
+    dismissRefusal()
+    sayIfStuck()
+  }
+  function sayIfStuck() {
+    if (localCopy.isKept.value || unsavedToast !== undefined) return
+    const { failure, status } = saver
+    const refusal = failure.value?.kind === 'refused' && failure.value.message
+    const account = draftAccount()
+    unsavedToast = toast.error(__('Draft not saved'), {
+      description:
+        refusal ||
+        (status.value === 'gone'
+          ? __('It was sent, edited or discarded elsewhere.')
+          : __('Your changes are kept here until you reopen the draft')),
       duration: Infinity,
       action: {
         label: __('Reopen'),
-        onClick: () => requestCompose({ ...draft, account, restored: true }),
+        onClick: () => {
+          dismissUnsavedToast()
+          void reopenDraft({ ...handOff(), account })
+        },
       },
     })
   }
   const discardMail = async () => {
+    if (finished) return
     isDiscarding.value = true
-    try {
-      await pendingSave
-    } catch {}
+    await saver.hold()
+    if (finished) return
+    const account = draftAccount()
+    if (saver.status.value === 'gone') detachFromGoneDraft()
+    localCopy.drop()
+    saver.stop()
     const draft: ComposeMailData = JSON.parse(JSON.stringify(mail))
-    const account = scopeAccountId.value
     const thread = isInThread && draft.id ? router.currentRoute.value.fullPath : undefined
-    discarded = true
     forgetShownDraft()
     options.onDiscardUnsaved?.()
     options.onDiscardStarted?.()
@@ -455,7 +654,6 @@ export const useComposeMail = (options: ComposeMailOptions) => {
 
   const onClosed = () => {
     isDiscarding.value = false
-    isSavingDraft.value = false
   }
 
   const showScheduleModal = ref(false)
@@ -470,13 +668,12 @@ export const useComposeMail = (options: ComposeMailOptions) => {
 
   const scheduleSend = (sendAt: string) => sendMail(sendAt)
 
-  const undoSend = useMutation(api.mail.scheduled.cancel)
   async function undoSendSubmit({ account, id }: { account: string; id: string }) {
     const input: InputOf<typeof api.mail.scheduled.cancel> = {
       account,
       id,
     }
-    await undoSend.run(input)
+    await client.mutation(api.mail.scheduled.cancel, input)
     reloadMails()
     raiseToast(__('Message unsent. It is back in your drafts.'))
   }
@@ -513,45 +710,53 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     )
   }
   const onMailUpdateSuccess = async (
-    result: OutputOf<typeof api.mail.messages.create>,
-    sent: string,
+    result: SendResult,
+    { isSend, asked }: { isSend: boolean; asked: string },
   ) => {
     const { id, status, error, thread_id } = result
+    if (status === 'Submitted') dismissSendFailure()
+    if (status === 'Submitted' && (result.sent_other_words || (!isSend && writing() !== asked)))
+      return onSentWithoutChanges(isSend)
     if (id && mail.id && mail.id !== id) formerIds.add(mail.id)
     if (id) mail.id = id
-    if (error) {
-      const failure = new Error(error)
-      if (!isSending.value) raiseError(failure)
-      else if (sendMode.value === 'undo')
-        toast.error(__('Message not sent'), { description: error })
-      throw failure
-    }
-    updateOriginalMail(sent)
-    if (status === 'Submitted') forgetShownDraft()
-    if (isDiscarding.value) return
-    confirmResult(result)
-    if (status === 'Submitted' && options.showSent) {
+    if (error) throw new Error(error)
+    if (status === 'Submitted') return onSubmitted(result)
+    if (status !== 'Drafted') throw new Error(__('The server could not process this message.'))
+    if (isDiscarding.value || finished) return
+    if (!isOpen() && unsavedToast === undefined) raiseToast(__('Draft saved'))
+    if (!isInThread) return reloadMails()
+    listOwesReload = true
+    if (!thread_id || !id) return
+    shownInList = { account: draftAccount(), threadId: thread_id }
+    showDraftInList(shownInList.account, thread_id, id, mail.html_body)
+  }
+  const onSentWithoutChanges = async (isSend: boolean) => {
+    detachFromGoneDraft()
+    saySentWithoutChanges()
+    reloadMails()
+    if (isSend) throw new SentWithoutChangesError()
+    await createMailSubmit({ save_as_draft: true })
+  }
+  const onSubmitted = async (result: SendResult) => {
+    const isLateAnswer = !isSending.value
+    const wasSentEarlier = isLateAnswer || result.sent_other_words !== undefined
+    if (wasSentEarlier) sendMode.value = result.undo_send_period ? 'undo' : 'scheduled'
+    localCopy.drop()
+    saver.stop()
+    dismissUnsavedToast()
+    forgetShownDraft()
+    confirmResult(result, wasSentEarlier)
+    if (options.showSent) {
       listOwesReload = false
       await options.showSent().catch(reloadMails)
-      return
-    }
-    if (!isInThread || status === 'Submitted') reloadMails()
-    else if (status === 'Drafted') {
-      listOwesReload = true
-      if (thread_id && id) {
-        shownInList = { account: scopeAccountId.value, threadId: thread_id }
-        showDraftInList(scopeAccountId.value, thread_id, id, mail.html_body)
-      }
-    }
+    } else reloadMails()
+    if (isLateAnswer) close()
   }
   type SendResult = OutputOf<typeof api.mail.messages.create>
   type RefusedRecipient = SendResult['refused_recipients'][number]
-  const confirmResult = (result: SendResult) => {
-    const { status, refused_recipients: refused = [] } = result
-    if (isOpen() && status !== 'Submitted') return
-    if (status === 'Drafted' && isSavingDraft.value) raiseToast(__('Draft saved'))
-    if (status !== 'Submitted') return
-    if (!isSentToNobody(refused)) confirmSent(result)
+  const confirmResult = (result: SendResult, wasSentEarlier: boolean) => {
+    const { refused_recipients: refused = [] } = result
+    if (!isSentToNobody(refused)) confirmSent(result, wasSentEarlier)
     for (const recipient of refused)
       toast.error(__('Not sent to {0}', [recipient.email]), {
         description: recipient.suppressed ? suppressedExplanation() : recipient.smtp_reply,
@@ -567,14 +772,15 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       )
     )
   }
-  const confirmSent = ({ thread_id, submission_id, send_at, undo_send_period }: SendResult) => {
-    if (send_at && submission_id && sendMode.value === 'undo')
-      offerUndoSend(
-        sentAs,
-        submission_id,
-        undoSendWindowMs(undo_send_period),
-        thread_id ?? undefined,
-      )
+  const confirmSent = (
+    { thread_id, submission_id, send_at, undo_send_period }: SendResult,
+    wasSentEarlier: boolean,
+  ) => {
+    const leftToUndoMs = wasSentEarlier
+      ? Math.min(undoSendWindowMs(undo_send_period), Date.parse(send_at ?? '') - Date.now())
+      : undoSendWindowMs(undo_send_period)
+    if (send_at && submission_id && sendMode.value === 'undo' && leftToUndoMs > 0)
+      offerUndoSend(draftAccount(), submission_id, leftToUndoMs, thread_id ?? undefined)
     else if (send_at && sendMode.value === 'scheduled')
       raiseToast(__('Send scheduled'), 'success', {
         label: __('View'),
@@ -583,20 +789,21 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     else raiseToast(__('Message sent'), 'success', viewSentAction(thread_id))
   }
 
-  const writes = effectScope(true)
-  const createMail = writes.run(() => useMutation(api.mail.messages.create))!
-  async function createMailSubmit({
-    save_as_draft,
-    send_at,
-    undo_send,
-  }: {
-    save_as_draft: boolean
-    send_at?: string
-    undo_send?: boolean
-  }) {
-    const body = await outgoingBody({ sending: !save_as_draft })
+  async function createMailSubmit(
+    {
+      save_as_draft,
+      send_at,
+      undo_send,
+    }: {
+      save_as_draft: boolean
+      send_at?: string
+      undo_send?: boolean
+    },
+    write: WriteOptions = {},
+  ) {
+    const account = draftAccount()
     const input: InputOf<typeof api.mail.messages.create> = {
-      account: scopeAccountId.value,
+      account,
       from_email: mail.from_email,
       to: mail.to,
       cc: mail.cc,
@@ -605,89 +812,95 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       in_reply_to: mail.in_reply_to,
       in_reply_to_id: mail.in_reply_to_id,
       forwarded_from_id: mail.forwarded_from_id,
-      ...body,
+      ...processInlineImages(mail, { sending: !save_as_draft }),
       from_name: getIdentity(mail.from_email)?._name ?? '',
       save_as_draft,
       send_at,
       undo_send,
       remind_at: save_as_draft ? undefined : remindAt.value,
+      draft_key: mail.draft_key,
     }
-    const sent = JSON.stringify(mail)
-    const result = await createMail.run(input)
-    await onMailUpdateSuccess(result, sent)
+    const asked = writing()
+    const result = await client.mutation(api.mail.messages.create, input, {
+      ...write,
+      silent: true,
+    })
+    savedIn = account
+    await onMailUpdateSuccess(result, { isSend: !save_as_draft, asked })
   }
-  const updateDraft = writes.run(() => useMutation(api.mail.messages.updateDraft))!
-  async function outgoingBody({ sending }: { sending: boolean }) {
-    let failures = new Map<string, unknown>()
-    if (!options.isUploading?.()) {
-      const uploads = await uploadEmbeddedImages(
-        mail.html_body + mail.quoted_content,
-        uploadEmbeddedImage,
-      )
-      failures = uploads.failures
-      if (uploads.uploaded) {
-        const editor = host()?.editor
-        if (editor) {
-          editor.commands.command(({ tr }) => uploads.inDocument(tr.setMeta('addToHistory', false)))
-        } else mail.html_body = uploads.inHtml(mail.html_body)
-        mail.quoted_content = uploads.inHtml(mail.quoted_content)
-      }
+  async function uploadBodyImages() {
+    if (isUploading.value) return new Map<string, unknown>()
+    const embedded = await uploadEmbeddedImages(
+      mail.html_body + mail.quoted_content,
+      uploadEmbeddedImage,
+    )
+    if (embedded.uploaded) {
+      const editor = host()?.editor
+      if (editor) {
+        editor.commands.command(({ tr }) => embedded.inDocument(tr.setMeta('addToHistory', false)))
+      } else mail.html_body = embedded.inHtml(mail.html_body)
+      mail.quoted_content = embedded.inHtml(mail.quoted_content)
     }
-    const [unsent] = sending ? embeddedImagesIn(mail.html_body + (mail.quoted_content ?? '')) : []
-    if (unsent) {
-      const image = unsent.name
-        ? `“${unsent.name}”`
-        : __('Image {0} in the message', [unsent.position])
-      const failure = failures.get(unsent.url)
-      throw new UnsentImageError(
-        failure instanceof OversizedImageError
-          ? __('{0} is {1}. Mail can attach files up to {2}. Remove it or use a smaller one.', [
-              image,
-              formatBytes(failure.size),
-              formatBytes(failure.limit),
-            ])
-          : __('{0} did not upload, so the message was not sent. Try again, or remove it.', [
-              image,
-            ]),
-      )
-    }
-    return processInlineImages(mail, { sending })
+    return embedded.failures
+  }
+  const refuseUnsentImages = (failures: Map<string, unknown>) => {
+    const [unsent] = embeddedImagesIn(mail.html_body + (mail.quoted_content ?? ''))
+    if (!unsent) return
+    const image = unsent.name
+      ? `“${unsent.name}”`
+      : __('Image {0} in the message', [unsent.position])
+    const failure = failures.get(unsent.url)
+    throw new UnsentImageError(
+      failure instanceof OversizedImageError
+        ? __('{0} is {1}. Mail can attach files up to {2}. Remove it or use a smaller one.', [
+            image,
+            formatBytes(failure.size),
+            formatBytes(failure.limit),
+          ])
+        : __('{0} did not upload, so the message was not sent. Try again, or remove it.', [image]),
+    )
   }
   const uploadEmbeddedImage = async (file: File) => {
     const limit = user.data?.max_attachment_size
     if (limit && file.size > limit) throw new OversizedImageError(file.size, limit)
-    return options.uploadInlineImage(file)
+    return uploadInlineImage(file)
   }
-  async function updateDraftSubmit({
-    submit,
-    send_at,
-    undo_send,
-  }: {
-    submit: boolean
-    send_at?: string
-    undo_send?: boolean
-  }) {
-    const body = await outgoingBody({ sending: submit })
+  async function updateDraftSubmit(
+    {
+      submit,
+      send_at,
+      undo_send,
+    }: {
+      submit: boolean
+      send_at?: string
+      undo_send?: boolean
+    },
+    write: WriteOptions = {},
+  ) {
     const input: InputOf<typeof api.mail.messages.updateDraft> = {
-      account: scopeAccountId.value,
+      account: draftAccount(),
       id: mail.id,
       from_email: mail.from_email,
       to: mail.to,
       cc: mail.cc,
       bcc: mail.bcc,
       subject: mail.subject,
-      ...body,
+      ...processInlineImages(mail, { sending: submit }),
       from_name: getIdentity(mail.from_email)?._name ?? '',
       submit,
       send_at,
       undo_send,
       remind_at: submit ? remindAt.value : undefined,
+      draft_key: mail.draft_key,
     }
-    const sent = JSON.stringify(mail)
-    const result = await updateDraft.run(input)
-    await onMailUpdateSuccess(result, sent)
+    const asked = writing()
+    const result = await client.mutation(api.mail.messages.updateDraft, input, {
+      ...write,
+      silent: true,
+    })
+    await onMailUpdateSuccess(result, { isSend: submit, asked })
   }
-  const isLoading = computed(() => createMail.isPending || updateDraft.isPending)
+  const isLoading = computed(() => saver.isWriting.value || isSending.value)
 
   const openAttachment = async (blob_id?: string, type?: string, filename?: string) => {
     if (!blob_id) return
@@ -729,25 +942,22 @@ export const useComposeMail = (options: ComposeMailOptions) => {
   }
 
   const driveDialogs = useDriveDialogs()
-  const attachingFromDrive = ref(0)
   const attachFromDrive = async () => {
     const files = await driveDialogs.pickFiles({
       title: __('Attach from Drive'),
       action: __('Attach'),
     })
     if (!files?.length) return
-    attachingFromDrive.value++
     try {
-      const attached = await client.mutation(api.mail.attachments.fromDrive, {
-        nodes: files.map(({ name }) => name),
-      })
+      const attached = await trackUpload(
+        files.map(({ title }) => title).join(', '),
+        client.mutation(api.mail.attachments.fromDrive, {
+          nodes: files.map(({ name }) => name),
+        }),
+      )
       for (const file of attached) attachFile(file)
-    } catch {
-    } finally {
-      attachingFromDrive.value--
-    }
+    } catch {}
   }
-  const isUploading = computed(() => !!options.isUploading?.() || attachingFromDrive.value > 0)
 
   const mentionedRecipients = new Set<string>()
   const addMentionedRecipient = ({ email, display_name, image }: MentionCandidate) => {
@@ -774,7 +984,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
   }
   const editorExtensions = [
     ...mailEditorKit({
-      image: CustomImageExtension.configure({ uploadFunction: options.uploadInlineImage }),
+      image: CustomImageExtension.configure({ uploadFunction: uploadInlineImage }),
     }),
     QuotedContentExtension,
     Mention,
@@ -815,19 +1025,19 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     identities,
     showsFrom,
     getIdentity,
-    updateOriginalMail,
     onOpened,
-    isDraftUpdated,
     isRecipientsEmpty,
     moveRecipient,
     isBodyEmpty,
     isMailEmpty,
     isUntouched,
     isLoading,
-    isSavingDraft,
-    isSaveFailed,
     isDiscarding,
-    saveDraft,
+    saveState,
+    keepAsNewDraft,
+    leave,
+    handOff,
+    isOver: () => finished,
     payListDebt,
     sendMail,
     isSending,
@@ -843,6 +1053,8 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     attachFile,
     attachFromDrive,
     isUploading,
+    trackUpload,
+    uploadInlineImage,
     editorExtensions,
     appendEmoji,
     editorContent,

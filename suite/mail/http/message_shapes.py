@@ -291,6 +291,7 @@ class DraftResult(TypedDict):
     refused_recipients: list[RefusedRecipient]
     send_at: str | None
     undo_send_period: int | None
+    sent_other_words: NotRequired[bool]
 
 
 Status = Literal["failed", "retrying", "queued", "scheduled", "cancelled", "sent", "delivered", "displayed"]

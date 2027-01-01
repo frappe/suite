@@ -37,6 +37,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { whenever } from '@vueuse/core'
 import { computed, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -47,10 +48,13 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import AppSidebar from '@/apps/mail/components/AppSidebar.vue'
 import ComposeHost from '@/apps/mail/components/ComposeHost.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
+import { isComposeWindowOpen } from '@/apps/mail/composables/useComposeWindow'
+import { recoverDraftCopies } from '@/apps/mail/composables/useDraftRecovery'
 import { useQuota } from '@/apps/mail/composables/useQuota'
 import { useUpcomingEvents } from '@/apps/mail/composables/useUpcomingEvents'
 import { userStore } from '@/apps/mail/stores/user'
 import type { ComposeMailData, MailRecipient } from '@/apps/mail/types'
+import { raiseToast } from '@/apps/mail/utils'
 import {
   useComposeMail,
   useDiscardingDrafts,
@@ -97,7 +101,26 @@ const openEventInCalendar = () => {
   router.push({ ...target, query: { ...query, edit: event, editRecurrence: recurrence } })
 }
 
-const { requestCompose } = useComposeMail()
+const { composeRequest, requestCompose } = useComposeMail()
+whenever(
+  () => !!userResource.data?.accounts?.length && userResource.data,
+  ({ name, accounts }) =>
+    void recoverDraftCopies({
+      user: name,
+      accounts: accounts.map((account) => account.id),
+      isThreadOpen: isThreadOpen.value,
+      openMinimised: (draft) => {
+        if (isMobile.value || isComposeWindowOpen() || composeRequest.value) return false
+        requestCompose({ ...draft, minimised: true })
+        return true
+      },
+      onSaved: () => {
+        raiseToast(__('Draft saved'))
+        requestListReload()
+      },
+    }),
+  { immediate: true, once: true },
+)
 const emailEventParticipants = (people: MailRecipient[]) => {
   selectedEvent.value = null
   requestCompose({ to: people })

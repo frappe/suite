@@ -5,7 +5,7 @@ import { createApp } from 'vue'
 
 import App from '@/App.vue'
 import { installEventReminders } from '@/apps/calendar'
-import { installMailReminders } from '@/apps/mail'
+import { installDraftSessionEnd, installMailReminders } from '@/apps/mail'
 import { clearSlidesUserData } from '@/apps/slides/utils/serviceWorker'
 import { initSentry } from '@/boot/sentry'
 import { documentTypes } from '@/composition/documentRegistry'
@@ -31,6 +31,7 @@ app.use(translationPlugin)
 app.provide(DOCUMENT_TYPES_KEY, documentTypes)
 
 useSession().onLogout(clearSlidesUserData)
+installDraftSessionEnd()
 
 import('@/shell/ShellLayout.vue').catch(() => {})
 void translationsReady.then(() => preloadPage(window.location.pathname))

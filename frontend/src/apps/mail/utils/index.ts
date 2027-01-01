@@ -470,6 +470,7 @@ export const composeOfDraft = (mail: Mail): ComposeMailData => {
     in_reply_to: mail.message_id,
     in_reply_to_id: mail.id,
     attachments: mail.attachments || [],
+    saved_at: mail.received_at,
     ...extractQuotedContent(mail.html_body),
   }
 }

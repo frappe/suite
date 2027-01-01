@@ -5,6 +5,7 @@
     v-model="showCompose"
     :mail-details="composeDetails"
     :account="composeDetails?.account"
+    :start-minimised="composeDetails?.minimised"
     :closes-with-page="away"
     @reload-mails="requestListReload()"
   />
