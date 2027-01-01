@@ -73,6 +73,7 @@ export interface MoveAccessRow {
   label: string
   role: number
   sameRole: boolean
+  variesByItem: boolean
   person?: AccessChange['person']
 }
 
@@ -84,17 +85,25 @@ export interface MoveAccessChange {
   changesClosedItems: boolean
 }
 
+export interface MovePreview {
+  change: MoveAccessChange | null
+  undoable: boolean
+}
+
 function moveAccessChange(
   previews: readonly NodeMovePreviewOutput[],
   workspace: string,
 ): MoveAccessChange | null {
+  const varying = variesByItem(previews)
   const gains = accessRows(
     previews.flatMap((preview) => preview.gains),
+    varying,
     workspace,
     (role, known) => role > known,
   )
   const losses = accessRows(
     previews.flatMap((preview) => preview.losses),
+    varying,
     workspace,
     (role, known) => role < known,
   )
@@ -105,8 +114,22 @@ function moveAccessChange(
   return { gains, losses, own, newOwner, changesClosedItems }
 }
 
+function variesByItem(previews: readonly NodeMovePreviewOutput[]): ReadonlySet<string> {
+  const outcomes = new Map<string, Set<'gains' | 'loses' | 'both'>>()
+  for (const { gains, losses } of previews) {
+    const gaining = new Set(gains.map((row) => row.principal))
+    const losing = new Set(losses.map((row) => row.principal))
+    for (const principal of new Set([...gaining, ...losing])) {
+      const outcome = !losing.has(principal) ? 'gains' : gaining.has(principal) ? 'both' : 'loses'
+      outcomes.set(principal, (outcomes.get(principal) ?? new Set()).add(outcome))
+    }
+  }
+  return new Set([...outcomes].flatMap(([principal, seen]) => (seen.size > 1 ? [principal] : [])))
+}
+
 function accessRows(
   changes: readonly AccessChange[],
+  varying: ReadonlySet<string>,
   workspace: string,
   outranks: (role: number, known: number) => boolean,
 ): MoveAccessRow[] {
@@ -118,6 +141,7 @@ function accessRows(
       principal,
       role: role_after,
       sameRole: role_after === role_before,
+      variesByItem: varying.has(principal),
       person,
       label: person?.full_name ?? principalName(principal, workspace),
     })
@@ -138,23 +162,15 @@ function ownChange(movers: readonly NodeMovePreviewOutput['mover'][]): MoveAcces
 }
 
 /**
- * Whether the mover keeps the access that moving the items back takes.
- * @param change what the move changes, or null when it changes nothing
- */
-export function canMoveBack(change: MoveAccessChange | null): boolean {
-  return !change?.own?.loses && !change?.newOwner
-}
-
-/**
  * Refused items are left out, because the move itself reports them.
- * @returns What the move changes, or null when it changes nothing.
+ * @returns What the move changes, and whether it can be undone.
  * @throws When every item is refused, or a check fails for another reason.
  */
 export async function previewMoveAccess(
   items: readonly Pick<DriveNode, 'name'>[],
   folder: string,
   workspace: string,
-): Promise<MoveAccessChange | null> {
+): Promise<MovePreview> {
   const checks = await Promise.allSettled(
     items.map((item) =>
       client.query(api.drive.nodes.previewMove, { node: item.name, parent_node: folder }),
@@ -164,7 +180,10 @@ export async function previewMoveAccess(
   const failures = checks.flatMap((check) => (check.status === 'rejected' ? [check.reason] : []))
   const failure = previews.length ? failures.find((cause) => !isRefusal(cause)) : failures[0]
   if (failure) throw failure
-  return moveAccessChange(previews, workspace)
+  return {
+    change: moveAccessChange(previews, workspace),
+    undoable: previews.every((preview) => preview.can_move_back),
+  }
 }
 
 function principalName(principal: string, workspace: string): string {

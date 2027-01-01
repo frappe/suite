@@ -24,17 +24,16 @@ import { useListingSelection } from './useListingSelection'
 
 const net = vi.hoisted(() => {
   const mover = { role_before: 40, role_after: 40, gains: false, loses: false }
-  globalThis.fetch = async () =>
-    Response.json({
-      data: {
-        gains: [],
-        losses: [],
-        mover,
-        new_owner: null,
-        changes_closed_items: false,
-      },
-    })
-  return { mover }
+  const preview = {
+    gains: [],
+    losses: [],
+    mover,
+    new_owner: null,
+    changes_closed_items: false,
+    can_move_back: true,
+  }
+  globalThis.fetch = async () => Response.json({ data: preview })
+  return { mover, preview }
 })
 
 const NEW_MENU_TYPES: DocumentTypeDefinition[] = (
@@ -1054,9 +1053,10 @@ describe('FilesListing drag to move', () => {
     expect(events.moved).toHaveLength(1)
   })
 
-  it('says a dragged item cannot be moved back once its mover loses access', async () => {
+  it('offers no undo for a dragged item that could not move back', async () => {
     const mover = { ...net.mover }
     Object.assign(net.mover, { role_after: 30, loses: true })
+    net.preview.can_move_back = false
     const { root, events, drag } = mount({
       rows: [
         file('f', 'Reports', { kind: 'folder', access: { role: 30 } }),
@@ -1078,5 +1078,6 @@ describe('FilesListing drag to move', () => {
       expect(events.moved).toEqual([{ items: ['c'], to: 'f', undoable: false }]),
     )
     Object.assign(net.mover, mover)
+    net.preview.can_move_back = true
   })
 })

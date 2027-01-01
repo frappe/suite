@@ -1537,7 +1537,7 @@ def _move(
         _validate_generic_destination(current, destination, operation="move")
         access = MoveAccess(current, destination, principals, destination_link=destination_link)
         access.require_allowed()
-        mover_keeps_edit = access.mover_keeps_edit
+        mover_edit_nodes = access.mover_edit_nodes
         _validate_subtree(current, subtree)
         _validate_move_depth(current, destination, subtree)
         if current.state == "Active":
@@ -1557,8 +1557,8 @@ def _move(
 
         moved = _node(current.name)
         activity_link = source_link or destination_link
-        if mover_keeps_edit:
-            _set_edit_grant(moved.name, principals.user)
+        for edited in mover_edit_nodes:
+            _set_edit_grant(edited, principals.user)
         announce_access(moved)
         _record_activity(
             moved.name,

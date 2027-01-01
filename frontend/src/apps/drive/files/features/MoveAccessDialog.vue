@@ -60,7 +60,7 @@ import { principalKind } from '@/apps/drive/client/grants'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
-import type { MoveAccessChange } from './folderPicker'
+import type { MoveAccessChange, MoveAccessRow } from './folderPicker'
 import { abilityLabel } from './share/shareModel'
 
 const SHOWN_AT_FIRST = 2
@@ -101,7 +101,7 @@ const rows = computed(() => {
     icon: PRINCIPAL_ICONS[principalKind(row.principal)],
     access:
       gaining.has(row.principal) && losing.has(row.principal)
-        ? __('Varies by item')
+        ? mixedAccess(row)
         : accessLabel(row.role, row.sameRole, losing.has(row.principal)),
   }))
   const you = own && {
@@ -131,6 +131,12 @@ const notes = computed(() => {
     changesClosedItems && __('Access to restricted items inside will change.'),
   ].filter((note): note is string => !!note)
 })
+
+function mixedAccess(row: MoveAccessRow): string {
+  if (row.variesByItem) return __('Varies by item')
+  if (principalKind(row.principal) === 'link') return __('Varies by link')
+  return accessLabel(row.role, false, false)
+}
 
 function accessLabel(role: number, sameRole: boolean, loses: boolean): string {
   if (!role) return __('No access')

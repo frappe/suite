@@ -512,6 +512,7 @@ class MovePreviewShape(TypedDict):
     mover: MoverAccessShape
     new_owner: Person | None
     changes_closed_items: bool
+    can_move_back: bool
 
 
 class RevokeQuery(TypedDict, total=False):
@@ -987,6 +988,7 @@ def move_preview_shape(preview: Mapping) -> MovePreviewShape:
         },
         "new_owner": known[new_owner] if new_owner else None,
         "changes_closed_items": preview["changes_closed_items"],
+        "can_move_back": preview["can_move_back"],
     }
 
 

@@ -641,6 +641,7 @@ export type NodeMovePreviewOutput = {
   mover: MoverAccessShape
   new_owner: Person | null
   changes_closed_items: boolean
+  can_move_back: boolean
 }
 
 export type NodePurgeInput = { node: string }

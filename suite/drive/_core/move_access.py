@@ -3,6 +3,7 @@
 import dataclasses
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from copy import copy
 from datetime import datetime
 from functools import cached_property
 from typing import cast
@@ -14,8 +15,9 @@ from frappe.utils import now_datetime
 from suite.drive._core.access import (
     EXPLAIN_SQL,
     Acc,
+    _allow_open,
+    _grant_is_unlocked,
     chain_ids,
-    effective_role,
     holds_without_grant,
     subtree_values,
 )
@@ -68,8 +70,9 @@ class MoveAccess:
     `levels` are the grants on each node of a path, the root first. A node with
     no grants of its own has the access of the nearest one above it that has
     some, so only the moved node and what holds grants inside it are compared.
-    A share link counts whether or not public links are on. `destination_link`
-    is the link that let the mover into the destination, if one did.
+    A share link counts whether or not public links are on, except in what the
+    preview tells the mover of their own access (`mover`). `destination_link` is
+    the link that let the mover into the destination, if one did.
     """
 
     def __init__(
@@ -88,6 +91,7 @@ class MoveAccess:
         self.destination_root = chain_ids(destination)[0]
         self._read_grants(node, destination)
         self._read_roots()
+        self.arrivals = self._arrivals()
 
     def _read_grants(self, node: Mapping, destination: Mapping) -> None:
         self.now = now_datetime()
@@ -106,8 +110,19 @@ class MoveAccess:
         self.above_source = levels(above)
         self.above_destination = levels(below)
         self.moved = levels([node["name"]])
-        self.inside = {levels(chain_ids(row)[len(above) :]) for row in inside} - {self.moved}
+        self.levels_of = {
+            node["name"]: self.moved,
+            **{row.node: levels(chain_ids(row)[len(above) :]) for row in inside},
+        }
+        self.inside = set(self.levels_of.values()) - {self.moved}
+        self.mover = self._mover_as_admitted(rows)
         self.named = {principal for held in grants.values() for principal, _role, _expiry in held}
+
+    def _mover_as_admitted(self, rows: list[Mapping]) -> Principals:
+        """Answer the mover without the links and public access that do not let them in now."""
+        mover = _allow_open(rows, self.principals)
+        locked = {row["principal"] for row in rows if not _grant_is_unlocked(row, mover)}
+        return dataclasses.replace(mover, open=tuple(link for link in mover.open if link not in locked))
 
     def _read_roots(self) -> None:
         self.roots = {
@@ -245,7 +260,7 @@ class MoveAccess:
             for subject in self._with_links(standing):
                 for moment in self._moments(levels):
                     now = self._role(subject, self.source_root, (*self.above_source, *levels), moment)
-                    after = self._role(subject, self.destination_root, self._after(levels), moment)
+                    after = self._role(subject, self.destination_root, self.arrivals[levels], moment)
                     if after <= now:
                         continue
                     if now == NONE and self._is_denied_above(subject, moment):
@@ -262,32 +277,82 @@ class MoveAccess:
             for principal, role, expires_on in level
         )
 
-    @cached_property
-    def mover_keeps_edit(self) -> bool:
-        """Whether the mover gets Edit on the item, as they would by uploading it to the Shared drive.
+    @property
+    def mover_edit_nodes(self) -> list[str]:
+        """The nodes that need an Edit grant for the mover to keep Edit on everything they move.
 
-        Only for the owner of the Personal drive it leaves, when the destination gives
-        them less and no link let them in. An equal or higher grant they have on the item stays.
+        Only for the owner of the Personal drive it leaves, as they would get by
+        uploading it to the Shared drive, when no link let them in.
         """
-        if not self.principals.owns(self.source_root) or self.destination_link:
-            return False
-        if self.roots[self.destination_root].kind != SHARED:
-            return False
-        if any(
-            principal == self.principals.user and (role > EDIT or (role == EDIT and expires_on is None))
-            for level in self.moved
-            for principal, role, expires_on in level
-        ):
-            return False
-        return effective_role(self.destination, self.principals) < EDIT
+        return [
+            node_id
+            for node_id, levels in self.levels_of.items()
+            if self.arrivals[levels][-1:] != (levels[-1:] or self.above_destination[-1:])
+        ]
 
-    def _after(self, levels: Levels) -> Levels:
-        """Answer the grants on an item's path once it has moved."""
-        if not self.mover_keeps_edit:
+    def _arrivals(self) -> dict[Levels, Levels]:
+        """Answer the grants on the path of each item that moves, once it has moved."""
+        return {levels: self._arrival(levels) for levels in (self.moved, *self.inside)}
+
+    def _arrival(self, levels: Levels) -> Levels:
+        if not self._owner_enters_shared_drive():
             return (*self.above_destination, *levels)
+        path = self.above_destination
+        item = self.moved or (frozenset(),)
+        for level in (*item, *levels[len(self.moved) :]):
+            kept = self._with_mover_edit(path, level)
+            path = (*path, kept) if kept else path
+        return path
+
+    def _owner_enters_shared_drive(self) -> bool:
+        return (
+            self.principals.owns(self.source_root)
+            and not self.destination_link
+            and self.roots[self.destination_root].kind == SHARED
+        )
+
+    def _with_mover_edit(self, above: Levels, level: Level) -> Level:
+        """Answer the grants on one item, with Edit for the mover when they would hold less there.
+
+        Access through a link or the public does not count, nor does a grant naming them that expires.
+        """
         user = self.principals.user
-        others = (grant for level in self.moved for grant in level if grant[0] != user)
-        return (*self.above_destination, frozenset({*others, (user, EDIT, None)}), *levels[len(self.moved) :])
+        lasting = frozenset(
+            (principal, role, expires_on)
+            for principal, role, expires_on in level
+            if principal != user or role == NONE or expires_on is None
+        )
+        own = self.principals.without_open()
+        if self._role(own, self.destination_root, (*above, lasting), self.now) >= EDIT:
+            return level
+        return frozenset({*(grant for grant in level if grant[0] != user), (user, EDIT, None)})
+
+    def _may_move_back(self) -> bool:
+        """Whether the mover could undo this move straight after making it."""
+        if self.principals.is_system:
+            return True
+        back = self._reversed()
+        item = (*back.above_source, *back.moved)
+        if self._role(self.mover, back.source_root, item, self.now) < EDIT:
+            return False
+        if self._role(self.mover, back.destination_root, back.above_destination, self.now) < UPLOAD:
+            return False
+        try:
+            back.require_allowed()
+        except DriveForbidden:
+            return False
+        return True
+
+    def _reversed(self) -> MoveAccess:
+        back = copy(self)
+        back.source_root, back.destination_root = self.destination_root, self.source_root
+        back.above_source, back.above_destination = self.above_destination, self.above_source
+        back.destination_link = None
+        arrived = len(self.above_destination)
+        back.moved = self.arrivals[self.moved][arrived:]
+        back.inside = {self.arrivals[levels][arrived:] for levels in self.inside} - {back.moved}
+        back.arrivals = back._arrivals()
+        return back
 
     def _others(self, levels: Levels) -> list[Principals]:
         """Answer everyone but the mover, one for each set of principals that `levels` tells apart."""
@@ -309,7 +374,7 @@ class MoveAccess:
         return subject, dataclasses.replace(subject, open=opened)
 
     def _change(self, subject: Principals, levels: Levels) -> Change:
-        before, after, moments = (*self.above_source, *levels), self._after(levels), self._moments(levels)
+        before, after, moments = (*self.above_source, *levels), self.arrivals[levels], self._moments(levels)
         return Change(
             tuple(self._role(subject, self.source_root, before, moment) for moment in moments),
             tuple(self._role(subject, self.destination_root, after, moment) for moment in moments),
@@ -331,7 +396,7 @@ class MoveAccess:
 
     def preview(self) -> dict:
         """Answer what the move changes, for a mover it is allowed to."""
-        mover = self._change(self.principals, self.moved)
+        mover = self._change(self.mover, self.moved)
         if self.principals.is_system:
             mover = Change((MANAGE,), (MANAGE,))
         new_owner = self._new_owner()
@@ -347,6 +412,7 @@ class MoveAccess:
             },
             "new_owner": new_owner,
             "changes_closed_items": any(self._opens_or_shuts(levels) for levels in self.inside),
+            "can_move_back": self._may_move_back(),
         }
 
     def _new_owner(self) -> str | None:

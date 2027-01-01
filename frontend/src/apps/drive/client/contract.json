@@ -1257,9 +1257,10 @@
           "losses": {"items": {"$ref": "#/$defs/AccessChangeShape"}, "type": "array"},
           "mover": {"$ref": "#/$defs/MoverAccessShape"},
           "new_owner": {"anyOf": [{"$ref": "#/$defs/Person"}, {"type": "null"}]},
-          "changes_closed_items": {"type": "boolean"}
+          "changes_closed_items": {"type": "boolean"},
+          "can_move_back": {"type": "boolean"}
         },
-        "required": ["gains", "losses", "mover", "new_owner", "changes_closed_items"],
+        "required": ["gains", "losses", "mover", "new_owner", "changes_closed_items", "can_move_back"],
         "type": "object"
       },
       "errors": ["DriveNotFound", "DriveLocked", "DriveLinkExpired", "DriveForbidden"]

@@ -361,6 +361,32 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
                 self.assertEqual(self.held(item), (EDIT, None))
                 self.assertEqual(self.role(self.space, self.bob), UPLOAD)
 
+    def test_an_owner_keeps_edit_on_what_a_deny_closes_to_everyone(self):
+        leads = self.group(BOB)
+        for space_role in (UPLOAD, EDIT):
+            for closed_to in ("$GENERAL", leads):
+                with self.subTest(space_role=space_role, closed_to=closed_to):
+                    label = f"{space_role} {closed_to}"
+                    space = create_folder(self.admin, self.space, f"Space {label}")
+                    self.share(space, BOB, space_role)
+                    self.share(space, CAROL, EDIT)
+                    item = create_folder(self.bob, self.bob_drive, f"Item {label}")
+                    inside = create_folder(self.bob, item, "Inside")
+                    deep = create_folder(self.bob, create_folder(self.bob, inside, "Between"), "Deep")
+                    for node in (item, inside, deep):
+                        self.share(node, closed_to, NONE)
+                    bob = principals_for(BOB)
+
+                    preview = preview_move(bob, item, space)
+                    update(bob, item, parent_node=space)
+
+                    self.assertEqual(preview["mover"]["role_after"], EDIT)
+                    for node in (item, inside, deep):
+                        self.assertEqual(self.role(node, bob), EDIT)
+                        self.assertEqual(
+                            self.role(node, self.carol), NONE if closed_to == "$GENERAL" else EDIT
+                        )
+
     def test_an_owner_gets_no_grant_where_the_destination_or_the_item_gives_edit(self):
         kept = create_folder(self.bob, self.bob_drive, "Kept")
         self.share(kept, BOB, MANAGE)
@@ -596,6 +622,63 @@ class TestRemoveBelow(MoveAccessTestCase):
 
 
 class TestMovePreview(MoveAccessTestCase):
+    def test_the_mover_is_told_only_of_access_that_lets_them_in(self):
+        space = create_folder(self.admin, self.shared_drive(), "Space")
+        for label, allowed, password_hash in (("links off", False, None), ("locked", True, "hash")):
+            with self.subTest(label):
+                set_public_links(self, True)
+                source = create_folder(self.admin, space, f"Source {label}")
+                destination = create_folder(self.admin, space, f"Destination {label}")
+                self.share(source, BOB, EDIT)
+                item = create_folder(self.bob, source, "Item")
+                link = self.share(destination, "$LINK", EDIT)
+                grant_of_link = {"node": destination, "principal": link}
+                frappe.db.set_value("Drive Grant", grant_of_link, "password_hash", password_hash)
+                set_public_links(self, allowed)
+                mover = presenting(self.bob, link)
+
+                preview = preview_move(mover, item, destination)
+                update(mover, item, parent_node=destination)
+
+                self.assertEqual(
+                    preview["mover"],
+                    {"role_before": EDIT, "role_after": UPLOAD, "gains": False, "loses": True},
+                )
+                self.assertFalse(preview["can_move_back"])
+                self.assertEqual(self.role(item, mover), UPLOAD)
+
+    def test_the_preview_knows_whether_the_move_can_be_undone(self):
+        space = create_folder(self.admin, self.shared_drive(), "Space")
+        opened = create_folder(self.admin, space, "Open")
+        also_open = create_folder(self.admin, space, "Also open")
+        closed = create_folder(self.admin, space, "Closed to Dan")
+        readable = create_folder(self.admin, space, "Readable")
+        for folder in (opened, also_open, closed):
+            self.share(folder, BOB, EDIT)
+        self.share(closed, DAN, NONE)
+        item = create_folder(self.bob, opened, "Item")
+        fixed = create_folder(self.admin, readable, "Fixed")
+        self.share(readable, "$GENERAL", NONE)
+        self.share(readable, BOB, READ)
+        self.share(fixed, BOB, MANAGE)
+        mine = create_folder(self.bob, self.bob_drive, "Mine")
+        for label, mover, node, destination, expected in (
+            ("between open folders", self.bob, item, also_open, True),
+            ("out of a folder closed to someone", self.bob, item, closed, False),
+            ("into a folder the mover cannot add to", self.bob, fixed, also_open, False),
+            ("out of the Shared drive without Manage", self.bob, mine, space, False),
+            ("inside the mover's own drive", self.alice, self.contracts, self.alice_drive, True),
+        ):
+            with self.subTest(label):
+                origin = frappe.db.get_value("Drive Node", node, "parent_node")
+                self.assertEqual(preview_move(mover, node, destination)["can_move_back"], expected)
+                update(mover, node, parent_node=destination)
+                if expected:
+                    update(mover, node, parent_node=origin)
+                else:
+                    with self.assertRaises(DriveForbidden):
+                        update(mover, node, parent_node=origin)
+
     def test_the_preview_tells_of_real_gains_and_losses(self):
         blocked, dropping, leaving = self.group(CAROL), self.group(DAN), self.group(BOB)
         source = create_folder(self.alice, self.alice_drive, "Source")
