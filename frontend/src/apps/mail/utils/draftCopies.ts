@@ -1,3 +1,4 @@
+import { createStore, del, delMany, entries, keys, set, type UseStore } from 'idb-keyval'
 import { ref } from 'vue'
 
 import type { ComposeMailData } from '@/apps/mail/types'
@@ -63,10 +64,27 @@ const readStored = (key: string) => {
   }
 }
 
+const DISK_WAIT_MS = 1000
+let disk: UseStore | undefined
+const onDisk = async <T>(act: (store: UseStore) => Promise<T>): Promise<T | undefined> => {
+  try {
+    if (typeof indexedDB === 'undefined') return undefined
+    return await act((disk ??= createStore('suite-mail-draft-copies', 'copies')))
+  } catch {
+    return undefined
+  }
+}
+const withinWait = <T>(work: Promise<T>): Promise<T | undefined> =>
+  Promise.race([
+    work,
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), DISK_WAIT_MS)),
+  ])
+
 const removeStored = (key: string) => {
   try {
     localStorage.removeItem(key)
   } catch {}
+  return onDisk((store) => del(key, store))
 }
 
 const isDraftCopy = (value: unknown): value is DraftCopy =>
@@ -94,17 +112,20 @@ const parse = (raw: string | null): DraftCopy | undefined => {
 const isExpired = (copy: DraftCopy, now: number) => now - copy.savedAt > DRAFT_COPY_MAX_AGE_MS
 
 export const writeDraftCopy = (copy: DraftCopy): boolean => {
+  const key = storageKey(copy.user, copy.account, copy.key)
+  const raw = JSON.stringify(copy)
   try {
-    localStorage.setItem(storageKey(copy.user, copy.account, copy.key), JSON.stringify(copy))
-    draftCopiesVersion.value++
-    return true
+    localStorage.setItem(key, raw)
   } catch {
     return false
   }
+  void onDisk((store) => set(key, raw, store))
+  draftCopiesVersion.value++
+  return true
 }
 
 export const removeDraftCopy = (user: string, account: string, key: string) => {
-  removeStored(storageKey(user, account, key))
+  void removeStored(storageKey(user, account, key))
   draftCopiesVersion.value++
 }
 
@@ -112,7 +133,7 @@ export const listDraftCopies = (user: string, now = Date.now()): DraftCopy[] => 
   for (const key of storedKeys(`${PREFIX}:`)) {
     try {
       const copy = parse(localStorage.getItem(key))
-      if (!copy || (copy.user !== user && isExpired(copy, now))) removeStored(key)
+      if (!copy || (copy.user !== user && isExpired(copy, now))) void removeStored(key)
     } catch {}
   }
   const copies: DraftCopy[] = []
@@ -131,7 +152,19 @@ export const draftCopiesOf = (account: string, ids: string[]): DraftCopy[] =>
     return copy?.account === account && copy.ids.some((id) => ids.includes(id)) ? [copy] : []
   })
 
-export const clearDraftCopies = (user: string) => storedKeys(userPrefix(user)).forEach(removeStored)
+export const clearDraftCopies = async (user: string) => {
+  const prefix = userPrefix(user)
+  storedKeys(prefix).forEach((key) => void removeStored(key))
+  await withinWait(
+    onDisk(async (store) => {
+      const kept = await keys<string>(store)
+      await delMany(
+        kept.filter((key) => key.startsWith(prefix)),
+        store,
+      )
+    }),
+  )
+}
 
 const lockName = (key: string) => `${PREFIX}:${key}`
 
@@ -181,6 +214,24 @@ export const heldDraftCopyKeys = async (): Promise<Set<string>> => {
     return new Set()
   }
 }
+
+const putBackFromDisk = async () => {
+  const held = await heldDraftCopyKeys()
+  const kept = await withinWait(onDisk((store) => entries<string, string>(store)))
+  for (const [key, raw] of kept ?? []) {
+    const copy = parse(raw)
+    if (!copy || held.has(copy.key)) continue
+    const current = parse(readStored(key))
+    if (current && current.savedAt > copy.savedAt) continue
+    try {
+      localStorage.setItem(key, raw)
+    } catch {}
+  }
+  if (kept?.length) draftCopiesVersion.value++
+}
+
+let putBack: Promise<void> | undefined
+export const restoreDraftCopies = () => (putBack ??= putBackFromDisk())
 
 export const draftCopyKeysHeldElsewhere = async () =>
   new Set([...(await heldDraftCopyKeys())].filter((key) => !heldHere.has(key)))

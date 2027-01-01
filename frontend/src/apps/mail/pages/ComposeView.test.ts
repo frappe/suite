@@ -45,9 +45,9 @@ vi.mock('frappe-ui', async () => {
     toast: { ...toasts, dismiss: vi.fn(), warning: vi.fn(), info: vi.fn() },
   }
 })
-const handoff = vi.hoisted<{ draft?: object; startAt?: 'to' }>(() => ({}))
+const handoff = vi.hoisted<{ draft?: object; startAt?: 'to'; isPageLoad?: true }>(() => ({}))
 vi.mock('@/apps/mail/composables/composeHandoff', () => ({
-  takePendingCompose: () => ({ draft: handoff.draft, startAt: handoff.startAt }),
+  takePendingCompose: () => ({ ...handoff }),
 }))
 vi.hoisted(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
@@ -105,6 +105,7 @@ beforeEach(() => {
   toasts.success.mockReset()
   handoff.draft = undefined
   handoff.startAt = undefined
+  handoff.isPageLoad = undefined
   localStorage.clear()
   window.history.replaceState(null, '')
   identity.arrive?.(undefined)
@@ -450,6 +451,25 @@ describe('a draft the compose page cannot save', () => {
       'Brief, again',
     )
     await vi.waitFor(() => expect(server.asked).toContain('update_draft_mail'))
+  })
+
+  it('has the text back when a killed browser forgot which draft the page held, but not on Compose', async () => {
+    await writeWhileSavesFail(502)
+    const subject = () =>
+      document.querySelector<HTMLInputElement>('input[aria-label="Subject"]')?.value
+    const openAgain = async () => {
+      stopDraftSavers()
+      apps.pop()?.unmount()
+      window.history.replaceState(null, '')
+      await openComposePage()
+    }
+    handoff.draft = undefined
+    await openAgain()
+    expect(subject()).toBe('')
+
+    handoff.isPageLoad = true
+    await openAgain()
+    expect(subject()).toBe('Brief, again')
   })
 
   it('locks the text of one gone from Drafts until it is kept as a new draft', async () => {

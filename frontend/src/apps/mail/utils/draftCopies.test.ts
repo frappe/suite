@@ -35,6 +35,66 @@ const copy = (over: Partial<DraftCopy> = {}): DraftCopy => ({
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.restoreAllMocks())
 
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+const afterRestart = async () => {
+  await settled()
+  vi.resetModules()
+  const { restoreDraftCopies } = await import('./draftCopies')
+  await restoreDraftCopies()
+  return listDraftCopies('maya@example.com')
+}
+
+describe('after the browser is killed before it wrote out localStorage', () => {
+  beforeEach(async () => {
+    const theirs = copy({ user: 'sam@example.com' })
+    for (const left of [copy(), copy({ key: 'k2' }), theirs])
+      removeDraftCopy(left.user, left.account, left.key)
+    await settled()
+  })
+
+  it('brings back a copy that is gone', async () => {
+    writeDraftCopy(copy())
+    localStorage.clear()
+    expect(await afterRestart()).toMatchObject([{ key: 'k1', mail: { html_body: '<p>Hi</p>' } }])
+  })
+
+  it('takes whichever words are newer', async () => {
+    const now = Date.now()
+    const withWords = (key: string, html_body: string, savedAt: number) =>
+      copy({ key, savedAt, mail: { ...copy().mail, html_body } })
+    writeDraftCopy(withWords('k1', 'early', now - 10))
+    writeDraftCopy(withWords('k2', 'early', now - 10))
+    const early = Object.entries({ ...localStorage })
+    writeDraftCopy(withWords('k1', 'late', now))
+    early.forEach(([key, raw]) => localStorage.setItem(key, raw))
+    const k2 = Object.keys(localStorage).find((key) => key.endsWith(':k2'))!
+    localStorage.setItem(k2, JSON.stringify(withWords('k2', 'late', now)))
+
+    expect((await afterRestart()).map((c) => c.mail.html_body)).toEqual(['late', 'late'])
+  })
+
+  it('leaves saved, discarded and signed-out copies gone', async () => {
+    writeDraftCopy(copy())
+    writeDraftCopy(copy({ key: 'k2' }))
+    writeDraftCopy(copy({ user: 'sam@example.com' }))
+    removeDraftCopy('maya@example.com', 'a1', 'k1')
+    localStorage.clear()
+    await clearDraftCopies('maya@example.com')
+    expect(await afterRestart()).toEqual([])
+    expect(listDraftCopies('sam@example.com')).toHaveLength(1)
+  })
+
+  it('leaves a copy alone while another tab is writing it', async () => {
+    writeDraftCopy(copy())
+    localStorage.clear()
+    vi.stubGlobal('navigator', {
+      locks: { query: async () => ({ held: [{ name: 'suite.mail.draftCopy.v1:k1' }] }) },
+    })
+    expect(await afterRestart()).toEqual([])
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('draft copies', () => {
   it('keeps people and accounts apart', () => {
     writeDraftCopy(copy())

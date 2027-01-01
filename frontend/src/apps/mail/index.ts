@@ -65,7 +65,7 @@ export function installDraftSessionEnd(): void {
   session.onLogout(async () => {
     const user = session.user.value?.id
     ;(await drafts()).stopDraftSavers()
-    if (user) (await import('@/apps/mail/utils/draftCopies')).clearDraftCopies(user)
+    if (user) await (await import('@/apps/mail/utils/draftCopies')).clearDraftCopies(user)
   })
 }
 

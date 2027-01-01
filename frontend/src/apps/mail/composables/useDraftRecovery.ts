@@ -142,7 +142,7 @@ export const takeDraftCopy = (
     user,
     account,
     ...wanted
-  }: { user: string; account: string } & ({ id: string } | { key: string }),
+  }: { user: string; account: string } & ({ id: string } | { key: string } | { newest: true }),
   { opens = true } = {},
 ) => {
   const copy = listDraftCopies(user).find(
@@ -150,7 +150,8 @@ export const takeDraftCopy = (
       kept.account === account &&
       ('key' in wanted
         ? kept.key === wanted.key
-        : kept.ids.includes(wanted.id) && !isDraftCopyHeldElsewhere(kept.key)),
+        : ('newest' in wanted || kept.ids.includes(wanted.id)) &&
+          !isDraftCopyHeldElsewhere(kept.key)),
   )
   if (!copy) return undefined
   if (opens && !claims.has(copy.key)) {

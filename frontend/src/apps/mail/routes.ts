@@ -1,6 +1,7 @@
 import type { RouteLocationNormalized, RouteParamsGeneric, RouteRecordRaw } from 'vue-router'
 
 import { userStore } from '@/apps/mail/stores/user'
+import { restoreDraftCopies } from '@/apps/mail/utils/draftCopies'
 import { openedMailboxId } from '@/apps/mail/utils/unifiedFolders'
 
 import '@/apps/mail/runtime'
@@ -78,6 +79,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '',
     component: () => import('@/apps/mail/pages/MailLayout.vue'),
+    beforeEnter: async () => void (await restoreDraftCopies()),
     children: [
       {
         path: 'all/:folder',

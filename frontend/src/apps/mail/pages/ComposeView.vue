@@ -342,12 +342,14 @@ const ccSuggestions = useTemplateRef<HTMLElement>('ccSuggestions')
 const bccSuggestions = useTemplateRef<HTMLElement>('bccSuggestions')
 
 const user = inject<UserResource>('$user')
-const { draft: handedOver, startAt } = takePendingCompose()
+const { draft: handedOver, startAt, isPageLoad } = takePendingCompose()
 const writtenBeforeReload = () => {
   const key: unknown = window.history.state?.draftKey
   const name = user?.data?.name
-  if (typeof key !== 'string' || !name) return undefined
-  return takeDraftCopy({ user: name, account: scope.accountId.value, key })
+  if (!name) return undefined
+  const place = { user: name, account: scope.accountId.value }
+  if (typeof key === 'string') return takeDraftCopy({ ...place, key })
+  return isPageLoad ? takeDraftCopy({ ...place, newest: true }) : undefined
 }
 const mailDetails = handedOver ?? writtenBeforeReload()
 const { requestThreadReload } = useThreadReload()
