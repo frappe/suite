@@ -1,7 +1,7 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
 import { createPinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
@@ -514,6 +514,8 @@ describe('meeting chimes', () => {
   })
 
   it('does not announce that recording stopped when the call itself ends', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    onTestFinished(() => hidden.mockRestore())
     mountMeeting()
     const transcription = { state: 'capturing', capture: 'capture-1', started_ms: 0 }
     connection.snapshot!.value = { state: 'joined', participants: [], transcription }

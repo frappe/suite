@@ -1,9 +1,9 @@
 import { PRESENCE_TOAST_MAX_PARTICIPANTS } from '../utils/presenceNotifier'
 
-export const BUSY_MEETING_PARTICIPANTS = PRESENCE_TOAST_MAX_PARTICIPANTS
+const BUSY_MEETING_PARTICIPANTS = PRESENCE_TOAST_MAX_PARTICIPANTS
 const ROUTINE_GAP_MS = 10_000
 const OVERLAP_GAP_MS = 1500
-const CHAT_QUIET_MS = 30_000
+const CHAT_QUIET_MS = 60_000
 const LOBBY_GAP_MS = 10_000
 const LOBBY_REFRESH_MS = 2000
 const BUSY_GAP_MS = 60_000
@@ -51,7 +51,7 @@ export function createMeetingChimes({ play, isEnabled }: MeetingChimesOptions) {
 
   function ringRoutine(chime: RoutineChime) {
     const now = Date.now()
-    if (!isEnabled(chime)) return false
+    if (!document.hidden || !isEnabled(chime)) return false
     if (now - lastRoutineAt < ROUTINE_GAP_MS || now - lastPlayedAt < OVERLAP_GAP_MS) return false
     lastRoutineAt = now
     lastPlayedAt = now
@@ -117,7 +117,12 @@ export function createMeetingChimes({ play, isEnabled }: MeetingChimesOptions) {
       known = next
       if (previous?.recovering) reconnectedAt = Date.now()
       updateLobby(previous, next)
-      if (previous && !previous.recovering && next.recording !== previous.recording)
+      if (
+        document.hidden &&
+        previous &&
+        !previous.recovering &&
+        next.recording !== previous.recording
+      )
         ringImportant(next.recording ? 'recordingOn' : 'recordingOff')
       updateCompany(next)
     },

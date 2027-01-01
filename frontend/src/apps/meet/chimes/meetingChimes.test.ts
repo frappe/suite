@@ -3,12 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createMeetingChimes, type Chime, type MeetingSituation } from './meetingChimes'
 
 const SECOND = 1000
+let hidden = true
 
 beforeEach(() => {
+  hidden = true
   vi.useFakeTimers()
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -41,14 +45,44 @@ function meeting(initial: Partial<MeetingSituation> = {}, muted: Chime[] = []) {
 const wait = (seconds: number) => vi.advanceTimersByTime(seconds * SECOND)
 
 describe('meeting chimes', () => {
+  it('plays only the lobby knock and being let in while you are on the Meet tab', () => {
+    hidden = false
+    const { chimes, heard, change } = meeting({
+      state: 'waiting',
+      managing: true,
+      participants: 1,
+      company: [],
+    })
+    change({ state: 'joined' })
+    change({ participants: 2, company: ['ana'] })
+    wait(20)
+    chimes.chatArrived()
+    wait(20)
+    chimes.handRaised()
+    change({ recording: true })
+    change({ recording: false })
+    change({ waiting: ['ben'] })
+    expect(heard).toEqual(['admitted', 'lobby'])
+  })
+
+  it('chimes for the next message once you leave the Meet tab', () => {
+    const { chimes, heard } = meeting()
+    hidden = false
+    chimes.chatArrived()
+    hidden = true
+    wait(1)
+    chimes.chatArrived()
+    expect(heard).toEqual(['chat'])
+  })
+
   it('chimes once per chat conversation', () => {
     const { chimes, heard } = meeting()
     for (let message = 0; message < 6; message++) {
       chimes.chatArrived()
-      wait(20)
+      wait(40)
     }
     expect(heard).toEqual(['chat'])
-    wait(10)
+    wait(20)
     chimes.chatArrived()
     expect(heard).toEqual(['chat', 'chat'])
   })

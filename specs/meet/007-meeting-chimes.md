@@ -7,12 +7,14 @@ own rules.
 
 - All chimes share one key and one family of struck, wooden sounds. Sounds that
   happen often are the quietest.
+- While the Meet tab is visible, only the lobby knock and being let in chime. The
+  other events already show on screen, so they chime only while the tab is hidden.
 - Routine chimes are chat and polls, raised hands, and the first person to join
   you. At least 10 seconds separate two routine chimes. A chime that arrives too
   soon is dropped, never queued.
 - Important chimes are the lobby knock, being let in, and recording starting or
   stopping. Routine limits do not hold them back.
-- Chat and polls chime once per conversation, and again only after 30 seconds
+- Chat and polls chime once per conversation, and again only after 60 seconds
   without a message. If a limit drops the chime, a later message can still play it.
   They chime only while chat is closed.
 - Raised hands chime only for hosts, co-hosts and people who are presenting, and

@@ -8,9 +8,7 @@
       <SettingsRow
         :title="__('Enable notification sounds')"
         :description="
-          __('Fewer sounds play in meetings with more than {0} people.', [
-            BUSY_MEETING_PARTICIPANTS,
-          ])
+          __('Most sounds play only while you are in another tab. Lobby requests always play.')
         "
       >
         <Switch v-model="notificationChimesEnabled" />
@@ -61,7 +59,6 @@ import AppSettingsBody from '@/components/settings/AppSettingsBody.vue'
 import AppSettingsHeader from '@/components/settings/AppSettingsHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
-import { BUSY_MEETING_PARTICIPANTS } from '../../chimes/meetingChimes'
 import {
   chatChimeEnabled,
   handChimeEnabled,
