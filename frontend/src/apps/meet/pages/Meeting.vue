@@ -283,6 +283,8 @@ import { getCookieSessionUser, useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
 
+import { createChimePlayer } from '../chimes/chimePlayer'
+import { createMeetingChimes, type MeetingSituation } from '../chimes/meetingChimes'
 import CaptionOverlay from '../components/CaptionOverlay.vue'
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
@@ -322,7 +324,7 @@ import {
   setCameraEnabled,
   setMicEnabled,
 } from '../data/mediaPreferences'
-import { presenceToastsEnabled } from '../data/notificationPreferences'
+import { isChimeEnabled, presenceToastsEnabled } from '../data/notificationPreferences'
 import { setShowStatsForNerds, showStatsForNerds } from '../data/statsPreferences'
 import { createChat } from '../media/chat'
 import { captureErrorMessage, openInput, withDefaultDevice } from '../media/deviceCapture'
@@ -336,7 +338,6 @@ import { useMediaEffects } from '../media/useMediaEffects'
 import { useRecording } from '../media/useRecording'
 import { useStage } from '../media/useStage'
 import { useSocket } from '../socket'
-import audioNotificationManager from '../utils/audioNotifications'
 import { copyMeetingLink } from '../utils/meetingLink'
 import { createPresenceNotifier, PRESENCE_TOAST_DURATION_MS } from '../utils/presenceNotifier'
 
@@ -592,13 +593,27 @@ function unpinChatMessage() {
   if (id) chat.pinMessage(id, 'unpin')
 }
 
+const chimePlayer = createChimePlayer(() => selectedSpeakerId.value)
+const chimes = createMeetingChimes({
+  play: (chime) => void chimePlayer.play(chime),
+  isEnabled: isChimeEnabled,
+})
+onScopeDispose(() => {
+  chimes.dispose()
+  chimePlayer.close()
+})
+function notifyActivity(notification: Parameters<typeof showMeetingNotification>[0]) {
+  showMeetingNotification(notification)
+  chimes.chatArrived()
+}
+
 chatStore.$reset()
 watch(
   () => state.value === 'joined',
   (joined, _, onCleanup) => {
     if (!joined) return
-    const disposeEvents = chat.setupChatEvents(showMeetingNotification)
-    const disposeActivity = activity.setup(showMeetingNotification)
+    const disposeEvents = chat.setupChatEvents(notifyActivity)
+    const disposeActivity = activity.setup(notifyActivity, chimes.handRaised)
     const stopAccess = watch(chatAccess, callChat.setAccess, { immediate: true })
     onCleanup(() => {
       stopAccess()
@@ -700,7 +715,10 @@ watch(isRecovering, (recovering) => {
       id: RECONNECTING_TOAST_ID,
       duration: Number.POSITIVE_INFINITY,
     })
-  else toast.dismiss(RECONNECTING_TOAST_ID)
+  else {
+    toast.dismiss(RECONNECTING_TOAST_ID)
+    void refreshStatus()
+  }
 })
 watch(remoteAudioBlocked, (blocked) => {
   if (blocked)
@@ -748,7 +766,6 @@ watch([peers, state], ([current, currentState], [previous, previousState]) => {
   for (const peer of current) {
     if (peer.local || existing.has(peer.subject)) continue
     const name = peer.name || peer.subject
-    audioNotificationManager.playJoinNotification(peer.subject)
     presenceNotifier.joined({
       id: peer.subject,
       name,
@@ -771,6 +788,23 @@ const waitingUsers = computed(() =>
     name: user.full_name,
     isGuest: user.is_guest,
   })),
+)
+const hasCallClosed = computed(
+  () => state.value === 'joined' && snapshot.value?.state === 'closed' && !isRecovering.value,
+)
+watch(
+  (): MeetingSituation => ({
+    state: hasCallClosed.value ? 'closed' : state.value,
+    recovering: isRecovering.value,
+    participants: peers.value.length,
+    company: peers.value.filter((peer) => !peer.local).map((peer) => peer.subject),
+    presenting: isPresenting.value,
+    managing: canManage.value,
+    waiting: waitingUsers.value.map((user) => user.userId),
+    recording: recording.isLive.value,
+  }),
+  chimes.update,
+  { immediate: true },
 )
 
 function lowerHand(connection: string) {

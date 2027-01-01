@@ -14,10 +14,6 @@ vi.mock('frappe-ui', () => ({
   toast: { error: vi.fn() },
 }))
 
-vi.mock('../../utils/audioNotifications', () => ({
-  default: { playChatNotification: vi.fn() },
-}))
-
 function makeChatStore(): ChatStore {
   const messages: ChatMessage[] = []
   return fromPartial<ChatStore>({

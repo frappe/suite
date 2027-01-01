@@ -3,7 +3,6 @@ import { toast } from 'frappe-ui'
 import { translate as __ } from '@/platform/translation'
 
 import { isUnknownRecord, type ChatQuote } from '../types'
-import audioNotificationManager from '../utils/audioNotifications'
 import {
   isChatReaction,
   type ChatReactionRequest,
@@ -174,7 +173,6 @@ export function useChat(deps: {
           fromName: message.user_name,
           type: 'chat',
         })
-        audioNotificationManager.playChatNotification()
       }
     }
 
