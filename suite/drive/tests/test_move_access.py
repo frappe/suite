@@ -89,6 +89,17 @@ class MoveAccessTestCase(IntegrationTestCase):
     def role(self, node: str, principals: Principals) -> int:
         return effective_role(frappe.db.get_value("Drive Node", node, "*", as_dict=True), principals)
 
+    def recorded_shares(self, node: str, principal: str) -> list[tuple[int | None, int]]:
+        """Answer the role before and after of each grant change recorded on `node` for `principal`."""
+        details = frappe.get_all(
+            "Drive Activity", filters={"node": node, "action": ("like", "share_%")}, pluck="detail"
+        )
+        return [
+            (detail["old_role"], detail["new_role"])
+            for detail in map(frappe.parse_json, details)
+            if detail["principal"] == principal
+        ]
+
     def preview_queries(self, principals: Principals, node: str, destination: str) -> int:
         with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
             preview_move(principals, node, destination)
@@ -383,6 +394,7 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
                     self.assertEqual(preview["mover"]["role_after"], EDIT)
                     for node in (item, inside, deep):
                         self.assertEqual(self.role(node, bob), EDIT)
+                        self.assertEqual(self.recorded_shares(node, BOB), [(None, EDIT)])
                         self.assertEqual(
                             self.role(node, self.carol), NONE if closed_to == "$GENERAL" else EDIT
                         )
@@ -646,6 +658,22 @@ class TestMovePreview(MoveAccessTestCase):
                 )
                 self.assertFalse(preview["can_move_back"])
                 self.assertEqual(self.role(item, mover), UPLOAD)
+
+    def test_a_deny_on_a_locked_link_still_shuts_out_another_link(self):
+        space = create_folder(self.admin, self.shared_drive(), "Space")
+        source, destination = (create_folder(self.admin, space, title) for title in ("Source", "Destination"))
+        self.share(source, BOB, MANAGE)
+        item = create_folder(self.bob, source, "Item")
+        locked = self.share(source, "$LINK", EDIT)
+        frappe.db.set_value("Drive Grant", {"node": source, "principal": locked}, "password_hash", "hash")
+        self.share(item, locked, NONE)
+        mover = presenting(self.bob, locked, self.share(destination, "$LINK", EDIT))
+
+        preview = preview_move(mover, item, destination)
+        update(mover, item, parent_node=destination)
+
+        self.assertEqual((preview["mover"]["role_after"], preview["can_move_back"]), (UPLOAD, False))
+        self.assertEqual(self.role(item, mover), UPLOAD)
 
     def test_the_preview_knows_whether_the_move_can_be_undone(self):
         space = create_folder(self.admin, self.shared_drive(), "Space")

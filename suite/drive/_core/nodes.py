@@ -1558,7 +1558,7 @@ def _move(
         moved = _node(current.name)
         activity_link = source_link or destination_link
         for edited in mover_edit_nodes:
-            _set_edit_grant(edited, principals.user)
+            _set_edit_grant(edited, principals, via_link=activity_link)
         announce_access(moved)
         _record_activity(
             moved.name,
@@ -1597,14 +1597,30 @@ def _lock_move_rows(
     return current, destination, subtree
 
 
-def _set_edit_grant(node: str, user: str) -> None:
-    """Give a user lasting Edit on a node, on the grant they already have there if there is one."""
-    held = frappe.db.get_value("Drive Grant", {"node": node, "principal": user}, for_update=True)
+def _set_edit_grant(node: str, principals: Principals, *, via_link: str | None) -> None:
+    """Give the caller lasting Edit on a node, on the grant they already have there if there is one."""
+    user = principals.user
+    held = frappe.db.get_value(
+        "Drive Grant", {"node": node, "principal": user}, ["name", "role"], as_dict=True, for_update=True
+    )
     if held:
-        frappe.db.set_value("Drive Grant", held, {"role": EDIT, "expires_on": None})
-        return
-    frappe.get_doc({"doctype": "Drive Grant", "node": node, "principal": user, "role": EDIT}).insert(
-        ignore_permissions=True
+        frappe.db.set_value("Drive Grant", held.name, {"role": EDIT, "expires_on": None})
+    else:
+        frappe.get_doc({"doctype": "Drive Grant", "node": node, "principal": user, "role": EDIT}).insert(
+            ignore_permissions=True
+        )
+    _record_activity(
+        node,
+        "share_edit" if held else "share_add",
+        principals,
+        {
+            "principal": user,
+            "old_role": held.role if held else None,
+            "new_role": EDIT,
+            "expires_on": None,
+            "has_password": False,
+        },
+        via_link=via_link,
     )
 
 

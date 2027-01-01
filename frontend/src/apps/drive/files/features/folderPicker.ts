@@ -68,19 +68,22 @@ export function destination(
 
 type AccessChange = NodeMovePreviewOutput['gains'][number]
 
+export interface RoleAfterMove {
+  kind: 'role'
+  role: number
+  lasts: 'longer' | 'shorter' | null
+}
+
 export interface MoveAccessRow {
   principal: string
   label: string
-  role: number
-  sameRole: boolean
-  variesByItem: boolean
+  access: RoleAfterMove | { kind: 'varies'; by: 'item' | 'link' }
   person?: AccessChange['person']
 }
 
 export interface MoveAccessChange {
-  gains: MoveAccessRow[]
-  losses: MoveAccessRow[]
-  own: { role: number; sameRole: boolean; loses: boolean } | null
+  rows: MoveAccessRow[]
+  own: RoleAfterMove | null
   newOwner: NodeMovePreviewOutput['new_owner']
   changesClosedItems: boolean
 }
@@ -94,71 +97,80 @@ function moveAccessChange(
   previews: readonly NodeMovePreviewOutput[],
   workspace: string,
 ): MoveAccessChange | null {
-  const varying = variesByItem(previews)
-  const gains = accessRows(
-    previews.flatMap((preview) => preview.gains),
-    varying,
-    workspace,
-    (role, known) => role > known,
-  )
-  const losses = accessRows(
-    previews.flatMap((preview) => preview.losses),
-    varying,
-    workspace,
-    (role, known) => role < known,
-  )
+  const rows = accessRows(previews, workspace)
   const own = ownChange(previews.map((preview) => preview.mover))
   const newOwner = previews.find((preview) => preview.new_owner)?.new_owner ?? null
   const changesClosedItems = previews.some((preview) => preview.changes_closed_items)
-  if (!gains.length && !losses.length && !own && !newOwner && !changesClosedItems) return null
-  return { gains, losses, own, newOwner, changesClosedItems }
-}
-
-function variesByItem(previews: readonly NodeMovePreviewOutput[]): ReadonlySet<string> {
-  const outcomes = new Map<string, Set<'gains' | 'loses' | 'both'>>()
-  for (const { gains, losses } of previews) {
-    const gaining = new Set(gains.map((row) => row.principal))
-    const losing = new Set(losses.map((row) => row.principal))
-    for (const principal of new Set([...gaining, ...losing])) {
-      const outcome = !losing.has(principal) ? 'gains' : gaining.has(principal) ? 'both' : 'loses'
-      outcomes.set(principal, (outcomes.get(principal) ?? new Set()).add(outcome))
-    }
-  }
-  return new Set([...outcomes].flatMap(([principal, seen]) => (seen.size > 1 ? [principal] : [])))
+  if (!rows.length && !own && !newOwner && !changesClosedItems) return null
+  return { rows, own, newOwner, changesClosedItems }
 }
 
 function accessRows(
-  changes: readonly AccessChange[],
-  varying: ReadonlySet<string>,
+  previews: readonly NodeMovePreviewOutput[],
   workspace: string,
-  outranks: (role: number, known: number) => boolean,
 ): MoveAccessRow[] {
-  const rows = new Map<string, MoveAccessRow>()
-  for (const { principal, role_before, role_after, person } of changes) {
-    const known = rows.get(principal)
-    if (known && !outranks(role_after, known.role)) continue
-    rows.set(principal, {
-      principal,
-      role: role_after,
-      sameRole: role_after === role_before,
-      variesByItem: varying.has(principal),
-      person,
-      label: person?.full_name ?? principalName(principal, workspace),
-    })
+  const gains = mostChanged(
+    previews.flatMap((preview) => preview.gains),
+    (role, known) => role > known,
+  )
+  const losses = mostChanged(
+    previews.flatMap((preview) => preview.losses),
+    (role, known) => role < known,
+  )
+  const onlyLosses = [...losses.values()].filter(({ principal }) => !gains.has(principal))
+  return [...gains.values(), ...onlyLosses].map((change) => ({
+    principal: change.principal,
+    label: change.person?.full_name ?? principalName(change.principal, workspace),
+    access:
+      gains.has(change.principal) && losses.has(change.principal)
+        ? mixedAccess(change.principal, previews)
+        : roleAfterMove(change, losses.has(change.principal)),
+    person: change.person,
+  }))
+}
+
+function mostChanged(
+  changes: readonly AccessChange[],
+  outranks: (role: number, known: number) => boolean,
+): Map<string, AccessChange> {
+  const most = new Map<string, AccessChange>()
+  for (const change of changes) {
+    const known = most.get(change.principal)
+    if (!known || outranks(change.role_after, known.role_after)) most.set(change.principal, change)
   }
-  return [...rows.values()].sort((a, b) => b.role - a.role)
+  return new Map([...most].sort(([, a], [, b]) => b.role_after - a.role_after))
+}
+
+function mixedAccess(
+  principal: string,
+  previews: readonly NodeMovePreviewOutput[],
+): MoveAccessRow['access'] {
+  const rolesByItem = previews
+    .map(({ gains, losses }) =>
+      [...gains, ...losses]
+        .filter((change) => change.principal === principal)
+        .map((change) => change.role_after),
+    )
+    .filter((roles) => roles.length > 0)
+  const roles = new Set(rolesByItem.flat())
+  if (roles.size === 1) return { kind: 'role', role: Math.max(...roles), lasts: null }
+  const differs = rolesByItem.some((held) => new Set(held).size !== roles.size)
+  return { kind: 'varies', by: differs ? 'item' : 'link' }
+}
+
+function roleAfterMove(
+  { role_before, role_after }: Pick<AccessChange, 'role_before' | 'role_after'>,
+  loses: boolean,
+): RoleAfterMove {
+  const lasts = role_after !== role_before ? null : loses ? 'shorter' : 'longer'
+  return { kind: 'role', role: role_after, lasts }
 }
 
 function ownChange(movers: readonly NodeMovePreviewOutput['mover'][]): MoveAccessChange['own'] {
   const lost = movers.filter((mover) => mover.loses).sort((a, b) => a.role_after - b.role_after)
   const gained = movers.filter((mover) => mover.gains).sort((a, b) => b.role_after - a.role_after)
   const shown = lost[0] ?? gained[0]
-  if (!shown) return null
-  return {
-    role: shown.role_after,
-    sameRole: shown.role_after === shown.role_before,
-    loses: shown.loses,
-  }
+  return shown ? roleAfterMove(shown, shown.loses) : null
 }
 
 /**

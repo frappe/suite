@@ -139,24 +139,28 @@ let confirmMove = () => {}
 async function choose() {
   if (!current.value || target.value.status !== 'allowed' || props.busy || checking.value) return
   const { node, label } = current.value
-  let undoable = true
+  if (props.mode === 'copy') {
+    emit('choose', node, label, true)
+    return
+  }
+  let preview: MovePreview
   try {
-    const preview = props.mode === 'copy' ? null : await previewAccessChange(node)
-    accessChange.value = preview?.change ?? null
-    undoable = preview?.undoable ?? true
+    preview = await previewMove(node)
   } catch (cause) {
     toast.error(refusal(node, cause).message)
     return
   }
-  if (!accessChange.value) {
+  const { change, undoable } = preview
+  if (!change) {
     emit('choose', node, label, undoable)
     return
   }
   confirmMove = () => emit('choose', node, label, undoable)
+  accessChange.value = change
   reviewedFolder.value = label
   reviewingAccess.value = true
 }
-async function previewAccessChange(folder: string): Promise<MovePreview> {
+async function previewMove(folder: string): Promise<MovePreview> {
   checking.value = true
   try {
     return await previewMoveAccess(props.items, folder, workspace.value)

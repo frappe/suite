@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from copy import copy
 from datetime import datetime
 from functools import cached_property
-from typing import cast
+from typing import NamedTuple, cast
 
 import frappe
 from frappe import _
@@ -15,8 +15,7 @@ from frappe.utils import now_datetime
 from suite.drive._core.access import (
     EXPLAIN_SQL,
     Acc,
-    _allow_open,
-    _grant_is_unlocked,
+    admitted_by,
     chain_ids,
     holds_without_grant,
     subtree_values,
@@ -48,6 +47,13 @@ Level = frozenset[tuple[str, int, datetime | None]]
 Levels = tuple[Level, ...]
 
 
+class Arrival(NamedTuple):
+    """The grants on the path of an item once it has moved, and whether it needs an Edit grant for the mover."""
+
+    path: Levels
+    adds_mover_edit: bool
+
+
 @dataclasses.dataclass(frozen=True)
 class Change:
     """One subject's role before and after a move, now and once each expiry on either path has passed."""
@@ -70,8 +76,9 @@ class MoveAccess:
     `levels` are the grants on each node of a path, the root first. A node with
     no grants of its own has the access of the nearest one above it that has
     some, so only the moved node and what holds grants inside it are compared.
-    A share link counts whether or not public links are on, except in what the
-    preview tells the mover of their own access (`mover`). `destination_link` is
+    A share link counts whether or not it lets anyone in now, except in what
+    the preview tells the mover of themselves: there, `mover` has no link while
+    public links are off, and a `locked` grant still waits for its password. `destination_link` is
     the link that let the mover into the destination, if one did.
     """
 
@@ -115,14 +122,9 @@ class MoveAccess:
             **{row.node: levels(chain_ids(row)[len(above) :]) for row in inside},
         }
         self.inside = set(self.levels_of.values()) - {self.moved}
-        self.mover = self._mover_as_admitted(rows)
+        self.mover, locked = admitted_by(rows, self.principals)
+        self.locked = frozenset((row.principal, row.role, row.expires_on) for row in locked)
         self.named = {principal for held in grants.values() for principal, _role, _expiry in held}
-
-    def _mover_as_admitted(self, rows: list[Mapping]) -> Principals:
-        """Answer the mover without the links and public access that do not let them in now."""
-        mover = _allow_open(rows, self.principals)
-        locked = {row["principal"] for row in rows if not _grant_is_unlocked(row, mover)}
-        return dataclasses.replace(mover, open=tuple(link for link in mover.open if link not in locked))
 
     def _read_roots(self) -> None:
         self.roots = {
@@ -260,7 +262,7 @@ class MoveAccess:
             for subject in self._with_links(standing):
                 for moment in self._moments(levels):
                     now = self._role(subject, self.source_root, (*self.above_source, *levels), moment)
-                    after = self._role(subject, self.destination_root, self.arrivals[levels], moment)
+                    after = self._role(subject, self.destination_root, self.arrivals[levels].path, moment)
                     if after <= now:
                         continue
                     if now == NONE and self._is_denied_above(subject, moment):
@@ -285,24 +287,21 @@ class MoveAccess:
         uploading it to the Shared drive, when no link let them in.
         """
         return [
-            node_id
-            for node_id, levels in self.levels_of.items()
-            if self.arrivals[levels][-1:] != (levels[-1:] or self.above_destination[-1:])
+            node_id for node_id, levels in self.levels_of.items() if self.arrivals[levels].adds_mover_edit
         ]
 
-    def _arrivals(self) -> dict[Levels, Levels]:
-        """Answer the grants on the path of each item that moves, once it has moved."""
+    def _arrivals(self) -> dict[Levels, Arrival]:
         return {levels: self._arrival(levels) for levels in (self.moved, *self.inside)}
 
-    def _arrival(self, levels: Levels) -> Levels:
+    def _arrival(self, levels: Levels) -> Arrival:
         if not self._owner_enters_shared_drive():
-            return (*self.above_destination, *levels)
+            return Arrival((*self.above_destination, *levels), adds_mover_edit=False)
         path = self.above_destination
         item = self.moved or (frozenset(),)
         for level in (*item, *levels[len(self.moved) :]):
             kept = self._with_mover_edit(path, level)
             path = (*path, kept) if kept else path
-        return path
+        return Arrival(path, adds_mover_edit=kept != level)
 
     def _owner_enters_shared_drive(self) -> bool:
         return (
@@ -328,14 +327,17 @@ class MoveAccess:
         return frozenset({*(grant for grant in level if grant[0] != user), (user, EDIT, None)})
 
     def _may_move_back(self) -> bool:
-        """Whether the mover could undo this move straight after making it."""
+        """Whether the mover's access would let them undo this move straight after making it."""
+        if self.node["state"] != ACTIVE:
+            return False
         if self.principals.is_system:
             return True
         back = self._reversed()
-        item = (*back.above_source, *back.moved)
+        item = self._unlocked((*back.above_source, *back.moved))
         if self._role(self.mover, back.source_root, item, self.now) < EDIT:
             return False
-        if self._role(self.mover, back.destination_root, back.above_destination, self.now) < UPLOAD:
+        origin = self._unlocked(back.above_destination)
+        if self._role(self.mover, back.destination_root, origin, self.now) < UPLOAD:
             return False
         try:
             back.require_allowed()
@@ -349,8 +351,8 @@ class MoveAccess:
         back.above_source, back.above_destination = self.above_destination, self.above_source
         back.destination_link = None
         arrived = len(self.above_destination)
-        back.moved = self.arrivals[self.moved][arrived:]
-        back.inside = {self.arrivals[levels][arrived:] for levels in self.inside} - {back.moved}
+        back.moved = self.arrivals[self.moved].path[arrived:]
+        back.inside = {self.arrivals[levels].path[arrived:] for levels in self.inside} - {back.moved}
         back.arrivals = back._arrivals()
         return back
 
@@ -374,7 +376,23 @@ class MoveAccess:
         return subject, dataclasses.replace(subject, open=opened)
 
     def _change(self, subject: Principals, levels: Levels) -> Change:
-        before, after, moments = (*self.above_source, *levels), self.arrivals[levels], self._moments(levels)
+        before, after = (*self.above_source, *levels), self.arrivals[levels].path
+        return self._compare(subject, before, after, self._moments(levels))
+
+    def _own_change(self) -> Change:
+        """Answer what the move changes for the mover, by the access that lets them in now."""
+        if self.principals.is_system:
+            return Change((MANAGE,), (MANAGE,))
+        before = self._unlocked((*self.above_source, *self.moved))
+        after = self._unlocked(self.arrivals[self.moved].path)
+        return self._compare(self.mover, before, after, self._moments(self.moved))
+
+    def _unlocked(self, levels: Levels) -> Levels:
+        return tuple(level - self.locked for level in levels)
+
+    def _compare(
+        self, subject: Principals, before: Levels, after: Levels, moments: tuple[datetime, ...]
+    ) -> Change:
         return Change(
             tuple(self._role(subject, self.source_root, before, moment) for moment in moments),
             tuple(self._role(subject, self.destination_root, after, moment) for moment in moments),
@@ -396,9 +414,7 @@ class MoveAccess:
 
     def preview(self) -> dict:
         """Answer what the move changes, for a mover it is allowed to."""
-        mover = self._change(self.mover, self.moved)
-        if self.principals.is_system:
-            mover = Change((MANAGE,), (MANAGE,))
+        mover = self._own_change()
         new_owner = self._new_owner()
         changes = self._named_changes(skip=new_owner)
         return {
